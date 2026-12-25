@@ -268,7 +268,7 @@ function MomentSlot({ card, quadUrl, onLess, tag }: { readonly card: feed.Moment
     report(card.id, { done: true });
     score(outcome === 'beat' ? 'right' : outcome === 'missed' ? 'wrong' : 'level');
     advance.go();
-  });
+  }, () => report(card.id, { done: true }));
   const words = moments.wordsOf(card.game, card.type);
   return (
     <Slot

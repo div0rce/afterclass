@@ -11,7 +11,7 @@ import { campusOffers } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
 import { dailyOpen } from './daily.js';
-import { endMoments, factsOf, offerMoment, playOf, type MomentCtx, type MomentGame } from './moments.js';
+import { beatOutcome, endMoments, factsOf, offerMoment, playOf, type MomentCtx, type MomentGame, type OpenTry } from './moments.js';
 import { lockHand, quickPerDay } from './quick.js';
 import { turningPointOf } from './rps.js';
 import { campusZone } from './streaks.js';
@@ -27,8 +27,14 @@ const daily: MomentGame = {
     return !run || run.finishedAt === null;
   },
   parse: () => ({}),
-  // Decided by `scored`, when the reader's own five are done.
-  judge: async () => ({ outcome: 'open' }),
+  // Decided by `scored`, when the reader's own five are done. They can be finished in another tab
+  // between `open` and the try being stored, and then nothing would come to decide it: so it is
+  // looked at again here, after the try is stored.
+  judge: async ({ platform, tenantId, userId }, moment) => {
+    const run = await platform.repo.daily.run(tenantId, moment.about, { userId });
+    const theirs = factsOf(moment).score;
+    return { outcome: run && run.finishedAt !== null && run.provisional !== null && theirs !== undefined ? beatOutcome(run.provisional, theirs) : 'open' };
+  },
 };
 
 /** A hand on a run of wins. The try is a quick match against exactly that hand, and counts as one. */
@@ -109,17 +115,25 @@ export async function refreshTurf(platform: Platform, tenantId: string, now: Dat
   }
 }
 
-/** Decide the reader's open turf tries: taken when they painted over one of the holder's cells there, missed when the time ran out. */
-async function settleTurf({ platform, tenantId, userId, now }: MomentCtx): Promise<void> {
-  const tries = await platform.repo.moments.openTries({ userId, game: 'quad' });
-  if (tries.length === 0) return;
-  const canvas = await quadCanvas(platform, tenantId, now);
-  for (const t of tries) {
-    const [canvasId, part] = [t.moment.about.slice(0, t.moment.about.lastIndexOf(':')), Number(t.moment.about.slice(t.moment.about.lastIndexOf(':') + 1))];
-    const took = canvas !== null && canvas.id === canvasId && Number.isInteger(part)
-      && (await platform.repo.moments.tookFrom({ canvasId, width: canvas.width, height: canvas.height, part, userId, ownerUserId: t.moment.ownerUserId, since: t.at }));
-    if (took) await platform.repo.moments.settle({ momentId: t.moment.id, userId, outcome: 'beat', now });
-    else if (now.getTime() - t.at.getTime() >= rules.TURF_HOURS * HOUR_MS || canvas === null || canvas.id !== canvasId) await platform.repo.moments.settle({ momentId: t.moment.id, userId, outcome: 'missed', now });
+/**
+ * How a turf try went: taken when the player painted over one of the holder's cells there within the
+ * try's own 24 hours, whatever has become of the moment since; missed when that time ran out or the
+ * canvas was replaced. Null while it can still be done.
+ */
+async function decideTurf(platform: Platform, { userId, at, moment }: OpenTry, now: Date): Promise<'beat' | 'missed' | null> {
+  const cut = moment.about.lastIndexOf(':');
+  const [canvasId, part] = [moment.about.slice(0, cut), Number(moment.about.slice(cut + 1))];
+  const until = new Date(at.getTime() + rules.TURF_HOURS * HOUR_MS);
+  if (await platform.repo.moments.tookFrom({ canvasId, part, userId, ownerUserId: moment.ownerUserId, since: at, until })) return 'beat';
+  if (now.getTime() > until.getTime()) return 'missed';
+  return (await quadCanvas(platform, moment.tenantId, now))?.id === canvasId ? null : 'missed';
+}
+
+/** Decide the reader's open turf tries that can be decided now. */
+async function settleTurf({ platform, userId, now }: MomentCtx): Promise<void> {
+  for (const t of await platform.repo.moments.openTries({ userId, game: 'quad' })) {
+    const outcome = await decideTurf(platform, { ...t, userId }, now);
+    if (outcome) await platform.repo.moments.settle({ momentId: t.moment.id, userId, outcome, now });
   }
 }
 
@@ -131,6 +145,7 @@ const quadTurf: MomentGame = {
   },
   parse: () => ({}),
   judge: async () => ({ outcome: 'open' }),
+  own: { hours: rules.TURF_HOURS, decide: decideTurf },
   refresh: async (ctx) => {
     await refreshTurf(ctx.platform, ctx.tenantId, ctx.now);
     await settleTurf(ctx);

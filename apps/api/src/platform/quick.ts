@@ -37,18 +37,32 @@ export type Locked =
 const STREAK_DAYS = 3;
 /** Matches read to count a streak: more wins in a row than this are told as this many. */
 const STREAK_LOOK = 50;
+/** Times one follow-up reads a run again before it leaves it to the next. */
+const STREAK_LOOKS = 5;
 
 /**
  * What a judged match leaves behind for the next player (docs/MOMENTS.md §5.2): a player on a run of
  * wins is a hand to meet, "End @ana's 4-win streak", for as long as the run stands and that hand is
  * the one others meet. A run that broke takes its moment with it.
+ *
+ * Two matches against one player can be followed up at once, and the one that read the run before it
+ * broke must not be the last word. So a run is read again after it is written, until what was written
+ * is what stands: whichever follow-up writes last has read every match before its last look.
  */
 async function streakMoments(platform: Platform, tenantId: string, userIds: readonly string[], now: Date): Promise<void> {
   for (const userId of userIds) {
-    const streak = moments.winStreak(await platform.repo.moments.quickOutcomes(userId, STREAK_LOOK));
-    const hand = streak >= moments.STREAK_MIN ? await platform.repo.moments.newestHand(userId) : null;
-    await endMoments(platform, { tenantId, game: 'quick', type: 'ghost', ownerUserId: userId, ...(hand ? { keepAbout: hand } : {}), now });
-    if (hand) await offerMoment(platform, { tenantId, game: 'quick', type: 'ghost', ownerId: userId, about: hand, facts: { streak }, play: {}, expiresAt: new Date(now.getTime() + STREAK_DAYS * DAY_MS) }, now);
+    const read = async (): Promise<{ streak: number; hand: string | null }> => {
+      const streak = moments.winStreak(await platform.repo.moments.quickOutcomes(userId, STREAK_LOOK));
+      return streak >= moments.STREAK_MIN ? { streak, hand: await platform.repo.moments.newestHand(userId) } : { streak: 0, hand: null };
+    };
+    let run = await read();
+    for (let look = 0; look < STREAK_LOOKS; look++) {
+      const { streak, hand } = run;
+      await endMoments(platform, { tenantId, game: 'quick', type: 'ghost', ownerUserId: userId, ...(hand ? { keepAbout: hand } : {}), now });
+      if (hand) await offerMoment(platform, { tenantId, game: 'quick', type: 'ghost', ownerId: userId, about: hand, facts: { streak }, play: {}, expiresAt: new Date(now.getTime() + STREAK_DAYS * DAY_MS) }, now);
+      run = await read();
+      if (run.streak === streak && run.hand === hand) break;
+    }
   }
 }
 

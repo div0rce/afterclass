@@ -1,11 +1,13 @@
 // A playable moment on the page (docs/MOMENTS.md, docs/FEED.md §7.14): what each game's card draws,
 // what it asks for, where it leads, and that every word on it comes from a stored number.
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { moments, type feed } from '@quad/core';
 import { MIX_ROOM, momentUsable } from './feed-mix';
-import { metOf, momentHref, momentRoom, plateOf, throwsOf, useMoment } from './feed-moment';
+import { leaveFor, metOf, momentHref, momentRoom, plateOf, throwsOf, useMoment } from './feed-moment';
 import { Stored } from './feed-stored';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
 const ana = { handle: 'ana', accent: null, avatar: null, frame: null } as unknown as moments.MomentCard['owner'];
 const card = (over: Partial<moments.MomentCard>): moments.MomentCard => ({
@@ -18,7 +20,7 @@ const QUAD = card({ game: 'quad', type: 'turf', facts: { held: 41 }, play: { par
 const QUAD_URL = 'https://quad.example.test';
 
 function Drawn({ of, quadUrl = QUAD_URL }: { readonly of: moments.MomentCard; readonly quadUrl?: string | null }) {
-  const view = useMoment(of, quadUrl, () => undefined);
+  const view = useMoment(of, quadUrl, () => undefined, () => undefined);
   return <div data-state={view.state}>{view.scene}{view.info}</div>;
 }
 const html = (of: moments.MomentCard, quadUrl: string | null = QUAD_URL): string => renderToStaticMarkup(<Drawn of={of} quadUrl={quadUrl} />);
@@ -28,7 +30,6 @@ describe('a moment card before it is played', () => {
   it('a daily score leads into the daily game, with the score on the plate', () => {
     const out = html(DAILY);
     expect(out).toContain('Beat @ana&#x27;s 1,240 today.');
-    expect(out).toContain('href="/daily"');
     expect(out).toContain('Play today&#x27;s five');
     expect(plateOf(DAILY)).toBe('1,240');
     expect(out).not.toContain('fd-pick');
@@ -54,7 +55,6 @@ describe('a moment card before it is played', () => {
   it('ground on Quad names the part and leads to the canvas on the game host', () => {
     const out = html(QUAD);
     expect(out).toContain('@ana holds the top-left of Quad with 41 pixels.');
-    expect(out).toContain('href="https://quad.example.test/canvas"');
     // Nine of the 81 squares are theirs.
     expect(count(out, 'class="fd-a-blink"')).toBe(9);
   });
@@ -74,6 +74,34 @@ describe('a moment card before it is played', () => {
       expect(out).not.toMatch(/<img|<image|url\(/);
       expect(out).not.toMatch(/\b(he|she|his|her|him)\b/i);
     }
+  });
+});
+
+describe('leaving for the game a moment is played in', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const answer = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })));
+
+  it('waits for the try to be stored, and only then opens the game', async () => {
+    let store: (res: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((done) => { store = done; })));
+    const open = vi.fn();
+    const left = leaveFor('/api/v1/moments/m1/try', open);
+    await Promise.resolve();
+    expect(open).not.toHaveBeenCalled();
+    store(new Response(JSON.stringify({ outcome: 'open', tally: { tried: 0, beat: 0 } })));
+    expect(await left).toBeNull();
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays and says why when the try was not stored, and offers it again unless it is over', async () => {
+    const open = vi.fn();
+    for (const [status, gone] of [[429, false], [500, false], [404, true], [409, true]] as const) {
+      answer(status, { error: { message: `no ${status}` } });
+      expect(await leaveFor('/try', open)).toEqual({ message: `no ${status}`, gone });
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    expect(await leaveFor('/try', open)).toMatchObject({ gone: false });
+    expect(open).not.toHaveBeenCalled();
   });
 });
 

@@ -23,7 +23,7 @@ Four types, and every game picks from them:
 
 ## 2. What is stored
 
-`moments` holds one row per game, type, owner and what it was about, so offering twice is one moment. `moment_tries` holds one row per player and moment: the outcome and when. A moment lives 14 days at most. Tries still open when it ends are closed as missed by the timed pass. Both tables are deleted 90 days after the moment ended, and with the account: a deleted account's moments go with every try at them, and so do its own tries (`ERASE_PLAN`, `PRIVACY.md` §6).
+`moments` holds one row per game, type, owner and what it was about, so offering twice is one moment. `moment_tries` holds one row per player and moment: the outcome and when. A moment lives 14 days at most. Tries still open when it ends are closed as missed by the timed pass, except where a try has its own time to run (§5.4): those are looked at by their game when that time is up. Both tables are deleted 90 days after the moment ended, and with the account: a deleted account's moments go with every try at them, and so do its own tries (`ERASE_PLAN`, `PRIVACY.md` §6).
 
 Making a moment is best-effort: a failure is logged and never undoes the play it is about. A draft that is not well formed is refused, never repaired. A load-test account's play makes none.
 
@@ -43,7 +43,7 @@ A game never writes a line. `moments.hookFor` in `@quad/core` takes the first ru
 
 Every number in the line is on the card. **A claim about who beat it is only about players who tried this moment**, and says so ("7 tried this. Nobody beat it."): somebody may have done better without opening it, and no line pretends to know. A player is always "@handle"; the app does not know anyone's pronouns and does not guess. No invented scarcity and no countdown (ADR-0015).
 
-**The order.** Someone the reader knows first, then the stronger hook, then the newer; then the games take turns, so three scores of one game never sit in a row while another game has something waiting. The same moments give the same order.
+**The order.** Someone the reader knows first, then the stronger hook, then the newer; then the games take turns, so three scores of one game never sit in a row while another game has something waiting. The same moments give the same order. The newest 30 of each game are read, so a game everyone finishes never crowds out the others.
 
 ## 4. Who is shown what
 
@@ -62,11 +62,11 @@ Turning the switch on takes every moment of that player off every feed at the ne
 
 ### 5.1 The daily game: `beat`
 
-Finishing the day's five leaves the score, until midnight on the campus clock. Only for a reader who has not finished theirs. Their try is decided when they finish, against the provisional score both were given at the end of the game, not the settled one: the settled count can move a score by a few points the next day and does not reopen a try. A score of 0 leaves nothing.
+Finishing the day's five leaves the score, until midnight on the campus clock. Only for a reader who has not finished theirs. Their try is decided when they finish, against the provisional score both were given at the end of the game, not the settled one: the settled count can move a score by a few points the next day and does not reopen a try. A try stored just as they finish in another tab is decided there and then. A score of 0 leaves nothing.
 
 ### 5.2 Quick matches: `ghost`
 
-A player who wins three quick matches in a row leaves the hand they last locked. The try is a real quick match against that hand: it uses one of the reader's hands for the day, is stored and counted like any other, and what the other hand was arrives only with the result. The moment ends when the streak does, or when the player locks a new hand.
+A player who wins three quick matches in a row leaves the hand they last locked. The try is a real quick match against that hand: it uses one of the reader's hands for the day, is stored and counted like any other, and what the other hand was arrives only with the result. The moment ends when the streak does, or when the player locks a new hand. Two matches against one player can finish together, so the run is read again after its moment is written: one that broke never comes back.
 
 ### 5.3 Brackets: `replay`
 
@@ -74,7 +74,7 @@ A finished bracket match leaves its turning point: the last time the winner was 
 
 ### 5.4 Quad: `turf`
 
-The canvas is split in nine. A player with the most cells in a ninth, six at least and nobody level, holds it. The reader takes it by painting over one of the holder's cells there within 24 hours. Quad's write path is not touched: the canvas is read when a feed asks, at most every five minutes for a campus. When the ground changes hands the old holder's moment ends.
+The canvas is split in nine. A player with the most cells in a ninth, six at least and nobody level, holds it. The reader takes it by painting over one of the holder's cells there within 24 hours. Quad's write path is not touched: the canvas is read when a feed asks, at most every five minutes for a campus. When the ground changes hands the old holder's moment ends, but a try already taken keeps its own 24 hours: paint put down in that time counts even if the player never opens the feed again, and paint after it does not.
 
 ## 6. Adding a game
 

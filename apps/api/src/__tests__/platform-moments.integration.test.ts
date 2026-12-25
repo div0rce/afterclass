@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rps, type daily, type feed, type moments } from '@quad/core';
 import { resetTurf } from '../platform/moments-games.js';
 import { registerMomentRelation } from '../platform/moments.js';
@@ -43,7 +43,7 @@ beforeEach(async () => {
   process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
   await start();
 });
-afterEach(() => { delete process.env['AFTERCLASS_GAMES_FILE']; });
+afterEach(() => { vi.restoreAllMocks(); delete process.env['AFTERCLASS_GAMES_FILE']; });
 afterAll(async () => {
   await world?.app.close();
   await prisma.$disconnect();
@@ -115,6 +115,29 @@ describe('a run of quick matches', () => {
     expect((await stored()).find((m) => m.id === id)?.endedAt).not.toBeNull();
     expect((await cards(cat)).map((c) => c.moment)).not.toContain(id);
     expect((await attempt(ben, id, { moves: PAPERS })).status).toBe(404);
+  });
+
+  it('that broke while its last win was still being followed up does not come back', async () => {
+    const id = await streak();
+    // The next win's follow-up reads the run as it stood; the loss lands before it writes.
+    const reads = platformRepo.moments.quickOutcomes;
+    let first = true;
+    vi.spyOn(platformRepo.moments, 'quickOutcomes').mockImplementation(async (userId, limit) => {
+      const before = await reads(userId, limit);
+      if (first && userId === ana.userId) {
+        first = false;
+        const hand = await platformRepo.moments.newestHand(ana.userId);
+        await prisma.quickMatch.create({ data: { tenantId: TENANT_ID, challengerUserId: ben.userId, defenderUserId: ana.userId, challengerMoves: 'ppp', defenderMoves: 'rrr', outcome: 'won', at: new Date(world.clock.now + 1), day: '2027-01-19', challengerPlayId: 'bens-hand', defenderPlayId: hand ?? '' } });
+        await platformRepo.moments.end({ tenantId: TENANT_ID, game: 'quick', type: 'ghost', ownerUserId: ana.userId, now: new Date(world.clock.now) });
+      }
+      return before;
+    });
+    await prisma.quickPlay.create({ data: { tenantId: TENANT_ID, userId: cat.userId, day: '2027-01-19', moves: 'sss', at: new Date(world.clock.now) } });
+    world.clock.now += 1000;
+    expect((await quick(ana, ROCKS)).body).toMatchObject({ score: { outcome: 'won' } });
+    expect(first).toBe(false);
+    expect((await stored()).filter((m) => m.endedAt === null)).toEqual([]);
+    expect((await cards(ben)).map((c) => c.moment)).not.toContain(id);
   });
 
   it('gives the try back when nothing was played', async () => {
@@ -196,6 +219,14 @@ describe('who is shown a moment', () => {
     }
   }
 
+  it("shows a game few players finish however many moments a busy one has made", async () => {
+    // Seventy scores for a day this reader has finished with, all newer than the one hand.
+    const hand = await offer(cat, 'h1');
+    world.clock.now += 60_000;
+    for (let i = 0; i < 70; i++) await prisma.moment.create({ data: { tenantId: TENANT_ID, game: 'daily', type: 'beat', ownerUserId: ana.userId, about: `past-${i}`, facts: { score: 10 }, expiresAt: new Date(world.clock.now + DAY_MS), createdAt: new Date(Date.now() + 60_000 + i) } });
+    expect((await cards(ben)).map((c) => c.moment)).toEqual([hand]);
+  });
+
   it("says friends missed it only when none of the reader's friends beat it", async () => {
     const id = await offer(ana, 'h1');
     const [dee, eli, fay] = [await signIn(world, 'dee'), await signIn(world, 'eli'), await signIn(world, 'fay')];
@@ -264,6 +295,21 @@ describe('the daily five', () => {
     // Nothing is a score to beat, and a player who is done has nothing left to beat today.
     expect(await prisma.moment.count({ where: { ownerUserId: ben.userId } })).toBe(0);
     expect((await cards(ben)).filter((c) => c.game === 'daily')).toEqual([]);
+  });
+
+  it('decides a try that lands as the challenger finishes in another tab', async () => {
+    await bank();
+    const score = await five(ana, 1);
+    const [card] = await cards(ben);
+    expect(await five(ben, 5)).toBeGreaterThan(score);
+    // The run as it was read before the last answer: not finished yet.
+    const real = platformRepo.daily.run;
+    vi.spyOn(platformRepo.daily, 'run').mockImplementationOnce(async (...args) => {
+      const run = await real(...args);
+      return run && { ...run, finishedAt: null };
+    });
+    expect((await attempt(ben, card?.moment ?? '')).body).toMatchObject({ outcome: 'beat', tally: { tried: 1, beat: 1 } });
+    expect(await prisma.momentTry.findFirst({ where: { userId: ben.userId } })).toMatchObject({ outcome: 'beat' });
   });
 
   it('is over with the day: an open try is closed and nothing old is offered', async () => {
@@ -384,6 +430,46 @@ describe('ground on the Quad canvas', () => {
     world.clock.now += 25 * HOUR;
     await cards(ben);
     expect((await prisma.momentTry.findFirst({ where: { userId: ben.userId } }))?.outcome).toBe('missed');
+  });
+
+  /** Ben goes for ana's corner; the try is then set back so that its 24 hours are `left` milliseconds from over. */
+  async function goFor(left: number): Promise<string> {
+    await start(null);
+    for (const [x, y] of corner(6)) await place(world, ana, x, y);
+    await tick();
+    const id = (await cards(ben)).find((c) => c.game === 'quad')?.moment ?? '';
+    expect((await attempt(ben, id)).body.outcome).toBe('open');
+    await prisma.momentTry.updateMany({ data: { at: new Date(Date.now() - DAY_MS + left) } });
+    return id;
+  }
+  const outcomeOf = async (): Promise<string | undefined> => (await prisma.momentTry.findFirst({ where: { userId: ben.userId } }))?.outcome;
+
+  it('counts nothing painted after the 24 hours, though others kept the moment going', async () => {
+    await goFor(-1000);
+    expect(await place(world, ben, 0, 0, 5)).toBe(201);
+    await tick();
+    await cards(ben);
+    expect(await outcomeOf()).toBe('missed');
+  });
+
+  it('is won by a player who painted in time and never came back, even after the moment ended', async () => {
+    const id = await goFor(5 * 60_000);
+    expect(await place(world, ben, 0, 0, 5)).toBe(201);
+    await tick();
+    await prisma.moment.update({ where: { id }, data: { endedAt: new Date() } });
+    // Not decided by the moment ending: the try still has its own time to run.
+    await world.app.runEvents?.();
+    expect(await outcomeOf()).toBe('open');
+    world.clock.now += HOUR;
+    await world.app.runEvents?.();
+    expect(await outcomeOf()).toBe('beat');
+  });
+
+  it('is closed as missed by the timed pass when nothing was painted', async () => {
+    await goFor(5 * 60_000);
+    world.clock.now += HOUR;
+    await world.app.runEvents?.();
+    expect(await outcomeOf()).toBe('missed');
   });
 
   it('is nobody’s under six cells, and moves with the holder', async () => {

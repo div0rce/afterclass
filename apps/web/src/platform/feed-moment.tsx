@@ -5,7 +5,7 @@
 // counter, the hook the numbers earned, and either throws picked in place or a key into the game.
 // The words come from `@quad/core` `moments`; what the other side threw arrives only with the result.
 import { useState, type ReactElement } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { moments, rps } from '@quad/core';
 import { api } from './api';
 import { MomentScene, Throw, TurfScene } from './feed-art';
@@ -23,6 +23,20 @@ export function momentHref(game: string, quadUrl: string | null): string | null 
   if (game === 'quad') return quadUrl ? new URL('/canvas', quadUrl).toString() : null;
   return null;
 }
+
+/**
+ * Take the try, then leave for the game that decides it. The game is opened only once the try is
+ * known to be stored: a player sent on without one would play for nothing. Null when they left.
+ */
+export async function leaveFor(path: string, open: () => void): Promise<{ readonly message: string; readonly gone: boolean } | null> {
+  const res = await api<moments.TryResponse>('POST', path, {});
+  if (!res.ok) return { message: res.message, gone: refused(res.status) };
+  open();
+  return null;
+}
+
+/** Refused for good: the hand moved on, the day is over, or the try was had. Anything else can be sent again. */
+const refused = (status: number): boolean => status === 404 || status === 409;
 
 /** Throws a card asks for: a hand of three, or as many as the match has left. Zero: played elsewhere. */
 export function throwsOf(card: Pick<moments.MomentCard, 'game' | 'type' | 'play'>): number {
@@ -64,7 +78,9 @@ export interface MomentView {
 }
 
 /** The two halves of a moment card: what stands in the scene, and what is under it. */
-export function useMoment(card: moments.MomentCard, quadUrl: string | null, onDone: (outcome: Exclude<moments.Outcome, 'open'>) => void): MomentView {
+export function useMoment(card: moments.MomentCard, quadUrl: string | null, onDone: (outcome: Exclude<moments.Outcome, 'open'>) => void, onLeave: () => void): MomentView {
+  const router = useRouter();
+  const [taken, setTaken] = useState(false);
   const [hand, setHand] = useState<readonly rps.Move[]>([]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<moments.TryResponse | null>(null);
@@ -86,8 +102,7 @@ export function useMoment(card: moments.MomentCard, quadUrl: string | null, onDo
       return;
     }
     setError(res.message);
-    // Refused for good: the hand moved on, or the try was had. Anything else can be sent again.
-    if (res.status === 404 || res.status === 409) setGone(true);
+    if (refused(res.status)) setGone(true);
   };
 
   if (result && result.outcome !== 'open') {
@@ -130,25 +145,40 @@ export function useMoment(card: moments.MomentCard, quadUrl: string | null, onDo
   const scene = <MomentArt card={card} />;
   if (wanted === 0) {
     const href = momentHref(card.game, quadUrl);
-    // The try is opened as the reader leaves for the game; the game decides it. `keepalive` lets it land.
-    const leave = (): void => {
-      void fetch(path, { method: 'POST', credentials: 'include', keepalive: true, headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => undefined);
+    const open = (): void => {
+      if (href === null) return;
+      if (href.startsWith('/')) router.push(href);
+      else window.location.assign(href);
+    };
+    const leave = async (): Promise<void> => {
+      // Back on the card after leaving once: the try is had, so the key only leads there.
+      if (taken) return open();
+      setBusy(true);
+      setError(null);
+      const kept = await leaveFor(path, () => {
+        setTaken(true);
+        onLeave();
+        open();
+      });
+      setBusy(false);
+      if (kept) {
+        setError(kept.message);
+        setGone(kept.gone);
+      }
     };
     const key = words?.key ?? 'Play';
     return {
-      over: false, state: 'open', scene,
+      over: gone, state: 'open', scene,
       info: (
         <>
-          <h2 className="fd-line">{line}</h2>
-          {small ? <p className="fd-sub">{small}</p> : null}
-          {href === null ? null : href.startsWith('/') ? (
-            <Link className="fd-key" href={href} onClick={leave} data-done>
+          <h2 className="fd-line" {...(error ? { role: 'status' } : {})}>
+            {error ?? line}
+          </h2>
+          {small && !error ? <p className="fd-sub">{small}</p> : null}
+          {href === null || gone ? null : (
+            <button type="button" className="fd-key" disabled={busy} onClick={() => void leave()}>
               {key}
-            </Link>
-          ) : (
-            <a className="fd-key" href={href} onClick={leave} data-done>
-              {key}
-            </a>
+            </button>
           )}
         </>
       ),

@@ -32,7 +32,9 @@ export const FLOWS = [
     as: 'active',
     async walk({ page, settle, shoot }) {
       await page.route('**/api/v1/feed/mix**', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { cards: MOMENTS.map(([, card], slot) => ({ ...card, slot })), next: null, opensAt: null } }) : route.fulfill({ status: 204 })));
-      await page.route('**/api/v1/moments/*/try', (route) => route.fulfill({ json: TRIES[route.request().url().split('/').at(-2)] ?? { outcome: 'open', tally: { tried: 0, beat: 0 } } }));
+      // The daily one is refused: a try that was not stored keeps the reader on the card, told why.
+      await page.route('**/api/v1/moments/m-daily/try', (route) => route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED', message: 'Too fast. Wait a moment and try again.' } } }));
+      await page.route('**/api/v1/moments/*/try', (route) => route.request().url().includes('m-daily') ? route.fallback() : route.fulfill({ json: TRIES[route.request().url().split('/').at(-2)] ?? { outcome: 'open', tally: { tried: 0, beat: 0 } } }));
       await page.route('**/api/v1/feed', async (route) => {
         const real = await (await route.fetch()).json();
         await route.fulfill({ json: { ...real, cards: [...real.cards.slice(0, 1), ...CAUGHT_UP] } });
@@ -52,6 +54,11 @@ export const FLOWS = [
         const card = page.locator('.fd-card[data-kind="moment"]').nth(i);
         await onto(card);
         await shoot(name);
+        if (id === 'm-daily') {
+          await card.locator('.fd-key').click();
+          await card.locator('.fd-line[role="status"]').waitFor({ timeout: 8000 });
+          await shoot(`${name}, not stored`);
+        }
         if (!TRIES[id]) continue;
         for (let left = await card.locator('.fx-throws [data-empty="true"]').count(); left > 0; left -= 1) await card.locator('.fd-pick').nth(left % 3).click();
         await shoot(`${name}, picked`);

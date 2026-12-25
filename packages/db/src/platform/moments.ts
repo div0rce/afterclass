@@ -32,6 +32,7 @@ export interface MomentTryRow {
 }
 
 const ROW = Prisma.sql`m.id, m.tenant_id AS "tenantId", m.game, m.type, m.owner_user_id AS "ownerUserId", m.about, m.facts, m.play, m.created_at AS "createdAt", m.expires_at AS "expiresAt"`;
+const MOMENT_SELECT = { id: true, tenantId: true, game: true, type: true, ownerUserId: true, about: true, facts: true, play: true, createdAt: true, expiresAt: true } as const;
 /** Decided tries by counted players. */
 const TALLY = Prisma.sql`
   (SELECT COUNT(*)::int FROM moment_tries t WHERE t.moment_id = m.id AND t.outcome <> 'open' AND ${realPlayer('t.user_id')}) AS tried,
@@ -75,12 +76,14 @@ export function moments(db: Db) {
    * The moments a reader may be shown now (docs/MOMENTS.md §4): alive, on their campus, somebody
    * else's, and not tried by them. The owner is a real, active, named player of this campus who has
    * not turned on "Hide me from the feed" and has not said they are under 18, and there is no block
-   * between the two, either way. `id` narrows it to one, for a try.
+   * between the two, either way. `id` narrows it to one, for a try. `limit` is for each game's moments
+   * of one type, so a game many players finish never crowds out the others.
    */
   function open(input: { tenantId: string; readerId: string; now: Date; limit: number; id?: string }): Promise<OpenMomentRow[]> {
     const { tenantId, readerId, now } = input;
     return db.$queryRaw<OpenMomentRow[]>`
-      SELECT ${ROW}, ${TALLY}
+      WITH shown AS (
+      SELECT m.id, ROW_NUMBER() OVER (PARTITION BY m.game, m.type ORDER BY m.created_at DESC, m.id DESC) AS nth
       FROM moments m
       JOIN "User" u ON u.id = m.owner_user_id
       WHERE m.tenant_id = ${tenantId} AND m.ended_at IS NULL AND m.expires_at > ${now} AND m.owner_user_id <> ${readerId}
@@ -92,8 +95,11 @@ export function moments(db: Db) {
           SELECT 1 FROM blocks b
           WHERE (b.blocker_user_id = ${readerId} AND b.blocked_user_id = m.owner_user_id) OR (b.blocked_user_id = ${readerId} AND b.blocker_user_id = m.owner_user_id))
         AND NOT EXISTS (SELECT 1 FROM moment_tries t WHERE t.moment_id = m.id AND t.user_id = ${readerId})
-      ORDER BY m.created_at DESC, m.id DESC
-      LIMIT ${input.limit}`;
+      )
+      SELECT ${ROW}, ${TALLY}
+      FROM shown JOIN moments m ON m.id = shown.id
+      WHERE shown.nth <= ${input.limit}
+      ORDER BY m.created_at DESC, m.id DESC`;
   }
 
   /** Of these moments, how many of these players tried each and did not beat it. A moment one of them did beat is left out. */
@@ -138,17 +144,31 @@ export function moments(db: Db) {
   async function openTries(input: { userId: string; game: string; about?: string }): Promise<Array<{ at: Date; moment: MomentRow }>> {
     const rows = await db.momentTry.findMany({
       where: { userId: input.userId, outcome: 'open', moment: { game: input.game, ...(input.about !== undefined ? { about: input.about } : {}) } },
-      select: { at: true, moment: { select: { id: true, tenantId: true, game: true, type: true, ownerUserId: true, about: true, facts: true, play: true, createdAt: true, expiresAt: true } } },
+      select: { at: true, moment: { select: MOMENT_SELECT } },
       orderBy: { at: 'asc' },
     });
     return rows;
   }
 
-  /** The timed pass: an open try on a moment that is over was not done in time. Returns how many were closed. */
-  async function lapse(now: Date): Promise<number> {
+  /** Open tries at one game's moments of one type, taken at or before `takenBy`, the oldest first: the ones whose own time is up. */
+  function openTriesFrom(input: { game: string; type: string; takenBy: Date; limit: number }): Promise<Array<{ userId: string; at: Date; moment: MomentRow }>> {
+    return db.momentTry.findMany({
+      where: { outcome: 'open', at: { lte: input.takenBy }, moment: { game: input.game, type: input.type } },
+      select: { userId: true, at: true, moment: { select: MOMENT_SELECT } },
+      orderBy: { at: 'asc' }, take: input.limit,
+    });
+  }
+
+  /**
+   * The timed pass: an open try on a moment that is over was not done in time. `except` are the kinds
+   * ("quad/turf") whose tries run on their own clock and are looked at before they are closed (`openTriesFrom`).
+   * Returns how many were closed.
+   */
+  async function lapse(now: Date, except: readonly string[] = []): Promise<number> {
     return db.$executeRaw`
       UPDATE moment_tries t SET outcome = 'missed', settled_at = ${now}
-      FROM moments m WHERE m.id = t.moment_id AND t.outcome = 'open' AND (m.expires_at <= ${now} OR m.ended_at IS NOT NULL)`;
+      FROM moments m WHERE m.id = t.moment_id AND t.outcome = 'open' AND (m.expires_at <= ${now} OR m.ended_at IS NOT NULL)
+        AND (m.game || '/' || m.type) <> ALL(${[...except]}::text[])`;
   }
 
   /** The timed pass: moments over since before `before` are deleted, their tries with them. */
@@ -221,17 +241,17 @@ export function moments(db: Db) {
   }
 
   /**
-   * Whether `userId` painted over a cell `ownerUserId` held, in one ninth of a canvas, after `since`:
-   * a placement of theirs there whose cell's placement before it was the owner's. A placement a
+   * Whether `userId` painted over a cell `ownerUserId` held, in one ninth of a canvas, after `since`
+   * and no later than `until`: a placement of theirs there whose cell's placement before it was the owner's. A placement a
    * moderator rolled back counts for nobody.
    */
-  async function tookFrom(input: { canvasId: string; width: number; height: number; part: number; userId: string; ownerUserId: string; since: Date }): Promise<boolean> {
+  async function tookFrom(input: { canvasId: string; part: number; userId: string; ownerUserId: string; since: Date; until: Date }): Promise<boolean> {
     const rolledBack = await rolledBackPlacementIds(db, { canvasId: input.canvasId });
     const rows = await db.$queryRaw<Array<{ one: number }>>`
-      SELECT 1 AS one FROM pixel_events e
-      WHERE e.canvas_id = ${input.canvasId} AND e.user_id = ${input.userId} AND e.type = 'PixelPlaced' AND e.created_at > ${input.since}
+      SELECT 1 AS one FROM pixel_events e JOIN "Canvas" c ON c.id = e.canvas_id
+      WHERE e.canvas_id = ${input.canvasId} AND e.user_id = ${input.userId} AND e.type = 'PixelPlaced' AND e.created_at > ${input.since} AND e.created_at <= ${input.until}
         AND NOT (e.id = ANY(${rolledBack}::text[]))
-        AND (LEAST(2, FLOOR((e.y + 0.5) / ${input.height}::float * 3)) * 3 + LEAST(2, FLOOR((e.x + 0.5) / ${input.width}::float * 3)))::int = ${input.part}
+        AND (LEAST(2, FLOOR((e.y + 0.5) / c.height::float * 3)) * 3 + LEAST(2, FLOOR((e.x + 0.5) / c.width::float * 3)))::int = ${input.part}
         AND (SELECT b.user_id FROM pixel_events b
              WHERE b.canvas_id = e.canvas_id AND b.x = e.x AND b.y = e.y AND b.type = 'PixelPlaced' AND b.seq < e.seq
                AND NOT (b.id = ANY(${rolledBack}::text[]))
@@ -240,7 +260,7 @@ export function moments(db: Db) {
     return rows.length > 0;
   }
 
-  return { offer, end, open, missedAmong, tally, tryOnce, untry, settle, openTries, lapse, sweep, heldSince, decidedSince, quickOutcomes, newestHand, turf, tookFrom };
+  return { offer, end, open, missedAmong, tally, tryOnce, untry, settle, openTries, openTriesFrom, lapse, sweep, heldSince, decidedSince, quickOutcomes, newestHand, turf, tookFrom };
 }
 
 export type MomentsRepository = ReturnType<typeof moments>;

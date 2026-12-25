@@ -23,6 +23,13 @@ export type Verdict =
   | { readonly outcome: rules.Outcome; readonly reveal?: NonNullable<rules.TryResponse['reveal']> }
   | { readonly gone: string };
 
+/** A try that is not decided yet. */
+export interface OpenTry {
+  readonly userId: string;
+  readonly at: Date;
+  readonly moment: MomentRow;
+}
+
 export interface MomentGame {
   readonly game: string;
   readonly type: rules.MomentType;
@@ -32,6 +39,12 @@ export interface MomentGame {
   readonly parse: (body: Record<string, unknown>, moment: MomentRow) => unknown | null;
   /** Judge a parsed try. A deferred type answers `open` and decides later. */
   readonly judge: (ctx: MomentCtx, moment: MomentRow, attempt: unknown) => Promise<Verdict>;
+  /**
+   * For a deferred type whose tries run for `hours` from when they were taken, however long the moment
+   * itself lasts: how one went, or null while it can still be done. The timed pass asks this before it
+   * closes a try, so a player who did it in time and never came back to the feed still did it.
+   */
+  readonly own?: { readonly hours: number; readonly decide: (platform: Platform, attempt: OpenTry, now: Date) => Promise<Exclude<rules.Outcome, 'open'> | null> };
   /** Before moments are read for a reader: make what this game makes lazily, and decide the reader's open tries. */
   readonly refresh?: (ctx: MomentCtx) => Promise<void>;
 }

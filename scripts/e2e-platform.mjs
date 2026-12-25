@@ -738,6 +738,30 @@ try {
     // Losing a hand ends the run in the game; the second reader meets the same one, so it is put back.
     await sql('UPDATE moments SET ended_at = NULL WHERE id = $1', [`mom${run}`]);
   }
+  // A moment played in its own game: the key takes the try first, and leaves only once it is stored.
+  {
+    const context = await browser.newContext({ viewport: SIZES.phone, reducedMotion: 'reduce', storageState: await playerContext.storageState() });
+    const reel = await context.newPage();
+    reel.on('pageerror', (err) => errors.push(String(err)));
+    await reel.route('**/api/v1/feed/mix**', (route) => route.request().method() !== 'GET' ? route.fulfill({ status: 204 }) : route.fulfill({ json: { cards: [{ id: `day${run}`, slot: 0, kind: 'moment', moment: `day${run}`, game: 'daily', type: 'beat', owner: { handle: holder }, facts: { score: 1 }, tally: { tried: 0, beat: 0 }, relation: null, hook: { kind: 'plain' }, play: {} }], next: null, opensAt: null } }));
+    let refuse = true;
+    await reel.route('**/api/v1/moments/*/try', (route) => (refuse ? route.fulfill({ status: 429, json: { error: { message: 'Too fast. Wait a moment.' } } }) : route.fulfill({ json: { outcome: 'open', tally: { tried: 0, beat: 0 } } })));
+    await go(reel, `${WEB}/feed`);
+    const card = reel.locator('.fd-card[data-kind="moment"]');
+    for (let i = 0; i < 20 && (await card.count()) === 0; i += 1) {
+      await reel.locator('.fd-card').last().evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+      await sleep(400);
+    }
+    await card.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
+    await card.locator('.fd-key').click();
+    await card.locator('.fd-line[role="status"]').waitFor();
+    check('a try that was not stored says so and keeps the reader on the card', (await text(card.locator('.fd-line'))) === 'Too fast. Wait a moment.' && new URL(reel.url()).pathname === '/feed', reel.url());
+    refuse = false;
+    await card.locator('.fd-key').click();
+    await reel.waitForURL('**/daily');
+    check('once it is stored the key opens the game', new URL(reel.url()).pathname === '/daily');
+    await context.close();
+  }
   await go(door, `${WEB}/feed`);
   const told = door.locator('.fd-card[data-kind="held"]');
   await told.waitFor();

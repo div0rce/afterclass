@@ -14,9 +14,12 @@ import { body, fail, noStore, param, requireAccount, toCard } from './http.js';
 import { factsOf, playOf, relationRead, typeOf, type MomentCtx, type MomentGame, type OpenMomentRow } from './moments.js';
 import { campusZone } from './streaks.js';
 
-const DAY_MS = 86_400_000;
-/** Moments read for one reader. */
-const POOL = 60;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+/** Moments of each game read for one reader, before the game says which of them they can play. */
+const POOL = 30;
+/** Tries one timed pass looks at, for each game that decides its own. */
+const DUE = 200;
 /** The counter the Feb 15 read uses (docs/ANALYTICS.md §13.1): tries and tries that beat, per campus day. */
 export const MOMENT_METRIC = 'moments';
 /** A mix item for a moment shown as "someone you passed" carries this after its id, so the one card a day is kept on a reload. */
@@ -124,10 +127,24 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
     return null;
   }
 
-  /** The timed pass: open tries on moments that are over are closed, and moments long over are deleted. */
+  /**
+   * The timed pass: tries whose own time is up are decided by their game, open tries on other moments
+   * that are over are closed, and moments long over are deleted.
+   */
   async function sweep(): Promise<void> {
     const now = platform.now();
-    await repo.moments.lapse(now);
+    const own = games.flatMap((g) => (g.own ? [{ game: g.game, type: g.type, ...g.own }] : []));
+    for (const { game, type, hours, decide } of own) {
+      for (const t of await repo.moments.openTriesFrom({ game, type, takenBy: new Date(now.getTime() - hours * HOUR_MS), limit: DUE })) {
+        try {
+          const outcome = await decide(platform, t, now);
+          if (outcome) await repo.moments.settle({ momentId: t.moment.id, userId: t.userId, outcome, now });
+        } catch (err) {
+          platform.warn(`a ${game} try was not decided`, err);
+        }
+      }
+    }
+    await repo.moments.lapse(now, own.map((g) => `${g.game}/${g.type}`));
     await repo.moments.sweep(new Date(now.getTime() - rules.KEEP_DAYS * DAY_MS));
   }
 
