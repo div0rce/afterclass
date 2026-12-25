@@ -52,3 +52,6 @@ apps/ios/build/
 apps/ios/DerivedData/
 xcuserdata/
 .look/
+*.rdb
+*.aof
+appendonlydir/
