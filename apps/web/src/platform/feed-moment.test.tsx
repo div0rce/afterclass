@@ -59,6 +59,15 @@ describe('a moment card before it is played', () => {
     expect(count(out, 'class="fd-a-blink"')).toBe(9);
   });
 
+  it('keeps the number and the poster word clear of the rail of keys down the right of a card', () => {
+    // The rail covers a scene from about x 320 of 400; the plate of a card with a number is drawn left of the player.
+    for (const c of [DAILY, QUICK, RPS, QUAD]) {
+      const at = /translate\((\d+)[ ,]+\d+\) rotate\(-8/.exec(html(c));
+      expect(Number(at?.[1])).toBeLessThan(200);
+      expect(moments.wordsOf(c.game, c.type)?.poster.length).toBeLessThanOrEqual(5);
+    }
+  });
+
   it('loads no picture and says nothing about who the player is', () => {
     for (const c of [DAILY, QUICK, RPS, QUAD]) {
       const out = html(c);

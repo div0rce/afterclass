@@ -203,10 +203,10 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
     beat: { base: (c) => `Beat @${c.owner.handle}'s ${num(c.facts.score ?? 0)} today.`, key: "Play today's five", poster: 'Beat' },
   },
   quick: {
-    ghost: { base: (c) => `@${c.owner.handle}'s hand is locked. Meet it.`, key: 'Throw', poster: 'Streak', beat: (who) => `You ended ${who}'s streak.` },
+    ghost: { base: (c) => `@${c.owner.handle}'s hand is locked. Meet it.`, key: 'Throw', poster: 'Upset', beat: (who) => `You ended ${who}'s streak.` },
   },
   rps: {
-    replay: { base: (c) => `Take @${c.owner.handle}'s seat at ${String(c.play['mine'] ?? 0)}-${String(c.play['theirs'] ?? 0)}.`, key: 'Throw', poster: 'Replay', beat: () => 'You won it from here too.', missed: (who) => `That's where ${who} turned it. Not you.` },
+    replay: { base: (c) => `Take @${c.owner.handle}'s seat at ${String(c.play['mine'] ?? 0)}-${String(c.play['theirs'] ?? 0)}.`, key: 'Throw', poster: 'Redo', beat: () => 'You won it from here too.', missed: (who) => `That's where ${who} turned it. Not you.` },
   },
   quad: {
     turf: { base: (c) => `@${c.owner.handle} holds the ${PART_WORDS[String(c.play['part'])] ?? 'middle'} of Quad.`, key: 'Take a pixel', poster: 'Turf' },

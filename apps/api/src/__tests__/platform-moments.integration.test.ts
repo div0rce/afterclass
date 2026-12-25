@@ -87,6 +87,16 @@ async function streak(): Promise<string> {
   return row?.id ?? '';
 }
 
+describe('a deleted account', () => {
+  it('takes its moments, every try at them and its own tries with it', async () => {
+    const [hers, his] = [await offer(ana, 'one'), await offer(ben, 'two')];
+    for (const [momentId, p] of [[hers, cat], [his, ana], [his, cat]] as const) await platformRepo.moments.tryOnce({ momentId, userId: p.userId, outcome: 'missed', now: new Date(world.clock.now) });
+    expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(204);
+    expect((await stored()).map((m) => m.id)).toEqual([his]);
+    expect(await prisma.momentTry.findMany({ select: { momentId: true, userId: true } })).toEqual([{ momentId: his, userId: cat.userId }]);
+  });
+});
+
 describe('a run of quick matches', () => {
   it('becomes a hand to meet, without the hand on the card, and one try decides it', async () => {
     const id = await streak();
