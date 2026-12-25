@@ -84,6 +84,8 @@ The commitment is `sha256("rps:" + matchId + ":" + round + ":" + seat + ":" + mo
 6. Each finished match counts as one play of RPS for each player. Synthetic accounts are skipped, as for every game.
 7. Each accepted move moves deadlines forward with the time it arrived. A sweep every second ticks every unfinished match, so an absent player loses on the clock. The sweep ticks 2 seconds behind the clock (`SWEEP_GRACE_MS`). A move is stamped when it arrives and then waits for the lock, so a move sent before its deadline has 2 seconds to reach the lock before the sweep can close its round. A timeout is still dated at the deadline itself.
 
+**The room** (`/rps`). While a tournament is open or live, the list comes first. When none is, the page is the quick match (`FEED.md` §7.6): the feed's own card, three throws against another player's stored hand, one hand after another until the day's hands are used, and then a key to the arcade. Finished tournaments and the caller's record of calls sit under it once there are any. The quick match is on by its own setting (`quick.perDay`), so it is there on a campus where tournaments are not released yet.
+
 ## 5. Spectating and the live stream
 
 `GET /api/v1/rps/tournaments/{id}/stream` is a Server-Sent Events stream. It sends these frames:

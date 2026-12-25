@@ -54,4 +54,6 @@ Every bracket, entry and vote belongs to one campus, and every route reads the c
 
 `/bracket` (docs/DESIGN.md): a stage in the game's gold on an ink counter. While there is a matchup to vote on, the stage is that matchup: two slabs in the entries' colours, press one. After the press each slab is a meter of the split, and one key moves on. With nothing left to vote on, and before and after the week, the stage is the whole field drawn as a tree that fills in toward the cup in the middle. When the bracket is done the winner's slab stands above the tree with the real totals and a Share key. Below the stage every round is listed, newest first.
 
+Before the week, between weeks and where it is not open, a key opens the arcade.
+
 States: not open on this campus, no bracket, published and not started, voting (signed in, signed out), all of today's votes in, done, loading, error.

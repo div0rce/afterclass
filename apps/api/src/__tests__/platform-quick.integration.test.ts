@@ -52,6 +52,17 @@ describe('the quick match', () => {
     expect((await mix(ana)).body.cards.map((c) => c.kind)).not.toContain('match');
   });
 
+  it('tells the RPS room whether it is on and how many hands are left today', async () => {
+    const left = (p: Player | null) => call<quick.QuickHome>(world, p, 'GET', '/api/v1/quick');
+    expect((await left(null)).status).toBe(401);
+    expect((await left(ana)).body).toEqual({ open: true, left: 20 });
+    await lock(ana, ROCKS);
+    expect((await left(ana)).body).toEqual({ open: true, left: 19 });
+    expect((await left(ben)).body).toEqual({ open: true, left: 20 });
+    await start({ quick: { perDay: 0 } });
+    expect((await left(ana)).body).toEqual({ open: false, left: 0 });
+  });
+
   it('a hand with nobody to meet waits, and the next player meets it', async () => {
     const first = await lock(ana, ROCKS);
     expect(first.status, first.raw).toBe(200);

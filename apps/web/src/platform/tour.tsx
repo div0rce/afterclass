@@ -15,7 +15,7 @@ import { useReel } from './feed';
 import { JoinScene } from './feed-art';
 import { Card } from './feed-card';
 import { feel } from './feed-juice';
-import { CabinetScene, CrewScene, DormScene, FiveScene, HelloScene, ReelScene, SeatedScene, TagScene } from './first-art';
+import { ARCADE_LIGHT, CabinetScene, CrewScene, DormScene, FiveScene, HelloScene, ReelScene, SeatedScene, TagScene } from './first-art';
 import type { RoomKey } from './rooms';
 import { Tickets } from './ui';
 
@@ -36,7 +36,7 @@ const STOPS: readonly Stop[] = [
   { id: 'hello', room: 'account', word: 'Hey', line: 'This is where your campus plays.', scene: <HelloScene />, on: 'Show me' },
   { id: 'feed', room: 'feed', word: 'Feed', line: 'Your campus today, one card at a time.', scene: <ReelScene />, light: { '--room': '#a98bff' } as CSSProperties },
   { id: 'daily', room: 'daily', word: 'Daily', line: 'Five questions a day. Rarest answer wins.', scene: <FiveScene /> },
-  { id: 'arcade', room: 'games', word: 'Arcade', line: 'A new game opens every week.', scene: <CabinetScene />, light: { '--room': '#2743ff', '--room-ink': '#fff', '--fd-word': 'min(36cqw, 52cqh)' } as CSSProperties },
+  { id: 'arcade', room: 'games', word: 'Arcade', line: 'A new game opens every week.', scene: <CabinetScene />, light: ARCADE_LIGHT },
   { id: 'room', room: 'room', word: 'Room', line: 'A dorm room that is yours to fill.', scene: <DormScene /> },
   { id: 'crews', room: 'guilds', word: 'Crews', line: 'Pick your people. Play as one crew.', scene: <CrewScene /> },
   { id: 'drops', room: 'drop', word: 'Drops', line: 'Find a tag on campus. Tap it. Keep the drop.', scene: <TagScene /> },

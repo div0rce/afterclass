@@ -295,6 +295,49 @@ try {
   check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
 
+  // ---- No room is a dead end: with nothing in it yet, each still has something to press ------------------
+  // A new player, a day with no daily, no tournament, no bracket and nobody on a board.
+  const bare = await playerContext.newPage();
+  await bare.route('**/api/v1/daily', async (route) => {
+    const res = await route.fetch();
+    return res.ok() ? route.fulfill({ response: res, json: { ...(await res.json()), status: 'closed' } }) : route.fulfill({ response: res });
+  });
+  await bare.route('**/api/v1/rps', async (route) => {
+    const res = await route.fetch();
+    return res.ok() ? route.fulfill({ response: res, json: { ...(await res.json()), tournaments: [] } }) : route.fulfill({ response: res });
+  });
+  await bare.route(/\/api\/v1\/bracket(\?|$)/, (route) => route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'Not here.' } } }));
+  await bare.route(/\/api\/v1\/scores\?/, async (route) => {
+    const res = await route.fetch();
+    return res.ok() ? route.fulfill({ response: res, json: { ...(await res.json()), rows: [], total: 0, nextCursor: null, you: null } }) : route.fulfill({ response: res });
+  });
+  const shut = [];
+  for (const room of [...rooms.filter((r) => !r.startsWith('/u/')), '/bracket']) {
+    await go(bare, `${WEB}${room}`);
+    const ways = () => bare.locator('main').first().evaluate((el) => [...el.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled)')].filter((x) => !x.closest('footer') && x.checkVisibility()).length);
+    if ((await until(ways, (n) => n > 0, 4000)) === 0) shut.push(room);
+  }
+  check('no room is a dead end, whatever it has in it', shut.length === 0, shut.join(' '));
+  await go(bare, `${WEB}/achievements`);
+  await until(() => bare.locator('.av-go a').count(), (n) => n > 0, 4000);
+  const earned = await bare.locator('.av-go a').evaluateAll((all) => all.map((a) => a.getAttribute('href')));
+  check('each group of achievements leads to where it is earned', earned.length === (await bare.locator('.av-grid').count()) && ['/arcade', '/friends', '/invite', '/shop', '/events'].every((href) => earned.includes(href)), earned.join(' '));
+  await go(bare, `${WEB}/daily`);
+  check('a day with no daily leads to the arcade', (await bare.locator('.daily-stage a[href="/arcade"]').count()) === 1, await text(bare.locator('.daily-line')));
+  await shots(bare, 'daily-none');
+  await go(bare, `${WEB}/scores`);
+  check('an empty board leads to its game', ((await bare.locator('.ac-empty a').first().getAttribute('href')) ?? '').endsWith('/canvas'));
+  await go(bare, `${WEB}/rps`);
+  await bare.locator('.rps-quick').waitFor();
+  await shots(bare, 'rps-quick');
+  const handsBefore = (await json(playerContext, '/api/v1/quick')).left;
+  for (const move of ['Rock', 'Paper', 'Scissors']) await bare.locator('.rps-quick').getByRole('button', { name: move, exact: true }).click();
+  await bare.locator('.rps-quick').getByRole('button', { name: 'Throw', exact: true }).click();
+  await bare.locator('.rps-quick').getByRole('button', { name: 'Again', exact: true }).click();
+  await bare.locator('.rps-quick').getByRole('button', { name: 'Rock', exact: true }).waitFor();
+  check('with no tournament on, RPS is a match to play, one hand after another', (await json(playerContext, '/api/v1/quick')).left === handsBefore - 1);
+  await bare.close();
+
   // ---- How streaks work: the rules are picture cards behind the streak card's "?" key ----------------------
   const how = page.locator('dialog.ht[open]');
   const askHow = page.getByRole('button', { name: 'How streaks work' });

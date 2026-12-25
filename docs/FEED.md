@@ -25,7 +25,7 @@ A guest's game and a load-test account's play write nothing. A new kind is one e
 
 ## 3. The catch-up
 
-1. **Today first.** The first card is always today's daily game for this reader (waiting, done, or not offered at this campus) with their streak from the stored streak. Waiting, it says so with the streak: "Today's five are up. Day 6 of your streak." Once they have played, it carries their five points and the provisional score, as the daily game stored them.
+1. **Today first.** The first card is always today's daily game for this reader (waiting or done) with their streak from the stored streak. On a day with no daily (the game is not offered at this campus, or the prompt bank could not fill the day: `hasGame`, which reads and never picks) it is the arcade instead, "Pick a game.", and never says five are up. Waiting, it says so with the streak: "Today's five are up. Day 6 of your streak." Once they have played, it carries their five points and the provisional score, as the daily game stored them.
 2. **Then what is stored.** After Today come the stored cards (§3a): what happened to the reader, then what the whole campus is told. None of them is an event in `feed_events`; each is read from the rows that already hold the thing, at the moment the feed is read.
 3. **This week's game.** The page adds one card for the featured game when it can be played now (the game registry, `src/platform/games.ts`), after the reader's own cards: its cover, how long is left when the game has a stored end, and where the reader's crew stands on the week's board when it has a score ("Ends in 3 days. Night Owls #2 of 7"). It is not sent by the API and takes no place in the cap.
 4. **The window** runs from the reader's last catch-up to now, and never more than 7 days back.
@@ -170,6 +170,7 @@ Rock paper scissors, played in the card. A player picks a hand of three throws a
 - **A stored hand is met once by each player.** A player who has seen a hand never meets it again, so nobody can learn a hand and come back to beat it. A player's newest hand is the one others meet.
 - **A match somebody won is news** (`quick.won`, §2), by handle. A campus day's quick matches fold into one card: "@ana, @ben and 2 more won quick matches". The reader's own fold into another, which comes first: "You won 2 of 3 quick matches", with the players they met. This is how a player whose hand was waiting hears how it went.
 - **20 hands a day for each player** (`quick.perDay` in the rewards file, at most 50; 0 turns the quick match off). The mix offers one card for each hand left. At zero the card says "That's every hand for today".
+- **It is also the RPS room's own game** (`RPS.md` §4): the same card at `/rps`, one hand after another, with the same hands a day.
 - **Nothing is paid and nothing is staked.** A quick match gives no tickets, no points and no place on a board.
 
 ### 7.7 One card to a screen
@@ -261,6 +262,7 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 | `POST /api/v1/feed/mix/:id` | Account, own card | `{ "ms"?, "done"?, "less"? }` (`feed.MixMark`). 204 |
 | `POST /api/v1/feed/reset` | Account | Lifts every "show less". 204 |
 | `POST /api/v1/feed/sponsor/:id/seen` | Account, own card | A sponsored card was half on screen for a second (§11). Counts one view, once. 204 |
+| `GET /api/v1/quick` | Account | Whether the quick match is on and the hands left today (`quick.QuickHome`), for the RPS room |
 | `POST /api/v1/quick` | Account | `{ "moves": [three throws] }`. Locks a hand and answers how it went (`quick.QuickResponse`): `played` with both hands, the other player and the score, or `waiting`. 404 when off, 409 when today's hands are used, 422 for anything that is not three throws |
 
 ## 10. Tests

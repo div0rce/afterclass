@@ -14,6 +14,9 @@ const PINK = '#ff4d8f';
 const YELLOW = '#ffd635';
 const CYAN = '#51e9f4';
 
+/** The arcade's light on a card about it: its blue, and its six-letter word on one line. */
+export const ARCADE_LIGHT = { '--room': '#2743ff', '--room-ink': '#fff', '--fd-word': 'min(36cqw, 52cqh)' } as CSSProperties;
+
 /** How a part of a scene arrives: up from behind the counter, out of nothing, or down from above. */
 export type Entrance = 'rise' | 'pop' | 'drop';
 

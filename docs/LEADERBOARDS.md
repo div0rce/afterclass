@@ -138,7 +138,7 @@ A whole `GET /api/v1/scores` for `quad.placed` with all 5,040 ranked answered in
 
 ## 10. The page
 
-`/scores` on the platform host (`apps/web/src/app/(platform)/scores/page.tsx`, styles in `apps/web/src/platform/scores.css`). Its controls are built from `GET /scores/boards` and the choice lives in the URL (`?board=&scope=&period=`). The top three stand on a podium, the rest are rows, the caller's own row is pinned above the tab bar when it is further down than what is loaded, and "Load more" follows the cursor. Empty boards say how to get on them. It works signed out for public boards.
+`/scores` on the platform host (`apps/web/src/app/(platform)/scores/page.tsx`, the room in `apps/web/src/platform/scores.tsx`, styles in `scores.css` beside it). Its controls are built from `GET /scores/boards` and the choice lives in the URL (`?board=&scope=&period=`). The top three stand on a podium, the rest are rows, the caller's own row is pinned above the tab bar when it is further down than what is loaded, and "Load more" follows the cursor. An empty board has one key, straight to the thing that puts a player on it (`firstKey`). It works signed out for public boards.
 
 ## 11. Tests
 
