@@ -8,6 +8,7 @@ const stored = new Map<string, string>();
 const page = (webkit?: unknown): void => {
   vi.stubGlobal('window', {
     webkit,
+    addEventListener: () => undefined,
     localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v), removeItem: (k: string) => void stored.delete(k) },
   });
 };
@@ -51,6 +52,19 @@ describe('inside the app', () => {
     vi.stubGlobal('navigator', { vibrate: (p: unknown) => (buzzed.push(p), true) });
     feel('win');
     expect(buzzed).toEqual([[12, 60, 24]]);
+  });
+
+  it('a result on the feed is felt through the app, once, and a press is left to the app', async () => {
+    const seen = shell(() => true);
+    const buzzed: unknown[] = [];
+    vi.stubGlobal('navigator', { vibrate: (p: unknown) => (buzzed.push(p), true) });
+    const { buzz } = await import('./feed-juice');
+    buzz('right');
+    buzz('wrong');
+    buzz('tap');
+    await Promise.resolve();
+    expect(seen).toEqual([{ do: 'feel', kind: 'win' }, { do: 'feel', kind: 'fail' }]);
+    expect(buzzed).toEqual([]);
   });
 
   it('a full-screen page asks for the whole screen and gives it back', async () => {

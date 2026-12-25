@@ -194,7 +194,7 @@ Every card is a drawn scene in the color of the game it is about, standing on an
 A reel that answers a thumb feels alive; one that does not feels like a page. Every sound is made in the browser from a few notes (`src/platform/feed-juice.ts`): there is no audio file and nothing is fetched. A card coming to rest, a tap, a right call, a miss and a mark each have one, all short and quiet.
 
 - **Sound starts after the first tap or key**, as browsers require, and never before.
-- **Touch:** a phone that can vibrate gives a short tick on a tap and a pattern on a result. An iPhone's browser cannot vibrate; from Safari 18 it gives one system tick, inside a tap only.
+- **Touch:** a phone that can vibrate gives a short tick on a tap and a pattern on a result. An iPhone's browser cannot vibrate; from Safari 18 it gives one system tick, inside a tap only. In the iPhone app a result is the phone's own success or error feel ([IOS.md](IOS.md) §1), and a tap is the app's.
 - **One switch, "Sound", on every mix card's gear**, kept on the device (`ac.feed.sound`). Off means silent and still.
 - **Reduce motion** leaves sound as the switch says and drops every slide and shake.
 
