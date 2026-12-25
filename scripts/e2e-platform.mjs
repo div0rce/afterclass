@@ -930,8 +930,12 @@ try {
     const evening = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
     const open = await evening.newPage();
     let sky = { light: 'day', weather: 'clear' };
+    let asked = 0;
+    let held = Promise.resolve();
     await open.route('**/api/v1/room', async (route) => {
       if (route.request().method() !== 'GET') return route.continue();
+      asked += 1;
+      await held;
       const res = await route.fetch();
       const answer = await res.json();
       return route.fulfill({ response: res, json: { ...answer, sky: { ...answer.sky, ...sky } } });
@@ -958,6 +962,17 @@ try {
     await later;
     await open.clock.runFor(500);
     check('night falls and rain starts over a room that stays open', (await open.locator('.rm-view').getAttribute('data-light')) === 'night' && (await open.locator('.hs-falling[data-kind="rain"]').count()) === 1, String(await open.locator('.rm-view').getAttribute('data-light')));
+    // Coming back to the tab while the sky is being asked for does not start a second round of asking.
+    let answerNow;
+    held = new Promise((done) => { answerNow = done; });
+    asked = 0;
+    await open.clock.runFor(5 * 60_000 + 1000);
+    await open.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await open.clock.runFor(3000);
+    await sleep(200);
+    check('one request for the sky at a time, however often the player comes back', asked === 1, String(asked));
+    answerNow();
+    await open.unrouteAll({ behavior: 'wait' });
     await evening.close();
   }
   // Only a friend of a player who said they are 18 or over is told the hall; to anyone else it is as if none were picked.
