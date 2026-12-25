@@ -4,7 +4,7 @@
 // @ana. Parts that move carry an `fd-a-*` class that feed.css animates.
 import type { ReactElement, ReactNode } from 'react';
 import type { platform, room, rps } from '@quad/core';
-import { Person, type Over } from './character';
+import { Person, tileOf, type Over } from './character';
 import { runs } from './pixels';
 import { usePlayer } from './player';
 
@@ -697,6 +697,42 @@ export function NoteScene(): ReactElement {
           <circle cx="0" cy="-84" r="15" fill="#ff4d8f" stroke={INK} strokeWidth="4" />
         </g>
       </g>
+    </Board>
+  );
+}
+
+/**
+ * A playable moment with a number to it: whoever's play it was, behind the counter, with the number
+ * on a plate at their left: the card's rail of keys runs down the right. `mood` is theirs once the reader has had a try.
+ */
+export function MomentScene({ owner, plate, mood = 'glad' }: { readonly owner: Who; readonly plate: string | null; readonly mood?: Mood }): ReactElement {
+  return (
+    <Board>
+      {crowd(226, 28)}
+      {player(owner, 200, 268, 74, mood, mood === 'glad' ? 'fd-a-bob' : undefined)}
+      {plate === null ? null : tag(112, 204, plate, -8, '#ffd635')}
+    </Board>
+  );
+}
+
+/** Quad ground one player holds: the canvas in nine parts, theirs filled in their color, and them beside it. */
+export function TurfScene({ owner, part, held }: { readonly owner: Who; readonly part: string; readonly held: number }): ReactElement {
+  const cell = 24;
+  const [x0, y0] = [48, 186];
+  const col = part.includes('left') ? 0 : part.includes('right') ? 2 : 1;
+  const row = part.startsWith('top') ? 0 : part.startsWith('bottom') ? 2 : 1;
+  const mine = tileOf(owner.look);
+  return (
+    <Board>
+      {player(owner, 326, 340, 50, 'glad', 'fd-a-bob')}
+      <rect x={x0 - 12 + 10} y={y0 - 12 + 10} width={9 * cell + 24} height={9 * cell + 24} rx="18" fill={INK} opacity="0.3" />
+      <rect x={x0 - 12} y={y0 - 12} width={9 * cell + 24} height={9 * cell + 24} rx="18" fill={INK} />
+      {Array.from({ length: 81 }, (_, i) => {
+        const [cx, cy] = [i % 9, Math.floor(i / 9)];
+        const theirs = Math.floor(cx / 3) === col && Math.floor(cy / 3) === row;
+        return <rect key={i} className={theirs ? 'fd-a-blink' : undefined} x={x0 + cx * cell + 2} y={y0 + cy * cell + 2} width={cell - 4} height={cell - 4} rx="4" fill={theirs ? mine : '#1e2456'} />;
+      })}
+      {tag(92, 150, held.toLocaleString('en-US'), -8, '#ffd635')}
     </Board>
   );
 }

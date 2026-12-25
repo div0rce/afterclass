@@ -8,6 +8,7 @@ import { daily } from './daily.js';
 import { drops } from './drops.js';
 import { feed } from './feed.js';
 import { quick } from './quick.js';
+import { moments } from './moments.js';
 import { sittings } from './sittings.js';
 import { money } from './money.js';
 import { rooms } from './rooms.js';
@@ -52,6 +53,7 @@ export function createPlatformRepository(db: Db) {
     drops: drops(db),
     feed: feed(db),
     quick: quick(db),
+    moments: moments(db),
     sittings: sittings(db),
     money: money(db),
     wrapped: wrapped(db),
@@ -132,6 +134,7 @@ export type {
 export type { CrewFinds, DropRow, DropsRepository, NewDrop, NewSeason, SeasonRow } from './drops.js';
 export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';
 export type { QuickLocked, QuickRepository } from './quick.js';
+export type { MomentRow, MomentsRepository, MomentTryRow, OpenMomentRow } from './moments.js';
 export type { NewSitting, SittingsRepository } from './sittings.js';
 export type { MoneyRepository } from './money.js';
 export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';

@@ -1,0 +1,4 @@
+# Playable moments: the reel deals what other players' finished games left to be played, and the catch-up says who went for yours (asked for Dec 25)
+/feed*
+# The policy says what a finished game leaves for others and how long it is kept
+/privacy

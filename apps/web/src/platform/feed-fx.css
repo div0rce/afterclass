@@ -260,3 +260,18 @@
   color: var(--ink);
   font: 900 calc(84 * var(--u)) / 1 var(--font-display, inherit);
 }
+
+/* ---- A playable moment (docs/MOMENTS.md): as many throws as the match has left, on one row -------- */
+
+.fx-throws {
+  display: grid;
+  grid-auto-columns: minmax(0, 56px);
+  grid-auto-flow: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.fx-met {
+  inset: auto 16px 12px;
+  width: auto;
+}
