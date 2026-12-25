@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { room as rules } from '@quad/core';
 import { api, useApi } from './api';
+import { useOpening, useWayBack } from './motion';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { Scene } from './room-scene';
@@ -56,8 +57,10 @@ type SheetName = 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kep
 
 /** The way out: the room covers the whole screen, so it carries its own. */
 function Leave(): ReactElement {
+  // Back to the screen the room was opened from (platform/motion.tsx), not always the feed.
+  const back = useWayBack();
   return (
-    <Link className="rm-round" href="/" aria-label="Leave the room">
+    <Link className="rm-round" href={back} aria-label="Leave the room">
       <Sprite name="undo" size={20} />
     </Link>
   );
@@ -91,6 +94,7 @@ function Shut({ title, line, mark, children }: { readonly title: string; readonl
 
 /** A room that is still loading: the floor, with nothing on it yet. */
 function Skeleton(): ReactElement {
+  useOpening();
   return (
     <section className="rm-shut" data-state="loading" aria-busy="true">
       <div className="rm-wait" role="status" aria-label="Opening the room" />

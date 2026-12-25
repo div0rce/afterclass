@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import type { platform } from '@quad/core';
-import { api } from './api';
+import { api, forget } from './api';
 import { openBeforeSetup, setupAddress, unfinished } from './setup';
 
 export type Player = Extract<platform.AccountResponse, { authenticated: true }>;
@@ -25,7 +25,14 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     () =>
       api<platform.AccountResponse>('GET', '/api/v1/account').then((res) => {
         // A failed request keeps what we knew; only a real answer changes who is playing.
-        if (res.ok && res.data) setPlayer(res.data.authenticated ? res.data : null);
+        if (res.ok && res.data) {
+          const next = res.data.authenticated ? res.data : null;
+          setPlayer((known) => {
+            // Somebody else (or nobody) is playing now: nothing the last player was shown is kept.
+            if (known !== undefined && (known?.card.handle ?? null) !== (next?.card.handle ?? null)) forget();
+            return next;
+          });
+        }
         else setPlayer((known) => (known === undefined ? null : known));
       }),
     [],
