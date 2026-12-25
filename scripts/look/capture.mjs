@@ -84,8 +84,10 @@ async function settle(page) {
  * that moves by itself is marked on the page with data-look="live" and painted over.
  */
 async function still(page) {
-  await page
+  const flattened = await page
     .evaluate(() => {
+      const boxes = () => document.body.querySelectorAll('*').length;
+      const before = boxes();
       const rules = [
         [/\b(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z?\b/g, (m, day) => `${day} 00:00`], // a timestamp shown raw
         [/\b\d{1,2}:\d{2}(:\d{2})?(\s?[AP]M)?\b/gi, (m) => `00:00${/m$/i.test(m) ? ' PM' : ''}`],
@@ -106,7 +108,12 @@ async function still(page) {
       }
       // A <time> is a clock or a date by its own word, however its pieces are nested.
       for (const el of document.body.querySelectorAll('time')) {
-        if (/\d/.test(el.textContent) && !el.closest('[data-look="live"]')) el.textContent = el.textContent.replace(/\d+/g, '00');
+        if (el.closest('[data-look="live"]')) continue;
+        // Text by text: writing the whole element would flatten a countdown's boxes into one line of words.
+        const pieces = document.createTreeWalker(el, 4);
+        for (let node = pieces.nextNode(); node; node = pieces.nextNode()) {
+          if (/\d/.test(node.nodeValue)) node.nodeValue = node.nodeValue.replace(/\d+/g, '00');
+        }
       }
       // A framework writes "5h 18m 21s" as several pieces of text in one element: read them as the one line they are.
       for (const el of document.body.querySelectorAll('*')) {
@@ -122,8 +129,11 @@ async function still(page) {
         const value = input.value.replace(/\/r\/[0-9A-Z]{2,}/g, (m) => `/r/${'0'.repeat(m.length - 3)}`).replace(/\blocalhost:\d{2,5}/g, 'localhost');
         if (value !== input.value) input.value = value;
       }
+      return before - boxes();
     })
-    .catch(() => {});
+    .catch(() => 0);
+  // Only words may be rewritten. An element lost here is a piece of the design nobody compares any more.
+  if (flattened > 0) throw new Error(`the look check itself removed ${flattened} element${flattened === 1 ? '' : 's'} from the page while stilling its clocks`);
 }
 
 /**

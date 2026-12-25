@@ -38,3 +38,9 @@ test('players read "crew", and code keeps its own word', () => {
   assert.deepEqual(rules("const name = viewer.guild?.name ?? 'your crew';"), []);
   assert.deepEqual(rules('// The page of one guild'), []);
 });
+
+test("the event log's numbering is not copy", () => {
+  assert.deepEqual(rules('{meta.eventCount.toLocaleString()} events (seq {meta.fromSeq}–{meta.toSeq})'), ['engine-words']);
+  assert.deepEqual(rules('void fetchArchiveAt(term, seq).then((snap) => {'), []);
+  assert.deepEqual(rules('const next = Math.min(seq + 1, maxSeq);'), []);
+});

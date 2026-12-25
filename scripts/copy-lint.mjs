@@ -23,6 +23,7 @@ export const RULES = [
   { id: 'disguised-ad', why: 'wording that passes a placement off as a recommendation; label ads "Sponsored"', re: /\b(recommended for you|picked for you|hand-?picked for you|you might (also )?like|you may (also )?like|editor'?s pick)\b/i },
   // Players only ever see "crew"; guild is the name in code and addresses (docs/FRONTEND.md §9f).
   { id: 'guild', why: 'players see "crew", never "guild"', re: /\b(an?|the|your|my|our|this|that|every|each|no|new|any|one|another|bigger|biggest|best|top|join|found|leave)\s+guilds?\b(?![.?]\w)/i },
+  { id: 'engine-words', why: 'the event log\'s own numbering, which means nothing to a player', re: /\(\s*seq\s+[{\d]/i },
 ];
 
 const ALLOW = /copy-lint:\s*allow\s+([a-z-]+)/;

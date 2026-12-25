@@ -494,6 +494,12 @@
   background: var(--deck);
 }
 
+/* A browser hangs a legend on its fieldset's top edge, half out of the card. Floated, it is the card's first row. */
+.ac-card > .ac-legend {
+  float: left;
+  padding: 0;
+}
+
 .ac-card h3 {
   font-size: 1.1rem;
   font-weight: 800;
