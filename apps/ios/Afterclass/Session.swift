@@ -1,5 +1,6 @@
 // Who is playing, for the Swift screens: the same one request the site makes, asked again whenever the
 // session changes in either place (docs/IOS.md §1a).
+import Combine
 import Foundation
 import WebKit
 

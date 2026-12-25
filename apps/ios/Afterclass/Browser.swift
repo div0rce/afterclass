@@ -81,6 +81,8 @@ final class Browser: NSObject, ObservableObject {
         stale = false
         if MainTab.standing(at: path) == tab, view.url != nil {
             view.scrollView.setContentOffset(.zero, animated: true)
+            // The feed scrolls inside its page, so the page does that part itself.
+            view.evaluateJavaScript(Native.topHook, completionHandler: nil)
         } else {
             URL(string: "https://\(site.root)\(tab.path)").map(open)
         }
@@ -92,7 +94,7 @@ final class Browser: NSObject, ObservableObject {
             stale = false
             URL(string: "https://\(site.root)\(tab.path)").map(open)
         } else {
-            view.evaluateJavaScript("window.dispatchEvent(new Event('focus'))", completionHandler: nil)
+            view.evaluateJavaScript(Native.wakeHook, completionHandler: nil)
         }
     }
 

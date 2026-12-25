@@ -18,6 +18,7 @@ import { Card, NIGHT, ReportPlayer } from './feed-card';
 import { play, setCalm } from './feed-juice';
 import { Mix, type NewsFrame } from './feed-mix';
 import { ReelRun, RunBadge } from './feed-run';
+import { TOP } from './native';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { Standing, Stored, standingShort } from './feed-stored';
 import { Sponsored } from './feed-sponsor';
@@ -443,6 +444,8 @@ export function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; rea
     };
     fit();
     window.addEventListener('resize', fit);
+    const top = (): void => el.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    window.addEventListener(TOP, top);
     // A card that comes to rest under the reader's thumb makes a small sound, once.
     let rested = 0;
     const where = (): void => {
@@ -504,6 +507,7 @@ export function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; rea
     el.addEventListener('keydown', key);
     return () => {
       window.removeEventListener('resize', fit);
+      window.removeEventListener(TOP, top);
       el.removeEventListener('scroll', where);
       el.removeEventListener('wheel', wheel);
       el.removeEventListener('touchstart', touchStart);

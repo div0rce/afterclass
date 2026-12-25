@@ -142,3 +142,8 @@ export async function turnRemindOff(): Promise<void> {
   write(REMIND_AT_KEY, null);
   await ask({ do: 'remind', at: null });
 }
+
+/** Said by the app on `window`: this page's tab is up again, so what it shows may have changed elsewhere. */
+export const WAKE = 'afterclass:wake';
+/** Said by the app on `window`: a second tap on the tab that is up, so go back to the top. */
+export const TOP = 'afterclass:top';

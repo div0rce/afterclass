@@ -271,7 +271,7 @@ try {
 
   // ---- Every room in reach: the You button in the bar opens one page with all of them, no menus -------------------------
   await go(page, `${WEB}/shop`);
-  check('the tab bar is Room, Feed and Arcade', (await page.locator('.ac-tabs a').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/room /feed /arcade');
+  check('the tab bar is Feed, Arcade and Room', (await page.locator('.ac-tabs a').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/feed /arcade /room');
   await page.locator('.ac-bar a.ac-me').click();
   await page.waitForURL((url) => url.pathname === '/you');
   await page.locator('.ac-hub-card').waitFor();
@@ -667,7 +667,7 @@ try {
   await page.locator('.ac-tabs a[href="/room"]').click();
   const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.textContent ?? null }));
   check('a tapped tab lights before its screen arrives', onTap.lit === '/room', onTap.lit);
-  check('the way to the room is a bus pointed the way the Room tab sits, its sign a campus route', onTap.side === 'left' && /^[A-Z0-9 ]{1,6}$/.test(onTap.sign ?? ''), JSON.stringify(onTap));
+  check('the way to the room is a bus pointed the way the Room tab sits, its sign a campus route', onTap.side === 'right' && /^[A-Z0-9 ]{1,6}$/.test(onTap.sign ?? ''), JSON.stringify(onTap));
   await page.waitForURL((url) => url.pathname === '/room');
   await page.locator('.rm-view').waitFor();
   await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
@@ -678,7 +678,7 @@ try {
   const wayOut = await page.evaluate(() => document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null);
   await page.waitForURL((url) => url.pathname !== '/room');
   check('leaving the room goes back to the screen it was opened from', new URL(page.url()).pathname === '/arcade', page.url());
-  check('the way out is the bus the other way', wayOut === 'right', String(wayOut));
+  check('the way out is the bus the other way', wayOut === 'left', String(wayOut));
   await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
   // A second visit draws what the first one showed: the room never opens on its empty floor again.
   await page.locator('.ac-tabs a[href="/room"]').click();
@@ -717,11 +717,12 @@ try {
   // Inside the iPhone app (docs/IOS.md §1a): the app's own tab bar stands under the page. The page runs the
   // marks the Swift adds, word for word, against a stand-in for its side of the bridge.
   {
-    const swift = readFileSync(new URL('../apps/ios/Afterclass/Native.swift', import.meta.url), 'utf8');
-    const mark = /tabsHook = "([^"]+)"/.exec(swift)?.[1];
-    const cover = /coverHook = "(.+)"\n/.exec(swift)?.[1];
-    const links = /func linkHook[\s\S]*?return """\n([\s\S]*?)\n\s*"""/.exec(swift)?.[1]?.replace('\\(root)', new URL(WEB).host).replace('\\(list)', "'/arcade','/room','/notifications'");
+    const native = readFileSync(new URL('../apps/ios/Afterclass/Native.swift', import.meta.url), 'utf8');
+    const mark = /tabsHook = "([^"]+)"/.exec(native)?.[1];
+    const cover = /coverHook = "(.+)"\n/.exec(native)?.[1];
+    const links = /func linkHook[\s\S]*?return """\n([\s\S]*?)\n\s*"""/.exec(native)?.[1]?.replace('\\(root)', new URL(WEB).host).replace('\\(list)', "'/arcade','/room','/notifications'");
     if (!mark || !cover || !links) throw new Error('the marks the app puts on a page were not found in Native.swift');
+    const swift = (name) => new RegExp(`${name} = "(.+)"\\n`).exec(native)?.[1] ?? `throw new Error('${name} is gone')`;
     const app = await browser.newContext({ viewport: { width: 393, height: 852 }, storageState: await playerContext.storageState() });
     // As text, not a function: the page's own rules forbid making code from a string.
     await app.addInitScript(`
@@ -752,6 +753,12 @@ try {
     check('the feed has the app\'s tab bar', (await bar()) === true);
     if (SHOTS) await phone.screenshot({ path: `${SHOTS}/in-app-feed.png` });
 
+    const reel = () => phone.evaluate(() => document.querySelector('.fd').scrollTop);
+    await phone.evaluate(() => { const el = document.querySelector('.fd'); el.scrollTo({ top: el.clientHeight, behavior: 'instant' }); });
+    const down = await until(reel, (y) => y > 100);
+    await phone.evaluate(swift('topHook'));
+    check('a second tap on the feed\'s tab goes back to the first card', down > 100 && (await until(reel, (y) => y === 0)) === 0, String(down));
+
     await phone.locator('.ac-bar a[href="/notifications"]').first().click();
     const handed = await phone.evaluate(() => window.asked.filter((m) => m.do === 'open').map((m) => new URL(m.url).pathname).join(' '));
     check('a tap on a path drawn in Swift goes to the app, and the page stays', handed === '/notifications' && new URL(phone.url()).pathname === '/feed', handed);
@@ -763,6 +770,21 @@ try {
     const covered = await until(bar, (on) => on === false);
     await phone.evaluate(() => document.getElementById('probe').close());
     check('the bar steps aside for anything open over the page, and comes back', covered === false && (await until(bar, (on) => on === true)) === true);
+
+    // A tab kept while the player was elsewhere asks for its page's data again; the feed holds its place.
+    const wakes = async (path, api) => {
+      await go(phone, `${WEB}${path}`);
+      await phone.waitForTimeout(1500);
+      const asked = [];
+      const note = (request) => asked.push(new URL(request.url()).pathname);
+      phone.on('request', note);
+      await phone.evaluate(swift('wakeHook'));
+      await phone.waitForTimeout(800);
+      phone.off('request', note);
+      return asked.includes(api);
+    };
+    check('the room asks what changed when its tab is up again', await wakes('/room', '/api/v1/room'));
+    check('and the feed stays on its card', !(await wakes('/feed', '/api/v1/feed')));
 
     await go(phone, `${WEB}/character`);
     check('the character maker has no bar', (await bar()) === false);

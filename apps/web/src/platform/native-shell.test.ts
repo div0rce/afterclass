@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { TOP, WAKE } from './native';
 import { SPRITES } from './pixels';
 import { ROOMS, TABS } from './rooms';
 import { REASONS } from './social';
@@ -93,6 +94,13 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
 
   it('stands in one order: Feed, Arcade, Room', () => {
     expect(tabs).toEqual(['feed', 'arcade', 'room']);
+  });
+
+  it('tells a page its tab is up again, or was tapped twice, in the words the page listens for', () => {
+    expect(native).toContain(`wakeHook = "window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('${WAKE}'))"`);
+    expect(native).toContain(`topHook = "window.dispatchEvent(new Event('${TOP}'))"`);
+    expect(shell('Browser.swift')).toContain('Native.wakeHook');
+    expect(shell('Browser.swift')).toContain('Native.topHook');
   });
 
   it('puts the site\'s bar away with the mark the shell makes, and keeps its measure', () => {
