@@ -17,6 +17,7 @@ stub "$T/stub/curl" 'case "${*: -1}" in
   http://127.0.0.1:8088/readyz) cat "'"$T"'/prod" 2> /dev/null ;;
   http://127.0.0.1:8098/readyz) echo "{\"ready\":true}" ;;
   http://127.0.0.1:8098/) echo 200 ;;
+  http://127.0.0.1:3033/readyz) echo "{\"ready\":true}" ;;
   https://*) echo "curl ${*: -1}" >> "$LOG"; cat "'"$T"'/wall" 2> /dev/null ;;
 esac'
 stub "$T/stub/df" 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
@@ -26,7 +27,13 @@ stub "$T/stub/nproc" 'echo 512'
 stub "$T/stub/loginctl" 'echo yes'
 stub "$T/stub/sleep" ':'
 stub "$T/stub/pnpm" ':'
-stub "$Q/bin/node" 'echo "node $*" >> "$LOG"'
+stub "$Q/bin/node" 'echo "node $*" >> "$LOG"
+case "$*" in
+  dist/index.js) echo "api on $HOST:$PORT for $AFTERCLASS_MAIL_ONLY_TO, tokens $QUAD_LOG_MAIL_TOKEN, provider ${EMAIL_PROVIDER:-none}, key ${RESEND_API_KEY:-none}${EMAIL_API_KEY:-}, database $DATABASE_URL" >> "$LOG"; ls -l ../../run/demo-api.log 2> /dev/null >> "$LOG" ;;
+  *--emails) echo demo-one@rutgers.edu,demo-two@rutgers.edu ;;
+  *--staff-only) echo frontdesk ;;
+  *demo-campus.mjs*) exit "$(cat "'"$T"'/demo" 2> /dev/null || echo 0)" ;;
+esac'
 stub "$Q/bin/caddy" ':'
 stub "$Q/bin/cloudflared" 'echo "cloudflared $*" >> "$LOG"
 case "$*" in
@@ -216,6 +223,33 @@ run staff nobody_here
 is "staff names an account that exists" "$(says 'no test account is called')" 1
 run staff "x'; DROP"
 is "and takes a plain username only" "$(says 'usage: testsite.sh staff')" 1
+
+# Made-up players.
+echo 1 > "$T/psql"
+run demo
+is "the made-up players need a tree that has them" "$(says 'has no scripts/demo-campus.mjs')" 1
+mkdir -p "$S/app/scripts"; : > "$S/app/scripts/demo-campus.mjs"; echo '{}' > "$T/drafts.json"
+run demo "$T/nothing-here.json"
+is "and prompt files that exist" "$(says 'no file')" 1
+run demo --friend "x'; DROP"
+is "and a plain username for a friend" "$(says 'usage: testsite.sh demo')" 1
+set_env DATABASE_URL postgresql://q:pw@127.0.0.1:5432/quad
+run demo
+is "they are never made in production's database" "$(says 'must be the test database')" 1
+cp "$T/env.good" "$S/test.env"; : > "$LOG"
+run demo --friend owner_1 "$T/drafts.json"
+is "the made-up players go in" "$rc" 0
+is "through an API that mails nobody, answers them only, and is on this machine" "$(grep -c '^api on 127.0.0.1:3033 for demo-one@rutgers.edu,demo-two@rutgers.edu, tokens 1, provider none, key none, database postgresql://actest:[0-9a-f]*@127.0.0.1:5442/afterclass_test$' "$LOG")" 1
+is "whose log is private" "$(grep -c '^-rw------- .*demo-api.log$' "$LOG")" 1
+is "and gone afterwards" "$(ls "$S/run" | grep -c demo-api || true)" 0
+is "the desk is an admin before the rest runs" "$(grep -n "staff-only\|lower('frontdesk')\|--friend" "$LOG" | sed 's/.*\(staff-only\|frontdesk\|--friend\).*/\1/' | tr '\n' ' ')" "staff-only frontdesk --friend "
+is "the prompts and the friend are passed on" "$(grep -c -- "--api http://127.0.0.1:3033 --host test.example --log $S/run/demo-api.log --friend owner_1 --prompts $T/drafts.json$" "$LOG")" 1
+is "the site's own settings still log no token and write to its owner only" "$(grep -c '^QUAD_LOG_MAIL_TOKEN=0$\|^AFTERCLASS_MAIL_ONLY_TO=owner@scarletmail.rutgers.edu$' "$S/test.env")" 2
+echo 1 > "$T/demo"
+run demo
+is "a run that did not finish says so" "$rc $(says 'did not go in')" "1 1"
+is "and leaves no log of sign-ins either" "$(ls "$S/run" | grep -c demo-api || true)" 0
+rm "$T/demo"
 
 run destroy
 is "destroy asks to be sure" "$rc" 1
