@@ -61,12 +61,18 @@ const KEYS = 'button:not(:disabled), [role="button"], a.ac-btn';
 /** Whether the app answers this press with a tap: any key, but not one on the feed while the feed's Sound is off. */
 export const pressAnswers = (target: Pick<Element, 'closest'>, feedSound: boolean): boolean => target.closest(KEYS) !== null && (feedSound || target.closest('.fd-room') === null);
 
+/** How many parts of the page fill the screen now: first run, and the character maker inside it. */
+let holding = 0;
+
 /**
  * A page that fills the screen and pads itself with `env(safe-area-inset-*)` asks for the whole
  * screen, island and home bar included. It lasts until the page is left; say `false` when leaving.
+ * One such part may open inside another: the screen is given back when the last of them has left.
  */
 export function bleed(on: boolean): void {
-  void ask({ do: 'bleed', on });
+  const had = holding > 0;
+  holding = Math.max(0, holding + (on ? 1 : -1));
+  if (holding > 0 !== had) void ask({ do: 'bleed', on });
 }
 
 const allowed = (answer: unknown): Allowed | null => (answer === 'on' || answer === 'off' || answer === 'ask' ? answer : null);

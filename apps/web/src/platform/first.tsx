@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { Sprite } from './pixels';
 import { Lounge, type LoungeProps } from './lounge';
+import { bleed } from './native';
 import { roomStyle } from './ui';
 
 /** Every screen of first run, left to right. Which way a change slides comes from here. */
@@ -89,6 +90,11 @@ interface Slide {
 export function First({ view }: { readonly view: View }): ReactElement {
   const frame = useSeen();
   const { screen, title, body, lounge, tag, along, over } = view;
+  // In the iPhone app the lounge goes up behind the island (start.css pads for it and the home bar).
+  useEffect(() => {
+    bleed(true);
+    return () => bleed(false);
+  }, []);
   const node = (
     <>
       {title ? (
