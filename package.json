@@ -20,6 +20,7 @@
     "test:e2e:quad": "node scripts/e2e-quad-gameplay.mjs",
     "test:e2e:platform": "node scripts/e2e-platform.mjs",
     "test:e2e:layout": "node scripts/e2e-layout.mjs",
+    "test:look": "bash scripts/look/run.sh",
     "test:e2e:install": "playwright install chromium",
     "test:visual": "node scripts/visual-frontend-gate.mjs",
     "build": "turbo run build",

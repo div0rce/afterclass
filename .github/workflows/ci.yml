@@ -79,7 +79,7 @@ jobs:
       # "free" beside a price, ads worded as recommendations).
       - name: Copy lint
         run: |
-          node --test scripts/copy-lint.test.mjs scripts/bench/pulse-gate.test.mjs scripts/ucompute/u01-read.test.mjs
+          node --test scripts/copy-lint.test.mjs scripts/bench/pulse-gate.test.mjs scripts/ucompute/u01-read.test.mjs scripts/look/compare.test.mjs
           pnpm check:copy
 
       # docs/README.md lists every doc and links nowhere broken (ADR-0017).
@@ -354,11 +354,92 @@ jobs:
         if: failure()
         run: tail -n 200 api.log web.log edge.log
 
+  # Every screen of this pull request beside the same screen of the commit it started from
+  # (docs/TESTING.md §5.3). A screen that changed must be named in look/changes/; an email must carry
+  # pictures a mail app can fetch. Nothing is stored in the repository: main is the reference.
+  look:
+    name: look check (every screen, before and after)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: quad
+          POSTGRES_PASSWORD: quad
+          POSTGRES_DB: quad
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U quad -d quad" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          # The commit this branch started from is built too.
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          echo "127.0.0.1 afterclass.localhost quad.afterclass.localhost rutgers.localhost" | sudo tee -a /etc/hosts
+
+      - name: Look check
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: pnpm test:look -- "origin/$BASE_REF"
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: look-report
+          path: .look/report
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stack logs
+        if: failure()
+        run: tail -n 80 .look/*/build.log .look/*/api.log .look/*/web.log || true
+
+  # The iPhone shell still compiles (docs/IOS.md §4). Its screens are the site's, which the look check
+  # photographs at a phone's size with the app's user agent.
+  ios_build:
+    name: iPhone app builds
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Build for the simulator, unsigned
+        # bash by name, so a failed build is not hidden by the `tail` after it (pipefail).
+        shell: bash
+        run: xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build | tail -n 40
+
   # Preserve the existing required-check name while the implementation fans out for lower latency.
   verify:
     name: verify
     if: always()
-    needs: [quality, integration, release_validation, browser_suites]
+    needs: [quality, integration, release_validation, browser_suites, look, ios_build]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -368,8 +449,14 @@ jobs:
           INTEGRATION_RESULT: ${{ needs.integration.result }}
           RELEASE_RESULT: ${{ needs.release_validation.result }}
           BROWSER_RESULT: ${{ needs.browser_suites.result }}
+          LOOK_RESULT: ${{ needs.look.result }}
+          IOS_RESULT: ${{ needs.ios_build.result }}
+          EVENT: ${{ github.event_name }}
         run: |
           test "$QUALITY_RESULT" = success
           test "$INTEGRATION_RESULT" = success
           test "$RELEASE_RESULT" = success
           test "$BROWSER_RESULT" = success
+          test "$IOS_RESULT" = success
+          # The look check compares a pull request with where it started; a push to main has nothing to compare.
+          if [ "$EVENT" = pull_request ]; then test "$LOOK_RESULT" = success; else test "$LOOK_RESULT" = skipped; fi
