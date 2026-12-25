@@ -1,12 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 
 let data: platform.StreakResponse;
 vi.mock('./api', () => ({ api: vi.fn(), useApi: () => ({ data, error: '', status: 200, reload: () => undefined }) }));
+const { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W } = await import('./streak-fire');
 const { FreezeOffer, StreakCard, StreakFlame, watchDayEnd } = await import('./streak');
 
-const BASE: platform.StreakResponse = {
+/** The server's answer with some of it changed, and its own line to match. */
+const say = (s: Omit<platform.StreakResponse, 'standing'>): platform.StreakResponse => ({ ...s, standing: platform.streakStanding(s) });
+
+const BASE = say({
   current: 7,
   best: 9,
   freezes: 1,
@@ -25,7 +29,7 @@ const BASE: platform.StreakResponse = {
   ],
   rules: ['Your streak grows by one for each campus day.'],
   freezeRule: 'A missed day uses one freeze automatically if you hold one, and your streak carries on.',
-};
+});
 
 describe('the streak card', () => {
   it('shows the server’s numbers and the deadline as things, with no sentence on the card', () => {
@@ -56,34 +60,55 @@ describe('the streak card', () => {
   });
 
   it('marks the freeze the next play will spend, and says when a comeback pays', () => {
-    data = { ...BASE, playedToday: false, freezesNeeded: 1, comebackDue: true };
+    data = say({ ...BASE, playedToday: false, freezesNeeded: 1, comebackDue: true });
     const html = renderToStaticMarkup(<StreakCard />);
     expect(html).toContain('class="sk-block" data-ice="due"');
     expect(html).toContain('1 used on your next play');
     expect(html).toContain('a freeze covers it');
     expect(html).toContain('Welcome back');
-    data = { ...BASE, playedToday: false, current: 0 };
+    data = say({ ...BASE, playedToday: false, current: 0 });
     expect(renderToStaticMarkup(<StreakCard />)).toContain('Your streak ended');
-    data = { ...BASE, playedToday: true };
+    data = say({ ...BASE, playedToday: true });
     const played = renderToStaticMarkup(<StreakCard />);
     expect(played).toContain('data-today="done"');
     expect(played).toContain('class="sk-today-done"');
     expect(played).not.toContain('data-ice="due"');
   });
 
-  it('puts the count in the bar flame, filled only once there is a streak', () => {
+  it('burns the same stage on the card and in the bar, and moves up on the day each stage starts', () => {
+    const stageAt = (html: string): string | undefined => /data-stage="(\d)"/.exec(html)?.[1];
+    for (const [days, stage] of [[0, 0], [1, 1], [2, 1], [3, 2], [6, 2], [7, 3], [13, 3], [14, 4], [29, 4], [30, 5], [99, 5], [100, 6], [1200, 6]] as const) {
+      data = say({ ...BASE, current: days });
+      expect(stageAt(renderToStaticMarkup(<StreakCard />)), `${days} days on the card`).toBe(String(stage));
+      expect(stageAt(renderToStaticMarkup(<StreakFlame />)), `${days} days in the bar`).toBe(String(stage));
+    }
+  });
+
+  it('draws a fire that only ever grows, in more than one color, with a face once it is lit', () => {
+    const flame = 'rRvoOpyYaw';
+    const count = (rows: readonly string[], of: string): number => rows.join('').split('').filter((ch) => of.includes(ch)).length;
+    const lit = FIRE_STAGES.map(({ rows }) => count(rows, flame));
+    expect(lit[0]).toBe(0);
+    lit.forEach((n, i) => expect(n, `stage ${i} is bigger than the one before`).toBeGreaterThan(i === 0 ? -1 : (lit[i - 1] ?? 0)));
+    for (const { from, rows } of FIRE_STAGES) {
+      expect(rows, `from ${from}`).toHaveLength(FIRE_H);
+      expect(new Set(rows.map((r) => r.length)), `from ${from}`).toEqual(new Set([FIRE_W]));
+      // Every cell has a color, or it would be a hole in the drawing.
+      expect(rows.join('').replace(/\./g, '').split('').filter((ch) => !FIRE_COLORS[ch]), `from ${from}`).toEqual([]);
+      if (from === 0) continue;
+      expect(new Set(rows.join('').split('').filter((ch) => flame.includes(ch))).size, `from ${from}`).toBeGreaterThanOrEqual(4);
+      // The eyes are ink with flame on both sides, inside the fire and not on its outline.
+      expect(rows.some((r) => /[rRvoOpyYawehH]k+[rRvoOpyYawehH]+k+[rRvoOpyYawehH]/.test(r)), `from ${from}`).toBe(true);
+    }
+  });
+
+  it('puts the count in the bar with its label', () => {
     data = BASE;
     const lit = renderToStaticMarkup(<StreakFlame />);
-    expect(lit).toContain('sk-top sk-top--lit');
     expect(lit).toContain('>7</span>');
     expect(lit).toContain('aria-label="7 day streak, play today to keep it"');
-    data = { ...BASE, current: 0, playedToday: true };
-    const out = renderToStaticMarkup(<StreakFlame />);
-    expect(out).toContain('class="sk-top"');
-    expect(out).toContain('aria-label="0 day streak"');
-    // The outline draws fewer cells than the filled flame.
-    expect((out.match(/M/g) ?? []).length).toBeGreaterThan(0);
-    expect(out).not.toEqual(lit.replace('sk-top sk-top--lit', 'sk-top'));
+    data = say({ ...BASE, current: 0, playedToday: true });
+    expect(renderToStaticMarkup(<StreakFlame />)).toContain('aria-label="0 day streak"');
   });
 
   it('reloads the bar flame when the campus day ends, and when a tab hidden past midnight returns', () => {
@@ -107,7 +132,7 @@ describe('the streak card', () => {
   it('sells a freeze for its price, and not past the most a player can hold', () => {
     data = BASE;
     expect(renderToStaticMarkup(<FreezeOffer onBought={() => undefined} />)).toContain('Buy for');
-    data = { ...BASE, freezes: 2 };
+    data = say({ ...BASE, freezes: 2 });
     expect(renderToStaticMarkup(<FreezeOffer onBought={() => undefined} />)).toContain('the most');
   });
 });

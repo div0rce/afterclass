@@ -312,6 +312,29 @@ try {
   check('the hub is at most two phone screens long', hubLook.tall <= 2 * SIZES.phone.height, `${hubLook.tall}px`);
   // The achievement flash is a popover too, and no menu: it leaves by itself and has nothing to press.
   check('the shell has no menu to search through', (await page.locator('[popover]:not(.yay)').count()) === 0);
+  // The streak's fire: with a long streak's count in it, the bar still shows its whole name from 360px, the fire stays in its key,
+  // and the count never covers its face, which ends at row 22 of 32.
+  // At 320px the name gives way, as the bar's own rule says, but the fire takes no more than a key's 40px.
+  const longStreak = async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), current: 365, best: 365 } });
+  };
+  await page.route('**/api/v1/streak', longStreak);
+  for (const width of [320, 360, 390, 430, 600, 860, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await go(page, `${WEB}/you`);
+    await page.locator('.sk-top-fire[data-stage="6"]').waitFor();
+    await page.locator('.sk-card .sk-fire[data-stage="6"]').waitFor();
+    const bar = await page.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const mark = document.querySelector('.ac-bar-mark');
+      const [key, fire, n, bell, tix] = ['.sk-top', '.sk-top-fire', '.sk-top-n', '.ac-bell', '.ac-bar-tix'].map(box);
+      return { cut: mark.scrollWidth - mark.clientWidth, over: fire.top < key.top - 1 || fire.bottom > key.bottom + 1, touch: n.right > bell.left || fire.left < tix.right, inside: n.right <= key.right + 3, wide: key.width, face: n.left < fire.right && n.top < fire.top + (fire.height * 22) / 32 };
+    });
+    check(`a 365 day streak fits the bar at ${width}px`, (width < 360 || bar.cut <= 1) && (width >= 560 || bar.wide <= 40) && !bar.over && !bar.touch && !bar.face && bar.inside, JSON.stringify(bar));
+  }
+  await page.unroute('**/api/v1/streak', longStreak);
+  await page.setViewportSize(SIZES.phone);
   // The bar is one thin line and the page starts right under it (--ac-bar-h, platform/rooms.css).
   for (const [size, most] of [['phone', 52], ['desktop', 76]]) {
     await page.setViewportSize(SIZES[size]);
