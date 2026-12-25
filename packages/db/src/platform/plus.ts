@@ -182,10 +182,12 @@ export function plus(db: Db) {
 
   /**
    * An Afterclass+ Checkout Session they opened, added to the list account deletion closes: a player can
-   * have several open in several tabs, and each could be paid. Never onto a deleted account.
+   * have several open in several tabs, and each could be paid. False when the account is deleted: the
+   * session is on no list, so the caller must close it.
    */
-  async function rememberCheckout(userId: string, sessionId: string): Promise<void> {
-    await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { plusCheckoutIds: { push: sessionId } } });
+  async function rememberCheckout(userId: string, sessionId: string): Promise<boolean> {
+    const res = await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { plusCheckoutIds: { push: sessionId } } });
+    return res.count === 1;
   }
 
   /** Every subscription of theirs that can still charge them (`BILLABLE`): account deletion ends each. */
