@@ -1,5 +1,6 @@
 // The web view and its rules: our hosts load here, every other link opens in Safari, and a page
-// that cannot load hands over to the drawn "no signal" screen.
+// that cannot load hands over to the drawn "no signal" screen. Our own pages can also ask the phone
+// for what a page cannot do (print, a tap you can feel, a reminder): see `Native.swift`.
 import SwiftUI
 import UIKit
 import WebKit
@@ -9,11 +10,17 @@ final class Browser: NSObject, ObservableObject {
     @Published var lost = false
     @Published var ready = false
     @Published var path = "/"
+    /// The page asked to draw under the island and the home bar itself (a full-screen scene such as a room).
+    @Published var bleed = false
+    /// The page's own background, so the strips beside the island and the home bar are never another color.
+    @Published var tint: UIColor?
 
     let site: Site
     let view: WKWebView
     private var watch: NSKeyValueObservation?
+    private var shade: NSKeyValueObservation?
     private var saved: [ObjectIdentifier: URL] = [:]
+    private var reminders: Reminders?
 
     init(site: Site = .current) {
         self.site = site
@@ -24,10 +31,16 @@ final class Browser: NSObject, ObservableObject {
         // The site reads this to know it is inside the app (no "Add to Home Screen" step to offer).
         let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0"
         config.applicationNameForUserAgent = "AfterclassApp/\(version)"
+        // A web view has no print of its own: `window.print()` asks the shell for the iOS print sheet.
+        config.userContentController.addUserScript(WKUserScript(source: Native.printHook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Lets a page that asks for the whole screen read where the island and the home bar are.
+        config.userContentController.addUserScript(WKUserScript(source: Native.coverHook, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
+        view.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Native.channel)
+        reminders = Reminders { [weak self] path in self?.open(path: path) }
         view.allowsBackForwardNavigationGestures = true
         view.allowsLinkPreview = false
         view.isOpaque = false
@@ -38,12 +51,22 @@ final class Browser: NSObject, ObservableObject {
             let path = web.url?.path ?? "/"
             Task { @MainActor in self?.path = path }
         }
+        shade = view.observe(\.underPageBackgroundColor, options: [.initial, .new]) { [weak self] web, _ in
+            let color = web.underPageBackgroundColor
+            Task { @MainActor in self?.tint = color }
+        }
         open(site.start)
     }
 
     func open(_ url: URL) {
         lost = false
         view.load(URLRequest(url: url))
+    }
+
+    /// A page of ours by its path (a tapped reminder). Anything that does not make one of our addresses opens the start.
+    func open(path: String) {
+        let url = URL(string: "https://\(site.root)\(path)")
+        open(url.flatMap { site.owns($0) ? $0 : nil } ?? site.start)
     }
 
     /// Try again where the player was, or from the start when nothing ever loaded.
@@ -80,9 +103,21 @@ extension Browser: WKNavigationDelegate {
         }
         // Only the top page is held to our hosts; a frame inside it is the page policy's business.
         guard action.targetFrame?.isMainFrame ?? true else { return decisionHandler(.allow) }
-        if url.scheme == "about" || site.staysInApp(url) { return decisionHandler(.allow) }
-        if ["https", "http", "mailto", "tel", "sms"].contains(url.scheme ?? "") { leave(url) }
-        decisionHandler(.cancel)
+        switch site.move(to: url, from: webView.url) {
+        case .stay:
+            decisionHandler(.allow)
+        case .leave:
+            leave(url)
+            decisionHandler(.cancel)
+        case .drop:
+            decisionHandler(.cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // A freshly loaded document starts inside the safe area; a page that wants the whole screen asks
+        // again, and gives it back itself when the player moves on without a load.
+        bleed = false
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -137,7 +172,11 @@ extension Browser: WKUIDelegate {
     // A link that asks for a new window: ours loads here, anything else leaves.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url {
-            if site.staysInApp(url) { open(url) } else { leave(url) }
+            switch site.move(to: url, from: webView.url) {
+            case .stay: open(url)
+            case .leave: leave(url)
+            case .drop: break
+            }
         }
         return nil
     }
@@ -161,7 +200,7 @@ extension Browser: WKUIDelegate {
         present(alert) { completionHandler(false) }
     }
 
-    private func present(_ alert: UIViewController, otherwise: @escaping () -> Void) {
+    func present(_ alert: UIViewController, otherwise: @escaping () -> Void) {
         guard var top = view.window?.rootViewController else { return otherwise() }
         while let next = top.presentedViewController { top = next }
         top.present(alert, animated: true)
