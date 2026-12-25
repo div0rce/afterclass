@@ -4,7 +4,7 @@
 //   the practice round (done by doing, finished once, replayable, skippable)
 //   the battery (pips empty as pixels land; the button counts down when it is empty)
 //   an event announced, called off and started by the admin, arriving live on the player's screen
-//   a free Frenzy pixel, a power-up from a Supply Drop, a Burst, a Shield, a Second Wind
+//   a free Frenzy pixel, a power-up from a Supply Drop, a Burst, a Shield, a Second Wind, a full hand
 //   the rules sheet, the remembered sound switch, the admin's numbers and the emergency switch
 //   and that at four screen sizes nothing scrolls sideways and the one button stays on screen
 //
@@ -28,6 +28,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { finishFirstRun } from './e2e-first-run.mjs';
+import { postSignIn } from './e2e-sign-in.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://rutgers.localhost:3162').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -90,16 +91,14 @@ async function shots(page, name, sizes = Object.keys(SIZES)) {
 /** Sign a synthetic student in through the real link flow; the link is read from the API's own log. */
 async function signIn(context, handle) {
   const from = readFileSync(API_LOG, 'utf8').length;
-  const asked = await context.request.post(`${WEB}/api/v1/auth/verify/request`, { data: { email: `${handle}@rutgers.edu` } });
-  if (asked.status() !== 202) throw new Error(`sign-in request: ${asked.status()} ${await asked.text()}`);
+  await postSignIn(context, `${WEB}/api/v1/auth/verify/request`, { email: `${handle}@rutgers.edu` }, { what: 'sign-in request', expected: 202 });
   let token;
   for (let i = 0; i < 50 && !token; i += 1) {
     await sleep(100);
     token = [...readFileSync(API_LOG, 'utf8').slice(from).matchAll(/\(token ([^)\s]+)\)/g)].at(-1)?.[1];
   }
   if (!token) throw new Error('no sign-in link in the API log: is E2E_API_LOG the running API and is it outside production?');
-  const confirmed = await context.request.post(`${WEB}/api/v1/auth/verify/confirm`, { data: { token } });
-  if (confirmed.status() !== 200) throw new Error(`sign-in confirm: ${confirmed.status()} ${await confirmed.text()}`);
+  await postSignIn(context, `${WEB}/api/v1/auth/verify/confirm`, { token }, { what: 'sign-in confirm', expected: 200 });
   const named = await context.request.patch(`${WEB}/api/v1/account`, { data: { handle } });
   if (named.status() !== 200) throw new Error(`username: ${named.status()} ${await named.text()}`);
   // The game's page sends an account that has not finished first run back to it.
@@ -333,6 +332,29 @@ try {
   check('a tap inside says how long it lasts and holds the button', /^Shielded \d+:\d\d$/.test(shielded) && (await place(page).isDisabled()), shielded);
   await shots(page, 'game-shield');
   await page.getByRole('button', { name: 'Cancel selection' }).click();
+
+  // What is in hand never covers the battery: one or two of the longest name, beside a full battery and
+  // beside one that is counting down (the widest it gets).
+  for (const [held, charges] of [[2, 3], [2, 1], [1, 1]]) {
+    await hand(Array(held).fill('second_wind'), charges);
+    await page.reload({ waitUntil: 'networkidle' });
+    await battery(page).waitFor();
+    for (const [name, size] of Object.entries({ ...SIZES, narrow: { width: 320, height: 640 }, sideways: { width: 844, height: 390 } })) {
+      await page.setViewportSize(size);
+      await sleep(350);
+      const tray = await page.locator('.quad-game-dock').evaluate((el) => {
+        const box = (part) => part.getBoundingClientRect();
+        const edge = box(el).left + el.clientLeft + el.clientWidth;
+        const keys = [...el.querySelectorAll('.quad-slot')].map(box);
+        const shown = [...el.querySelectorAll('.quad-battery *')].map(box);
+        const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        return { keys: keys.length, covered: shown.filter((part) => keys.some((key) => over(part, key))).length, cut: [...keys, ...shown].filter((part) => part.right > edge).length };
+      });
+      check(`${held} in hand, ${charges} of 3 charges @${name}: the battery and every power-up are in sight`, tray.keys === held && tray.covered === 0 && tray.cut === 0, JSON.stringify(tray));
+    }
+    await shots(page, `game-hand-${held}-charges-${charges}`);
+    await page.setViewportSize(SIZES.phone);
+  }
 
   await hand(['second_wind'], 1);
   await page.reload({ waitUntil: 'networkidle' });
