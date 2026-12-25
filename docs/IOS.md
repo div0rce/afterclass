@@ -27,7 +27,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 
 ## 1a. Tabs and Swift screens
 
-**The tab bar is iOS's own**: Feed, Arcade, Room (`MainTab.swift`), with the site's pixel icons and each room's color. Each tab keeps its own page, so it opens where it was left, and loads nothing until its first visit. A second tap goes back to the tab's front page. The shell marks every page `data-shell="tabs"`, which puts the site's bar away but keeps its measure; the page says when no bar belongs (`useShellTabs`: first run, sign-in, the character maker, and anything open over the page).
+**The tab bar is iOS's own**: Feed, Arcade, Room (`MainTab.swift`), with the site's pixel icons and each room's color. Each tab keeps its own page, so it opens where it was left, and loads nothing until its first visit. A second tap goes back to the tab's front page. When a tab comes up again its page asks the server for what may have changed meanwhile (`afterclass:wake`, heard by `useApi`); the feed alone does not, so it stays on its card. The shell marks every page `data-shell="tabs"`, which puts the site's bar away but keeps its measure; the page says when no bar belongs (`useShellTabs`: first run, sign-in, the character maker, and anything open over the page).
 
 **A link goes where it belongs** (`MainTab.move`, `Router.swift`): another tab's front page brings that tab forward, a path drawn in Swift opens in Swift, and anything else carries on in the page. That holds for a tap on a page, an address a page's script moves to, and a reminder.
 

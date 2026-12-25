@@ -24,6 +24,11 @@ enum Native {
     /// How the app names itself on every request, a page's or a Swift screen's.
     static let agent = "AfterclassApp/\((Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0")"
 
+    /// The page's tab is up again: it asks for what may have changed on another tab or a Swift screen.
+    static let wakeHook = "window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('afterclass:wake'))"
+    /// A second tap on the tab that is up.
+    static let topHook = "window.dispatchEvent(new Event('afterclass:top'))"
+
     /// Marks the document before it draws, so the site's own tab bar never shows (rooms.css, `data-shell`).
     static let tabsHook = "document.documentElement.setAttribute('data-shell', 'tabs');"
 
