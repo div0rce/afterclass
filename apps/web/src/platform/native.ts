@@ -79,6 +79,19 @@ const allowed = (answer: unknown): Allowed | null => (answer === 'on' || answer 
 /** Whether iOS lets Afterclass notify on this phone; null outside the app. */
 export const notifyState = async (): Promise<Allowed | null> => allowed(await ask({ do: 'notify.state' }));
 
+/**
+ * One light tap for every key pressed on `doc`. It listens on the way down to the key: a key that puts
+ * itself out of use in its own handler (Place, Buying…) would already be disabled on the way back up.
+ */
+export function answerPresses(doc: Pick<Document, 'addEventListener' | 'removeEventListener'>, sound: () => boolean): () => void {
+  const press = (event: Event): void => {
+    const at = event.target as Element | null;
+    if (typeof at?.closest === 'function' && pressAnswers(at, sound())) feel('tap');
+  };
+  doc.addEventListener('click', press, true);
+  return () => doc.removeEventListener('click', press, true);
+}
+
 /** iOS's own question, once. Call it from a tap only. */
 export const notifyAsk = async (): Promise<Allowed | null> => allowed(await ask({ do: 'notify.ask' }));
 
