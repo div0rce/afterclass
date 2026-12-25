@@ -164,6 +164,18 @@ async function shoot(page, name, facts, missingPictures) {
   screens.push({ name, file, steady, broken, ...facts });
 }
 
+/**
+ * Every account here is minutes old, so its first unlocks would flash over whichever page came next
+ * (docs/FRONTEND.md §9c-3) and be photographed on some runs and not others. Each browser is told they
+ * were cheered already; the platform suite is what checks the flash.
+ */
+function cheeredAlready() {
+  const get = Storage.prototype.getItem;
+  Storage.prototype.getItem = function getItem(key) {
+    return String(key).startsWith('ac_cheered:') ? String(Number.MAX_SAFE_INTEGER) : get.call(this, key);
+  };
+}
+
 /** A page, opened fresh at one size by one person. Errors the page throws are the page's, and are kept. */
 async function visit(browser, state, device, deviceName, url, name, act) {
   const context = await browser.newContext({ ...device, reducedMotion: 'reduce', storageState: state.storage, ...(state.agent ? { userAgent: state.agent } : {}) });
@@ -171,6 +183,7 @@ async function visit(browser, state, device, deviceName, url, name, act) {
   await howTosSeen(context);
   // The iPhone app's web view has no web push, so nothing about notifications in a browser belongs on its screens.
   if (state.agent === APP_AGENT) await context.addInitScript(() => ['PushManager', 'Notification'].forEach((name) => delete globalThis[name]));
+  await context.addInitScript(cheeredAlready);
   const page = await context.newPage();
   const errors = [];
   const missingPictures = watchPictures(page);

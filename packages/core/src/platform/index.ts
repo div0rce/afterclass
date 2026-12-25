@@ -55,6 +55,8 @@ export type AccountResponse =
       readonly details: AccountDetails;
       /** False until they make their own character; until then `card.look` is a starting one. */
       readonly characterMade: boolean;
+      /** Only on a private test site: the player may wipe their own account and begin again. Absent everywhere else. */
+      readonly canStartOver?: true;
     };
 
 /** PUT /api/v1/account/character: save the character a player made. Answers with the same. */
