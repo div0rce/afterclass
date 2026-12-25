@@ -468,6 +468,12 @@ jobs:
           path: ${{ runner.temp }}/pictures
           retention-days: 14
 
+      # The same pictures as text, for whoever keeps a new look and can read the log but not the
+      # artifact store: `sed -n 's/^.*PICTURES //p' log | base64 -d | tar xz`.
+      - name: Pictures in the log
+        if: failure()
+        run: tar cz -C "$RUNNER_TEMP/pictures" . | base64 -b 1000 | sed 's/^/PICTURES /'
+
   # Preserve the existing required-check name while the implementation fans out for lower latency.
   verify:
     name: verify
