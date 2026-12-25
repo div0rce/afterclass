@@ -155,7 +155,8 @@ describe('the pictures', () => {
         const { w, h, cells } = character.figure(picks, size);
         expect([w, h]).toEqual([character.FRAME[size].w, character.FRAME[size].h]);
         expect(cells).toHaveLength(w * h);
-        for (const c of cells) if (c !== null) expect(c, look).toMatch(/^#[0-9a-f]{6}$/);
+        // One check for the whole picture: a check for each of its cells takes seconds.
+        expect(cells.filter((c) => c !== null && !/^#[0-9a-f]{6}$/.test(c)), look).toEqual([]);
         // Feet on the floor and nothing hanging in the air above the frame.
         const rows = Array.from({ length: h }, (_, y) => cells.slice(y * w, (y + 1) * w).some(Boolean));
         expect(rows.lastIndexOf(true), `${look} ${size}`).toBeGreaterThanOrEqual(h - 4);
