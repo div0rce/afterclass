@@ -173,7 +173,7 @@ function arcadeProblems({ note = null, top = 'QUAD' } = {}) {
     const edge = box(next);
     const out = Math.max(0, ...all('*:not(.ac-whatnext-face, .ac-whatnext-face *)', next).map(box).filter((b) => b.width > 1 && b.height > 1).map((b) => Math.max(b.right - edge.right, edge.left - b.left)));
     if (out > 1) problems.push(`part of the "what next" card reaches ${Math.round(out)}px past its edge`);
-    const band = one('.ac-whatnext-band', next);
+    const band = one('.ac-whatnext-band', next) ?? next;
     const [you, say, key] = ['.ac-whatnext-you', '.ac-whatnext-say', '.ac-whatnext-go'].map((q) => box(one(q, band)));
     if (!you || !say || !one('.ac-whatnext-face path', band)) problems.push('nobody says the "what next" card: it has no character or no words');
     else if (cross(you, say) || cross(say, key) || cross(you, key)) problems.push('the "what next" card\'s character, words and key run into each other');
