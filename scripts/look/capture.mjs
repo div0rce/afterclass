@@ -87,7 +87,7 @@ async function still(page) {
       const zero = (text) => text.replace(/\d/g, '0');
       const rules = [
         [/\b\d{1,2}:\d{2}(:\d{2})?(\s?[AP]M)?\b/gi, (m) => `00:00${/m$/i.test(m) ? ' PM' : ''}`],
-        [/\b\d+\s?[dhm]\s\d+\s?[hms]\b/g, zero],
+        [/\b\d+\s?[dhm](\s\d+\s?[hms]){1,3}\b/g, (m) => m.replace(/\d+/g, '00')],
         [/\b(\d+|an?)\s(seconds?|minutes?|mins?|hours?|hrs?)(\s(ago|left))/gi, (m, n, unit, tail) => `0 ${unit}${tail}`],
         [/\bin\s\d+\s(seconds?|minutes?|mins?|hours?|hrs?)\b/gi, zero],
         [/\bjust now\b/gi, '0 minutes ago'],
@@ -100,6 +100,13 @@ async function still(page) {
         let text = node.nodeValue;
         for (const [pattern, to] of rules) text = text.replace(pattern, to);
         if (text !== node.nodeValue) node.nodeValue = text;
+      }
+      // A framework writes "5h 18m 21s" as several pieces of text in one element: read them as the one line they are.
+      for (const el of document.body.querySelectorAll('*')) {
+        if (el.childNodes.length < 2 || el.childElementCount > 0 || !/\d/.test(el.textContent) || el.closest('script, style, [data-look="live"]')) continue;
+        let text = el.textContent;
+        for (const [pattern, to] of rules) text = text.replace(pattern, to);
+        if (text !== el.textContent) el.textContent = text;
       }
       for (const input of document.querySelectorAll('input[type="datetime-local"], input[type="time"], input[type="date"]')) {
         input.value = input.type === 'time' ? '00:00' : input.type === 'date' ? '2000-01-01' : '2000-01-01T00:00';
