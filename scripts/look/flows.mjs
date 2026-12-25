@@ -45,4 +45,20 @@ export const FLOWS = [
       }
     },
   },
+  {
+    // How streaks work: the picture cards behind the "?" key on the streak card.
+    path: '/you',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      await page.getByRole('button', { name: 'How streaks work' }).click({ timeout: 8000 });
+      const cards = page.locator('dialog.ht[open] .fd-card');
+      await cards.first().waitFor({ timeout: 8000 });
+      for (let i = 0; i < (await cards.count()); i += 1) {
+        if (i > 0) await cards.nth(i - 1).locator('.fd-key').click();
+        await page.waitForTimeout(600);
+        await settle(page);
+        await shoot(`how streaks work, ${await cards.nth(i).locator('.fd-word').textContent()}`);
+      }
+    },
+  },
 ];

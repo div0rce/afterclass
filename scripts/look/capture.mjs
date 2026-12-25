@@ -11,7 +11,7 @@
 //
 // The database must be a fresh local one (migrated, with the campus row): the seed signs its own
 // accounts up, and the same accounts on the same build give the same pictures.
-/* global document */
+/* global document, window */
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -163,6 +163,8 @@ async function shoot(page, name, facts = {}) {
 /** A page, opened fresh at one size by one person. Errors the page throws are the page's, and are kept. */
 async function visit(browser, state, device, deviceName, url, name, act) {
   const context = await browser.newContext({ ...device, reducedMotion: 'reduce', storageState: state.storage, ...(state.agent ? { userAgent: state.agent } : {}) });
+  // A how-to opens over its page once by itself (docs/FRONTEND.md §9b-2). The page is what is photographed; the how-to has a flow of its own.
+  await context.addInitScript(() => window.localStorage.setItem('ac.how.streak.1', '1'));
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (err) => errors.push(String(err.message).split('\n')[0].slice(0, 200)));

@@ -473,6 +473,25 @@ try {
     }
   }
 
+  // ---- The how-to behind the streak card's "?" key: every card of it fits --------------------------------
+  if (!ONLY || ONLY.includes('/you')) {
+    const page = await player.newPage();
+    await open(page, `${WEB}/you`);
+    await page.getByRole('button', { name: 'How streaks work' }).click();
+    const sheet = page.locator('dialog.ht[open]');
+    await sheet.waitFor();
+    const words = await sheet.locator('.fd-card .fd-word').allTextContents();
+    for (let i = 0; i < words.length; i += 1) {
+      await sheet.locator('.fd').evaluate((el, n) => el.scrollTo({ top: el.querySelectorAll('.fd-card')[n].offsetTop }), i);
+      // The card's scene plays as it arrives: measured once it has.
+      await sleep(250);
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+      await fits(page, `/you: how streaks work, ${words[i]}`);
+    }
+    check('every card of how streaks work was walked', words.length === 5, words.join(' > '));
+    await page.close();
+  }
+
   // ---- First run, step by step, as a new account sees it ---------------------------------------------
   if (!ONLY || ONLY.includes('/start')) {
     const fresh = await signIn(browser, `new${run}`.slice(0, 20), false);

@@ -295,6 +295,39 @@ try {
   check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
 
+  // ---- How streaks work: the rules are picture cards behind the streak card's "?" key ----------------------
+  const how = page.locator('dialog.ht[open]');
+  const askHow = page.getByRole('button', { name: 'How streaks work' });
+  check('with no streak yet, how streaks work waits behind its key', (await askHow.isEnabled()) && (await how.count()) === 0);
+  await askHow.click();
+  await how.waitFor();
+  const howCards = await how.locator('.fd-card').count();
+  check('it is five cards', howCards === 5, `${howCards}`);
+  const said = await json(playerContext, '/api/v1/streak');
+  const back = await text(how.locator('.fd-card').nth(howCards - 1).locator('.fd-line'));
+  check("its numbers are the server's", back.includes(`${said.comebackAfterDays} days`) && back.includes(`${said.comebackTickets}`), back);
+  const cardAt = () => how.locator('.fd').evaluate((el) => Math.round(el.scrollTop / el.querySelectorAll('.fd-card')[1].offsetTop));
+  for (let i = 0; i < howCards; i += 1) {
+    await how.locator('.fd-card').nth(i).locator('.fd-key').click();
+    if (i < howCards - 1) await until(cardAt, (n) => n === i + 1);
+  }
+  check('its keys turn the cards and the last one closes it, back on the key', (await until(() => how.count(), (n) => n === 0)) === 0 && (await askHow.evaluate((el) => el === document.activeElement)));
+  // The first time there is a streak to keep it opens by itself, once. The server's own answer, three days in.
+  await page.evaluate(() => window.localStorage.removeItem('ac.how.streak.1'));
+  await page.route('**/api/v1/streak', async (route) => {
+    const res = await route.fetch();
+    return route.fulfill({ response: res, json: { ...(await res.json()), current: 3, best: 3, freezes: 1 } });
+  });
+  await go(page, `${WEB}/you`);
+  await how.waitFor({ timeout: 8000 });
+  await page.keyboard.press('Escape');
+  check('it opens by itself the first time there is a streak, and Escape closes it', (await until(() => how.count(), (n) => n === 0)) === 0);
+  await go(page, `${WEB}/you`);
+  await page.locator('.sk-n').filter({ hasText: '3' }).waitFor();
+  await sleep(500);
+  check('and never by itself again', (await how.count()) === 0);
+  await page.unroute('**/api/v1/streak');
+
   // ---- One bar everywhere: leaving the arcade keeps the same bar, so it never flashes ----------------------
   await go(page, `${WEB}/`);
   await page.evaluate(() => {
