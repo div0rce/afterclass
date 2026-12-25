@@ -52,6 +52,15 @@ describe('link previews', () => {
     expect(state.asked).toEqual([]);
   });
 
+  it('Valentine answers its own card, drawn without asking the API', async () => {
+    state.host = PLATFORM;
+    const { default: image, size } = await import('@/app/(platform)/valentine/opengraph-image');
+    const { default: twitter } = await import('@/app/(platform)/valentine/twitter-image');
+    expect(await png(await image(), 'valentine')).toEqual({ ...size, type: 'image/png' });
+    expect(twitter).toBe(image);
+    expect(state.asked).toEqual([]);
+  });
+
   it('a game host answers Quad with its live canvas', async () => {
     state.host = QUAD;
     state.api.set('/api/v1/canvas/current', { id: 'cv', term: 'Pilot', status: 'active', width: 256, height: 256, palette: 'default' });
@@ -139,6 +148,7 @@ describe('links players paste to each other', () => {
     const titles = await Promise.all([
       import('@/app/(platform)/daily/page'), import('@/app/(platform)/feed/page'), import('@/app/(platform)/hunt/page'), import('@/app/(platform)/bracket/page'),
       import('@/app/(platform)/drops/page'), import('@/app/(platform)/wrapped/page'), import('@/app/(platform)/guilds/[slug]/layout'), import('@/app/(platform)/rps/layout'), import('@/app/(platform)/d/[code]/layout'),
+      import('@/app/(platform)/valentine/page'),
     ]).then((pages) => pages.map((p) => String(p.metadata.openGraph?.title)));
     for (const title of titles) {
       expect(title).not.toMatch(/·|undefined/);
