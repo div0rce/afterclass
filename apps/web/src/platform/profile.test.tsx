@@ -49,7 +49,7 @@ describe('a profile', () => {
   });
 
   it('makes your face the key to the character maker, on your own page only', () => {
-    expect(page()).toMatch(/<a class="pf-me" href="\/character" aria-label="Style your character">/);
+    expect(page()).toContain('<a class="pf-me" aria-label="Style your character" href="/character">');
     profile = { ...profile, card: { ...profile.card, handle: 'bo' }, relation: 'none' } as unknown as platform.PlayerProfile;
     expect(page()).not.toContain('/character');
   });
