@@ -32,8 +32,9 @@ describe('the way a change of screen travels', () => {
     expect(travel('you', 'shop', 'feed')).toBeNull();
   });
 
-  it('is over in under two thirds of a second', () => {
-    expect(RIDE_IN_MS + RIDE_OUT_MS).toBeLessThanOrEqual(650);
+  it('is over in under a second, and long enough to see the bus', () => {
+    expect(RIDE_IN_MS + RIDE_OUT_MS).toBeLessThanOrEqual(900);
+    expect(RIDE_IN_MS).toBeGreaterThanOrEqual(400);
   });
 });
 

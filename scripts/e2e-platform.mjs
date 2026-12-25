@@ -658,15 +658,17 @@ try {
   check('leaving the room goes back to the same filters', new URL(page.url()).search === '?scope=friends', page.url());
 
   // Getting there (docs/FRONTEND.md §9c-2): from the arcade, so the way back is not the feed. The tab
-  // lights on the tap, a bus crosses pointed the way the Room tab sits, and it is gone inside a second.
+  // lights on the tap, the red bus pulls up pointed the way the Room tab sits, and it is gone inside a second and a half.
   await page.locator('.ac-tabs a[href="/arcade"]').click();
   await page.waitForURL((url) => url.pathname === '/arcade');
   check('the tab a player is on is the lit one', (await page.locator('.ac-tabs a[data-lit]').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/arcade');
   const rideAt = Date.now();
   await page.locator('.ac-tabs a[href="/room"]').click();
-  const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.textContent ?? null }));
+  const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.getAttribute('data-sign') ?? null, sky: document.querySelector('.mo-ride')?.getAttribute('data-sky') ?? null }));
   check('a tapped tab lights before its screen arrives', onTap.lit === '/room', onTap.lit);
   check('the way to the room is a bus pointed the way the Room tab sits, its sign a campus route', onTap.side === 'left' && /^[A-Z0-9 ]{1,6}$/.test(onTap.sign ?? ''), JSON.stringify(onTap));
+  const painted = await page.locator('.mo-stage img').evaluateAll((all) => Promise.all(all.map((img) => img.decode().then(() => img.naturalWidth, () => 0)))).catch(() => []);
+  check('the street and the bus arrive as pictures, under a sky of the campus clock', ['day', 'dusk', 'night'].includes(onTap.sky) && painted.length === 2 && painted.every((w) => w >= 440), JSON.stringify({ sky: onTap.sky, painted }));
   await page.waitForURL((url) => url.pathname === '/room');
   await page.locator('.rm-view').waitFor();
   await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
@@ -684,7 +686,7 @@ try {
   await page.waitForURL((url) => url.pathname === '/room');
   const second = await page.evaluate(() => ({ waiting: document.querySelectorAll('.rm-shut[data-state="loading"]').length, drawn: document.querySelectorAll('.rm-view').length }));
   check('a second visit to the room draws at once, with no empty floor', second.waiting === 0 && second.drawn === 1, JSON.stringify(second));
-  // A room slow to answer stays behind the night: the bus never leaves an empty floor on screen.
+  // A room slow to answer stays behind the street: the bus never leaves an empty floor on screen.
   {
     const slow = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
     const rider = await slow.newPage();
