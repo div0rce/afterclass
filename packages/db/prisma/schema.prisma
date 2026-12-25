@@ -52,6 +52,7 @@ model Tenant {
   sittings     Sitting[]
   rooms        Room[]
   quickMatches QuickMatch[]
+  moments      Moment[]
   campusBrackets     CampusBracket[]
   campusBracketVotes CampusBracketVote[]
 }
@@ -147,6 +148,8 @@ model User {
   roomLoans         RoomLoan[]
   quickChallenges   QuickMatch[]         @relation("quickChallenger")
   quickDefences     QuickMatch[]         @relation("quickDefender")
+  moments           Moment[]
+  momentTries       MomentTry[]
   campusBracketVotes CampusBracketVote[]
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
@@ -2335,6 +2338,52 @@ model QuickMatch {
   @@index([defenderPlayId])
   @@index([at])
   @@map("quick_matches")
+}
+
+// A playable moment (docs/MOMENTS.md): what one player's finished game left for the next player. A
+// game writes it after committing its own result; nobody publishes anything. `facts` are numbers the
+// game measured and `play` is what a card needs to offer it. Neither holds what the reader has to
+// find out: a judge reads that from the game's own rows. One moment per game, type, owner and `about`.
+// `ended_at` is set when the thing it was about is gone (the streak broke, the ground was lost).
+model Moment {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  game        String
+  type        String
+  ownerUserId String    @map("owner_user_id")
+  about       String
+  facts       Json      @default("{}")
+  play        Json      @default("{}")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  expiresAt   DateTime  @map("expires_at")
+  endedAt     DateTime? @map("ended_at")
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner  User        @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  tries  MomentTry[]
+
+  @@unique([tenantId, game, type, ownerUserId, about])
+  @@index([tenantId, expiresAt])
+  @@index([ownerUserId])
+  @@map("moments")
+}
+
+// One player's try at one moment: a player tries a moment once. `outcome` is open until the game
+// decides it, then beat, missed or level, with the time it was decided.
+model MomentTry {
+  momentId  String    @map("moment_id")
+  userId    String    @map("user_id")
+  outcome   String    @default("open")
+  at        DateTime
+  settledAt DateTime? @map("settled_at")
+
+  moment Moment @relation(fields: [momentId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([momentId, userId])
+  @@index([userId, at])
+  @@index([outcome, at])
+  @@map("moment_tries")
 }
 
 // Push to an installed Afterclass (docs/NOTIFICATIONS.md §14): one row per browser a player turned

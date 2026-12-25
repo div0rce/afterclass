@@ -735,3 +735,39 @@ export function NoteScene(): ReactElement {
     </Board>
   );
 }
+
+/**
+ * A playable moment with a number to it: whoever's play it was, behind the counter, with the number
+ * on a plate in front of them. `mood` is theirs once the reader has had a try.
+ */
+export function MomentScene({ owner, plate, mood = 'glad' }: { readonly owner: Who; readonly plate: string | null; readonly mood?: Mood }): ReactElement {
+  return (
+    <Board>
+      {crowd(226, 28)}
+      {player(owner, 200, 268, 74, mood, 0, mood === 'glad' ? 'fd-a-bob' : undefined)}
+      {plate === null ? null : tag(306, 208, plate, 8, '#ffd635')}
+    </Board>
+  );
+}
+
+/** Quad ground one player holds: the canvas in nine parts, theirs filled in their color, and them beside it. */
+export function TurfScene({ owner, part, held }: { readonly owner: Who; readonly part: string; readonly held: number }): ReactElement {
+  const cell = 26;
+  const [x0, y0] = [34, 172];
+  const col = part.includes('left') ? 0 : part.includes('right') ? 2 : 1;
+  const row = part.startsWith('top') ? 0 : part.startsWith('bottom') ? 2 : 1;
+  const mine = colorOf(owner);
+  return (
+    <Board>
+      {player(owner, 330, 326, 54, 'glad', -1, 'fd-a-bob')}
+      <rect x={x0 - 12 + 10} y={y0 - 12 + 10} width={9 * cell + 24} height={9 * cell + 24} rx="18" fill={INK} opacity="0.3" />
+      <rect x={x0 - 12} y={y0 - 12} width={9 * cell + 24} height={9 * cell + 24} rx="18" fill={INK} />
+      {Array.from({ length: 81 }, (_, i) => {
+        const [cx, cy] = [i % 9, Math.floor(i / 9)];
+        const theirs = Math.floor(cx / 3) === col && Math.floor(cy / 3) === row;
+        return <rect key={i} className={theirs ? 'fd-a-blink' : undefined} x={x0 + cx * cell + 2} y={y0 + cy * cell + 2} width={cell - 4} height={cell - 4} rx="4" fill={theirs ? mine : '#1e2456'} />;
+      })}
+      {tag(326, 222, held.toLocaleString('en-US'), 8, '#ffd635')}
+    </Board>
+  );
+}

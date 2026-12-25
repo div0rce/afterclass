@@ -6,7 +6,7 @@
 // is nothing left the scroll says so and stops: it never repeats a card to look endless.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
-import type { feed, platform } from '@quad/core';
+import { moments, type feed, type platform } from '@quad/core';
 import { api } from './api';
 import { BoardScene, DoorScene, DropScene, EventScene, PixelScene, QuietScene } from './feed-art';
 import { eventPage, eventWhen } from './feed-stored';
@@ -14,6 +14,7 @@ import { CALL_WORD, CallScene, callLine, callOutcome } from './feed-call';
 import { Card, NIGHT } from './feed-card';
 import { feel } from './feed-juice';
 import { useMatch } from './feed-match';
+import { momentHref, momentRoom, useMoment } from './feed-moment';
 import { AdvanceLine, ReelSwitches, useAdvance, useReelRun } from './feed-run';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { Sprite } from './pixels';
@@ -22,7 +23,7 @@ import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
 
 /** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', hint: 'drop', room: 'room', sponsor: 'feed' };
+export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', moment: 'games', hint: 'drop', room: 'room', sponsor: 'feed' };
 
 /** Quad's own red, for the card about its canvas. */
 const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
@@ -254,6 +255,32 @@ function CallSlot({ card, onLess, tag }: { readonly card: feed.CallMixCard; read
   );
 }
 
+/** A moment this page has words for, and whose game can be opened from here when that is where it is played. */
+export const momentUsable = (card: Pick<moments.MomentCard, 'game' | 'type'>, quadUrl: string | null): boolean =>
+  moments.wordsOf(card.game, card.type) !== null && (!moments.DEFERRED.has(card.type) || momentHref(card.game, quadUrl) !== null);
+
+/** What another player's finished game left to be played (docs/MOMENTS.md): in the card, or in the game it came from. */
+function MomentSlot({ card, quadUrl, onLess, tag }: { readonly card: feed.MomentMixCard; readonly quadUrl: string | null; readonly onLess: () => void; readonly tag?: string | undefined }): ReactElement {
+  const ref = useRef<HTMLElement>(null);
+  const { score } = useReelRun();
+  const advance = useAdvance(ref);
+  const moment = useMoment(card, quadUrl, (outcome) => {
+    report(card.id, { done: true });
+    score(outcome === 'beat' ? 'right' : outcome === 'missed' ? 'wrong' : 'level');
+    advance.go();
+  });
+  const words = moments.wordsOf(card.game, card.type);
+  return (
+    <Slot
+      card={card} room={momentRoom(card.game)} scene={moment.scene} people={[card.owner]} onLess={onLess} cardRef={ref} going={advance.going} tag={tag} state={moment.state}
+      {...(words ? { word: words.poster } : {})} {...(card.game === 'quad' ? { style: QUAD } : {})}
+    >
+      {moment.info}
+      <NextKey show={moment.over && !advance.going} />
+    </Slot>
+  );
+}
+
 /**
  * The scroll below the line. `renderNews` draws a card of news the way the catch-up does, so
  * "Earlier this week" looks like what it is.
@@ -303,7 +330,7 @@ export function Mix({ quadUrl, saidLine, renderNews, firstTag }: {
     busy.current = false;
   }, []);
 
-  const usable = cards.filter((card) => card.kind !== 'pixel' || quadUrl !== null);
+  const usable = cards.filter((card) => (card.kind === 'moment' ? momentUsable(card, quadUrl) : card.kind !== 'pixel' || quadUrl !== null));
   const shown = drawn(usable, played);
   // The reel ends on a match nobody has thrown with another held behind it: there is more, and it comes when the match is thrown.
   const last = shown[shown.length - 1];
@@ -334,6 +361,7 @@ export function Mix({ quadUrl, saidLine, renderNews, firstTag }: {
         if (card.kind === 'sponsor') return <Sponsored key={card.id} card={card} />;
         if (card.kind === 'call') return <CallSlot key={card.id} card={card} onLess={onLess} tag={tag} />;
         if (card.kind === 'match') return <MatchSlot key={card.id} card={card} onLess={onLess} tag={tag} onPlayed={() => setPlayed((have) => new Set(have).add(card.id))} />;
+        if (card.kind === 'moment') return <MomentSlot key={card.id} card={card} quadUrl={quadUrl} onLess={onLess} tag={tag} />;
         if (card.kind === 'said') return <SaidSlot key={card.id} card={card} onLess={onLess} tag={tag} line={saidLine(card.said)} />;
         if (card.kind === 'earlier') return renderNews(card.news, (parts) => <Slot key={card.id} card={card} onLess={onLess} tag={tag} {...parts} />);
         if (card.kind === 'pixel') {

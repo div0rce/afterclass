@@ -8,7 +8,7 @@ import { fnv1a } from '../platform/pulse.js';
 import { seeded } from '../platform/offers.js';
 
 /** The kinds of card the mix can show. A kind with nothing to show on a campus is simply never picked. */
-export const MIX_KINDS = ['said', 'call', 'match', 'pixel', 'room', 'board', 'earlier', 'crew', 'hint'] as const;
+export const MIX_KINDS = ['said', 'call', 'match', 'moment', 'pixel', 'room', 'board', 'earlier', 'crew', 'hint'] as const;
 export type MixKind = (typeof MIX_KINDS)[number];
 export const isMixKind = (value: unknown): value is MixKind => typeof value === 'string' && (MIX_KINDS as readonly string[]).includes(value);
 
@@ -28,6 +28,8 @@ export const MIX: Readonly<Record<MixKind, MixSpec>> = {
   said: { rate: 0.3, worth: 0.6, playable: true, againDays: 90 },
   call: { rate: 0.5, worth: 0.7, playable: true, againDays: 90 },
   match: { rate: 0.25, worth: 1, playable: true, againDays: 0 },
+  // Another player's finished game, left to be played (docs/MOMENTS.md). Each moment is shown once.
+  moment: { rate: 0.35, worth: 1, playable: true, againDays: 90 },
   pixel: { rate: 0.25, worth: 1, playable: true, againDays: 0 },
   room: { rate: 0.2, worth: 0.8, playable: false, againDays: 3 },
   board: { rate: 0.15, worth: 0.8, playable: false, againDays: 1 },
@@ -183,7 +185,7 @@ export interface MixInput {
  * The starter run (docs/FEED.md §7.5): a new player's first cards below the line are one of each
  * kind, in this order, for the kinds that have something to show. After it the normal pick takes over.
  */
-export const STARTER: readonly MixKind[] = ['call', 'said', 'match', 'pixel', 'room', 'crew'];
+export const STARTER: readonly MixKind[] = ['call', 'said', 'match', 'moment', 'pixel', 'room', 'crew'];
 
 export interface MixPick {
   readonly candidate: Candidate;

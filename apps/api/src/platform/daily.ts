@@ -15,13 +15,14 @@
 // enabled and offered at a campus, every route here answers 404 and the settle pass does nothing.
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { daily as rules, platform as core, push as pushRules } from '@quad/core';
+import { daily as rules, moments, platform as core, push as pushRules } from '@quad/core';
 import { campusOffers, getTenantById, getTenantBySlug, listTenants, universityName } from '@quad/config';
 import { dailyGameEnabled, dailyPromptSeconds } from '@quad/config/games';
 import type { DailyCounts, DailyDayRow, DailyPromptFull, DailyRunRow, RunOwner } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff } from './http.js';
 import { noteFeed } from './feed-events.js';
+import { scored } from './moments.js';
 import { recordPlay } from './play.js';
 import { campusZone } from './streaks.js';
 
@@ -105,6 +106,15 @@ export function createDaily(platform: Platform) {
     if (!(await repo.daily.finish(run.id, points, now))) return;
     if (run.userId === null) return count(run.day, run.tenantId, 'guest_finished');
     await credit(run, now, isCounted);
+    // The score is now something another player can try to beat today, and this player's own tries
+    // at other scores of the day are decided by it (docs/MOMENTS.md §5.1).
+    const zone = campusZone(run.tenantId);
+    if (run.day === core.localDay(now, zone)) {
+      await scored(platform, {
+        tenantId: run.tenantId, userId: run.userId, game: DAILY_GAME, about: run.day, score: [...points.values()].reduce((sum, p) => sum + p, 0),
+        min: moments.DAILY_MIN_SCORE, play: { day: run.day }, expiresAt: core.nextMidnight(now, zone), now,
+      });
+    }
   }
 
   /** What a finished run earns its account: a play (streak, active day, boards) and the tickets for playing. */

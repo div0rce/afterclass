@@ -108,7 +108,7 @@ describe('the mix: the starter run', () => {
 
   it('a returning player gets no starter run', () => {
     expect(run([...all, said, match], false)[0]).toBe(feed.pickSlot({ slot: 0, seed: 1, candidates: [...all, said, match], before: [], ...base })?.candidate.kind);
-    expect(feed.STARTER).toEqual(['call', 'said', 'match', 'pixel', 'room', 'crew']);
+    expect(feed.STARTER).toEqual(['call', 'said', 'match', 'moment', 'pixel', 'room', 'crew']);
   });
 
   it('a new player with a call to make gets it before anything else', () => {
