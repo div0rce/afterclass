@@ -171,11 +171,11 @@
     column-gap: 8px;
   }
 
-  .ac-bar-end {
-    gap: 5px;
+  .ac-bar .ac-bar-end {
+    gap: 4px;
   }
 
-  .ac-bar-tix {
+  .ac-bar .ac-bar-tix {
     padding: 0 10px;
   }
 }

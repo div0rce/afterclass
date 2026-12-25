@@ -11,6 +11,7 @@ import type { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { countdownParts } from './countdown';
 import { Sprite, runs } from './pixels';
+import { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W, fireStage } from './streak-fire';
 import { Notice, Tickets } from './ui';
 import { SurfaceView } from './surface-view';
 
@@ -121,11 +122,21 @@ function Dailies({ s }: { readonly s: platform.StreakResponse }): ReactElement |
   );
 }
 
-/** The flame the count stands beside: full once there is a streak, an outline until then. */
-function BigFlame({ on }: { readonly on: boolean }): ReactElement {
+/** Each stage as one path per color, worked out once: the bar draws it on every page. */
+const FIRES = FIRE_STAGES.map(({ rows }) =>
+  Object.entries(FIRE_COLORS)
+    .map(([ch, color]) => ({ color, d: runs(rows, (c) => c === ch) }))
+    .filter(({ d }) => d !== ''),
+);
+
+/** The streak's fire: cold logs at 0, and a bigger, hotter flame at each stage the count reaches. */
+function Fire({ days, className }: { readonly days: number; readonly className: string }): ReactElement {
+  const stage = fireStage(days);
   return (
-    <svg className="sk-fire" viewBox="0 0 11 13" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-      <path d={runs(on ? FLAME : FLAME_EDGE, (ch) => ch === '#')} fill="currentColor" />
+    <svg className={className} data-stage={stage} viewBox={`0 0 ${FIRE_W} ${FIRE_H}`} shapeRendering="crispEdges" aria-hidden="true" focusable="false">
+      {(FIRES[stage] ?? []).map(({ color, d }) => (
+        <path key={color} d={d} fill={color} />
+      ))}
     </svg>
   );
 }
@@ -143,8 +154,8 @@ export function StreakCard(): ReactElement | null {
     <section className="ac-card sk-card" data-today={s.playedToday ? 'done' : 'open'} aria-labelledby="sk-title">
       <SurfaceView id="card.streak" />
       <div className="sk-head">
-        <span className={s.current > 0 ? 'sk-flame sk-flame--lit' : 'sk-flame'}>
-          <BigFlame on={s.current > 0} />
+        <span className="sk-flame">
+          <Fire days={s.current} className="sk-fire" />
           {s.playedToday ? (
             <span className="sk-today-done" aria-hidden="true">
               <Sprite name="check" size={16} />
@@ -181,28 +192,6 @@ export function StreakCard(): ReactElement | null {
   );
 }
 
-// The bar's flame: 11x13 cells, so the count fits inside its body.
-const FLAME = [
-  '.....#.....',
-  '.....##....',
-  '....###....',
-  '....####.#.',
-  '...#####.##',
-  '..#########',
-  '.##########',
-  '###########',
-  '###########',
-  '###########',
-  '###########',
-  '.#########.',
-  '..#######..',
-];
-const lit = (x: number, y: number): boolean => FLAME[y]?.[x] === '#';
-/** The flame's edge: its cells with a side open to the outside. */
-const FLAME_EDGE = FLAME.map((row, y) =>
-  [...row].map((ch, x) => (ch === '#' && !(lit(x - 1, y) && lit(x + 1, y) && lit(x, y - 1) && lit(x, y + 1)) ? '#' : '.')).join(''),
-);
-
 /** Calls reload once the campus day has ended: on a timer, and when a tab hidden past it comes back. */
 export function watchDayEnd(endsAt: string, reload: () => void, doc: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'> = document): () => void {
   const end = Date.parse(endsAt);
@@ -217,7 +206,7 @@ export function watchDayEnd(endsAt: string, reload: () => void, doc: Pick<Docume
   };
 }
 
-/** The streak in the top bar: a flame with the day count inside, filled once there is a streak. */
+/** The streak in the top bar: the fire at its stage, with the day count. */
 export function StreakFlame(): ReactElement | null {
   const streak = useApi<platform.StreakResponse>('/api/v1/streak');
   const s = streak.data;
@@ -227,14 +216,11 @@ export function StreakFlame(): ReactElement | null {
   const endsAt = s?.endsAt;
   useEffect(() => (endsAt ? watchDayEnd(endsAt, reload) : undefined), [endsAt, reload]);
   if (!s) return null;
-  const on = s.current > 0;
   return (
-    <Link className={on ? 'sk-top sk-top--lit' : 'sk-top'} href="/you" aria-label={`${s.current} day streak${s.playedToday ? '' : ', play today to keep it'}`}>
-      <svg width="28" height="33" viewBox="0 0 11 13" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-        <path d={runs(on ? FLAME : FLAME_EDGE, (ch) => ch === '#')} fill="currentColor" />
-      </svg>
+    <Link className="sk-top" href="/you" aria-label={`${s.current} day streak${s.playedToday ? '' : ', play today to keep it'}`}>
+      <Fire days={s.current} className="sk-top-fire" />
       <span className="sk-top-n" aria-hidden="true">
-        {s.current}
+        {s.current.toLocaleString('en-US')}
       </span>
     </Link>
   );

@@ -1,5 +1,5 @@
 /* apps/web — the streak card (You), its flame in the top bar and the freeze counter (shop). Colors
-   are the tokens in platform.css: the flame burns in ticket gold, a held freeze is ice blue, and a
+   are the tokens in platform.css: the fire has its own (streak-fire.ts), a held freeze is ice blue, and a
    finished daily turns the good green. */
 
 .sk-card {
@@ -29,17 +29,16 @@
   height: 72px;
   border-radius: 16px;
   background: var(--deck-2);
-  color: var(--line);
   box-shadow: 4px 4px 0 var(--night);
 }
 
-.sk-flame--lit {
-  color: var(--ticket);
-}
-
+/* The logs stand on the tile's floor, and from two weeks the flame burns out over its top edge. */
 .sk-fire {
-  width: 44px;
-  height: 52px;
+  position: absolute;
+  bottom: 0;
+  left: 1px;
+  width: 70px;
+  height: 80px;
 }
 
 /* Today is in: a green check pinned on the flame. */
@@ -242,39 +241,54 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- Top bar: the flame, with the day count inside --------------------------------------------- */
+/* ---- Top bar: the fire, with the day count ------------------------------------------------------- */
 
 .sk-top {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: 40px;
+  display: flex;
+  align-items: flex-end;
   height: 40px;
+  padding: 0 8px 0 2px;
   border-radius: 12px;
   background: var(--deck);
-  color: var(--dim);
+  color: var(--paper);
   text-decoration: none;
 }
 
-.sk-top--lit {
-  color: var(--ticket);
+.sk-top-fire {
+  flex: none;
+  width: 35px;
+  height: 40px;
 }
 
 .sk-top-n {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 9px;
-  color: var(--paper);
-  font-size: 11px;
+  padding-bottom: 8px;
+  font-size: 13px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  text-align: center;
 }
 
-.sk-top--lit .sk-top-n {
-  color: var(--ink);
+/* A phone's bar has no width to spare beside the name: the count is cut into the corner of
+   the fire, over its logs and clear of its face. */
+@media (max-width: 559px) {
+  .sk-top {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+
+  .sk-top-n {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    min-width: 16px;
+    padding: 1px 4px;
+    border-radius: 6px 0 12px;
+    background: var(--night);
+    font-size: 11px;
+    text-align: center;
+  }
 }
 
 /* ---- Shop: the freeze counter -------------------------------------------------------------------- */
