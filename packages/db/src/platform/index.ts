@@ -24,6 +24,7 @@ import { invites } from './invites.js';
 import { market } from './market.js';
 import { moneyGates } from './money-gates.js';
 import { pairing } from './pairing.js';
+import { passing } from './passing.js';
 import { plus } from './plus.js';
 import { progress } from './progress.js';
 import { push } from './push.js';
@@ -67,6 +68,7 @@ export function createPlatformRepository(db: Db) {
     market: market(db),
     moneyGates: moneyGates(db),
     pairing: pairing(db),
+    passing: passing(db),
     plus: plus(db),
     progress: progress(db),
     push: push(db),
@@ -107,6 +109,7 @@ export type { WorkshopItemRow, WorkshopResult } from './workshop.js';
 export type { BuyResult, ListResult, MarketItemRow, MarketLimits, MarketListingRow } from './market.js';
 export type { MoneyEvidenceInput, MoneyGateRow } from './money-gates.js';
 export type { DuoRow, PlaySignals } from './pairing.js';
+export type { PassedRow, PassingCodeRow, PassingRepository } from './passing.js';
 export { entitled } from './plus.js';
 export { SPEND_KINDS } from './catalogue.js';
 export type { CheckoutState, PurchaseGrant, PurchaseRow, ReserveResult, SeasonTrackTier, SettleResult } from './catalogue.js';

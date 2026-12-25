@@ -15,9 +15,10 @@ Afterclass on an iPhone is the site inside a small native shell. The server stil
 | Sign-in | the site | The player types the six-digit code from the sign-in mail on `/signin`, in the app ([AUTHENTICATION.md](AUTHENTICATION.md) §6). A sign-in asked from the app is mailed the code alone, with no link, so nothing in the mail leaves the app. A mail asked for in a browser still has a link, which opens Safari until the app has universal links (§3). On `/signin`, when a link is on the clipboard, an "Open copied link" key opens it in the app if it is ours; the clipboard is read only on that tap. |
 | Saving a file | `Browser.swift` | A file one of our pages makes (an archive image) is saved to a temporary folder and handed to the iOS share sheet. A download from any other origin is refused. |
 | Camera | `Browser.swift` | Offered to our own pages only (scanning a drop code). iOS asks the player once. |
+| Passing | `Passing.swift` | Offers and looks for one Bluetooth service, in the background too, and keeps the codes it heard until the page sends them ([PASSING.md](PASSING.md)). Off until the page starts it, which is when iOS asks the player. It holds no session and asks for no location. Nothing starts it yet. |
 | Telling the site | user agent | Every request carries `AfterclassApp/<version>`. Nothing trusts it for a decision; it only hides steps that make no sense in the app: `isNativeShell` in `apps/web/src/platform/app-install.ts` stops the "Add to Home Screen" step ([FRONTEND.md](FRONTEND.md) §9g). |
 
-The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of its own: the session is the site's cookie in the web view's store.
+The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site's cookie in the web view's store. The only thing the shell stores itself is passing's file of codes, deleted when passing is turned off.
 
 ## 2. Building it
 
