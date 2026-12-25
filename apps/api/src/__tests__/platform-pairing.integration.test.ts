@@ -108,6 +108,9 @@ describe('guild recruiting', () => {
     expect((await call(world, ben, 'PATCH', '/api/v1/account', { handle: 'user_friendly' })).status).toBe(200);
     await look(ben, true);
     expect(await handles(ana, 'night-owls')).toEqual(['user_friendly']);
+    // A page full of older nameless flags is read past, not shown as nobody looking.
+    const { id } = await prisma.guild.findFirstOrThrow({ where: { slug: 'night-owls' }, select: { id: true } });
+    expect(await platformRepo.pairing.seekers(TENANT_ID, id, [ana.userId], 1)).toEqual([ben.userId]);
   });
 
   it('shows an officer the players looking, best schedule match first, and lets them invite a stranger who is looking', async () => {
