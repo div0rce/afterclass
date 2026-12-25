@@ -10,7 +10,7 @@ const DATA: ReadonlyArray<readonly [string, string, string]> = [
   ['A hash of your school and the mailbox part of your email', 'To stop you inviting yourself for invite rewards. It has no secret key, so anyone holding our database could check a guessed address against it', 'Nobody. It stays on the server'],
   ['Your mobile number', 'Where we offer texts, finishing account setup needs a verified number: it is how we keep to one account per player. Verifying it pays a one-time ticket reward. It is also used to text you what you switch on. Adding a number switches nothing on', 'Only you (its last four digits) and the operator. Never shown publicly.'],
   ['Your text choices: each switch you turn on or off, when, and why it changed (you, a STOP reply, removing your number, staff, or failed delivery); for a switch turned on, the wording you agreed to and the IP address the request came from', 'A record of what you asked for', 'Only you (the switches) and the operator'],
-  ['Texts we send you: the words, the kind, the cost, whether it arrived, whether its link was opened, whether you played in the day after, a hash of the number, and the handles or crew names of the people the text is about', 'Delivery, limits on how often we text, and checking whether texts are worth sending', 'Only the operator. Staff see counts only'],
+  ['Texts we send you: the words, the kind, the cost, whether it arrived, whether its link was opened, whether you played in the day after, a hash of the number, and the handles, account ids or crew names of the people the text is about', 'Delivery, limits on how often we text, and checking whether texts are worth sending', 'Only the operator. Staff see counts only'],
   ["Tutorials you finished (which game's tutorial, its version, and when)", 'To pay the tutorial reward once', 'Only the operator'],
   ['Your choice to hear when a new game comes out, and when you made it', 'To send those alerts (one notification and one email per new game) only if you asked', 'Only you and the operator'],
   ['New-game alerts we sent you: which game, when it came out, and whether the email went out', 'To send each at most once', 'Only you (in your notifications and inbox) and the operator'],
@@ -216,7 +216,7 @@ export default function PrivacyPage(): React.ReactElement {
           <li><strong>Push notifications:</strong> a browser&apos;s push address and keys until you turn notifications off in Settings (one tap removes every device), you sign out of that browser, your browser drops them, or your account is deleted. The record that a day&apos;s notification was sent: 14 days. We don&apos;t keep the words of a notification.</li>
           <li>
             <strong>The words of texts we sent you:</strong> 90 days. The rest of each text&apos;s record (kind, times,
-            whether it arrived or its link was opened, a hash of the number, the handles or crew names it was about,
+            whether it arrived or its link was opened, a hash of the number, the handles, account ids or crew names it was about,
             and the page its link opened) is kept with no set limit. We never store
             a verification code itself, and it stops working after 10 minutes.
           </li>
