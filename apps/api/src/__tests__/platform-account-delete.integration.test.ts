@@ -45,6 +45,11 @@ describe('DELETE /api/v1/account', () => {
     expect((await call(world, ana, 'PATCH', '/api/v1/account', { handle: 'ana' })).status).toBe(200);
     await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'bea', handleKey: 'bea' } });
 
+    // Two texts are waiting for Ben: one about Ana alone, one about her and Cy.
+    const text = { userId: ben.userId, category: 'social', kind: 'friend_request', status: 'queued', body: 'wants to be friends' };
+    await prisma.textMessage.create({ data: { ...text, id: 'about-her', names: ['bea'] } });
+    await prisma.textMessage.create({ data: { ...text, id: 'about-both', names: ['bea', 'cy'] } });
+
     // Another player's notice that names its sender is not taken by a shared name; an old one with no sender is.
     await prisma.notification.create({ data: { userId: ben.userId, type: 'friend.request', data: { from: 'someone-else', handle: 'bea' } } });
     await prisma.notification.create({ data: { userId: ben.userId, type: 'friend.request', data: { handle: 'bea' } } });
@@ -52,6 +57,8 @@ describe('DELETE /api/v1/account', () => {
     expect(gone.status, gone.raw).toBe(204);
     expect(await prisma.notification.count({ where: named })).toBe(0);
     expect(await prisma.notification.findMany({ where: { userId: ben.userId, data: { path: ['handle'], equals: 'bea' } }, select: { data: true } })).toEqual([{ data: { from: 'someone-else', handle: 'bea' } }]);
+    expect(await prisma.textMessage.findUniqueOrThrow({ where: { id: 'about-her' } })).toMatchObject({ status: 'expired', names: [] });
+    expect(await prisma.textMessage.findUniqueOrThrow({ where: { id: 'about-both' } })).toMatchObject({ status: 'queued', names: ['cy'] });
     expect(gone.setCookie.some((c) => c.startsWith('ac_session=;'))).toBe(true);
 
     // Every session of theirs is over, on both hosts.
@@ -165,7 +172,7 @@ describe('DELETE /api/v1/account', () => {
     await promote(admin, 'admin');
     await prisma.user.update({ where: { id: ana.userId }, data: { identityKey: 'k' } });
     expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(204);
-    expect(await platformRepo.erasure.erase(ana.userId, new Date())).toBe('gone');
+    expect(await platformRepo.erasure.erase(ana.userId, new Date(), [])).toBe('gone');
     const back = await call(world, admin, 'POST', '/api/v1/moderation/actions', { actionType: 'reinstate_member', targetRef: ana.userId, reason: 'Asked to come back.' }, { host: GAME_HOST, 'idempotency-key': 'r1' });
     expect(back.status, back.raw).toBe(404);
     expect(await prisma.membership.findMany({ where: { userId: ana.userId }, select: { status: true } })).toEqual([{ status: 'deleted' }]);

@@ -52,8 +52,11 @@ class FakeStripe extends FakeInvoices implements StripeClient {
     const id = `cs_test_${this.created.length}`;
     const url = `https://checkout.stripe.com/c/pay/${id}`;
     this.sessions.set(id, { id, status: 'open', paymentStatus: 'unpaid', paymentIntentId: null, amountCents: null, currency: null, purchaseId: input.purchaseId, url });
+    await this.opening?.();
     return { id, url };
   }
+  /** Runs while a checkout is being opened, before its request hears back. */
+  opening: (() => Promise<void>) | null = null;
   async getCheckoutSession(id: string): Promise<StripeCheckout | null> {
     if (this.down) throw new StripeError(500);
     return this.sessions.get(id) ?? null;
@@ -209,6 +212,18 @@ describe('the starter pack', () => {
     expect(await owns(ana, 'frm_open_late')).toBe(true);
     expect(await prisma.notification.count({ where: { userId: ana.userId, type: 'catalogue.paid' } })).toBe(1);
     expect((await store(ana)).body.starter).toMatchObject({ bought: true, price: null });
+  });
+
+  it('a checkout still being opened when the account is deleted is closed, and its address never given out', async () => {
+    stripe.opening = async () => {
+      stripe.opening = null;
+      expect((await call(world, ana, 'DELETE', '/api/v1/account', { confirm: 'ana' })).status).toBe(204);
+    };
+    const res = await buy(ana, 'starter');
+    expect(res.status).toBe(409);
+    expect(res.raw).not.toContain('checkout.stripe.com');
+    expect(stripe.sessions.get('cs_test_1')).toMatchObject({ status: 'expired' });
+    expect(await prisma.cataloguePurchase.count({ where: { userId: ana.userId, status: 'pending' } })).toBe(0);
   });
 
   it('two webhooks for one payment at the same moment grant once', async () => {

@@ -139,21 +139,24 @@ async function scrub(tx: Tx, userId: string): Promise<void> {
 export function erasure(db: Db) {
   /**
    * Delete an account, all or nothing. `gone` when it is already deleted, `not_found` when there is
-   * no such account. The caller has cancelled billing and ends the sessions.
+   * no such account. The caller has cancelled billing and ends the sessions. `closed` is every
+   * checkout it has closed with Stripe: one recorded since (`checkout_open`) deletes nothing, so the
+   * caller closes that one too. Checked under the row lock, which `rememberCheckout` and
+   * `attachSession` wait for: a checkout is either seen here or refused there.
    */
-  async function erase(userId: string, now: Date): Promise<'ok' | 'gone' | 'not_found'> {
+  async function erase(userId: string, now: Date, closed: readonly string[]): Promise<'ok' | 'gone' | 'not_found' | 'checkout_open'> {
     // The caller has already ended the sessions, so a deletion must not be lost to a passing lock
     // conflict with another transaction: it is all or nothing, and is simply run again.
     for (let attempt = 1; ; attempt++) {
       try {
-        return await eraseOnce(userId, now);
+        return await eraseOnce(userId, now, closed);
       } catch (err) {
         if (attempt >= 4 || !lockConflict(err)) throw err;
       }
     }
   }
 
-  function eraseOnce(userId: string, now: Date): Promise<'ok' | 'gone' | 'not_found'> {
+  function eraseOnce(userId: string, now: Date, closed: readonly string[]): Promise<'ok' | 'gone' | 'not_found' | 'checkout_open'> {
     return db.$transaction(async (tx: Tx) => {
       // One deletion at a time for this account, and no other write to its row meanwhile. NO KEY:
       // a row that only points at the account (a notice a crew leaves its new owner) can still be
@@ -163,6 +166,7 @@ export function erasure(db: Db) {
       const row = locked[0];
       if (!row) return 'not_found';
       if (row.status === 'deleted') return 'gone';
+      if ((await openCheckouts(userId, tx)).some((id) => !closed.includes(id))) return 'checkout_open';
 
       await departGuild(tx, userId, now);
       await scrub(tx, userId);
@@ -176,6 +180,13 @@ export function erasure(db: Db) {
         DELETE FROM notifications
         WHERE user_id <> ${userId}
           AND (data->>'from' = ${userId} OR (data->>'from' IS NULL AND ${row.publicHandle}::text IS NOT NULL AND data->>'handle' = ${row.publicHandle}))`;
+      // A text still waiting to tell someone about them (a friend request, a crew invite) loses the
+      // name, and is not sent if it was about nobody else.
+      if (row.publicHandle) {
+        await tx.$executeRaw`UPDATE text_messages SET names = array_remove(names, ${row.publicHandle}::text),
+            status = CASE WHEN cardinality(array_remove(names, ${row.publicHandle}::text)) = 0 THEN 'expired' ELSE status END
+          WHERE status = 'queued' AND ${row.publicHandle}::text = ANY(names)`;
+      }
       await tx.marketListing.updateMany({ where: { sellerId: userId, status: { in: LISTED } }, data: { status: 'cancelled', closedAt: now } });
       await tx.ambassador.updateMany({ where: { userId }, data: { reason: '' } });
       // How often their invite link was opened is counted under the code; the code goes too.
@@ -229,9 +240,9 @@ export function erasure(db: Db) {
    * Checkout Sessions of theirs that could still be paid: every Afterclass+ one they opened, and every
    * store purchase still waiting. The caller closes them with Stripe before `erase`.
    */
-  async function openCheckouts(userId: string): Promise<string[]> {
-    const u = await db.user.findUnique({ where: { id: userId }, select: { plusCheckoutIds: true } });
-    const waiting = await db.cataloguePurchase.findMany({ where: { userId, status: 'pending', sessionId: { not: null } }, select: { sessionId: true } });
+  async function openCheckouts(userId: string, on: Db | Tx = db): Promise<string[]> {
+    const u = await on.user.findUnique({ where: { id: userId }, select: { plusCheckoutIds: true } });
+    const waiting = await on.cataloguePurchase.findMany({ where: { userId, status: 'pending', sessionId: { not: null } }, select: { sessionId: true } });
     return [...(u?.plusCheckoutIds ?? []), ...waiting.map((w) => w.sessionId)].filter((id): id is string => typeof id === 'string');
   }
 
