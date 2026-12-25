@@ -881,7 +881,7 @@
       "id": "policy",
       "kind": "page",
       "route": "/policy",
-      "file": "apps/web/src/app/policy/page.tsx",
+      "file": "apps/web/src/app/(platform)/policy/page.tsx",
       "events": [
         "page_view"
       ]

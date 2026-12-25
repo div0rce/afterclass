@@ -62,11 +62,11 @@
      card, so a taller phone shows more of the page instead of more of the stage's ground. */
   .ar-page .ac-hero {
     --scene-fits: calc(50vw + 214px);
-    min-height: clamp(360px, 100svh - 404px, var(--scene-fits));
+    min-height: clamp(360px, 100svh - 382px, var(--scene-fits));
   }
 
   .ar-page:has(.ac-whatnext) .ac-hero {
-    min-height: clamp(330px, 100svh - 486px, var(--scene-fits));
+    min-height: clamp(330px, 100svh - 464px, var(--scene-fits));
   }
 }
 
@@ -238,7 +238,6 @@
   /* No daily game: the promise runs the full width. No game on top: so does the shelf. */
   .ar-page:not(:has(> .ac-daily)) > .ac-motto {
     grid-column: 1 / -1;
-    margin: 18px 0 0;
   }
 
   .ar-page:not(:has(> .ar-lead)) > .ac-shelf {
