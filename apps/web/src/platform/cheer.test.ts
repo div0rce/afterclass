@@ -5,7 +5,7 @@ import { CHEER_MS, newestUnlock, toCheer } from './cheer';
 
 const NOW = Date.parse('2027-02-02T17:00:00Z');
 const ago = (ms: number): string => new Date(NOW - ms).toISOString();
-const note = (id: string, at: string, over: Partial<platform.NotificationEntry> = {}): platform.NotificationEntry => ({ id, type: 'achievement', at, read: false, data: { name: `Medal ${id}`, tickets: 25 }, ...over });
+const note = (id: string, at: string, over: Partial<platform.NotificationEntry> = {}): platform.NotificationEntry => ({ id, type: 'achievement', at, read: false, data: { name: `Medal ${id}`, tickets: 25 }, line: { room: 'achievements', text: '', href: '/achievements' }, ...over });
 
 describe('when the account is asked again', () => {
   it('is after a write that can earn something, on the screen it was earned on', () => {

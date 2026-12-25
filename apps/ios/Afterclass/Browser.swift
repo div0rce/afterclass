@@ -10,37 +10,52 @@ final class Browser: NSObject, ObservableObject {
     @Published var lost = false
     @Published var ready = false
     @Published var path = "/"
-    /// The page asked to draw under the island and the home bar itself (a full-screen scene such as a room).
+    /// The page fills the whole screen (a scene such as a room), so the tab bar steps aside.
     @Published var bleed = false
+    /// The page has the tab bar under it. The page says so (`frame.tsx`): setup, and anything open over a page, has none.
+    @Published var tabs = true
+    /// One of our own pages is up, laid out to the edges of the glass.
+    @Published var edge = true
     /// The page's own background, so the strips beside the island and the home bar are never another color.
     @Published var tint: UIColor?
 
     let site: Site
+    /// The tab this page stands on.
+    let tab: MainTab
     let view: WKWebView
+    /// Offers an address to the app first (`Router.take`): true when it was opened on another tab or in Swift.
+    var route: (URL) -> Bool = { _ in false }
+    /// What this page shows was the last player's: it starts over when its tab is next up.
+    var stale = false
     private var watch: NSKeyValueObservation?
     private var shade: NSKeyValueObservation?
     private var saved: [ObjectIdentifier: URL] = [:]
-    private var reminders: Reminders?
 
-    init(site: Site = .current) {
+    /// The page this one was opened for, over a front drawn in Swift. Nothing for a tab's own page.
+    private let over: URL?
+
+    init(site: Site, tab: MainTab, over: URL? = nil) {
         self.site = site
+        self.over = over
+        self.tab = tab
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         // The site reads this to know it is inside the app (no "Add to Home Screen" step to offer).
-        let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0"
-        config.applicationNameForUserAgent = "AfterclassApp/\(version)"
+        config.applicationNameForUserAgent = Native.agent
         // A web view has no print of its own: `window.print()` asks the shell for the iOS print sheet.
         config.userContentController.addUserScript(WKUserScript(source: Native.printHook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // Lets a page that asks for the whole screen read where the island and the home bar are.
         config.userContentController.addUserScript(WKUserScript(source: Native.coverHook, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        // The tab bar is ours, so the site puts its own away, and a link to another tab or a Swift screen asks here first.
+        config.userContentController.addUserScript(WKUserScript(source: Native.tabsHook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.addUserScript(WKUserScript(source: Native.linkHook(root: site.root, own: over == nil ? tab.path : "", others: MainTab.allCases.map(\.path) + Drawn.paths), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
         view.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Native.channel)
-        reminders = Reminders { [weak self] path in self?.open(path: path) }
         view.allowsBackForwardNavigationGestures = true
         view.allowsLinkPreview = false
         view.isOpaque = false
@@ -48,30 +63,56 @@ final class Browser: NSObject, ObservableObject {
         view.scrollView.backgroundColor = UIColor(named: "Night")
         view.scrollView.contentInsetAdjustmentBehavior = .never
         watch = view.observe(\.url, options: [.new]) { [weak self] web, _ in
-            let path = web.url?.path ?? "/"
-            Task { @MainActor in self?.path = path }
+            let url = web.url
+            Task { @MainActor in self?.moved(to: url) }
         }
         shade = view.observe(\.underPageBackgroundColor, options: [.initial, .new]) { [weak self] web, _ in
             let color = web.underPageBackgroundColor
             Task { @MainActor in self?.tint = color }
         }
-        open(site.start)
+        // The app opens on the feed's tab, at the site's own front door: first run, sign-in or the feed is the site's call.
+        if let over { open(over) } else if tab == .feed { open(site.start) } else { home() }
     }
 
     func open(_ url: URL) {
         lost = false
+        stale = false
         view.load(URLRequest(url: url))
     }
 
-    /// A page of ours by its path (a tapped reminder). Anything that does not make one of our addresses opens the start.
-    func open(path: String) {
-        let url = URL(string: "https://\(site.root)\(path)")
-        open(url.flatMap { site.owns($0) ? $0 : nil } ?? site.start)
+    /// The tab's front page, or its top when it is already there.
+    func home() {
+        stale = false
+        if MainTab.standing(at: path) == tab, view.url != nil {
+            view.scrollView.setContentOffset(.zero, animated: true)
+            // The feed scrolls inside its page, so the page does that part itself.
+            view.evaluateJavaScript(Native.topHook, completionHandler: nil)
+        } else {
+            URL(string: "https://\(site.root)\(tab.path)").map(open)
+        }
+    }
+
+    /// The tab is up again: start over for a new player, else let the page look at what changed meanwhile.
+    func wake() {
+        if stale {
+            stale = false
+            URL(string: "https://\(site.root)\(tab.path)").map(open)
+        } else {
+            view.evaluateJavaScript(Native.wakeHook, completionHandler: nil)
+        }
+    }
+
+    /// The page changed its own address without a tap we could ask about (its script moved on). When that
+    /// address is another tab's or a Swift screen's, it opens there and this page steps back.
+    private func moved(to url: URL?) {
+        path = url?.path ?? "/"
+        guard let url, route(url) else { return }
+        if view.canGoBack { view.goBack() } else if over == nil { URL(string: "https://\(site.root)\(tab.path)").map(open) }
     }
 
     /// Try again where the player was, or from the start when nothing ever loaded.
     func again() {
-        open(view.url ?? site.start)
+        open(view.url ?? over ?? site.start)
     }
 
     /// A sign-in link copied from the mail app: open it here so the session lands in the app.
@@ -105,7 +146,8 @@ extension Browser: WKNavigationDelegate {
         guard action.targetFrame?.isMainFrame ?? true else { return decisionHandler(.allow) }
         switch site.move(to: url, from: webView.url) {
         case .stay:
-            decisionHandler(.allow)
+            // Going back is this page's own history; anything else may belong to another tab or to Swift.
+            decisionHandler(action.navigationType != .backForward && route(url) ? .cancel : .allow)
         case .leave:
             leave(url)
             decisionHandler(.cancel)
@@ -115,9 +157,11 @@ extension Browser: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        // A freshly loaded document starts inside the safe area; a page that wants the whole screen asks
-        // again, and gives it back itself when the player moves on without a load.
+        // A freshly loaded document starts over: a page that fills the screen, or has no tab bar, says so again.
         bleed = false
+        edge = webView.url.map(site.owns) ?? true
+        // The platform's pages have the tab bar. A game on its own host, or a wall, does not.
+        tabs = webView.url?.host?.lowercased() == site.root
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -173,7 +217,7 @@ extension Browser: WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url {
             switch site.move(to: url, from: webView.url) {
-            case .stay: open(url)
+            case .stay: if !route(url) { open(url) }
             case .leave: leave(url)
             case .drop: break
             }

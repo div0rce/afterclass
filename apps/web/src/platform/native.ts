@@ -63,16 +63,34 @@ export const pressAnswers = (target: Pick<Element, 'closest'>, feedSound: boolea
 
 /**
  * A page that fills the screen and pads itself with `env(safe-area-inset-*)` asks for the whole
- * screen, island and home bar included. It lasts until the page is left; say `false` when leaving.
+ * screen: the app's tab bar steps aside. It lasts until the page is left; say `false` when leaving.
  */
 export function bleed(on: boolean): void {
   void ask({ do: 'bleed', on });
+}
+
+/** Whether the app's own tab bar shows under this page. */
+export function tabs(on: boolean): void {
+  void ask({ do: 'tabs', on });
 }
 
 const allowed = (answer: unknown): Allowed | null => (answer === 'on' || answer === 'off' || answer === 'ask' ? answer : null);
 
 /** Whether iOS lets Afterclass notify on this phone; null outside the app. */
 export const notifyState = async (): Promise<Allowed | null> => allowed(await ask({ do: 'notify.state' }));
+
+/**
+ * One light tap for every key pressed on `doc`. It listens on the way down to the key: a key that puts
+ * itself out of use in its own handler (Place, Buying…) would already be disabled on the way back up.
+ */
+export function answerPresses(doc: Pick<Document, 'addEventListener' | 'removeEventListener'>, sound: () => boolean): () => void {
+  const press = (event: Event): void => {
+    const at = event.target as Element | null;
+    if (typeof at?.closest === 'function' && pressAnswers(at, sound())) feel('tap');
+  };
+  doc.addEventListener('click', press, true);
+  return () => doc.removeEventListener('click', press, true);
+}
 
 /** iOS's own question, once. Call it from a tap only. */
 export const notifyAsk = async (): Promise<Allowed | null> => allowed(await ask({ do: 'notify.ask' }));
@@ -137,3 +155,8 @@ export async function turnRemindOff(): Promise<void> {
   write(REMIND_AT_KEY, null);
   await ask({ do: 'remind', at: null });
 }
+
+/** Said by the app on `window`: this page's tab is up again, so what it shows may have changed elsewhere. */
+export const WAKE = 'afterclass:wake';
+/** Said by the app on `window`: a second tap on the tab that is up, so go back to the top. */
+export const TOP = 'afterclass:top';

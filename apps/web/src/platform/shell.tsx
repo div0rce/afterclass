@@ -11,6 +11,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Cheers } from './cheer';
 import { Avatar, Sprite, type SpriteName } from './pixels';
 import { Motion, useGoing } from './motion';
+import { useShellTabs } from './native-tabs';
 import { PlayerProvider, usePlayer, type Player } from './player';
 import { AVATAR_YOU, ROOMS, TABS, arcadeHolds, roomOfPath, type RoomKey } from './rooms';
 import { SiteFoot } from './socials';
@@ -168,6 +169,7 @@ export function TopBar({ focused = false, home = false }: { readonly focused?: b
 function Frame({ children, home }: { readonly children: ReactNode; readonly home: boolean }): ReactElement {
   const pathname = usePathname();
   const focused = FOCUSED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  useShellTabs(!focused);
   return (
     <>
       <TopBar focused={focused} home={home} />

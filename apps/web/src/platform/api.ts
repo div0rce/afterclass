@@ -1,6 +1,7 @@
 // apps/web — the browser's client for the Afterclass API. Always same-origin (the edge routes /api
 // on every host), so the HttpOnly session cookie rides along and no token ever touches script.
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { WAKE } from './native';
 
 export interface ApiResult<T> {
   readonly ok: boolean;
@@ -114,26 +115,65 @@ export function remember(path: string, data: unknown, askedIn: number = sitting)
   if (kept.size > KEEP) for (const first of kept.keys()) { kept.delete(first); break; }
 }
 
+/** Paths that are not asked again when a tab comes back: the feed stays on the card it was left on. */
+const HOLDS = ['/api/v1/feed'];
+
+/** What one request to `path` brought, for the player it was asked as. */
+interface Answered<T> {
+  readonly path: string;
+  readonly askedIn: number;
+  readonly data: T | null;
+  readonly error: string;
+  readonly status: number;
+}
+
+/**
+ * What a screen shows once an answer is in. A connection lost while asking again unprompted keeps what
+ * is on screen, but only when something is: a page still waiting for its first answer has to say why.
+ */
+export function settle<T>(now: Answered<T> | null, next: Answered<T>, unprompted: boolean): Answered<T> | null {
+  if (!unprompted || next.status !== 0) return next;
+  const same = now !== null && now.path === next.path && now.askedIn === next.askedIn;
+  return (same ? now.data !== null : kept.has(next.path)) ? now : next;
+}
+
 /** Load a GET endpoint and keep it; `path === null` waits (e.g. until the player is known). */
 export function useApi<T>(path: string | null): Loaded<T> {
-  const [state, setState] = useState<{ path: string; askedIn: number; data: T | null; error: string; status: number } | null>(null);
+  const [state, setState] = useState<Answered<T> | null>(null);
   const [turn, setTurn] = useState(0);
+  /** True while asking again unprompted: a lost connection then keeps what is on screen. */
+  const quiet = useRef(false);
   const askedIn = useSyncExternalStore(onSitting, sittingNow, sittingNow);
 
   useEffect(() => {
     if (path === null) return undefined;
     let active = true;
+    const quietly = quiet.current;
+    quiet.current = false;
     void api<T>('GET', path).then((res) => {
       if (res.ok) remember(path, res.data, askedIn);
       // A refusal is never papered over with an old answer: what was kept for this path goes.
       else if (res.status !== 0) kept.delete(path);
       // The page may have moved on to another path; a stale answer is dropped.
-      if (active) setState({ path, askedIn, data: res.ok ? res.data : null, error: res.ok ? '' : res.message, status: res.status });
+      if (!active) return;
+      const next = { path, askedIn, data: res.ok ? res.data : null, error: res.ok ? '' : res.message, status: res.status };
+      setState((now) => settle(now, next, quietly));
     });
     return () => {
       active = false;
     };
   }, [path, turn, askedIn]);
+
+  // In the iPhone app a tab keeps its page while the player is elsewhere, buying the very thing it lists.
+  useEffect(() => {
+    if (path === null || HOLDS.some((p) => path.startsWith(p))) return undefined;
+    const again = (): void => {
+      quiet.current = true;
+      setTurn((t) => t + 1);
+    };
+    window.addEventListener(WAKE, again);
+    return () => window.removeEventListener(WAKE, again);
+  }, [path]);
 
   const reload = useCallback(() => setTurn((t) => t + 1), []);
   // An answer the last player was given is not this one's, on a screen that stayed open through the change.

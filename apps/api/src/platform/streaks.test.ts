@@ -134,6 +134,17 @@ describe('dailies', () => {
     expect(v.endsAt).toBe('2026-12-07T05:00:00.000Z');
     for (const d of v.dailies) expect(d).toMatchObject({ progress: Math.min(7, d.goal), done: d.goal <= 7 });
     expect(v.rules.join(' ')).toContain('uses one freeze automatically');
+    expect(v.standing).toBe(p.streakStanding(v));
+  });
+
+  it('says where a streak stands in one line, for the site and the app alike', () => {
+    const at = { current: 4, best: 9, playedToday: false, freezesNeeded: 0 };
+    expect(p.streakStanding({ ...at, playedToday: true })).toBe('Today counts. Come back tomorrow to make it 5.');
+    expect(p.streakStanding(at)).toBe('Play any game before campus midnight to make it 5.');
+    expect(p.streakStanding({ ...at, freezesNeeded: 1 })).toBe('You missed a day. Play today and a freeze covers it.');
+    expect(p.streakStanding({ ...at, freezesNeeded: 2 })).toBe('You missed 2 days. Play today and 2 freezes cover them.');
+    expect(p.streakStanding({ ...at, current: 0 })).toBe('Your streak ended. Play today to start a new one.');
+    expect(p.streakStanding({ ...at, current: 0, best: 0 })).toBe('Play any game today to start a streak.');
   });
 });
 
