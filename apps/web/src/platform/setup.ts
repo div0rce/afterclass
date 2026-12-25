@@ -1,6 +1,7 @@
-// apps/web — who still has first run ahead of them, and where a page sends them for it. Used by the
-// platform's pages (player.tsx) and by a game's own pages (auth/auth-client.ts). It only moves the
-// player: what an unfinished account may do is decided by the API (docs/API.md "A name first").
+// apps/web — who still has first run ahead of them, where a page sends them for it, and which step
+// of it they are shown. Used by the platform's pages (player.tsx), a game's own pages
+// (auth/auth-client.ts) and first run itself (start.tsx). It only moves the player: what an
+// unfinished account may do is decided by the API (docs/API.md "A name first").
 import { platform } from '@quad/core';
 
 /**
@@ -25,4 +26,43 @@ export function openBeforeSetup(pathname: string): boolean {
  */
 export function setupAddress(here: string): string {
   return here === '/' || !here.startsWith('/') ? '/start' : `/start?next=${encodeURIComponent(here)}`;
+}
+
+/**
+ * The steps of setup, in order. `name` and `class` are required, and so is `phone` where texts can be
+ * sent (the server will not finish first run without them); every other step shows Skip.
+ */
+export const STEPS = ['name', 'class', 'look', 'phone', 'friends'] as const;
+export type Step = (typeof STEPS)[number];
+
+/**
+ * The steps this account is asked. A new account gets them all, less a look when the catalog has no
+ * free one and the phone when no code can be texted (or a number is verified already). An account
+ * that finished first run before a name was asked for comes back for what it is missing and nothing
+ * else: its name, and its phone where one is owed. None left means it has no business in first run.
+ */
+export function stepsFor(account: { readonly onboarded: boolean; readonly named: boolean }, offer: { readonly looks: boolean; readonly phone: boolean }): readonly Step[] {
+  if (account.onboarded) return STEPS.filter((s) => (s === 'name' && !account.named) || (s === 'phone' && offer.phone));
+  return STEPS.filter((s) => (s !== 'look' || offer.looks) && (s !== 'phone' || offer.phone));
+}
+
+/**
+ * The step to show: always one of `steps`, when there are any. `at` is where this browser says the
+ * player left off.
+ * Without a name there is only the name, whatever a stale tab remembers; with one, carry on where
+ * the tab left off, or just after the name. Nothing after the phone opens until the number is
+ * verified, and nothing after the class until it is answered.
+ */
+export function stepAt(
+  steps: readonly Step[],
+  at: string | null,
+  has: { readonly named: boolean; readonly phoneVerified: boolean; readonly answered: boolean },
+): Step {
+  const first = steps[0] ?? 'name';
+  if (!has.named && steps.includes('name')) return 'name';
+  const afterName = steps[steps.indexOf('name') + 1] ?? first;
+  // A tab left on the phone step comes back with the number verified and that step gone: go on from it.
+  const resumed = steps.find((s) => s === at) ?? (at === 'phone' && steps.includes('friends') ? 'friends' : afterName);
+  const verified = steps.includes('phone') && !has.phoneVerified && steps.indexOf(resumed) > steps.indexOf('phone') ? 'phone' : resumed;
+  return steps.includes('class') && !has.answered && steps.indexOf(verified) > steps.indexOf('class') ? 'class' : verified;
 }

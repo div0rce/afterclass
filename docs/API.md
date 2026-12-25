@@ -227,9 +227,13 @@ These belong to the Afterclass account, not to a game: they answer on the platfo
 
 **A name first.** Every account is created under a name nobody chose: `user_` and ten hex digits (six after a clash), `platform.PLACEHOLDER_HANDLE`. Until its player picks one (`PATCH /api/v1/account` with `handle`), the account plays nothing and is shown to nobody:
 
-- **Every write is refused** with 409 `CONFLICT` and `details.reason: 'name_required'`, on the platform host and on every game host, by one check that runs before any route's own handler (`apps/api/src/platform/name-first.ts`). The writes that go through are the ones an account needs to get a name or to leave: `/api/v1/auth/*`, `PATCH` and `DELETE /api/v1/account`, `/api/v1/account/onboarding/*`, and the counters every page sends, which name nobody (`/api/v1/views`, `/api/v1/visits`, `/api/v1/app/installed`). A new route is covered without doing anything. Reads are not touched.
+- **Every write is refused** with 409 `CONFLICT` and `details.reason: 'name_required'`, on the platform host and on every game host, by one check that runs before any route's own handler (`apps/api/src/platform/name-first.ts`). A new route is covered without doing anything. Reads are not touched. Four kinds of write go through, and none of them plays, spends, earns or is seen by another player:
+  - signing in and out, and first run: `/api/v1/auth/*`, `/api/v1/account/onboarding/*`;
+  - the account's own settings, because saying no never waits for a name: `PATCH` and `DELETE /api/v1/account`, `/api/v1/account/phone` and `/verify` (`DELETE` takes the number back), `/api/v1/notifications/preferences`, `/api/v1/push`, `/push/here` and `/push/leave`, `/api/v1/feed/me` and `/feed/reset`;
+  - what a mailed link or a shop's own link does, where the token is what is checked and not who is signed in: `/api/v1/email/unsubscribe`, `/api/v1/schools/interest` with `/confirm` and `/unsubscribe`, `/api/v1/partners/plan/{token}/*`;
+  - the counters every page sends, which name nobody: `/api/v1/views`, `/api/v1/views/left`, `/api/v1/visits`, `/api/v1/app/installed`.
 - **First run cannot end** on that name: `POST /api/v1/account/onboarding/complete` answers the same 409.
-- **Nobody is shown it.** Player search and the crew finder leave the account out, `GET /api/v1/players/{handle}` answers 404 for it, and an account that played under that name before this rule is left off the feed's cards and the boards until it picks one.
+- **Nobody is shown it.** Player search and the crew finder leave the account out, `GET /api/v1/players/{handle}` answers 404 for it, and an account that played under that name before this rule is left off the feed's cards and the boards until it picks one. The name alone decides: an account that finished first run under it is hidden too, and `user_friendly` is not.
 - **The shape is reserved.** A player cannot pick a name that looks like one (422); `user_friendly` is fine.
 - A load-test account (`TESTING.md` "Synthetic accounts") never picks a name and is not held to this: nothing it does is shown anywhere.
 

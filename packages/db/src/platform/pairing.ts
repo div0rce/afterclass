@@ -7,7 +7,6 @@
 import { platform as contracts } from '@quad/core';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Conn, Db, Tx } from './shared.js';
-import { NAMELESS } from './shared.js';
 
 /** Where someone played lately (the same shape as @quad/core's PlaySignals). */
 export interface PlaySignals { days: string[]; games: string[] }
@@ -26,12 +25,11 @@ async function signalsOf(conn: Conn, tenantId: string, userIds: readonly string[
   return new Map([...out].map(([id, s]) => [id, { days: [...s.days].sort(), games: [...s.games].sort() }]));
 }
 
-/** Who may be listed at all: a real, active player of this university with a name they picked, not in a guild, no block with any of `viewers`. */
+/** Who may be listed at all: a real, active player of this university, not in a guild, no block with any of `viewers`. A name they picked is checked on each row (`seekers`). */
 function listable(tenantId: string, viewers: readonly string[]): Prisma.UserWhereInput {
   return {
     isSynthetic: false,
     handleKey: { not: null },
-    NOT: NAMELESS,
     memberships: { some: { tenantId, status: 'active' } },
     guildMember: { none: { tenantId } },
     blocksMade: { none: { blockedUserId: { in: [...viewers] } } },
@@ -71,15 +69,17 @@ export function pairing(db: Db) {
    * ranked in memory; page by score in SQL if a campus ever has thousands looking at once.
    */
   async function seekers(tenantId: string, guildId: string, viewers: readonly string[], limit = 200): Promise<string[]> {
-    const rows = await db.guildSeeker.findMany({
+    const flagged = await db.guildSeeker.findMany({
       where: {
         tenantId,
         user: { ...listable(tenantId, viewers), guildRequests: { none: { guildId, kind: 'invite', status: 'pending' } } },
       },
       orderBy: { createdAt: 'asc' },
       take: limit,
-      select: { userId: true, createdAt: true },
+      select: { userId: true, createdAt: true, user: { select: { handleKey: true } } },
     });
+    // Nobody is offered under a name they did not pick (an account that raised the flag before names were asked for).
+    const rows = flagged.filter((r) => !contracts.isPlaceholderHandle(r.user.handleKey ?? ''));
     // A player who declined this guild since turning the flag on is not offered to it again.
     const declined = await db.guildRequest.findMany({
       where: { guildId, kind: 'invite', status: 'declined', userId: { in: rows.map((r) => r.userId) } },

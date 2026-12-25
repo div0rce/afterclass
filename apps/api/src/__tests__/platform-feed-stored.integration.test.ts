@@ -152,6 +152,10 @@ describe('the room of the week', () => {
     // Her own card is still hers.
     expect(await card(ana, 'roomweek')).toMatchObject({ mine: true });
     await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: null } });
+    // An owner still under the name their account was created with, from before a name was asked for: nobody picked it.
+    await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'user_0a1b2c3d4e', handleKey: 'user_0a1b2c3d4e' } });
+    expect(await card(ben, 'roomweek')).toBeUndefined();
+    await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'ana', handleKey: 'ana' } });
 
     // Taken down, it is gone; put back up, it is told again until the reader has caught up this week.
     expect((await showcase(ana, false)).status).toBe(200);
@@ -183,6 +187,10 @@ describe('stamps on the reader\'s wall', () => {
     expect(got?.people.map((p) => p.handle).sort()).toEqual(['ben', 'dee']);
     expect(got?.people.every((p) => !p.displayName)).toBe(true);
     expect([...(got?.stamps ?? [])].sort()).toEqual(['flame', 'heart', 'star']);
+    // The same for an account still under the name it was created with, which nobody picked.
+    await prisma.user.update({ where: { id: dee.userId }, data: { publicHandle: 'user_0a1b2c3d4e', handleKey: 'user_0a1b2c3d4e' } });
+    expect(await card(ana, 'stamped')).toMatchObject({ count: 3, people: [expect.objectContaining({ handle: 'ben' })] });
+    await prisma.user.update({ where: { id: dee.userId }, data: { publicHandle: 'dee', handleKey: 'dee' } });
     // It is the owner's card: a visitor and the campus never get it.
     expect(await card(ben, 'stamped')).toBeUndefined();
     expect(await card(null, 'stamped', '?campus=rutgers')).toBeUndefined();
