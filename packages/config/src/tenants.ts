@@ -42,6 +42,13 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
         { path: 'cac', name: 'College Ave' },
         { path: 'cook', name: 'Cook/Douglass' },
       ],
+      // One hall a zone to start with: 150 players over every hall on campus would leave each one dark.
+      blackout: [
+        { zone: 'busch', art: 'busch', windows: 30 },
+        { zone: 'livi', art: 'livi', windows: 30 },
+        { zone: 'cac', art: 'cac', windows: 30 },
+        { zone: 'cook', art: 'cook', windows: 30 },
+      ],
     },
     // The university's fall 2026 routes: LX is College Ave and Livingston, H is College Ave and
     // Busch, EE is College Ave and Cook/Douglass. On a weekend two loops run instead: Weekend 1

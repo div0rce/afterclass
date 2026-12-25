@@ -184,7 +184,7 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
       platform.warn(`a feed card was left out: ${what}`, err);
       return empty;
     });
-    const [day, land, wall, crew, term, week, hunted, voted, showpiece, next, notes] = await Promise.all([
+    const [day, land, wall, crew, term, week, hunted, night, voted, showpiece, next, notes] = await Promise.all([
       settled(input),
       safe('territory', stored.territory(input), null),
       safe('stamped', stored.stamped(input), null),
@@ -192,6 +192,7 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
       safe('wrapped', stored.wrapped(input), null),
       safe('result', stored.result(input), null),
       safe('hunt', stored.hunt(input), null),
+      safe('blackout', stored.dark(input), null),
       safe('bracket', stored.bracket(input), null),
       safe('roomweek', stored.roomWeek(input), null),
       safe('event', stored.event(input), null),
@@ -199,7 +200,7 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame): FastifyPlug
     ]);
     const [own, ...rest] = day.yours;
     const yours: rules.YoursCard[] = [...(own ? [own] : []), ...(land ? [land] : []), ...(wall ? [wall] : []), ...rest, ...(crew ? [crew] : []), ...(term ? [term] : [])];
-    const campus: rules.CampusCard[] = [...(day.said ? [day.said] : []), ...(week ? [week] : []), ...(hunted ? [hunted] : []), ...(voted ? [voted] : []), ...(showpiece ? [showpiece] : []), ...(next ? [next] : []), ...notes];
+    const campus: rules.CampusCard[] = [...(night ? [night] : []), ...(day.said ? [day.said] : []), ...(week ? [week] : []), ...(hunted ? [hunted] : []), ...(voted ? [voted] : []), ...(showpiece ? [showpiece] : []), ...(next ? [next] : []), ...notes];
     return fitStored(yours, campus);
   }
 

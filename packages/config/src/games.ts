@@ -9,7 +9,7 @@
 // Until AFTERCLASS_WEEK1_AT holds a real time, launch is not set: no game has a date, none is
 // released, and no release alert goes out.
 import { readFileSync } from 'node:fs';
-import { daily, platform, valentine } from '@quad/core';
+import { blackout, daily, platform, valentine } from '@quad/core';
 import { campusCalendar, promoPushesAllowed } from './liveops.js';
 import { GAMES, RERUN_WEEKS, WEEKLY_GAMES } from './platform.js';
 import { listTenants } from './tenants.js';
@@ -290,6 +290,15 @@ export function seasonalGameEnabled(id: string, env: Env = process.env): boolean
 export function seasonPins(id: string, env: Env = process.env): { readonly firstDay?: string; readonly revealAt?: string } {
   const o = readOverrides(env)[id] ?? {};
   return { ...(typeof o.firstDay === 'string' ? { firstDay: o.firstDay } : {}), ...(typeof o.revealAt === 'string' ? { revealAt: o.revealAt } : {}) };
+}
+
+/**
+ * Whether Blackout is on: an operator has enabled it in AFTERCLASS_GAMES_FILE
+ * (`{ "blackout": { "enabled": true } }`). It is the launch week's event, not a game, so it has no
+ * registry entry; its days are the campus's launch day and the three after it (docs/BLACKOUT.md).
+ */
+export function blackoutEnabled(env: Env = process.env): boolean {
+  return readOverrides(env)[blackout.BLACKOUT]?.enabled === true;
 }
 
 /** Where Valentine's season stands on a campus's clock. */

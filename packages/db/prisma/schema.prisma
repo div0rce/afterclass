@@ -56,6 +56,8 @@ model Tenant {
   rooms        Room[]
   quickMatches QuickMatch[]
   campusBrackets     CampusBracket[]
+  blackoutSides      BlackoutSide[]
+  blackoutResults    BlackoutResult[]
   campusBracketVotes CampusBracketVote[]
 }
 
@@ -164,6 +166,7 @@ model User {
   roomLoans         RoomLoan[]
   quickChallenges   QuickMatch[]         @relation("quickChallenger")
   quickDefences     QuickMatch[]         @relation("quickDefender")
+  blackoutSides      BlackoutSide[]
   campusBracketVotes CampusBracketVote[]
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
@@ -2747,4 +2750,34 @@ model MoneyEvent {
   @@index([tenantId, at])
   @@index([userId])
   @@map("money_events")
+}
+
+// Blackout (docs/BLACKOUT.md): which part of campus a player lights, picked once per event. An event is
+// its campus and its first campus day. A player with no row is given a side by their id.
+model BlackoutSide {
+  tenantId String   @map("tenant_id")
+  firstDay String   @map("first_day")
+  userId   String   @map("user_id")
+  zone     String
+  at       DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, firstDay, userId])
+  @@index([userId])
+  @@map("blackout_sides")
+}
+
+// The last night of a Blackout, kept once: players on each side and who was brightest. No account in it.
+model BlackoutResult {
+  tenantId  String   @map("tenant_id")
+  firstDay  String   @map("first_day")
+  result    Json
+  settledAt DateTime @map("settled_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, firstDay])
+  @@map("blackout_results")
 }

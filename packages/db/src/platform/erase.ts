@@ -34,6 +34,7 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'Decision.userId': 'delete',
   'ExperimentExposure.userId': 'delete',
   'RpsPrediction.userId': 'delete',
+  'BlackoutSide.userId': 'delete',
   'CampusBracketVote.userId': 'delete',
   'DailyVote.userId': 'delete',
   'DailyRun.userId': 'delete', // its plays go with it

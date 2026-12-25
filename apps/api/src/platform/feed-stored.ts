@@ -4,7 +4,7 @@
 // something the stored row does not.
 //
 //   yours    settled (in feed.ts), added, territory, stamped, shared, standing, wrapped
-//   campus   said (in feed.ts), result, hunt, bracket, roomweek, event, note
+//   campus   blackout, said (in feed.ts), result, hunt, bracket, roomweek, event, note
 import type { FastifyPluginAsync } from 'fastify';
 import { feed as rules, platform as contracts, room as room_, type daily } from '@quad/core';
 import { campusOffers, colorHexForValue, currentGame, getTenantBySlug, listTenants } from '@quad/config';
@@ -13,6 +13,7 @@ import type { Platform } from './platform.js';
 import { readResult } from './drops.js';
 import { eventState } from './events.js';
 import { guildSummaries } from './guilds.js';
+import { createBlackout } from './blackout.js';
 import { bracketReleased } from './campus-bracket.js';
 import { wrappedFor, wrappedOpen } from './wrapped.js';
 import { campusZone } from './streaks.js';
@@ -82,6 +83,7 @@ export interface StoredInput {
 
 export function storedCards(platform: Platform) {
   const { repo } = platform;
+  const dark_ = createBlackout(platform);
 
   /** The reader's cells on the current canvas painted over since they last caught up. */
   async function territory({ tenantId, userId, since }: StoredInput): Promise<rules.TerritoryCard | null> {
@@ -180,6 +182,18 @@ export function storedCards(platform: Platform) {
     return { id: `hunt:${season.id}`, kind: 'hunt', result: settled };
   }
 
+  /**
+   * Blackout: tonight's halls for as long as it is on, and its result once, to a reader who last
+   * caught up before it was settled. A night nobody lit is no news.
+   */
+  async function dark({ tenantId, since }: StoredInput): Promise<rules.BlackoutCard | null> {
+    const view = await dark_.state(tenantId, null);
+    if (!view || view.state === 'soon') return null;
+    const over = view.state === 'over';
+    if (over && (view.winners.length === 0 || !view.settledAt || view.settledAt.getTime() <= since.getTime())) return null;
+    return { id: `blackout:${over ? 'over' : view.day}`, kind: 'blackout', over, night: view.night, day: view.day, sides: view.sides, winners: view.winners };
+  }
+
   /** A campus bracket that finished inside the window: what won, with its stored counts. A bracket nobody voted in is no news, and neither is one at a campus where the bracket is off. */
   async function bracket({ tenantId, since, now }: StoredInput): Promise<rules.BracketCard | null> {
     // The card's key opens the bracket's page, which answers only where the bracket is on.
@@ -247,7 +261,7 @@ export function storedCards(platform: Platform) {
     return (await repo.feed.openNotes(tenantId, now, rules.NOTES_SHOWN)).map((n) => ({ id: `note:${n.id}`, kind: 'note', line: n.line, href: n.href, at: n.startsAt.toISOString() }));
   }
 
-  return { territory, stamped, shared, standing, wrapped, result, hunt, bracket, roomWeek, event, events, notes };
+  return { territory, stamped, shared, standing, wrapped, result, hunt, dark, bracket, roomWeek, event, events, notes };
 }
 
 /** One moment of a canvas as a timelapse frame: a byte for each kept cell, numbered into `palette` as colors are met. */
