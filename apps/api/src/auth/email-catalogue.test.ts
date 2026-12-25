@@ -23,6 +23,10 @@ function sources(dir: string): string[] {
   });
 }
 
+/** The exported functions in a source file that return an email. A declaration ends at its return type, and never runs into the next export. */
+const writersIn = (source: string): string[] =>
+  [...source.matchAll(/^export (?:async )?(?:function|const) (\w+)(?:(?!^export )[\s\S])*?\): ([^\n]+?) (?:\{|=>)/gm)].filter((m) => /^(?:Promise<)?MailMessage>?$/.test(m[2] ?? '')).map((m) => m[1] ?? '');
+
 describe('every email', () => {
   it('has pictures a mail app can fetch: a full https address on the site, a PNG the web app really serves, at the shape the mail says', async () => {
     const mails = await emailCatalogue(SITE);
@@ -61,9 +65,22 @@ describe('every email', () => {
   it('holds every email there is: each function that writes one is called by the catalogue', () => {
     const catalogue = readFileSync(path.join(SRC, 'auth', 'email-catalogue.ts'), 'utf8');
     // `email` is the envelope the rival, weekly and release mails share, not a mail of its own.
-    const writers = sources(SRC).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/^export function (\w+)\([^\n]*\): MailMessage \{$/gm)].map((m) => m[1] ?? '')).filter((name) => name !== 'email');
+    const writers = sources(SRC).flatMap((file) => writersIn(readFileSync(file, 'utf8'))).filter((name) => name !== 'email');
     expect(writers.sort()).toEqual(['releaseEmail', 'reminderEmail', 'rivalEmail', 'schoolConfirmEmail', 'schoolOpenEmail', 'weeklyEmail']);
     for (const name of writers) expect(catalogue, `${name} has an entry in the catalogue`).toContain(`${name}(`);
+  });
+
+  it('finds a function that writes an email however its declaration is laid out', () => {
+    const laidOut = [
+      'export function oneLine(to: string): MailMessage {\n  return x;\n}',
+      'export function manyLines(\n  to: string,\n  facts: { readonly n: number },\n): MailMessage {\n  return x;\n}',
+      'export async function later(to: string): Promise<MailMessage> {\n  return x;\n}',
+      'export const arrow = (\n  to: string,\n): MailMessage => x;',
+      'export function notAMail(\n  to: string,\n): string {\n  return to;\n}',
+      'export function untyped(to: string) {\n  return to;\n}',
+      'export function afterUntyped(\n  to: string,\n): MailMessage {\n  return x;\n}',
+    ];
+    expect(writersIn(laidOut.join('\n\n'))).toEqual(['oneLine', 'manyLines', 'later', 'arrow', 'afterUntyped']);
   });
 
   it('is written outside the catalogue: no call site sends words of its own', () => {
