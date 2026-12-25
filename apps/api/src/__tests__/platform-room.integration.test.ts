@@ -674,6 +674,14 @@ describe('a friend\'s room in the feed', () => {
     expect(cards.find((c) => c.lit)).toMatchObject({ owner: { handle: `floor_${count - 1}` }, lit: true });
     // Reading the doors gives nobody a floor.
     expect(await prisma.roomFloor.count({ where: { userId: ana.userId } })).toBe(room.FLOORS);
+    // A card served stays served whoever plays after it. Everyone else plays and this friend has not:
+    // they are now last of the 25, and the list the card is rebuilt from still holds them.
+    await prisma.streak.deleteMany({ where: { userId: last } });
+    await prisma.streak.createMany({ data: ids.slice(0, count - 1).map((userId) => ({ userId, current: 1, best: 1, lastDay: new Date('2027-01-20T00:00:00.000Z') })) });
+    const later = await rooms(ana);
+    expect(later.map((c) => c.id)).toEqual(expect.arrayContaining(cards.map((c) => c.id)));
+    expect(later.find((c) => c.owner.handle === `floor_${count - 1}`)).toMatchObject({ lit: false });
+    await prisma.streak.deleteMany({ where: { userId: { in: ids } } });
     // A shut door is no door, with or without a floor.
     await prisma.room.updateMany({ where: { userId: { in: [last, ids[0] ?? ''] } }, data: { entry: 'nobody' } });
     expect((await platformRepo.rooms.doors({ tenantId: TENANT_ID, userId: ana.userId, day: '2027-01-20' })).map((d) => d.userId).sort()).toEqual(ids.slice(1, count - 1).sort());
