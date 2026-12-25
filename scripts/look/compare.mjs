@@ -31,6 +31,18 @@ export function readChange(text) {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
   return { why: lines.filter((l) => l.startsWith('#')).map((l) => l.replace(/^#\s*/, '')).filter(Boolean), patterns: lines.filter((l) => !l.startsWith('#')) };
 }
+/**
+ * What can be done with one screen, from how it was before the change and how it is now: `moves` (it will not
+ * hold still, which fails whether or not it moved before), `new`, `steadied` (it moved before, so there is no
+ * before to set it against) or `compare`.
+ */
+export function standing(was, now) {
+  if (!now.steady) return 'moves';
+  if (!was || was.failed) return 'new';
+  if (!was.steady) return 'steadied';
+  return 'compare';
+}
+
 export function covers(pattern, screenPath) {
   const page = screenPath.split(': ')[0]; // a flow's screens are named "<path>: <step>"
   const exact = new RegExp(`^${pattern.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
@@ -118,22 +130,28 @@ async function main() {
       if (broken.length) failures.push(`${name} shows a picture that did not load: ${broken.join(', ')}`);
       for (const p of now.pictures ?? []) if (p.problem) failures.push(`${now.path}: the picture ${p.src} ${p.problem}.`);
       if (now.failed) continue;
-      if (!now.steady) {
-        (was && !was.steady ? notes : failures).push(`${name} will not hold still, so it cannot be compared. Make it the same on every load, or put data-look="live" on the part that moves.`);
+      const stands = standing(was, now);
+      if (stands === 'moves') {
+        // Also when it moved before this change: a screen that cannot be compared is a hole anything can pass through.
+        failures.push(`${name} will not hold still${was && !was.steady ? ' (it did not before this change either)' : ''}, so it cannot be compared. Make it the same on every load, or put data-look="live" on the part that moves.`);
         continue;
       }
-      if (!was || was.failed) {
-        rows.push({ name, now, kind: 'new' });
+      const id = name.replace(/[^a-z0-9]+/gi, '-');
+      if (stands === 'new') {
+        copyFileSync(path.join(headDir, now.file), path.join(reportDir, `${id}.after.png`));
+        rows.push({ name, now, kind: 'new', id });
         continue;
       }
-      if (!was.steady) continue;
+      if (stands === 'steadied') {
+        notes.push(`${name} holds still now and did not before, so there was nothing to compare it with.`);
+        continue;
+      }
       const a = path.join(baseDir, was.file);
       const b = path.join(headDir, now.file);
       if (readFileSync(a).equals(readFileSync(b))) continue;
       const diff = await pictures.compare(a, b);
       if (diff.pixels < PIXELS && !diff.resized) continue;
       const change = meant(now.path);
-      const id = name.replace(/[^a-z0-9]+/gi, '-');
       copyFileSync(a, path.join(reportDir, `${id}.before.png`));
       copyFileSync(b, path.join(reportDir, `${id}.after.png`));
       if (diff.picture) writeFileSync(path.join(reportDir, `${id}.diff.png`), Buffer.from(diff.picture.split(',')[1], 'base64'));
@@ -143,7 +161,9 @@ async function main() {
     for (const [name, was] of before) {
       if (after.has(name) || was.failed) continue;
       const change = meant(was.path);
-      rows.push({ name, now: was, kind: change ? 'gone, meant' : 'gone' });
+      const id = name.replace(/[^a-z0-9]+/gi, '-');
+      if (was.file && existsSync(path.join(baseDir, was.file))) copyFileSync(path.join(baseDir, was.file), path.join(reportDir, `${id}.before.png`));
+      rows.push({ name, now: was, kind: change ? 'gone, meant' : 'gone', id: was.file ? id : null });
       if (!change) failures.push(`${name} is gone and no file in look/changes names ${was.path}.`);
     }
   } finally {
@@ -163,14 +183,14 @@ async function main() {
   const html = `<!doctype html><meta charset="utf-8"><title>Look check</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;margin:24px;background:#111;color:#eee}h1{font-size:22px}h2{font-size:17px;margin-top:32px}
 .row{display:flex;gap:12px;align-items:flex-start;margin:8px 0 28px}.row figure{margin:0;flex:1;min-width:0}.row img{max-width:100%;border:1px solid #444;display:block}
-figcaption{color:#aaa;font-size:13px}.bad{color:#ff6b81}.ok{color:#7bd88f}li{margin:4px 0}code{background:#222;padding:1px 5px;border-radius:4px}</style>
+figcaption{color:#aaa;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}.grid figure{margin:0}.grid img{max-width:100%;border:1px solid #444;display:block}.bad{color:#ff6b81}.ok{color:#7bd88f}li{margin:4px 0}code{background:#222;padding:1px 5px;border-radius:4px}</style>
 <h1 class="${failures.length ? 'bad' : 'ok'}">${escape(summary)}</h1>
 ${failures.length ? `<h2 class="bad">What failed</h2><ul>${failures.map((f) => `<li>${escape(f)}</li>`).join('')}</ul><p>A change that was meant: add a file under <code>look/changes/</code> naming the pages, with a <code>#</code> line saying why. One that was not: fix it.</p>` : ''}
 ${notes.length ? `<h2>Notes</h2><ul>${notes.map((f) => `<li>${escape(f)}</li>`).join('')}</ul>` : ''}
 ${changed.map((r) => `<h2 class="${r.kind === 'meant' ? 'ok' : 'bad'}">${escape(r.name)} ${r.kind === 'meant' ? `(meant: ${escape(r.change.why[0] ?? r.change.file)})` : '(not declared)'}</h2>
 <div class="row"><figure><img loading="lazy" src="${r.id}.before.png"><figcaption>before</figcaption></figure><figure><img loading="lazy" src="${r.id}.after.png"><figcaption>after</figcaption></figure><figure><img loading="lazy" src="${r.id}.diff.png"><figcaption>difference, ${r.diff.pixels} pixels</figcaption></figure></div>`).join('\n')}
-${fresh.length ? `<h2>New screens</h2><ul>${fresh.map((r) => `<li>${escape(r.name)}</li>`).join('')}</ul>` : ''}
-${gone.length ? `<h2>Gone</h2><ul>${gone.map((r) => `<li>${escape(r.name)} (${r.kind})</li>`).join('')}</ul>` : ''}
+${fresh.length ? `<h2>New screens</h2><div class="grid">${fresh.map((r) => `<figure><img loading="lazy" src="${r.id}.after.png"><figcaption>${escape(r.name)}</figcaption></figure>`).join('')}</div>` : ''}
+${gone.length ? `<h2>Gone</h2><div class="grid">${gone.map((r) => `<figure>${r.id ? `<img loading="lazy" src="${r.id}.before.png">` : ''}<figcaption>${escape(r.name)} (${r.kind})</figcaption></figure>`).join('')}</div>` : ''}
 `;
   writeFileSync(path.join(reportDir, 'index.html'), html);
   console.log(summary);

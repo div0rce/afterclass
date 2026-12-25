@@ -4,7 +4,7 @@
 // What stands in for each `[part]` of a path is the layout suite's PARTS (scripts/e2e-layout.mjs), read
 // out of that file so there is one list and both suites walk the same addresses. That script runs when
 // it is imported, so its text is read instead.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,6 +22,24 @@ export function readParts(source) {
 }
 export const PARTS = readParts(readFileSync(path.join(HERE, 'e2e-layout.mjs'), 'utf8'));
 
+/**
+ * PARTS for an app folder that may belong to another checkout (the commit a pull request started from). This
+ * checkout's values win, so both sides open the same addresses; the other checkout's own list fills in the pages
+ * this one no longer has, or a pull request that removes a `[part]` page could never be compared.
+ */
+export function partsFor(appDir) {
+  if (!appDir) return PARTS;
+  const theirs = path.join(appDir, '..', '..', '..', '..', 'scripts', 'e2e-layout.mjs');
+  if (!existsSync(theirs)) return PARTS;
+  let old = {};
+  try {
+    old = readParts(readFileSync(theirs, 'utf8'));
+  } catch {
+    // An older commit that kept the list elsewhere: this checkout's list is all there is.
+  }
+  return { ...old, ...PARTS };
+}
+
 /** Every page path under an app folder (this checkout's by default): route groups `(x)` drop out, `[part]` stays for PARTS. */
 export function pages(appDir) {
   const app = appDir ?? path.join(HERE, '..', 'apps', 'web', 'src', 'app');
@@ -37,7 +55,10 @@ export function pages(appDir) {
 }
 
 /** Pages with a `[part]` that PARTS does not cover: they would go unwalked. */
-export const uncovered = (routes) => routes.filter((r) => r.includes('[') && !PARTS[r]);
+export const uncovered = (routes, parts = PARTS) => routes.filter((r) => r.includes('[') && !parts[r]);
 
-/** The addresses to open for these pages, with `me` standing for the signed-in player's handle. */
-export const addresses = (routes, me) => routes.flatMap((r) => (r.includes('[') ? PARTS[r].map((v) => r.replace(/\[[^\]]+\]/, v === 'me' ? me : v)) : [r]));
+/**
+ * The addresses to open for these pages, with `me` standing for the signed-in player's handle. `more` adds
+ * values to a `[part]` page (a record a seed just made), after the ones in PARTS.
+ */
+export const addresses = (routes, me, parts = PARTS, more = {}) => routes.flatMap((r) => (r.includes('[') ? [...new Set([...parts[r], ...(more[r] ?? [])])].map((v) => r.replace(/\[[^\]]+\]/, v === 'me' ? me : v)) : [r]));

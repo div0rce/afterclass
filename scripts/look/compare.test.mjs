@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { covers, readChange } from './compare.mjs';
+import { covers, readChange, standing } from './compare.mjs';
 
 test('a change file gives its reasons and the pages it names', () => {
   const change = readChange('# The arcade goes back to the old look (mous, Dec 24)\n/\n/arcade\n\n  /room/*  \n');
@@ -40,4 +40,34 @@ test("the look check reads the layout suite's PARTS, and every page with a [part
   assert.deepEqual(uncovered(pages()), []);
   assert.deepEqual(addresses(['/u/[handle]', '/shop'], 'sam'), ['/u/sam', '/shop']);
   assert.throws(() => readParts('const OTHER = {};'), /no longer has/);
+});
+
+test('a screen that will not hold still fails, whether or not it moved before', () => {
+  assert.equal(standing({ steady: true }, { steady: false }), 'moves');
+  assert.equal(standing({ steady: false }, { steady: false }), 'moves');
+  assert.equal(standing(undefined, { steady: false }), 'moves');
+});
+
+test('a screen is compared only when both sides held still', () => {
+  assert.equal(standing({ steady: true }, { steady: true }), 'compare');
+  assert.equal(standing({ steady: false }, { steady: true }), 'steadied');
+  assert.equal(standing(undefined, { steady: true }), 'new');
+  assert.equal(standing({ failed: 'timeout', steady: true }, { steady: true }), 'new');
+});
+
+test('a page this checkout removed keeps the values its own checkout gave it, and a seeded record adds an address', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = (await import('node:path')).default;
+  const { PARTS, addresses, partsFor, uncovered } = await import('../pages.mjs');
+  const old = mkdtempSync(path.join(tmpdir(), 'look-old-'));
+  mkdirSync(path.join(old, 'scripts'));
+  mkdirSync(path.join(old, 'apps', 'web', 'src', 'app'), { recursive: true });
+  writeFileSync(path.join(old, 'scripts', 'e2e-layout.mjs'), "\nconst PARTS = {\n  '/gone/[id]': ['one'],\n  '/u/[handle]': ['somebody-else'],\n};\n");
+  const parts = partsFor(path.join(old, 'apps', 'web', 'src', 'app'));
+  assert.deepEqual(uncovered(['/gone/[id]'], parts), []);
+  assert.deepEqual(uncovered(['/gone/[id]']), ['/gone/[id]']);
+  assert.deepEqual(parts['/u/[handle]'], PARTS['/u/[handle]']);
+  assert.deepEqual(addresses(['/gone/[id]'], 'sam', parts, { '/gone/[id]': ['two', 'one'] }), ['/gone/one', '/gone/two']);
+  assert.equal(partsFor(undefined), PARTS);
 });

@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
-import { addresses, pages, uncovered } from '../pages.mjs';
+import { addresses, pages, partsFor, uncovered } from '../pages.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
 
@@ -51,7 +51,8 @@ const slug = (s) => s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'hom
 // The pages this stack has. LOOK_APP is its own apps/web/src/app when the stack is another commit (the base of
 // a pull request): a page it does not have is not photographed there, and shows up as new.
 const routes = pages(process.env.LOOK_APP);
-const missing = uncovered(routes);
+const parts = partsFor(process.env.LOOK_APP);
+const missing = uncovered(routes, parts);
 if (missing.length > 0) {
   console.error(`These pages have a [part] in their path and no entry in PARTS (scripts/e2e-layout.mjs), so they would go unphotographed:\n  ${missing.join('\n  ')}`);
   process.exit(1);
@@ -204,15 +205,15 @@ try {
   const empty = { cookies: [], origins: [] };
   const wanted = (url) => !ONLY || ONLY.includes(url);
   const desk = (url) => url === '/admin' || url.startsWith('/admin/');
-  const everyone = addresses(routes, PEOPLE.active).filter((u) => u !== '/start' && !desk(u));
+  const everyone = addresses(routes, PEOPLE.active, parts, seeded.made).filter((u) => u !== '/start' && !desk(u));
 
   // Each person is one line of work, in a fixed order: opening a page can change the next one (an inbox
   // read, a card seen), and the same order on both sides keeps that from showing up as a difference.
   const lines = [
     { name: 'out', storage: empty, urls: everyone },
-    { name: 'new', storage: storage.new, urls: addresses(routes, PEOPLE.fresh).filter((u) => u !== '/start' && !desk(u)) },
+    { name: 'new', storage: storage.new, urls: addresses(routes, PEOPLE.fresh, parts, seeded.made).filter((u) => u !== '/start' && !desk(u)) },
     { name: 'active', storage: storage.active, urls: everyone },
-    { name: 'staff', storage: storage.staff, urls: addresses(routes, PEOPLE.staff).filter(desk) },
+    { name: 'staff', storage: storage.staff, urls: addresses(routes, PEOPLE.staff, parts, seeded.made).filter(desk) },
     // The iPhone app is the site in a shell that names itself in the user agent; pages hide what makes no sense there.
     // It is the active player again, so it waits its turn behind them.
     { name: 'app', storage: storage.active, agent: APP_AGENT, urls: everyone, devices: ['phone'], after: 'active' },

@@ -83,7 +83,12 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     await send(pal, 'post', `/api/v1/friends/requests/${PEOPLE.active}/accept`, {});
   });
   await step('a request from the new player', () => send(fresh, 'post', '/api/v1/friends/requests', { handle: PEOPLE.active }));
-  await step('crew', () => send(active, 'post', '/api/v1/guilds', { name: 'Look Crew', tag: 'LOOK', description: 'The crew the look check photographs.', visibility: 'public' }));
+  // The records with a page of their own: their addresses are photographed beside the "no such" ones.
+  const made = {};
+  await step('crew', async () => {
+    const crew = await send(active, 'post', '/api/v1/guilds', { name: 'Look Crew', tag: 'LOOK', description: 'The crew the look check photographs.', visibility: 'public' });
+    if (crew?.slug) made['/guilds/[slug]'] = [crew.slug];
+  });
   await step('room', async () => {
     await get(active, '/api/v1/room');
     const room = await get(active, '/api/v1/room');
@@ -104,11 +109,13 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     for (let i = 1; i <= 5; i += 1) await send(active, 'post', '/api/v1/daily/answer', { position: i, text: 'alpha' });
   });
   await step('an event', async () => {
-    const made = await send(staff, 'post', '/api/v1/staff/events', { title: 'Look Cup', description: 'The event the look check photographs.', format: 'leaderboard', entryKind: 'solo', gameId: 'quad', registrationOpensAt: day(-1), registrationClosesAt: day(7), startsAt: day(7), endsAt: day(8), prizes: [{ rank: 1, tickets: 100 }] });
-    await send(staff, 'post', `/api/v1/staff/events/${made.slug}/publish`, {});
-    await send(active, 'post', `/api/v1/events/${made.slug}/enter`, {});
+    const cup = await send(staff, 'post', '/api/v1/staff/events', { title: 'Look Cup', description: 'The event the look check photographs.', format: 'leaderboard', entryKind: 'solo', gameId: 'quad', registrationOpensAt: day(-1), registrationClosesAt: day(7), startsAt: day(7), endsAt: day(8), prizes: [{ rank: 1, tickets: 100 }] });
+    await send(staff, 'post', `/api/v1/staff/events/${cup.slug}/publish`, {});
+    await send(active, 'post', `/api/v1/events/${cup.slug}/enter`, {});
+    made['/events/[slug]'] = [cup.slug];
+    made['/admin/events/[slug]'] = [cup.slug];
   });
 
   await pal.close();
-  return { contexts: { new: fresh, active, staff }, failed, signUp: (handle) => signIn(handle, false) };
+  return { contexts: { new: fresh, active, staff }, failed, made, signUp: (handle) => signIn(handle, false) };
 }
