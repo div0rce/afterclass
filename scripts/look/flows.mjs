@@ -113,6 +113,24 @@ export const FLOWS = [
       await shoot('maker, hair under a hijab');
     },
   },
+  // Blackout's card on the feed (docs/BLACKOUT.md): below the first screen, so the page's own picture never reaches it.
+  ...['new', 'active'].map((as) => ({
+    path: '/feed',
+    as,
+    async walk({ page, settle, shoot }) {
+      const card = page.locator('.fd-card').filter({ has: page.locator('.bo-sky') });
+      // The reel loads more cards as it is read.
+      for (let turn = 0; turn < 12 && (await card.count()) === 0; turn += 1) {
+        await page.locator('.fd').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+        await page.waitForTimeout(400);
+      }
+      await card.first().waitFor({ timeout: 5000 });
+      await card.first().evaluate((el) => el.closest('.fd').scrollTo({ top: el.offsetTop }));
+      await card.first().and(page.locator('[data-on]')).waitFor({ timeout: 5000 });
+      await settle(page);
+      await shoot('Blackout card');
+    },
+  })),
   // The room behind its keys (docs/ROOM.md §12). Nothing here is saved: a piece is picked, not moved.
   {
     path: '/room',
