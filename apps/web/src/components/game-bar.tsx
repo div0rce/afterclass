@@ -10,6 +10,27 @@ import { Avatar, Sprite } from '@/platform/pixels';
 
 type Account = platform.AccountResponse;
 
+/** Said on the window when this page did something that pays: a pixel placed, a practice round finished. */
+const CHANGED = 'afterclass:account';
+
+/** Tell every bar on the page to ask the server for the account again. The server still owns the number. */
+export function accountChanged(target: EventTarget = window): void {
+  target.dispatchEvent(new Event(CHANGED));
+}
+
+/**
+ * Call `load` at each moment the account may have moved: the tab is looked at again (a purchase or a
+ * sign-in in another tab), the page comes back from the back-forward cache, or the page itself says so.
+ * Returns how to stop.
+ */
+export function onAccountMoments(target: EventTarget, load: () => void): () => void {
+  const moments = ['focus', 'pageshow', CHANGED];
+  for (const moment of moments) target.addEventListener(moment, load);
+  return () => {
+    for (const moment of moments) target.removeEventListener(moment, load);
+  };
+}
+
 /** Who is playing, from the account every game shares. `undefined` while the first answer is on its way. */
 export function useAccount(): Account | undefined {
   const [account, setAccount] = useState<Account | undefined>(undefined);
@@ -24,12 +45,10 @@ export function useAccount(): Account | undefined {
       });
     };
     load();
-    window.addEventListener('focus', load);
-    window.addEventListener('pageshow', load);
+    const stop = onAccountMoments(window, load);
     return () => {
       live = false;
-      window.removeEventListener('focus', load);
-      window.removeEventListener('pageshow', load);
+      stop();
     };
   }, []);
   return account;

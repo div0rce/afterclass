@@ -46,7 +46,7 @@ import { shouldOffer, tutorialSeen } from '@/tutorial/tutorial';
 import { armedRect, banner as eventBanner, isPlacementGame, jumpTarget, isPowerupResponse, placedMessage, refillProgress, refusalMessage, shieldAt, turn } from './game';
 import { Battery, EventBanner, HowItWorks, PowerupSlots } from './game-hud';
 import { QUAD_TUTORIAL_VERSION, QuadTutorial } from './quad-tutorial';
-import { GameBack, GameMeView, useAccount } from '@/components/game-bar';
+import { accountChanged, GameBack, GameMeView, useAccount } from '@/components/game-bar';
 import { SessionShare } from './session-share';
 import { play, setSoundOn, soundOn, subscribeSound, unlock } from './sound';
 import { useGame } from './use-game';
@@ -1111,6 +1111,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
         setArmed(null);
         setStatus(placedMessage(body.cells?.length ?? 1, result));
         play(result && result.earned.length > 0 ? 'earn' : 'place');
+        accountChanged(); // a placement pays tickets: the count in the corner asks the server again
         // Let go of the cell so the new pixel shows unobstructed and a stray press can't spend the
         // next charge on the same spot; the color stays in hand for the next one.
         const landed = act === 'burst' && g && dims ? armedRect(g, 'burst', selected, dims.width, dims.height) : null;
@@ -1718,7 +1719,16 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
         </header>
         {g && <HowItWorks game={g} />}
       </dialog>
-      {tutorialOpen && <QuadTutorial paletteKey={dims?.palette ?? 'default'} report={signedIn} onClose={() => setTutorialOpen(false)} />}
+      {tutorialOpen && (
+        <QuadTutorial
+          paletteKey={dims?.palette ?? 'default'}
+          report={signedIn}
+          onClose={() => {
+            setTutorialOpen(false);
+            if (signedIn) accountChanged(); // finishing it pays once: show the new count
+          }}
+        />
+      )}
     </div>
   );
 }

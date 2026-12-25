@@ -113,6 +113,9 @@ async function clickCell(page, x, y, size = 64) {
 const place = (page) => page.locator('.quad-game-dock .quad-place');
 const toast = (page) => page.locator('.quad-toast');
 const battery = (page) => page.locator('.quad-game-dock .quad-battery');
+/** The ticket count in the player's corner (the HUD on a phone, the bar at a desk), once it has answered. */
+const tix = (page) => page.locator('a.quad-tix:visible').first();
+const tickets = async (page) => Number((await text(tix(page))).replace(/\D/g, ''));
 const text = async (locator) => ((await locator.textContent()) ?? '').trim();
 async function until(read, want, ms = 8000) {
   const end = Date.now() + ms;
@@ -176,6 +179,8 @@ try {
   // ---- The practice round: offered once to a new player, finished by doing --------------------------
   const tutorial = page.locator('dialog.quad-tutorial[open]');
   await tutorial.waitFor({ timeout: 10000 });
+  await tix(page).waitFor();
+  const ticketsAtFirst = await tickets(page);
   check('a new player is offered the practice round', true);
   const next = tutorial.locator('.quad-tutorial__next');
   const practice = tutorial.locator('.quad-place');
@@ -212,6 +217,8 @@ try {
   check('finishing pays the tutorial reward once', /^\+\d+ tickets/.test(ending), ending);
   await shots(page, 'tutorial-5-finished', ['phone', 'small']);
   await tutorial.locator('.quad-tutorial__end .quad-place').click();
+  const ticketsAfterPractice = await until(() => tickets(page), (n) => n > ticketsAtFirst);
+  check('the count in the corner shows the reward without a reload', ticketsAfterPractice > ticketsAtFirst, `${ticketsAtFirst} then ${ticketsAfterPractice}`);
   const status = await (await playerContext.request.get(`${WEB}/api/v1/tutorials/quad`)).json();
   check('the platform has the tutorial as completed', status.completed === true);
   const [{ n: practiceEvents }] = await sql('SELECT count(*)::int AS n FROM pixel_events WHERE canvas_id = $1', [canvasId]);
@@ -226,7 +233,10 @@ try {
   check('no banner with no event', (await text(page.locator('.quad-game-board > .quad-event'))) === '');
   await shots(page, 'game-battery-full');
   await page.locator('.quad-game-dock .quad-swatch').first().click();
+  const ticketsBeforePixel = await tickets(page);
   check('a pixel lands', (await placeAt(page, 10, 10)) === 'Pixel placed.');
+  const ticketsAfterPixel = await until(() => tickets(page), (n) => n > ticketsBeforePixel);
+  check('and the tickets it pays show in the corner at once', ticketsAfterPixel > ticketsBeforePixel, `${ticketsBeforePixel} then ${ticketsAfterPixel}`);
   check('and spends one charge', ((await battery(page).getAttribute('aria-label')) ?? '').startsWith('2 of 3 charges, next in'));
   await shots(page, 'game-battery-charging', ['phone', 'desktop']);
   await placeAt(page, 11, 10);

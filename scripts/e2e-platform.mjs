@@ -248,10 +248,13 @@ try {
     check('a room opened cold shows a back key to You', (await back(cold).getAttribute('href')) === '/you' && (await back(cold).isVisible()));
     check('and pressing it lands on You', await press(cold, '/you'), cold.url());
     check('You itself, a top screen, shows no back key', (await back(cold).count()) === 0);
-    await go(cold, `${WEB}/daily`);
-    check('a game opened cold goes back to the arcade', (await back(cold).getAttribute('href')) === '/arcade' && (await press(cold, '/arcade')), cold.url());
-    check('the arcade, a tab, shows no back key', (await back(cold).count()) === 0);
     await cold.close();
+    // A tab that has already been somewhere is not cold, so the game gets a tab of its own.
+    const game = await playerContext.newPage();
+    await go(game, `${WEB}/daily`);
+    check('a game opened cold goes back to the arcade', (await back(game).getAttribute('href')) === '/arcade' && (await press(game, '/arcade')), game.url());
+    check('the arcade, a tab, shows no back key', (await back(game).count()) === 0);
+    await game.close();
     // Reached from inside, the key steps back to the screen the player came from, not up.
     const walk = await playerContext.newPage();
     await go(walk, `${WEB}/you`);

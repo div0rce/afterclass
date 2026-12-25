@@ -51,25 +51,37 @@ function files(dir: string, ends: readonly string[]): string[] {
   });
 }
 
+/** Afterclass's own sheets. Everything they set hangs on `.ac-root`, the frame of an Afterclass screen. */
+const inFrame = (file: string): boolean => path.relative(SRC, file).split(path.sep)[0] === 'platform';
+
 /**
- * Variables a sheet reads with no fallback (`var(--name)`) that nothing sets: not a sheet (`--name: …`)
- * and not the code (a quoted `'--name'`, which is how a font, an inline style and `setProperty` name
- * one). A declaration that reads such a variable is thrown away whole, so a renamed token or a font
- * that is no longer loaded silently takes a color, a border or a typeface with it.
+ * Variables a sheet reads with no fallback (`var(--name)`) that nothing it can see sets: not a sheet
+ * (`--name: …`) and not the code (a quoted `'--name'`, which is how a font, an inline style and
+ * `setProperty` name one). A declaration that reads such a variable is thrown away whole, so a renamed
+ * token or a font that is no longer loaded silently takes a color, a border or a typeface with it.
+ *
+ * A game's pages are drawn outside `.ac-root`, so a sheet outside `platform/` sees only what the sheets
+ * outside it set: Afterclass naming a variable does not make it exist on Quad's screens.
  */
 function unset(): string[] {
-  const set = new Set<string>();
-  const read = new Map<string, string>();
+  const everywhere = new Set<string>();
+  const framed = new Set<string>();
+  const reads: { readonly name: string; readonly file: string }[] = [];
   for (const file of sheets(SRC)) {
     const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const made of css.matchAll(/(--[\w-]+)\s*:/g)) set.add(made[1] ?? '');
-    for (const use of css.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)) read.set(use[1] ?? '', path.relative(SRC, file));
+    for (const made of css.matchAll(/(--[\w-]+)\s*:/g)) (inFrame(file) ? framed : everywhere).add(made[1] ?? '');
+    for (const name of new Set([...css.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].map((use) => use[1] ?? ''))) reads.push({ name, file });
   }
   for (const file of files(SRC, ['.ts', '.tsx'])) {
     if (/\.test\.tsx?$/.test(file)) continue;
-    for (const made of readFileSync(file, 'utf8').matchAll(/['"`](--[\w-]+)['"`]/g)) set.add(made[1] ?? '');
+    for (const made of readFileSync(file, 'utf8').matchAll(/['"`](--[\w-]+)['"`]/g)) everywhere.add(made[1] ?? '');
   }
-  return [...read].filter(([name]) => !set.has(name)).map(([name, file]) => `${name} is read in ${file} and set nowhere`);
+  return reads.flatMap(({ name, file }) => {
+    if (everywhere.has(name)) return [];
+    const where = path.relative(SRC, file);
+    if (!framed.has(name)) return [`${name} is read in ${where} and set nowhere`];
+    return inFrame(file) ? [] : [`${name} is read in ${where}, outside Afterclass's frame, and set only inside it`];
+  });
 }
 
 describe('stylesheets', () => {

@@ -78,7 +78,7 @@ None present — tokens/primitives make no validity, cooldown, authority, or mem
 
 ## 9. Tests Required
 
-`components/game-bar.test.tsx` renders the bar, the way back and the player's corner in each state (waiting, signed out, signed in) and the nav list. `stylesheets.test.ts` fails when two sheets style one class and when a sheet reads a variable that nothing sets (a renamed token or a font that is no longer loaded). In a browser, `scripts/e2e-layout.mjs` checks every Quad page for fit and for a way back and presses it, and `scripts/e2e-platform.mjs` checks that Quad shows the account's tickets and avatar and that its way back lands on the arcade (`TESTING.md` §5.2, §8a). Build + typecheck gate the token/font wiring.
+`components/game-bar.test.tsx` renders the bar, the way back and the player's corner in each state (waiting, signed out, signed in) and the nav list, and covers the moments the corner asks for the account again (`onAccountMoments`). `stylesheets.test.ts` fails when two sheets style one class and when a sheet reads a variable that nothing sets (a renamed token or a font that is no longer loaded), counting for Quad's sheets only what is set outside `src/platform/`, since Quad's pages are not inside `.ac-root`. In a browser, `scripts/e2e-quad-gameplay.mjs` checks that the tickets in the corner move when the practice round pays and when a pixel lands, `scripts/e2e-layout.mjs` checks every Quad page for fit and for a way back and presses it, and `scripts/e2e-platform.mjs` checks that Quad shows the account's tickets and avatar and that its way back lands on the arcade (`TESTING.md` §5.2, §8a). Build + typecheck gate the token/font wiring.
 
 ## 10. Acceptance Criteria · 11. Regression Risks · 12. Stop Conditions
 

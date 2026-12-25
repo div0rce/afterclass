@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
 import { AppBar } from './ui/app-bar';
-import { GameBack, GameMeView } from './game-bar';
+import { accountChanged, GameBack, GameMeView, onAccountMoments } from './game-bar';
 import { mainNav } from './main-nav';
 
 const player = {
@@ -38,6 +38,26 @@ describe('GameMeView', () => {
     expect(html).toContain('You, @mira7');
     // The handle is the only name on screen: never an email.
     expect(html).not.toContain('@rutgers');
+  });
+});
+
+describe('the account on a game screen', () => {
+  it('is asked for again when the tab is looked at, and when the page says it changed', () => {
+    const page = new EventTarget();
+    let asked = 0;
+    const stop = onAccountMoments(page, () => {
+      asked += 1;
+    });
+    page.dispatchEvent(new Event('focus'));
+    page.dispatchEvent(new Event('pageshow'));
+    expect(asked).toBe(2);
+    // A pixel placed or a practice round finished pays tickets while the page stays open.
+    accountChanged(page);
+    expect(asked).toBe(3);
+    stop();
+    accountChanged(page);
+    page.dispatchEvent(new Event('focus'));
+    expect(asked).toBe(3);
   });
 });
 

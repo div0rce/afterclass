@@ -61,10 +61,10 @@
   flex: 1 1 240px;
 }
 .quad-admin__switch[data-off] {
-  background: var(--ink);
+  background: var(--pit);
 }
 .quad-admin__switch[data-off] :is(h2, p) {
-  color: #fff;
+  color: var(--text);
 }
 .quad-admin__body .quad-btn {
   flex: none;
