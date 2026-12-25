@@ -31,8 +31,12 @@ final class Browser: NSObject, ObservableObject {
     private var shade: NSKeyValueObservation?
     private var saved: [ObjectIdentifier: URL] = [:]
 
-    init(site: Site, tab: MainTab) {
+    /// The page this one was opened for, over a front drawn in Swift. Nothing for a tab's own page.
+    private let over: URL?
+
+    init(site: Site, tab: MainTab, over: URL? = nil) {
         self.site = site
+        self.over = over
         self.tab = tab
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -46,7 +50,7 @@ final class Browser: NSObject, ObservableObject {
         config.userContentController.addUserScript(WKUserScript(source: Native.coverHook, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         // The tab bar is ours, so the site puts its own away, and a link to another tab or a Swift screen asks here first.
         config.userContentController.addUserScript(WKUserScript(source: Native.tabsHook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        config.userContentController.addUserScript(WKUserScript(source: Native.linkHook(root: site.root, own: tab.path, others: MainTab.allCases.map(\.path) + Drawn.paths), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.addUserScript(WKUserScript(source: Native.linkHook(root: site.root, own: over == nil ? tab.path : "", others: MainTab.allCases.map(\.path) + Drawn.paths), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
         view.navigationDelegate = self
@@ -67,7 +71,7 @@ final class Browser: NSObject, ObservableObject {
             Task { @MainActor in self?.tint = color }
         }
         // The app opens on the feed's tab, at the site's own front door: first run, sign-in or the feed is the site's call.
-        if tab == .feed { open(site.start) } else { home() }
+        if let over { open(over) } else if tab == .feed { open(site.start) } else { home() }
     }
 
     func open(_ url: URL) {
@@ -103,12 +107,12 @@ final class Browser: NSObject, ObservableObject {
     private func moved(to url: URL?) {
         path = url?.path ?? "/"
         guard let url, route(url) else { return }
-        if view.canGoBack { view.goBack() } else { URL(string: "https://\(site.root)\(tab.path)").map(open) }
+        if view.canGoBack { view.goBack() } else if over == nil { URL(string: "https://\(site.root)\(tab.path)").map(open) }
     }
 
     /// Try again where the player was, or from the start when nothing ever loaded.
     func again() {
-        open(view.url ?? site.start)
+        open(view.url ?? over ?? site.start)
     }
 
     /// A sign-in link copied from the mail app: open it here so the session lands in the app.
