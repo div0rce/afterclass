@@ -262,7 +262,7 @@ describe('upvoting what the campus said', () => {
     expect(rules.map((r) => r.rule)).toEqual(['c', 'c', 'c']);
   });
 
-  it('offers a settled split in the mix until the reader has upvoted on it, first for a new player', async () => {
+  it('offers a settled split in the mix until the reader has upvoted on it, early for a new player', async () => {
     await bank(2);
     const ana = await signIn(world, 'ana');
     const ben = await signIn(world, 'ben');
@@ -271,9 +271,10 @@ describe('upvoting what the campus said', () => {
     await playDay(ben, ['alpha', 'alpha', 'alpha', 'alpha', 'golf']);
     await settle();
 
-    // The starter run: a player who has never been sent a mix gets the vote first.
+    // The starter run: a player who has never been sent a mix gets a Quad pixel, then the vote.
     const cards = await mix(cat);
-    const card = cards[0];
+    expect(cards[0]?.kind).toBe('pixel');
+    const card = cards[1];
     expect(card?.kind).toBe('said');
     if (card?.kind !== 'said') return;
     expect(card.said).toMatchObject({ day: DAY, prompt: 'Day 0 prompt 4: name one', mine: null });

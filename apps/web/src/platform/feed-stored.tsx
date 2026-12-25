@@ -5,10 +5,11 @@
 // other card; the words are worked out here from the stored numbers and nothing else.
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
-import { wrapped } from '@quad/core';
+import { moments, wrapped } from '@quad/core';
 import type { feed, platform } from '@quad/core';
-import { AddedScene, BracketScene, DropScene, EventScene, HuntScene, NoteScene, ResultScene, RoomWeekScene, SharedScene, StampedScene, TerritoryScene, WrappedScene } from './feed-art';
+import { AddedScene, BracketScene, DropScene, EventScene, HuntScene, JoinScene, MomentScene, NoteScene, ResultScene, RoomWeekScene, SharedScene, StampedScene, TerritoryScene, WrappedScene } from './feed-art';
 import { Card } from './feed-card';
+import { MomentArt, momentRoom } from './feed-moment';
 import { GuildEmblem } from './social';
 
 const n = (v: number): string => v.toLocaleString('en-US');
@@ -208,6 +209,29 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
             Take them back
           </a>
         ) : null}
+      </Card>
+    );
+  }
+  if (card.kind === 'held') {
+    const first = card.people[0];
+    return (
+      <Card room={momentRoom(card.game)} kind="held" word="Yours" people={card.people} scene={first ? <MomentScene owner={first} plate={null} /> : <JoinScene />}>
+        <h2 className="fd-line">{moments.heldLine(card)}</h2>
+        {first ? (
+          <Link className="fd-key" href={`/u/${encodeURIComponent(first.handle)}`}>
+            See @{first.handle}
+          </Link>
+        ) : null}
+      </Card>
+    );
+  }
+  if (card.kind === 'tried') {
+    return (
+      <Card room={momentRoom(card.game)} kind="tried" word={card.outcome === 'beat' ? 'Beat' : card.outcome === 'level' ? 'Level' : 'Miss'} people={[card.owner]} scene={<MomentArt card={card} mood={card.outcome === 'beat' ? 'out' : 'glad'} />}>
+        <h2 className="fd-line">{moments.triedLine(card)}</h2>
+        <Link className="fd-key" href={`/u/${encodeURIComponent(card.owner.handle)}`}>
+          See @{card.owner.handle}
+        </Link>
       </Card>
     );
   }
