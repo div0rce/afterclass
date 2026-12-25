@@ -27,6 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { auditLayout } from './layout-audit.mjs';
+import { paintedPhoto } from './painted-photo.mjs';
 import { pictures } from './pictures.mjs';
 import { auditIcons, auditUnfurl } from './unfurl-audit.mjs';
 
@@ -516,6 +517,20 @@ try {
           await tab.click();
           await fits(page, `/start: Make it you (${((await tab.textContent()) ?? '').trim()})`);
         }
+        // And starting it from a photo, one screen at a time (docs/CHARACTER.md §4a).
+        await page.locator('.ch-tab').first().click();
+        await page.getByRole('button', { name: 'Your photo' }).click();
+        const file = page.locator('.ch-selfie input[type=file]').last();
+        await file.setInputFiles({ name: 'words.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
+        await page.locator('.ch-selfie .ac-notice').waitFor();
+        await fits(page, '/start: Start from a photo (one that will not open)');
+        await file.setInputFiles({ name: 'painted.png', mimeType: 'image/png', buffer: paintedPhoto() });
+        await page.locator('.ch-frame--fit').waitFor();
+        await fits(page, '/start: Fit your face in the oval');
+        await page.getByRole('button', { name: 'Use this' }).click();
+        await page.locator('.ch-offered').waitFor();
+        await fits(page, '/start: Who is closest?');
+        await page.locator('.ch-selfie').getByRole('button', { name: 'Close' }).click();
       }
       await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
     }

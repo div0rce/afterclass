@@ -61,6 +61,19 @@ Every part is drawn once, as shapes, in `scripts/character/parts.mjs`. The build
 - **Save** is the only write: `PUT /api/v1/account/character` with the look. The page shows Done instead when there is nothing to save.
 - The person blinks, hops when something changes and cheers when saved. With reduced motion they stand still.
 
+## 4a. Start from a photo
+
+The first tile of the Start tab is "Your photo". It asks, fits, and offers six people. The one that is picked becomes one step in the maker (Undo takes it back) and the Hair tab opens, because hair is the part a photo says least surely.
+
+1. **The ask** says what happens to the photo before a camera or a file is opened. "Take a photo" opens the phone's own camera (`<input type="file" capture="user">`, so the page itself never has the camera); "Choose one" opens the photo library. A computer shows only "Choose one".
+2. **The fit** puts the photo behind an oval. It is dragged, pinched, zoomed with the slider or moved with the arrow keys, and always covers the frame (`selfie-fit.ts`).
+3. **The people** wear what was read: the skin tone, the hair color, a beard or glasses if there are any, the color of the top, and headwear if cloth goes all round the face. Each has a different guess at the hair.
+
+- **`CHARACTER-INV-4`** The photo, and everything read off it, stays in the page. It is not sent, stored or logged, not even the reading; it is wiped when it leaves the screen, and only the picks of the person that was tapped are ever saved, by the player's own Save. No other feature may read a photo of a player: not ranking, offers, ads, matching or the staff desk.
+- **It reads color, not faces.** `selfie-read.ts` looks at the color of a few places in the oval and at where the hair ends. It does not find, measure or recognise a face, and it never guesses an age, a gender or where anyone is from. There is no model and nothing is downloaded.
+- **Nobody has to.** The 18 starting people are on the same tab, and a photo is asked for nowhere else.
+- **No photo of a real person is in this repository**, in a test or anywhere else. The suites use a person painted by `scripts/painted-photo.mjs`.
+
 ## 5. Share cards
 
 The pictures a link unfurls to (`apps/web/src/og/cards.tsx`) are drawn without asking the API about a player, so they do not know anyone's character. They keep the mark drawn from the name (`apps/web/src/og/mark.ts`) rather than show a face that is not theirs.
@@ -84,4 +97,5 @@ The 39 characters, and nothing else. A look says what a player chose to look lik
 - `apps/api/src/platform/character-rules.test.ts`: the lists only grow, every option draws differently, a look survives the round trip, the art is what the drawings make.
 - `apps/api/src/__tests__/platform-character.integration.test.ts`: everyone has one, only a real one is saved, others see it, the icons are away and still owned.
 - `apps/web/src/platform/maker.test.tsx`: every pick has one place in the maker, every option can be told apart in its picture, undo, the unsaved copy.
-- `scripts/e2e-platform.mjs` makes a character in first run and changes it on `/character`. The look check photographs every tab.
+- `apps/web/src/platform/selfie-read.test.ts`: every skin tone and hair color is read back off a painted person, and hair length, curls, beards, glasses and headwear. `selfie-fit.test.ts`: the photo always covers the frame. `selfie.test.ts`: the files that touch the photo have no way to send or keep it.
+- `scripts/e2e-platform.mjs` makes a character in first run, changes it on `/character`, and starts one from a painted photo while it watches that nothing is sent or stored. The look check photographs every tab and the photo's screens.

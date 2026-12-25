@@ -11,7 +11,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan a drop code.</string>
+	<string>Scan a drop code, or take a photo to start your character. The photo stays on your phone.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>DelaGothicOne-Latin.ttf</string>

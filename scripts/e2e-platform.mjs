@@ -33,6 +33,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { finishFirstRun } from './e2e-first-run.mjs';
+import { paintedPhoto } from './painted-photo.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const GAME = WEB.replace('://', '://quad.');
@@ -558,6 +559,46 @@ try {
   check('and another player sees that face on the profile', (await staff.locator('.ac-crest svg.ac-pixels').count()) > 0);
   const bad = await playerContext.request.put(`${WEB}/api/v1/account/character`, { data: { look: `${newLook}z` } });
   check('a character the art has no picture for is refused', bad.status() === 422 && (await savedLook()) === newLook, String(bad.status()));
+
+  // ---- A character from a photo: read on the page, sent nowhere (docs/CHARACTER.md §4a) -------------------
+  await go(page, `${WEB}/character`);
+  await page.locator('.ch-maker').waitFor();
+  await page.getByRole('tab', { name: 'Start' }).click();
+  const beforePhoto = await drawn();
+  await page.getByRole('button', { name: 'Your photo' }).click();
+  check('the photo is asked for with what happens to it', (await text(page.locator('.ch-selfie'))).includes('Your photo stays on this device.'));
+  const sent = [];
+  const watch = (request) => void (request.method() !== 'GET' || request.postDataBuffer() ? sent.push(`${request.method()} ${request.url()}`) : null);
+  page.on('request', watch);
+  const kept = () => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]).length);
+  const keptBefore = await kept();
+  const photo = page.locator('.ch-selfie input[type=file]').last();
+  await photo.setInputFiles({ name: 'words.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
+  check('a file that is not a picture says so', (await text(page.locator('.ch-selfie .ac-notice'))).includes('will not open'));
+  await photo.setInputFiles({ name: 'painted.png', mimeType: 'image/png', buffer: paintedPhoto() });
+  const frame = page.locator('.ch-frame--fit');
+  await frame.waitFor();
+  await shots(page, 'character-photo');
+  const inFrame = () => page.locator('.ch-frame--fit canvas').evaluate((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.reduce((sum, v, i) => (sum * 31 + v * (i % 7)) % 1000003, 7));
+  const allOut = await inFrame();
+  await page.locator('.ch-zoom input').fill('2');
+  check('the slider zooms the photo', (await until(inFrame, (p) => p !== allOut)) !== allOut);
+  const zoomedIn = await inFrame();
+  await frame.focus();
+  await page.keyboard.press('ArrowRight');
+  check('the arrow keys move it', (await until(inFrame, (p) => p !== zoomedIn)) !== zoomedIn);
+  await page.locator('.ch-zoom input').fill('1');
+  check('and all the way out it is where it started', (await until(inFrame, (p) => p === allOut)) === allOut);
+  await page.getByRole('button', { name: 'Use this' }).click();
+  await page.locator('.ch-offered').waitFor();
+  check('six people to pick from', (await page.locator('.ch-offered button').count()) === 6);
+  check('the photo is off the page', (await page.locator('.ch-selfie canvas').count()) === 0);
+  check('the photo was sent nowhere and kept nowhere', sent.length === 0 && (await kept()) === keptBefore, sent.join(', '));
+  await page.locator('.ch-offered button').first().click();
+  check('the one picked is the character, open on hair', (await until(drawn, (d) => d !== beforePhoto)) !== beforePhoto && (await page.locator('.ch-selfie').count()) === 0 && (await page.locator('[role=tab][aria-selected=true]').getAttribute('data-tab')) === 'hair');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  check('and Undo takes it back', (await until(drawn, (d) => d === beforePhoto)) === beforePhoto);
+  page.off('request', watch);
 
   // ---- Friends: a request, an accept, an invite to a game --------------------------------------------------
   await go(page, `${WEB}/friends`);

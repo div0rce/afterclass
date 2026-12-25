@@ -436,6 +436,190 @@ html:has(.ch-maker) {
   font-weight: 700;
 }
 
+/* ---- Start from a photo ----------------------------------------------------------------------------------- */
+
+/* The first of the people to start from is you. */
+.ch-option--photo {
+  align-content: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.ch-option--photo svg {
+  width: 36px;
+  height: 36px;
+}
+
+.ch-option--photo:hover {
+  background: color-mix(in srgb, var(--ink) 88%, var(--tile));
+}
+
+.ch-selfie {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--tile);
+  color: var(--ink);
+  overflow: hidden auto;
+}
+
+.ch-photo {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+  min-height: 100%;
+  padding: calc(max(12px, env(safe-area-inset-top)) + 60px) 20px max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+}
+
+.ch-photo h2 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.1;
+  text-wrap: balance;
+  outline: 0;
+}
+
+.ch-photo p {
+  max-width: 32ch;
+  font-weight: 700;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.ch-frame {
+  position: relative;
+  width: min(100%, 360px, max(180px, calc((100dvh - 300px) * 0.75)));
+  aspect-ratio: 3 / 4;
+  border-radius: 24px;
+  overflow: hidden;
+}
+
+.ch-frame > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The player as they are, sitting for it: their face where a face goes. */
+.ch-frame--ask {
+  background: var(--paper);
+  width: min(100%, 240px, max(120px, calc(100dvh - 380px)));
+  aspect-ratio: 1;
+}
+
+.ch-frame--ask .ac-pixels {
+  inset: 14% 14% auto;
+  width: 72%;
+  height: auto;
+}
+
+.ch-corners {
+  fill: var(--ink);
+}
+
+.ch-frame--fit {
+  background: var(--ink);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.ch-frame--fit:active {
+  cursor: grabbing;
+}
+
+.ch-oval {
+  pointer-events: none;
+}
+
+.ch-oval-dim {
+  fill: rgb(11 13 28 / 55%);
+}
+
+.ch-oval-line {
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+
+.ch-zoom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 320px);
+  height: 44px;
+}
+
+.ch-zoom input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  accent-color: var(--ink);
+}
+
+.ch-photo-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.ch-key:has(input:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+}
+
+.ch-key--plain {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* A laptop has no front camera to open from a page: there it is one key, and it picks a file. */
+@media (hover: hover) and (pointer: fine) {
+  .ch-key--camera {
+    display: none;
+  }
+}
+
+.ch-offered {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: min(100%, 320px, max(200px, calc((100dvh - 260px) * 0.66)));
+}
+
+.ch-offered .ch-option {
+  border: 3px solid var(--ink);
+}
+
+/* A phone on its side: everyone in one row, and the screen scrolls if it has to. */
+@media (max-height: 480px) {
+  .ch-photo {
+    gap: 12px;
+    padding-top: max(20px, env(safe-area-inset-top));
+  }
+
+  .ch-offered {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    width: min(100%, 560px);
+  }
+}
+
 /* ---- A wide screen: the stage on the left, the whole sheet open on the right ------------------------------ */
 
 @media (min-width: 860px) {
@@ -503,5 +687,14 @@ html:has(.ch-maker) {
 
   .ch-grid {
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+
+  .ch-selfie .ch-top {
+    right: 0;
+  }
+
+  .ch-offered {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(100%, 560px, max(360px, calc((100dvh - 260px) * 1.5)));
   }
 }

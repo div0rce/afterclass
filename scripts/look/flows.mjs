@@ -5,6 +5,7 @@
 //   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
+import { paintedPhoto } from '../painted-photo.mjs';
 import { PEOPLE } from './seed.mjs';
 
 /** Every card of the tour, with its scene played out. The reel scrolls inside itself, one card to a screen. */
@@ -111,6 +112,21 @@ export const FLOWS = [
       await page.getByRole('tab', { name: 'Hair' }).click();
       await settle(page);
       await shoot('maker, hair under a hijab');
+      await page.getByRole('tab', { name: 'Start' }).click();
+      const own = page.getByRole('button', { name: 'Your photo' });
+      if ((await own.count()) === 0) return; // a commit from before a photo could start one
+      await own.click();
+      await page.locator('.ch-frame--ask').waitFor();
+      await settle(page);
+      await shoot('photo, the ask');
+      await page.locator('.ch-selfie input[type=file]').last().setInputFiles({ name: 'painted.png', mimeType: 'image/png', buffer: paintedPhoto() });
+      await page.locator('.ch-frame--fit').waitFor();
+      await settle(page);
+      await shoot('photo, in the oval');
+      await page.getByRole('button', { name: 'Use this' }).click();
+      await page.locator('.ch-offered').waitFor();
+      await settle(page);
+      await shoot('photo, who is closest');
     },
   },
 ];

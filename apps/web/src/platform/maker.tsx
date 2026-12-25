@@ -10,6 +10,7 @@ import { api } from './api';
 import { Face, Whole, picksOf, tileOf, type Over } from './character';
 import { TABS, back, draft, keep, now, picked, step, type Section, type Steps, type Tab, type TabKey } from './maker-rules';
 import { Sprite } from './pixels';
+import { Selfie } from './selfie';
 import { usePlayer, type Player } from './player';
 import { Notice } from './ui';
 
@@ -112,12 +113,16 @@ function Group({ section, plain, look, onPick }: { readonly section: Section; re
   );
 }
 
-function Starters({ look, onPick }: { readonly look: string; readonly onPick: (look: string) => void }): ReactElement {
+function Starters({ look, onPick, onPhoto }: { readonly look: string; readonly onPick: (look: string) => void; readonly onPhoto: () => void }): ReactElement {
   const name = useId();
   return (
     <fieldset className="ch-part">
       <legend className="ac-sr">Start from someone</legend>
       <div className="ch-grid ch-grid--faces">
+        <button type="button" className="ch-option ch-option--photo" onClick={onPhoto}>
+          <Sprite name="camera" size={36} />
+          Your photo
+        </button>
         {character.STARTERS.map((starter, i) => (
           <label key={starter} className="ch-option ch-option--back" style={{ background: tileOf(starter) }}>
             <input type="radio" name={name} className="ac-sr" checked={look === starter} onChange={() => onPick(starter)} />
@@ -185,7 +190,7 @@ function Covered({ onOpen }: { readonly onOpen: () => void }): ReactElement {
   );
 }
 
-function Sheet({ tab, look, id, onPick, onOpen }: { readonly tab: Tab; readonly look: string; readonly id: string; readonly onPick: (look: string) => void; readonly onOpen: (key: TabKey) => void }): ReactElement {
+function Sheet({ tab, look, id, onPick, onOpen, onPhoto }: { readonly tab: Tab; readonly look: string; readonly id: string; readonly onPick: (look: string) => void; readonly onOpen: (key: TabKey) => void; readonly onPhoto: () => void }): ReactElement {
   // Opening a tab brings what is worn now into view, however far down it is.
   const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -201,7 +206,7 @@ function Sheet({ tab, look, id, onPick, onOpen }: { readonly tab: Tab; readonly 
   }, []);
   return (
     <div ref={sheet} className="ch-sheet" role="tabpanel" id={`${id}-sheet`} aria-labelledby={`${id}-${tab.key}`}>
-      {tab.key === 'start' ? <Starters look={look} onPick={onPick} /> : null}
+      {tab.key === 'start' ? <Starters look={look} onPick={onPick} onPhoto={onPhoto} /> : null}
       {tab.sections.map((section) => (
         <Group key={section.field} section={section} plain={section.label === tab.label} look={look} onPick={onPick} />
       ))}
@@ -223,6 +228,7 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
   const [busy, setBusy] = useState(false);
   const [cheer, setCheer] = useState(false);
   const [problem, setProblem] = useState('');
+  const [posing, setPosing] = useState(false);
   const id = useId();
   const look = now(steps);
   const tab = TABS.find((t) => t.key === at)!;
@@ -279,8 +285,20 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
       <section className="ch-panel" aria-label="Choices">
         {problem ? <Notice tone="bad">{problem}</Notice> : null}
         <Tabs look={look} at={at} id={id} onOpen={setAt} />
-        <Sheet key={at} tab={tab} look={look} id={id} onPick={(next) => go(step(steps, next))} onOpen={setAt} />
+        <Sheet key={at} tab={tab} look={look} id={id} onPick={(next) => go(step(steps, next))} onOpen={setAt} onPhoto={() => setPosing(true)} />
       </section>
+      {posing ? (
+        <Selfie
+          look={look}
+          onClose={() => setPosing(false)}
+          onPick={(next) => {
+            // Their colors are on; the hair was a guess, so that is the tab to go on with.
+            go(step(steps, next));
+            setPosing(false);
+            setAt('hair');
+          }}
+        />
+      ) : null}
     </div>
   );
 }
