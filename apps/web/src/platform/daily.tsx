@@ -431,8 +431,10 @@ export function DailyRoom(): ReactElement {
   const [late, setLate] = useState(false);
   const [missing, setMissing] = useState(false);
 
-  const load = useCallback(async (seat: string): Promise<void> => {
+  /** `wanted` is asked once the answer is in: one for an account that has since left is dropped. */
+  const load = useCallback(async (seat: string, wanted: () => boolean = () => true): Promise<void> => {
     const res = await api<State>('GET', `/api/v1/daily${seat}`);
+    if (!wanted()) return;
     setMissing(res.status === 404);
     setError(res.ok || res.status === 404 ? '' : res.message);
     setState(res.ok ? res.data : null);
@@ -455,7 +457,7 @@ export function DailyRoom(): ReactElement {
           await api('POST', '/api/v1/daily/claim', { guest: held });
           writeToken(slug, null);
         }
-        if (active) await load('');
+        if (active) await load('', () => active);
         return;
       }
       if (!campus) {
@@ -464,7 +466,7 @@ export function DailyRoom(): ReactElement {
       }
       const held = readToken(campus);
       setToken(held);
-      if (active) await load(seatQuery(campus, held));
+      if (active) await load(seatQuery(campus, held), () => active);
     })();
     return () => {
       active = false;
@@ -492,7 +494,7 @@ export function DailyRoom(): ReactElement {
       window.removeEventListener('focus', again);
       window.removeEventListener('pageshow', again);
     };
-  }, [still, seat]);
+  }, [still, seat, seated]); // seated: two accounts share the empty seat, and one's answer is never shown to the other
 
   // The link's tags are read while the address still has them (the arrival counter takes them off).
   const arrived = useRef(search.toString());

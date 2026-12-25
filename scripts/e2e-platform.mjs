@@ -1298,6 +1298,27 @@ try {
     await result.locator('.pw-ask--on').waitFor();
     const kept = await sql('SELECT s.endpoint FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email]);
     check('one tap turns it on: the server keeps this browser, and the worker is registered', kept.length === 1 && kept[0].endpoint === device.endpoint && (await result.evaluate(async () => (await navigator.serviceWorker.getRegistration('/'))?.active?.scriptURL ?? '')).endsWith('/sw.js'), JSON.stringify(kept));
+    // Somebody else signs in while the page is asking again: the last player's answer, landing late, is not shown.
+    const mine = await json(playerContext, '/api/v1/daily');
+    let dailyAsks = 0;
+    await result.route((url) => url.pathname === '/api/v1/account', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.card.handle = `other_${run}`;
+      await route.fulfill({ response, json: body });
+    });
+    await result.route((url) => url.pathname === '/api/v1/daily', async (route) => {
+      dailyAsks += 1;
+      if (dailyAsks > 1) return route.fulfill({ json: { ...mine, status: 'ready', result: null, prompt: null } });
+      await sleep(1500);
+      return route.fulfill({ json: mine }).catch(() => {});
+    });
+    await result.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await result.getByRole('button', { name: 'Start', exact: true }).waitFor({ timeout: 5000 }).catch(() => {});
+    await sleep(2000);
+    check("a late answer for the last player never lands on the next one's game", dailyAsks >= 2 && (await result.getByRole('button', { name: 'Start', exact: true }).count()) === 1, `${dailyAsks} asks`);
+    await result.unrouteAll({ behavior: 'ignoreErrors' });
+    await go(result, `${WEB}/daily`);
     // The same page left open past midnight: coming back to it opens the new day's game, and a game in play is left alone.
     const nextDay = { ...(await json(playerContext, '/api/v1/daily')), status: 'ready', result: null, prompt: null, day: '2099-01-01' };
     let asks = 0;

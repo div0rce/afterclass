@@ -91,8 +91,10 @@ function CheersFor({ handle, unread }: { readonly handle: string; readonly unrea
     seen.current = unread;
     if (unread === 0 || (before !== null && unread <= before)) return undefined;
     let active = true;
+    let read = false;
     void api<platform.NotificationsResponse>('GET', '/api/v1/notifications?limit=10').then((res) => {
       if (!active || !res.ok || !res.data) return;
+      read = true;
       const mark = readMark(handle);
       const fresh = toCheer(res.data.items, mark, Date.now());
       const newest = newestUnlock(res.data.items);
@@ -101,6 +103,8 @@ function CheersFor({ handle, unread }: { readonly handle: string; readonly unrea
     });
     return () => {
       active = false;
+      // A read that was let go of told nobody anything: the next look counts from where this one did.
+      if (!read) seen.current = before;
     };
   }, [unread, handle]);
 
