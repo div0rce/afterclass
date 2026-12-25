@@ -121,4 +121,6 @@ The page follows [DESIGN.md](DESIGN.md). Each state is one stage in the room's g
 
 A signed-in player whose game is finished and not yet settled sees one more key under Share: a bell and "Tell me when my score settles." (`NOTIFICATIONS.md` §14, `FRONTEND.md` §9g). A player who turned it on gets one push the next day, at the time of day they played, with the score and where it placed.
 
+A page left open is asked again when the player comes back to it (focus, or the back button), so one left on yesterday's result opens today's game. A game in play is never loaded over.
+
 The homepage shows the game as one band with the same crowd while the game is on.
