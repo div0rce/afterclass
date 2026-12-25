@@ -3,7 +3,7 @@
 // apps/web — the parts of the Afterclass homepage that run in the browser: a countdown that starts
 // from the server-rendered time and re-renders the page when it reaches zero, and the Daily band's key,
 // which asks what today holds for this player.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { daily } from '@quad/core';
 import { useApi } from './api';
@@ -54,13 +54,50 @@ export function dailyKeyLabel(status: daily.DailyStatus | undefined, httpStatus:
   return { text: 'Play', key: true };
 }
 
+/** The longest a browser timer runs. */
+const TIMER_MAX_MS = 2 ** 31 - 1;
+
+/**
+ * How long until the Daily band's answer is yesterday's: a moment after today's game closes. Null when
+ * there is nothing to wait for (no game today, or the close already passed).
+ */
+export function dailyAskAgainIn(closesAt: string | undefined, now: number): number | null {
+  const wait = closesAt ? Date.parse(closesAt) - now : Number.NaN;
+  return Number.isFinite(wait) && wait > 0 ? Math.min(wait + 1000, TIMER_MAX_MS) : null;
+}
+
+/** An answer younger than this is not asked for again when the page is looked at again. */
+const DAILY_FRESH_MS = 60_000;
+
 /**
  * The Daily band's key. It says Play until the server says otherwise for a signed-in player: a day
- * with no game says so here, instead of behind a key that leads to an empty page.
+ * with no game says so here, instead of behind a key that leads to an empty page. The answer is for
+ * one day, so it is asked for again when today's game closes and when the page is looked at again.
  */
 export function DailyKey() {
-  const { player } = usePlayer();
-  const today = useApi<daily.DailyState>(player ? '/api/v1/daily' : null);
+  const signedIn = Boolean(usePlayer().player);
+  const today = useApi<daily.DailyState>(signedIn ? '/api/v1/daily' : null);
+  const { reload } = today;
+  const closesAt = today.data?.closesAt;
+  const asked = useRef(0);
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    asked.current = Date.now();
+    const again = (): void => {
+      asked.current = Date.now();
+      reload();
+    };
+    const looked = (): void => {
+      if (document.visibilityState === 'visible' && Date.now() - asked.current > DAILY_FRESH_MS) again();
+    };
+    const wait = dailyAskAgainIn(closesAt, Date.now());
+    const timer = wait === null ? null : setTimeout(again, wait);
+    document.addEventListener('visibilitychange', looked);
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', looked);
+    };
+  }, [signedIn, closesAt, reload]);
   const { text, key } = dailyKeyLabel(today.data?.status, today.status);
   return (
     <span className={key ? 'ac-daily-play' : 'ac-daily-note'} data-look="live">

@@ -8,7 +8,8 @@
 //
 // The arcade is held to more than fitting (docs/FRONTEND.md §3, the arcade row): the week's game, the
 // line under it and both rows of covers in one laptop view, its key above the tab bar on a phone, art
-// that the card never covers, and a shelf with no row left short. Those are checked at the end.
+// that the card never covers, and a shelf with no row left short. Those are checked at the end, as a
+// visitor, as a player, and as a player whose "what next" card is the widest one (Quad Pulse).
 //
 // It needs the same LOCAL, non-production stack as scripts/e2e-platform.mjs:
 //
@@ -72,8 +73,32 @@ export const ARCADE_SIZES = [
   [1920, 1080],
 ];
 
-/** Runs in the page: what the arcade promises and does not keep, as sentences. Empty when it keeps them all. */
-function arcadeProblems() {
+/**
+ * What the server answers for the "what next" card in the Quad Pulse pass: three places, the most the
+ * card lists, so the widest card a player can get. The real card is the server's choice for a player
+ * whose cells were painted over, which a scratch database never has.
+ */
+const PULSE_NEXT = {
+  decisionId: 'e2e-layout',
+  card: {
+    kind: 'territory',
+    cells: 14,
+    pulse: {
+      regions: [
+        { x: 104, y: 56, w: 16, h: 16, cells: 8, painters: 3, latestAt: Date.now() - 12 * 60_000 },
+        { x: 32, y: 192, w: 16, h: 16, cells: 4, painters: 2, latestAt: Date.now() - 2 * 3600_000 },
+        { x: 224, y: 8, w: 16, h: 16, cells: 2, painters: 1, latestAt: Date.now() - 26 * 3600_000 },
+      ],
+      more: 5,
+    },
+  },
+};
+
+/**
+ * Runs in the page: what the arcade promises and does not keep, as sentences. Empty when it keeps them
+ * all. `pulse` says the Quad Pulse card was asked for, which must then be there.
+ */
+function arcadeProblems({ pulse = false } = {}) {
   const box = (el) => (el ? el.getBoundingClientRect() : null);
   const one = (q, root = document) => root.querySelector(q);
   const all = (q, root = document) => [...root.querySelectorAll(q)];
@@ -92,9 +117,11 @@ function arcadeProblems() {
     const card = box(one('.ac-hero-card', hero));
     const key = box(one('.ac-play, .ac-hero-soon', hero));
     if (hero.dataset.art !== 'mural' && art.bottom > card.top + 1) problems.push(`the game's card covers its art by ${Math.round(art.bottom - card.top)}px`);
-    if (hero.dataset.art !== 'mural' && art.height < 64) problems.push(`the game's art is only ${Math.round(art.height)}px tall`);
+    if (hero.dataset.art !== 'mural' && art.height < 40) problems.push(`the game's art is only ${Math.round(art.height)}px tall`);
     if (!key) problems.push("the game's card has no key and no countdown");
-    else if (key.bottom > floor) problems.push(`the game's key ends ${Math.round(key.bottom - floor)}px below the first screen`);
+    // (Below a laptop's width the Quad Pulse card, three places tall, stands above the game: it is the
+    // first screen's business then, and the game's key follows it.)
+    else if (key.bottom > floor && (wide || !one('.ac-whatnext--pulse'))) problems.push(`the game's key ends ${Math.round(key.bottom - floor)}px below the first screen`);
     if (one('.ac-hero-name', hero).getClientRects().length > 0 && card.right > box(hero).right + 1) problems.push("the game's card is wider than its stage");
   }
 
@@ -119,6 +146,16 @@ function arcadeProblems() {
     else if (cross(parts[0], parts[1]) || cross(parts[1], parts[2]) || cross(parts[0], parts[2])) problems.push("the daily band's crowd, name and key run into each other");
   }
 
+  // The "what next" card, whichever one the server chose: everything in it stays inside it.
+  const next = one('.ac-whatnext');
+  const places = one('.ac-whatnext--pulse');
+  if (pulse && !places) problems.push('the Quad Pulse card never arrived');
+  if (next) {
+    const edge = box(next);
+    const out = Math.max(0, ...all('*', next).map(box).filter((b) => b.width > 1 && b.height > 1).map((b) => Math.max(b.right - edge.right, edge.left - b.left)));
+    if (out > 1) problems.push(`part of the "what next" card reaches ${Math.round(out)}px past its edge`);
+  }
+
   // The shelf: full rows of covers that are all one size, and neither tiny nor huge.
   const covers = all('.ac-shelf .ac-cover').map(box);
   if (covers.length < 4 || covers.length % 2 === 1) problems.push(`the shelf holds ${covers.length} covers: it should be an even number, four or more`);
@@ -130,9 +167,17 @@ function arcadeProblems() {
   if (Math.max(...widths) - Math.min(...widths) > 1) problems.push('the covers are not all one size');
   if (Math.min(...widths) < 110) problems.push(`a cover is only ${Math.round(Math.min(...widths))}px wide`);
   if (Math.max(...widths) > 240) problems.push(`a cover is ${Math.round(Math.max(...widths))}px wide: too big`);
+  // A tall card beside the shelf must never pull its two rows apart.
+  if (rows.size === 2 && covers.length > 0) {
+    const [first, second] = [...rows.keys()].sort((a, b) => a - b);
+    const ends = all('.ac-shelf .ac-game').filter((g) => Math.round(box(one('.ac-cover', g)).top) === first).map((g) => box(g).bottom);
+    const apart = second - Math.max(...ends);
+    if (apart > covers[0].height / 2) problems.push(`the shelf's two rows stand ${Math.round(apart)}px apart`);
+  }
 
   // A laptop: the stage, the line under it and both rows of covers, with their words, in one view.
-  if (wide && hero) {
+  // (The Quad Pulse card takes a row of its own across the page, and the page is then taller by it.)
+  if (wide && hero && !places) {
     const ends = [box(hero).bottom, room ? box(room).bottom : 0, ...all('.ac-shelf .ac-game').map((g) => box(g).bottom)];
     const end = Math.max(...ends);
     if (end > window.innerHeight) problems.push(`the page's games end ${Math.round(end - window.innerHeight)}px below one ${window.innerWidth}x${window.innerHeight} view`);
@@ -282,15 +327,22 @@ try {
 
   // ---- The arcade's own promises, as a visitor's front door and as a player's tab ----------------------
   if (!ONLY || ONLY.includes('/') || ONLY.includes('/arcade')) {
-    for (const [who, context, url] of [['signed out', guest, '/'], ['signed in', player, '/arcade']]) {
+    for (const [who, context, url, pulse] of [
+      ['signed out', guest, '/', false],
+      ['signed in', player, '/arcade', false],
+      ['signed in, with the Quad Pulse card', player, '/arcade', true],
+    ]) {
       const page = await context.newPage();
+      if (pulse) await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PULSE_NEXT) }));
       for (const [width, height] of ARCADE_SIZES) {
         await page.setViewportSize({ width, height });
         await open(page, `${WEB}${url}`);
         // The slot's line and (signed in) the "what next" card come from the API after the page does.
         await page.locator('.ar-slot .ac-slot').waitFor({ timeout: 5000 }).catch(() => {});
+        if (pulse) await page.locator('.ac-whatnext--pulse').waitFor({ timeout: 5000 }).catch(() => {});
         await sleep(300);
-        const problems = await page.evaluate(arcadeProblems);
+        // With the card, the page is also read the way every page is: nothing spilled, cut off or overlapping.
+        const problems = [...(pulse ? await auditLayout(page) : []), ...(await page.evaluate(arcadeProblems, { pulse }))];
         walked += 1;
         check(`the arcade keeps its promises: ${url} (${who}) @${width}x${height}`, problems.length === 0, problems.join('\n       '));
         if (SHOTS && problems.length > 0) await page.screenshot({ path: `${SHOTS}/arcade-${slug(who)}-${width}x${height}.png`, fullPage: true });

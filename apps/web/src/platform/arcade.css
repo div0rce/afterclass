@@ -111,8 +111,58 @@
     margin-top: 14px;
   }
 
+  /* With the card over it the stage's scene gives up height first, down to a strip, before the page
+     grows past one view. */
   .ar-page > .ac-whatnext + .ar-lead .ac-hero-art {
-    flex-basis: calc(var(--w) * 0.07);
+    flex-basis: calc(var(--w) * 0.045);
+  }
+
+  /* Quad Pulse lists up to three places, which the stage's column cannot hold: it takes a row of its
+     own across the page, its sentence beside its places, and the games start under it. With it the
+     page is taller than one view by about that row. */
+  .ar-page:has(> .ac-whatnext--pulse) {
+    grid-template-areas:
+      'motto daily'
+      'next next'
+      'lead shelf';
+  }
+
+  .ar-page > .ac-whatnext--pulse {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3.2fr);
+    align-items: center;
+    column-gap: 20px;
+  }
+
+  .ar-page > .ac-whatnext--pulse .ac-whatnext-text {
+    align-self: end;
+  }
+
+  .ar-page > .ac-whatnext--pulse .ac-pulse {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+
+  .ar-page > .ac-whatnext--pulse .ac-pulse-note {
+    grid-column: 1;
+    align-self: start;
+    margin: 0;
+  }
+
+  /* Under that row the stage keeps a height of its own instead of running down to the shelf's last
+     line, which is below the first screen now: its key stays on it. */
+  .ar-page > .ac-whatnext--pulse + .ar-lead {
+    align-self: start;
+    margin-top: calc(var(--w) * 0.018);
+  }
+
+  .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero {
+    flex: none;
+  }
+
+  .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero-art {
+    flex-basis: calc(var(--w) * 0.12);
   }
 
   /* The stage takes the height the two rows of covers give it. */

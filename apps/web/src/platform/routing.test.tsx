@@ -12,7 +12,7 @@ vi.mock('next/font/google', () => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => '/' }));
 const { Landing, laterCount } = await import('./landing');
-const { dailyKeyLabel } = await import('./landing-client');
+const { dailyAskAgainIn, dailyKeyLabel } = await import('./landing-client');
 const { Shell } = await import('./shell');
 
 const env = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol' };
@@ -87,6 +87,18 @@ describe('Landing', () => {
     // Nothing to play: plain words, nothing that looks like a key.
     expect(dailyKeyLabel('closed', 200)).toEqual({ text: 'Back tomorrow', key: false });
     expect(dailyKeyLabel(undefined, 404)).toEqual({ text: 'Not here yet', key: false });
+  });
+
+  it('asks about the daily again a moment after today\'s game closes, and not when there is nothing to wait for', () => {
+    const now = Date.parse('2027-01-20T23:00:00.000Z');
+    // An hour to the campus's midnight: the page left open overnight asks for tomorrow's answer then.
+    expect(dailyAskAgainIn('2027-01-21T00:00:00.000Z', now)).toBe(3600_000 + 1000);
+    // No game today, a close already past, or a date that is not one: no timer is set.
+    expect(dailyAskAgainIn(undefined, now)).toBeNull();
+    expect(dailyAskAgainIn('2027-01-20T22:00:00.000Z', now)).toBeNull();
+    expect(dailyAskAgainIn('soon', now)).toBeNull();
+    // A browser timer cannot run longer than this.
+    expect(dailyAskAgainIn('2028-01-21T00:00:00.000Z', now)).toBe(2 ** 31 - 1);
   });
 
   it('opens with the name and the promise', () => {
