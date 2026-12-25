@@ -139,3 +139,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0032-sittings.md](adr/0032-sittings.md): ADR-0032: Sittings: What a Signed-in Visit Reached, Did and Ended On
 - [0033-the-money-ledger.md](adr/0033-the-money-ledger.md): ADR-0033: The Money Ledger: One Event per Payment, Tied to the Offer It Followed
 - [0034-sentinel-staff-triage.md](adr/0034-sentinel-staff-triage.md): ADR-0034: Sentinel, Staff Triage on Versioned Policies, Measured against Staff Alone
+- [0035-the-brain.md](adr/0035-the-brain.md): ADR-0035: The Brain: Every Homepage Move Scored in Cents over Thirty Days
