@@ -503,6 +503,42 @@ html:has(.rm-game) {
   outline: 1px solid var(--paper);
 }
 
+/* The picked piece can be slid where it stands: it takes a drag of its own, and the board stays put. */
+.rm-piece[data-grip] {
+  cursor: grab;
+  touch-action: none;
+}
+
+.rm-piece[data-grip='held'] {
+  cursor: grabbing;
+}
+
+/* Held where it cannot stand: its edge says so, since the piece covers the floor under it. */
+.rm-piece[data-bad] {
+  filter: drop-shadow(1px 0 0 var(--bad)) drop-shadow(-1px 0 0 var(--bad)) drop-shadow(0 1px 0 var(--bad)) drop-shadow(0 -1px 0 var(--bad));
+  opacity: 0.85;
+}
+
+/* Under it: the quarter steps of the tiles round it, and the floor it would take there. */
+.rm-steps {
+  background:
+    linear-gradient(90deg, rgb(247 244 234 / 0.2) 1px, transparent 1px) 0 0 / 4px 4px,
+    linear-gradient(rgb(247 244 234 / 0.2) 1px, transparent 1px) 0 0 / 4px 4px;
+  box-shadow: inset 0 0 0 1px rgb(247 244 234 / 0.2);
+  pointer-events: none;
+}
+
+.rm-foot {
+  background: rgb(247 244 234 / 0.3);
+  box-shadow: inset 0 0 0 1px var(--paper);
+  pointer-events: none;
+}
+
+.rm-foot[data-bad] {
+  background: color-mix(in srgb, var(--bad) 55%, transparent);
+  box-shadow: inset 0 0 0 1px var(--bad);
+}
+
 .rm-sticker {
   place-items: center;
   background: var(--ink);
@@ -777,6 +813,29 @@ html:has(.rm-game) {
   box-shadow: 4px 4px 0 var(--shade);
 }
 
+/* Four keys over the bottom right, where a thumb rests: one step of the picked piece along each side of the room. */
+.rm-bottom > .rm-nudge {
+  position: absolute;
+  right: 12px;
+  bottom: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, 44px);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.rm-nudge-ne {
+  transform: rotate(90deg);
+}
+
+.rm-nudge-se {
+  transform: rotate(180deg);
+}
+
+.rm-nudge-sw {
+  transform: rotate(270deg);
+}
+
 .rm-dock {
   display: flex;
   gap: 8px;
@@ -864,6 +923,7 @@ html:has(.rm-game) {
   }
 
   .rm-sheet,
+  .rm-strip,
   .rm-tile--lit,
   .rm-cork[data-open],
   .rm-dock-key[data-first] .rm-round,
@@ -1366,6 +1426,79 @@ html:has(.rm-game) {
   padding: 4px 0 8px;
   background: none;
   touch-action: pan-x;
+}
+
+/* The pieces to choose from: one row along the bottom, where the dock was, so the room stays in view. */
+.rm-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 0 8px 8px;
+  border-radius: 20px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 6px 6px 0 var(--shade);
+  animation: rm-rise 140ms ease-out;
+}
+
+.rm-strip > .rm-round {
+  background: var(--deck-2);
+  box-shadow: 0 4px 0 #000;
+}
+
+.rm-strip > .rm-tray {
+  padding: 4px 8px 8px 0;
+  background: none;
+  touch-action: pan-x;
+}
+
+.rm-strip > .rm-ask {
+  grid-column: 1 / -1;
+  justify-content: center;
+  padding: 4px 8px 0 0;
+}
+
+.rm-strip .rm-key {
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: 0 4px 0 #000;
+}
+
+.rm-strip .rm-key--quiet {
+  background: transparent;
+  color: var(--paper);
+  box-shadow: none;
+}
+
+.rm-strip .rm-key--bad {
+  background: var(--bad);
+  color: var(--ink);
+}
+
+/* A slot that is a key, not a piece: the shop, and clearing the room. */
+.rm-slot--key {
+  background: none;
+  color: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--deck-2);
+}
+
+.rm-slot--key > * {
+  width: 24px;
+  height: 24px;
+}
+
+/* The key that ends what the dock is for: the picked piece is locked where it stands. */
+.rm-round--go {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+/* When a piece was got and how, under its name. */
+.rm-when {
+  display: block;
+  font-size: 0.8125rem;
 }
 
 .rm-purse .ac-tix > svg {

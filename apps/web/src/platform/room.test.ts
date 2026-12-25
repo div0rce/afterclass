@@ -1,10 +1,10 @@
 // apps/web — what the room page works out for itself (docs/ROOM.md §2, §12). The rules are the
 // server's; these check the page reads them the same way.
 import { describe, expect, it } from 'vitest';
-import type { art, room as rules } from '@quad/core';
-import { historyLine, promptLine, trayOf } from './room';
+import { room as rules_, type art, type room as rules } from '@quad/core';
+import { historyLine, landing, promptLine, trayOf, withMoves } from './room';
 import { STORY, floorsAbove, storeysBelow, windowsAcross } from './room-outside';
-import { clampCamera, drawnAt, fitCamera, glideFrom, looksUnder, openSpots, project, stampWall, standingTile, worldOf } from './room-scene';
+import { backToFront, clampCamera, drawnAt, fitCamera, floorShift, glideFrom, layersOf, looksUnder, openSpots, project, slideTo, stampWall, standingTile, worldOf } from './room-scene';
 
 const pixels = (w: number, h: number): art.PixelArt => ({ type: 'pixels', palette: ['#000000'], rows: Array.from({ length: h }, () => '0'.repeat(w)) });
 /** A piece `up` cells tall: furniture drawn corner-on over its tiles, anything else flat on whole tiles. */
@@ -20,7 +20,13 @@ const item = (id: string, kind: art.ItemKind, w = 1, h = 1, up = 12): rules.Room
   how: 'purchase',
 });
 const bare = { loft: false, nook: false };
-const stand = (it: rules.RoomItem, surface: rules.Surface, x: number, y: number): rules.Standing => ({ itemId: it.id, surface, x, y, w: it.w, h: it.h });
+const stand = (it: rules.RoomItem, surface: rules.Surface, x: number, y: number, turn: rules.Turn = 0): rules.Standing => ({ itemId: it.id, surface, x, y, turn, w: turn % 2 === 1 ? it.h : it.w, h: turn % 2 === 1 ? it.w : it.h });
+/** A piece drawn from all four sides, so it turns: `up` cells tall as sold, two more for each turn so each side can be told apart. */
+const turning = (id: string, w: number, h: number, up = 12): rules.RoomItem => {
+  const sold = item(id, 'furniture', w, h, up);
+  const side = (n: number): art.PixelView => ({ palette: ['#000000'], rows: Array.from({ length: (w + h) * 8 + up + n * 2 }, () => '0'.repeat((w + h) * 16)), foot: n % 2 === 1 ? [h, w] : [w, h] });
+  return { ...sold, art: { ...(sold.art as art.PixelArt), turns: [side(1), side(2), side(3)] } };
+};
 const view = (over: Partial<rules.RoomView> = {}): rules.RoomView => ({ owner: { handle: 'mira' }, mine: true, term: 'Spring 2027', layout: bare, sky: { season: 'winter', light: 'day' }, floor: null, wallpaper: null, standing: [], items: [], stamps: [], ...over });
 
 describe('where a piece came from', () => {
@@ -56,8 +62,13 @@ describe('the line under the room', () => {
   const pin = item('pin', 'collectible');
 
   it('says where a carried piece goes', () => {
-    expect(promptLine(view(), lamp, false)).toBe('Tap a lit tile.');
+    expect(promptLine(view(), item('flag', 'wall', 2, 1), false)).toBe('Tap a lit spot.');
     expect(promptLine(view(), pin, false)).toBe('Tap the corkboard.');
+  });
+
+  it('asks for a piece while the row of pieces is open', () => {
+    expect(promptLine(view({ items: [lamp] }), null, false, true)).toBe('Pick a piece.');
+    expect(promptLine(view({ items: [lamp] }), null, true, true)).toBe('Pick a piece.');
   });
 
   it('asks a visitor for a stamp once', () => {
@@ -114,24 +125,232 @@ describe('the drawing', () => {
     expect(drawn.top + drawn.h).toBe(front.y);
   });
 
-  it('draws what is nearer the front over what is behind, and a rug under everything', () => {
-    const lamp = item('lamp', 'furniture', 1, 1, 20);
-    const rug = item('rug', 'furniture', 2, 2, 2);
-    const back = drawnAt(stand(lamp, 'floor', 3, 0), lamp);
-    const front = drawnAt(stand(lamp, 'floor', 3, 4), lamp);
-    const side = drawnAt(stand(lamp, 'floor', 7, 0), lamp);
-    expect(front.z).toBeGreaterThan(back.z);
-    expect(front.z).toBe(side.z); // the same distance from the corner
-    expect(drawnAt(stand(rug, 'floor', 5, 3), rug).z).toBeLessThan(back.z);
-  });
-
-  it('lifts a loft piece onto the deck, over everything under it', () => {
+  it('lifts a loft piece onto the deck', () => {
     const bed = item('bed', 'furniture', 2, 1);
     const below = drawnAt(stand(bed, 'floor', 0, 0), bed);
     const lofted = drawnAt(stand(bed, 'loft', 0, 0), bed);
     expect(lofted.left).toBe(below.left);
     expect(lofted.top).toBe(below.top - 32);
-    expect(lofted.z).toBeGreaterThan(drawnAt(stand(bed, 'floor', 0, 4), bed).z);
+  });
+
+  it('stands a piece on a quarter of a tile a quarter of the way across the screen', () => {
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    const whole = drawnAt(stand(lamp, 'floor', 3, 2), lamp);
+    const across = drawnAt(stand(lamp, 'floor', 3.25, 2), lamp);
+    const deep = drawnAt(stand(lamp, 'floor', 3, 2.25), lamp);
+    expect([across.left - whole.left, across.top - whole.top]).toEqual([4, 2]);
+    expect([deep.left - whole.left, deep.top - whole.top]).toEqual([-4, 2]);
+  });
+
+  it('draws a turned piece from the side it shows, over the tiles it then takes', () => {
+    const bed = turning('bed', 2, 1);
+    const sold = drawnAt(stand(bed, 'floor', 3, 2), bed);
+    const turned = drawnAt(stand(bed, 'floor', 3, 2, 1), bed);
+    // As sold it is two across and one deep; a quarter turn makes it one across and two deep.
+    expect(sold.h).toBe(3 * 8 + 12);
+    expect(turned.h).toBe(3 * 8 + 12 + 2);
+    expect(turned.w).toBe(sold.w);
+    expect(turned.left).toBe(project(3, 2).x - 2 * 16);
+    expect(turned.top + turned.h).toBe(project(4, 4).y);
+    // A piece with one drawing is drawn as it is sold whatever it is told.
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    expect(drawnAt({ ...stand(lamp, 'floor', 3, 2), turn: 2 }, lamp)).toEqual(drawnAt(stand(lamp, 'floor', 3, 2), lamp));
+  });
+
+  it('calls a piece with next to no height flat: a rug', () => {
+    const rug = item('rug', 'furniture', 2, 2, 2);
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    expect(drawnAt(stand(rug, 'floor', 5, 3), rug).flat).toBe(true);
+    expect(drawnAt(stand(lamp, 'floor', 5, 3), lamp).flat).toBe(false);
+  });
+});
+
+describe('the order things are drawn in', () => {
+  const box = (id: string, x: number, y: number, w = 1, h = 1) => ({ id, x0: x, y0: y, x1: x + w, y1: y + h });
+
+  it('draws what is nearer the front over what is behind it', () => {
+    expect(backToFront([box('front', 3, 4), box('back', 3, 0)])).toEqual(['back', 'front']);
+    expect(backToFront([box('right', 5, 2), box('left', 2, 2)])).toEqual(['left', 'right']);
+    // The same every time, whatever order they are handed in.
+    const three = [box('a', 1, 1), box('b', 6, 0), box('c', 0, 4)];
+    expect(backToFront(three)).toEqual(backToFront([...three].reverse()));
+  });
+
+  it('keeps a long piece behind what stands in front of it, wherever their far corners add up to', () => {
+    // A bed along the back wall, eight tiles long, and a chair in front of its near end. The corner
+    // sum the room used to sort by puts the bed (8 + 1) over the chair (1 + 2).
+    const bed = box('bed', 0, 0, 8, 1);
+    const chair = box('chair', 0, 1);
+    expect(backToFront([bed, chair])).toEqual(['bed', 'chair']);
+    // And a deep one along the short wall behind a lamp beside its near end.
+    expect(backToFront([box('lamp', 1, 0), box('shelf', 0, 0, 1, 5)])).toEqual(['shelf', 'lamp']);
+  });
+
+  it('orders pieces a quarter of a tile apart', () => {
+    expect(backToFront([box('b', 2.25, 1, 1, 1), box('a', 1.25, 1, 1, 1)])).toEqual(['a', 'b']);
+    expect(backToFront([box('b', 2, 2.25, 1, 1), box('a', 2, 1.25, 1, 1)])).toEqual(['a', 'b']);
+  });
+
+  it('takes an order the floor does not show, which wins where the floor shows another, and ends even when handed a ring', () => {
+    // Side by side across the screen: the floor puts neither first.
+    const apart = [box('a', 0, 3), box('b', 3, 0)];
+    expect(backToFront(apart)).toEqual(['a', 'b']);
+    expect(backToFront(apart, (a, b) => a.id === 'b' && b.id === 'a')).toEqual(['b', 'a']);
+    // One behind the other on the floor, and told to go the other way round.
+    expect(backToFront([box('back', 0, 0), box('front', 3, 3)], (a, b) => a.id === 'front' && b.id === 'back')).toEqual(['front', 'back']);
+    const ring = backToFront([box('a', 0, 0), box('b', 1, 0)], () => true);
+    expect([...ring].sort()).toEqual(['a', 'b']);
+  });
+
+  it('layers a room: a rug under all that stands, then back to front, each on a layer of its own', () => {
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    const desk = item('desk', 'furniture', 2, 1);
+    const rug = item('rug', 'furniture', 2, 2, 2);
+    const standing = [stand(lamp, 'floor', 3, 4), stand(desk, 'floor', 3, 0), stand(rug, 'floor', 5, 3)];
+    const layers = layersOf(bare, standing, new Set(['rug']), null);
+    const of = (id: string): number => layers.pieces.get(id) ?? -1;
+    expect(of('rug')).toBeLessThan(of('desk'));
+    expect(of('desk')).toBeLessThan(of('lamp'));
+    expect(new Set(layers.pieces.values()).size).toBe(3);
+    expect([...layers.pieces.values()].every(Number.isInteger)).toBe(true);
+  });
+
+  it('puts the owner among the pieces: in front of what is behind them, behind what is in front', () => {
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    const desk = item('desk', 'furniture', 2, 1);
+    const layers = layersOf(bare, [stand(desk, 'floor', 3, 0), stand(lamp, 'floor', 3, 4)], new Set(), { x: 3, y: 2 });
+    expect(layers.me).toBeGreaterThan(layers.pieces.get('desk') ?? 99);
+    expect(layers.me).toBeLessThan(layers.pieces.get('lamp') ?? -1);
+  });
+
+  it('draws the loft over whatever stands under its deck, however far that reaches out, and under what is in front of it', () => {
+    const couch = item('couch', 'furniture', 4, 1); // from under the deck out into the room
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    const bed = item('bed', 'furniture', 2, 1);
+    const rug = item('rug', 'furniture', 2, 2, 2);
+    const standing = [stand(couch, 'floor', 0, 2), stand(lamp, 'floor', 4, 4), stand(bed, 'loft', 0, 0), stand(lamp, 'loft', 0, 3), stand(rug, 'loft', 0, 1)].map((s, i) => ({ ...s, itemId: ['couch', 'lamp', 'bed', 'toplamp', 'toprug'][i] ?? s.itemId }));
+    const layers = layersOf({ loft: true, nook: false }, standing, new Set(['toprug']), null);
+    expect(layers.loft).toBeGreaterThan(layers.pieces.get('couch') ?? 99);
+    expect(layers.pieces.get('lamp') ?? -1).toBeGreaterThan(layers.loft);
+    // The deck rests on its posts.
+    expect(layers.posts).toHaveLength(3);
+    for (const post of layers.posts) expect(post).toBeLessThan(layers.loft);
+    // What stands on the deck is layered inside the loft, back to front, over its own rug.
+    expect(layers.pieces.get('toprug')).toBe(1);
+    expect(layers.pieces.get('bed')).toBe(2);
+    expect(layers.pieces.get('toplamp')).toBe(3);
+  });
+
+  it('has no loft to order in a room without one', () => {
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    const layers = layersOf(bare, [stand(lamp, 'floor', 0, 0)], new Set(), null);
+    expect(layers.pieces.get('lamp')).toBe(layers.loft); // the first standing layer: nothing was put before it
+  });
+});
+
+describe('sliding a piece under a finger', () => {
+  it('reads a slide across the screen as a slide along the floor', () => {
+    expect(floorShift(16, 8)).toEqual({ x: 1, y: 0 }); // right and down: one tile along the long wall
+    expect(floorShift(-16, 8)).toEqual({ x: 0, y: 1 }); // left and down: one tile along the short wall
+    expect(floorShift(0, 16)).toEqual({ x: 1, y: 1 }); // straight down: toward the front corner
+    expect(floorShift(4, 2)).toEqual({ x: 0.25, y: 0 }); // a quarter of a tile
+  });
+
+  it('shows the piece on the nearest quarter of a tile, kept inside the room', () => {
+    const desk = item('desk', 'furniture', 2, 1);
+    const at = stand(desk, 'floor', 3, 2);
+    const room = view({ items: [desk], standing: [at] });
+    expect(slideTo(room, at, { x: 0.3, y: -0.6 })).toEqual({ x: 3.25, y: 1.5, fits: true });
+    // Past the right wall it stops against it, its far end on the last column; past the back, on the first row.
+    expect(slideTo(room, at, { x: 40, y: -40 })).toEqual({ x: 6, y: 0, fits: true });
+    expect(slideTo(room, at, { x: -40, y: 40 })).toEqual({ x: 0, y: 4, fits: true });
+  });
+
+  it('says when the piece cannot stand where it is held', () => {
+    const desk = item('desk', 'furniture', 2, 1);
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    const at = stand(desk, 'floor', 3, 2);
+    const room = view({ items: [desk, lamp], standing: [at, stand(lamp, 'floor', 6, 2)] });
+    expect(slideTo(room, at, { x: 1, y: 0 }).fits).toBe(true); // up against the lamp
+    expect(slideTo(room, at, { x: 1.25, y: 0 })).toEqual({ x: 4.25, y: 2, fits: false }); // a quarter into it
+    expect(slideTo(room, at, { x: 1.25, y: 1 }).fits).toBe(true); // and past it one row nearer
+  });
+});
+
+describe('where a chosen piece lands', () => {
+  const desk = item('desk', 'furniture', 2, 1);
+  const lamp = item('lamp', 'furniture', 1, 1, 20);
+
+  it('stands against the right wall when the tile tapped is on the last column', () => {
+    // A piece two tiles across could never start on the last column, so that edge of the room took nothing.
+    const room = view({ items: [desk] });
+    expect(landing(room, desk, { surface: 'floor', x: 7, y: 3 })).toEqual({ surface: 'floor', x: 6, y: 3 });
+    expect(landing(room, desk, { surface: 'floor', x: 0, y: 4 })).toEqual({ surface: 'floor', x: 0, y: 4 });
+    // A piece two tiles deep, by the front edge.
+    const bed = item('bed', 'furniture', 1, 2);
+    expect(landing(view({ items: [bed] }), bed, { surface: 'floor', x: 4, y: 4 })).toEqual({ surface: 'floor', x: 4, y: 3 });
+  });
+
+  it('puts its middle on the tile tapped', () => {
+    const room = view({ items: [desk, lamp] });
+    expect(landing(room, lamp, { surface: 'floor', x: 4, y: 2 })).toEqual({ surface: 'floor', x: 4, y: 2 });
+    expect(landing(room, desk, { surface: 'floor', x: 4, y: 2 })).toEqual({ surface: 'floor', x: 3.5, y: 2 });
+  });
+
+  it('lands as near as it fits when something is in the way', () => {
+    const room = view({ items: [desk, lamp], standing: [stand(lamp, 'floor', 6, 3)] });
+    const spot = landing(room, desk, { surface: 'floor', x: 7, y: 3 });
+    expect(spot).not.toBeNull();
+    expect(rules_.spotProblem(room.layout, room.standing, { kind: 'furniture', w: 2, h: 1 }, spot ?? { surface: 'floor', x: 0, y: 0 })).toBeNull();
+    expect(Math.abs((spot?.y ?? 0) - 3)).toBe(1); // the row beside it
+  });
+
+  it('lands by the middle of the floor when no tile was tapped', () => {
+    expect(landing(view({ items: [lamp] }), lamp, null)).toEqual({ surface: 'floor', x: 3.5, y: 2 });
+  });
+
+  it('has nowhere to land in a full room, and is not for a wall piece or a pin', () => {
+    const full = view({ items: [lamp], standing: Array.from({ length: 40 }, (_, i) => ({ ...stand(lamp, 'floor', i % 8, Math.floor(i / 8)), itemId: `l${i}` })) });
+    expect(landing(full, { ...lamp, id: 'more' }, null)).toBeNull();
+    expect(landing(view(), item('flag', 'wall', 2, 1), null)).toBeNull();
+    expect(landing(view(), item('pin', 'collectible'), null)).toBeNull();
+  });
+});
+
+describe('a move shown before the server answers', () => {
+  it('stands a piece where it was put, facing as it was turned', () => {
+    const bed = turning('bed', 2, 1);
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    const room = view({ items: [bed, lamp], standing: [stand(bed, 'floor', 0, 0), stand(lamp, 'floor', 5, 2)] });
+    const moved = withMoves(room, new Map([['bed', { surface: 'floor' as const, x: 2.25, y: 1.5, turn: 1 as const }]]));
+    expect(moved.standing).toEqual([{ itemId: 'bed', surface: 'floor', x: 2.25, y: 1.5, turn: 1, w: 1, h: 2 }, stand(lamp, 'floor', 5, 2)]);
+    expect(room.standing[0]).toMatchObject({ x: 0, y: 0, turn: 0 }); // the room it was handed is left as it was
+  });
+
+  it('stands a piece from the row in the room, and is the room itself with nothing to show', () => {
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    const room = view({ items: [lamp] });
+    expect(withMoves(room, new Map())).toBe(room);
+    expect(withMoves(room, new Map([['lamp', { surface: 'floor' as const, x: 3.5, y: 2, turn: 0 as const }]])).standing).toEqual([{ itemId: 'lamp', surface: 'floor', x: 3.5, y: 2, turn: 0, w: 1, h: 1 }]);
+  });
+
+  it('leaves out a move of a piece the room does not have, or a turn it cannot make', () => {
+    const lamp = item('lamp', 'furniture', 1, 1, 20); // one drawing: it does not turn
+    const room = view({ items: [lamp], standing: [stand(lamp, 'floor', 5, 2)] });
+    expect(withMoves(room, new Map([['gone', { surface: 'floor' as const, x: 0, y: 0, turn: 0 as const }]])).standing).toEqual(room.standing);
+    expect(withMoves(room, new Map([['lamp', { surface: 'floor' as const, x: 0, y: 0, turn: 1 as const }]])).standing).toEqual(room.standing);
+  });
+});
+
+describe('where a carried piece can hang or stand', () => {
+  it('offers a turned piece the tiles it fits facing that way', () => {
+    const bed = turning('bed', 2, 1);
+    const room = view({ items: [bed] });
+    const sold = openSpots(room, bed).filter((s) => s.surface === 'floor');
+    const turned = openSpots(room, bed, 1).filter((s) => s.surface === 'floor');
+    expect(sold).toHaveLength(7 * 5); // two across: not from the last column
+    expect(turned).toHaveLength(8 * 4); // two deep: not from the last row
+    expect(openSpots(room, item('lamp', 'furniture', 1, 1, 20), 1)).toEqual([]); // it cannot face that way
   });
 });
 

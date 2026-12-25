@@ -5,7 +5,7 @@
 // the house fee and moves the copy, all in one transaction (packages/db market.ts). Every count and
 // price the page shows is read from the listings and the ledger.
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { platform as core, type art, type platform as contracts } from '@quad/core';
+import { art, platform as core, type platform as contracts } from '@quad/core';
 import type { MarketItemRow, MarketLimits, MarketListingRow } from '@quad/db';
 import { readIdempotencyKey } from '../routes/idempotency.js';
 import type { Platform } from './platform.js';
@@ -17,7 +17,7 @@ const toItem = (row: MarketItemRow): contracts.MarketItemView => ({
   id: row.id,
   kind: row.kind as art.ItemKind,
   name: row.name,
-  art: row.art as art.ItemArt,
+  art: art.oneSide(row.art as art.ItemArt),
   ...(row.creatorHandle ? { creator: row.creatorHandle } : {}),
 });
 

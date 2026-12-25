@@ -13,6 +13,18 @@ export interface PixelArt {
    * diamond 32 cells wide and 16 high, so it is `(across + deep) * 16` cells wide (docs/ROOM.md §2).
    */
   readonly foot?: readonly [number, number];
+  /**
+   * For furniture that can be turned: the same piece after one, two and three quarter turns, each
+   * with the footprint it then stands on (across and deep swap on the odd turns).
+   */
+  readonly turns?: readonly [PixelView, PixelView, PixelView];
+}
+
+/** One more side of a piece of furniture: a whole drawing with its own palette and footprint. */
+export interface PixelView {
+  readonly palette: readonly string[];
+  readonly rows: readonly string[];
+  readonly foot: readonly [number, number];
 }
 
 export type BannerPattern = 'solid' | 'stripes' | 'checker' | 'grid' | 'rays' | 'dots' | 'waves' | 'stars';
@@ -105,10 +117,10 @@ export function cellIndex(ch: string): number {
   return Number.isNaN(n) ? -1 : n;
 }
 
-function validatePixels(kind: ItemKind, art: Record<string, unknown>): PixelArt | null {
-  const limit = PIXEL_LIMITS[kind];
+/** A palette and its rows, checked against a size limit. Null when anything is off. */
+function validateGrid(limit: { readonly w: number; readonly h: number }, art: Record<string, unknown>): { palette: string[]; rows: string[] } | null {
   const { palette, rows } = art;
-  if (!limit || !Array.isArray(palette) || !Array.isArray(rows)) return null;
+  if (!Array.isArray(palette) || !Array.isArray(rows)) return null;
   if (palette.length < 1 || palette.length > MAX_PALETTE || !palette.every(isHex)) return null;
   if (rows.length < 1 || rows.length > limit.h) return null;
   const width = typeof rows[0] === 'string' ? rows[0].length : 0;
@@ -125,14 +137,54 @@ function validatePixels(kind: ItemKind, art: Record<string, unknown>): PixelArt 
     }
   }
   if (painted === 0) return null; // an empty drawing is not a cosmetic
-  const clean = { type: 'pixels' as const, palette: palette.map((c) => c.toLowerCase()), rows: rows as string[] };
-  if (kind !== 'furniture') return clean;
-  // Furniture says which tiles it stands on, and its drawing is exactly as wide as that footprint seen corner-on.
+  return { palette: palette.map((c) => c.toLowerCase()), rows: rows as string[] };
+}
+
+/** The footprint a furniture drawing names, when the drawing is exactly as wide as that footprint seen corner-on. */
+function validateFoot(art: Record<string, unknown>, rows: readonly string[]): [number, number] | null {
   const foot = art['foot'];
   if (!Array.isArray(foot) || foot.length !== 2 || !foot.every((n) => Number.isInteger(n) && n >= 1)) return null;
   const [across, deep] = foot as [number, number];
-  if ((across + deep) * 16 !== width || rows.length < (across + deep) * 8) return null;
-  return { ...clean, foot: [across, deep] };
+  if ((across + deep) * 16 !== (rows[0]?.length ?? 0) || rows.length < (across + deep) * 8) return null;
+  return [across, deep];
+}
+
+/**
+ * One side of a drawing and nothing of the others: what is sent wherever a piece cannot be turned (a
+ * shop, a locker, a card, someone else's room, a kept picture). `turn` 0 is the side it is sold with.
+ * A drawing with one side comes back as it is.
+ */
+export function oneSide(art: ItemArt, turn = 0): ItemArt {
+  if (art.type !== 'pixels' || art.turns === undefined) return art;
+  const side = turn === 1 || turn === 2 || turn === 3 ? art.turns[turn - 1] : undefined;
+  if (side) return { type: 'pixels', palette: side.palette, rows: side.rows, foot: side.foot };
+  return { type: 'pixels', palette: art.palette, rows: art.rows, ...(art.foot ? { foot: art.foot } : {}) };
+}
+
+function validatePixels(kind: ItemKind, art: Record<string, unknown>): PixelArt | null {
+  const limit = PIXEL_LIMITS[kind];
+  if (!limit) return null;
+  const grid = validateGrid(limit, art);
+  if (!grid) return null;
+  const clean = { type: 'pixels' as const, ...grid };
+  if (kind !== 'furniture') return clean;
+  // Furniture says which tiles it stands on, and its drawing is exactly as wide as that footprint seen corner-on.
+  const foot = validateFoot(art, grid.rows);
+  if (!foot) return null;
+  const turns = art['turns'];
+  if (turns === undefined) return { ...clean, foot };
+  // A piece that turns carries its other three sides, and stands on the same tiles turned with it.
+  if (!Array.isArray(turns) || turns.length !== 3) return null;
+  const views: PixelView[] = [];
+  for (const [i, raw] of turns.entries()) {
+    if (!isRecord(raw)) return null;
+    const side = validateGrid(limit, raw);
+    const stands = side ? validateFoot(raw, side.rows) : null;
+    const [across, deep] = i === 1 ? foot : [foot[1], foot[0]];
+    if (!side || !stands || stands[0] !== across || stands[1] !== deep) return null;
+    views.push({ ...side, foot: stands });
+  }
+  return { ...clean, foot, turns: views as [PixelView, PixelView, PixelView] };
 }
 
 /**

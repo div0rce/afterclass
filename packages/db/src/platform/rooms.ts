@@ -30,8 +30,11 @@ export interface RoomHolding {
 
 export interface RoomStanding extends RoomHolding {
   readonly surface: string;
+  /** In tiles: quarters of one on the floor and the loft (`rules.STEPS`). */
   readonly x: number;
   readonly y: number;
+  /** Which way it faces, in quarter turns. */
+  readonly turn: rules.Turn;
 }
 
 export interface RoomLoanRow {
@@ -71,16 +74,30 @@ async function standingIn(conn: Conn, roomId: string): Promise<RoomStanding[]> {
   const rows = await conn.roomPlacement.findMany({
     where: { roomId, owned: { item: { status: { not: 'removed' } } } },
     orderBy: [{ placedAt: 'asc' }, { itemId: 'asc' }],
-    select: { surface: true, x: true, y: true, owned: { select: { acquiredAt: true, source: true, refId: true, item: { select: ITEM } } } },
+    select: { surface: true, x: true, y: true, subX: true, subY: true, turn: true, owned: { select: { acquiredAt: true, source: true, refId: true, item: { select: ITEM } } } },
   });
   return rows.map((r) => ({
     id: r.owned.item.id, kind: r.owned.item.kind, name: r.owned.item.name, rarity: r.owned.item.rarity, art: r.owned.item.art,
-    acquiredAt: r.owned.acquiredAt, source: r.owned.source, refId: r.owned.refId, surface: r.surface, x: r.x, y: r.y,
+    acquiredAt: r.owned.acquiredAt, source: r.owned.source, refId: r.owned.refId, surface: r.surface,
+    // The whole tile and the quarters past it are stored apart, so a room placed before there were quarters reads as it was.
+    x: r.x + r.subX / rules.STEPS, y: r.y + r.subY / rules.STEPS, turn: facing(r.turn, r.owned.item.art),
   }));
 }
 
+/** The way a stored piece faces: a turn only where its drawing still has that side. */
+function facing(turn: number, drawing: unknown): rules.Turn {
+  return rules.isTurn(turn) && rules.canTurn(drawing as art.ItemArt) ? turn : 0;
+}
+
+/** A spot as its columns: the whole tile, the quarters past it, and the way it faces. */
+function columns(spot: rules.Spot): { surface: string; x: number; y: number; subX: number; subY: number; turn: number } {
+  const x = Math.floor(spot.x);
+  const y = Math.floor(spot.y);
+  return { surface: spot.surface, x, y, subX: Math.round((spot.x - x) * rules.STEPS), subY: Math.round((spot.y - y) * rules.STEPS), turn: spot.turn ?? 0 };
+}
+
 const asStanding = (rows: readonly RoomStanding[]): rules.Standing[] =>
-  rows.map((r) => ({ itemId: r.id, surface: r.surface as rules.Surface, x: r.x, y: r.y, ...rules.footprint(r.art as art.ItemArt) }));
+  rows.map((r) => ({ itemId: r.id, surface: r.surface as rules.Surface, x: r.x, y: r.y, turn: r.turn, ...rules.footprint(r.art as art.ItemArt, r.turn) }));
 
 /**
  * Pay an open loan from tickets just earned by playing (docs/ROOM.md §6). Called by the ledger, inside
@@ -160,14 +177,17 @@ export function rooms(db: Db) {
       const layout = layoutOf(await tx.roomLoan.findMany({ where: { userId: input.userId }, select: { expansion: true } }));
       const all = await standingIn(tx, input.roomId);
       const others = asStanding(all.filter((s) => s.id !== input.itemId));
-      const piece = { kind: owned.item.kind as art.ItemKind, ...rules.footprint(owned.item.art as unknown as art.ItemArt) };
-      const spot = input.spot === 'auto' ? rules.firstFree(layout, others, piece) : input.spot;
-      if (!spot) return { kind: rules.surfacesFor(piece.kind).length === 0 ? ('kind' as const) : ('full' as const) };
-      const problem = rules.spotProblem(layout, others, piece, spot);
+      // The tiles it takes facing the way asked: only a piece drawn from all four sides turns.
+      const piece = rules.pieceAt({ kind: owned.item.kind as art.ItemKind, art: owned.item.art as unknown as art.ItemArt }, input.spot === 'auto' ? 0 : (input.spot.turn ?? 0));
+      if (!piece) return { kind: 'kind' as const };
+      const found = input.spot === 'auto' ? rules.firstFree(layout, others, piece) : input.spot;
+      if (!found) return { kind: rules.surfacesFor(piece.kind).length === 0 ? ('kind' as const) : ('full' as const) };
+      const problem = rules.spotProblem(layout, others, piece, found);
       if (problem) return { kind: problem };
+      const spot: rules.Spot & { turn: rules.Turn } = { surface: found.surface, x: found.x, y: found.y, turn: found.turn ?? 0 };
       const key = { roomId_itemId: { roomId: input.roomId, itemId: input.itemId } };
       const moved = all.some((s) => s.id === input.itemId);
-      await tx.roomPlacement.upsert({ where: key, create: { roomId: input.roomId, itemId: input.itemId, userId: input.userId, ...spot }, update: { ...spot } });
+      await tx.roomPlacement.upsert({ where: key, create: { roomId: input.roomId, itemId: input.itemId, userId: input.userId, ...columns(spot) }, update: columns(spot) });
       // The room is "set up" when its owner has stood three pieces of their own choosing: the starter
       // pieces went up with the room, at its own moment, so only later ones count. Said once per room.
       let setUp = false;

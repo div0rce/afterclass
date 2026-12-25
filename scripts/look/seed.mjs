@@ -89,16 +89,19 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     const crew = await send(active, 'post', '/api/v1/guilds', { name: 'Look Crew', tag: 'LOOK', description: 'The crew the look check photographs.', visibility: 'public' });
     if (crew?.slug) made['/guilds/[slug]'] = [crew.slug];
   });
+  // A room with every piece of the starter set in it, a loft over the bed, and a friend's stamp.
   await step('room', async () => {
-    await get(active, '/api/v1/room');
     const room = await get(active, '/api/v1/room');
-    const spare = room.spare?.[0] ?? room.pieces?.find((p) => !p.placed);
-    const itemId = spare?.itemId ?? spare?.id;
-    if (itemId) await send(active, 'put', `/api/v1/room/placements/${itemId}`, { auto: true });
+    const standing = new Set(room.standing.map((s) => s.itemId));
+    const spare = room.items.find((i) => i.kind === 'furniture' && !standing.has(i.id));
+    await send(active, 'put', `/api/v1/room/placements/${spare.id}`, { auto: true });
+    await send(active, 'post', '/api/v1/room/loans', { expansion: 'loft' });
   });
+  // The friend moves in too, so there is a room on a floor of the player's own building to visit.
   await step('a stamp on the room', async () => {
     await get(pal, '/api/v1/room');
     await send(pal, 'post', `/api/v1/rooms/${PEOPLE.active}/stamp`, { stamp: 'star' });
+    made['/room/[handle]'] = [PEOPLE.pal];
   });
   await step('daily game', async () => {
     for (let i = 1; i <= 5; i += 1) {
