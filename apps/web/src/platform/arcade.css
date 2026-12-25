@@ -50,15 +50,23 @@
   font-weight: 800;
 }
 
-/* A phone: the stage, its card and the line under it all show before any scrolling, with the tab bar
-   on screen and (signed in) the "what next" card above. */
+/* A phone: the stage, its card, the line under it and today's game all show before any scrolling, with
+   the tab bar on screen and (signed in) the "what next" card above. */
 @media (max-width: 620px) {
+  /* One line, edge to edge: the words are 12.6 times as wide as their type is tall. */
+  .ar-page > .ac-motto {
+    font-size: min(2.4rem, (100vw - 2 * var(--pad)) / 12.8);
+  }
+
+  /* A scene is twice as wide as it is tall. The stage stops growing once the whole scene stands on the
+     card, so a taller phone shows more of the page instead of more of the stage's ground. */
   .ar-page .ac-hero {
-    min-height: clamp(360px, 100svh - 404px, 540px);
+    --scene-fits: calc(50vw + 214px);
+    min-height: clamp(360px, 100svh - 404px, var(--scene-fits));
   }
 
   .ar-page:has(.ac-whatnext) .ac-hero {
-    min-height: clamp(330px, 100svh - 486px, 540px);
+    min-height: clamp(330px, 100svh - 486px, var(--scene-fits));
   }
 }
 
