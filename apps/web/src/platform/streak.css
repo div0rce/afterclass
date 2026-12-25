@@ -191,7 +191,7 @@
 .sk-stop {
   display: grid;
   gap: 8px;
-  justify-items: end;
+  justify-items: start;
   min-width: 0;
 }
 
@@ -218,16 +218,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  width: 100%;
+  gap: 4px 8px;
   color: var(--dim);
   font-weight: 800;
 }
 
 /* What the cut asks for, in figures: the score so far over the score that pays. */
 .sk-goal {
-  margin-right: auto;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }

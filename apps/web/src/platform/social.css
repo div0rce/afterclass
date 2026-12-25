@@ -214,8 +214,8 @@
   overflow: hidden;
 }
 
-/* No banner chosen yet: the player's own color, with their mark poster-sized and half sunk into it. */
-.ac-crest-banner--mark .ac-pixels {
+/* No banner chosen yet: the player's own color, with their face poster-sized and half sunk into it. */
+.ac-crest-banner--face .ac-pixels {
   position: absolute;
   top: 50%;
   right: clamp(-6px, 4vw, 56px);

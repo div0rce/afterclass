@@ -18,8 +18,8 @@ import { checkAchievements } from './achievements.js';
 import { prepareClose } from './sentinel.js';
 import type { RewardsConfig } from './rewards.js';
 
-/** The kinds a player can draw: the ones with a pixel grid, less the room's pieces, which are ours for now (docs/ROOM.md §9). */
-export const DRAWABLE = (Object.keys(art.PIXEL_LIMITS) as readonly art.ItemKind[]).filter((kind) => !art.ROOM_KINDS.includes(kind));
+/** The kinds a player can draw: the ones with a pixel grid, less the room's pieces, which are ours for now (docs/ROOM.md §9), and any kind that is put away. */
+export const DRAWABLE = (Object.keys(art.PIXEL_LIMITS) as readonly art.ItemKind[]).filter((kind) => !art.ROOM_KINDS.includes(kind) && !art.isShelved(kind));
 /**
  * The most a drawing may weigh as JSON. The largest valid one (a 32x10 banner with 16 colours) is
  * under 600 bytes, so anything bigger is not a drawing.

@@ -46,7 +46,7 @@ async function foundGuild(owner: Player): Promise<string> {
 describe('the report queue', () => {
   it('shows the player, the guild or the item that was reported', async () => {
     const owls = await foundGuild(ana);
-    await platformRepo.economy.syncCatalog([{ id: 'hat', kind: 'avatar', name: 'Hat', rarity: 'common', price: 100, art: DRAWING }]);
+    await platformRepo.economy.syncCatalog([{ id: 'hat', kind: 'banner', name: 'Hat', rarity: 'common', price: 100, art: DRAWING }]);
     expect((await report(ben, 'player', 'ana', 'impersonation', 'Pretends to be staff.')).status).toBe(202);
     expect((await report(ben, 'guild', owls, 'abuse')).status).toBe(202);
     expect((await report(ben, 'item', 'hat', 'copyright')).status).toBe(202);
@@ -58,7 +58,7 @@ describe('the report queue', () => {
     expect(queue[0]).toMatchObject({ note: 'Pretends to be staff.', card: { handle: 'ana', guildTag: 'OWL' } });
     expect(queue[0]?.guild ?? queue[0]?.item).toBeUndefined();
     expect(queue[1]?.guild).toEqual({ name: 'Night Owls', tag: 'OWL', description: 'We place at night.', status: 'active' });
-    expect(queue[2]?.item).toEqual({ kind: 'avatar', name: 'Hat', art: DRAWING, status: 'active', source: 'catalog' });
+    expect(queue[2]?.item).toEqual({ kind: 'banner', name: 'Hat', art: DRAWING, status: 'active', source: 'catalog' });
 
     // Acting on the guild answers its report and shows the new standing on the closed one.
     expect((await call(world, mod, 'POST', `/api/v1/staff/guilds/${owls}/suspend`, { reason: 'Abusive description.' })).status).toBe(200);
@@ -111,7 +111,7 @@ describe('the record of what staff did', () => {
     expect((await call(world, admin, 'POST', '/api/v1/staff/tickets', adjust, { 'idempotency-key': 'adj-1' })).status).toBe(200);
     // The same adjustment sent again is the same adjustment: one record.
     expect((await call(world, admin, 'POST', '/api/v1/staff/tickets', adjust, { 'idempotency-key': 'adj-1' })).status).toBe(200);
-    const sent = await call<{ id: string }>(world, ben, 'POST', '/api/v1/workshop', { kind: 'avatar', name: 'Sun Hat', price: 100, art: DRAWING });
+    const sent = await call<{ id: string }>(world, ben, 'POST', '/api/v1/workshop', { kind: 'banner', name: 'Sun Hat', price: 100, art: DRAWING });
     expect((await call(world, mod, 'POST', `/api/v1/staff/workshop/${sent.body.id}/reject`, { note: 'Too plain.' })).status).toBe(200);
 
     const entries = await activity(mod);
@@ -129,7 +129,7 @@ describe('the record of what staff did', () => {
   });
 
   it('records a refund, and nothing for a request that was refused', async () => {
-    await platformRepo.economy.syncCatalog([{ id: 'hat', kind: 'avatar', name: 'Hat', rarity: 'common', price: 100, art: DRAWING }]);
+    await platformRepo.economy.syncCatalog([{ id: 'hat', kind: 'banner', name: 'Hat', rarity: 'common', price: 100, art: DRAWING }]);
     await give(ana, 100);
     expect((await call(world, ana, 'POST', '/api/v1/shop/hat/buy', undefined, { 'idempotency-key': 'buy-1' })).status).toBe(201);
     expect((await call(world, mod, 'POST', '/api/v1/staff/refunds', { handle: 'ana', itemId: 'hat', reason: 'Bought by mistake.' })).status).toBe(403);

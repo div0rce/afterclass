@@ -1,46 +1,23 @@
 // apps/web — the feed's artwork (docs/FEED.md §7.7, docs/DESIGN.md). Every card is a scene drawn in
 // code in the daily game's hand: the campus as a crowd of round-headed players behind an ink counter,
-// lit from the upper left. A player in a scene wears their own avatar and their own color, so a card
-// about @ana looks like @ana. Parts that move carry an `fd-a-*` class that feed.css animates.
+// lit from the upper left. A named player in a scene is their own character, so a card about @ana is
+// @ana. Parts that move carry an `fd-a-*` class that feed.css animates.
 import type { ReactElement, ReactNode } from 'react';
-import type { art as Art, platform, room, rps } from '@quad/core';
-import { identicon, runs } from './pixels';
+import type { platform, room, rps } from '@quad/core';
+import { Person, type Over } from './character';
+import { runs } from './pixels';
+import { usePlayer } from './player';
 
 export const INK = '#0b0d1c';
 export const PAPER = '#f7f4ea';
 
-type Who = Pick<platform.PlayerCard, 'handle' | 'avatar'>;
+type Who = Pick<platform.PlayerCard, 'handle' | 'look'>;
 type Stamp = room.StampId;
 export type Mood = 'glad' | 'plain' | 'out' | 'asleep';
 
 /** A scene is drawn on a 400 wide board whose bottom edge is the counter the players stand behind. */
 export const W = 400;
 export const H = 440;
-
-/** The color a player wears: their avatar's first color, or the color of the mark their name makes. */
-export function colorOf(who: Who): string {
-  const own = who.avatar?.type === 'pixels' ? who.avatar : identicon(who.handle);
-  return own.palette[0] ?? PAPER;
-}
-
-/** A player's avatar as a patch on their chest. */
-export function patch(who: Who, x: number, y: number, size: number): ReactElement {
-  const own: Art.PixelArt = who.avatar?.type === 'pixels' ? who.avatar : identicon(who.handle);
-  const cols = own.rows[0]?.length ?? 1;
-  const marked = who.avatar?.type !== 'pixels';
-  const pad = marked ? size * 0.16 : 0;
-  return (
-    <g>
-      <rect x={x - size / 2} y={y} width={size} height={size} rx={size * 0.2} fill={INK} />
-      <svg x={x - size / 2 + pad} y={y + pad} width={size - 2 * pad} height={size - 2 * pad} viewBox={`0 0 ${cols} ${own.rows.length}`} shapeRendering="crispEdges">
-        {own.palette.map((color, index) => {
-          const d = runs(own.rows, (ch) => ch !== '.' && parseInt(ch, 36) === index);
-          return d ? <path key={index} d={d} fill={color} /> : null;
-        })}
-      </svg>
-    </g>
-  );
-}
 
 export function eyes(r: number, mood: Mood, look: number): ReactElement {
   const at = r * 0.36;
@@ -64,23 +41,14 @@ export function eyes(r: number, mood: Mood, look: number): ReactElement {
   );
 }
 
-/**
- * One player: a round head on a body that runs down behind the counter, inked, in their color, with
- * their avatar on their chest. `look` turns the eyes (-1 left, 1 right).
- */
-function player(who: Who, x: number, y: number, r: number, mood: Mood = 'plain', look = 0, className?: string): ReactElement {
-  const fill = colorOf(who);
+/** A face that is not their usual one. Glad is how they made themselves, so only losing and sleep change it. */
+const MOODS: Readonly<Partial<Record<Mood, Over>>> = { out: { eyes: 6, mouth: 10 }, asleep: { eyes: 6 } };
+
+/** One named player: their character, running down behind the counter. `r` is about half their head. */
+export function player(who: Who, x: number, y: number, r: number, mood: Mood = 'plain', className?: string): ReactElement {
   return (
-    <g key={`${who.handle}-${x}`} transform={`translate(${x} ${y})`}>
-      <g className={className}>
-        <circle r={r} fill={fill} stroke={INK} strokeWidth="4" />
-        <path d={`M${-r} 0V${H}H${r}V0`} fill={fill} stroke={INK} strokeWidth="4" />
-        <path d={`M${-r + 2} 0H${r - 2}`} stroke={fill} strokeWidth="6" />
-        {eyes(r, mood, look)}
-        {mood === 'glad' ? <path d={`M${-r * 0.3} ${r * 0.32}Q0 ${r * 0.68} ${r * 0.3} ${r * 0.32}`} fill="none" stroke={INK} strokeWidth={r * 0.1} strokeLinecap="round" /> : null}
-        {mood === 'out' ? <path d={`M${-r * 0.24} ${r * 0.5}Q0 ${r * 0.28} ${r * 0.24} ${r * 0.5}`} fill="none" stroke={INK} strokeWidth={r * 0.1} strokeLinecap="round" /> : null}
-        {patch(who, 0, r * 0.95, r * 1.05)}
-      </g>
+    <g key={`${who.handle}-${x}`} className={className}>
+      <Person look={who.look} x={x} y={y} r={r} over={MOODS[mood]} />
     </g>
   );
 }
@@ -173,7 +141,7 @@ export function FinishedScene({ people, count }: { readonly people: readonly Who
         return (
           <g key={p.handle}>
             {bubble(x, 330 - r * 1.2 - r * 1.75, r * 2.1, r * 0.82, tiles(-r * 0.86, r * 0.25, r * 0.28, [80, 80, 80, 80, 80]), i === 0 ? 'fd-a-say' : undefined)}
-            {player(p, x, 330 - r * 0.2, r, 'glad', 0)}
+            {player(p, x, 330 - r * 0.2, r, 'glad')}
           </g>
         );
       })}
@@ -218,7 +186,7 @@ export function WonScene({ people, count }: { readonly people: readonly Who[]; r
       </g>
       {people.map((p, i) => {
         const { x, r } = at[i] ?? { x: 200, r: 52 };
-        return player(p, x, 330 - r * 0.2, r, 'glad', 0, i === 0 ? 'fd-a-bob' : undefined);
+        return player(p, x, 330 - r * 0.2, r, 'glad', i === 0 ? 'fd-a-bob' : undefined);
       })}
       {more(count - people.length)}
     </Board>
@@ -231,7 +199,7 @@ export function KnockoutScene({ winner, loser }: { readonly winner: Who; readonl
     <Board>
       {crowd(236, 28)}
       <g transform="rotate(16 296 420)">{player(loser, 296, 330, 50, 'out')}</g>
-      {player(winner, 136, 300, 66, 'glad', 1, 'fd-a-bob')}
+      {player(winner, 136, 300, 66, 'glad', 'fd-a-bob')}
       <g transform="translate(262 206) rotate(-10)">
         <rect x={-62 + 6} y={-30 + 6} width="124" height="60" rx="10" fill={INK} />
         <rect x="-62" y="-30" width="124" height="60" rx="10" fill={PAPER} stroke={INK} strokeWidth="4" />
@@ -250,8 +218,8 @@ export function DropScene({ people, count, children }: { readonly people: readon
     <div className="fd-plinth-scene">
       <Board>
         {crowd()}
-        {a ? player(a, 70, 330, 50, 'glad', 1) : null}
-        {b ? player(b, 330, 330, 50, 'glad', -1) : null}
+        {a ? player(a, 70, 330, 50, 'glad') : null}
+        {b ? player(b, 330, 330, 50, 'glad') : null}
         <rect x={132 + 8} y={300 + 8} width="136" height={H} fill={INK} opacity="0.35" />
         <rect x="132" y="300" width="136" height={H} fill={INK} />
         <rect x="120" y="284" width="160" height="24" rx="6" fill={INK} />
@@ -302,13 +270,7 @@ export function QuietScene({ tomorrow = false }: { readonly tomorrow?: boolean }
           <path d="M-17 -2Q-11 6 -5 -2M5 -2Q11 6 17 -2" stroke="var(--room)" strokeWidth="4" strokeLinecap="round" fill="none" />
         </g>
       ))}
-      <g transform="translate(200 300)">
-        <circle r="64" fill={PAPER} stroke={INK} strokeWidth="4" />
-        <path d={`M-64 0V${H}H64V0`} fill={PAPER} stroke={INK} strokeWidth="4" />
-        <path d="M-62 0H62" stroke={PAPER} strokeWidth="6" />
-        {eyes(64, tomorrow ? 'asleep' : 'plain', 0)}
-        <path d="M-19 22Q0 44 19 22" fill="none" stroke={INK} strokeWidth="6" strokeLinecap="round" />
-      </g>
+      <You x={200} y={300} r={64} mood={tomorrow ? 'asleep' : 'glad'} />
       {bubble(
         200, 96, 132, 84,
         tomorrow ? (
@@ -332,16 +294,8 @@ export function BoardScene({ other, ahead }: { readonly other: Who; readonly ahe
   return (
     <Board>
       <path d={`M0 ${H}V340H200V270H400V${H}Z`} fill="var(--fd-far)" />
-      {player(other, ahead ? 96 : 300, them - 60, 54, ahead ? 'plain' : 'glad', ahead ? 1 : -1)}
-      <g transform={`translate(${ahead ? 300 : 96} ${you - 60})`}>
-        <g className="fd-a-bob">
-          <circle r="54" fill={PAPER} stroke={INK} strokeWidth="4" />
-          <path d={`M-54 0V${H}H54V0`} fill={PAPER} stroke={INK} strokeWidth="4" />
-          <path d="M-52 0H52" stroke={PAPER} strokeWidth="6" />
-          {eyes(54, 'plain', ahead ? -1 : 1)}
-          <path d="M-16 18Q0 36 16 18" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />
-        </g>
-      </g>
+      {player(other, ahead ? 96 : 300, them - 60, 54, ahead ? 'plain' : 'glad')}
+      <You x={ahead ? 300 : 96} y={you - 60} r={54} mood="plain" look={ahead ? -1 : 1} className="fd-a-bob" />
     </Board>
   );
 }
@@ -357,7 +311,7 @@ export function DoorScene({ owner, lit }: { readonly owner: Who; readonly lit: b
         <path d="M48 0V112M0 56H96" stroke={INK} strokeWidth="4" opacity={lit ? 1 : 0.35} />
       </g>
       <rect x="146" y="196" width="178" height={H} rx="12" fill={INK} />
-      {player(owner, 248, 300, 54, 'glad', -1, 'fd-a-bob')}
+      {player(owner, 248, 300, 54, 'glad', 'fd-a-bob')}
       <path d={`M146 196L190 222V${H}H146Z`} fill={PAPER} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
       <circle cx="178" cy="330" r="7" fill={INK} />
     </Board>
@@ -389,7 +343,7 @@ export function MatchScene({ opponent, mood = 'plain' }: { readonly opponent: Wh
     <Board>
       {crowd(226, 28)}
       {opponent ? (
-        player(opponent, 200, 280, 70, mood, 0, mood === 'glad' ? 'fd-a-bob' : undefined)
+        player(opponent, 200, 280, 70, mood, mood === 'glad' ? 'fd-a-bob' : undefined)
       ) : (
         <g transform="translate(200 280)">
           <circle r="70" fill={INK} />
@@ -437,8 +391,10 @@ function tag(x: number, y: number, text: string, tilt = -8, fill: string = PAPER
   );
 }
 
-/** The reader, when a card is about them and nobody else: the paper player. */
-function you(x: number, y: number, r: number, mood: Mood, look = 0, className?: string): ReactElement {
+/** The reader, when a card is about them: their own character. A visitor has none yet and is the paper player. */
+function You({ x, y, r, mood, look = 0, className }: { readonly x: number; readonly y: number; readonly r: number; readonly mood: Mood; readonly look?: number; readonly className?: string | undefined }): ReactElement {
+  const { player: me } = usePlayer();
+  if (me) return player(me.card, x, y, r, mood, className);
   return (
     <g transform={`translate(${x} ${y})`}>
       <g className={className}>
@@ -498,7 +454,7 @@ export function AddedScene(): ReactElement {
           <path d="M-22 40H62" stroke={INK} strokeWidth="10" strokeLinecap="round" />
         </g>
       </g>
-      {you(316, 346, 54, 'glad', -1, 'fd-a-bob')}
+      <You x={316} y={346} r={54} mood="glad" look={-1} className="fd-a-bob" />
     </Board>
   );
 }
@@ -519,10 +475,10 @@ export function SharedScene({ people }: { readonly people: readonly Who[] }): Re
         </g>,
         'fd-a-say',
       )}
-      {you(shown.length === 1 ? 116 : 96, 372, shown.length === 1 ? 52 : 44, 'glad', 1)}
+      <You x={shown.length === 1 ? 116 : 96} y={372} r={shown.length === 1 ? 52 : 44} mood="glad" look={1} />
       {shown.map((p, i) => {
         const { x, r } = at[i] ?? { x: 284, r: 52 };
-        return player(p, x, 372, r, 'glad', -1);
+        return player(p, x, 372, r, 'glad');
       })}
     </Board>
   );
@@ -561,7 +517,7 @@ export function StampedScene({ stamps }: { readonly stamps: readonly Stamp[] }):
           );
         })}
       </g>
-      {you(62, 352, 50, 'glad', 1, 'fd-a-bob')}
+      <You x={62} y={352} r={50} mood="glad" look={1} className="fd-a-bob" />
     </Board>
   );
 }
@@ -602,7 +558,7 @@ export function RoomWeekScene(): ReactElement {
           <path d={STAMP_MARK.star} fill={INK} transform="scale(0.8)" />
         </g>
       </g>
-      {you(54, 366, 44, 'glad', 1, 'fd-a-bob')}
+      <You x={54} y={366} r={44} mood="glad" look={1} className="fd-a-bob" />
     </Board>
   );
 }

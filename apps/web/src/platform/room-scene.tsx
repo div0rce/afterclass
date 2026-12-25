@@ -7,7 +7,8 @@
 // anything: where a piece may go is `rules.spotProblem`, the same check the server makes.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { room as rules, type art as Art, type platform } from '@quad/core';
-import { Pixels, Sprite, identicon, patternStyle } from './pixels';
+import { RoomPerson } from './character';
+import { Pixels, Sprite, patternStyle } from './pixels';
 import { Above, Outside, STORY } from './room-outside';
 
 /** A tile on screen: a diamond 32 art cells wide and 16 high. */
@@ -398,22 +399,9 @@ function Surface({ art, bare, w, h }: { readonly art: Art.PatternArt | null; rea
   return <span className="rm-paint" style={{ ...(art ? patternStyle(art) : bare), width: w / PATTERN_SCALE, height: h / PATTERN_SCALE, transform: `scale(${PATTERN_SCALE})` }} aria-hidden="true" />;
 }
 
-/** The owner's character: their avatar for a head, on a small body in the room's color. */
+/** The owner's character, standing on their own shadow. */
 function Character({ card }: { readonly card: platform.PlayerCard }): ReactElement {
-  const own: Art.PixelArt = card.avatar?.type === 'pixels' ? card.avatar : identicon(card.handle);
-  return (
-    <>
-      <span className="rm-me-head">
-        <Pixels art={own} />
-      </span>
-      <svg className="rm-me-body" viewBox="0 0 10 8" shapeRendering="crispEdges" aria-hidden="true">
-        <path d="M1 0h8v5h-8z" fill="#0b0d1c" />
-        <path d="M2 0h6v4h-6z" fill="var(--room)" />
-        <path d="M0 1h2v3h-2zM8 1h2v3h-2z" fill="#0b0d1c" />
-        <path d="M2 5h2v3h-2zM6 5h2v3h-2z" fill="#0b0d1c" />
-      </svg>
-    </>
-  );
+  return <RoomPerson look={card.look} />;
 }
 
 const px = (left: number, top: number, w: number, h: number, z?: number): CSSProperties => ({ left, top, width: w, height: h, ...(z !== undefined ? { zIndex: z } : {}) });
@@ -619,7 +607,7 @@ function RoomArt({ room, picked = null, carry = null, target = null, see = false
       {standing('floor')}
 
       {me && stand ? (
-        <span className="rm-me" style={px(stand.x - 7, stand.y + HALF_H + 2 - 24, 14, 24, 10 + (me.x + me.y + 2) * 4 - 1)} aria-hidden="true">
+        <span className="rm-me" style={px(stand.x - 10, stand.y + HALF_H + 2 - 28, 20, 28, 10 + (me.x + me.y + 2) * 4 - 1)} aria-hidden="true">
           <Character card={room.owner} />
         </span>
       ) : null}

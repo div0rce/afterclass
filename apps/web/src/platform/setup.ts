@@ -36,14 +36,14 @@ export const STEPS = ['name', 'class', 'look', 'phone', 'friends'] as const;
 export type Step = (typeof STEPS)[number];
 
 /**
- * The steps this account is asked. A new account gets them all, less a look when the catalog has no
- * free one and the phone when no code can be texted (or a number is verified already). An account
+ * The steps this account is asked. A new account gets them all, less the phone when no code can be
+ * texted (or a number is verified already). An account
  * that finished first run before a name was asked for comes back for what it is missing and nothing
  * else: its name, and its phone where one is owed. None left means it has no business in first run.
  */
-export function stepsFor(account: { readonly onboarded: boolean; readonly named: boolean }, offer: { readonly looks: boolean; readonly phone: boolean }): readonly Step[] {
+export function stepsFor(account: { readonly onboarded: boolean; readonly named: boolean }, offer: { readonly phone: boolean }): readonly Step[] {
   if (account.onboarded) return STEPS.filter((s) => (s === 'name' && !account.named) || (s === 'phone' && offer.phone));
-  return STEPS.filter((s) => (s !== 'look' || offer.looks) && (s !== 'phone' || offer.phone));
+  return STEPS.filter((s) => s !== 'phone' || offer.phone);
 }
 
 /**

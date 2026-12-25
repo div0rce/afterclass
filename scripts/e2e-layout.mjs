@@ -30,6 +30,7 @@ import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 import { pictures } from './pictures.mjs';
 import { auditIcons, auditUnfurl } from './unfurl-audit.mjs';
+import { postSignIn } from './e2e-sign-in.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -242,11 +243,9 @@ async function signIn(browser, handle, named) {
   const context = await browser.newContext({ viewport: SIZES.phone });
   await howTosSeen(context);
   const from = readFileSync(API_LOG, 'utf8').length;
-  const asked = await context.request.post(`${WEB}/api/v1/auth/verify/request`, { data: { email: `${handle}@rutgers.edu` } });
-  if (asked.status() !== 202) throw new Error(`sign-in request: ${asked.status()} ${await asked.text()}`);
+  await postSignIn(context, `${WEB}/api/v1/auth/verify/request`, { email: `${handle}@rutgers.edu` }, { what: 'sign-in request', expected: 202 });
   const token = await fromLog(from, /\(token ([^)\s]+)\)/g);
-  const confirmed = await context.request.post(`${WEB}/api/v1/auth/verify/confirm`, { data: { token } });
-  if (confirmed.status() !== 200) throw new Error(`sign-in confirm: ${confirmed.status()} ${await confirmed.text()}`);
+  await postSignIn(context, `${WEB}/api/v1/auth/verify/confirm`, { token }, { what: 'sign-in confirm', expected: 200 });
   if (named) {
     const set = await context.request.patch(`${WEB}/api/v1/account`, { data: { handle } });
     if (set.status() !== 200) throw new Error(`username: ${set.status()} ${await set.text()}`);
@@ -501,7 +500,7 @@ try {
     const seen = ['Pick your name'];
     for (let i = 0; i < 6; i += 1) {
       const heading = await page
-        .locator('.st-head h1')
+        .locator('.st-head h1, .ch-title h1') // the character maker fills the screen, so its heading is its own
         .filter({ hasNotText: new RegExp(`^(${seen.join('|').replace(/\?/g, '\\?')})$`) })
         .first()
         .textContent({ timeout: 8000 })
@@ -531,9 +530,16 @@ try {
         await page.locator('.st-age-key').last().click();
         await fits(page, '/start: Pick your class (answered)');
       }
-      await page.locator('.st-step').getByRole('button', { name: /Skip|Continue/ }).first().click();
+      if (heading.trim() === 'Make it you') {
+        // Every tab of the character maker: its own set of pictures or colors.
+        for (const tab of await page.locator('.ch-tab').all()) {
+          await tab.click();
+          await fits(page, `/start: Make it you (${((await tab.textContent()) ?? '').trim()})`);
+        }
+      }
+      await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
     }
-    check('first run was walked past the name', seen.length >= 3, seen.join(' > '));
+    check('first run was walked to its last screen', seen.at(-1) === 'the last screen' || seen.at(-1) === 'Verify your phone', seen.join(' > '));
     const startPictures = await brokenPictures();
     check('/start, every step: every picture loads', startPictures.length === 0, startPictures.slice(0, 6).join('\n       '));
     await page.close();

@@ -270,7 +270,7 @@
 
 .daily-stage[data-screen='play'] {
   /* The screen between the bar and the tab bar: the game is the whole page while it runs. */
-  min-height: max(460px, calc(100svh - 176px));
+  min-height: max(460px, calc(100svh - 152px));
   gap: 20px;
   padding-bottom: 0;
   transition: background-color 200ms linear;

@@ -518,9 +518,6 @@ button.quad-plate {
   background: var(--surface-2);
   overflow: hidden;
 }
-.quad-me .ac-avatar--mark {
-  padding: 6px;
-}
 .quad-me .ac-pixels {
   display: block;
   width: 100%;

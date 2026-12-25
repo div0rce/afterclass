@@ -61,7 +61,7 @@ describe('first run', () => {
   });
 
   it('completes for a player who skipped everything optional', async () => {
-    // No avatar, no consent, no invite, not even a body: only the name the account already has.
+    // No character, no consent, no invite, not even a body: only the name the account already has.
     const done = await complete(ana);
     expect(done.status).toBe(200);
     expect(done.body).toEqual({ onboarded: true, granted: 150, next: GAME });
@@ -79,30 +79,12 @@ describe('first run', () => {
     expect((await complete(ana, undefined, `${GAME_HOST}:3152`)).body.next).toBe('http://quad.afterclass.localhost:3152/');
   });
 
-  it('offers the free avatars and equips the one chosen, and nothing else', async () => {
-    const onboarding = () => call<platform.OnboardingResponse>(world, ana, 'GET', '/api/v1/account/onboarding');
-    const pick = (itemId: unknown) => call(world, ana, 'POST', '/api/v1/account/onboarding/avatar', { itemId });
-    expect((await onboarding()).body).toEqual({ reward: 150, starters: [], years: expect.any(Array) }); // an empty catalog is not an error
-
+  it('offers no icons to wear: the look step is the character maker', async () => {
     const art = { type: 'pixels', palette: ['#f7f4ea'], rows: ['0.', '.0'] };
-    await platformRepo.economy.syncCatalog([
-      { id: 'ava_free', kind: 'avatar', name: 'Ghost', rarity: 'common', price: 0, art },
-      { id: 'ava_paid', kind: 'avatar', name: 'Comet', rarity: 'rare', price: 300, art },
-      { id: 'ava_earned', kind: 'avatar', name: 'Earned', rarity: 'rare', price: null, art },
-      { id: 'frm_free', kind: 'frame', name: 'Plain', rarity: 'common', price: 0, art: { type: 'frame', style: 'solid', color: '#fff' } },
-    ]);
-    expect((await onboarding()).body.starters).toEqual([{ id: 'ava_free', name: 'Ghost', art }]);
-
-    for (const no of ['ava_paid', 'ava_earned', 'frm_free', 'nope', '', 7, null]) expect((await pick(no)).status, String(no)).toBe(404);
+    await platformRepo.economy.syncCatalog([{ id: 'ava_free', kind: 'avatar', name: 'Ghost', rarity: 'common', price: 0, art }]);
+    expect((await call(world, ana, 'GET', '/api/v1/account/onboarding')).body).toEqual({ reward: 150, years: expect.any(Array) });
+    expect((await call(world, ana, 'POST', '/api/v1/account/onboarding/avatar', { itemId: 'ava_free' })).status).toBe(404);
     expect(await prisma.inventoryItem.count({ where: { userId: ana.userId } })).toBe(0);
-
-    expect((await pick('ava_free')).status).toBe(200);
-    expect((await pick('ava_free')).status).toBe(200); // choosing it again is harmless
-    expect((await account(ana)).card).toEqual({ handle: 'ana', avatar: art });
-    expect(await prisma.inventoryItem.findMany({ where: { userId: ana.userId }, select: { itemId: true, source: true } })).toEqual([{ itemId: 'ava_free', source: 'grant' }]);
-    // The same inventory the locker reads: it is there, and worn.
-    expect((await call<platform.LockerResponse>(world, ana, 'GET', '/api/v1/locker')).body.equipped).toEqual({ avatar: 'ava_free' });
-    expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId } })).toBe(0);
   });
 
   it('cannot end without a verified phone where texts work, and ends once the number is verified', async () => {
@@ -126,7 +108,6 @@ describe('first run', () => {
   it('needs an account', async () => {
     expect((await complete(null)).status).toBe(401);
     expect((await call(world, null, 'GET', '/api/v1/account/onboarding')).status).toBe(401);
-    expect((await call(world, null, 'POST', '/api/v1/account/onboarding/avatar', { itemId: 'ava_free' })).status).toBe(401);
   });
 });
 

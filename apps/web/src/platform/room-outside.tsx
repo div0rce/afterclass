@@ -8,8 +8,8 @@
 // whole backdrop can be swapped for another without touching them.
 import Link from 'next/link';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
-import { room as rules, type art as Art } from '@quad/core';
-import { Pixels, identicon } from './pixels';
+import { room as rules } from '@quad/core';
+import { RoomHead } from './character';
 
 const T = rules.TILE;
 /** A storey is as high as a room's walls: a floor of the building is one room. */
@@ -49,10 +49,9 @@ export function floorsAbove(floor: number, neighbors: readonly rules.RoomNeighbo
 }
 
 function Head({ who }: { readonly who: rules.RoomNeighbor }): ReactElement {
-  const head: Art.PixelArt = who.card.avatar?.type === 'pixels' ? who.card.avatar : identicon(who.card.handle);
   return (
     <span className="rm-out-head">
-      <Pixels art={head} />
+      <RoomHead look={who.card.look} />
     </span>
   );
 }

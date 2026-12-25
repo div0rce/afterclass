@@ -40,7 +40,7 @@ const DRAWING = { type: 'pixels', palette: ['#ffd635', '#0b0e1a'], rows: ['0110'
 
 /** A Workshop item by cat, approved, bought from the shop by each of `owners`. */
 async function workshopItem(owners: readonly Player[], name = 'Sun Hat'): Promise<string> {
-  const sent = await call<{ id: string }>(world, cat, 'POST', '/api/v1/workshop', { kind: 'avatar', name, price: 100, art: DRAWING });
+  const sent = await call<{ id: string }>(world, cat, 'POST', '/api/v1/workshop', { kind: 'banner', name, price: 100, art: DRAWING });
   expect(sent.status, sent.raw).toBe(201);
   expect((await call(world, mod, 'POST', `/api/v1/staff/workshop/${sent.body.id}/approve`, {})).status).toBe(200);
   for (const p of owners) {
@@ -69,7 +69,7 @@ const flows = async () => {
 describe('listing', () => {
   it('locks the copy in escrow: shown on the book with its fee, off every slot, not listed twice', async () => {
     const hat = await workshopItem([ana]);
-    expect((await call(world, ana, 'PUT', '/api/v1/locker/equipped/avatar', { itemId: hat })).status).toBe(200);
+    expect((await call(world, ana, 'PUT', '/api/v1/locker/equipped/banner', { itemId: hat })).status).toBe(200);
 
     const listed = await list(ana, hat, 150);
     expect(listed.status, listed.raw).toBe(201);
@@ -77,13 +77,13 @@ describe('listing', () => {
 
     // Off the slot, and cannot be put back on while listed.
     expect(await prisma.equippedItem.count({ where: { userId: ana.userId, itemId: hat } })).toBe(0);
-    const worn = await call<Err>(world, ana, 'PUT', '/api/v1/locker/equipped/avatar', { itemId: hat });
+    const worn = await call<Err>(world, ana, 'PUT', '/api/v1/locker/equipped/banner', { itemId: hat });
     expect([worn.status, worn.body.error?.details?.reason]).toEqual([409, 'listed']);
     expect((await list(ana, hat, 120)).body.error?.details?.reason).toBe('listed');
 
     const seen = await view(ben);
     expect(seen.books).toEqual([{
-      item: { id: hat, kind: 'avatar', name: 'Sun Hat', art: DRAWING, creator: 'cat' },
+      item: { id: hat, kind: 'banner', name: 'Sun Hat', art: DRAWING, creator: 'cat' },
       listed: 1,
       asks: [{ id: listed.body.id, price: 150, fee: 15, seller: 'ana', at: expect.any(String) as string }],
     }]);
@@ -98,7 +98,7 @@ describe('listing', () => {
     for (const price of [9, 5001, 99.5, '100']) expect((await list(ana, hat, price as number)).status, String(price)).toBe(422);
     expect((await list(ben, hat, 100)).status).toBe(404);
     // A first-party catalog item stays account-bound.
-    await prisma.item.create({ data: { id: 'av_plain', kind: 'avatar', name: 'Plain', price: 100, source: 'catalog', art: DRAWING } });
+    await prisma.item.create({ data: { id: 'av_plain', kind: 'banner', name: 'Plain', price: 100, source: 'catalog', art: DRAWING } });
     await prisma.inventoryItem.create({ data: { userId: ana.userId, itemId: 'av_plain', source: 'grant' } });
     expect((await list(ana, 'av_plain', 100)).status).toBe(422);
     expect(await prisma.marketListing.count()).toBe(0);
@@ -122,7 +122,7 @@ describe('listing', () => {
     expect((await call(world, ben, 'DELETE', `/api/v1/market/listings/${listed.body.id}`)).status).toBe(404);
     expect((await call(world, ana, 'DELETE', `/api/v1/market/listings/${listed.body.id}`)).status).toBe(204);
     expect((await call(world, ana, 'DELETE', `/api/v1/market/listings/${listed.body.id}`)).status).toBe(409);
-    expect((await call(world, ana, 'PUT', '/api/v1/locker/equipped/avatar', { itemId: hat })).status).toBe(200);
+    expect((await call(world, ana, 'PUT', '/api/v1/locker/equipped/banner', { itemId: hat })).status).toBe(200);
     expect((await view(ben)).books).toEqual([]);
     expect((await view(ana)).sellable.map((i) => i.id)).toEqual([hat]);
   });
@@ -151,7 +151,7 @@ describe('listing', () => {
       await tx.$queryRaw`SELECT id FROM items WHERE id = ${hat} FOR UPDATE`;
       await tx.equippedItem.deleteMany({ where: { userId: ana.userId, itemId: hat } });
       await tx.marketListing.create({ data: { tenantId: 'ten_rutgers', itemId: hat, sellerId: ana.userId, price: 100, feeBps: 1000 } });
-      pending = call<Err>(world, ana, 'PUT', '/api/v1/locker/equipped/avatar', { itemId: hat });
+      pending = call<Err>(world, ana, 'PUT', '/api/v1/locker/equipped/banner', { itemId: hat });
       await new Promise((r) => setTimeout(r, 500)); // the equip waits on the item lock until this commits
     });
     const worn = await pending;
@@ -195,7 +195,7 @@ describe('buying', () => {
     expect(await balance(ben)).toBe(before.ben - 150);
     expect(await prisma.marketListing.findUniqueOrThrow({ where: { id: owlListing.body.id }, select: { status: true } })).toEqual({ status: 'open' });
     // The buyer can wear it, and list it again.
-    expect((await call(world, ben, 'PUT', '/api/v1/locker/equipped/avatar', { itemId: hat })).status).toBe(200);
+    expect((await call(world, ben, 'PUT', '/api/v1/locker/equipped/banner', { itemId: hat })).status).toBe(200);
     expect((await list(ben, hat, 200)).status).toBe(201);
   });
 
@@ -336,7 +336,7 @@ describe('defenses', () => {
     expect((await buy(ben, hat, 100)).body.error?.details?.reason).toBe('none');
     expect((await view(ben)).books).toEqual([]);
     expect((await call<Err>(world, ana, 'DELETE', `/api/v1/market/listings/${listed.body.id}`)).body.error?.details?.reason).toBe('frozen');
-    expect((await call(world, ana, 'PUT', '/api/v1/locker/equipped/avatar', { itemId: hat })).status).toBe(409);
+    expect((await call(world, ana, 'PUT', '/api/v1/locker/equipped/banner', { itemId: hat })).status).toBe(409);
     const staffView = await call<{ listings: contracts.StaffMarketListing[] }>(world, mod, 'GET', '/api/v1/staff/market');
     expect(staffView.body.listings.map((l) => [l.seller, l.status])).toEqual([['ana', 'frozen']]);
 

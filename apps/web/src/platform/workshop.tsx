@@ -16,12 +16,11 @@ import { GuildEmblem, Toast, timeAgo, useAct } from './social';
 import { Empty, Gate, Pills, Room, Section, Tickets } from './ui';
 import { BigCard, KIND_LABEL, Tile, wearing } from './wardrobe';
 
-type Kind = 'avatar' | 'banner' | 'emblem' | 'collectible';
+type Kind = 'banner' | 'emblem' | 'collectible';
 type Tool = 'pencil' | 'eraser' | 'fill';
 type Cell = readonly [number, number];
 
 const KINDS: ReadonlyArray<{ readonly value: Kind; readonly label: string; readonly use: string }> = [
-  { value: 'avatar', label: 'Avatar', use: 'A face, worn on every card and board.' },
   { value: 'banner', label: 'Banner', use: 'The strip across the top of a profile.' },
   { value: 'emblem', label: 'Emblem', use: 'A badge a crew can fly.' },
   { value: 'collectible', label: 'Collectible', use: 'For keeping in a locker, not wearing.' },
@@ -42,7 +41,7 @@ const STATUS: Readonly<Record<platform.WorkshopStatus, { readonly label: string;
 };
 
 const sizeOf = (kind: Kind): { readonly w: number; readonly h: number } => art.PIXEL_LIMITS[kind] ?? { w: 16, h: 16 };
-const perKind = <T,>(make: (kind: Kind) => T): Record<Kind, T> => ({ avatar: make('avatar'), banner: make('banner'), emblem: make('emblem'), collectible: make('collectible') });
+const perKind = <T,>(make: (kind: Kind) => T): Record<Kind, T> => ({ banner: make('banner'), emblem: make('emblem'), collectible: make('collectible') });
 
 // ---- The draft, kept in this browser -----------------------------------------------------------------
 
@@ -71,7 +70,7 @@ function loadDraft(): Draft {
   };
   const grids = (saved['grids'] && typeof saved['grids'] === 'object' ? saved['grids'] : {}) as Record<string, unknown>;
   return {
-    kind: KINDS.find((k) => k.value === saved['kind'])?.value ?? 'avatar',
+    kind: KINDS.find((k) => k.value === saved['kind'])?.value ?? 'banner',
     name: text('name', 32),
     description: text('description', 140),
     price: text('price', 6),
@@ -195,7 +194,7 @@ function Bench({ player, data, onSent }: { readonly player: Player; readonly dat
     setDescription('');
   }
 
-  const tried = made && (kind === 'avatar' || kind === 'banner') ? wearing(player.card, undefined, { kind, art: made }) : null;
+  const tried = made && kind === 'banner' ? wearing(player.card, undefined, { kind, art: made }) : null;
 
   return (
     <div className="ws-bench">

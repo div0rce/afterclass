@@ -3,17 +3,18 @@
 // apps/web — first run: the first minute of Afterclass. It opens on the tour (tour.tsx), a reel of
 // cards that shows every part of the place, for a visitor and a new account alike. Then a new account
 // picks a name and its class (graduation year, and whether they are 18 or older: two taps), and may
-// pick a look and bring friends. Everything after the class can be skipped, and the player card they
-// are building stays in view the whole way.
+// make their character (maker.tsx) and bring friends. Those two can be skipped. The player card they are
+// building stays in view the whole way.
 import './start.css';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode, type Ref } from 'react';
 import { platform } from '@quad/core';
 import { signOut } from '@/auth/auth-client';
 import { api, useApi } from './api';
 import { ShareLink } from './invite';
 import { Texts } from './texts';
-import { Avatar, ItemArt, Sprite } from './pixels';
+import { Maker } from './maker';
+import { Avatar, Sprite } from './pixels';
 import { usePlayer, type Player } from './player';
 import { stepAt, stepsFor, type Step } from './setup';
 import { Finale, Tour, toured } from './tour';
@@ -22,13 +23,12 @@ import { Gate, Notice, Tickets, roomStyle } from './ui';
 const COPY: Readonly<Record<Step, { readonly title: string; readonly lede: string }>> = {
   name: { title: 'Pick your name', lede: 'This is how every player sees you, in every game.' },
   class: { title: 'Pick your class', lede: 'The year you graduate.' },
-  look: { title: 'Pick a look', lede: 'A starter, on the house. Swap it whenever you like.' },
+  look: { title: 'Make it you', lede: 'This is who you are in every room.' },
   phone: { title: 'Verify your phone', lede: 'Needed to finish: one account per player. It earns tickets, and no texts are sent unless you switch them on.' },
   friends: { title: 'Bring friends?', lede: 'Up to you. Nothing is locked behind it.' },
 };
 
 const SHAPE = /^[a-zA-Z0-9_-]{3,24}$/;
-type Starter = platform.OnboardingResponse['starters'][number];
 
 // Where the player is in the flow is kept in this browser until first run ends, so someone who
 // closes the app halfway comes back to the step they left. Storage can be switched off entirely;
@@ -263,54 +263,20 @@ function ClassStep({ player, years, onDone }: { readonly player: Player; readonl
   );
 }
 
-function LookStep({
-  player,
-  starters,
-  pick,
-  onPick,
-  onDone,
-}: {
-  readonly player: Player;
-  readonly starters: readonly Starter[];
-  readonly pick: Starter | null;
-  readonly onPick: (starter: Starter | null) => void;
-  readonly onDone: () => void;
-}): ReactElement {
-  const { refresh } = usePlayer();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-
-  async function wear(event: React.FormEvent): Promise<void> {
-    event.preventDefault();
-    if (pick) {
-      setBusy(true);
-      setProblem('');
-      const res = await api('POST', '/api/v1/account/onboarding/avatar', { itemId: pick.id });
-      if (!res.ok) {
-        setBusy(false);
-        setProblem(res.message);
-        return;
-      }
-      await refresh();
-    }
-    onDone();
-  }
-
+/** The character maker, filling the screen like the tour does. Skip keeps the character they were given. */
+function LookStep({ player, heading, onDone }: { readonly player: Player; readonly heading: Ref<HTMLHeadingElement>; readonly onDone: () => void }): ReactElement {
   return (
-    <form className="st-step" onSubmit={(e) => void wear(e)}>
-      <fieldset className="st-looks">
-        <legend className="ac-sr">Starter avatars</legend>
-        {[null, ...starters].map((starter) => (
-          <label key={starter?.id ?? ''} className="st-look">
-            <input type="radio" name="look" className="ac-sr" checked={(pick?.id ?? '') === (starter?.id ?? '')} onChange={() => onPick(starter)} />
-            <span className="st-look-art">{starter ? <ItemArt art={starter.art} /> : <Avatar card={{ handle: player.card.handle }} size={64} />}</span>
-            <span className="st-look-name">{starter ? starter.name : 'Your mark'}</span>
-          </label>
-        ))}
-      </fieldset>
-      {problem ? <Notice tone="bad">{problem}</Notice> : null}
-      <Actions label={pick ? `Wear ${pick.name}` : 'Keep my mark'} busy={busy} onSkip={onDone} />
-    </form>
+    <Maker
+      player={player}
+      title={COPY.look.title}
+      heading={heading}
+      lead={
+        <button type="button" className="ch-skip" onClick={onDone}>
+          Skip
+        </button>
+      }
+      onDone={onDone}
+    />
   );
 }
 
@@ -388,15 +354,13 @@ function FriendsStep({ player, busy, onDone }: { readonly player: Player; readon
 
 function Flow({ player, offer, phone, next }: { readonly player: Player; readonly offer: platform.OnboardingResponse | null; readonly phone: boolean; readonly next: string | null }): ReactElement {
   const named = !platform.isPlaceholderHandle(player.card.handle);
-  const starters = offer?.starters ?? [];
   // The steps this account is asked (setup.ts). Decided once for an account that comes back already
   // through first run, so a step does not vanish under the player the moment it is answered.
-  const [back] = useState(() => (player.onboarded ? stepsFor({ onboarded: true, named }, { looks: false, phone }) : null));
-  const steps = back ?? stepsFor({ onboarded: false, named }, { looks: starters.length > 0, phone });
+  const [back] = useState(() => (player.onboarded ? stepsFor({ onboarded: true, named }, { phone }) : null));
+  const steps = back ?? stepsFor({ onboarded: false, named }, { phone });
 
   // A brand-new account carries a placeholder name; nobody should have to delete it first.
   const [draft, setDraft] = useState(named ? player.card.handle : '');
-  const [pick, setPick] = useState<Starter | null>(null);
   const [at, setAt] = useState(recall);
   const [leaving, setLeaving] = useState(false);
   const [problem, setProblem] = useState('');
@@ -463,8 +427,10 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
   // The tour is for someone who has not been through first run: not for an account back for its phone.
   if (touring && !(player.onboarded && named)) return <Tour visitor={false} last={named ? 'Continue' : 'Pick your name'} onDone={() => setTouring(false)} />;
 
+  if (step === 'look') return <LookStep player={player} heading={heading} onDone={onward} />;
+
   const handle = step === 'name' ? draft.trim().replace(/^@/, '') || 'you' : player.card.handle;
-  const card: platform.PlayerCard = { ...player.card, handle, ...(step === 'look' && pick ? { avatar: pick.art } : {}) };
+  const card: platform.PlayerCard = { ...player.card, handle };
 
   return (
     <div className="st-flow">
@@ -491,12 +457,11 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
 
       <aside className="st-card" aria-label="Your player card">
         {/* Re-keyed so the card answers every change with a small pop. */}
-        <span key={`${handle}:${pick?.id ?? ''}`} className="st-pop">
+        <span key={handle} className="st-pop">
           <Avatar card={card} size={72} />
         </span>
         <span className="st-card-text">
           <strong>@{handle}</strong>
-          {step === 'name' ? <span className="st-card-sub">Your mark is drawn from your name</span> : null}
           {step !== 'name' && player.details.graduationYear ? <span className="st-card-sub">Class of {player.details.graduationYear}</span> : null}
           {offer && offer.reward > 0 ? (
             <span className="st-card-prize">
@@ -510,7 +475,6 @@ function Flow({ player, offer, phone, next }: { readonly player: Player; readonl
       <div key={step} className="st-body">
         {step === 'name' ? <NameStep player={player} draft={draft} onDraft={setDraft} onDone={onward} /> : null}
         {step === 'class' ? <ClassStep player={player} years={offer?.years.length ? offer.years : platform.graduationYears(new Date())} onDone={onward} /> : null}
-        {step === 'look' ? <LookStep player={player} starters={starters} pick={pick} onPick={setPick} onDone={onward} /> : null}
         {step === 'phone' ? <PhoneStep onDone={onward} /> : null}
         {step === 'friends' ? <FriendsStep player={player} busy={leaving} onDone={onward} /> : null}
         {problem ? <Notice tone="bad">{problem}</Notice> : null}
