@@ -48,6 +48,7 @@ export const PAGE_SURFACES = [
   { id: 'room.visit', route: '/room/[handle]' },
   { id: 'rps', route: '/rps' },
   { id: 'bracket', route: '/bracket' },
+  { id: 'blackout', route: '/blackout' },
   { id: 'valentine', route: '/valentine' },
   { id: 'rps.tournament', route: '/rps/[id]' },
   { id: 'schools', route: '/schools' },

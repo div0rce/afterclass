@@ -7,7 +7,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { blackout as rules, platform as core } from '@quad/core';
 import { getTenantById, getTenantBySlug, universityName } from '@quad/config';
-import { blackoutEnabled } from '@quad/config/games';
+import { blackoutEnabled, blackoutFirstDay } from '@quad/config/games';
 import type { Platform } from './platform.js';
 import { body, fail, noStore, query, requireAccount } from './http.js';
 import { campusZone } from './streaks.js';
@@ -28,7 +28,7 @@ export function blackoutAt(tenantId: string): Setup | null {
   const launch = campus?.launch;
   if (!campus || !launch?.blackout) return null;
   const zones = launch.chalk.map((z) => ({ zone: z.path, name: z.name, halls: (launch.blackout ?? []).filter((h) => h.zone === z.path) })).filter((z) => z.halls.length > 0);
-  return zones.length > 0 ? { campus: universityName(campus), firstDay: launch.day, zones } : null;
+  return zones.length > 0 ? { campus: universityName(campus), firstDay: blackoutFirstDay() ?? launch.day, zones } : null;
 }
 
 export type Blackout = ReturnType<typeof createBlackout>;

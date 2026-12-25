@@ -178,6 +178,24 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     await send(active, 'post', '/api/v1/daily/start', {});
     for (let i = 1; i <= 5; i += 1) await send(active, 'post', '/api/v1/daily/answer', { position: i, text: 'alpha' });
   });
+  // Blackout's second night (run.sh turns it on): a crowd that showed up today, straight into the tables, more for
+  // some campuses than others. They are on both sides of a comparison, the event or not. The active player has picked
+  // a side and their window is on; the new one has not.
+  await step('a crowd', async () => {
+    const campusDay = (at) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(at);
+    const crowd = [41, 52, 23, 9].flatMap((n, side) => Array.from({ length: n }, (_, i) => ({ email: `lookcrowd${side}x${i}@rutgers.edu`, side })));
+    const emails = crowd.map((c) => c.email);
+    await db.query(`INSERT INTO "User"(id, email, status, "createdAt", "updatedAt") SELECT e, e, 'active', '2026-01-01', '2026-01-01' FROM unnest($1::text[]) e`, [emails]);
+    await db.query(`INSERT INTO "Membership"(id, "tenantId", "userId", role, status, "createdAt", "updatedAt") SELECT 'm_' || id, $1, id, 'participant', 'active', '2026-01-01', '2026-01-01' FROM "User" WHERE email = ANY($2)`, [tenant, emails]);
+    await db.query(`INSERT INTO active_days(tenant_id, day, user_id, first_at, last_at) SELECT $1, $2::date, id, now(), now() FROM "User" WHERE email = ANY($3)`, [tenant, campusDay(Date.now()), emails]);
+    if (!(await db.query("SELECT to_regclass('blackout_sides') AS t")).rows[0].t) return; // the base may not have it yet
+    const zones = (await get(active, '/api/v1/blackout')).sides.map((s) => s.zone);
+    await db.query(
+      `INSERT INTO blackout_sides(tenant_id, first_day, user_id, zone, at) SELECT $1, $2, u.id, c.zone, now() FROM unnest($3::text[], $4::text[]) c(email, zone) JOIN "User" u ON u.email = c.email`,
+      [tenant, campusDay(Date.now() - 86400000), emails, crowd.map((c) => zones[c.side])],
+    );
+    await send(active, 'post', '/api/v1/blackout/side', { zone: zones[0] });
+  });
   await step('an event', async () => {
     const cup = await send(staff, 'post', '/api/v1/staff/events', { title: 'Look Cup', description: 'The event the look check photographs.', format: 'leaderboard', entryKind: 'solo', gameId: 'quad', registrationOpensAt: day(-1), registrationClosesAt: day(7), startsAt: day(7), endsAt: day(8), prizes: [{ rank: 1, tickets: 100 }] });
     await send(staff, 'post', `/api/v1/staff/events/${cup.slug}/publish`, {});

@@ -102,27 +102,27 @@ describe('who lights a window', () => {
   });
 
   it('gives the windows to whoever is there: a full hall stays full when its first players stay home', async () => {
-    const first = await crowd(30, 'busch', 'tue');
-    const second = await crowd(30, 'busch', 'wed');
-    expect(side(await see(null, '?campus=rutgers'), 'busch')).toMatchObject({ players: 60, halls: [{ windows: 30, lit: 30 }] });
+    const first = await crowd(37, 'livi', 'tue');
+    const second = await crowd(37, 'livi', 'wed');
+    expect(side(await see(null, '?campus=rutgers'), 'livi')).toMatchObject({ players: 74, halls: [{ windows: 37, lit: 37 }] });
     world.clock.now = evening(1);
     for (const p of second) await play(p, 1);
-    expect(side(await see(null, '?campus=rutgers'), 'busch')).toMatchObject({ players: 30, halls: [{ windows: 30, lit: 30 }] });
+    expect(side(await see(null, '?campus=rutgers'), 'livi')).toMatchObject({ players: 37, halls: [{ windows: 37, lit: 37 }] });
     world.clock.now = evening(2);
     for (const p of first.slice(0, 7)) await play(p, 2);
-    expect(side(await see(null, '?campus=rutgers'), 'busch')).toMatchObject({ players: 7, halls: [{ lit: 7 }] });
+    expect(side(await see(null, '?campus=rutgers'), 'livi')).toMatchObject({ players: 7, halls: [{ lit: 7 }] });
   });
 
   it('counts a player past the last window without promising them one', async () => {
     const ana = await signIn(world, 'ana');
-    await pick(ana, 'busch');
-    const others = await crowd(30, 'busch');
+    await pick(ana, 'livi');
+    const others = await crowd(37, 'livi');
     world.clock.now = evening(1);
     for (const p of others) await play(p, 1, evening(1) - 60_000);
     await play(ana, 1);
     const seen = await see(ana);
-    expect(side(seen, 'busch').players).toBe(31);
-    expect(seen.mine).toEqual({ zone: 'busch', picked: true, lit: true, spot: null });
+    expect(side(seen, 'livi').players).toBe(38);
+    expect(seen.mine).toEqual({ zone: 'livi', picked: true, lit: true, spot: null });
   });
 
   it('leaves out load-test accounts, closed accounts, and accounts made after the first night', async () => {

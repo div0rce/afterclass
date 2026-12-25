@@ -43,6 +43,7 @@ The games and the player-facing systems around them.
 - [CHARACTER.md](CHARACTER.md): Characters (the person every player styles: the picks, the art, the maker, the icons put away)
 - [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
 - [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
+- [BLACKOUT.md](BLACKOUT.md): Blackout (launch week's event: dark halls, lit by whoever shows up that day)
 - [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, the pairing engine, and what the room is held to)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)

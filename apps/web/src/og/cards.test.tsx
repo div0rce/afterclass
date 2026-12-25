@@ -138,6 +138,7 @@ describe('links players paste to each other', () => {
       ['rps', () => import('@/app/(platform)/rps/opengraph-image')],
       ['drops', () => import('@/app/(platform)/drops/opengraph-image')],
       ['drop', () => import('@/app/(platform)/d/[code]/opengraph-image')],
+      ['blackout', () => import('@/app/(platform)/blackout/opengraph-image')],
     ] as const) {
       expect(await png(await (await load()).default(), name)).toEqual({ width: 1200, height: 630, type: 'image/png' });
     }
@@ -148,7 +149,7 @@ describe('links players paste to each other', () => {
     const titles = await Promise.all([
       import('@/app/(platform)/daily/page'), import('@/app/(platform)/feed/page'), import('@/app/(platform)/hunt/page'), import('@/app/(platform)/bracket/page'),
       import('@/app/(platform)/drops/page'), import('@/app/(platform)/wrapped/page'), import('@/app/(platform)/guilds/[slug]/layout'), import('@/app/(platform)/rps/layout'), import('@/app/(platform)/d/[code]/layout'),
-      import('@/app/(platform)/valentine/page'),
+      import('@/app/(platform)/valentine/page'), import('@/app/(platform)/blackout/page'),
     ]).then((pages) => pages.map((p) => String(p.metadata.openGraph?.title)));
     for (const title of titles) {
       expect(title).not.toMatch(/·|undefined/);

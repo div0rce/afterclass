@@ -47,6 +47,7 @@ not your school, and we have no access to your education records.
 | **The feed**: a record of each daily game you finish, each bracket match you win or are knocked out of, each quick match you win or lose, and each drop you claim (which, and when); when you last read the feed to its end; and your two feed switches ("Hide me from the feed", "Tailor my feed") | Showing your school what happened since each player last looked, yours first | Everyone signed in at your school, and anyone who opens your school's feed, sees these by your username. Turn on "Hide me from the feed" in Settings and no card names you. A player you blocked, or who blocked you, never sees you there. When you last read it and the switches: only you |
 | **What the feed showed you**: each card the feed sent you after the catch-up (which kind, and what it was about), whether it was on screen for a second, whether you tapped it or chose "Show less", and how long it was on screen | Choosing which kind of card to show you next, and counting for your school how often each kind is seen and done. Turn off "Tailor my feed" in Settings and your own record is not used for you | Only you. Your school's counts have no account on them |
 | **The campus bracket**: each vote you cast (which matchup, which side, and when) | Counting each matchup's votes, holding you to one vote a matchup, and counting the calls you got right | Your votes and your count of right calls: only you. Everyone at your school sees how many votes each side got, never who cast them |
+| **Blackout**: the campus you picked to light, and when | Counting how many players light each campus on each night of launch week, and holding you to one pick | Your pick and your window: only you. Everyone at your school sees how many players light each campus, never who. It is a campus you choose, not where you live, and it is never read from your hall setting |
 | **Quick matches**: each hand of three throws you lock, and when; and each match it was in: the other player, both hands and who won | Judging your hand against another player's, never against the same stored hand twice, and holding the number of hands a day | The player you met sees your username, your three throws and the result. Who won is on the feed (see The feed). Turn on "Hide me from the feed" and your hand is met by nobody and no card names you |
 | **Your upvotes on what your school said**: for each settled day you upvote on, which answer | Counting the upvotes shown beside each answer, and holding you to one for each day | The count beside each answer is seen by everyone at your school. Which answer you picked: only you |
 | **Push notifications**, only if you turn them on: for each browser or installed app you turn them on in, the address its push service gave it and the two keys it made for encrypting messages to it, when you turned it on and when one was last sent; and, for 14 days, that a day's notification was sent | Sending you one notification a day at most, after your daily game score settles, at the time of day you played, and holding it to one | Only you. The notification itself goes through your browser's push service (see Who else handles it) |
@@ -228,6 +229,8 @@ without an account, a random token for that game, so the game can be found again
 - **Quick matches:** each hand and each match is deleted after 90 days, and with your account. A match is also deleted when the other player's account is.
 - **Your bracket votes:** kept with your account, and deleted with it. The count of votes on each
   matchup stays, with nothing that names you.
+- **The campus you picked in Blackout:** kept with your account, and deleted with it. Each campus's final
+  count stays, with nothing that names you.
 - **Your daily games and the answers you typed:** kept with your account, and deleted with it. The
   count of players behind each answer stays, with nothing that names you. A game played without an
   account is deleted when its day ends.
@@ -294,7 +297,7 @@ without an account, a random token for that game, so the game can be found again
     counts of its link, the reasons you wrote in ambassador applications, your graduation year, age answer,
     Instagram handle and 18+ confirmation, your streak, achievements, notifications and what you had
     equipped, your sponsor coupon codes, the record of which sponsored cards you were served, your RPS predictions, your
-    bracket votes, your daily games and the answers you typed, the drops you claimed,
+    bracket votes, the campus you picked in Blackout, your daily games and the answers you typed, the drops you claimed,
     your room, its saved terms and the stamps you left in other rooms, the feed's record of what you did,
     what it showed you and your feed settings, your quick match hands and matches, your upvotes, your
     test group records, the record of your visits, your push notification addresses and keys, and your

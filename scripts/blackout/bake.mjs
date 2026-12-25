@@ -30,7 +30,7 @@ const SLIVER = 0.45;
 
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
-export function bakeHall({ art, campus, hall }) {
+export function bakeHall({ art, campus, hall }, width = WIDTH) {
   const found = hallsOf(campus).find((h) => h.id === hall);
   if (!found) throw new Error(`no hall called ${hall}`);
   // The lamps are on the same power as the rooms.
@@ -38,7 +38,7 @@ export function bakeHall({ art, campus, hall }) {
   const under = look.floors - 1;
   const box = boundsOf(look, 0, under);
   const tall = box.y1 - box.y0;
-  const w = WIDTH;
+  const w = width;
   const h = Math.ceil(tall + UNDER + OVER);
   const frame = { w, h, ox: Math.round(w / 2 - (box.x0 + box.x1) / 2), oy: Math.round(OVER - box.y0), horizon: Math.round(OVER + tall * HORIZON) };
   const scene = { look, depth: 0, under, whole: true, season: 'winter', light: 'night', weather: 'clear' };
@@ -109,6 +109,29 @@ export function bakeHall({ art, campus, hall }) {
     rest: spots.slice(windows.length),
     pictures: { [`${art}.png`]: { w, h, data: dark }, [`${art}-lit.png`]: sheet },
   };
+}
+
+/** The hall on the link preview, and what its middle stands over: the event's name is set to the left of it. */
+export const CARD = 'busch';
+const CARD_MIDDLE = 900;
+
+/** The link preview's picture (`/blackout` pasted in a chat): a hall at night with some windows on. */
+export function bakeCard(each, { w = 1200, h = 630, top = 24, on = 5 } = {}) {
+  const { hall, windows, pictures } = bakeHall(each, 1800);
+  const [dark, sheet] = Object.values(pictures);
+  const left = Math.round(hall[0] + hall[2] / 2) - CARD_MIDDLE;
+  const data = new Uint8Array(w * h * 4);
+  const put = (from, at, x, y) => {
+    if (x >= 0 && y >= 0 && x < w && y < h && from[at + 3]) data.set(from.subarray(at, at + 4), (y * w + x) * 4);
+  };
+  const down = top - Math.round(hall[1]);
+  for (let y = 0; y < dark.h; y++) for (let x = 0; x < w; x++) put(dark.data, (y * dark.w + left + x) * 4, x, y + down);
+  // Five of every ten windows, scattered: a picture, not a count of anybody.
+  for (const [i, [x, y, ww, hh, sx, sy]] of windows.entries()) {
+    if ((i * 7) % 10 >= on) continue;
+    for (let j = 0; j < hh; j++) for (let k = 0; k < ww; k++) put(sheet.data, ((sy + j) * sheet.w + sx + k) * 4, x + k - left, y + j + down);
+  }
+  return { w, h, data };
 }
 
 export const hashOf = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);

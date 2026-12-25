@@ -30,6 +30,7 @@ const assets = Promise.all([
   readFile(join(process.cwd(), 'src/og/assets/dela-gothic-one-latin.ttf')),
   readFile(join(process.cwd(), 'src/og/assets/figtree-800-latin.ttf')),
   readFile(join(process.cwd(), 'public/mail/shelf.png')),
+  readFile(join(process.cwd(), 'public/blackout/card.png')),
 ]);
 
 export async function fonts() {
@@ -187,6 +188,21 @@ export function bracketCard(): ReactElement {
         <BracketTree entries={SAMPLE.entries} matchups={SAMPLE.matchups} width={760} height={456} />
       </div>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 28, fontSize: 120, lineHeight: 1, letterSpacing: -5, color: INK }}>THE BRACKET</div>
+    </div>
+  );
+}
+
+/** Blackout's link preview: its name over a hall at night with some windows on. The picture is the same whoever has shown up, so it claims no count. */
+export async function blackoutCard(): Promise<ReactElement> {
+  const hall = `data:image/png;base64,${(await assets)[3].toString('base64')}`;
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: 'linear-gradient(#05060f, #0d1128 62%, #141a38)', position: 'relative' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- Satori draws <img>, not next/image */}
+      <img src={hall} alt="" width={1200} height={630} style={{ position: 'absolute', left: 0, top: 0 }} />
+      <div style={{ ...display, display: 'flex', flexDirection: 'column', position: 'absolute', left: 48, top: 40, fontSize: 140, lineHeight: 0.95, letterSpacing: -6, color: ROOMS.blackout.color }}>
+        <div>BLACK</div>
+        <div>OUT</div>
+      </div>
     </div>
   );
 }

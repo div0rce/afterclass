@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { blackout } from '@quad/core';
 import { TENANTS } from './tenants.js';
-import { blackoutEnabled } from './games.js';
+import { blackoutEnabled, blackoutFirstDay } from './games.js';
 
 const withFile = (value: unknown): Record<string, string> => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'blackout-')), 'games.json');
@@ -18,6 +18,13 @@ describe('Blackout is off until an operator turns it on', () => {
     expect(blackoutEnabled(withFile({ quad: { enabled: true } }))).toBe(false);
     expect(blackoutEnabled(withFile({ blackout: { enabled: 'yes' } }))).toBe(false);
     expect(blackoutEnabled(withFile({ blackout: { enabled: true } }))).toBe(true);
+  });
+
+  it('runs on the launch day unless an operator pins another real day', () => {
+    expect(blackoutFirstDay({})).toBeNull();
+    expect(blackoutFirstDay(withFile({ blackout: { enabled: true, firstDay: 'soon' } }))).toBeNull();
+    expect(blackoutFirstDay(withFile({ blackout: { enabled: true, firstDay: '2027-13-40' } }))).toBeNull();
+    expect(blackoutFirstDay(withFile({ blackout: { enabled: true, firstDay: '2027-01-12' } }))).toBe('2027-01-12');
   });
 });
 

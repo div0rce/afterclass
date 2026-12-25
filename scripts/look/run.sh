@@ -46,13 +46,21 @@ if [ "$(git -C "$WORK/base" rev-parse HEAD 2>/dev/null || true)" != "$BASE" ]; t
   git worktree add --detach "$WORK/base" "$BASE" >/dev/null
 fi
 
+# The games every browser suite turns on, and Blackout on its second night, whatever day it is.
+node -e '
+  const { readFileSync, writeFileSync } = require("node:fs");
+  const day = (at) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(at);
+  const games = JSON.parse(readFileSync(process.argv[1], "utf8"));
+  writeFileSync(process.argv[2], JSON.stringify({ ...games, blackout: { enabled: true, firstDay: day(Date.now() - 86400000) } }));
+' "$ROOT/scripts/e2e-games.json" "$WORK/games.json"
+
 # One side: build it, give it a fresh database, start it. $1 name, $2 folder, $3 first port, $4 Redis database.
 start() {
   local name="$1" dir="$2" port="$3" rdb="$4"
   local api=$((port)) web=$((port + 1)) edge=$((port + 2))
   export DATABASE_URL="$PG/look_$name" REDIS_URL="$REDIS/$rdb"
   export QUAD_TENANT_HOSTS=rutgers=quad.afterclass.localhost AFTERCLASS_PLATFORM_HOST=afterclass.localhost QUAD_COOKIE_INSECURE=1
-  export API_PROXY_ORIGIN="http://127.0.0.1:$api" AFTERCLASS_GAMES_FILE="$ROOT/scripts/e2e-games.json" PUSH_DEV_LOG=1
+  export API_PROXY_ORIGIN="http://127.0.0.1:$api" AFTERCLASS_GAMES_FILE="$WORK/games.json" PUSH_DEV_LOG=1
   # One weather over the rooms, whatever it is doing outside.
   export WEATHER=clear
   mkdir -p "$WORK/$name"

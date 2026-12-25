@@ -301,6 +301,15 @@ export function blackoutEnabled(env: Env = process.env): boolean {
   return readOverrides(env)[blackout.BLACKOUT]?.enabled === true;
 }
 
+/**
+ * The first day an operator pinned Blackout to (`{ "blackout": { "enabled": true, "firstDay": "2027-01-12" } }`),
+ * to rehearse it on a test site; null to run on the campus's launch day. A value that is not a day is ignored.
+ */
+export function blackoutFirstDay(env: Env = process.env): string | null {
+  const day = readOverrides(env)[blackout.BLACKOUT]?.firstDay;
+  return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) ? day : null;
+}
+
 /** Where Valentine's season stands on a campus's clock. */
 export interface ValentineStatus {
   /** Whether an operator has turned the game on. Off, its page only says it is coming. */

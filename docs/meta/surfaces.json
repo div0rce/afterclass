@@ -456,6 +456,16 @@
       "note": "The campus bracket: today's matchups to vote on, the field as a tree, the winner (docs/BRACKET.md). Shut until the game is released."
     },
     {
+      "id": "blackout",
+      "kind": "page",
+      "route": "/blackout",
+      "file": "apps/web/src/app/(platform)/blackout/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Launch week's event: one dark hall per part of campus, a window for everyone who showed up that day (docs/BLACKOUT.md). Shut until an operator turns it on."
+    },
+    {
       "id": "valentine",
       "kind": "page",
       "route": "/valentine",

@@ -384,6 +384,15 @@ A field of campus things voted down to one, a round a campus day (`BRACKET.md`).
 | POST | `/api/v1/staff/bracket/{id}/publish` | admin | own university | — | `StaffBracket` | 401,403,404,409 (`late`, `not_draft`, `busy`) | `BRACKET` §1 |
 | DELETE | `/api/v1/staff/bracket/{id}` | admin | own university | — | 204 | 401,403,404,409 (`started`) | `BRACKET` §1 |
 
+### 12.3a3 Afterclass: Blackout
+
+The launch week's event: every hall starts dark and whoever shows up lights it (`BLACKOUT.md`). Until it is on, and at a campus with none, every route answers `404`. A signed-in player reads and picks at their own campus. A visitor may read a campus named by slug (`campus`).
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/blackout` | participant, or a visitor with `?campus=` | own or named university | — | `BlackoutView` (soon, on or over; each side's players and lit windows; `mine` only for a signed-in player) | 404,429 | `BLACKOUT` §2 |
+| POST | `/api/v1/blackout/side` | participant | own university | `{zone}` | `BlackoutView` | 401,404,409 (`picked`, `over`),422,429 | `BLACKOUT` §3 |
+
 ### 12.3b Afterclass: the daily game
 
 Five prompts a day, scored by how rare each answer is and settled at the campus's midnight (`DAILY.md`). Until the game is on at the campus, every route answers `404`. A signed-in player plays at their own campus. A visitor names a campus by slug (`campus`) and holds a guest token (`guest`, 32 URL-safe characters, minted by `start`); there is no default campus.

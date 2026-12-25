@@ -43,12 +43,13 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
         { path: 'cac', name: 'College Ave' },
         { path: 'cook', name: 'Cook/Douglass' },
       ],
+      // `windows` is how many the hall's drawing has (apps/web/src/platform/blackout-halls.json; a test holds them equal).
       // One hall a zone to start with: 150 players over every hall on campus would leave each one dark.
       blackout: [
-        { zone: 'busch', art: 'busch', windows: 30 },
-        { zone: 'livi', art: 'livi', windows: 30 },
-        { zone: 'cac', art: 'cac', windows: 30 },
-        { zone: 'cook', art: 'cook', windows: 30 },
+        { zone: 'busch', art: 'busch', windows: 105 },
+        { zone: 'livi', art: 'livi', windows: 37 },
+        { zone: 'cac', art: 'cac', windows: 68 },
+        { zone: 'cook', art: 'cook', windows: 72 },
       ],
     },
     // The university's fall 2026 routes: LX is College Ave and Livingston, H is College Ave and

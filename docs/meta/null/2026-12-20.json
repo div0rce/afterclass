@@ -1725,6 +1725,37 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "blackout",
+      "kind": "feature",
+      "decision": "build",
+      "because": "The owner picked it as the launch week's event: every hall starts dark and whoever shows up that day lights a window, so a first visit in launch week shows real people being there instead of an empty arcade. The nights are counted from accounts and active days that are stored already; it adds two small tables (one pick a player, one result a campus) and one write route, pays nothing, and is off until an operator turns it on. Whether it brings the first week's players back is read against the hit bar.",
+      "evidence": [
+        {
+          "file": "docs/BLACKOUT.md",
+          "has": "Nobody owns a window."
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-blackout.integration.test.ts"
+        },
+        {
+          "file": "apps/web/src/platform/blackout.test.tsx"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "blackout"
+        ],
+        "modules": [
+          "makeBlackoutRoutes"
+        ],
+        "metadata": [
+          "(platform)/blackout/opengraph-image.tsx",
+          "(platform)/blackout/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
     }
   ]
 }
