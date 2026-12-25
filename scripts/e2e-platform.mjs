@@ -919,6 +919,8 @@ try {
   await whole.click();
   const far = await until(wide, (w) => w < near / 2);
   check('the house key steps back until the whole hall is on the screen', far < near / 2 && (await whole.getAttribute('aria-pressed')) === 'true', `${near} to ${far}`);
+  check('the words under the keys have an ink edge, so they read over a sunlit block', (await dock(page, 'Paint').evaluate((el) => getComputedStyle(el).textShadow)) !== 'none');
+  check('and the count on a key has none, which would blot it out', (await page.locator('.rm-count').count()) === 0 || (await page.locator('.rm-count').first().evaluate((el) => getComputedStyle(el).textShadow)) === 'none');
   await shots(page, 'room-hall-whole');
   await whole.click();
   check('and goes back in on a second tap', Math.abs((await until(wide, (w) => Math.abs(w - near) < 2)) - near) < 2);

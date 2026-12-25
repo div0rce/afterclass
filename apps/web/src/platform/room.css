@@ -774,6 +774,8 @@ html:has(.rm-game) {
   font: inherit;
   font-size: 0.875rem;
   font-weight: 800;
+  /* An ink edge: the word reads on a sunlit wall, on snow and on the night alike. */
+  text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 1.5px 1.5px 0 var(--ink), -1.5px 1.5px 0 var(--ink), 1.5px -1.5px 0 var(--ink), -1.5px -1.5px 0 var(--ink);
   cursor: pointer;
 }
 
@@ -809,6 +811,7 @@ html:has(.rm-game) {
   border-radius: 12px;
   background: var(--paper);
   color: var(--ink);
+  text-shadow: none;
   font-size: 0.875rem;
   font-weight: 800;
 }
