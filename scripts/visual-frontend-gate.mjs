@@ -9,7 +9,7 @@
 // Usage:
 //   pnpm test:e2e:install
 //   pnpm test:visual
-//   VISUAL_TARGETS='test=https://quad-canvas-web-test.vercel.app,prod=https://quad-canvas-web-production.vercel.app' pnpm test:visual
+//   VISUAL_TARGETS='test=https://test.example.com,prod=https://quad.example.com' pnpm test:visual
 //   VISUAL_FRONTEND_PROFILE=brand VISUAL_TARGETS='local=http://rutgers.localhost:3002' pnpm test:visual
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
