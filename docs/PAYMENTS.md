@@ -407,6 +407,18 @@ A shop keeps its discount code in the game by a plan, paid by the month or the y
 - **Setup the owner does.** Make the two Prices and set the two settings. The API key also needs write access to Checkout Sessions, Subscriptions and Customer portal sessions. The webhook endpoint already sends `customer.subscription.created`, `.updated`, `.deleted`, `invoice.paid` and `invoice.payment_failed` for Afterclass+; a plan uses the same ones. The customer portal must let a customer update a payment method and see invoices; cancelling and pausing are done on the shop's own page, so the portal need not offer them. For a yearly plan, turn on Stripe's renewal reminder email (Settings, Billing, Subscriptions and emails).
 - **Not MRR.** A shop's payment is gross revenue only (`ANALYTICS.md` §14), as an invoice's is.
 
+## 15. The money ledger (ADR-0033)
+
+Every payment received or taken back is one row in `money_events`, so there is one list of money over time and each payment can be tied to the offer its payer was shown.
+
+- **Posted from the records, by the timed pass.** Every five minutes one statement posts what the four record tables say was paid and has no event yet. The webhook (§5) is unchanged and nothing is written on a request. `(source, kind, ref)` is unique, so running it again posts nothing.
+- **Sources.** `plus`: each period of an `active` subscription; a renewal once it began two hours ago (it is `active` for about an hour before Stripe takes the payment; one that fails is `past_due` by then), a first period at once. `store`: a purchase with `paid_at`, and a negative `reversed` event once it has `revoked_at`. `shop_invoice`: an invoice with status `paid`. `shop_plan`: each period of an `active` plan whose `live_until` equals its `period_end`.
+- **Amounts** are what the record holds: cents as charged, in the currency charged, before Stripe's fees and tax. Currencies are never added together.
+- **The offer it followed.** A player's payment carries the homepage offer (`plus_offer` or `store_offer`, ADR-0021) they were last shown in the 24 hours before, and the policy that chose it. A refund carries its payment's offer, copied from the payment's event. This is a window, not proof of cause.
+- **Left out.** Load-test accounts. A paid period whose subscription stopped being `active` before it was posted (ADR-0033 §3). Partial refunds and Afterclass+ refunds, which no record holds. Stripe's reports are the books; this is for scoring choices.
+- **Read.** `GET /api/v1/staff/money` (admin): totals by source and currency, and `audit`: how many payments on record have no event (`missing`, above zero only until the next pass) and how many store or invoice events no longer match a record (`extra`, which should be zero), for the same campus as the totals.
+- **Tests.** `platform-money.integration.test.ts` (posting once, refunds, settling, load-test accounts, the offer window, campus scope, the ledger adding up to the records) and `money-rules.test.ts`.
+
 ## Document control
 
 - **Grounded in:** ADR-0013, ADR-0015; Stripe's documentation for Managed Payments, Checkout Sessions,
