@@ -7,7 +7,7 @@
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
 //   getting to the room and back (the tab lit on the tap, the bus ride, the way back, a second visit drawn at once),
 //   the room (a piece placed, a friend's stamp, a friend's room on its floor, a loft on loan and looked under, a shut door),
-//   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
+//   scores, achievements and the flash when one unlocks, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
@@ -69,6 +69,8 @@ async function until(read, want, ms = 8000) {
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 /** One state at every size: nothing scrolls sideways. The page is left at the size it came in with. */
 async function shots(page, name) {
+  // A flash or a ride is over in under two seconds and belongs in no picture of a screen.
+  await page.locator('.yay, .mo-ride').first().waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
   const was = page.viewportSize();
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
@@ -527,6 +529,25 @@ try {
   const unlocked = await page.locator('main').innerText();
   check('setting up and a first friend are unlocked', /UNLOCKED\s*\n?\s*([2-9]|\d\d) of/i.test(unlocked), unlocked.slice(0, 120));
   await shots(page, 'achievements');
+  // An unlock flashes over whatever screen the player is on, once, and is gone by itself (docs/FRONTEND.md §9c-3).
+  await page.locator('.yay').first().waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+  const [{ id: meId }] = await sql('SELECT id FROM "User" WHERE email = $1', [`${me}@rutgers.edu`]);
+  await sql("INSERT INTO notifications(id, user_id, type, data) VALUES ($1, $2, 'achievement', $3)", [`e2e${run}yay`, meId, JSON.stringify({ name: `Night Owl ${run}`, tickets: 25 })]);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const flash = page.locator(`.yay[data-cheer="e2e${run}yay"]`);
+  await flash.waitFor({ timeout: 5000 }).catch(() => {});
+  const said = (await flash.count()) === 1 ? await flash.innerText() : '';
+  check('an unlock flashes over the screen with its name and what it paid', said.includes(`Night Owl ${run}`) && /achievement unlocked/i.test(said) && said.includes('+25'), said);
+  check('the flash takes no tap: the page under it still answers', (await flash.count()) === 0 || (await flash.evaluate((el) => getComputedStyle(el).pointerEvents)) === 'none');
+  if (SHOTS && (await flash.count()) === 1) {
+    await sleep(600);
+    await page.screenshot({ path: `${SHOTS}/achievement-flash-phone.png` });
+  }
+  await flash.waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
+  check('the flash is gone by itself inside two seconds or so', (await flash.count()) === 0);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await sleep(1200);
+  check('the same unlock is never flashed twice', (await page.locator('.yay').count()) === 0);
 
   // ---- The inbox -------------------------------------------------------------------------------------
   await go(staff, `${WEB}/notifications`);

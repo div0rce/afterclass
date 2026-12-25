@@ -8,6 +8,7 @@ import type { ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Avatar, Sprite } from './pixels';
+import { Cheers } from './cheer';
 import { Motion, useGoing } from './motion';
 import { PlayerProvider, usePlayer, type Player } from './player';
 import { AVATAR_YOU, ROOMS, TABS, roomOfPath, type RoomKey } from './rooms';
@@ -142,6 +143,7 @@ export function Shell({ fonts, children }: { readonly fonts: string; readonly ch
       <div className={`ac-root ${home ? '' : 'ac-app '}${fonts}`}>
         <Frame home={home}>{children}</Frame>
         <Motion />
+        <Cheers />
       </div>
     </PlayerProvider>
   );

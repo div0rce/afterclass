@@ -245,7 +245,7 @@ export function Motion(): ReactElement | null {
   if (!ride) return null;
   const look = { '--mo-in': `${RIDE_IN_MS}ms`, '--mo-out': `${RIDE_OUT_MS}ms`, '--mo-line': ride.line } as CSSProperties;
   return (
-    <div className="mo-ride" data-side={ride.side} data-phase={ride.phase} style={look} aria-hidden="true">
+    <div className="mo-ride" data-layout="free" data-side={ride.side} data-phase={ride.phase} style={look} aria-hidden="true">
       <div className="mo-night">
         <span className="mo-road" />
         <Bus sign={ride.sign} />
