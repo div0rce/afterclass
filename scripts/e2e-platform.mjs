@@ -9,7 +9,7 @@
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
 //   getting to the room and back (the tab lit on the tap, the bus ride, the way back, a second visit drawn at once),
 //   the room (a piece placed, a friend's stamp, a friend's room on its floor, a loft on loan and looked under, a shut door),
-//   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
+//   scores, achievements and the flash when one unlocks, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the way back: a round key on every screen that is not a tab or You, which steps back to where the
 //   player came from or up to the screen this one hangs from, and Quad's own key back to the arcade
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
@@ -74,6 +74,8 @@ async function until(read, want, ms = 8000) {
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 /** One state at every size: nothing scrolls sideways. The page is left at the size it came in with. */
 async function shots(page, name) {
+  // A flash or a ride is over in under two seconds and belongs in no picture of a screen.
+  await page.locator('.yay, .mo-ride').first().waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
   const was = page.viewportSize();
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
@@ -286,7 +288,8 @@ try {
   check('the freezes stand stacked beside the count, no taller than the flame', hubLook.blocks >= 1 && hubLook.ice > 0 && hubLook.ice <= hubLook.flame + 1, `${hubLook.ice} against ${hubLook.flame}`);
   check('each daily prints its score over its goal', hubLook.goals === 0, `${hubLook.goals}`);
   check('the hub is at most two phone screens long', hubLook.tall <= 2 * SIZES.phone.height, `${hubLook.tall}px`);
-  check('the shell has no menu to search through', (await page.locator('[popover]').count()) === 0);
+  // The achievement flash is a popover too, and no menu: it leaves by itself and has nothing to press.
+  check('the shell has no menu to search through', (await page.locator('[popover]:not(.yay)').count()) === 0);
   check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
 
@@ -450,6 +453,15 @@ try {
   check('the invited friend accepts and joins', (await until(members, (n) => n === 2)) === 2);
 
   // ---- The room: full screen, a piece placed two ways, a friend in to stamp it, a loft on loan (docs/ROOM.md) ----
+  // A filter changes the address and not the page: leaving the room goes back to the board as it was filtered.
+  await go(page, `${WEB}/scores`);
+  await page.evaluate(() => window.history.replaceState(null, '', '/scores?scope=friends'));
+  await page.locator('.ac-tabs a[href="/room"]').click();
+  await page.waitForURL('**/room');
+  await page.locator('a[aria-label="Leave the room"]').first().click();
+  await page.waitForURL('**/scores**');
+  check('leaving the room goes back to the same filters', new URL(page.url()).search === '?scope=friends', page.url());
+
   // Getting there (docs/FRONTEND.md §9c-2): from the arcade, so the way back is not the feed. The tab
   // lights on the tap, a bus crosses pointed the way the Room tab sits, and it is gone inside a second.
   await page.locator('.ac-tabs a[href="/arcade"]').click();
@@ -707,6 +719,40 @@ try {
   const unlocked = await page.locator('main').innerText();
   check('setting up and a first friend are unlocked', /UNLOCKED\s*\n?\s*([2-9]|\d\d) of/i.test(unlocked), unlocked.slice(0, 120));
   await shots(page, 'achievements');
+  // An unlock flashes over whatever screen the player is on, once, and is gone by itself (docs/FRONTEND.md §9c-3).
+  await page.locator('.yay').first().waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+  const [{ id: meId }] = await sql('SELECT id FROM "User" WHERE email = $1', [`${me}@rutgers.edu`]);
+  await sql("INSERT INTO notifications(id, user_id, type, data) VALUES ($1, $2, 'achievement', $3)", [`e2e${run}yay`, meId, JSON.stringify({ name: `Night Owl ${run}`, tickets: 25 })]);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const flash = page.locator(`.yay[data-cheer="e2e${run}yay"]`);
+  await flash.waitFor({ timeout: 5000 }).catch(() => {});
+  const said = (await flash.count()) === 1 ? await flash.innerText() : '';
+  check('an unlock flashes over the screen with its name and what it paid', said.includes(`Night Owl ${run}`) && /achievement unlocked/i.test(said) && said.includes('+25'), said);
+  check('the flash takes no tap: the page under it still answers', (await flash.count()) === 0 || (await flash.evaluate((el) => getComputedStyle(el).pointerEvents)) === 'none');
+  if (SHOTS && (await flash.count()) === 1) {
+    await sleep(600);
+    await page.screenshot({ path: `${SHOTS}/achievement-flash-phone.png` });
+  }
+  await flash.waitFor({ state: 'detached', timeout: 4000 }).catch(() => {});
+  check('the flash is gone by itself inside two seconds or so', (await flash.count()) === 0);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await sleep(1200);
+  check('the same unlock is never flashed twice', (await page.locator('.yay').count()) === 0);
+
+  // Another account signs in from a second tab: the screen left open here asks again as them, and never
+  // goes on showing the last player's things (docs/FRONTEND.md §9c-2).
+  const shared = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
+  const left = await shared.newPage();
+  left.on('pageerror', (err) => errors.push(String(err)));
+  left.setDefaultTimeout(10000);
+  await go(left, `${WEB}/achievements`);
+  await left.locator('main').getByText(/unlocked/i).first().waitFor();
+  await shared.clearCookies();
+  await shared.addCookies(await staffContext.cookies());
+  const askedAgain = left.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/achievements', { timeout: 8000 }).then(() => true, () => false);
+  await left.evaluate(() => window.dispatchEvent(new Event('focus')));
+  check('a screen left open asks again when another account signs in', await askedAgain);
+  await shared.close();
 
   // ---- The inbox -------------------------------------------------------------------------------------
   await go(staff, `${WEB}/notifications`);
