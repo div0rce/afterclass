@@ -180,8 +180,11 @@ export interface Player {
 
 let counter = 0;
 
-/** Sign a synthetic student in through the real magic-link flow and give them a username. */
-export async function signIn(world: World, name: string, opts: { host?: string; next?: string; ref?: string; email?: string } = {}): Promise<Player> {
+/**
+ * Sign a synthetic student in through the real magic-link flow and give them a username. With
+ * `unnamed`, they keep the name the account was created with, as someone who quit first run does.
+ */
+export async function signIn(world: World, name: string, opts: { host?: string; next?: string; ref?: string; email?: string; unnamed?: boolean } = {}): Promise<Player> {
   const host = opts.host ?? PLATFORM_HOST;
   const email = opts.email ?? `${name.toLowerCase()}${++counter}@rutgers.edu`;
   const requested = await world.app.inject({
@@ -201,7 +204,8 @@ export async function signIn(world: World, name: string, opts: { host?: string; 
   if (confirmed.statusCode !== 200) throw new Error(`verify/confirm failed: ${confirmed.statusCode} ${confirmed.body}`);
   const value = confirmed.cookies.find((c) => c.name === 'ac_session')?.value ?? '';
   const cookie = `ac_session=${value}`;
-  const user = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
+  const user = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true, publicHandle: true } });
+  if (opts.unnamed) return { cookie, userId: user.id, handle: user.publicHandle ?? '', email, confirm: confirmed.json() };
   const renamed = await world.app.inject({
     method: 'PATCH',
     url: '/api/v1/account',

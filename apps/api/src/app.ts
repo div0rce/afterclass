@@ -77,6 +77,7 @@ import { makeAmbassadorRoutes } from './platform/ambassadors.js';
 import { makeSponsorRoutes, purgeCoupons } from './platform/sponsors.js';
 import { makeSponsorPlanRoutes } from './platform/sponsor-plans.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
+import { makeNameFirst } from './platform/name-first.js';
 import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
 import { makeStoreRoutes } from './platform/store.js';
 import { recordPlay } from './platform/play.js';
@@ -285,6 +286,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.addHook('onRequest', async (request) => {
       if (request.account) texts.seen(request.account.userId);
     });
+    // An account plays under a name its player picked, or not at all (platform/name-first.ts).
+    app.addHook('preHandler', makeNameFirst(opts.platform.repo.accounts));
     // Sittings (ADR-0032): read off each finished request, after the answer has gone, held in memory.
     const held = createSittings({ repo: opts.platform.repo, now, warn });
     sittings = held;
@@ -432,7 +435,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.decorate('quad', game);
     await app.register(makeGameRoutes(game, placementRateLimit));
     if (opts.gameplay && opts.auth) await app.register(makeGameAdminRoutes(game));
-    await app.register(makeSessionRoutes(opts.placement.repo));
+    const players = platform?.repo.accounts;
+    await app.register(makeSessionRoutes(opts.placement.repo, players ? async (userId) => (await players.get(userId))?.onboarded ?? false : undefined));
     await app.register(makeArchiveRoutes(opts.placement.repo));
     const unsubscribeBus = opts.placement.bus.subscribe((m) => registry.broadcast(m.tenantId, m.canvasId, m.message));
     app.addHook('onClose', async () => {

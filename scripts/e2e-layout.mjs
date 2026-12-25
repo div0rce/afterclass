@@ -200,7 +200,29 @@ try {
   if (!ONLY || ONLY.includes('/start')) {
     const fresh = await signIn(browser, `new${run}`.slice(0, 20), false);
     const page = await fresh.newPage();
-    await open(page, `${WEB}/start`);
+    /** The tour is a reel: every card of it is a screen to fit. Returns the cards' poster words. */
+    const tour = async (on, who) => {
+      await open(on, `${WEB}/start`);
+      await on.locator('.fd-card').first().waitFor();
+      const stops = await on.locator('.fd-card .fd-word').allTextContents();
+      for (let i = 0; i < stops.length; i += 1) {
+        await on.locator('.fd').evaluate((el, n) => el.scrollTo({ top: el.querySelectorAll('.fd-card')[n].offsetTop }), i);
+        // The card's scene plays as it arrives: measured once it has.
+        await sleep(250);
+        await on.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+        await fits(on, `/start: the tour, ${stops[i]} (${who})`);
+      }
+      return stops;
+    };
+    // A visitor's tour ends on the way in.
+    const visitor = await guest.newPage();
+    const shown = await tour(visitor, 'signed out');
+    check("a visitor's tour was walked to the way in", shown.length === 8 && shown.at(-1) === 'Join', shown.join(' > '));
+    await visitor.close();
+    // A browser that has not seen the tour gets it first, ending where the account picks its name.
+    const stops = await tour(page, 'new account');
+    check("a new account's tour was walked", stops.length === 7, stops.join(' > '));
+    await page.getByRole('button', { name: 'Pick your name' }).click();
     await page.locator('.st-progress').waitFor();
     await fits(page, '/start: Pick your name (empty)');
     // The longest name allowed, and one that is taken: the two widest states of the card and the hint.
@@ -226,7 +248,16 @@ try {
       await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
       await fits(page, `/start: ${heading.trim()}`);
       // The phone step cannot be skipped and needs a texted code; the platform suite walks past it.
-      if (heading.trim() === 'Verify your phone' || heading.trim() === 'Bring friends?') break;
+      if (heading.trim() === 'Verify your phone') break;
+      if (heading.trim() === 'Bring friends?') {
+        // The last screen of first run: the player in their seat.
+        await page.locator('.st-step').getByRole('button', { name: 'Done' }).click();
+        await page.locator('.st-tour-end').waitFor();
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+        await fits(page, '/start: the last screen');
+        seen.push('the last screen');
+        break;
+      }
       if (heading.trim() === 'Pick your class') {
         await page.locator('.st-class-go').click();
         await page.locator('.st-step .ac-notice').waitFor();
@@ -237,7 +268,7 @@ try {
         await page.locator('.st-age-key').last().click();
         await fits(page, '/start: Pick your class (answered)');
       }
-      await page.locator('.st-step').getByRole('button', { name: /Skip|Got it|Continue/ }).first().click();
+      await page.locator('.st-step').getByRole('button', { name: /Skip|Continue/ }).first().click();
     }
     check('first run was walked past the name', seen.length >= 3, seen.join(' > '));
     await page.close();
