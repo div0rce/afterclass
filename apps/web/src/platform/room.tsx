@@ -13,6 +13,7 @@ import { useParams } from 'next/navigation';
 import { art, room as rules } from '@quad/core';
 import { api, useApi } from './api';
 import { useOpening, useWayBack } from './motion';
+import { bleed } from './native';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { HallPicker } from './room-hall';
@@ -344,6 +345,11 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
   const [stampOf, setStampOf] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [target, setTarget] = useState<rules.Spot | null>(null);
+  // In the iPhone app the room is the whole screen, island and home bar included (room.css pads for them).
+  useEffect(() => {
+    bleed(true);
+    return () => bleed(false);
+  }, []);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
