@@ -1597,6 +1597,26 @@ try {
     await sql('DELETE FROM campus_brackets WHERE id = $1', [soon.id]);
   }
 
+  // ---- The shop deal calculator: the answer and the email follow the controls (docs/SPONSORS.md §8.3) -----
+  {
+    await go(page, `${WEB}/partners/deal`);
+    const deal = async () => (await text(page.locator('.sdl-deal'))).replace(/\s+/g, ' ');
+    const slide = (label, to) => page.getByLabel(label, { exact: true }).fill(String(to));
+    const mailed = async () => new URL(await page.getByRole('link', { name: 'Email us this deal' }).getAttribute('href')).searchParams.get('body') ?? '';
+    check('the calculator opens on an answer', (await deal()) === '20% off $17 or more', await deal());
+    await slide('A usual order', 2000);
+    check('a bigger usual order asks for a bigger minimum', (await deal()) === '20% off $28 or more', await deal());
+    check('the email carries the deal on the page', (await mailed()).includes('20% off $28 or more.'), await mailed());
+    await slide('Food cost', 60);
+    await slide('Percent off', 30);
+    check('a deal past twice a usual order is too steep', (await deal()).startsWith('Too steep'), await deal());
+    check('and cannot be emailed', (await page.getByRole('link', { name: 'Email us this deal' }).count()) === 0);
+    await slide('Percent off', 10);
+    check('taking less off brings the answer back', (await deal()) === '10% off $27 or more', await deal());
+    check('and the email with it', (await mailed()).includes('10% off $27 or more.'), await mailed());
+    await shots(page, 'shop-deal');
+  }
+
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.
   await unfurls(await browser.newContext(), `${WEB}/`);

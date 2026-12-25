@@ -197,4 +197,17 @@ export const FLOWS = [
       await shoot('under the loft');
     },
   },
+  // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
+  {
+    path: '/partners/deal',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const food = page.getByLabel('Food cost', { exact: true });
+      if (!(await food.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a calculator
+      await food.fill('60');
+      await page.getByLabel('Percent off', { exact: true }).fill('30');
+      await settle(page);
+      await shoot('too steep');
+    },
+  },
 ];
