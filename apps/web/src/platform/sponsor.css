@@ -1,17 +1,69 @@
-/* apps/web — a slot line (docs/SPONSORS.md). Its own dashed strip with its own label, in the ink of
-   the card it sits on, so it reads as a sponsor's (or our own) word and never as part of the game. */
+/* apps/web — a slot line (docs/SPONSORS.md), drawn as a ticket stub: a yellow end that says whose word
+   it is ("Sponsored" or "From Afterclass"), a perforation, and a paper body with the line and one key.
+   It is its own object on any page it stands on, so it never reads as part of the game around it. */
+
+/* The ticket answers to its own width, not the window's: in a narrow place it stands upright. */
 .ac-slot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  container: slot / inline-size;
   margin-top: 16px;
-  padding: 10px 12px;
-  border: 2px dashed currentColor;
-  border-radius: 12px;
-  font-size: 0.9rem;
-  line-height: 1.3;
+  filter: drop-shadow(5px 5px 0 var(--deck-2, #1e2456));
 }
 
+.ac-slot-in {
+  /* The labelled end: its width here, its height where the ticket stands upright. */
+  --slot-end: 118px;
+  --slot-notch: 8px;
+  --slot-edge: 3px;
+  --slot-ink: var(--ink, #0b0d1c);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--slot-end) auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 64px;
+  color: var(--slot-ink);
+  font-size: 0.9rem;
+  line-height: 1.3;
+  text-align: left;
+}
+
+/* The ticket itself is two layers under the words: an ink edge, and the face inside it. Both have a
+   bite out of each side of the perforation. */
+.ac-slot-in::before,
+.ac-slot-in::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.ac-slot-in::before {
+  inset: 0;
+  border-radius: 14px;
+  background: var(--slot-ink);
+  -webkit-mask-image: radial-gradient(circle at var(--slot-end) 0, #0000 calc(var(--slot-notch) - 0.5px), #000 var(--slot-notch)), radial-gradient(circle at var(--slot-end) 100%, #0000 calc(var(--slot-notch) - 0.5px), #000 var(--slot-notch));
+  mask-image: radial-gradient(circle at var(--slot-end) 0, #0000 calc(var(--slot-notch) - 0.5px), #000 var(--slot-notch)), radial-gradient(circle at var(--slot-end) 100%, #0000 calc(var(--slot-notch) - 0.5px), #000 var(--slot-notch));
+}
+
+.ac-slot-in::after {
+  --at: calc(var(--slot-end) - var(--slot-edge));
+  --bite: calc(var(--slot-notch) + var(--slot-edge));
+  inset: var(--slot-edge);
+  border-radius: 11px;
+  background:
+    repeating-linear-gradient(to bottom, var(--slot-ink) 0 5px, #0000 5px 10px) calc(var(--at) - 1px) 0 / 2px 100% no-repeat,
+    linear-gradient(to right, var(--ticket, #ffd635) 0 var(--at), var(--paper, #f7f4ea) 0);
+  -webkit-mask-image: radial-gradient(circle at var(--at) calc(0px - var(--slot-edge)), #0000 calc(var(--bite) - 0.5px), #000 var(--bite)), radial-gradient(circle at var(--at) calc(100% + var(--slot-edge)), #0000 calc(var(--bite) - 0.5px), #000 var(--bite));
+  mask-image: radial-gradient(circle at var(--at) calc(0px - var(--slot-edge)), #0000 calc(var(--bite) - 0.5px), #000 var(--bite)), radial-gradient(circle at var(--at) calc(100% + var(--slot-edge)), #0000 calc(var(--bite) - 0.5px), #000 var(--bite));
+}
+
+.ac-slot-in :focus-visible {
+  outline-color: var(--slot-ink);
+  outline-offset: 3px;
+}
+
+/* The label. On its own (the drop page's coupon) it is a small outlined chip. */
 .ac-slot-tag {
   flex: none;
   align-self: flex-start;
@@ -24,61 +76,102 @@
   text-transform: uppercase;
 }
 
+/* On a ticket it is the whole yellow end. */
+.ac-slot-in > .ac-slot-tag {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  justify-self: center;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.7rem;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}
+
 .ac-slot-img {
-  flex: none;
+  grid-column: 2;
+  margin-left: 14px;
   border-radius: 6px;
   object-fit: cover;
 }
 
 .ac-slot-text {
-  flex: 1;
+  grid-column: 3;
   min-width: 0;
+  padding: 10px 12px 10px 14px;
 }
 
 .ac-slot-sub {
   display: block;
-  opacity: 0.85;
+  opacity: 0.8;
 }
 
 .ac-slot[data-kind='house'] .ac-slot-sub {
+  font-weight: 600;
   opacity: 1;
 }
 
+/* The one key: ink on the paper, pressed like every other key here. */
 .ac-slot-go {
-  flex: none;
-  padding: 5px 12px;
-  border: 2px solid currentColor;
-  border-radius: 999px;
-  color: inherit;
+  grid-column: 4;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin-right: 14px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--slot-ink);
+  color: var(--paper, #f7f4ea);
   font-weight: 800;
+  line-height: 1.1;
   text-decoration: none;
   white-space: nowrap;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--slot-ink) 35%, #0000);
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out;
 }
 
 button.ac-slot-go {
-  background: transparent;
   font: inherit;
   font-weight: 800;
   cursor: pointer;
+}
+
+.ac-slot-go:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--slot-ink) 35%, #0000);
+}
+
+.ac-slot-go:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 #0000;
 }
 
 .ac-slot-go:disabled {
   opacity: 0.6;
 }
 
-/* A coupon offer: its own row under the line, the code big enough to read across a counter. */
-.ac-slot[data-coupon] {
-  flex-wrap: wrap;
-}
-
+/* A coupon offer: its own row on the body, torn off by a second perforation, the code big enough to
+   read across a counter. */
 .ac-slot-coupon {
+  grid-column: 2 / -1;
+  grid-row: 2;
   display: flex;
-  flex-basis: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding-top: 8px;
-  border-top: 1.5px dashed currentColor;
+  margin: 0 14px;
+  padding: 10px 0 12px;
+  border-top: 2px dashed var(--slot-ink);
+}
+
+.ac-slot-coupon .ac-slot-go {
+  margin-right: 0;
 }
 
 .ac-slot-offer {
@@ -99,29 +192,54 @@ button.ac-slot-go {
   user-select: all;
 }
 
-.ac-slot-go:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* A phone: the label and the button share the top row, the words get the full width below. */
-@media (max-width: 480px) {
-  .ac-slot {
-    flex-wrap: wrap;
+/* A narrow place (a phone, a slim column): the ticket stands upright. The label is a strip across the
+   top, the line and its key share the body under the perforation. */
+@container slot (max-width: 500px) {
+  .ac-slot-in {
+    --slot-end: 28px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: var(--slot-end) auto;
+    min-height: 88px;
   }
 
-  .ac-slot-go {
-    order: 1;
-    margin-left: auto;
+  .ac-slot-in::before {
+    -webkit-mask-image: radial-gradient(circle at 0 var(--slot-end), #0000 calc(var(--slot-notch) - 0.5px), #000 var(--slot-notch)), radial-gradient(circle at 100% var(--slot-end), #0000 calc(var(--slot-notch) - 0.5px), #000 var(--slot-notch));
+    mask-image: radial-gradient(circle at 0 var(--slot-end), #0000 calc(var(--slot-notch) - 0.5px), #000 var(--slot-notch)), radial-gradient(circle at 100% var(--slot-end), #0000 calc(var(--slot-notch) - 0.5px), #000 var(--slot-notch));
+  }
+
+  .ac-slot-in::after {
+    background:
+      repeating-linear-gradient(to right, var(--slot-ink) 0 5px, #0000 5px 10px) 0 calc(var(--at) - 1px) / 100% 2px no-repeat,
+      linear-gradient(to bottom, var(--ticket, #ffd635) 0 var(--at), var(--paper, #f7f4ea) 0);
+    -webkit-mask-image: radial-gradient(circle at calc(0px - var(--slot-edge)) var(--at), #0000 calc(var(--bite) - 0.5px), #000 var(--bite)), radial-gradient(circle at calc(100% + var(--slot-edge)) var(--at), #0000 calc(var(--bite) - 0.5px), #000 var(--bite));
+    mask-image: radial-gradient(circle at calc(0px - var(--slot-edge)) var(--at), #0000 calc(var(--bite) - 0.5px), #000 var(--bite)), radial-gradient(circle at calc(100% + var(--slot-edge)) var(--at), #0000 calc(var(--bite) - 0.5px), #000 var(--bite));
+  }
+
+  .ac-slot-in > .ac-slot-tag {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: start;
+    padding: 2px 16px 0;
+  }
+
+  .ac-slot-img {
+    grid-column: 1;
+    grid-row: 2;
   }
 
   .ac-slot-text {
-    order: 2;
-    flex-basis: 100%;
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .ac-slot-go {
+    grid-column: 3;
+    grid-row: 2;
   }
 
   .ac-slot-coupon {
-    order: 3;
+    grid-column: 1 / -1;
+    grid-row: 3;
   }
 }
 
