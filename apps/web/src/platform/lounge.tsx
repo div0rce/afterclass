@@ -112,8 +112,8 @@ export type Channel =
   | { readonly on: 'daily'; readonly yours: Topping | null }
   | { readonly on: 'room'; readonly look: string | null; readonly pieces: readonly Piece[] };
 
-/** The word on the frame of the screen. In the daily what everybody says hangs in front of it. */
-const LABEL: Readonly<Record<Channel['on'], string>> = { boards: 'Quad', pixel: 'Quad', daily: '', room: 'Room' };
+/** The word on the frame of the screen. Quad is named; in the daily and the room everybody's heads and answers are in front of it. */
+const LABEL: Readonly<Record<Channel['on'], string>> = { boards: 'Quad', pixel: 'Quad', daily: '', room: '' };
 
 /** What everybody else on the couch answers in the practice daily. */
 export const THEIRS: Topping = 'pepperoni';

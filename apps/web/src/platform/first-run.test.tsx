@@ -27,6 +27,7 @@ const { SCREENS } = await import('./first');
 const { STEPS } = await import('./setup');
 const { CodeStep } = await import('./sign-in');
 const { NobodySitting, Whole } = await import('./character');
+const { Board, pixelsOf, quad } = await import('./lounge-art');
 
 const LOOK = character.STARTERS[4]!;
 const account = (over: Partial<Player> & { readonly handle?: string }): Player => {
@@ -76,6 +77,20 @@ describe('the first open', () => {
     expect([...html.matchAll(/class="st-paint"/g)]).toHaveLength(6);
     expect(html).toContain('I have an account');
     expect(html).not.toMatch(/look around/i);
+  });
+
+  it('has a gap in the picture for your pixel, which lands there in your color and throws chips of it', () => {
+    const board = (mine: string | null): string => renderToStaticMarkup(<Board picture={0} placed={pixelsOf(0)} hole mine={mine} />);
+    expect(board(null)).not.toMatch(/lg-mine|lg-chip/);
+    const gold = board(quad('Gold'));
+    expect(gold).toContain('class="lg-mine"');
+    const chips = gold.split('class="lg-chip"').slice(1);
+    expect(chips.length).toBeGreaterThan(5);
+    expect(chips.filter((chip) => chip.includes(`fill="${quad('Gold')}"`)).length).toBeGreaterThan(chips.length / 2);
+    // They are seen only while they fly: with motion off there is nothing left hanging on the board.
+    const css = readFileSync(new URL('./lounge.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\n\.lg-chip \{\s*opacity: 0;\s*\}/);
+    expect(css.slice(css.indexOf('prefers-reduced-motion: no-preference'))).toContain('animation: lg-chip');
   });
 
   it('is drawn before anybody knows who is here, unless an account may be on its way', () => {

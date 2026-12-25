@@ -2,7 +2,7 @@
 // grid: one unit here is one cell of a person (docs/CHARACTER.md §3), so the people, the couch and what is
 // on the screen are one picture. x runs from the middle of the couch and y down from the string lights.
 // These are the parts, each drawn still; lounge.tsx says who does what, and when.
-import { memo, type ReactElement, type ReactNode } from 'react';
+import { memo, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { DEFAULT_PALETTE } from '@quad/config';
 import { character } from '@quad/core';
 import { RoomPerson } from './character';
@@ -89,6 +89,18 @@ const ORDER: readonly (readonly number[])[] = PICTURES.map((rows) =>
 /** How many pixels a picture takes. */
 export const pixelsOf = (picture: number): number => ORDER[picture]!.length;
 
+/** What your pixel knocks loose as it lands, the way Quad's own does: how far each chip goes, how high it is tossed, half its width. */
+const CHIPS = [
+  [-16, 10, 2],
+  [-11, 16, 3],
+  [-6, 8, 2],
+  [-3, 19, 2],
+  [3, 14, 3],
+  [7, 20, 2],
+  [12, 9, 3],
+  [17, 13, 2],
+] as const;
+
 const GRID = [...Array.from({ length: BOARD_W - 1 }, (_, i) => `M${(i + 1) * PIXEL} 0v54h1v-54z`), ...Array.from({ length: 8 }, (_, i) => `M0 ${(i + 1) * PIXEL}h96v1h-96z`)].join('');
 
 /** A board with its first `placed` pixels down. With `hole`, one is left for you: `mine` fills it, and without one it waits, empty. */
@@ -113,10 +125,21 @@ export function Board({ picture, placed, hole = false, mine, beat = 0 }: { reado
       <path d={GRID} fill="#e4e7f0" />
       <At of={drawn(board, mine ? { ...BOARD, '*': mine } : BOARD)} x={0} y={0} k={PIXEL} />
       {hole ? (
-        <g className={mine ? 'lg-mine' : undefined}>
+        // A new color is a new pixel: it falls again.
+        <g key={mine ?? 'open'} className={mine ? 'lg-mine' : undefined}>
           <path d={`M${hx - 2} ${hy - 2}h${PIXEL + 4}v${PIXEL + 4}h-${PIXEL + 4}z`} fill={INK} />
           <path d={`M${hx - 1} ${hy - 1}h${PIXEL + 2}v${PIXEL + 2}h-${PIXEL + 2}z`} fill={beat % 2 ? YELLOW : PAPER} />
           <path d={`M${hx} ${hy}h${PIXEL}v${PIXEL}h-${PIXEL}z`} fill={mine ?? (beat % 2 ? '#fff' : '#d5d9e6')} />
+        </g>
+      ) : null}
+      {hole && mine ? (
+        <g key={`${mine} chips`} transform={`translate(${hx + PIXEL / 2} ${hy + PIXEL / 2})`}>
+          {CHIPS.map(([far, toss, size], i) => (
+            <g key={far} className="lg-chip" style={{ '--far': `${far}px`, '--toss': `${-toss}px` } as CSSProperties}>
+              <path d={`M-${size} -${size}h${2 * size}v${2 * size}h-${2 * size}z`} fill={INK} />
+              <path d={`M${1 - size} ${1 - size}h${2 * size - 2}v${2 * size - 2}h-${2 * size - 2}z`} fill={i % 3 === 1 ? '#fff' : mine} />
+            </g>
+          ))}
         </g>
       ) : null}
     </>

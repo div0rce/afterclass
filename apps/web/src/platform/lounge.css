@@ -138,6 +138,11 @@
   }
 }
 
+/* Seen only while they fly. */
+.lg-chip {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .lg-camera {
     transition: transform 420ms cubic-bezier(0.3, 0.9, 0.3, 1);
@@ -164,7 +169,11 @@
   }
 
   .lg-mine {
-    animation: lg-mine 300ms steps(5, end);
+    animation: lg-mine 160ms cubic-bezier(0.6, 0, 1, 0.8);
+  }
+
+  .lg-chip {
+    animation: lg-chip 520ms 150ms steps(1, end);
   }
 }
 
@@ -193,5 +202,58 @@
 @keyframes lg-mine {
   from {
     transform: translateY(-30px);
+  }
+}
+
+/* Up, over, and down past where it started, from place to place: chips step, they never slide. */
+@keyframes lg-chip {
+  0% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.0), calc(var(--toss) * 0.0 + 0px));
+  }
+
+  10% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.19), calc(var(--toss) * 0.36 + 0px));
+  }
+
+  20% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.36), calc(var(--toss) * 0.64 + 0px));
+  }
+
+  30% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.51), calc(var(--toss) * 0.84 + 1px));
+  }
+
+  40% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.64), calc(var(--toss) * 0.96 + 1px));
+  }
+
+  50% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.75), calc(var(--toss) * 1.0 + 2px));
+  }
+
+  60% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.84), calc(var(--toss) * 0.96 + 3px));
+  }
+
+  70% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.91), calc(var(--toss) * 0.84 + 4px));
+  }
+
+  80% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.96), calc(var(--toss) * 0.64 + 6px));
+  }
+
+  90% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.99), calc(var(--toss) * 0.36 + 7px));
   }
 }

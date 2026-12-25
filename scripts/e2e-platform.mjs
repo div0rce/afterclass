@@ -176,6 +176,10 @@ try {
   check('nothing on it is up or down', (await tall(page)) <= 0, `${await tall(page)}px`);
   await shots(page, 'start-pixel');
   await page.getByRole('button', { name: 'Gold' }).click();
+  // It lands the way a pixel lands on Quad: it falls, hits, and throws chips of its own color.
+  const flying = () => page.locator('.lg-chip').evaluateAll((chips) => chips.filter((chip) => getComputedStyle(chip).opacity === '1').length);
+  check('the pixel throws chips as it lands', (await until(flying, (n) => n > 5, 2000)) > 5);
+  check('and none of them is left on the board', (await until(flying, (n) => n === 0, 2000)) === 0);
   check('one tap places it, and the way in comes by itself', await showing(page, 'Your seat is open.'), await title(page));
   check('on is from the right', (await cameFrom(page)) === 'right', String(await cameFrom(page)));
   await page.getByRole('button', { name: 'Back' }).click();
