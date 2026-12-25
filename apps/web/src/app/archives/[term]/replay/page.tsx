@@ -8,6 +8,8 @@ import { useParams } from 'next/navigation';
 import { fetchArchiveAt, fetchReplayMeta } from '@/archives/archives-client';
 import { paintSnapshot } from '@/archives/paint-snapshot';
 import { replayStep, nextReplaySeq, frameInterval, isReplayFrameCurrent } from '@/archives/replay';
+import { termFromParam } from '@/archives/term-param';
+import { GameMe } from '@/components/game-bar';
 import { AppBar } from '@/components/ui/app-bar';
 import { mainNav } from '@/components/main-nav';
 import { useTenant } from '@/components/tenant-provider';
@@ -19,8 +21,7 @@ const SPEEDS = [0.5, 1, 2, 4] as const;
 
 export default function ReplayPage(): React.ReactElement {
   const params = useParams();
-  const raw = params['term'];
-  const term = typeof raw === 'string' ? raw : Array.isArray(raw) ? (raw[0] ?? '') : '';
+  const term = termFromParam(params['term']);
   const tenant = useTenant();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [maxSeq, setMaxSeq] = useState<number | null>(null);
@@ -121,10 +122,11 @@ export default function ReplayPage(): React.ReactElement {
         <AppBar
           tenantLabel={tenant?.title ?? null}
           nav={mainNav('archive')}
-          right={<span className="quad-eyebrow">From the permanent history</span>}
+          right={<GameMe />}
         />
 
-        <div style={{ padding: 24 }}>
+        {/* The frame and its transport share one column, never wider than the screen is tall can show. */}
+        <div style={{ padding: 'clamp(16px, 4vw, 28px)', maxWidth: 'max(280px, min(100%, 100dvh - 260px))', margin: '0 auto', boxSizing: 'content-box' }}>
           <a
             href={`/archives/${encodeURIComponent(term)}`}
             className="quad-eyebrow"
@@ -133,21 +135,18 @@ export default function ReplayPage(): React.ReactElement {
             ← {term}
           </a>
 
-          <div style={{ marginBottom: 18 }}>
-            <h1 className="quad-pixel" style={{ fontSize: 22, lineHeight: 1.3, color: 'var(--ink)', margin: 0 }}>
+          <div style={{ marginBottom: 16 }}>
+            <h1 className="quad-pixel" style={{ fontSize: 16, lineHeight: 1.3, color: 'var(--text)', margin: 0 }}>
               Watch it unfold
             </h1>
-            <p style={{ fontSize: 21, color: 'var(--muted-label)', margin: '9px 0 0' }}>
-              From the first blank pixel to the final piece. Drag the scrubber to any moment.
-            </p>
           </div>
 
           {missing ? (
-            <div className="quad-card quad-card--card" style={{ padding: 20, fontSize: 20, color: 'var(--ink-strong)' }}>
+            <div className="quad-card quad-card--card" style={{ padding: 20, fontSize: 16, color: 'var(--text-soft)' }}>
               No archive for that term.
             </div>
           ) : loadError ? (
-            <div className="quad-card quad-card--card" style={{ padding: 20, fontSize: 20, color: 'var(--live-red)' }}>
+            <div className="quad-card quad-card--card" style={{ padding: 20, fontSize: 16, color: 'var(--live-red)' }}>
               Couldn’t load the replay — reload to try again.
             </div>
           ) : (
@@ -157,8 +156,8 @@ export default function ReplayPage(): React.ReactElement {
                 style={{
                   position: 'relative',
                   background: 'var(--canvas-well)',
-                  border: '3px solid var(--ink)',
-                  overflow: 'hidden',
+                  margin: '4px 12px 12px 4px',
+                  boxShadow: '0 0 0 4px var(--pit), 8px 8px 0 4px var(--pit)',
                 }}
               >
                 <canvas
@@ -184,8 +183,8 @@ export default function ReplayPage(): React.ReactElement {
                       placeItems: 'center',
                       margin: 0,
                       background: 'var(--canvas-well)',
-                      color: frameError ? 'var(--live-red)' : 'var(--ink)',
-                      fontSize: 20,
+                      color: frameError ? 'var(--live-red)' : 'var(--text)',
+                      fontSize: 16,
                     }}
                   >
                     {frameError ? 'Couldn’t load this replay frame.' : 'Loading frame…'}
@@ -199,58 +198,59 @@ export default function ReplayPage(): React.ReactElement {
                     left: 12,
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 10,
-                    background: 'var(--ink)',
-                    padding: '7px 13px',
+                    gap: 12,
+                    background: 'var(--pit)',
+                    borderRadius: 8,
+                    padding: '8px 12px',
                   }}
                 >
                   {ready ? (
                     <>
-                      <span className="quad-pixel" style={{ fontSize: 14, color: '#fff' }}>
+                      <span className="quad-pixel" style={{ fontSize: 12, color: '#fff' }}>
                         {pctLabel}%
                       </span>
-                      <span style={{ fontSize: 16, color: 'var(--muted-fainter)', textTransform: 'uppercase' }}>of term</span>
+                      <span style={{ fontSize: 14, color: 'var(--muted)', textTransform: 'uppercase' }}>of term</span>
                     </>
                   ) : (
-                    <span style={{ fontSize: 16, color: 'var(--muted-fainter)', textTransform: 'uppercase' }}>Loading…</span>
+                    <span style={{ fontSize: 14, color: 'var(--muted)', textTransform: 'uppercase' }}>Loading…</span>
                   )}
                 </div>
               </div>
 
               {/* Transport card. */}
-              <div className="quad-card" style={{ padding: '18px 20px', marginTop: 14 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+              <div className="quad-card" style={{ padding: 16, marginTop: 16 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
                   <button
                     type="button"
                     className="quad-btn quad-btn--primary"
                     onClick={togglePlay}
                     disabled={!ready}
                     aria-pressed={playing}
-                    style={{ minWidth: 110 }}
+                    style={{ minWidth: 96 }}
                   >
                     {playing ? 'Pause' : 'Play'}
                   </button>
 
                   {/* Custom scrubber drawn over the native range; fill + thumb track replayPct. */}
-                  <div style={{ position: 'relative', flex: 1, height: 26, display: 'flex', alignItems: 'center' }}>
+                  <div style={{ position: 'relative', flex: '1 1 160px', height: 44, display: 'flex', alignItems: 'center' }}>
                     <div
                       style={{
                         position: 'absolute',
                         left: 0,
                         right: 0,
-                        height: 14,
-                        background: 'var(--paper)',
-                        border: '2px solid var(--ink)',
+                        height: 12,
+                        borderRadius: 4,
+                        background: 'var(--surface-2)',
                       }}
                     />
                     <div
                       style={{
                         position: 'absolute',
                         left: 0,
-                        height: 14,
+                        height: 12,
                         width: fillWidth,
-                        background: 'var(--qa)',
-                        border: '2px solid var(--ink)',
+                        borderRadius: 4,
+                        background: 'var(--qa-lit)',
                       }}
                     />
                     <div
@@ -259,10 +259,10 @@ export default function ReplayPage(): React.ReactElement {
                         left: fillWidth,
                         marginLeft: -8,
                         width: 16,
-                        height: 24,
-                        background: 'var(--surface)',
-                        border: '2px solid var(--ink)',
-                        boxShadow: scrubFocus ? '0 0 0 3px var(--qa)' : undefined,
+                        height: 28,
+                        borderRadius: 4,
+                        background: 'var(--text)',
+                        boxShadow: scrubFocus ? '0 0 0 3px var(--qa-lit)' : 'var(--shadow-key)',
                       }}
                     />
                     <input
@@ -283,7 +283,7 @@ export default function ReplayPage(): React.ReactElement {
                         left: 0,
                         right: 0,
                         width: '100%',
-                        height: 26,
+                        height: 44,
                         margin: 0,
                         opacity: 0,
                         cursor: ready ? 'pointer' : 'not-allowed',
@@ -292,8 +292,8 @@ export default function ReplayPage(): React.ReactElement {
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 15, color: 'var(--muted-tag)', textTransform: 'uppercase' }}>Speed</span>
-                    <div role="group" aria-label="Playback speed" style={{ display: 'flex', gap: 6 }}>
+                    <span className="quad-stat-label">Speed</span>
+                    <div role="group" aria-label="Playback speed" style={{ display: 'flex', gap: 8 }}>
                       {SPEEDS.map((sp) => {
                         const active = speed === sp;
                         return (
@@ -303,16 +303,8 @@ export default function ReplayPage(): React.ReactElement {
                             aria-pressed={active}
                             disabled={!ready}
                             onClick={() => setSpeed(sp)}
-                            style={{
-                              padding: '7px 12px',
-                              border: '2px solid var(--ink)',
-                              boxShadow: '2px 2px 0 var(--ink)',
-                              fontFamily: 'inherit',
-                              fontSize: 16,
-                              cursor: ready ? 'pointer' : 'not-allowed',
-                              background: active ? 'var(--qa)' : 'var(--surface)',
-                              color: active ? '#fff' : 'var(--ink)',
-                            }}
+                            className={active ? 'quad-btn quad-btn--primary' : 'quad-btn'}
+                            style={{ minHeight: 40, padding: '0 12px' }}
                           >
                             {sp}×
                           </button>

@@ -3,6 +3,8 @@
 // the layout audit (scripts/layout-audit.mjs) on each: nothing scrolls sideways, nothing a player reads
 // or presses is off the screen, no text runs out of its box, and no two pieces of text overlap. It also
 // checks that every picture a page asks for arrives as a picture.
+// On a phone it also checks that no page is a dead end: each one is a lit tab or carries a back key in the
+// top left corner, and signed in that key is pressed and has to leave the page.
 //
 // The list of pages is read from apps/web/src/app, so a new page is walked the day it is added. A page
 // with a `[part]` in its path needs an entry in PARTS below; without one this script fails and says so.
@@ -16,7 +18,7 @@
 //
 //   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log DATABASE_URL=... node scripts/e2e-layout.mjs
 //   E2E_SHOTS=<folder> saves a screenshot of every page that fails. E2E_ONLY=/start,/plus walks only those.
-/* global document, window, Image */
+/* global Image, document, getComputedStyle, location, window */
 import { createRequire } from 'node:module';
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -267,6 +269,48 @@ async function fits(page, name) {
   if (was) await page.setViewportSize(was);
 }
 
+/**
+ * No screen is a dead end (docs/FRONTEND.md "The way back"). On a phone every page either is a place
+ * the player is standing on (its tab, or You, is lit) or carries one round key in the top left corner
+ * that is a real link to another page. A one-job page (sign-in, first run) has no tabs and keeps the
+ * name as its way out. With `press`, the key is pressed too and has to leave the page.
+ */
+async function wayBack(page, name, press) {
+  const found = await page.evaluate(() => {
+    const seen = (el) => {
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      if (s.display === 'none' || s.visibility === 'hidden' || r.width === 0 || r.height === 0) return null;
+      return { left: r.left, top: r.top, width: r.width, height: r.height, href: el.getAttribute('href') ?? '' };
+    };
+    const first = (selector) => [...document.querySelectorAll(selector)].map(seen).find(Boolean) ?? null;
+    return {
+      key: first('a.ac-back, a.quad-back, a.rm-round'),
+      lit: first('.ac-tabs a[aria-current="page"], .ac-bar a.ac-me[aria-current="page"]'),
+      tabs: first('.ac-tabs'),
+      name: first('.ac-bar a.ac-bar-mark'),
+      path: location.pathname,
+    };
+  });
+  if (found.lit) return;
+  if (!found.key) {
+    check(`${name} has a way back`, !found.tabs && Boolean(found.name), 'no back key in the bar, no lit tab, and no name to go home by');
+    return;
+  }
+  const { key } = found;
+  const to = key.href ? new URL(key.href, page.url()).pathname : '';
+  check(`${name}: the back key is thumb-sized, in the top left corner`, key.width >= 44 && key.height >= 44 && key.left < 96 && key.top < 140, `${Math.round(key.width)}x${Math.round(key.height)} at ${Math.round(key.left)},${Math.round(key.top)}`);
+  check(`${name}: the back key is a link to another page`, to !== '' && to !== found.path, `href ${key.href || '(none)'}`);
+  if (!press) return;
+  // A new player's practice round opens over the game; it is put away first, as a player would.
+  const skip = page.locator('dialog[open] .quad-tutorial__skip');
+  if (await skip.count()) await skip.click();
+  const from = new URL(page.url());
+  const pressed = await page.locator('a.ac-back:visible, a.quad-back:visible, a.rm-round:visible').first().click({ timeout: 5000 }).then(() => true, () => false);
+  const left = pressed && (await page.waitForURL((url) => url.pathname !== from.pathname || url.origin !== from.origin, { timeout: 8000 }).then(() => true, () => false));
+  check(`${name}: pressing the back key leaves the page`, left, pressed ? `still at ${page.url()}` : 'the key could not be pressed: something covers it');
+}
+
 async function open(page, url) {
   await page.goto(url);
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // a game keeps a socket open
@@ -298,7 +342,10 @@ function pictures(page) {
   return async () => {
     // A file that arrived as a picture and cannot be drawn (a corrupt PNG, an SVG that does not parse):
     // each one is decoded again in the page, so an SVG <image> and a CSS background are judged like an <img>.
-    const urls = [...new Set(arrived)];
+    // Only on a page of the picture's own host: a page may draw its own pictures and no one else's
+    // (img-src 'self'), and the back key that ends a page's turn can land on the other host.
+    const here = new URL(page.url()).origin;
+    const urls = [...new Set(arrived)].filter((src) => new URL(src).origin === here);
     const undrawn = await page.evaluate(
       (list) =>
         Promise.all(
@@ -349,6 +396,8 @@ try {
       await fits(page, `${url} (${who})`);
       const broken = await brokenPictures();
       check(`${url} (${who}): every picture loads`, broken.length === 0, broken.slice(0, 6).join('\n       '));
+      // Last, because it leaves the page. Pressed once per page, signed in: that is where every room opens.
+      await wayBack(page, `${url} (${who})`, who === 'signed in');
     }
     await page.close();
   }

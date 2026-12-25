@@ -1,76 +1,67 @@
 /* ============================================================================
- * Quad design language — tokens + reusable primitives.
+ * Quad's design language: tokens and the parts every Quad screen shares.
  *
- * The system is "paper + ink": a warm paper field, hard near-black borders, and
- * flat offset shadows (no blur). Two display faces — a pixel face for titles and
- * numbers, a tall monospace for body and data. Every accent surface tracks the
- * tenant theme through --qa, which is derived from the server-injected
- * --tenant-primary; nothing here hardcodes a campus color.
+ * Quad is a game inside Afterclass (docs/DESIGN.md §7), so it stands in the same
+ * night as every Afterclass room: the night field, deck panels, paper type, the
+ * ticket yellow, chunky keys with a hard shadow that press down. What stays
+ * Quad's own is the pixel: the pixel face for its name, its numbers and its keys,
+ * square swatches, crisp one-pixel art. The text face is Afterclass's.
+ *
+ * Every accent tracks the campus through --qa, derived from the server-injected
+ * --tenant-primary; nothing here hardcodes a campus color. The values of the
+ * night are the ones .ac-root holds in platform/platform.css.
  * ==========================================================================*/
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  /* Surfaces */
-  --paper: #f2f1ec;
-  --surface: #ffffff;
+  /* The night (same values as .ac-root) */
+  --field: #0b0e24;
+  --surface: #141838;
+  --surface-2: #1e2456;
+  --edge: #2a3070;
+  --pit: #05071a;
+  --text: #f7f4ea;
+  --text-soft: #d9dbea;
+  --muted: #a3a8c8;
+  --faint: #6f76a3;
+  --lit-ink: #0b0d1c;
+  --ticket: #ffd635;
   --canvas-well: #f4f4f4;
 
-  /* Ink + muted scale */
-  --ink: #141414;
-  --ink-strong: #34342f;
-  --ink-soft: #3a3a36;
-  --muted: #6e6e6e;
-  --muted-label: #57574f;
-  --muted-tag: #74746d;
-  --muted-faint: #a8a8a2;
-  --muted-fainter: #b8b8b2;
-  --muted-on-disabled: #9a9a95;
-  --disabled-bg: #e6e5df;
-
-  /* Hairlines + rails */
-  --hairline: #f4f4f0;
-  --hairline-2: #edede8;
-  --rail: #e4e3dc;
-
-  /* Status + accents that are NOT tenant-derived (semantic, fixed) */
-  --live-green: #2e8b57;
-  --live-red: #e8392b;
-  --status-blue: #1d70b8;
-  --status-sky: #2e9be6;
-  --status-orange: #ff9f45;
-  --pumpkin: #e0670a;
+  /* Status colors, picked to read on the night */
+  --live-green: #3ddc84;
+  --live-red: #ff5c5c;
+  --status-blue: #8fa8ff;
+  --status-orange: #ffb35c;
+  --pumpkin: #ff9d4d;
   --silver: #c9cdd4;
-  --bronze: #9c5a2a;
+  --bronze: #c98a5a;
 
-  /* Structure */
+  /* Structure: lines are two pixels, the board's frame three */
   --border-structural: 3px;
   --border-component: 2px;
+  --radius-key: 12px;
+  --radius-card: 16px;
 
-  /* Flat offset shadows (all share the ink color) */
-  --shadow-board: 7px 7px 0 var(--ink);
-  --shadow-lg: 6px 6px 0 var(--ink);
-  --shadow-card: 5px 5px 0 var(--ink);
-  --shadow-md: 4px 4px 0 var(--ink);
-  --shadow-sm: 3px 3px 0 var(--ink);
-  --shadow-xs: 2px 2px 0 var(--ink);
+  /* Hard shadows, all falling down and to the right (docs/DESIGN.md §1.3) */
+  --shadow-board: 8px 8px 0 var(--pit);
+  --shadow-card: 4px 4px 0 var(--pit);
+  --shadow-key: 0 4px 0 var(--pit);
 
-  /* Display faces (filled by next/font in layout.tsx; fallbacks keep type usable
-   * before the webfont loads or if it is unavailable) */
-  --font-pixel-fallback: ui-monospace, "Courier New", monospace;
-  --font-mono-fallback: ui-monospace, "Courier New", monospace;
+  --font-pixel-fallback: ui-monospace, 'Courier New', monospace;
+  --font-mono-fallback: ui-monospace, 'Courier New', monospace;
 }
 
-/* Tenant accent, derived from the injected --tenant-primary. Declared on <body>
- * because layout.tsx injects --tenant-primary on the body element — aliasing on
- * :root would pin --qa to the fallback and ignore the real tenant value. The mix
- * ratios mirror the design's theme function (strong = 22% black; tint = 82%
- * white; tint2 = 93% white). */
+/* The campus accent, derived from the injected --tenant-primary. Declared on <body> because
+ * layout.tsx injects --tenant-primary there. --qa is a fill (white type reads on it); --qa-lit is the
+ * same hue lifted until it reads as type on the night; the tints are the accent sunk into a deck. */
 body {
-  --qa: var(--tenant-primary, var(--ink));
-  --qa-strong: color-mix(in srgb, var(--qa) 78%, #000);
-  --qa-tint: color-mix(in srgb, var(--qa) 18%, #fff);
-  --qa-tint2: color-mix(in srgb, var(--qa) 7%, #fff);
+  --qa: var(--tenant-primary, var(--surface-2));
+  --qa-strong: color-mix(in srgb, var(--qa) 55%, #000);
+  --qa-lit: color-mix(in srgb, var(--qa) 62%, #fff);
+  --qa-tint: color-mix(in srgb, var(--qa) 34%, var(--surface));
+  --qa-tint2: color-mix(in srgb, var(--qa) 16%, var(--surface));
 }
 
 * {
@@ -85,17 +76,18 @@ body {
 
 body {
   min-height: 100vh;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-mono), var(--font-mono-fallback);
-  font-size: 18px;
+  background: var(--field);
+  color: var(--text);
+  font-family: var(--font-text), system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: var(--ink);
-  color: #fff;
+  background: var(--text);
+  color: var(--lit-ink);
 }
 
 a {
@@ -121,27 +113,17 @@ a {
     opacity: 0;
   }
 }
-@keyframes qpop {
-  0% {
-    transform: scale(0);
-  }
-  50% {
-    transform: scale(1.3);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
 
 /* ----- Type ----- */
 .quad-pixel {
   font-family: var(--font-pixel), var(--font-pixel-fallback);
 }
 .quad-eyebrow {
-  font-size: 16px;
-  letter-spacing: 0.1em;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted-label);
+  color: var(--muted);
 }
 
 /* Crisp pixels wherever a board canvas is shown. */
@@ -149,115 +131,158 @@ a {
   image-rendering: pixelated;
 }
 
-/* ----- Panel: the outer "board" surface (paper, dotted texture, hard frame) ----- */
+/* ----- A Quad screen: the night, edge to edge, under the bar ----- */
+.quad-page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
 .quad-panel {
   flex: 1;
   min-height: 0;
-  background-color: var(--paper);
-  background-image: radial-gradient(#0000000d 1px, transparent 1.3px);
-  background-size: 5px 5px;
-  border: var(--border-structural) solid var(--ink);
-  box-shadow: var(--shadow-board);
-  overflow: hidden;
 }
-/* The app screen frame: full-bleed, so the app bar spans edge to edge and content
- * sits on the paper field below it (matching the live-canvas screen). */
-.quad-surface {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  overflow: visible;
+/* A caption from the design boards, not app chrome: the bar and each screen's heading carry the context. */
+.quad-board-label {
+  display: none;
 }
 
-/* ----- Card: inner white block with a flat shadow ----- */
+/* ----- Card: a deck with a hard shadow ----- */
 .quad-card {
   background: var(--surface);
-  border: var(--border-component) solid var(--ink);
-  box-shadow: var(--shadow-md);
-}
-.quad-card--sm {
-  box-shadow: var(--shadow-sm);
-}
-.quad-card--card {
+  border: var(--border-component) solid var(--edge);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
 }
-.quad-card--lg {
-  box-shadow: var(--shadow-lg);
-}
-.quad-card--flat {
+.quad-card--sm {
+  border-radius: var(--radius-key);
   box-shadow: none;
 }
+.quad-card--card {
+  overflow: hidden;
+}
 
-/* ----- Button ----- */
-.quad-btn {
+/* ----- Nothing here yet: a small empty board, one line, one way on ----- */
+.quad-empty {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.quad-empty p {
+  margin: 0;
+}
+.quad-empty__board {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 8px;
+  background: var(--canvas-well);
+  box-shadow:
+    0 0 0 4px var(--pit),
+    4px 4px 0 4px var(--pit);
+  color: #c4c6d6;
+}
+
+/* A finished board, small: the head of its card in the archive. */
+.quad-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--canvas-well);
+  font-size: 12px;
+  color: #8f93ad;
+}
+.quad-thumb > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ----- Keys: chunky, with a hard shadow that presses down ----- */
+.quad-btn,
+.quad-key {
+  --face: var(--surface-2);
+  --face-ink: var(--text);
+  --face-shade: var(--pit);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  padding: 9px 16px;
-  border: var(--border-component) solid var(--ink);
-  box-shadow: var(--shadow-sm);
-  background: var(--surface);
-  color: var(--ink);
-  font-family: var(--font-mono), var(--font-mono-fallback);
-  font-size: 18px;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-key);
+  background: var(--face);
+  color: var(--face-ink);
+  font: 800 1rem/1 var(--font-text), system-ui, sans-serif;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
+  box-shadow: 0 4px 0 var(--face-shade);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
 }
-.quad-btn--primary {
-  background: var(--qa);
-  color: #fff;
+.quad-btn--primary,
+.quad-key {
+  --face: var(--qa);
+  --face-ink: #fff;
+  --face-shade: var(--qa-strong);
 }
 .quad-btn--lg {
-  padding: 13px 22px;
-  box-shadow: var(--shadow-md);
-  font-size: 21px;
+  min-height: 56px;
+  padding: 0 24px;
+  font-family: var(--font-pixel), var(--font-pixel-fallback);
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: uppercase;
+}
+.quad-key--small {
+  min-height: 40px;
+  padding: 0 12px;
+}
+/* A paper key: beside the plate, where a second key in the game's color would blur into it. */
+.quad-key--lit {
+  --face: var(--text);
+  --face-ink: var(--lit-ink);
+  --face-shade: var(--pit);
+}
+:is(.quad-btn, .quad-key):not(:disabled, [aria-disabled='true']):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 var(--face-shade);
+}
+:is(.quad-btn, .quad-key):not(:disabled, [aria-disabled='true']):active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--face-shade);
 }
 .quad-btn:disabled,
-.quad-btn[aria-disabled="true"] {
-  background: var(--disabled-bg);
-  color: var(--muted-on-disabled);
+.quad-btn[aria-disabled='true'] {
+  opacity: 0.5;
   cursor: not-allowed;
 }
-
-/* ----- Pill: small status chip (dot + label) ----- */
-.quad-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 11px;
-  border: var(--border-component) solid var(--ink);
-  background: var(--surface);
-  box-shadow: var(--shadow-xs);
-  font-size: 18px;
-  color: var(--ink-soft);
-}
-.quad-pill--flush {
-  box-shadow: none;
-}
-.quad-pill--accent {
-  background: var(--qa-tint2);
-}
-.quad-pill--paper {
-  background: var(--paper);
+:is(.quad-btn, .quad-key, .quad-back, .quad-tix, .quad-me, .quad-plate, .quad-navlink, .quad-hud-btn):focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
 }
 
-/* ----- Badge: bordered uppercase tag ----- */
+/* ----- Badge: a small tag ----- */
 .quad-badge {
   display: inline-block;
-  padding: 2px 8px;
-  border: var(--border-component) solid var(--ink);
-  background: var(--paper);
-  font-size: 15px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--ink-strong);
+  color: var(--text-soft);
 }
 
 /* ----- Status dot ----- */
@@ -270,938 +295,247 @@ a {
   animation: qblink 1s steps(1, end) infinite;
 }
 
-/* ----- Stat block: a label + a pixel-face value ----- */
+/* ----- Stat block: a label and a pixel-face value ----- */
 .quad-stat-label {
-  font-size: 15px;
-  letter-spacing: 0.02em;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted-tag);
+  color: var(--muted);
 }
 .quad-stat-value {
   font-family: var(--font-pixel), var(--font-pixel-fallback);
-  color: var(--ink);
+  font-weight: 400;
+  color: var(--text);
 }
 
-/* ----- Segmented toggle ----- */
-.quad-segmented {
-  display: inline-flex;
-  border: var(--border-component) solid var(--ink);
-  box-shadow: var(--shadow-sm);
-}
-.quad-segmented > * {
-  padding: 9px 16px;
-  background: var(--surface);
-  color: var(--muted-tag);
-  font-family: var(--font-mono), var(--font-mono-fallback);
-  font-size: 18px;
-  text-transform: uppercase;
-  border: 0;
-  border-left: var(--border-component) solid var(--ink);
-  cursor: pointer;
-}
-.quad-segmented > *:first-child {
-  border-left: 0;
-}
-.quad-segmented > [aria-pressed="true"],
-.quad-segmented > .is-active {
-  background: var(--qa);
-  color: #fff;
-}
-
-/* ----- App bar (top chrome) ----- */
+/* ----- The bar along the top of a Quad screen: the way back, the game's plate, its pages, and you.
+ * The same row as the Afterclass bar: 44px keys on the night, nothing boxed in. ----- */
 .quad-appbar {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 20px;
-  height: 62px;
-  background: var(--surface);
-  border-bottom: var(--border-structural) solid var(--ink);
-}
-.quad-appbar--dark {
-  background: var(--ink);
-  border-bottom-color: var(--ink);
-  color: #fff;
+  gap: 8px 16px;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
 }
 .quad-appbar__left,
 .quad-appbar__right {
   display: flex;
+  flex: none;
   align-items: center;
-}
-.quad-appbar__left {
-  gap: 24px;
-  flex: 1 1 auto;
-  min-width: 0;
+  gap: 8px;
 }
 .quad-appbar__right {
-  gap: 12px;
-  flex: none;
   margin-left: auto;
-  justify-content: flex-end;
 }
-.quad-appbar__brand {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-}
-.quad-wordmark {
-  font-family: var(--font-pixel), var(--font-pixel-fallback);
-  font-size: 17px;
-  color: var(--qa);
-  transition: color 0.1s ease;
-}
-.quad-appbar--dark .quad-wordmark {
-  color: #fff;
-}
-.quad-appbar--dark .quad-appbar__tenant {
-  color: var(--muted-fainter);
-  border-left-color: #3a3a36;
-}
+/* The campus beside the plate, at a desk. */
 .quad-appbar__tenant {
-  font-size: 18px;
-  color: var(--muted-tag);
-  padding-left: 11px;
-  border-left: var(--border-component) solid var(--rail);
+  padding-left: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: var(--muted);
 }
 .quad-nav {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  gap: 20px;
-  font-size: 21px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  gap: 4px;
+  min-width: 0;
+}
+/* On a phone the keys keep the first row and the pages take the one under it. */
+@media (max-width: 720px) {
+  .quad-appbar__tenant {
+    display: none;
+  }
+  .quad-nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+/* The narrowest phones: tighter gutters, so the keys still share the first row. */
+@media (max-width: 340px) {
+  .quad-appbar {
+    column-gap: 8px;
+    padding-right: max(8px, env(safe-area-inset-right));
+    padding-left: max(8px, env(safe-area-inset-left));
+  }
+  .quad-appbar .quad-plate {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
 }
 .quad-navlink {
-  position: relative;
-  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-weight: 800;
   text-decoration: none;
+  white-space: nowrap;
+}
+.quad-navlink:hover {
+  color: var(--text);
 }
 .quad-navlink--active {
-  color: var(--ink);
-}
-.quad-appbar--dark .quad-navlink {
-  color: #fff;
-}
-.quad-appbar--dark .quad-navlink--active {
-  color: #fff;
-}
-.quad-navlink--active::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -18px;
-  height: 3px;
   background: var(--qa);
+  color: #fff;
+}
+.quad-navlink--active:hover {
+  color: #fff;
 }
 
-/* ----- Pixel logo mark (2x2, diagonal cells accented) ----- */
+/* The way out to the arcade: the round key the room has, in the same corner. */
+.quad-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text);
+  text-decoration: none;
+  box-shadow: var(--shadow-key);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+.quad-back:hover {
+  transform: translateY(-1px);
+}
+.quad-back:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--pit);
+}
+
+/* The plate: Quad's name in its own pixel face, on its own color, like its cover in the arcade. */
+.quad-plate {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  min-height: 44px;
+  align-content: center;
+  overflow: hidden;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-key);
+  background: var(--qa);
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  box-shadow: 0 4px 0 var(--qa-strong);
+}
+button.quad-plate {
+  cursor: pointer;
+}
+.quad-plate__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.quad-plate__caret {
+  font-size: 12px;
+  line-height: 1;
+}
+.quad-wordmark {
+  font-family: var(--font-pixel), var(--font-pixel-fallback);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+/* The mark: a 2x2 pixel grid, two cells lit. On the plate the lit cells are paper. */
 .quad-logo {
   display: grid;
   gap: 2px;
 }
 .quad-logo > i {
   display: block;
-  box-shadow: inset 0 0 0 1px var(--ink);
-  background: #fff;
-  transition: background 0.1s ease;
+  background: #ffffff59;
 }
 .quad-logo > i:nth-child(1),
 .quad-logo > i:nth-child(4) {
-  background: var(--qa);
-}
-.quad-appbar--dark .quad-logo > i {
-  box-shadow: inset 0 0 0 1px #fff;
-  background: var(--ink);
-}
-.quad-appbar--dark .quad-logo > i:nth-child(1),
-.quad-appbar--dark .quad-logo > i:nth-child(4) {
   background: #fff;
 }
 
-/* ----- User chip (handle + avatar) ----- */
-.quad-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--surface);
-  border: var(--border-component) solid var(--ink);
-  padding: 4px 6px 4px 12px;
-  font-size: 20px;
-  color: var(--ink);
-}
-.quad-avatar {
+/* The live light and its line. */
+.quad-live {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: var(--qa-tint);
-  border: var(--border-component) solid var(--ink);
-  color: var(--ink);
-  font-family: var(--font-pixel), var(--font-pixel-fallback);
-}
-.quad-session-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-.quad-session-signout {
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  font-size: 16px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted-tag);
-  cursor: pointer;
-}
-.quad-session-signout:hover {
-  color: var(--ink);
-}
-
-/* ----- Signed-in user menu (chip button + dropdown) ----- */
-.quad-usermenu {
-  position: relative;
-  display: inline-flex;
-}
-.quad-usermenu__chip {
-  cursor: pointer;
-  font: inherit;
-  font-size: 20px;
-}
-.quad-usermenu__caret {
+  gap: 8px;
+  min-width: 0;
   font-size: 12px;
-  color: var(--muted-tag);
-  margin-left: 2px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
 }
-.quad-usermenu__chip:focus-visible {
-  outline: 3px solid var(--status-blue);
-  outline-offset: 2px;
+/* The live count or the next live hour, after LIVE; it is the part that gives on a narrow phone. */
+.quad-live-now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.quad-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 30;
-  min-width: 190px;
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border: var(--border-component) solid var(--ink);
-  box-shadow: var(--shadow-sm);
-}
-.quad-menu__item {
-  appearance: none;
-  background: none;
-  border: 0;
-  font: inherit;
-  font-size: 18px;
-  text-align: left;
-  padding: 10px 16px;
-  color: var(--ink);
-  cursor: pointer;
-}
-.quad-menu__item:hover {
-  background: var(--qa-tint2);
-}
-.quad-menu__item:focus-visible {
-  outline: 3px solid var(--status-blue);
-  outline-offset: -3px;
-}
-.quad-menu__item--separated {
-  border-top: var(--border-component) solid var(--ink);
-}
-.quad-menu__item--destructive {
-  color: var(--muted-tag);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-size: 16px;
-}
-.quad-menu__item--destructive:hover {
-  color: var(--ink);
+.quad-live-now::before {
+  content: '· ';
 }
 
-/* ----- Interaction: hover lift + active press (the offset-shadow "tactile" feel) ----- */
-.quad-btn,
-.quad-hud-btn,
-.quad-swatch,
-.quad-segmented > * {
-  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease, color 0.1s ease;
-}
-.quad-btn:not(:disabled):hover,
-.quad-hud-btn:hover {
-  transform: translate(-1px, -1px);
-}
-.quad-btn:not(:disabled):active,
-.quad-hud-btn:active {
-  transform: translate(2px, 2px);
-  box-shadow: none;
-}
-.quad-btn--primary:not(:disabled):hover {
-  background: var(--qa-strong);
-}
-.quad-swatch:hover {
-  transform: translate(-1px, -1px);
-}
-.quad-segmented > *:not([aria-pressed='true']):not(.is-active):hover {
-  background: var(--paper);
-  color: var(--ink);
-}
-.quad-navlink {
-  transition: color 0.1s ease;
-}
-.quad-navlink:hover {
-  color: var(--qa);
-}
-.quad-appbar--dark .quad-navlink:hover {
-  color: #fff;
-}
-/* Wordmark + mark link home. */
-.quad-appbar__home {
+/* Your tickets and you: the Afterclass bar's own two keys. */
+.quad-tix {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 11px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--ticket);
+  color: var(--lit-ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
   text-decoration: none;
-}
-.quad-appbar:not(.quad-appbar--dark) .quad-appbar__home:hover .quad-wordmark {
-  color: var(--ink);
-}
-.quad-appbar:not(.quad-appbar--dark) .quad-appbar__home:hover .quad-logo > i:nth-child(1),
-.quad-appbar:not(.quad-appbar--dark) .quad-appbar__home:hover .quad-logo > i:nth-child(4) {
-  background: var(--ink);
-}
-
-/* ----- Profile screen ----- */
-.quad-profile {
-  padding: 28px;
-}
-.quad-profile__state {
-  margin: 0;
-  color: var(--muted-label);
-  font-size: 20px;
-}
-.quad-profile__state h1 {
-  margin: 0 0 10px;
-  color: var(--ink);
-  font-size: 22px;
-}
-.quad-profile__state p {
-  margin: 0;
-}
-.quad-profile__hero {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 22px;
-  margin-bottom: 26px;
-}
-.quad-profile__identity {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 17px;
-}
-.quad-profile__mark {
-  display: grid;
-  width: 70px;
-  height: 70px;
-  flex: none;
-  place-items: center;
-  background: var(--ink);
-  color: #fff;
-  font-size: 24px;
-}
-.quad-profile__name-block {
-  min-width: 0;
-}
-.quad-profile__handle-row {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-.quad-profile__handle {
-  margin: 0;
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 22px;
-  line-height: 1;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.quad-profile__meta {
-  margin: 8px 0 0;
-  color: var(--muted-label);
-  font-size: 18px;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-.quad-profile .quad-segmented {
-  flex: none;
-}
-.quad-profile .quad-segmented > [aria-pressed='true'] {
-  background: var(--ink);
-  color: #fff;
-}
-.quad-profile__stats {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(150px, 1fr));
-  gap: 16px;
-  margin-bottom: 26px;
-}
-.quad-profile__stat {
-  min-height: 98px;
-  padding: 18px;
-  background: var(--surface);
-  border: var(--border-component) solid var(--ink);
-  box-shadow: var(--shadow-md);
-}
-.quad-profile__stat-value {
-  margin-top: 9px;
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 25px;
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.quad-profile__empty-value {
-  margin-top: 15px;
-  color: var(--muted-label);
-  font-size: 18px;
-}
-.quad-profile__favorite {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin-top: 12px;
-  min-width: 0;
-  color: var(--ink);
-  font-size: 18px;
-}
-.quad-profile__favorite span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.quad-profile__swatch {
-  display: inline-block;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border: var(--border-component) solid var(--ink);
-}
-.quad-profile__content {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 390px);
-  gap: 18px;
-  align-items: start;
-}
-.quad-profile-card {
-  min-width: 0;
-  padding: 20px 22px;
-  background: var(--surface);
-  border: var(--border-component) solid var(--ink);
-  box-shadow: var(--shadow-md);
-}
-.quad-profile-card__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.quad-profile-card__head span {
-  color: var(--muted-faint);
-  font-size: 15px;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.quad-profile-card__title {
-  margin: 0;
-  color: var(--ink);
-  font-family: var(--font-pixel), var(--font-pixel-fallback);
-  font-size: 18px;
-  font-weight: 400;
-  line-height: 1.1;
-}
-.quad-heatmap {
-  max-width: 100%;
-  overflow-x: auto;
-  padding-bottom: 2px;
-}
-.quad-heatmap__months {
-  display: grid;
-  grid-template-columns: repeat(17, 14px);
-  column-gap: 3px;
-  margin-left: 22px;
-  min-width: max-content;
-  height: 18px;
-  color: var(--muted-faint);
-  font-size: 11px;
-  line-height: 1;
-}
-.quad-heatmap__months span {
-  min-width: 38px;
-  text-transform: uppercase;
-}
-.quad-heatmap__body {
-  display: grid;
-  grid-template-columns: 14px max-content;
-  gap: 8px;
-  min-width: max-content;
-}
-.quad-heatmap__days {
-  display: grid;
-  grid-template-rows: repeat(7, 14px);
-  row-gap: 3px;
-  color: var(--muted-faint);
-  font-size: 11px;
-  line-height: 14px;
-  text-align: center;
-}
-.quad-heatmap__grid {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-columns: repeat(17, 14px);
-  grid-template-rows: repeat(7, 14px);
-  gap: 3px;
-}
-.quad-heatmap__cell,
-.quad-heatmap__legend i {
+.quad-me {
   display: block;
-  width: 14px;
-  height: 14px;
-  box-shadow: inset 0 0 0 1px #00000012;
-}
-.quad-heatmap__legend {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 13px;
-  min-width: max-content;
-  color: var(--muted-faint);
-  font-size: 13px;
-  text-transform: uppercase;
-}
-.quad-profile-recent {
-  padding-bottom: 16px;
-}
-.quad-profile-recent__list {
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.quad-profile-recent__row {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 2px solid var(--hairline-2);
-}
-.quad-profile-recent__coord {
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 17px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.quad-profile-recent__status {
-  font-size: 13px;
-  text-transform: uppercase;
-}
-.quad-profile-recent__status--surviving {
-  color: var(--live-green);
-}
-.quad-profile-recent__status--overwritten {
-  color: var(--muted-faint);
-}
-.quad-profile-recent__empty,
-.quad-profile-recent__note {
-  color: var(--muted-label);
-  font-size: 16px;
-}
-.quad-profile-recent__empty {
-  margin: 14px 0 0;
-}
-.quad-profile-recent__note {
-  margin: 18px 0 0;
-  line-height: 1.55;
-}
-
-/* ----- Generic page wrapper (full-bleed app screen) ----- */
-.quad-page {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-}
-/* The design-board caption is a design-tool artifact, not app chrome — the app bar
- * and each screen's own heading carry the context. */
-.quad-board-label {
-  display: none;
-}
-
-/* ----- Responsive (mobile-first product target: PRIN-MOBILE-FIRST) ----- */
-/* The canvas screen keeps its own breakpoints in canvas/game.css. */
-@media (max-width: 760px) {
-  .quad-profile {
-    padding: 20px;
-  }
-  .quad-profile__hero {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .quad-profile__identity {
-    align-items: flex-start;
-  }
-  .quad-profile__mark {
-    width: 58px;
-    height: 58px;
-    font-size: 20px;
-  }
-  .quad-profile__handle {
-    font-size: 19px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .quad-profile__meta {
-    font-size: 16px;
-  }
-  .quad-profile .quad-segmented {
-    align-self: flex-start;
-  }
-  .quad-profile__stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .quad-profile__stat {
-    min-height: 92px;
-    padding: 16px;
-  }
-  .quad-profile__stat:last-child {
-    grid-column: 1 / -1;
-  }
-  .quad-profile__content {
-    grid-template-columns: 1fr;
-  }
-  .quad-profile-card {
-    padding: 18px;
-  }
-}
-
-/* On phones the app bar wraps instead of overflowing, and nav/labels shrink. */
-@media (max-width: 640px) {
-  .quad-page {
-    padding: 18px 14px 44px;
-  }
-  .quad-appbar {
-    height: auto;
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 12px 16px;
-  }
-  .quad-appbar__left {
-    width: 100%;
-    flex-wrap: wrap;
-    gap: 10px 16px;
-  }
-  .quad-appbar__right {
-    width: auto;
-    margin-left: auto;
-    justify-content: flex-end;
-  }
-  .quad-nav {
-    width: 100%;
-    flex-wrap: wrap;
-    font-size: 18px;
-    gap: 14px;
-  }
-  .quad-navlink--active::after {
-    bottom: -6px;
-  }
-  .quad-board-label {
-    font-size: 14px;
-  }
-}
-
-/* ----- Friends area (/friends, /friends/add) ----- */
-.quad-friends {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 24px;
-}
-.quad-friends__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-.quad-friends__head h1 {
-  font-size: 20px;
-  color: var(--ink);
-  margin: 0;
-}
-.quad-friends__note {
-  font-size: 19px;
-  color: var(--muted-tag);
-  margin: 6px 0 0;
-}
-.quad-friends__search {
-  width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-  font-size: 20px;
-  padding: 12px 14px;
-  background: var(--surface);
-  border: var(--border-component) solid var(--ink);
-  color: var(--ink);
-}
-.quad-friends__search:focus-visible {
-  outline: 3px solid var(--status-blue);
-  outline-offset: 2px;
-}
-.quad-friends section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.quad-friends section .quad-eyebrow {
-  margin-top: 8px;
-}
-.quad-friends__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.quad-friends__row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
-  background: var(--surface);
-  border: var(--border-component) solid var(--ink);
-}
-.quad-friends__avatar {
+  flex: none;
   width: 40px;
   height: 40px;
-  font-size: 18px;
-  flex: 0 0 auto;
+  border-radius: 12px;
 }
-.quad-friends__row-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 20px;
+.quad-me .ac-avatar {
+  display: block;
+  width: 40px;
+  height: 40px;
+  border-radius: 22%;
+  background: var(--surface-2);
+  overflow: hidden;
 }
-.quad-friends__row-main a {
-  color: var(--ink);
-  text-decoration: none;
+.quad-me .ac-avatar--mark {
+  padding: 6px;
 }
-.quad-friends__row-main a:hover {
-  text-decoration: underline;
-}
-.quad-friends__display {
-  font-size: 17px;
-  color: var(--muted-tag);
-}
-.quad-friends__remove {
-  color: var(--muted-tag);
-}
-.quad-friends__remove:hover {
-  color: var(--live-red);
-  border-color: var(--live-red);
-}
-.quad-friends__empty {
-  padding: 16px 14px;
-  font-size: 19px;
-  color: var(--muted-tag);
+.quad-me .ac-pixels {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-/* ----- Guilds (/guilds, /guilds/new, /guilds/[slug]) ----- */
-.quad-guild__form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 520px;
-}
-.quad-guild__label {
-  font-size: 16px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted-label);
-  margin-top: 8px;
-}
-.quad-guild__optional {
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--muted-faint);
-}
-.quad-guild__textarea {
-  resize: vertical;
-  min-height: 72px;
-  line-height: 1.4;
-}
-.quad-guild__error {
-  color: var(--live-red);
-  font-size: 18px;
-  margin: 4px 0 0;
-}
-.quad-guild__form .quad-btn {
-  align-self: flex-start;
-  margin-top: 12px;
-}
-.quad-guild__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-.quad-guild__header h1 {
-  font-size: 20px;
-  color: var(--ink);
-  margin: 0;
-}
-.quad-guild__desc {
-  font-size: 20px;
-  color: var(--ink-strong);
-  margin: 8px 0 0;
-  max-width: 60ch;
-}
-.quad-guild__actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 0 0 auto;
-}
-.quad-guild__row {
-  align-items: center;
-}
-
-/* ----- Onboarding (/onboarding) ----- */
-.quad-onb {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 24px;
-  max-width: 620px;
-  margin: 0 auto;
-}
-.quad-onb__top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  border-bottom: var(--border-structural) solid var(--ink);
-  padding-bottom: 14px;
-}
-.quad-onb__progress {
-  font-size: 17px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted-tag);
-}
-.quad-onb__card {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 28px;
-}
-.quad-onb__card h1 {
-  font-size: 20px;
-  color: var(--ink);
-  margin: 0;
-}
-.quad-onb__lead {
-  font-size: 20px;
-  line-height: 1.45;
-  color: var(--ink-strong);
-  margin: 0;
-}
-.quad-onb__handle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 24px;
-  color: var(--muted-tag);
-}
-.quad-onb__handle .quad-friends__search {
-  flex: 1;
-}
-.quad-onb__hint {
-  font-size: 17px;
-  color: var(--muted-tag);
-  margin: 0;
-}
-.quad-onb__actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-.quad-onb__skip {
-  background: none;
-  border: 0;
-  font: inherit;
-  font-size: 17px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted-tag);
-  cursor: pointer;
-}
-.quad-onb__skip:hover {
-  color: var(--ink);
-}
-.quad-onb__steps {
-  margin: 0;
-  padding-left: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 20px;
-  color: var(--ink-strong);
-}
-
-/* ----- Profile: display name + active-guild chip ----- */
-.quad-profile__display-name {
-  font-size: 21px;
-  color: var(--ink-strong);
-  margin: 4px 0 0;
-}
-.quad-profile__guild-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 8px;
-  text-decoration: none;
-  color: var(--ink);
-}
-.quad-profile__guild-chip:hover .quad-badge {
-  background: var(--qa-tint);
-}
-.quad-profile__guild-meta {
-  font-size: 17px;
-  color: var(--muted-tag);
-}
-
-/* ----- Settings ----- */
-.quad-settings__saved {
-  color: var(--live-green);
-  font-size: 18px;
-  margin: 4px 0 0;
+@media (prefers-reduced-motion: reduce) {
+  .quad-blink {
+    animation: none;
+  }
+  .quad-btn,
+  .quad-key,
+  .quad-back {
+    transition: none;
+  }
 }
 
 /* Quad's mural, drawn by PixelTimelapse; the Afterclass homepage places it (platform.css). */
