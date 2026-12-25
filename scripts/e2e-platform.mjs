@@ -12,6 +12,7 @@
 //   scores, achievements, the inbox, an event entered and withdrawn, a workshop drawing approved by staff
 //   the way back: a round key on every screen that is not a tab or You, which steps back to where the
 //   player came from or up to the screen this one hangs from, and Quad's own key back to the arcade
+//   the arcade's covers and stage moving by themselves on a phone, and staying still for less motion
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
@@ -342,6 +343,44 @@ try {
     check('at a desk the bar keeps its name and rooms instead of the key', !(await back(walk).isVisible()) && (await walk.locator('.ac-bar a.ac-bar-mark').isVisible()) && (await walk.locator('.ac-nav').isVisible()));
     await walk.close();
   }
+
+  // ---- The arcade moves: by itself on a phone, under the pointer with a mouse, never for less motion ------
+  // The page's clock is stepped by hand, so twenty seconds of turns take about one. A piece counts as moved
+  // when a part of its drawing is animating while it has its turn, not only the cover it is on.
+  const moved = async (options) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 2600 }, ...options });
+    const arcade = await context.newPage();
+    await arcade.clock.install();
+    await arcade.goto(`${WEB}/`);
+    await arcade.locator('.ac-shelf .ac-game').first().waitFor();
+    await arcade.waitForLoadState('networkidle');
+    const names = await arcade.evaluate(() => ({
+      hero: document.querySelector('.ac-hero[data-art="stage"] h2')?.textContent,
+      covers: [...document.querySelectorAll('.ac-shelf .ac-game h3')].map((h) => h.textContent),
+    }));
+    const seen = new Set();
+    for (let i = 0; i < 44; i += 1) {
+      await arcade.clock.runFor(500);
+      const now = await arcade.evaluate(() =>
+        [...document.querySelectorAll('[data-play]')]
+          .filter((el) => el.getAnimations({ subtree: true }).some((a) => !a.effect.target.classList.contains('ac-cover')))
+          .map((el) => el.querySelector('h2, h3').textContent),
+      );
+      now.forEach((n) => seen.add(n));
+    }
+    await context.close();
+    return { ...names, seen };
+  };
+  const [touch, mouse, still] = await Promise.all([
+    moved({ isMobile: true, hasTouch: true }),
+    moved({}),
+    moved({ isMobile: true, hasTouch: true, reducedMotion: 'reduce' }),
+  ]);
+  const wanted = [touch.hero, ...touch.covers].filter(Boolean);
+  const missing = wanted.filter((n) => !touch.seen.has(n));
+  check('on a phone every cover and the stage move by themselves, in turn', wanted.length > 4 && missing.length === 0, missing.length > 0 ? `never moved: ${missing.join(', ')}` : '');
+  check('with a mouse only the stage moves by itself', [...mouse.seen].join() === (mouse.hero ?? ''), [...mouse.seen].join(', '));
+  check('nothing in the arcade moves for a player who asked for less motion', still.seen.size === 0, [...still.seen].join(', '));
 
   // ---- One account across games: the Quad host already knows them --------------------------------------
   await go(page, `${GAME}/canvas`);
@@ -906,6 +945,25 @@ try {
     check('one tap in Settings turns it off everywhere', (await sql('SELECT 1 FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email])).length === 0 && !(await pushSwitch.isChecked()));
     await shots(result, 'settings-push');
     await result.close();
+
+    // The arcade's key for today's game answers for whoever is signed in now. Somebody else signing in from
+    // another tab is stood in for here by changing what the server says about the player and their game.
+    const shared = await playerContext.newPage();
+    let someoneElse = false;
+    await shared.route('**/api/v1/account', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      if (someoneElse) body.card.handle = `other_${run}`;
+      await route.fulfill({ response, json: body });
+    });
+    await shared.route('**/api/v1/daily', (route) => route.fulfill({ json: { status: someoneElse ? 'ready' : 'done', closesAt: new Date(Date.now() + 36e5).toISOString() } }));
+    await go(shared, `${WEB}/arcade`);
+    const dailyKey = () => text(shared.locator('.ac-daily-play, .ac-daily-note'));
+    check("the arcade's key for a finished daily says Results", (await until(dailyKey, (t) => t === 'Results')) === 'Results', await dailyKey());
+    someoneElse = true;
+    await shared.evaluate(() => window.dispatchEvent(new Event('focus')));
+    check('and says Play again when somebody else signs in from another tab', (await until(dailyKey, (t) => t === 'Play', 4000)) === 'Play', await dailyKey());
+    await shared.close();
   }
 
   // ---- Drops: staff make a code and its sticker, a player scans it and claims once ---------------------------

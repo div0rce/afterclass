@@ -345,7 +345,8 @@ body:has(.ac-root) {
     box-shadow 180ms cubic-bezier(0.2, 0.9, 0.3, 1.5);
 }
 
-a.ac-cover:active {
+/* Pressed wins over whatever move the cover is making. */
+.ac-game a.ac-cover:active {
   transform: scale(0.97);
 }
 
@@ -446,7 +447,9 @@ a.ac-cover:active {
   }
 }
 
-/* ---- Covers answer the pointer ------------------------------------------------------------------ */
+/* ---- Covers move. Under a pointer each one answers it. A phone has no pointer, so there the covers on
+   screen take turns, one marked `data-play` at a time (arcade-motion.tsx). Every move is in both lists
+   below; covers.test.tsx fails when a cover has none or one list misses it ----------------------------- */
 
 .ac-q-drop,
 .ac-b-reset {
@@ -484,7 +487,7 @@ a.ac-cover:active {
   }
 
   .ac-game:hover .ac-r-hand {
-    animation: ac-shake 620ms ease-in-out both;
+    animation: ac-shake 620ms ease-in-out var(--d, 0ms) both;
   }
 
   .ac-game:hover .ac-b-cap {
@@ -505,7 +508,7 @@ a.ac-cover:active {
   }
 
   .ac-game:hover .ac-s-link {
-    animation: ac-swell 520ms ease-out both;
+    animation: ac-swell 520ms ease-out var(--d, 0ms) both;
     transform-box: fill-box;
     transform-origin: center;
   }
@@ -513,6 +516,66 @@ a.ac-cover:active {
   .ac-game:hover .ac-o-germ {
     animation: ac-wobble 700ms ease-in-out both;
   }
+
+  .ac-game:hover .ac-e-again {
+    animation: ac-again 700ms ease-in-out both;
+    transform-box: view-box;
+    transform-origin: 150px 330px;
+  }
+}
+
+.ac-game[data-play] .ac-cover {
+  transform: translate(-5px, -6px) rotate(-1.2deg);
+  box-shadow: 9px 10px 0 var(--game);
+}
+
+.ac-game[data-play] .ac-q-drop {
+  opacity: 1;
+}
+.ac-game[data-play] .ac-q-cursor {
+  transform: translate(3px, 3px);
+}
+
+.ac-game[data-play] .ac-k-winner,
+.ac-game[data-play] .ac-t-tag {
+  transform: translateY(-8px);
+}
+
+.ac-game[data-play] .ac-r-hand {
+  animation: ac-shake 620ms ease-in-out var(--d, 0ms) both;
+}
+
+.ac-game[data-play] .ac-b-cap {
+  transform: translateY(12px);
+}
+.ac-game[data-play] .ac-b-low {
+  opacity: 0;
+}
+.ac-game[data-play] .ac-b-reset {
+  opacity: 1;
+}
+
+.ac-game[data-play] .ac-h-eyes {
+  transform: translateX(-9px);
+}
+.ac-game[data-play] .ac-h-mark {
+  animation: ac-draw 520ms ease-out both;
+}
+
+.ac-game[data-play] .ac-s-link {
+  animation: ac-swell 520ms ease-out var(--d, 0ms) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ac-game[data-play] .ac-o-germ {
+  animation: ac-wobble 700ms ease-in-out both;
+}
+
+.ac-game[data-play] .ac-e-again {
+  animation: ac-again 700ms ease-in-out both;
+  transform-box: view-box;
+  transform-origin: 150px 330px;
 }
 
 @keyframes ac-draw {
@@ -539,6 +602,12 @@ a.ac-cover:active {
   }
 }
 
+@keyframes ac-again {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
 @keyframes ac-shake {
   0%,
   100% {
@@ -551,6 +620,47 @@ a.ac-cover:active {
   40%,
   80% {
     transform: translateY(5px);
+  }
+}
+
+/* ---- The week's game moves on its stage the same way, on any device: each scene shows its game's one
+   verb. RPS counts a throw, the bracket's winner jumps, the hunt's walk goes on and its tag bobs ------- */
+
+.ac-hero[data-play] .ac-st-throw {
+  animation: ac-shake 620ms ease-in-out var(--d, 0ms) both;
+}
+.ac-hero[data-play] .ac-st-winner {
+  animation: ac-jump 700ms ease-out both;
+}
+.ac-hero[data-play] .ac-st-walk {
+  animation: ac-walk 1500ms linear both;
+}
+.ac-hero[data-play] .ac-st-tag {
+  animation: ac-bob 750ms ease-in-out 2 both;
+}
+
+@keyframes ac-jump {
+  45% {
+    transform: translateY(-16px);
+  }
+  70% {
+    transform: translateY(0);
+  }
+  85% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes ac-bob {
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+/* Three steps: a dot and its gap is 22 long (the walk's dash array, covers.tsx). */
+@keyframes ac-walk {
+  to {
+    stroke-dashoffset: -66;
   }
 }
 

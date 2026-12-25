@@ -8,6 +8,7 @@ import './arcade.css';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
+import { ArcadeMotion } from './arcade-motion';
 import { COVERS, ENCORE, LATER, type LaterGame } from './covers';
 import { DailyBandScene } from './daily-art';
 import { isEarlyAccess, shelf, type ComingWeek, type Lineup, type ScheduledGame } from './games';
@@ -205,6 +206,8 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
             <Later key={g.id} game={g} />
           ))}
         </ol>
+        {/* Keyed by what is shown, so a cover that arrives when a week turns over is given turns too. */}
+        <ArcadeMotion key={[hero?.id, ...season.map((e) => (e.kind === 'week' ? `week-${e.week.week}` : e.game.id))].join()} />
       </main>
 
       {/* Only when two or more campuses played this week (GET /api/v1/rivalry). */}

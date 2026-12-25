@@ -1,11 +1,15 @@
 // apps/web — cover art for each Afterclass game, drawn in code as 3:4 posters (inline SVG, no image
-// files). A cover owns its whole look: field color, artwork and title lettering. Parts that react to
-// hover carry an `ac-*` class that platform.css animates. A game can also bring a stage: the wide
-// scene the arcade stands behind its card in the week it is on top.
-import type { ReactElement, ReactNode } from 'react';
+// files). A cover owns its whole look: field color, artwork and title lettering. The part that moves
+// carries an `ac-*` class that platform.css animates: under a pointer, and on a phone when it is that
+// cover's turn (arcade-motion.tsx). A game can also bring a stage: the wide scene the arcade stands
+// above its card in the week it is on top, whose moving part (`ac-st-*`) plays on any device.
+import type { CSSProperties, ReactElement, ReactNode } from 'react';
 
 const INK = '#0b0d1c';
 const PAPER = '#f7f4ea';
+
+/** How long after its neighbours a part starts its move (`--d`, read by platform.css). */
+const after = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties;
 
 function Poster({ field, children }: { readonly field: string; readonly children: ReactNode }) {
   return (
@@ -169,7 +173,7 @@ function RpsCover() {
               {band.letter}
             </text>
             <g transform={`translate(216 ${top + 78})`}>
-              <g className="ac-r-hand" style={{ animationDelay: `${i * 60}ms` }}>
+              <g className="ac-r-hand" style={after(i * 60)}>
                 {band.hand}
               </g>
             </g>
@@ -180,7 +184,7 @@ function RpsCover() {
   );
 }
 
-/** RPS on stage: the three throws as three cards held up side by side. */
+/** RPS on stage: the three throws as three cards held up side by side, the hands counting a throw. */
 function RpsStage() {
   const cards = [
     { letter: 'R', field: '#2743ff', ink: PAPER, hand: <Rock />, x: 112, y: 160, turn: -6 },
@@ -189,14 +193,18 @@ function RpsStage() {
   ];
   return (
     <Scene ground="#ffd400">
-      {cards.map((c) => (
+      {cards.map((c, i) => (
         <g key={c.letter} transform={`translate(${c.x} ${c.y}) rotate(${c.turn})`}>
           <rect x="-72" y="-112" width="160" height="240" rx="16" fill={INK} />
           <rect x="-80" y="-120" width="160" height="240" rx="16" fill={c.field} stroke={INK} strokeWidth="6" />
           <text className="ac-art-display" x="-64" y="-44" fontSize="76" fill={c.ink}>
             {c.letter}
           </text>
-          <g transform="translate(14 46) scale(1.2)">{c.hand}</g>
+          <g transform="translate(14 46) scale(1.2)">
+            <g className="ac-st-throw" style={after(i * 90)}>
+              {c.hand}
+            </g>
+          </g>
         </g>
       ))}
     </Scene>
@@ -270,8 +278,10 @@ function BracketStage() {
       <StageSide />
       <StageSide flip />
       <rect x="250" y="136" width="112" height="84" rx="10" fill={INK} />
-      <rect x="244" y="130" width="112" height="84" rx="10" fill="#cc0033" stroke={INK} strokeWidth="7" />
-      <path d="M258 122V70L282 94L300 58L318 94L342 70V122Z" fill={GOLD} stroke={INK} strokeWidth="7" strokeLinejoin="round" />
+      <g className="ac-st-winner">
+        <rect x="244" y="130" width="112" height="84" rx="10" fill="#cc0033" stroke={INK} strokeWidth="7" />
+        <path d="M258 122V70L282 94L300 58L318 94L342 70V122Z" fill={GOLD} stroke={INK} strokeWidth="7" strokeLinejoin="round" />
+      </g>
     </Scene>
   );
 }
@@ -309,12 +319,14 @@ function HuntStage() {
   return (
     <Scene ground="#0a1247">
       <path d={streets} fill="none" stroke="#1a2a78" strokeWidth="26" />
-      <path d="M96 240H120V180H300V60H452" fill="none" stroke={PAPER} strokeWidth="8" strokeDasharray="2 20" strokeLinecap="round" />
+      <path className="ac-st-walk" d="M96 240H120V180H300V60H452" fill="none" stroke={PAPER} strokeWidth="8" strokeDasharray="2 20" strokeLinecap="round" />
       <rect x="72" y="222" width="36" height="36" rx="8" fill={PAPER} stroke={INK} strokeWidth="6" />
       <ellipse cx="486" cy="78" rx="44" ry="11" fill="#000" fillOpacity="0.3" />
       <g transform="translate(480 70) scale(1.5) translate(-240 -188)">
-        <path d="M232 188C204 150 206 112 238 112C270 112 272 150 244 188Z" fill="#ff4d8f" stroke={INK} strokeWidth="5" strokeLinejoin="round" transform="translate(-4 0)" />
-        <circle cx="234" cy="140" r="11" fill={PAPER} stroke={INK} strokeWidth="5" />
+        <g className="ac-st-tag">
+          <path d="M232 188C204 150 206 112 238 112C270 112 272 150 244 188Z" fill="#ff4d8f" stroke={INK} strokeWidth="5" strokeLinejoin="round" transform="translate(-4 0)" />
+          <circle cx="234" cy="140" r="11" fill={PAPER} stroke={INK} strokeWidth="5" />
+        </g>
       </g>
     </Scene>
   );
@@ -330,11 +342,15 @@ function EncoreCover() {
   ];
   return (
     <Poster field="#1b2052">
-      {cards.map((c) => (
-        <rect key={c.fill} x="96" y="120" width="108" height="150" rx="10" fill={c.fill} stroke={INK} strokeWidth="6" transform={`rotate(${c.turn} 150 330)`} />
-      ))}
-      <path d="M92 330A58 58 0 1 1 150 388" fill="none" stroke={PAPER} strokeWidth="14" strokeLinecap="round" />
-      <path d="M150 362L122 388L150 414Z" fill={PAPER} transform="translate(8 -2)" />
+      <g transform="translate(0 -30)">
+        {cards.map((c) => (
+          <rect key={c.fill} x="96" y="120" width="108" height="150" rx="10" fill={c.fill} stroke={INK} strokeWidth="6" transform={`rotate(${c.turn} 150 330)`} />
+        ))}
+        <g className="ac-e-again">
+          <path d="M92 330A58 58 0 1 1 150 388" fill="none" stroke={PAPER} strokeWidth="14" strokeLinecap="round" />
+          <path d="M150 362L122 388L150 414Z" fill={PAPER} transform="translate(8 -2)" />
+        </g>
+      </g>
     </Poster>
   );
 }
@@ -362,7 +378,7 @@ function SixDegreesCover() {
       </text>
       <circle className="ac-s-far" cx="238" cy="79" r="48" fill="none" stroke="#fff" strokeWidth="4" strokeDasharray="1 11" strokeLinecap="round" />
       {CHAIN.map(([cx, cy, opacity], i) => (
-        <circle key={cx} className="ac-s-link" style={{ animationDelay: `${i * 90}ms` }} cx={cx} cy={cy} r="50" fill="#fff" fillOpacity={opacity} />
+        <circle key={cx} className="ac-s-link" style={after(i * 90)} cx={cx} cy={cy} r="50" fill="#fff" fillOpacity={opacity} />
       ))}
       <text className="ac-art-display" x="238" y="96" fontSize="46" fill="#fff" textAnchor="middle">
         ?
