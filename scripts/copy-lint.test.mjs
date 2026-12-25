@@ -30,3 +30,11 @@ test('lets real numbers, plain facts, comments and allowed lines through', () =>
   // An allow names one rule; it does not silence the others.
   assert.deepEqual(rules('{/* copy-lint: allow pressure */}\n<p>Only 3 left</p>'), ['fake-scarcity']);
 });
+
+test('players read "crew", and code keeps its own word', () => {
+  assert.deepEqual(rules('points each. A bigger guild'), ['guild']);
+  assert.deepEqual(rules("lede: 'Join a guild today'"), ['guild']);
+  assert.deepEqual(rules('<Link href="/guilds">Your crew</Link>'), []);
+  assert.deepEqual(rules("const name = viewer.guild?.name ?? 'your crew';"), []);
+  assert.deepEqual(rules('// The page of one guild'), []);
+});
