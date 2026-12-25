@@ -4,7 +4,7 @@
 //   the practice round (done by doing, finished once, replayable, skippable)
 //   the battery (pips empty as pixels land; the button counts down when it is empty)
 //   an event announced, called off and started by the admin, arriving live on the player's screen
-//   a free Frenzy pixel, a power-up from a Supply Drop, a Burst, a Shield, a Second Wind
+//   a free Frenzy pixel, a power-up from a Supply Drop, a Burst, a Shield, a Second Wind, a full hand
 //   the rules sheet, the remembered sound switch, the admin's numbers and the emergency switch
 //   and that at four screen sizes nothing scrolls sideways and the one button stays on screen
 //
@@ -333,6 +333,29 @@ try {
   check('a tap inside says how long it lasts and holds the button', /^Shielded \d+:\d\d$/.test(shielded) && (await place(page).isDisabled()), shielded);
   await shots(page, 'game-shield');
   await page.getByRole('button', { name: 'Cancel selection' }).click();
+
+  // What is in hand never covers the battery: one or two of the longest name, beside a full battery and
+  // beside one that is counting down (the widest it gets).
+  for (const [held, charges] of [[2, 3], [2, 1], [1, 1]]) {
+    await hand(Array(held).fill('second_wind'), charges);
+    await page.reload({ waitUntil: 'networkidle' });
+    await battery(page).waitFor();
+    for (const [name, size] of Object.entries({ ...SIZES, narrow: { width: 320, height: 640 }, sideways: { width: 844, height: 390 } })) {
+      await page.setViewportSize(size);
+      await sleep(350);
+      const tray = await page.locator('.quad-game-dock').evaluate((el) => {
+        const box = (part) => part.getBoundingClientRect();
+        const edge = box(el).left + el.clientLeft + el.clientWidth;
+        const keys = [...el.querySelectorAll('.quad-slot')].map(box);
+        const shown = [...el.querySelectorAll('.quad-battery *')].map(box);
+        const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        return { keys: keys.length, covered: shown.filter((part) => keys.some((key) => over(part, key))).length, cut: [...keys, ...shown].filter((part) => part.right > edge).length };
+      });
+      check(`${held} in hand, ${charges} of 3 charges @${name}: the battery and every power-up are in sight`, tray.keys === held && tray.covered === 0 && tray.cut === 0, JSON.stringify(tray));
+    }
+    await shots(page, `game-hand-${held}-charges-${charges}`);
+    await page.setViewportSize(SIZES.phone);
+  }
 
   await hand(['second_wind'], 1);
   await page.reload({ waitUntil: 'networkidle' });

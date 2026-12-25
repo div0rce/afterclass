@@ -775,16 +775,18 @@ button.quad-just-placed__row {
  * announced or running; shields and a Land Rush zone are outlines on the board. ----- */
 .quad-play-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   min-height: 24px;
 }
+/* The battery is never squeezed: what a power-up leaves no room for, goes under it. */
 .quad-battery {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
-  min-width: 0;
 }
 .quad-battery__pips {
   display: flex;
@@ -817,7 +819,16 @@ button.quad-just-placed__row {
 }
 .quad-slots {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+/* Two or more in hand get a line of their own, so the tray stands still while the battery beside
+ * them goes from "Full" to a countdown and back. */
+.quad-slots:has(> :nth-child(2)) {
+  flex: 1 0 100%;
+}
+.quad-slots:has(> :nth-child(2)) > .quad-slot {
+  flex: 1 0 auto;
 }
 /* A power-up in hand: a small key. Pressed in = armed: the Place button now does it. */
 .quad-slot {

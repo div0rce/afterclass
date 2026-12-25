@@ -656,6 +656,13 @@ try {
       const at = new URL(again.url());
       check(`an account that quit first run is brought back to it from ${path}`, at.pathname === '/start' && at.searchParams.get('next') === wanted, again.url());
     }
+    // Quad's own pages do the same, the archive too, which asks for nothing but the account in its corner.
+    for (const path of ['/canvas', '/archives']) {
+      await again.goto(`${GAME}${path}`);
+      const sent = await again.waitForURL(/\/start/).then(() => true, () => false);
+      check(`and from Quad's ${path}`, sent && new URL(again.url()).searchParams.get('next') === path, again.url());
+    }
+    if (new URL(again.url()).pathname !== '/start') await again.goto(`${WEB}/start`);
     await again.getByRole('heading', { name: 'Pick your class' }).waitFor();
     check('on the step where they left, under the name they picked', (await text(again.locator('.st-card-text strong'))) === `@${quitter}`);
     await shots(again, 'start-resumed');
