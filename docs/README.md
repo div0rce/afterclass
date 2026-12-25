@@ -42,6 +42,7 @@ The games and the player-facing systems around them.
 - [FEED.md](FEED.md): Feed (what the campus did since you last looked)
 - [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
 - [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
+- [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, the pairing engine, and what the room is held to)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
