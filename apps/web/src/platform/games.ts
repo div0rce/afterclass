@@ -49,7 +49,7 @@ export function announced(now: number, env: Record<string, string | undefined> =
 export const WEEKS_AHEAD = 4;
 
 export interface Lineup {
-  /** The live game, else the most recent playable one (early access before launch); null before Week 01. */
+  /** The live game, else the most recent playable one; before launch, the earliest week's game that is open. Null when none can be played. */
   readonly featured: ScheduledGame | null;
   /** The next game to release (earliest future release date), for the countdown. */
   readonly next: ScheduledGame | null;
@@ -70,8 +70,10 @@ export function lineup(games: readonly GameDefinition[], now: number, weeks: rea
   // Before launch no game has a date, so there is no next release and no countdown.
   const upcoming = scheduled.filter((g): g is ScheduledGame & { releaseAt: string } => g.status === 'upcoming' && g.releaseAt !== null && Date.parse(g.releaseAt) > now);
   const lastEnd = (g: ScheduledGame): number => Math.max(0, ...g.runs.filter((r) => Date.parse(r.endsAt) <= now).map((r) => Date.parse(r.endsAt)));
+  // Before launch nothing has come out, so no game is the latest: Week 1's game is the one shown, and a
+  // later game open beside it (a test site's) waits its turn on the shelf.
   // Between weeks the game whose run ended last stays on top: a game that came back is the latest, whatever its first week was.
-  const featured = live.at(-1) ?? [...played].sort((a, b) => lastEnd(a) - lastEnd(b) || a.week - b.week).at(-1) ?? null;
+  const featured = live.at(-1) ?? played.find(isEarlyAccess) ?? [...played].sort((a, b) => lastEnd(a) - lastEnd(b) || a.week - b.week).at(-1) ?? null;
   const next = [...upcoming].sort((a, b) => Date.parse(a.releaseAt) - Date.parse(b.releaseAt))[0] ?? null;
   const shown = featured ?? next;
   const byId = new Map(scheduled.map((g) => [g.id, g]));

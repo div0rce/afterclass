@@ -1,0 +1,6 @@
+# Quad leads the arcade until launch, not the latest week's game that is open, and the "what next" note
+# over it is drawn: the player's own character asks for today's pixel (both asked for Dec 25). The feed's
+# card for the week's game names Quad for the same reason.
+/
+/arcade
+/feed
