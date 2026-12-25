@@ -10,6 +10,12 @@ export type Tx = Prisma.TransactionClient;
 export type Conn = Db | Tx;
 
 /**
+ * One player's room and building, taken in turn: every write to a room, and every floor given or
+ * taken back in its owner's building, waits here until the transaction that holds it ends.
+ */
+export const lockRoom = (tx: Tx, userId: string): Promise<number> => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`room:${userId}`}))`;
+
+/**
  * Who each guild entry puts in its event, as rows (entry_id, user_id): the roster stored when
  * registration closed, or, until that is stored, the guild's members who had joined by the close.
  * Both sides compare database columns, so the session's time zone never moves the line.

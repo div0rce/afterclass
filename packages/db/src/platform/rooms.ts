@@ -3,7 +3,7 @@
 // applied here inside the transaction that writes, so two moves at once cannot share a tile.
 import { room as rules, type art } from '@quad/core';
 import { applyLedgerRaw, grantItem, lockWallets } from './economy.js';
-import type { Conn, Db, Tx } from './shared.js';
+import { lockRoom as lock, type Conn, type Db, type Tx } from './shared.js';
 
 export interface RoomRow {
   readonly id: string;
@@ -61,7 +61,6 @@ const USED: readonly string[] = ['furniture', 'wall', 'floor', 'wallpaper', 'col
 /** The pieces an owner stands themselves before the room counts as set up. */
 const SETUP_PIECES = 3;
 
-const lock = (tx: Tx, userId: string): Promise<number> => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`room:${userId}`}))`;
 
 /** The layout a player's loans have bought. An expansion is theirs from the moment the loan is taken. */
 export function layoutOf(loans: readonly { readonly expansion: string }[]): rules.Layout {
@@ -247,25 +246,59 @@ export function rooms(db: Db) {
    * (`rules.floorPlan`); one whose door is shut for now keeps theirs and is left out. `lit` is whether
    * they played on `day`, and is never true for a player who asked not to be named in the feed.
    */
+  /**
+   * A player's friends in the order they became friends, and which of them have a room the player may
+   * walk into: one whose door is not shut, with no block either way.
+   */
+  async function friendsOf(conn: Conn, tenantId: string, userId: string): Promise<{ friends: string[]; open: (id: string) => boolean }> {
+    const pairs = await conn.friendship.findMany({
+      where: { tenantId, status: 'accepted', OR: [{ requesterUserId: userId }, { addresseeUserId: userId }] },
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }], // the order they became friends: the first to arrive takes the higher floor
+      select: { requesterUserId: true, addresseeUserId: true },
+    });
+    const friends = [...new Set(pairs.map((r) => (r.requesterUserId === userId ? r.addresseeUserId : r.requesterUserId)))];
+    const [blocks, homes] = await Promise.all([
+      conn.block.findMany({ where: { OR: [{ blockerUserId: userId, blockedUserId: { in: friends } }, { blockedUserId: userId, blockerUserId: { in: friends } }] }, select: { blockerUserId: true, blockedUserId: true } }),
+      conn.room.findMany({ where: { userId: { in: friends }, tenantId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { userId: true, entry: true } }),
+    ]);
+    const blocked = new Set(blocks.flatMap((b) => [b.blockerUserId, b.blockedUserId]));
+    const entry = new Map<string, string>();
+    for (const home of homes) if (!entry.has(home.userId)) entry.set(home.userId, home.entry); // the newest room is the one they live in
+    return { friends, open: (id) => !blocked.has(id) && entry.has(id) && entry.get(id) !== 'nobody' };
+  }
+
+  /** Which of these players played on `day` and have not asked to stay out of other people's feeds: their windows are lit. */
+  async function litAmong(ids: readonly string[], day: string): Promise<Set<string>> {
+    const [played, quiet] = await Promise.all([
+      db.streak.findMany({ where: { userId: { in: [...ids] }, lastDay: new Date(`${day}T00:00:00.000Z`) }, select: { userId: true } }),
+      db.feedPref.findMany({ where: { userId: { in: [...ids] }, hidden: true }, select: { userId: true } }),
+    ]);
+    const lit = new Set(played.map((p) => p.userId));
+    for (const q of quiet) lit.delete(q.userId);
+    return lit;
+  }
+
+  /**
+   * Every friend whose room the player may walk into, and whether they played on `day`. This is who
+   * the feed may put on a room card. It is not the building: a building has `FLOORS` floors and keeps
+   * them, and a friend past the last one still has a door. Nothing is written.
+   */
+  async function doors(input: { tenantId: string; userId: string; day: string }): Promise<{ userId: string; lit: boolean }[]> {
+    const { friends, open } = await friendsOf(db, input.tenantId, input.userId);
+    const ids = friends.filter(open);
+    if (ids.length === 0) return [];
+    const lit = await litAmong(ids, input.day);
+    return ids.map((id) => ({ userId: id, lit: lit.has(id) }));
+  }
+
   async function neighbors(input: { tenantId: string; userId: string; day: string; floors?: number }): Promise<{ userId: string; floor: number; lit: boolean }[]> {
     const { tenantId, userId } = input;
     const floors = input.floors ?? rules.FLOORS;
     const read = async (conn: Conn) => {
-      const pairs = await conn.friendship.findMany({
-        where: { tenantId, status: 'accepted', OR: [{ requesterUserId: userId }, { addresseeUserId: userId }] },
-        orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }], // the order they became friends: the first to arrive takes the higher floor
-        select: { requesterUserId: true, addresseeUserId: true },
-      });
-      const friends = [...new Set(pairs.map((r) => (r.requesterUserId === userId ? r.addresseeUserId : r.requesterUserId)))];
-      const [held, blocks, homes] = await Promise.all([
+      const [{ friends, open }, held] = await Promise.all([
+        friendsOf(conn, tenantId, userId),
         conn.roomFloor.findMany({ where: { userId }, orderBy: [{ floor: 'asc' }, { createdAt: 'asc' }, { friendUserId: 'asc' }], select: { friendUserId: true, floor: true } }),
-        conn.block.findMany({ where: { OR: [{ blockerUserId: userId, blockedUserId: { in: friends } }, { blockedUserId: userId, blockerUserId: { in: friends } }] }, select: { blockerUserId: true, blockedUserId: true } }),
-        conn.room.findMany({ where: { userId: { in: friends }, tenantId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { userId: true, entry: true } }),
       ]);
-      const blocked = new Set(blocks.flatMap((b) => [b.blockerUserId, b.blockedUserId]));
-      const entry = new Map<string, string>();
-      for (const home of homes) if (!entry.has(home.userId)) entry.set(home.userId, home.entry); // the newest room is the one they live in
-      const open = (id: string): boolean => !blocked.has(id) && entry.has(id) && entry.get(id) !== 'nobody';
       const plan = rules.floorPlan(new Map(held.map((h) => [h.friendUserId, h.floor])), new Set(friends), friends.filter(open), floors);
       return { plan, open };
     };
@@ -273,7 +306,9 @@ export function rooms(db: Db) {
     let { plan, open } = await read(db);
     if (plan.gone.length > 0 || plan.given.size > 0) {
       // Someone moved in or out. Taken in turn with the room's other writes, and read again inside the
-      // turn, so two opens at once give a newcomer one floor.
+      // turn, so two opens at once give a newcomer one floor. An unfriend or a block takes the same
+      // turn before it ends the friendship (social.ts), so a floor is never given to a friend who
+      // has just stopped being one.
       ({ plan, open } = await db.$transaction(async (tx) => {
         await lock(tx, userId);
         const now = await read(tx);
@@ -284,13 +319,7 @@ export function rooms(db: Db) {
     }
     const shown = [...plan.floors].filter(([id]) => open(id));
     if (shown.length === 0) return [];
-    const ids = shown.map(([id]) => id);
-    const [played, quiet] = await Promise.all([
-      db.streak.findMany({ where: { userId: { in: ids }, lastDay: new Date(`${input.day}T00:00:00.000Z`) }, select: { userId: true } }),
-      db.feedPref.findMany({ where: { userId: { in: ids }, hidden: true }, select: { userId: true } }),
-    ]);
-    const lit = new Set(played.map((p) => p.userId));
-    for (const q of quiet) lit.delete(q.userId);
+    const lit = await litAmong(shown.map(([id]) => id), input.day);
     return shown.map(([id, floor]) => ({ userId: id, floor, lit: lit.has(id) })).sort((a, b) => a.floor - b.floor);
   }
 
@@ -445,7 +474,7 @@ export function rooms(db: Db) {
   const unkept = (term: string, limit: number): Promise<RoomRow[]> =>
     db.room.findMany({ where: { term, snapshots: { none: { term } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit, select: ROOM });
 
-  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, stamp, stamps, stampsSince, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, memberOf, isWeekPick, keep, kept, keptRoom, unkept, still, isKept, shown };
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, doors, stamp, stamps, stampsSince, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, memberOf, isWeekPick, keep, kept, keptRoom, unkept, still, isKept, shown };
 }
 
 export type RoomsRepository = ReturnType<typeof rooms>;
