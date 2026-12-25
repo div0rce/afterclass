@@ -5,6 +5,7 @@
 // walks from the arcade into Quad is still in the same building. The server owns every number here.
 import { useEffect, useState } from 'react';
 import type { platform } from '@quad/core';
+import { resumeSetup } from '@/auth/auth-client';
 import { api } from '@/platform/api';
 import { Avatar, Sprite } from '@/platform/pixels';
 
@@ -51,6 +52,18 @@ export function newestAnswer(): () => () => boolean {
   };
 }
 
+/**
+ * Ask the server for the account. Null when it did not answer. This is the only question Quad's archive
+ * asks about who is here, so an account that quit first run halfway is taken back to it from the answer.
+ */
+export async function fetchAccount(): Promise<Account | null> {
+  const res = await api<Account>('GET', '/api/v1/account');
+  if (!res.ok || !res.data) return null;
+  const account = res.data;
+  if (account.authenticated) resumeSetup({ authenticated: true, handle: account.card.handle, onboarded: account.onboarded });
+  return account;
+}
+
 /** Who is playing, from the account every game shares. `undefined` while the first answer is on its way. */
 export function useAccount(): Account | undefined {
   const [account, setAccount] = useState<Account | undefined>(undefined);
@@ -59,11 +72,11 @@ export function useAccount(): Account | undefined {
     const ask = newestAnswer();
     const load = (): void => {
       const isNewest = ask();
-      void api<Account>('GET', '/api/v1/account').then((res) => {
+      void fetchAccount().then((answer) => {
         if (!live) return;
         // A failed request keeps what we knew; only a real answer changes who is playing.
-        if (!res.ok || !res.data) setAccount((known) => known ?? { authenticated: false });
-        else if (isNewest()) setAccount(res.data);
+        if (!answer) setAccount((known) => known ?? { authenticated: false });
+        else if (isNewest()) setAccount(answer);
       });
     };
     load();
