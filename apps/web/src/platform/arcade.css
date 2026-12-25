@@ -19,9 +19,10 @@
   margin: 0;
 }
 
-/* The slot's line arrives after the page does. Its room is kept, so nothing under it ever jumps: a
-   ticket lying flat, or standing upright where the column is narrow (sponsor.css), its words on two
-   lines or three. */
+/* The slot's line arrives after the page does. Room is kept for it, so a line of ours moves nothing
+   when it arrives: a ticket lying flat, or standing upright where the column is narrow (sponsor.css),
+   its words on two lines or three. A sponsor's coupon stub stands outside that room: keeping its height
+   for every ticket would leave a gap under all the others. */
 .ar-slot {
   min-height: 64px;
   margin-top: 14px;

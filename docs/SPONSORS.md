@@ -220,14 +220,14 @@ What is stored: `sponsor_plans` (the shop, monthly or yearly, the status, Stripe
 
 ## 15. A shop's own look
 
-A shop is drawn the same way everywhere it shows: on its sponsored card in the feed (§11), on its own plan page (§14) and on the staff desk. The drawing is one shopfront in the feed's hand (`apps/web/src/platform/shop-art.tsx`), and four things make it that shop's:
+A shop is drawn the same way everywhere it shows: on its sponsored card in the feed (§11), on the stub of its offer under a drop (`DROPS.md`), on its own plan page (§14) and on the staff desk. The drawing is one shopfront in the feed's hand (`apps/web/src/platform/shop-art.tsx`), and four things make it that shop's:
 
 1. **What it sells** (`art_kind`): the food its keeper holds up. One of `SHOP_ART_KINDS` in `@quad/core`: a shopping bag for any shop, pancakes, pizza, a fat sandwich, a burger, tacos, a bagel, coffee, bubble tea, ice cream. A new kind is a drawing added in code.
 2. **Its color** (`art_color`, `#rrggbb`): the awning and the keeper's apron.
 3. **Its name**, on the sign over the awning (on the feed card the name is the backdrop instead).
-4. **Its logo** (`logo_url`), as the roundel on the awning, once the shop has agreed to it. Only a file of ours under `/sponsors/` (§3), added by a PR: nothing is loaded from a shop's site. A shop is never drawn with a logo or photo it has not given us. On the feed card a placement's own image stands in when the shop has no logo.
+4. **Its logo** (`logo_url`), as the roundel on the awning, once the shop has agreed to it. Only a file of ours under `/sponsors/` (§3), added by a PR: nothing is loaded from a shop's site. A shop is never drawn with a logo or photo it has not given us. The partners page's sample shop (§8) wears a made-up mark of ours, `/sponsors/sample-shop.svg`, to show where a logo goes. On the feed card a placement's own image stands in when the shop has no logo.
 
-An admin sets these on the Sponsors desk (`POST /api/v1/staff/sponsors/{id}/look`, on the staff record). Until they do, the shop is a shopping-bag shop in a color picked from `SHOP_COLORS` by its name (`shopLook`), so every shop is drawn finished from the day it is added and two shops rarely look the same. A value that is not a kind we draw, a color, or a file of ours is refused at the route and ignored when read.
+An admin sets these on the Sponsors desk (`POST /api/v1/staff/sponsors/{id}/look`, on the staff record). Until they do, the shop is a shopping-bag shop in a color picked from `SHOP_COLORS` by its name (`shopLook`), so every shop is drawn finished from the day it is added and two shops rarely look the same. The desk's drawing follows the fields as they are edited, the logo included, and shows what was stored once it is saved. A value that is not a kind we draw, a color, or a file of ours is refused at the route and ignored when read.
 
 On the shop's plan page the shop is open while its code is on and has its shutter down while it is off.
 

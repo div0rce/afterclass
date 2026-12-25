@@ -177,8 +177,8 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
         {hero ? (
           <div className="ar-lead">
             <Hero game={hero} now={now} />
-            {/* The game slot: a labelled sponsor line, or one of ours (docs/SPONSORS.md). Its room is
-                kept while it loads, so nothing under it moves when it arrives. */}
+            {/* The game slot: a labelled sponsor line, or one of ours (docs/SPONSORS.md). Room is kept for
+                the line while it loads, so one of ours moves nothing under it when it arrives. */}
             <div className="ar-slot" data-look="live">
               <SlotLine slot="game" />
             </div>
