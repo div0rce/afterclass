@@ -136,12 +136,15 @@ async function shoot(page, name, facts, missingPictures) {
   const file = `${name}.png`;
   mkdirSync(path.dirname(path.join(OUT, file)), { recursive: true });
   const height = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => 0);
+  // Under a modal dialog the screen is the picture. A picture of the whole page stretches the window to the
+  // page's length first, and a reel inside the dialog is then turned back to its first card.
+  const modal = await page.evaluate(() => document.querySelector('dialog:modal') !== null).catch(() => false);
   const options = {
     animations: 'disabled',
     caret: 'hide',
     mask: [page.locator('[data-look="live"]')],
     maskColor: '#ff00ff',
-    ...(height > TALLEST ? { clip: { x: 0, y: 0, width: page.viewportSize().width, height: TALLEST }, fullPage: true } : { fullPage: true }),
+    ...(modal ? {} : height > TALLEST ? { clip: { x: 0, y: 0, width: page.viewportSize().width, height: TALLEST }, fullPage: true } : { fullPage: true }),
   };
   const take = async () => {
     await still(page);

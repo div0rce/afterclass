@@ -88,9 +88,6 @@ export const FLOWS = [
       await key.click({ timeout: 8000 });
       const cards = page.locator('dialog.ht[open] .fd-card');
       await cards.first().waitFor({ timeout: 8000 });
-      // The picture is of the whole page, and taking it would stretch the reel to the page's length and turn
-      // it back to its first card. The page behind a modal is not on the screen: it is cut to the screen.
-      await page.evaluate(() => [document.documentElement, document.body].forEach((el) => Object.assign(el.style, { height: '100vh', overflow: 'hidden' })));
       for (let i = 0; i < (await cards.count()); i += 1) {
         if (i > 0) await cards.nth(i - 1).locator('.fd-key').click();
         await page.waitForTimeout(600);
