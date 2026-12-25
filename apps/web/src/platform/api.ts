@@ -118,9 +118,28 @@ export function remember(path: string, data: unknown, askedIn: number = sitting)
 /** Paths that are not asked again when a tab comes back: the feed stays on the card it was left on. */
 const HOLDS = ['/api/v1/feed'];
 
+/** What one request to `path` brought, for the player it was asked as. */
+interface Answered<T> {
+  readonly path: string;
+  readonly askedIn: number;
+  readonly data: T | null;
+  readonly error: string;
+  readonly status: number;
+}
+
+/**
+ * What a screen shows once an answer is in. A connection lost while asking again unprompted keeps what
+ * is on screen, but only when something is: a page still waiting for its first answer has to say why.
+ */
+export function settle<T>(now: Answered<T> | null, next: Answered<T>, unprompted: boolean): Answered<T> | null {
+  if (!unprompted || next.status !== 0) return next;
+  const same = now !== null && now.path === next.path && now.askedIn === next.askedIn;
+  return (same ? now.data !== null : kept.has(next.path)) ? now : next;
+}
+
 /** Load a GET endpoint and keep it; `path === null` waits (e.g. until the player is known). */
 export function useApi<T>(path: string | null): Loaded<T> {
-  const [state, setState] = useState<{ path: string; askedIn: number; data: T | null; error: string; status: number } | null>(null);
+  const [state, setState] = useState<Answered<T> | null>(null);
   const [turn, setTurn] = useState(0);
   /** True while asking again unprompted: a lost connection then keeps what is on screen. */
   const quiet = useRef(false);
@@ -136,8 +155,9 @@ export function useApi<T>(path: string | null): Loaded<T> {
       // A refusal is never papered over with an old answer: what was kept for this path goes.
       else if (res.status !== 0) kept.delete(path);
       // The page may have moved on to another path; a stale answer is dropped.
-      if (!active || (quietly && res.status === 0)) return;
-      setState({ path, askedIn, data: res.ok ? res.data : null, error: res.ok ? '' : res.message, status: res.status });
+      if (!active) return;
+      const next = { path, askedIn, data: res.ok ? res.data : null, error: res.ok ? '' : res.message, status: res.status };
+      setState((now) => settle(now, next, quietly));
     });
     return () => {
       active = false;

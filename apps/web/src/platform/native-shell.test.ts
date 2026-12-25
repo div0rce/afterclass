@@ -38,7 +38,7 @@ describe('the iPhone bridge', () => {
 
 describe('what the app tells the shell', () => {
   it('a press asks the feed\'s own Sound switch, on the class the feed wears', () => {
-    expect(read('./app.tsx')).toContain("pressAnswers(event.target, pref('sound'))");
+    expect(read('./app.tsx')).toContain("answerPresses(document, () => pref('sound'))");
     expect(read('./feed.tsx')).toContain('className="fd-room"');
   });
 
