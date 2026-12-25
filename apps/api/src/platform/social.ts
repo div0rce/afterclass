@@ -89,7 +89,7 @@ export function makeSocialRoutes(platform: Platform): FastifyPluginAsync {
       switch (result) {
         case 'sent':
           // A text as well, only if they chose social texts and have been away a while. Never fails the request.
-          await platform.texts.social(target.userId, friendRequest(), from);
+          await platform.texts.social(target.userId, friendRequest(), { id: account.userId, handle: from });
           return reply.status(201).send({ status: 'pending' });
         case 'already_sent':
           return reply.send({ status: 'pending' });

@@ -146,8 +146,18 @@ export function catalogue(db: Db) {
     }
   }
 
-  async function attachSession(id: string, sessionId: string): Promise<void> {
-    await db.cataloguePurchase.update({ where: { id }, data: { sessionId } });
+  /**
+   * Record the Checkout Session opened for a purchase. False when the buyer's account was deleted
+   * meanwhile: the caller must close the session. The share lock waits for a deletion under way.
+   */
+  async function attachSession(id: string, sessionId: string): Promise<boolean> {
+    return db.$transaction(async (tx) => {
+      const [buyer] = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT u.status FROM "User" u WHERE u.id = (SELECT user_id FROM catalogue_purchases WHERE id = ${id}) FOR SHARE`;
+      if (!buyer || buyer.status === 'deleted') return false;
+      await tx.cataloguePurchase.update({ where: { id }, data: { sessionId } });
+      return true;
+    });
   }
 
   /** Checkout never opened (Stripe failed): let the purchase go, if it is still pending. */

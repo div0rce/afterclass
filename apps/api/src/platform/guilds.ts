@@ -502,7 +502,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
       });
       if (result === 'ok' && me) {
         const guild = await repo.guilds.bySlug(account.tenantId, param(request, 'slug'));
-        await platform.texts.social(target.userId, guildInvite(guild?.name ?? ''), me.handle);
+        await platform.texts.social(target.userId, guildInvite(guild?.name ?? ''), { id: account.userId, handle: me.handle });
       }
       return answer(reply, request, result, { status: 'invited' }, 201);
     });
