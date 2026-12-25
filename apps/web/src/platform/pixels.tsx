@@ -1,8 +1,9 @@
-// apps/web — everything Afterclass draws in pixels: the icon set, cosmetic art, and avatars.
+// apps/web — everything Afterclass draws in pixels: the icon set, cosmetic art, and players' faces.
 // Art is data (see @quad/core `art`): a palette-indexed grid or a few style tokens. This file is the
 // only renderer, so nothing a player made is ever interpreted as markup.
 import type { CSSProperties, ReactElement } from 'react';
 import type { art as Art, platform } from '@quad/core';
+import { Face, tileOf } from './character';
 
 // ---- Icons: one 9x9 family, drawn in the current text color --------------------------------------
 
@@ -37,6 +38,7 @@ const SPRITES = {
   flame: ['....#....', '...##....', '...###...', '..####.#.', '.#######.', '.###.###.', '###...###', '.##...##.', '..#####..'],
   snow: ['....#....', '.#..#..#.', '..#.#.#..', '...###...', '#########', '...###...', '..#.#.#..', '.#..#..#.', '....#....'],
   bed: ['.........', '##.......', '##.......', '##.###...', '#########', '#########', '#########', '##.....##', '##.....##'],
+  dice: ['.#######.', '#########', '##.###.##', '#########', '####.####', '#########', '##.###.##', '#########', '.#######.'],
   bracket: ['###......', '..#......', '..####...', '..#..#...', '###..####', '..#..#...', '..####...', '..#......', '###......'],
 } as const;
 
@@ -179,28 +181,12 @@ export function ItemArt({ art, label }: { readonly art: Art.ItemArt; readonly la
 
 // ---- Avatars ---------------------------------------------------------------------------------------
 
-const IDENTICON_COLORS = ['#cc0033', '#2743ff', '#ff4d8f', '#b6f03c', '#0fa697', '#ffcc00', '#51e9f4', '#c77dff', '#ff7a1a'];
-
-/** A player with no avatar equipped still gets a face: a mirrored 5x5 mark derived from the username. */
-export function identicon(handle: string): Art.PixelArt {
-  let hash = 2166136261;
-  for (const ch of handle.toLowerCase()) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
-  const color = IDENTICON_COLORS[hash % IDENTICON_COLORS.length] ?? '#f7f4ea';
-  const rows: string[] = [];
-  for (let y = 0; y < 5; y++) {
-    const half = [0, 1, 2].map((x) => ((hash >>> (8 + y * 3 + x)) & 1 ? '0' : '.'));
-    rows.push([half[0], half[1], half[2], half[1], half[0]].join(''));
-  }
-  if (!rows.some((r) => r.includes('0'))) rows[2] = '.000.';
-  return { type: 'pixels', palette: [color], rows };
-}
-
-export function Avatar({ card, size = 40 }: { readonly card: Pick<platform.PlayerCard, 'handle' | 'avatar' | 'frame'>; readonly size?: number }): ReactElement {
-  const own = card.avatar?.type === 'pixels' ? card.avatar : null;
+/** A player's face, wherever one is shown: their character on its tile, in the frame they wear. */
+export function Avatar({ card, size = 40 }: { readonly card: Pick<platform.PlayerCard, 'look' | 'frame'>; readonly size?: number }): ReactElement {
   const frame = card.frame?.type === 'frame' ? frameStyle(card.frame) : {};
   return (
-    <span className={own ? 'ac-avatar' : 'ac-avatar ac-avatar--mark'} style={{ '--size': `${size}px`, ...frame } as CSSProperties} aria-hidden="true">
-      <Pixels art={own ?? identicon(card.handle)} />
+    <span className="ac-avatar" style={{ '--size': `${size}px`, background: tileOf(card.look), ...frame } as CSSProperties} aria-hidden="true">
+      <Face look={card.look} />
     </span>
   );
 }

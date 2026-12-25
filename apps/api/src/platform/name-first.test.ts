@@ -14,7 +14,6 @@ describe('before an account has a name', () => {
       ['POST', '/api/v1/auth/signout-all'],
       ['PATCH', '/api/v1/account'],
       ['DELETE', '/api/v1/account'],
-      ['POST', '/api/v1/account/onboarding/avatar'],
       ['POST', '/api/v1/account/onboarding/complete'],
       ['POST', '/api/v1/account/phone'],
       ['POST', '/api/v1/account/phone/verify'],
@@ -69,7 +68,6 @@ describe('before an account has a name', () => {
       ['POST', '/api/v1/notifications/read'],
       ['POST', '/api/v1/reports'],
       // Look-alikes of open routes.
-      ['PUT', '/api/v1/account/character'],
       ['POST', '/api/v1/account/phone/other'],
       ['POST', '/api/v1/feed/said'],
       ['POST', '/api/v1/feed/seen'],

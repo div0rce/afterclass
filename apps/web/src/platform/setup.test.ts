@@ -35,24 +35,23 @@ describe('the way back to first run', () => {
 });
 
 describe('the steps an account is asked', () => {
-  const all = { looks: true, phone: true };
+  const all = { phone: true };
 
-  it('are all of them for a new account, less a look or a phone there is nothing to offer for', () => {
+  it('are all of them for a new account, less a phone no code can be texted to', () => {
     expect(stepsFor({ onboarded: false, named: false }, all)).toEqual([...STEPS]);
-    expect(stepsFor({ onboarded: false, named: true }, { looks: false, phone: true })).toEqual(['name', 'class', 'phone', 'friends']);
-    expect(stepsFor({ onboarded: false, named: true }, { looks: true, phone: false })).toEqual(['name', 'class', 'look', 'friends']);
+    expect(stepsFor({ onboarded: false, named: true }, { phone: false })).toEqual(['name', 'class', 'look', 'friends']);
   });
 
   it('are only what is missing for an account that finished first run before a name was asked for', () => {
     expect(stepsFor({ onboarded: true, named: false }, all)).toEqual(['name', 'phone']);
-    expect(stepsFor({ onboarded: true, named: false }, { looks: true, phone: false })).toEqual(['name']);
+    expect(stepsFor({ onboarded: true, named: false }, { phone: false })).toEqual(['name']);
     expect(stepsFor({ onboarded: true, named: true }, all)).toEqual(['phone']);
-    expect(stepsFor({ onboarded: true, named: true }, { looks: true, phone: false })).toEqual([]);
+    expect(stepsFor({ onboarded: true, named: true }, { phone: false })).toEqual([]);
   });
 });
 
 describe('the step that is showing', () => {
-  const fresh = stepsFor({ onboarded: false, named: false }, { looks: true, phone: true });
+  const fresh = stepsFor({ onboarded: false, named: false }, { phone: true });
   const owes = { named: true, phoneVerified: false, answered: false };
 
   it('is the name until one is picked, whatever a stale tab remembers', () => {
@@ -72,12 +71,12 @@ describe('the step that is showing', () => {
   });
 
   it('goes on from a phone step that is gone because the number is verified', () => {
-    const verified = stepsFor({ onboarded: false, named: true }, { looks: true, phone: false });
+    const verified = stepsFor({ onboarded: false, named: true }, { phone: false });
     expect(stepAt(verified, 'phone', { named: true, phoneVerified: true, answered: true })).toBe('friends');
   });
 
   it('asks an account back for its name and phone for the name first, then the phone, and never its class', () => {
-    const back = stepsFor({ onboarded: true, named: false }, { looks: true, phone: true });
+    const back = stepsFor({ onboarded: true, named: false }, { phone: true });
     // It never answered the class step, which was added after it finished: not asked now.
     expect(stepAt(back, null, { named: false, phoneVerified: false, answered: false })).toBe('name');
     expect(stepAt(back, 'phone', { named: false, phoneVerified: false, answered: false })).toBe('name');
@@ -91,12 +90,12 @@ describe('the step that is showing', () => {
 
   it('is always one of the steps the account is asked', () => {
     const either = [true, false];
-    for (const onboarded of either) for (const named of either) for (const looks of either) for (const phone of either) {
-      const steps = stepsFor({ onboarded, named }, { looks, phone });
+    for (const onboarded of either) for (const named of either) for (const phone of either) {
+      const steps = stepsFor({ onboarded, named }, { phone });
       if (steps.length === 0) continue;
       for (const at of [null, ...STEPS, 'nonsense']) for (const phoneVerified of either) for (const answered of either) {
         const step = stepAt(steps, at, { named, phoneVerified, answered });
-        expect(steps, `${JSON.stringify({ onboarded, named, looks, phone, at, phoneVerified, answered })} showed ${step}`).toContain(step);
+        expect(steps, `${JSON.stringify({ onboarded, named, phone, at, phoneVerified, answered })} showed ${step}`).toContain(step);
       }
     }
   });

@@ -19,12 +19,11 @@ Kinds a player can draw, and their largest grid:
 
 | Kind | Grid |
 | --- | --- |
-| `avatar` | 16 x 16 |
 | `collectible` | 16 x 16 |
 | `emblem` | 12 x 12 |
 | `banner` | 32 x 10 |
 
-Frames, titles and reticles are not drawn in pixels and cannot be submitted.
+Frames, titles and reticles are not drawn in pixels and cannot be submitted. Icons (`avatar`, 16 x 16) are put away and cannot be submitted either (`CHARACTER.md` §6).
 
 ## 2. Text rules
 

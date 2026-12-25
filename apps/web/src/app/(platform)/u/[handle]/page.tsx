@@ -11,7 +11,8 @@ import type { platform } from '@quad/core';
 import { currentGame } from '@quad/config';
 import { useApi } from '@/platform/api';
 import { COVERS } from '@/platform/covers';
-import { Avatar, Pixels, Sprite, identicon, patternStyle } from '@/platform/pixels';
+import { Face, tileOf } from '@/platform/character';
+import { Avatar, Pixels, Sprite, patternStyle } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { LookTray, lookAccent } from '@/platform/profile-look';
 import { FriendButton, Menu, MenuItem, Toast, dayLabel, inkOn, seg, useAct, useConfirm, useReport } from '@/platform/social';
@@ -24,10 +25,10 @@ function monthOf(day: string): string {
   return new Date(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-/** A profile's own color: its banner's when it flies one, otherwise the color of its mark. */
+/** A profile's own color: its banner's when it flies one, otherwise the color its character stands on. */
 function accentOf(profile: platform.PlayerProfile): string {
   const fromBanner = profile.banner?.type === 'pattern' ? profile.banner.colors[0] : undefined;
-  return fromBanner ?? identicon(profile.card.handle).palette[0] ?? '#f7f4ea';
+  return fromBanner ?? tileOf(profile.card.look);
 }
 
 function Banner({ profile, accent }: { readonly profile: platform.PlayerProfile; readonly accent: string }): ReactElement {
@@ -40,10 +41,10 @@ function Banner({ profile, accent }: { readonly profile: platform.PlayerProfile;
     );
   }
   if (banner?.type === 'pattern') return <div className="ac-crest-banner" style={patternStyle(banner)} />;
-  // No banner yet: the player's own color with their mark writ large, so the page still belongs to them.
+  // No banner yet: the player's own color with their face writ large, so the page still belongs to them.
   return (
-    <div className="ac-crest-banner ac-crest-banner--mark" style={{ background: accent, color: inkOn(accent) }}>
-      <Pixels art={{ ...identicon(profile.card.handle), palette: ['currentColor'] }} />
+    <div className="ac-crest-banner ac-crest-banner--face" style={{ background: accent, color: inkOn(accent) }}>
+      <Face look={profile.card.look} />
     </div>
   );
 }
@@ -225,7 +226,14 @@ export default function ProfilePage(): ReactElement {
             <header className="ac-crest pf-crest" {...(look?.card ? { 'data-card': look.card } : {})}>
               <Banner profile={profile} accent={accent} />
               <div className="ac-crest-body">
-                <Avatar card={card} size={96} />
+                {profile.relation === 'self' ? (
+                  <Link className="pf-me" href="/character" aria-label="Style your character">
+                    <Avatar card={card} size={96} />
+                    <Sprite name="pencil" size={16} className="pf-pen" />
+                  </Link>
+                ) : (
+                  <Avatar card={card} size={96} />
+                )}
                 <div className="ac-crest-id">
                   <h1>
                     {name}

@@ -9,6 +9,8 @@
 import { readFileSync } from 'node:fs';
 
 export const PEOPLE = { fresh: 'looknew', active: 'lookactive', pal: 'lookpal', staff: 'lookstaff' };
+/** A character somebody made: long waves, freckles, round glasses, a cardigan (docs/CHARACTER.md §2). */
+const LOOK = '15002105000010id00100d000011ad0b110b003';
 /** Noon UTC so many days from today: a date that reads the same whenever in the day the run starts. */
 const day = (n) => new Date(Math.floor(Date.now() / 86400000 + n) * 86400000 + 43200000).toISOString();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -63,6 +65,15 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     return context;
   };
 
+  // An account's id is random, and what a player starts with is drawn from it (their character is): give each one
+  // an id made of its address, so the same people have the same faces on every fresh database.
+  await step('ids', () =>
+    db.query(`
+      CREATE OR REPLACE FUNCTION look_id() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.id := 'look_' || split_part(NEW.email, '@', 1); RETURN NEW; END $$;
+      DROP TRIGGER IF EXISTS look_id ON "User";
+      CREATE TRIGGER look_id BEFORE INSERT ON "User" FOR EACH ROW EXECUTE FUNCTION look_id();
+    `),
+  );
   // The shop lists the newest item first, and the catalogue is written in whatever order the server gets to it:
   // give every item one birthday, so the shelf is in the same order on every fresh database.
   await step('shop order', () => db.query(`UPDATE items SET created_at = '2026-01-01T00:00:00Z'`));
@@ -78,6 +89,8 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     const res = await staff.request.post(`${web}/api/v1/staff/tickets`, { data: { handle: PEOPLE.active, delta: 500, reason: 'Look check' }, ...key('tickets') });
     if (res.status() >= 300) throw new Error(`${res.status()} ${(await res.text()).slice(0, 160)}`);
   });
+  // Somebody they made themselves, not the character a new account is given.
+  await step('character', () => send(active, 'put', '/api/v1/account/character', { look: LOOK }));
   await step('friends', async () => {
     await send(active, 'post', '/api/v1/friends/requests', { handle: PEOPLE.pal });
     await send(pal, 'post', `/api/v1/friends/requests/${PEOPLE.active}/accept`, {});

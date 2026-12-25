@@ -598,6 +598,15 @@
       ]
     },
     {
+      "id": "character",
+      "kind": "page",
+      "route": "/character",
+      "file": "apps/web/src/app/(platform)/character/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
       "id": "market",
       "kind": "page",
       "route": "/market",

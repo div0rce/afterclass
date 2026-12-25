@@ -35,7 +35,7 @@ Three things a player says about themselves. Rules in `packages/core/src/platfor
 
 ## 5b. The page, and its look
 
-The page is the player's card (banner, picture, name, marks, campus), then figures, then games. The figures are a strip of numbers with a name each and no sentence: friends, badges and points for whoever may see the full profile, and for the owner alone their prestige and their RPS calls, each under a lock. The owner's friends and badges figures open those pages.
+The page is the player's card (banner, face, name, marks, campus), then figures, then games. On your own page the face is a key to the character maker ([CHARACTER.md](CHARACTER.md) §4). The figures are a strip of numbers with a name each and no sentence: friends, badges and points for whoever may see the full profile, and for the owner alone their prestige and their RPS calls, each under a lock. The owner's friends and badges figures open those pages.
 
 **The look** is what an Afterclass+ subscriber picks for the page, from the **Style** key on their own profile: a color (eleven, by name) and a cut for the card (ticket stub, photo corners, marquee). Rules in `packages/core/src/platform/profile-look.ts`; stored on `User` as two names (`profileColor`, `profileCard`).
 

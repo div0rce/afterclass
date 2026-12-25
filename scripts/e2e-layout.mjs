@@ -480,7 +480,7 @@ try {
     const seen = ['Pick your name'];
     for (let i = 0; i < 6; i += 1) {
       const heading = await page
-        .locator('.st-head h1')
+        .locator('.st-head h1, .ch-title h1') // the character maker fills the screen, so its heading is its own
         .filter({ hasNotText: new RegExp(`^(${seen.join('|').replace(/\?/g, '\\?')})$`) })
         .first()
         .textContent({ timeout: 8000 })
@@ -510,9 +510,16 @@ try {
         await page.locator('.st-age-key').last().click();
         await fits(page, '/start: Pick your class (answered)');
       }
-      await page.locator('.st-step').getByRole('button', { name: /Skip|Continue/ }).first().click();
+      if (heading.trim() === 'Make it you') {
+        // Every tab of the character maker: its own set of pictures or colors.
+        for (const tab of await page.locator('.ch-tab').all()) {
+          await tab.click();
+          await fits(page, `/start: Make it you (${((await tab.textContent()) ?? '').trim()})`);
+        }
+      }
+      await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
     }
-    check('first run was walked past the name', seen.length >= 3, seen.join(' > '));
+    check('first run was walked to its last screen', seen.at(-1) === 'the last screen' || seen.at(-1) === 'Verify your phone', seen.join(' > '));
     const startPictures = await brokenPictures();
     check('/start, every step: every picture loads', startPictures.length === 0, startPictures.slice(0, 6).join('\n       '));
     await page.close();
