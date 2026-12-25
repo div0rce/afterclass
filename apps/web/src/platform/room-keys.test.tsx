@@ -4,7 +4,6 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { art, room as rules } from '@quad/core';
-import { TABS } from './rooms';
 import { DoorStrip, KeptDock, OwnDock, PaintStrip, PieceDock, PiecesStrip, StampDock, StepKeys, VisitDock, growLine, weekLine } from './room-keys';
 
 const nothing = (): void => undefined;
@@ -49,7 +48,6 @@ describe('the dock', () => {
       expect((keys.at(-1)?.at ?? 0) + (keys.at(-1)?.span ?? 0) - 1, name).toBe(5);
       expect(keys.map((k) => k.at), name).toEqual(keys.map((k) => k.at).sort()); // read out in the order they stand
     }
-    expect(TABS[0]).toBe('room'); // the corner Leave is in is the one the Room tab was pressed in
   });
 
   it('opens the row used most from the corner, and the one used least beside the way out', () => {
@@ -123,6 +121,13 @@ describe('the rows', () => {
   it('has what is yours, then the eraser, then the shop on the other side of a rule, each with its price', () => {
     expect(slots(pieces())).toEqual(['Place fern', 'Clear the room', 'rule', 'Try sofa, 1,250 tickets', 'Try cup, 1 ticket', 'Try mug, free', 'Close']);
     expect(slots(pieces({ canClear: false, shelf: { items: [], tickets: 0, onTry: nothing } }))).toEqual(['Place fern', 'Close']);
+  });
+
+  it('starts with a key that asks again when the shop did not answer, where a long row cannot hide it', () => {
+    const shelf = { items: [], tickets: 0, onTry: nothing, onRetry: nothing };
+    expect(slots(pieces({ shelf, tray: [], canClear: false }))).toEqual(['Try again: the shop', 'Close']);
+    expect(slots(pieces({ shelf }))).toEqual(['Try again: the shop', 'rule', 'Place fern', 'Clear the room', 'Close']);
+    expect(slots(<PaintStrip paint={[piece('oak', 'floor')]} own={{ floorId: null, wallpaperId: null }} shelf={shelf} trying={null} busy={false} over={null} onPaint={nothing} onClose={nothing} />)).toEqual(['Try again: the shop', 'rule', 'oak, floor', 'Close']);
   });
 
   it('dims a price the player cannot pay yet', () => {

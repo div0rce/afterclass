@@ -1,5 +1,5 @@
 /* apps/web — the room (rm-*). Art first (docs/DESIGN.md): the room is the whole screen, seen
-   corner-on, on the room's coral. What is pressed floats over it: a dock of keys along the bottom, one
+   corner-on, against the night. What is pressed floats over it: a dock of keys along the bottom, one
    ink row that opens in its place, and the tickets in the top corner. Shadows are hard and fall down
    and to the right. Type comes in four sizes (name, body, small, key); gaps are multiples of 4. */
 
@@ -40,6 +40,7 @@ html:has(.rm-game) {
 }
 
 .rm-bad {
+  display: inline-block;
   color: var(--ink);
   background: var(--bad);
   padding: 4px 8px;
@@ -1222,7 +1223,10 @@ html:has(.rm-game) {
 
 /* ---- A door, shut, and the wait before a room opens ------------------------------------------------ */
 
+/* The hall outside a room, the same one the picture on its link shows (`roomCard` in og/cards.tsx):
+   whoever taps that picture lands where it was drawn. */
 .rm-shut {
+  --shade: #05060f;
   position: absolute;
   inset: 0;
   display: grid;
@@ -1230,7 +1234,22 @@ html:has(.rm-game) {
   justify-items: center;
   gap: 16px;
   padding: 72px 24px 24px;
+  background: #1b2052;
+  color: var(--paper);
   text-align: center;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.rm-shut > .rm-key {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.rm-shut > .rm-key--quiet,
+.rm-shut .rm-dock-key .rm-round {
+  background: #2a3070;
+  color: var(--paper);
 }
 
 /* A room that is opening: the night the building stands in and the floor's outline, so going from
@@ -1252,14 +1271,55 @@ html:has(.rm-game) {
 }
 
 .rm-door {
+  position: relative;
   display: grid;
   place-items: end center;
   width: 160px;
   height: 200px;
   padding: 12px 12px 0;
+  margin-bottom: 56px;
   border-radius: 16px 16px 0 0;
   background: var(--ink);
-  box-shadow: 8px 8px 0 var(--night);
+  box-shadow: 8px 0 0 var(--ink);
+}
+
+/* The skirting board and the floor, from wall to wall and down behind the words. */
+.rm-door::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  left: 50%;
+  bottom: -100vh;
+  width: 100vw;
+  height: calc(100vh + 16px);
+  transform: translateX(-50%);
+  background: linear-gradient(#2a3070 0 16px, #0b0e24 16px);
+}
+
+/* The light under the door, and the mat it falls on. */
+.rm-door::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 100%;
+  left: 20px;
+  width: 120px;
+  height: 20px;
+  border: 4px solid var(--ink);
+  border-radius: 6px;
+  background: #ff4d8f;
+  translate: 0 8px;
+}
+
+.rm-door-light {
+  position: absolute;
+  z-index: -1;
+  top: 100%;
+  left: -8px;
+  width: 168px;
+  height: 20px;
+  background: #ffd635;
+  transform: skewX(-24deg);
 }
 
 .rm-door-leaf {
@@ -1269,8 +1329,8 @@ html:has(.rm-game) {
   width: 100%;
   height: 100%;
   border-radius: 8px 8px 0 0;
-  background: var(--room);
-  color: var(--room-ink);
+  background: #19c2a0;
+  color: var(--ink);
   box-shadow:
     inset 8px 8px 0 rgb(255 255 255 / 0.25),
     inset -8px 0 0 rgb(11 13 28 / 0.2);
@@ -1286,14 +1346,30 @@ html:has(.rm-game) {
   line-height: 1;
 }
 
+/* An owner's mark is a tile of its own, as it is on the link's picture. */
+.rm-door-mark {
+  display: block;
+  width: 56px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--ink);
+}
+
+.rm-door-mark > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .rm-door-knob {
   position: absolute;
   right: 16px;
   top: 56%;
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: var(--ink);
+  border: 3px solid var(--ink);
+  background: #ffd635;
 }
 
 .rm-ask {

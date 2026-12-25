@@ -2,7 +2,7 @@
 // server's; these check the page reads them the same way.
 import { describe, expect, it } from 'vitest';
 import { room as rules_, type art, type room as rules } from '@quad/core';
-import { historyLine, landing, lineUp, roomLine, trayOf, trialLine, withMoves, withTrial, type Move } from './room';
+import { historyLine, landing, lineUp, roomLine, trayOf, trialLine, trialState, withMoves, withTrial, type Move } from './room';
 import { STORY, floorsAbove, storeysBelow, windowsAcross } from './room-outside';
 import { backToFront, clampCamera, drawnAt, fitCamera, floorShift, glideFrom, layersOf, looksUnder, project, slideTo, stampWall, standingTile, wallShift, worldOf } from './room-scene';
 
@@ -518,6 +518,23 @@ describe('trying something from the shop', () => {
     expect(tried.standing).toEqual([stand(lamp, 'floor', 5, 2), { itemId: 'bed', surface: 'floor', x: 1.25, y: 0, turn: 1, w: 1, h: 2 }]);
     expect(tried.items.map((i) => i.id)).toEqual(['lamp', 'bed']);
     expect(room.standing).toHaveLength(1);
+  });
+
+  it('keeps a piece in hand where it was tried when the answer to buying it was lost', () => {
+    const lamp = item('lamp', 'furniture', 1, 1, 20);
+    const spot = { surface: 'floor', x: 1.25, y: 0, turn: 0 } as const;
+    const trial = { item: forSale(lamp), spot };
+    const theirs = view({ items: [lamp] });
+    expect(trialState(view(), trial)).toBe('sale');
+    expect(trialState(view(), { ...trial, buying: true })).toBe('sale');
+    // The room says it was bought, and it stands nowhere: still in hand, and there once.
+    expect(trialState(theirs, { ...trial, buying: true })).toBe('held');
+    expect(withTrial(theirs, trial)).toMatchObject({ items: [lamp], standing: [{ itemId: 'lamp', x: 1.25, y: 0 }] });
+    // Set down, or bought and since put away: a piece like the others.
+    expect(trialState(view({ items: [lamp], standing: [stand(lamp, 'floor', 1.25, 0)] }), { ...trial, buying: true })).toBeNull();
+    expect(trialState(theirs, { ...trial, buying: false })).toBeNull();
+    // A paint has no place to keep: it is in the row with the rest of theirs.
+    expect(trialState(theirs, { ...trial, spot: null, buying: true })).toBeNull();
   });
 
   it('paints the floor or the walls with one that is being tried', () => {

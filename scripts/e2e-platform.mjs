@@ -882,6 +882,38 @@ try {
   check('with the keys of a piece that is theirs', (await keysOf(crate.name)) === 'Turn, Put away, Lock', await keysOf(crate.name));
   await key(crate.name, 'Put away').click();
   await until(() => at(crate.id), (s) => s === undefined);
+  // The shop answers, and the answer is lost on the way: the piece is theirs and still in hand.
+  const cash = await purse();
+  const lost = (await onShelf()).filter((i) => i.kind === 'furniture' && i.price > 0 && i.price <= cash).sort((a, b) => a.price - b.price)[0];
+  await page.route('**/api/v1/shop/*/buy', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await dock(page, 'Pieces').click();
+  await page.getByRole('button', { name: `Try ${lost.name}, ${lost.price} ` }).click();
+  await key(lost.name, 'Buy').click();
+  await key(lost.name, 'Spend').click();
+  await key(lost.name, 'Lock').waitFor();
+  check('a piece bought while the connection dropped is charged once and stays in hand where it was tried', (await purse()) === cash - lost.price && (await at(lost.id)) === undefined && (await piece(page, lost.name).count()) === 1, `${cash} ${lost.price} ${await purse()}`);
+  await page.unroute('**/api/v1/shop/*/buy');
+  await key(lost.name, 'Lock').click();
+  check('and Lock sets it down there', (await until(() => at(lost.id), Boolean))?.surface === 'floor' && (await purse()) === cash - lost.price);
+  await piece(page, lost.name).click();
+  await key(lost.name, 'Put away').click();
+  await until(() => at(lost.id), (s) => s === undefined);
+  await page.route('**/api/v1/room/shop', (route) => route.abort());
+  await go(page, `${WEB}/room`);
+  await dock(page, 'Pieces').click();
+  const again = page.getByRole('button', { name: 'Try again' });
+  await again.waitFor();
+  check('a shop that does not answer says so in the row, not that it is empty', (await text(page.locator('.rm-line'))).includes("Can't reach Afterclass") && (await page.getByRole('button', { name: /^Place / }).count()) > 0, await text(page.locator('.rm-line')));
+  check('with the key that asks again in sight', await again.evaluate((el) => el.getBoundingClientRect().right <= document.querySelector('.rm-strip [aria-label="Close"]').getBoundingClientRect().left));
+  await shots(page, 'room-shelf-down');
+  await page.unroute('**/api/v1/room/shop');
+  await again.click();
+  await page.getByRole('button', { name: /^Try .+ ticket/ }).first().waitFor();
+  check('and asking again fills it', (await again.count()) === 0);
+  await page.getByRole('button', { name: 'Close' }).click();
   // A floor is tried by laying it: the row stays open under it.
   await dock(page, 'Paint').click();
   const rug = (await onShelf()).filter((i) => i.kind === 'floor').sort((a, b) => a.price - b.price)[0];
@@ -891,6 +923,18 @@ try {
   await shots(page, 'room-paint');
   await page.getByRole('button', { name: 'Close' }).click();
   check('and closing the row takes it up again', (await page.locator('.rm-strip').count()) === 0 && (await room()).floor === null);
+
+  // A friend's link, opened by someone who has no account yet.
+  const stranger = await browser.newContext({ viewport: SIZES.phone });
+  const knock = await stranger.newPage();
+  await go(knock, `${WEB}/room/${me}`);
+  await knock.locator('.rm-shut .rm-name').waitFor();
+  check("a room's link says whose room it is to someone signed out", (await text(knock.locator('.rm-name'))) === `@${me}'s room`, await text(knock.locator('.rm-name')));
+  await shots(knock, 'room-knock');
+  await knock.locator('.rm-shut').getByRole('link', { name: 'Sign in' }).click();
+  await knock.waitForURL((url) => url.pathname === '/signin');
+  check('and signing in from its door leads back to it', new URL(knock.url()).searchParams.get('next') === `/room/${me}`, knock.url());
+  await stranger.close();
 
   await go(staff, `${WEB}/friends`);
   await staff.locator(`a[href="/room/${me}"]`).click(); // the door on the friends list
@@ -965,7 +1009,7 @@ try {
   await page.getByRole('button', { name: 'Nobody' }).click();
   check('the room can be shut to everyone', (await until(async () => (await room()).own?.entry, (e) => e === 'nobody')) === 'nobody');
   await page.getByRole('button', { name: 'Close' }).click();
-  // The way out is under the thumb that pressed the Room tab: the first key along the bottom.
+  // The way out is where a thumb is: the first key along the bottom.
   const exitKey = await page.locator('a.rm-leave').evaluate((el) => {
     const box = el.getBoundingClientRect();
     return { left: Math.round(box.left), low: Math.round(window.innerHeight - box.bottom), wide: Math.round(box.width), tall: Math.round(box.height) };

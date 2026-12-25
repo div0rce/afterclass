@@ -287,7 +287,7 @@ async function fits(page, name) {
  * No screen is a dead end (docs/FRONTEND.md "The way back"). On a phone every page either is a place
  * the player is standing on (its tab, or You, is lit) or carries one round key in the top left corner
  * that is a real link to another page. The room covers the tabs, so its key is the first one of its own
- * bar, in the corner where the Room tab was. A one-job page (sign-in, first run) has no tabs and keeps the
+ * bar, in the bottom left corner. A one-job page (sign-in, first run) has no tabs and keeps the
  * name as its way out. With `press`, the key is pressed too and has to leave the page.
  */
 async function wayBack(page, name, press) {

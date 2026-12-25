@@ -52,8 +52,8 @@ type Way = 'ne' | 'se' | 'sw' | 'down';
 
 /**
  * The keys along the bottom. The dock is five places wide on every screen of the room, so a key does
- * not move when the keys beside it change. The first place is the way out (`leave`), under the thumb
- * that pressed the Room tab, and the one key a dock is for ends it on the right. A dock that puts
+ * not move when the keys beside it change. The first place, the bottom left corner, is the way out
+ * (`leave`), and the one key a dock is for ends it on the right. A dock that puts
  * something down has no way out and leaves that place to a key that keeps the dock as it is, or to
  * nothing: a second tap on Lock, Put away or Buy never walks out of the room.
  */
@@ -277,6 +277,24 @@ interface Shelf {
   readonly items: readonly rules.ForSale[];
   readonly tickets: number;
   readonly onTry: (item: rules.ForSale) => void;
+  /** Only when the shop did not answer: ask it again. */
+  readonly onRetry?: () => void;
+}
+
+/** First in the row when the shop did not answer, where no length of row can hide it: a key that asks again. */
+function Unread({ shelf, alone }: { readonly shelf: Shelf; readonly alone: boolean }): ReactElement | null {
+  if (!shelf.onRetry) return null;
+  return (
+    <>
+      <li>
+        <button type="button" className="rm-slot rm-slot--named" aria-label="Try again: the shop" onClick={shelf.onRetry}>
+          <Sprite name="ticket" size={24} />
+          Try again
+        </button>
+      </li>
+      {alone ? null : <Rule />}
+    </>
+  );
 }
 
 /** What the shop has for the room, one slot each: a tap tries it where it would go. */
@@ -339,6 +357,7 @@ export function PiecesStrip({
         ) : null
       }
     >
+      <Unread shelf={shelf} alone={tray.length === 0 && !canClear} />
       {tray.map((item) => (
         <li key={item.id}>
           <button type="button" className="rm-slot" aria-label={`Place ${item.name}`} disabled={busy} onClick={() => onChoose(item)}>
@@ -386,6 +405,7 @@ export function PaintStrip({
 }): ReactElement {
   return (
     <Strip name="Paint" onClose={onClose} over={over}>
+      <Unread shelf={shelf} alone={paint.length === 0} />
       {paint.map((item) => {
         const on = !trying && (item.kind === 'floor' ? own.floorId : own.wallpaperId) === item.id;
         return (

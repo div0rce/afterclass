@@ -11,9 +11,10 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { room as rules } from '@quad/core';
+import { identicon } from '@/og/mark';
 import { api, useApi } from './api';
 import { useOpening } from './motion';
-import { Avatar, Sprite } from './pixels';
+import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { Dock, DoorStrip, GrowStrip, KeptDock, KeptStrip, OwnDock, PaintStrip, PieceDock, PiecesStrip, PinsStrip, STAMP_INK, StampDock, StampsStrip, StepKeys, VisitDock, growLine, weekLine } from './room-keys';
 import { Scene } from './room-scene';
@@ -113,6 +114,18 @@ export interface Trial {
   readonly spot: Placed | null;
   /** Names the purchase, should there be one, so a lost answer or a second tap never charges twice. */
   readonly key: string;
+  /** Asked to be bought and not yet known to stand where it was tried. */
+  readonly buying?: boolean;
+}
+
+/**
+ * What the trial is in the room as it reads now. `sale`: still the shop's. `held`: theirs, but the
+ * answer to buying it or setting it down never came, so it stays in hand where it was until it is
+ * locked. Null: it is a piece like the others.
+ */
+export function trialState(view: Pick<rules.RoomView, 'standing' | 'items'>, { item, spot, buying }: Pick<Trial, 'item' | 'spot' | 'buying'>): 'sale' | 'held' | null {
+  if (!view.items.some((i) => i.id === item.id)) return 'sale';
+  return buying && spot && !view.standing.some((s) => s.itemId === item.id) ? 'held' : null;
 }
 
 /** A room with what is being tried in it. */
@@ -120,7 +133,7 @@ export function withTrial<T extends Pick<rules.RoomView, 'standing' | 'items' | 
   if (!spot) return item.art.type === 'pattern' ? { ...view, [item.kind === 'floor' ? 'floor' : 'wallpaper']: item.art } : view;
   const size = rules.pieceAt(item, spot.turn);
   if (!size) return view;
-  return { ...view, items: [...view.items, item], standing: [...view.standing, { itemId: item.id, surface: spot.surface, x: spot.x, y: spot.y, turn: spot.turn, w: size.w, h: size.h }] };
+  return { ...view, items: view.items.some((i) => i.id === item.id) ? view.items : [...view.items, item], standing: [...view.standing, { itemId: item.id, surface: spot.surface, x: spot.x, y: spot.y, turn: spot.turn, w: size.w, h: size.h }] };
 }
 
 /** What a player has to know before buying what they are trying: what it leaves them with, or how far off it is; and, until it is asked for, whether it is about to leave the shop. */
@@ -158,6 +171,7 @@ function Door({ mark }: { readonly mark: ReactNode }): ReactElement {
         <span className="rm-door-plate">{mark}</span>
         <span className="rm-door-knob" />
       </span>
+      <span className="rm-door-light" />
     </div>
   );
 }
@@ -166,13 +180,31 @@ function Shut({ title, line, mark, children }: { readonly title: string; readonl
   return (
     <section className="rm-shut" data-state="shut">
       <Door mark={mark} />
-      <h1 className="rm-name">{title}</h1>
+      <h1 className="rm-name" {...(title.length > 14 ? { 'data-long': '' } : {})}>
+        {title}
+      </h1>
       <p className="rm-line">{line}</p>
       {children}
       <div className="rm-bottom">
         <Dock name={title} keys={[]} leave />
       </div>
     </section>
+  );
+}
+
+/**
+ * A room's door to someone who is not signed in. A friend's link is how a new player arrives, so it
+ * says whose room this is, with the mark their link's picture has (`og/cards.tsx`). `name` is read off
+ * the address and nothing else: whether anyone lives here is not said until they sign in.
+ */
+export function Knock({ handle, name }: { readonly handle?: string | undefined; readonly name?: string | undefined }): ReactElement {
+  const theirs = Boolean(name);
+  const title = !handle ? 'Your room' : theirs ? `@${name}'s room` : 'A dorm room';
+  const line = !handle ? 'A dorm room that is yours for four years.' : theirs ? 'Sign in to see how they set it up.' : 'Sign in to see inside.';
+  return (
+    <Shut title={title} line={line} mark={name ? <span className="rm-door-mark"><ItemArt art={identicon(name)} /></span> : <Sprite name="person" size={32} />}>
+      <SignInLink className="rm-key" />
+    </Shut>
   );
 }
 
@@ -186,8 +218,8 @@ function Skeleton(): ReactElement {
   );
 }
 
-/** The room of `handle`, or your own with none. */
-export function RoomPage({ handle }: { readonly handle?: string }): ReactElement {
+/** The room of `handle`, or your own with none. `name`: the handle again, when it is one an account could have. */
+export function RoomPage({ handle, name }: { readonly handle?: string; readonly name?: string }): ReactElement {
   const { player, refresh } = usePlayer();
   const path = player ? (handle ? `/api/v1/rooms/${encodeURIComponent(handle)}` : '/api/v1/room') : null;
   const loaded = useApi<rules.RoomResponse>(path);
@@ -261,15 +293,12 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
     void refresh();
   };
 
-  const whose = handle ? `@${handle}` : 'Your room';
+  const known = player ? handle : name; // signed out, only a name an account could have is repeated
+  const whose = known ? `@${known}` : handle ? 'Room' : 'Your room';
   let body: ReactElement;
   if (player === undefined || (player && data === undefined)) body = <Skeleton />;
   else if (player === null) {
-    body = (
-      <Shut title="Your room" line="A dorm room that is yours for four years." mark={<Sprite name="person" size={32} />}>
-        <SignInLink className="rm-key" />
-      </Shut>
-    );
+    body = <Knock handle={handle} name={name} />;
   } else if (!data) {
     body =
       loaded.status === 404 ? (
@@ -315,7 +344,8 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
     const has = new Set(mine.items.map((i) => i.id));
     const forSale = (shelf.data?.items ?? []).filter((i) => !has.has(i.id));
     // Bought, or given meanwhile, it is a piece like the others. The shelf's own copy has the newest price.
-    const trial = trying && now === data && data.mine && !has.has(trying.item.id) ? { ...trying, item: forSale.find((i) => i.id === trying.item.id) ?? trying.item } : null;
+    const state = trying && now === data && data.mine ? trialState(mine, trying) : null;
+    const trial = trying && state ? { ...trying, item: forSale.find((i) => i.id === trying.item.id) ?? trying.item } : null;
     const view = trial ? withTrial(mine, trial) : mine;
     const byId = new Map(view.items.map((i) => [i.id, i]));
     const tray = view.mine ? trayOf(mine) : [];
@@ -324,6 +354,8 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
     const inHand = picked ?? (trial?.spot ? trial.item.id : null);
     const shown = inHand ? (byId.get(inHand) ?? null) : null;
     const tried = trial?.spot && shown?.id === trial.item.id ? trial : null;
+    /** The same, while it can still be bought or put back. */
+    const offered = state === 'sale' ? tried : null;
     const pins = view.standing.filter((s) => s.surface === 'board').flatMap((s) => byId.get(s.itemId) ?? []);
     const stamp = stampOf ? view.stamps.find((s) => s.by.handle === stampOf) : undefined;
     const firstVisit = view.mine && !touched && !trial && tray.length > 0 && view.standing.length <= 4 && view.stamps.length === 0;
@@ -432,14 +464,25 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
      */
     const buy = ({ item, spot, key }: Trial): void => {
       setSure(false);
+      const still = (buying: boolean) => (was: Trial | null): Trial | null => (was?.key === key ? { ...was, buying } : was);
+      setTrying(still(true));
       void act(async () => {
         const bought = await api('POST', `/api/v1/shop/${encodeURIComponent(item.id)}/buy`, { expectedPrice: item.price }, { 'Idempotency-Key': key });
         if (!bought.ok) {
           shelf.reload();
           return bought;
         }
-        return spot ? api('PUT', `/api/v1/room/placements/${encodeURIComponent(item.id)}`, spot) : api('PUT', `/api/v1/room/${item.kind}`, { itemId: item.id });
+        const set = await (spot ? api('PUT', `/api/v1/room/placements/${encodeURIComponent(item.id)}`, spot) : api('PUT', `/api/v1/room/${item.kind}`, { itemId: item.id }));
+        if (set.ok) setTrying(still(false));
+        return set;
       });
+    };
+    /** Leave the piece in hand where it is. One that was bought without the page hearing of it is set down now. */
+    const lock = (): void => {
+      reset();
+      if (!tried?.spot || offered) return;
+      setTrying(null);
+      moveTo(tried.item.id, tried.spot);
     };
     /** Buying takes two presses, unless it is free, and the second key is not where the first one was. */
     const askToBuy = (it: Trial): void => (it.item.price === 0 ? buy(it) : setSure(true));
@@ -452,13 +495,14 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
       dock = (
         <PieceDock
           name={shown.name}
-          offer={tried ? { price: tried.item.price, tickets, sure } : null}
+          offer={offered ? { price: offered.item.price, tickets, sure } : null}
           loft={slider && shown.kind === 'furniture' && view.layout.loft ? (slider.surface === 'loft' ? 'up' : 'down') : null}
           turns={slider !== null && rules.pieceAt(shown, 1) !== null}
           busy={busy}
           onAway={() => {
             if (tried) {
-              toShelf(); // on to the next thing to try
+              if (offered) toShelf(); // on to the next thing to try
+              else reset();
               setTrying(null);
             } else {
               reset();
@@ -466,10 +510,10 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
             }
           }}
           onLift={() => lift(shown.id)}
-          onLock={reset}
+          onLock={lock}
           onTurn={() => turn(shown.id)}
-          onBuy={() => tried && askToBuy(tried)}
-          onSpend={() => tried && buy(tried)}
+          onBuy={() => offered && askToBuy(offered)}
+          onSpend={() => offered && buy(offered)}
           onBack={() => setSure(false)}
         />
       );
@@ -492,11 +536,13 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
     // ---- The one row that opens where the dock was --------------------------------------------------
 
     let row: ReactElement | null = null;
+    /** The shop did not answer: its rows say so, with a key that asks again. */
+    const unread = shelf.data === null ? { onRetry: shelf.reload } : {};
     if (strip === 'pieces' && own) {
       row = (
         <PiecesStrip
           tray={tray}
-          shelf={{ items: forSale.filter((i) => i.art.type !== 'pattern'), tickets, onTry: tryOut }}
+          shelf={{ items: forSale.filter((i) => i.art.type !== 'pattern'), tickets, onTry: tryOut, ...unread }}
           atShelf={atShelf}
           canClear={mine.standing.length > 0}
           asking={asking}
@@ -517,7 +563,7 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
         <PaintStrip
           paint={(['floor', 'wallpaper'] as const).flatMap((kind) => mine.items.filter((i) => i.kind === kind))}
           own={own}
-          shelf={{ items: kinds(forSale), tickets, onTry: tryOut }}
+          shelf={{ items: kinds(forSale), tickets, onTry: tryOut, ...unread }}
           trying={on?.item.id ?? null}
           busy={busy}
           over={
@@ -560,12 +606,13 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
 
     let line: ReactNode = strip === 'door' && own?.weekly ? weekLine(own.week?.mine === true) : strip === 'grow' && own ? growLine(own) : strip ? '' : roomLine(view, firstVisit);
     if (note) line = <span className="rm-bad">{note}</span>;
+    else if ((strip === 'pieces' || strip === 'paint') && shelf.data === null) line = <span className="rm-bad">{shelf.error || 'The shop would not open.'}</span>;
     else if (stamp) line = `@${stamp.by.handle} · ${day(stamp.day)}`;
     else if (shown && !strip) {
       line = (
         <>
           {shown.name}
-          {view.mine ? <span className="rm-small rm-when">{tried ? trialLine(tried.item, tickets, sure) : historyLine(shown)}</span> : null}
+          {view.mine ? <span className="rm-small rm-when">{offered ? trialLine(offered.item, tickets, sure) : historyLine(shown)}</span> : null}
         </>
       );
     }
@@ -579,8 +626,9 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
           stampInk={STAMP_INK}
           pickedStamp={stampOf}
           onPiece={(id) => {
+            if (inHand === id) return lock();
             reset();
-            if (inHand !== id) setPicked(id);
+            setPicked(id);
           }}
           {...(view.mine
             ? {
@@ -593,9 +641,8 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
                 onTile: (spot: rules.Spot) => {
                   // With a piece picked, a tap on the floor locks it where it is; one that is only being
                   // tried stays in hand. Otherwise the tile is where the next piece chosen will land.
-                  const locking = shown !== null && !strip;
+                  if (shown !== null && !strip) return lock();
                   reset();
-                  if (locking) return;
                   setTarget(spot);
                   setStrip('pieces');
                 },
@@ -649,7 +696,7 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
           <p className="rm-line" role="status">
             {line}
           </p>
-          {slider && !(tried && sure) ? <StepKeys on={slider.surface} onStep={(dx, dy) => nudge(slider.itemId, dx, dy)} /> : null}
+          {slider && !(offered && sure) ? <StepKeys on={slider.surface} onStep={(dx, dy) => nudge(slider.itemId, dx, dy)} /> : null}
           {stamping && view.myStamp === null && !strip && !stamp ? (
             <div className="rm-ink" role="group" aria-label="Leave a stamp">
               {rules.STAMPS.map((id) => (
@@ -685,7 +732,7 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
 }
 
 /** The page at /room/<handle>. */
-export function VisitRoom(): ReactElement {
+export function VisitRoom({ name }: { readonly name: string }): ReactElement {
   const { handle } = useParams<{ handle: string }>();
-  return <RoomPage handle={decodeURIComponent(handle)} />;
+  return <RoomPage handle={decodeURIComponent(handle)} name={name} />;
 }
