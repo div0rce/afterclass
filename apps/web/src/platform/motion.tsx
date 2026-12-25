@@ -4,8 +4,8 @@
 //
 //   a tap on a link answers on that frame (the tab it heads for lights before the page arrives),
 //   a new screen slides in from the side its tab sits on,
-//   the way to a player's room and back is a bus ride: a pixel bus drives across pulling the night
-//   behind it, pointed the way the Room tab sits, and its sign reads the campus route home,
+//   the way to a player's room and back is a bus ride: the red campus bus pulls up
+//   on a street under the sky campus has right now, pointed the way the Room tab sits, and drives off,
 //   and the room remembers the screen it was opened from, so leaving goes back there.
 //
 // Nothing here waits on the ride: the next screen loads underneath while the bus crosses. A player
@@ -16,6 +16,7 @@ import { tenant } from '@quad/core';
 import { getTenantBySlug } from '@quad/config';
 import './motion.css';
 import { usePlayer } from './player';
+import { RideScene, readyRide, rideShape, rideSky, type RideShape, type RideSky } from './ride-scene';
 import { TABS, roomOfPath, type RoomKey } from './rooms';
 
 export type Side = 'left' | 'right';
@@ -60,14 +61,15 @@ const FALLBACK = '/feed';
 
 interface Ride {
   readonly side: Side;
-  /** `in`: the night is crossing. `out`: the next screen is there and the night is leaving. */
+  /** `in`: the bus is pulling up. `out`: the next screen is there and the street is leaving. */
   readonly phase: 'in' | 'out';
   readonly since: number;
   /** Whether the ride ends in the room or leaves it. */
   readonly toRoom: boolean;
-  /** What the bus's sign reads, and the campus colour along its side. */
+  /** What the bus's sign reads, the sky over it, and the drawing that fits the screen. */
   readonly sign: string;
-  readonly line: string;
+  readonly sky: RideSky;
+  readonly shape: RideShape;
 }
 
 interface State {
@@ -110,44 +112,13 @@ export function useOpening(): void {
   }, []);
 }
 
-/** How long the night takes to cross, and to leave. A ride is under two thirds of a second. */
-export const RIDE_IN_MS = 240;
-export const RIDE_OUT_MS = 260;
-/** A screen that never arrives (a dropped connection) is not left under the night. */
+/** How long the bus takes to pull up, and to leave: long enough to see it, and the next screen loads meanwhile. */
+export const RIDE_IN_MS = 520;
+export const RIDE_OUT_MS = 320;
+/** A screen that never arrives (a dropped connection) is not left under the street. */
 const RIDE_GIVE_UP_MS = 5000;
 
 const calm = (): boolean => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** The bus, drawn on a 44 by 20 grid so it stays pixel art at any size. It drives to the right. */
-function Bus({ sign }: { readonly sign: string }): ReactElement {
-  return (
-    <span className="mo-bus">
-      <svg viewBox="0 0 44 20" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-        <rect x="1" y="2" width="41" height="14" fill="#f7f4ea" />
-        <rect x="42" y="5" width="1" height="11" fill="#f7f4ea" />
-        <rect x="1" y="1" width="40" height="1" fill="#d8d3c2" />
-        <rect x="1" y="11" width="42" height="2" fill="var(--mo-line)" />
-        <rect x="1" y="15" width="42" height="1" fill="#0b0d1c" />
-        {[3, 9, 15, 21].map((x) => (
-          <rect key={x} x={x} y="5" width="5" height="5" fill="#51e9f4" />
-        ))}
-        <rect x="27" y="5" width="4" height="10" fill="#b9e9ee" />
-        <rect x="29" y="5" width="1" height="10" fill="#0b0d1c" />
-        <rect x="33" y="5" width="8" height="5" fill="#51e9f4" />
-        <rect x="42" y="13" width="1" height="2" fill="#ffd635" />
-        <rect x="0" y="13" width="1" height="2" fill="#ff5c5c" />
-        {[7, 34].map((x) => (
-          <g key={x}>
-            <rect x={x} y="14" width="5" height="5" fill="#0b0d1c" />
-            <rect x={x - 1} y="15" width="7" height="3" fill="#0b0d1c" />
-            <rect x={x + 1} y="15" width="3" height="3" fill="#8a8fa8" />
-          </g>
-        ))}
-      </svg>
-      <span className="mo-sign">{sign}</span>
-    </span>
-  );
-}
 
 /** The campus whose buses this player rides; undefined on a campus with none listed. */
 function useCampus(): tenant.TenantConfig | undefined {
@@ -180,12 +151,21 @@ export function Motion(): ReactElement | null {
     campusRef.current = campus;
   }, [campus]);
 
+  // The pictures of the next ride are fetched once the page is quiet, and only for a player who will see one.
+  useEffect(() => {
+    if (!campus || calm()) return undefined;
+    const ready = window.setTimeout(() => readyRide(rideSky(new Date(), campus.timeZone), rideShape(window.innerWidth, window.innerHeight)), 1200);
+    return () => window.clearTimeout(ready);
+  }, [campus, pathname]);
+
   // A tap answers at once: the tab lights, and a ride to or from the room sets off.
   useEffect(() => {
     const onClick = (event: MouseEvent): void => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
       if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || link.hasAttribute('download')) return;
+      // A key that opens over this screen goes nowhere: no tab lights and no bus sets off.
+      if ('stay' in link.dataset) return;
       const url = new URL(link.href, window.location.href);
       if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
       const from = roomOfPath(window.location.pathname);
@@ -204,13 +184,13 @@ export function Motion(): ReactElement | null {
       }
       // Where a player lives is not on the account yet: until it is, every bus is the campus's own route.
       const sign = tenant.busSign(buses.transit, null, new Date(), buses.timeZone);
-      set({ going: to, ride: { side, phase: 'in', since: performance.now(), toRoom: to === 'room', sign, line: buses.theme.primary ?? '#ff5c5c' } });
+      set({ going: to, ride: { side, phase: 'in', since: performance.now(), toRoom: to === 'room', sign, sky: rideSky(new Date(), buses.timeZone), shape: rideShape(window.innerWidth, window.innerHeight) } });
     };
     document.addEventListener('click', onClick);
     return () => document.removeEventListener('click', onClick);
   }, []);
 
-  // A new screen: remember the way back, bring it in from its side, and let the night leave.
+  // A new screen: remember the way back, bring it in from its side, and let the street leave.
   useLayoutEffect(() => {
     const before = was.current;
     was.current = pathname;
@@ -238,7 +218,7 @@ export function Motion(): ReactElement | null {
     page.animate([{ transform: start, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
   }, [pathname]);
 
-  // The ride: the night leaves once it has crossed and the next screen is underneath.
+  // The ride: the street leaves once the bus has pulled up and the next screen is underneath.
   useEffect(() => {
     if (!ride) return undefined;
     if (ride.phase === 'out') {
@@ -252,13 +232,10 @@ export function Motion(): ReactElement | null {
   }, [ride, pathname, opening]);
 
   if (!ride) return null;
-  const look = { '--mo-in': `${RIDE_IN_MS}ms`, '--mo-out': `${RIDE_OUT_MS}ms`, '--mo-line': ride.line } as CSSProperties;
+  const look = { '--mo-in': `${RIDE_IN_MS}ms`, '--mo-out': `${RIDE_OUT_MS}ms` } as CSSProperties;
   return (
-    <div className="mo-ride" data-layout="free" data-side={ride.side} data-phase={ride.phase} style={look} aria-hidden="true">
-      <div className="mo-night">
-        <span className="mo-road" />
-        <Bus sign={ride.sign} />
-      </div>
+    <div className="mo-ride" data-layout="free" data-side={ride.side} data-phase={ride.phase} data-sky={ride.sky} style={look} aria-hidden="true">
+      <RideScene sky={ride.sky} shape={ride.shape} side={ride.side} sign={ride.sign} />
     </div>
   );
 }

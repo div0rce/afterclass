@@ -260,6 +260,11 @@ export function createDaily(platform: Platform) {
     return { matched: matched?.label ?? null, late, state: await stateOf(seat, dayRow, next, now) };
   }
 
+  /** Whether this campus has a game to play on `day`: the game is on here and the day has its prompts, picked now if nobody has asked yet. */
+  async function isUp(tenantId: string, day: string): Promise<boolean> {
+    return dailyOpen(tenantId) && (await repo.daily.openDay(tenantId, day, true)) !== null;
+  }
+
   async function resultOn(tenantId: string, userId: string, day: string): Promise<rules.DailyResult | null> {
     const dayRow = await repo.daily.openDay(tenantId, day, false);
     const run = dayRow ? await repo.daily.run(tenantId, day, { userId }) : null;
@@ -353,7 +358,7 @@ export function createDaily(platform: Platform) {
     if (run.provisional !== null) await leaveScore(run, run.provisional, now);
   }
 
-  return { sweep, state, start, answer, resultOn, creditClaim };
+  return { sweep, state, start, answer, isUp, resultOn, creditClaim };
 }
 
 export function makeDailyRoutes(platform: Platform, game: DailyGame): FastifyPluginAsync {

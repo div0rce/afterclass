@@ -6,6 +6,7 @@ import Link from 'next/link';
 import type { platform } from '@quad/core';
 import { Avatar, Sprite, type SpriteName } from './pixels';
 import { ROOMS, type RoomKey } from './rooms';
+import { Bones, type Shape } from './bones';
 
 export function roomStyle(room: RoomKey): CSSProperties {
   return { '--room': ROOMS[room].color, '--room-ink': ROOMS[room].ink } as CSSProperties;
@@ -160,12 +161,15 @@ export function Gate({
   loading,
   error,
   signedOut,
+  bones,
   children,
 }: {
   readonly loading: boolean;
   readonly error?: string;
   /** True when the room needs an account and nobody is signed in. */
   readonly signedOut?: boolean;
+  /** The shapes of a part of a page while it loads (platform/bones.tsx). Without them the whole page's are drawn. */
+  readonly bones?: Shape;
   readonly children: ReactNode;
 }): ReactElement {
   if (signedOut) {
@@ -175,7 +179,7 @@ export function Gate({
       </Empty>
     );
   }
-  if (loading) return <p className="ac-loading" role="status">Loading…</p>;
+  if (loading) return bones ? <Bones of={bones} part /> : <Bones />;
   if (error) return <Notice tone="bad">{error}</Notice>;
   return <>{children}</>;
 }

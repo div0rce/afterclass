@@ -17,6 +17,7 @@
 //   the same pages inside the iPhone app: its tab bar instead of the site's, clear of the clock and the bar
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
+//   today's game played over the feed card its key is on, left and gone back to,
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
 //   the daily game is on for the run), counted as a game begun from a share
 //   the web app manifest, its icons and the service worker; push offered after a first result, on in one
@@ -683,15 +684,17 @@ try {
   check('leaving the room goes back to the same filters', new URL(page.url()).search === '?scope=friends', page.url());
 
   // Getting there (docs/FRONTEND.md §9c-2): from the arcade, so the way back is not the feed. The tab
-  // lights on the tap, a bus crosses pointed the way the Room tab sits, and it is gone inside a second.
+  // lights on the tap, the red bus pulls up pointed the way the Room tab sits, and it is gone inside a second and a half.
   await page.locator('.ac-tabs a[href="/arcade"]').click();
   await page.waitForURL((url) => url.pathname === '/arcade');
   check('the tab a player is on is the lit one', (await page.locator('.ac-tabs a[data-lit]').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/arcade');
   const rideAt = Date.now();
   await page.locator('.ac-tabs a[href="/room"]').click();
-  const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.textContent ?? null }));
+  const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.getAttribute('data-sign') ?? null, sky: document.querySelector('.mo-ride')?.getAttribute('data-sky') ?? null }));
   check('a tapped tab lights before its screen arrives', onTap.lit === '/room', onTap.lit);
   check('the way to the room is a bus pointed the way the Room tab sits, its sign a campus route', onTap.side === 'right' && /^[A-Z0-9 ]{1,6}$/.test(onTap.sign ?? ''), JSON.stringify(onTap));
+  const painted = await page.locator('.mo-stage img').evaluateAll((all) => Promise.all(all.map((img) => img.decode().then(() => img.naturalWidth, () => 0)))).catch(() => []);
+  check('the street and the bus arrive as pictures, under a sky of the campus clock', ['day', 'dusk', 'night'].includes(onTap.sky) && painted.length === 2 && painted.every((w) => w >= 440), JSON.stringify({ sky: onTap.sky, painted }));
   await page.waitForURL((url) => url.pathname === '/room');
   await page.locator('.rm-view').waitFor();
   await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
@@ -709,7 +712,7 @@ try {
   await page.waitForURL((url) => url.pathname === '/room');
   const second = await page.evaluate(() => ({ waiting: document.querySelectorAll('.rm-shut[data-state="loading"]').length, drawn: document.querySelectorAll('.rm-view').length }));
   check('a second visit to the room draws at once, with no empty floor', second.waiting === 0 && second.drawn === 1, JSON.stringify(second));
-  // A room slow to answer stays behind the night: the bus never leaves an empty floor on screen.
+  // A room slow to answer stays behind the street: the bus never leaves an empty floor on screen.
   {
     const slow = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
     const rider = await slow.newPage();
@@ -1254,11 +1257,19 @@ try {
   await page.locator('.yay').first().waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
   const [{ id: meId }] = await sql('SELECT id FROM "User" WHERE email = $1', [`${me}@rutgers.edu`]);
   await sql("INSERT INTO notifications(id, user_id, type, data) VALUES ($1, $2, 'achievement', $3)", [`e2e${run}yay`, meId, JSON.stringify({ name: `Night Owl ${run}`, tickets: 25 })]);
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  // The iPhone app's side of the bridge, stood in for: what the page asks the phone to do is written down.
+  await page.evaluate(() => {
+    window.asked = [];
+    window.webkit = { messageHandlers: { afterclass: { postMessage: async (m) => void window.asked.push(m) } } };
+    window.dispatchEvent(new Event('focus'));
+  });
   const flash = page.locator(`.yay[data-cheer="e2e${run}yay"]`);
   await flash.waitFor({ timeout: 5000 }).catch(() => {});
   const said = (await flash.count()) === 1 ? await flash.innerText() : '';
   check('an unlock flashes over the screen with its name and what it paid', said.includes(`Night Owl ${run}`) && /achievement unlocked/i.test(said) && said.includes('+25'), said);
+  const felt = (await page.evaluate(() => window.asked)).filter((m) => m.do === 'feel' && m.kind === 'win').length;
+  check('the iPhone app is asked for one win it can be felt by', felt === 1, String(felt));
+  await page.evaluate(() => delete window.webkit);
   check('the flash takes no tap: the page under it still answers', (await flash.count()) === 0 || (await flash.evaluate((el) => getComputedStyle(el).pointerEvents)) === 'none');
   if (SHOTS && (await flash.count()) === 1) {
     await sleep(600);
@@ -1449,6 +1460,55 @@ try {
     await shared.evaluate(() => window.dispatchEvent(new Event('focus')));
     check('and says Play again when somebody else signs in from another tab', (await until(dailyKey, (t) => t === 'Play', 4000)) === 'Play', await dailyKey());
     await shared.close();
+
+    // The same game from the feed is played over the card its key is on (docs/DAILY.md, The page).
+    const hereContext = await browser.newContext({ viewport: SIZES.phone });
+    const here = await hereContext.newPage();
+    here.on('pageerror', (err) => errors.push(String(err)));
+    here.setDefaultTimeout(10000);
+    // A slow answer: the card that waits is the card that lands, in the same place and size.
+    await here.route('**/api/v1/feed?*', async (route) => (await sleep(1200), route.continue()));
+    await here.goto(`${WEB}/feed?campus=rutgers`, { waitUntil: 'commit' });
+    const boxOf = (sel) => here.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return [r.top, r.height, el.querySelector('.fd-scene').getBoundingClientRect().height].map(Math.round); });
+    await here.locator('.fd-card[data-kind="waiting"]').waitFor();
+    const early = await boxOf('.fd-card[data-kind="waiting"]');
+    await here.locator('.fd-card[data-kind="today"]').waitFor();
+    const landed = await boxOf('.fd-card[data-kind="today"]');
+    check('the feed lands in the card that was waiting: nothing grows or jumps', early.every((v, i) => Math.abs(v - landed[i]) <= 3), `${early} then ${landed}`);
+    await here.unroute('**/api/v1/feed?*');
+    const key = here.locator('.fd-card[data-kind="today"] .fd-key');
+    await key.waitFor();
+    await shots(here, 'feed-today');
+    const from = here.url();
+    await key.click();
+    const box = here.locator('dialog.daily-here');
+    await box.getByLabel('Prompt 1 of 5').waitFor();
+    check('one press plays today\'s game right there: the first prompt, no other page and no second Start', here.url() === from && (await here.getByRole('button', { name: 'Start' }).count()) === 0, here.url());
+    check('the answer box already has the keyboard', (await until(() => here.evaluate(() => document.activeElement?.id), (id) => id === 'daily-answer')) === 'daily-answer');
+    const fits = await box.evaluate((el) => ({ wide: el.scrollWidth <= el.clientWidth, w: el.clientWidth === window.innerWidth, h: el.clientHeight === window.innerHeight, over: el.scrollHeight - el.clientHeight }));
+    check('the game fills the screen and nothing of it hangs off', fits.wide && fits.w && fits.h && fits.over <= 0, JSON.stringify(fits));
+    await shots(here, 'daily-here-prompt');
+    await box.getByLabel('Your answer').fill('alpha');
+    await here.keyboard.press('Enter');
+    await box.getByLabel('Prompt 2 of 5').waitFor();
+    check('the next prompt keeps the keyboard', (await until(() => here.evaluate(() => document.activeElement?.id), (id) => id === 'daily-answer')) === 'daily-answer');
+    await here.goBack();
+    await box.waitFor({ state: 'detached' });
+    check('going back leaves the game and not the feed, and the key says there is one to go back to', here.url() === from && (await text(key)) === 'Keep going', `${here.url()} ${await text(key)}`);
+    await key.click();
+    await box.getByLabel('Prompt 2 of 5').waitFor();
+    for (let i = 2; i <= 5; i += 1) {
+      await box.getByLabel(`Prompt ${i} of 5`).waitFor();
+      await box.getByLabel('Your answer').fill('alpha');
+      await here.keyboard.press('Enter');
+    }
+    await box.locator('.daily-total').waitFor();
+    await shots(here, 'daily-here-done');
+    const scored = await text(box.locator('.daily-total strong'));
+    await box.getByRole('button', { name: 'Close' }).click();
+    await box.waitFor({ state: 'detached' });
+    check('closing it is the feed again, with the card done and its score', here.url() === from && (await text(here.locator('.fd-card[data-kind="today"] .fd-sub'))).startsWith(`${scored} so far`), await text(here.locator('.fd-card[data-kind="today"]')));
+    await hereContext.close();
   }
 
   // ---- The installed app: a manifest whose icons answer, and the service worker (docs/FRONTEND.md §9g) ----
@@ -1492,6 +1552,16 @@ try {
     await ask.waitFor();
     check('a finished game offers push with one key and one line that says what it sends', (await result.locator('.pw-ask').count()) === 1 && (await text(ask)).startsWith('Tell me when my score settles.'), await text(ask));
     await shots(result, 'daily-push-ask');
+    // The arcade's tile opens it over the arcade too, on the result of a game that is done.
+    await go(result, `${WEB}/arcade`);
+    await result.locator('a.ac-daily').click();
+    await result.locator('dialog.daily-here .daily-total').waitFor();
+    check('the arcade opens today\'s game over itself', new URL(result.url()).pathname === '/arcade', result.url());
+    await result.keyboard.press('Escape');
+    await result.locator('dialog.daily-here').waitFor({ state: 'detached' });
+    check('and Escape closes it on the arcade', new URL(result.url()).pathname === '/arcade', result.url());
+    await go(result, `${WEB}/daily`);
+    await ask.waitFor();
     await ask.click();
     await result.locator('.pw-ask--on').waitFor();
     const kept = await sql('SELECT s.endpoint FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email]);
