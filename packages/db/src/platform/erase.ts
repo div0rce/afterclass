@@ -209,7 +209,7 @@ export function erasure(db: Db) {
           minorSaidAt: null,
           graduationYear: null,
           instagramHandle: null,
-          plusCheckoutId: null,
+          plusCheckoutIds: [],
           // identityKey stays for IDENTITY_KEEP_DAYS (forgetIdentities), then goes.
         },
       });
@@ -224,13 +224,13 @@ export function erasure(db: Db) {
   }
 
   /**
-   * Checkout Sessions of theirs that could still be paid: the Afterclass+ one opened last, and every
+   * Checkout Sessions of theirs that could still be paid: every Afterclass+ one they opened, and every
    * store purchase still waiting. The caller closes them with Stripe before `erase`.
    */
   async function openCheckouts(userId: string): Promise<string[]> {
-    const u = await db.user.findUnique({ where: { id: userId }, select: { plusCheckoutId: true } });
+    const u = await db.user.findUnique({ where: { id: userId }, select: { plusCheckoutIds: true } });
     const waiting = await db.cataloguePurchase.findMany({ where: { userId, status: 'pending', sessionId: { not: null } }, select: { sessionId: true } });
-    return [u?.plusCheckoutId, ...waiting.map((w) => w.sessionId)].filter((id): id is string => typeof id === 'string');
+    return [...(u?.plusCheckoutIds ?? []), ...waiting.map((w) => w.sessionId)].filter((id): id is string => typeof id === 'string');
   }
 
   /**

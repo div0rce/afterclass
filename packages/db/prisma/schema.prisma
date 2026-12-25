@@ -116,7 +116,7 @@ model User {
   // with nothing that says who it was, because pixels, the ticket history and results point at it.
   deletedAt             DateTime?
   // The Afterclass+ Checkout Session opened last, so deleting the account can close it unpaid.
-  plusCheckoutId        String?
+  plusCheckoutIds       String[]  @default([])
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]

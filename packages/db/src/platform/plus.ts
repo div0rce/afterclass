@@ -180,9 +180,17 @@ export function plus(db: Db) {
     return (await db.user.findUnique({ where: { id: userId }, select: { adultAttestedAt: true } }))?.adultAttestedAt ?? null;
   }
 
-  /** The Afterclass+ Checkout Session they opened last: account deletion closes it. Never onto a deleted account. */
+  /**
+   * An Afterclass+ Checkout Session they opened, added to the list account deletion closes: a player can
+   * have several open in several tabs, and each could be paid. Never onto a deleted account.
+   */
   async function rememberCheckout(userId: string, sessionId: string): Promise<void> {
-    await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { plusCheckoutId: sessionId } });
+    await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { plusCheckoutIds: { push: sessionId } } });
+  }
+
+  /** Every subscription of theirs that can still charge them (`BILLABLE`): account deletion ends each. */
+  async function billable(userId: string): Promise<string[]> {
+    return (await db.plusSubscription.findMany({ where: { userId, status: { in: BILLABLE } }, select: { id: true } })).map((s) => s.id);
   }
 
   /** A subscription of theirs that can still charge them (`BILLABLE`), newest first, or null. */
@@ -264,5 +272,5 @@ export function plus(db: Db) {
         AND (${tenantId}::text IS NULL OR EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = s.user_id AND m."tenantId" = ${tenantId}))`;
   }
 
-  return { latest, rememberCheckout, billing, isPlus, remindersDue, claimReminder, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
+  return { latest, rememberCheckout, billing, billable, isPlus, remindersDue, claimReminder, attestAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
 }

@@ -92,14 +92,12 @@ export function makeAccountRoutes(platform: Platform, sessions?: AccountSessions
         platform.warn('account: could not close an open checkout before deleting; nothing was deleted', err);
         return fail(reply, request, 503, 'INTERNAL', 'A checkout of yours is still open with Stripe, so nothing was deleted. Try again in a minute.');
       }
-      const billing = await platform.repo.plus.billing(account.userId);
-      if (billing) {
-        try {
-          await cancelPlusNow(platform, billing.id);
-        } catch (err) {
-          platform.warn('account: could not cancel Afterclass+ before deleting; nothing was deleted', err);
-          return fail(reply, request, 503, 'INTERNAL', 'Afterclass+ could not be cancelled just now, so nothing was deleted. Try again in a minute.');
-        }
+      // Every subscription that could still charge, not only the newest: two paid checkouts make two.
+      try {
+        for (const id of await platform.repo.plus.billable(account.userId)) await cancelPlusNow(platform, id);
+      } catch (err) {
+        platform.warn('account: could not cancel Afterclass+ before deleting; nothing was deleted', err);
+        return fail(reply, request, 503, 'INTERNAL', 'Afterclass+ could not be cancelled just now, so nothing was deleted. Try again in a minute.');
       }
       // Sessions first: from here no other request of theirs can write into what is being deleted.
       await sessions.endAll(account.userId);
