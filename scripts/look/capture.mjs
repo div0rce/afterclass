@@ -85,13 +85,13 @@ async function settle(page) {
 async function still(page) {
   await page
     .evaluate(() => {
-      const zero = (text) => text.replace(/\d/g, '0');
       const rules = [
         [/\b(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z?\b/g, (m, day) => `${day} 00:00`], // a timestamp shown raw
         [/\b\d{1,2}:\d{2}(:\d{2})?(\s?[AP]M)?\b/gi, (m) => `00:00${/m$/i.test(m) ? ' PM' : ''}`],
         [/\b\d+\s?[dhm](\s\d+\s?[hms]){1,3}\b/g, (m) => m.replace(/\d+/g, '00')],
-        [/\b(\d+|an?)\s(seconds?|minutes?|mins?|hours?|hrs?)(\s(ago|left))/gi, (m, n, unit, tail) => `0 ${unit}${tail}`],
-        [/\bin\s\d+\s(seconds?|minutes?|mins?|hours?|hrs?)\b/gi, zero],
+        // One wording for every short while: "just now", "1 minute ago" and "2 minutes ago" are the same screen a moment apart.
+        [/\b(\d+|an?)\s(seconds?|minutes?|mins?|hours?|hrs?)\s(ago|left)\b/gi, (m, n, unit, tail) => `0 minutes ${tail}`],
+        [/\bin\s(\d+|an?)\s(seconds?|minutes?|mins?|hours?|hrs?)\b/gi, 'in 0 minutes'],
         [/\bjust now\b/gi, '0 minutes ago'],
         [/\/r\/[0-9A-Z]{2,}/g, (m) => `/r/${'0'.repeat(m.length - 3)}`],
         [/\blocalhost:\d{2,5}/g, 'localhost'], // the port this stack happens to run on
