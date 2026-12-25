@@ -1,9 +1,13 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
 import { AppBar } from './ui/app-bar';
 import { accountChanged, GameBack, GameMeView, onAccountMoments } from './game-bar';
 import { mainNav } from './main-nav';
+import { PLATFORM_PATHS } from '@/platform/routes';
 
 const player = {
   authenticated: true,
@@ -81,5 +85,35 @@ describe('mainNav', () => {
     expect(mainNav('canvas').map((item) => item.label)).toEqual(['Canvas', 'Archive', 'Scores']);
     expect(mainNav('canvas').find((item) => item.active)?.href).toBe('/canvas');
     expect(mainNav().some((item) => item.active)).toBe(false);
+  });
+});
+
+// A game's pages are served on the game's own address, and Afterclass's rooms on another. A router link
+// (`<Link>`) to one of those rooms makes the browser fetch it in the background from the game's address,
+// which only answers "it is over there": the fetch is refused by the page's own security policy, every
+// time the link is on screen. A plain link is the whole answer: the browser simply goes.
+describe('links from a game to Afterclass', () => {
+  const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const afterclass = (href: string): boolean => PLATFORM_PATHS.some((room) => href === room || href.startsWith(`${room}/`) || href.startsWith(`${room}?`));
+  const pages = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      // Afterclass's own screens link to each other on one address.
+      if (entry.isDirectory()) return entry.name === 'platform' || entry.name === '(platform)' ? [] : pages(full);
+      return entry.name.endsWith('.tsx') && !entry.name.endsWith('.test.tsx') ? [full] : [];
+    });
+
+  it('are plain links, never router links', () => {
+    const found = pages(SRC).flatMap((file) =>
+      [...readFileSync(file, 'utf8').matchAll(/<Link\b[^>]*?\bhref=["'](\/[^"']*)["']/g)]
+        .map((link) => link[1] ?? '')
+        .filter(afterclass)
+        .map((href) => `${path.relative(SRC, file)} links to ${href} with <Link>`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('are marked as leaving in Quad’s nav, which is what makes the bar draw them plain', () => {
+    expect(mainNav().filter((item) => afterclass(item.href) && !item.away)).toEqual([]);
   });
 });

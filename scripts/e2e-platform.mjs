@@ -286,8 +286,8 @@ try {
   const practice = page.locator('dialog[open] .quad-tutorial__skip');
   if (await practice.count()) await practice.click();
   await hud.locator('a.quad-back').click();
-  const home = await page.waitForURL((url) => url.origin === WEB && url.pathname === '/arcade', { timeout: 8000 }).then(() => true, () => false);
-  check('the back key in Quad lands on the arcade', home, page.url());
+  const onArcade = await page.waitForURL((url) => url.origin === WEB && url.pathname === '/arcade', { timeout: 8000 }).then(() => true, () => false);
+  check('the back key in Quad lands on the arcade', onArcade, page.url());
 
   // ---- Their profile: a name, never an email or a phone --------------------------------------------------
   await go(page, `${WEB}/u/${me}`);

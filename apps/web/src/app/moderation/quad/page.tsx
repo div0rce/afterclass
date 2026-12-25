@@ -6,7 +6,6 @@
 // every change (docs/GAMEPLAY.md, docs/API.md); a non-admin sees one line and no controls.
 import '@/moderation/quad-admin.css';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { gameplay } from '@quad/core';
 import { GameMe } from '@/components/game-bar';
@@ -101,7 +100,8 @@ export default function QuadAdminPage(): React.ReactElement {
       <div className="quad-panel">
         <AppBar tenantLabel={tenant?.title ?? null} right={
             <>
-              <Link href="/admin">◂ Staff desk</Link>
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- the staff desk is on Afterclass's address, not this game's (routes.ts): a router link fetches it from here and is refused */}
+              <a href="/admin">◂ Staff desk</a>
               <a href="/moderation">Reports ▸</a>
             </>
           } />
