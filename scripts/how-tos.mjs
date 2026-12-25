@@ -2,6 +2,7 @@
 // page by itself the first time its subject matters to a player, so a script that is there for the page
 // marks them seen first. apps/web/src/platform/howto.test.tsx fails when this list and the site's own
 // topics (howto-topics.tsx) differ, so a new how-to cannot cover a page the suites were looking at.
+/* global window */
 export const HOW_TOS = [
   { id: 'streak', version: 1, title: 'How streaks work', page: '/you' },
   { id: 'invite', version: 1, title: 'How invites work', page: '/invite' },

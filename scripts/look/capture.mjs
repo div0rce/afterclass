@@ -11,7 +11,7 @@
 //
 // The database must be a fresh local one (migrated, with the campus row): the seed signs its own
 // accounts up, and the same accounts on the same build give the same pictures.
-/* global document, window */
+/* global document */
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
