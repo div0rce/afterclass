@@ -527,6 +527,18 @@ try {
   const keysOf = async (name) => (await page.locator(`nav.rm-dock[aria-label="${name}"] .rm-dock-key`).allInnerTexts()).map((t) => t.trim()).join(', ');
   const key = (name, label) => page.locator(`nav.rm-dock[aria-label="${name}"] .rm-dock-key`, { hasText: label });
   const camera = () => page.locator('.rm-world').evaluate((el) => el.style.transform);
+  // The room fits itself to the window a frame after the window changes size, so a reading taken right
+  // after the pictures can still be the last size's: read it once it says the same two frames running.
+  const settledCamera = async () => {
+    let was = '';
+    for (let i = 0; i < 50; i += 1) {
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 50)))));
+      const now = await camera();
+      if (now === was) return now;
+      was = now;
+    }
+    return was;
+  };
   const drag = async (name, dx, dy) => {
     const box = await piece(page, name).boundingBox();
     const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -552,7 +564,7 @@ try {
   await shots(page, 'room-piece-picked');
   // Pressed and dragged, it slides by quarters of a tile and the room under it stays where it is.
   // A tile toward the front right is 16 art cells across and 8 down.
-  const still = await camera();
+  const still = await settledCamera();
   const scale = Number(/scale\(([\d.]+)\)/.exec(still)?.[1] ?? 1);
   await drag(FERN, 16 * scale, 8 * scale);
   const slid = await until(() => at('fur_fern'), (s) => s?.x === 4.5);
