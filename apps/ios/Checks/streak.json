@@ -1,0 +1,1137 @@
+{
+ "cases": [
+  {
+   "name": "of 0 days",
+   "answer": {
+    "current": 0,
+    "best": 9,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Your streak ended. Play today to start a new one."
+   },
+   "stage": 0,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 1 days",
+   "answer": {
+    "current": 1,
+    "best": 9,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 2."
+   },
+   "stage": 1,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 2 days",
+   "answer": {
+    "current": 2,
+    "best": 9,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 3."
+   },
+   "stage": 1,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 3 days",
+   "answer": {
+    "current": 3,
+    "best": 9,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 4."
+   },
+   "stage": 2,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 6 days",
+   "answer": {
+    "current": 6,
+    "best": 9,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 7."
+   },
+   "stage": 2,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 7 days",
+   "answer": {
+    "current": 7,
+    "best": 9,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 8."
+   },
+   "stage": 3,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 13 days",
+   "answer": {
+    "current": 13,
+    "best": 13,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 14."
+   },
+   "stage": 3,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 14 days",
+   "answer": {
+    "current": 14,
+    "best": 14,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 15."
+   },
+   "stage": 4,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 29 days",
+   "answer": {
+    "current": 29,
+    "best": 29,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 30."
+   },
+   "stage": 4,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 30 days",
+   "answer": {
+    "current": 30,
+    "best": 30,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 31."
+   },
+   "stage": 5,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 99 days",
+   "answer": {
+    "current": 99,
+    "best": 99,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 100."
+   },
+   "stage": 5,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 100 days",
+   "answer": {
+    "current": 100,
+    "best": 100,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 101."
+   },
+   "stage": 6,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "of 1200 days",
+   "answer": {
+    "current": 1200,
+    "best": 1200,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 1201."
+   },
+   "stage": 6,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "played today, with every freeze",
+   "answer": {
+    "current": 7,
+    "best": 9,
+    "freezes": 2,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": true,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:100",
+      "label": "Score 100 points today on any game",
+      "goal": 100,
+      "progress": 100,
+      "tickets": 30,
+      "done": true
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Today counts. Come back tomorrow to make it 8."
+   },
+   "stage": 3,
+   "ice": [
+    "held",
+    "held"
+   ],
+   "iceLine": "2 of 2 freezes held. Open the shop",
+   "fills": [
+    1,
+    1
+   ],
+   "daily": [
+    "d:1",
+    "d:100"
+   ]
+  },
+  {
+   "name": "with a freeze about to go",
+   "answer": {
+    "current": 7,
+    "best": 9,
+    "freezes": 2,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 1,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "You missed a day. Play today and a freeze covers it."
+   },
+   "stage": 3,
+   "ice": [
+    "due",
+    "held"
+   ],
+   "iceLine": "2 of 2 freezes held, 1 used on your next play. Open the shop",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "with both freezes about to go",
+   "answer": {
+    "current": 7,
+    "best": 9,
+    "freezes": 2,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 2,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "You missed 2 days. Play today and 2 freezes cover them."
+   },
+   "stage": 3,
+   "ice": [
+    "due",
+    "due"
+   ],
+   "iceLine": "2 of 2 freezes held, 2 used on your next play. Open the shop",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "with no freeze",
+   "answer": {
+    "current": 7,
+    "best": 9,
+    "freezes": 0,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 8."
+   },
+   "stage": 3,
+   "ice": [
+    "empty",
+    "empty"
+   ],
+   "iceLine": "0 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "with more places for ice",
+   "answer": {
+    "current": 7,
+    "best": 9,
+    "freezes": 2,
+    "maxFreezes": 4,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 1,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "You missed a day. Play today and a freeze covers it."
+   },
+   "stage": 3,
+   "ice": [
+    "due",
+    "held",
+    "empty",
+    "empty"
+   ],
+   "iceLine": "2 of 4 freezes held, 1 used on your next play. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "with a comeback due",
+   "answer": {
+    "current": 0,
+    "best": 9,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": true,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:1",
+      "label": "Score 1 points today on any game",
+      "goal": 1,
+      "progress": 1,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 4,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Your streak ended. Play today to start a new one."
+   },
+   "stage": 0,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.3333333333333333
+   ],
+   "daily": [
+    "d:1",
+    "d:10"
+   ]
+  },
+  {
+   "name": "with no dailies",
+   "answer": {
+    "current": 7,
+    "best": 9,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 8."
+   },
+   "stage": 3,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [],
+   "daily": []
+  },
+  {
+   "name": "with dailies out of order",
+   "answer": {
+    "current": 7,
+    "best": 9,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:50",
+      "label": "Score 50 points today on any game",
+      "goal": 50,
+      "progress": 20,
+      "tickets": 30,
+      "done": false
+     },
+     {
+      "id": "d:5",
+      "label": "Score 5 points today on any game",
+      "goal": 5,
+      "progress": 5,
+      "tickets": 30,
+      "done": true
+     },
+     {
+      "id": "d:25",
+      "label": "Score 25 points today on any game",
+      "goal": 25,
+      "progress": 20,
+      "tickets": 30,
+      "done": false
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 8."
+   },
+   "stage": 3,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0.75,
+    0
+   ],
+   "daily": [
+    "d:5",
+    "d:25",
+    "d:50"
+   ]
+  },
+  {
+   "name": "with two dailies of one goal",
+   "answer": {
+    "current": 7,
+    "best": 9,
+    "freezes": 1,
+    "maxFreezes": 2,
+    "freezePrice": 200,
+    "playedToday": false,
+    "freezesNeeded": 0,
+    "comebackDue": false,
+    "comebackTickets": 150,
+    "day": "2026-12-06",
+    "endsAt": "2026-12-07T05:00:00.000Z",
+    "timeZone": "America/New_York",
+    "dailies": [
+     {
+      "id": "d:10",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 10,
+      "tickets": 5,
+      "done": true
+     },
+     {
+      "id": "d:10b",
+      "label": "Score 10 points today on any game",
+      "goal": 10,
+      "progress": 10,
+      "tickets": 9,
+      "done": true
+     }
+    ],
+    "rules": [],
+    "freezeRule": "A missed day uses one freeze automatically if you hold one, and your streak carries on. Miss more days than you hold freezes and the streak restarts at your next play; your freezes are kept.",
+    "standing": "Play any game before campus midnight to make it 8."
+   },
+   "stage": 3,
+   "ice": [
+    "held",
+    "empty"
+   ],
+   "iceLine": "1 of 2 freezes held. Get a freeze",
+   "fills": [
+    1,
+    0
+   ],
+   "daily": [
+    "d:10",
+    "d:10b"
+   ]
+  }
+ ]
+}

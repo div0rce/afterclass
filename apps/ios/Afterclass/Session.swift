@@ -10,6 +10,9 @@ struct Account: Decodable, Equatable {
     let card: Card?
     let tickets: Int?
     let unread: Int?
+    var role: String?
+    /// False until they make their own character; the site then asks them to.
+    var characterMade: Bool?
 }
 
 @MainActor
