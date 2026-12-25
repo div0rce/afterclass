@@ -101,7 +101,7 @@ export function NextCardView({ card, quadUrl, now, onAct }: { readonly card: pla
   };
   if (card.kind === 'sponsor_offer') {
     return (
-      <div className="ac-whatnext ac-whatnext--slot" onClickCapture={acted} onAuxClickCapture={acted}>
+      <div className="ac-whatnext ac-whatnext--slot" data-look="live" onClickCapture={acted} onAuxClickCapture={acted}>
         <SlotLineView line={{ kind: 'sponsor', id: card.id, sponsor: card.sponsor, text: card.text, href: card.href }} />
       </div>
     );
@@ -109,7 +109,7 @@ export function NextCardView({ card, quadUrl, now, onAct }: { readonly card: pla
   if (card.kind === 'plus_offer' || card.kind === 'store_offer') {
     const plus = card.kind === 'plus_offer';
     return (
-      <aside className="ac-whatnext ac-whatnext--offer" aria-label="What next" onClickCapture={acted} onAuxClickCapture={acted}>
+      <aside className="ac-whatnext ac-whatnext--offer" data-look="live" aria-label="What next" onClickCapture={acted} onAuxClickCapture={acted}>
         <p className="ac-whatnext-text">
           {plus ? (
             <>
@@ -132,7 +132,7 @@ export function NextCardView({ card, quadUrl, now, onAct }: { readonly card: pla
   const territory = card.kind === 'territory';
   const pulse = territory && card.pulse && card.pulse.regions.length > 0 ? card.pulse : null;
   return (
-    <aside className={pulse ? 'ac-whatnext ac-whatnext--pulse' : 'ac-whatnext'} aria-label="What next" onClickCapture={acted} onAuxClickCapture={acted}>
+    <aside className={pulse ? 'ac-whatnext ac-whatnext--pulse' : 'ac-whatnext'} data-look="live" aria-label="What next" onClickCapture={acted} onAuxClickCapture={acted}>
       <p className="ac-whatnext-text">
         {territory ? (
           <>

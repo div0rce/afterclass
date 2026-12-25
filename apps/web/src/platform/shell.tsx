@@ -3,10 +3,11 @@
 // apps/web — the frame around every Afterclass room: the wordmark, the tabs, your tickets and you.
 // There are three tabs: the feed (what happened), the arcade (what to play) and your room (what you
 // have kept). On a phone they are a tab bar under your thumb. Every other room is on one page, /you,
-// behind one button: your avatar in the bar. No menus.
-import type { ReactElement, ReactNode } from 'react';
+// behind one button: your avatar in the bar. No menus. Any screen that is not a tab or You carries one
+// round key, top left, that goes back (ways-back.ts).
+import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Avatar, Sprite } from './pixels';
 import { Motion, useGoing } from './motion';
 import { PlayerProvider, usePlayer, type Player } from './player';
@@ -14,6 +15,7 @@ import { AVATAR_YOU, ROOMS, TABS, roomOfPath, type RoomKey } from './rooms';
 import { SiteFoot } from './socials';
 import { StreakFlame } from './streak';
 import { SignInLink, Tickets, roomStyle } from './ui';
+import { parentOf, wayBack, type Trail } from './ways-back';
 
 const BAR: readonly RoomKey[] = ['feed', 'games', 'room'];
 
@@ -70,6 +72,36 @@ export function BarEnd(): ReactElement | null {
   );
 }
 
+/**
+ * The way back: one round key where the name stands, on every screen that is not a tab or You. It is a
+ * real link to the screen this one hangs from, so it works before the page wakes up and never leads
+ * nowhere; pressed, it steps back to the screen the player came from when that was inside Afterclass.
+ */
+export function BackKey(): ReactElement | null {
+  const pathname = usePathname();
+  const router = useRouter();
+  const parent = parentOf(pathname);
+  if (parent === null) return null;
+  const go = (event: MouseEvent<HTMLAnchorElement>): void => {
+    // A new tab or window is the player's call: the link is the answer.
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const way = wayBack(pathname, window.location.search, (window as { navigation?: Trail }).navigation);
+    if (way?.step === 'back') {
+      event.preventDefault();
+      router.back();
+    } else if (way && way.href !== parent) {
+      event.preventDefault();
+      router.replace(way.href);
+    }
+  };
+  // `replace`: going up takes this screen's place, so the next press goes on up instead of back down here.
+  return (
+    <Link className="ac-back" href={parent} replace aria-label="Back" onClick={go}>
+      <Sprite name="undo" size={20} />
+    </Link>
+  );
+}
+
 /** The rooms under your thumb (phones only). */
 export function TabBar(): ReactElement {
   const pathname = usePathname();
@@ -90,8 +122,8 @@ export function TabBar(): ReactElement {
   );
 }
 
-/** The bar along the top of every page: the name, the rooms (wide screens) and you. On the
- *  homepage the name is the page's heading. */
+/** The bar along the top of every page: the way back or the name, the rooms (wide screens) and you.
+ *  On the homepage the name is the page's heading. */
 export function TopBar({ focused = false, home = false }: { readonly focused?: boolean; readonly home?: boolean }): ReactElement {
   const pathname = usePathname();
   const here = roomOfPath(pathname);
@@ -102,6 +134,7 @@ export function TopBar({ focused = false, home = false }: { readonly focused?: b
   );
   return (
     <header className="ac-bar">
+      {focused ? null : <BackKey />}
       {home ? <h1 className="ac-bar-name">{mark}</h1> : mark}
       {focused ? null : (
         <nav className="ac-nav" aria-label="Rooms">

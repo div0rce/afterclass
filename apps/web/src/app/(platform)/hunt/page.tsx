@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { SeasonRoom } from '@/platform/hunt';
 
-const title = 'The Hunt · Afterclass';
+const title = 'The Hunt';
 const description = 'Tags are out around campus for one week. Find one, tap it, and its item is yours. Find them all for the set.';
 
 export const metadata: Metadata = {

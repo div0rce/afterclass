@@ -7,9 +7,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
 import { ImageResponse } from 'next/og';
+import { rejectName } from '@quad/config';
 import { RIVAL_CELLS, WORDMARK_CELLS } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
+import { identicon } from '@/platform/pixels';
 import { BracketTree, blankField } from '@/platform/bracket-art';
 
 export const CARD = { width: 1200, height: 630 } as const;
@@ -54,11 +56,11 @@ const SPARKS: readonly (readonly [x: number, y: number, color: string])[] = [
   [1124, 28, '#3ddc84'], [1148, 52, '#51e9f4'], [1166, 196, '#ff4d8f'], [1124, 230, '#ff4500'],
 ];
 
-function Sparks({ size = 24 }: { readonly size?: number }) {
+function Sparks({ size = 24, count = SPARKS.length }: { readonly size?: number; readonly count?: number }) {
   // Their own full-card layer: Satori offsets an absolute child of a centering flex box.
   return (
     <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: CARD.width, height: CARD.height }}>
-      {SPARKS.map(([x, y, color]) => (
+      {SPARKS.slice(0, count).map(([x, y, color]) => (
         <div key={`${x}-${y}`} style={{ position: 'absolute', left: x, top: y, width: size, height: size, background: color }} />
       ))}
     </div>
@@ -90,21 +92,37 @@ function Sticker({ children, color = TICKET, rotate = -3, size = 46 }: { readonl
   );
 }
 
-/** Afterclass's home card (and, with a headline above the wordmark, the invite card). */
-export async function homeCard({ invited = false }: { readonly invited?: boolean } = {}): Promise<ReactElement> {
+/** 0 before `from`, 1 after `to`, and easing out between: fast off the mark, settling at the end. */
+function eased(at: number, from: number, to: number): number {
+  const t = Math.min(1, Math.max(0, (at - from) / (to - from)));
+  return 1 - (1 - t) ** 3;
+}
+
+/**
+ * Afterclass's home card (and, with a headline above the wordmark, the invite card). `at` is a moment
+ * of the clip a message app plays in place of the still (0 to 1, see og/clip.ts): the shelf comes up,
+ * the wordmark drops in, the sticker is slapped on and the confetti lands. At 1, the default, nothing
+ * is moved, so the clip ends on exactly the still card.
+ */
+export async function homeCard({ invited = false, at = 1 }: { readonly invited?: boolean; readonly at?: number } = {}): Promise<ReactElement> {
+  const still = at >= 1;
+  const shelf = still ? 0 : Math.round((1 - eased(at, 0, 0.42)) * 380);
+  const drop = still ? 0 : Math.round((1 - eased(at, 0.1, 0.5)) * -260);
+  const slap = eased(at, 0.46, 0.64);
+  const sparks = still ? SPARKS.length : Math.floor(eased(at, 0.5, 0.92) * SPARKS.length);
   return (
     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', background: NIGHT, position: 'relative' }}>
       {/* The shelf from the emails: the season's covers, behind the words. Its lower edge runs off the card. */}
       {/* eslint-disable-next-line @next/next/no-img-element -- Satori draws <img>, not next/image */}
-      <img src={await shelfDataUrl()} width={1200} height={460} alt="" style={{ position: 'absolute', left: 0, top: invited ? 318 : 288 }} />
-      <Sparks />
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: invited ? 30 : 58 }}>
+      <img src={await shelfDataUrl()} width={1200} height={460} alt="" style={{ position: 'absolute', left: 0, top: (invited ? 318 : 288) + shelf }} />
+      <Sparks count={sparks} />
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: (invited ? 30 : 58) + drop }}>
         {invited ? (
           <div style={{ ...text, fontSize: 52, color: TICKET, marginBottom: 4 }}>You&apos;re invited to</div>
         ) : null}
         <Wordmark size={invited ? 108 : 124} />
-        <div style={{ display: 'flex', marginTop: invited ? 18 : 30 }}>
-          <Sticker>New game every week.</Sticker>
+        <div style={{ display: 'flex', marginTop: invited ? 18 : 30, opacity: still || slap > 0 ? 1 : 0 }}>
+          <Sticker rotate={still ? -3 : -3 - (1 - slap) * 14}>New game every week.</Sticker>
         </div>
       </div>
     </div>
@@ -371,6 +389,204 @@ export function certificateCard(c: {
           {`${n(c.numbers.signups)} signed up through their link · opened ${n(c.numbers.opens)} ${c.numbers.opens === 1 ? 'time' : 'times'}`}
         </div>
       </div>
+    </div>
+  );
+}
+
+// ---- Cards for the links players paste to each other: a profile, a room, a crew, a match, the drops.
+// Each is drawn from the link alone (a username is already in its address) and never asks the API, so
+// a card shows nothing its link does not already say, and a private room or profile gives nothing away.
+
+/** Ink that reads on a field of this color: the night's ink on a bright one, paper on a deep one. */
+function inkFor(hex: string): string {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.55 ? INK : PAPER;
+}
+
+/** The corner chip that says whose card this is, in the ink of the field it sits on. */
+function Chip({ on, style }: { readonly on: string; readonly style: { readonly left?: number; readonly right?: number; readonly top?: number; readonly bottom?: number } }) {
+  const ink = inkFor(on);
+  return (
+    <div style={{ ...display, display: 'flex', position: 'absolute', ...style, padding: '12px 22px 16px', borderRadius: 14, fontSize: 32, lineHeight: 1, color: on, background: ink }}>AFTERCLASS</div>
+  );
+}
+
+/** A username as it is typed after the @, cut to what fits a card; anything that is not one draws as nothing.
+ * A name no account may take (`rejectName`: staff names, blocked words) is not one: a card for it would vouch for a fake. */
+export function cardHandle(raw: string): string {
+  return /^[A-Za-z0-9_.-]{1,32}$/.test(raw) && rejectName(raw) === null ? raw.slice(0, 24) : '';
+}
+
+/** A player's mark (the 5x5 face every username has) at `cell` px a pixel, on its ink tile. */
+function Mark({ handle, cell, turn = -3 }: { readonly handle: string; readonly cell: number; readonly turn?: number }) {
+  const mark = identicon(handle);
+  const color = mark.palette[0] ?? PAPER;
+  const pad = Math.round(cell * 0.7);
+  return (
+    <div style={{ display: 'flex', position: 'relative', width: 5 * cell + 2 * pad, height: 5 * cell + 2 * pad, borderRadius: Math.round(cell * 0.6), background: INK, boxShadow: `${Math.round(cell * 0.22)}px ${Math.round(cell * 0.26)}px 0 rgba(4,5,15,0.55)`, transform: `rotate(${turn}deg)` }}>
+      {mark.rows.flatMap((row, y) => [...row].map((ch, x) => (ch === '.' ? null : <div key={`${x}-${y}`} style={{ position: 'absolute', left: pad + x * cell, top: pad + y * cell, width: cell + 1, height: cell + 1, background: color }} />)))}
+    </div>
+  );
+}
+
+/** A profile's card: the player's mark, big, and the username the link already carries. */
+export function profileCard({ handle }: { readonly handle: string }): ReactElement {
+  const field = identicon(handle).palette[0] ?? TICKET;
+  const ink = inkFor(field);
+  const name = `@${handle}`;
+  // The longest username allowed in the widest letters still fits: it breaks onto a second line.
+  const size = name.length <= 9 ? 104 : name.length <= 13 ? 76 : name.length <= 18 ? 56 : 46;
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', background: field, position: 'relative' }}>
+      <div style={{ display: 'flex', marginLeft: 76 }}>
+        <Mark handle={handle} cell={66} />
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', marginLeft: 64, width: 610 }}>
+        <div style={{ ...display, display: 'flex', fontSize: size, lineHeight: 1.05, letterSpacing: -2, color: ink, wordBreak: 'break-all' }}>{name}</div>
+        <div style={{ display: 'flex', marginTop: 30 }}>
+          <Sticker size={38} rotate={-2} color={ink === INK ? PAPER : TICKET}>Plays here.</Sticker>
+        </div>
+      </div>
+      <Chip on={field} style={{ right: 48, bottom: 40 }} />
+    </div>
+  );
+}
+
+const DOOR = '#19c2a0';
+const DOOR_SHADE = '#0d6e5c';
+const HALL = '#1b2052';
+
+/** A room's card: its door in the hall, the owner's mark on the plate, light under the door. Never the room itself. */
+export function roomCard({ handle }: { readonly handle: string }): ReactElement {
+  // A long username is cut on the sticker; the mark on the door is still its own.
+  const name = handle.length > 12 ? `@${handle.slice(0, 11)}…` : `@${handle}`;
+  const size = name.length <= 10 ? 60 : 38;
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: HALL, position: 'relative' }}>
+      {/* The hall: a skirting board and the floor it stands on. */}
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 548, width: 1200, height: 82, background: '#0b0e24' }} />
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 520, width: 1200, height: 28, background: '#2a3070' }} />
+      {/* Light from inside, on the floor. */}
+      <div style={{ display: 'flex', position: 'absolute', left: 96, top: 548, width: 372, height: 40, background: TICKET, opacity: 0.9, transform: 'skewX(-24deg)' }} />
+      {/* The frame and the door. */}
+      <div style={{ display: 'flex', position: 'absolute', left: 104, top: 54, width: 356, height: 494, background: INK, borderRadius: '18px 18px 0 0' }} />
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'absolute', left: 122, top: 72, width: 320, height: 470, background: DOOR, borderRadius: '8px 8px 0 0' }}>
+        <div style={{ display: 'flex', marginTop: 46 }}>
+          <Mark handle={handle} cell={26} turn={0} />
+        </div>
+        <div style={{ display: 'flex', marginTop: 34, width: 236, height: 196, borderRadius: 10, border: `8px solid ${DOOR_SHADE}` }} />
+      </div>
+      <div style={{ display: 'flex', position: 'absolute', left: 384, top: 318, width: 34, height: 34, borderRadius: 17, background: TICKET, border: `6px solid ${INK}` }} />
+      {/* The mat. */}
+      <div style={{ display: 'flex', position: 'absolute', left: 150, top: 560, width: 264, height: 34, borderRadius: 8, background: '#ff4d8f', border: `6px solid ${INK}` }} />
+      <div style={{ display: 'flex', flexDirection: 'column', position: 'absolute', left: 540, top: 96, width: 650 }}>
+        <div style={{ ...display, display: 'flex', flexDirection: 'column', fontSize: 118, lineHeight: 0.98, letterSpacing: -5, color: PAPER }}>
+          <span>KNOCK</span>
+          <span>KNOCK.</span>
+        </div>
+        <div style={{ display: 'flex', marginTop: 34 }}>
+          <Sticker size={size} rotate={-2}>{`${name}'s room`}</Sticker>
+        </div>
+      </div>
+      <Chip on={HALL} style={{ right: 48, bottom: 30 }} />
+    </div>
+  );
+}
+
+const CREW = '#ff4d8f';
+const FLAGS: ReadonlyArray<{ readonly left: number; readonly top: number; readonly color: string; readonly turn: number }> = [
+  { left: 690, top: 160, color: TICKET, turn: -5 },
+  { left: 835, top: 100, color: PAPER, turn: 2 },
+  { left: 985, top: 176, color: '#2743ff', turn: 6 },
+];
+
+/** A crew's card: three flags planted on the pink, one for each of the crews that could be yours. */
+export function crewCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: CREW, position: 'relative' }}>
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 540, width: 1200, height: 90, background: INK }} />
+      {FLAGS.map((flag) => (
+        <div key={flag.color} style={{ display: 'flex', position: 'absolute', left: flag.left, top: flag.top, width: 180, height: 420, transform: `rotate(${flag.turn}deg)` }}>
+          <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: 18, height: 420, borderRadius: 9, background: INK }} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'absolute', left: 18, top: 14, width: 144, height: 116, background: flag.color, border: `8px solid ${INK}`, borderRadius: '0 16px 16px 0', boxShadow: `10px 10px 0 rgba(11,13,28,0.35)` }}>
+            <div style={{ display: 'flex', width: 52, height: 52, background: INK, transform: 'rotate(45deg)' }} />
+          </div>
+        </div>
+      ))}
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 160, fontSize: 168, lineHeight: 1, letterSpacing: -7, color: INK }}>CREW</div>
+      <div style={{ display: 'flex', position: 'absolute', left: 64, top: 372 }}>
+        <Sticker size={44} rotate={-2}>Got room for one more.</Sticker>
+      </div>
+      <Chip on={CREW} style={{ left: 60, top: 56 }} />
+    </div>
+  );
+}
+
+const DROP = '#7a4dff';
+const TAGS: ReadonlyArray<{ readonly left: number; readonly top: number; readonly color: string; readonly found: boolean }> = [
+  { left: 86, top: 300, color: TICKET, found: true },
+  { left: 356, top: 340, color: '#ff4d8f', found: true },
+  { left: 626, top: 300, color: '#7cf29a', found: true },
+  { left: 896, top: 340, color: '#3a2a8a', found: false },
+];
+
+/** The drops' card: the season's stickers on the wall, three tapped and one still out there. */
+export function dropsCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: DROP, position: 'relative' }}>
+      {TAGS.map((tag) => (
+        <div key={tag.left} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'absolute', left: tag.left, top: tag.top, width: 220, height: 220, borderRadius: 110, background: tag.color, border: `10px ${tag.found ? 'solid' : 'dashed'} ${INK}`, boxShadow: tag.found ? `12px 14px 0 rgba(11,13,28,0.4)` : 'none' }}>
+          {/* The tag's rings: where a phone is held. */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 132, height: 132, borderRadius: 66, border: `10px solid ${tag.found ? INK : '#5a45c4'}` }}>
+            <div style={{ display: 'flex', width: 52, height: 52, borderRadius: 26, background: tag.found ? INK : '#5a45c4' }} />
+          </div>
+        </div>
+      ))}
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 44, fontSize: 150, lineHeight: 1, letterSpacing: -6, color: PAPER }}>DROPS</div>
+      <Chip on={DROP} style={{ right: 56, top: 96 }} />
+    </div>
+  );
+}
+
+/** One hand of the match, drawn from rounded blocks: a fist, a flat palm or two fingers. */
+function Hand({ throwing, fill }: { readonly throwing: 'rock' | 'paper' | 'scissors'; readonly fill: string }) {
+  const finger = (left: number, top: number, height: number, turn = 0) => (
+    <div key={`${left}-${top}`} style={{ display: 'flex', position: 'absolute', left, top, width: 38, height, borderRadius: 19, background: fill, border: `7px solid ${INK}`, transform: `rotate(${turn}deg)` }} />
+  );
+  const fingers =
+    throwing === 'rock'
+      ? [0, 1, 2, 3].map((i) => finger(22 + i * 36, 78, 70))
+      : throwing === 'paper'
+        ? [0, 1, 2, 3].map((i) => finger(22 + i * 36, [34, 12, 20, 44][i] ?? 30, 130))
+        : [finger(40, 0, 150, -12), finger(96, 0, 150, 12)];
+  return (
+    <div style={{ display: 'flex', position: 'relative', width: 200, height: 250 }}>
+      {fingers}
+      <div style={{ display: 'flex', position: 'absolute', left: 14, top: 118, width: 168, height: 124, borderRadius: 36, background: fill, border: `7px solid ${INK}` }} />
+      {throwing === 'paper' ? null : <div style={{ display: 'flex', position: 'absolute', left: 0, top: 150, width: 118, height: 46, borderRadius: 23, background: fill, border: `7px solid ${INK}`, transform: 'rotate(-8deg)' }} />}
+    </div>
+  );
+}
+
+const BANDS = [
+  { letter: 'R', field: '#2743ff', ink: PAPER, throwing: 'rock' },
+  { letter: 'P', field: PAPER, ink: '#2743ff', throwing: 'paper' },
+  { letter: 'S', field: '#0a1247', ink: '#ffd400', throwing: 'scissors' },
+] as const;
+
+/** Rock Paper Scissors' card: its cover laid on its side, a letter and a hand to each band. The cover carries no other word. */
+export function rpsCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', position: 'relative', background: '#2743ff' }}>
+      {BANDS.map((band, i) => (
+        <div key={band.letter} style={{ display: 'flex', position: 'absolute', left: i * 400, top: 0, width: 400, height: 630, background: band.field }}>
+          <div style={{ ...display, display: 'flex', position: 'absolute', left: 34, top: 6, fontSize: 250, lineHeight: 1, color: band.ink }}>{band.letter}</div>
+          <div style={{ display: 'flex', position: 'absolute', left: 150, top: 330, transform: `rotate(${[-8, 4, -4][i] ?? 0}deg)` }}>
+            <Hand throwing={band.throwing} fill={band.field === PAPER ? TICKET : PAPER} />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

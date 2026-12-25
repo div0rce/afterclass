@@ -8,7 +8,7 @@ type Props = { readonly params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const name = await schoolName((await params).slug);
-  const title = name ? `Afterclass at ${name}` : 'Add your school · Afterclass';
+  const title = name ? `Afterclass at ${name}` : 'Add your school';
   const description = name
     ? `Want Afterclass at ${name}? Add yourself with your university email. A new campus game every week.`
     : 'Find your school and add yourself with your university email.';

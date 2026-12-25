@@ -7,6 +7,7 @@
 import { platform as contracts } from '@quad/core';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Conn, Db, Tx } from './shared.js';
+import { NAMELESS } from './shared.js';
 
 /** Where someone played lately (the same shape as @quad/core's PlaySignals). */
 export interface PlaySignals { days: string[]; games: string[] }
@@ -25,11 +26,12 @@ async function signalsOf(conn: Conn, tenantId: string, userIds: readonly string[
   return new Map([...out].map(([id, s]) => [id, { days: [...s.days].sort(), games: [...s.games].sort() }]));
 }
 
-/** Who may be listed at all: a real, active player of this university, not in a guild, no block with any of `viewers`. */
+/** Who may be listed at all: a real, active player of this university with a name they picked, not in a guild, no block with any of `viewers`. */
 function listable(tenantId: string, viewers: readonly string[]): Prisma.UserWhereInput {
   return {
     isSynthetic: false,
     handleKey: { not: null },
+    NOT: NAMELESS,
     memberships: { some: { tenantId, status: 'active' } },
     guildMember: { none: { tenantId } },
     blocksMade: { none: { blockedUserId: { in: [...viewers] } } },

@@ -146,6 +146,8 @@ export interface SessionResponse {
   readonly authenticated: boolean;
   readonly user?: PublicIdentity;
   readonly role?: Role;
+  /** Whether this account has finished first-run setup. Absent where the platform is not wired. */
+  readonly onboarded?: boolean;
 }
 
 /** Moderation/admin action command (moderator+). `targetRef` identifies the target (e.g. a user id). */

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { BracketRoom } from '@/platform/bracket';
 
-const title = 'The Bracket · Afterclass';
+const title = 'The Bracket';
 const description = 'Thirty-two things from your campus. Vote one out of every matchup, a round a day, until one is left.';
 
 export const metadata: Metadata = {

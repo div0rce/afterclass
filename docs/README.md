@@ -46,6 +46,7 @@ The games and the player-facing systems around them.
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
+- [PASSING.md](PASSING.md): Passing: two players near each other get one pass a day (beacon codes, who may pass whom, when a pass is shown, what is stored)
 - [PAIRING.md](PAIRING.md): Pairing: guild recruiting and the duo queue
 - [PROFILES.md](PROFILES.md): Profiles
 - [INVITES.md](INVITES.md): Invites
@@ -71,6 +72,7 @@ Architecture, contracts and engineering process.
 - [ANALYTICS.md](ANALYTICS.md): Analytics
 - [HIT_BAR.md](HIT_BAR.md): The Hit Bar
 - [UCOMPUTE.md](UCOMPUTE.md): UCompute sidecar
+- [SENTINEL.md](SENTINEL.md): Sentinel: staff triage on versioned policies
 - [TECH_BASELINE.md](TECH_BASELINE.md): Technology Baseline
 - [PERFORMANCE.md](PERFORMANCE.md): Performance Budgets & Scalability
 - [CODE_QUALITY.md](CODE_QUALITY.md): Code Quality & Architecture Fitness
@@ -136,3 +138,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0031-the-weekly-schedule.md](adr/0031-the-weekly-schedule.md): ADR-0031: A Weekly Runs Monday to Friday, and a Game Can Come Back
 - [0032-sittings.md](adr/0032-sittings.md): ADR-0032: Sittings: What a Signed-in Visit Reached, Did and Ended On
 - [0033-the-money-ledger.md](adr/0033-the-money-ledger.md): ADR-0033: The Money Ledger: One Event per Payment, Tied to the Offer It Followed
+- [0034-sentinel-staff-triage.md](adr/0034-sentinel-staff-triage.md): ADR-0034: Sentinel, Staff Triage on Versioned Policies, Measured against Staff Alone

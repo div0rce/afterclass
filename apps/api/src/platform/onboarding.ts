@@ -73,6 +73,10 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
     app.post('/api/v1/account/onboarding/complete', write, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
+      // First run cannot end on the name the account was created with: nobody picked it.
+      if (await repo.accounts.nameless(account.userId)) {
+        return fail(reply, request, 409, 'CONFLICT', 'Pick your name to finish setting up.', { reason: contracts.NAME_REQUIRED });
+      }
       // An account needs its own verified phone number before first run can end. Where no text
       // provider is configured no code can be sent, so there the rule cannot apply.
       const phone = await platform.texts.preferences(account.userId);

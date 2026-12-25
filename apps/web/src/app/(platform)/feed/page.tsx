@@ -5,7 +5,7 @@ import { FeedRoom } from '@/platform/feed';
 import { lineup, loadGames } from '@/platform/games';
 import { schemeFor, siteOrigins } from '@/platform/routes';
 
-const title = 'Afterclass Feed';
+const title = 'Feed';
 const description = 'What your campus did since you last looked: who finished today, who got knocked out, who found a drop.';
 
 export const metadata: Metadata = {

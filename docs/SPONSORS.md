@@ -8,9 +8,11 @@ Code: `packages/core/src/platform/sponsors.ts` (slots, categories, the banned li
 
 | Slot | Where | Who can see a sponsor in it |
 | --- | --- | --- |
-| `game` | The weekly game card (the homepage hero), under PLAY NOW | Signed out: placements for every campus. Signed in: those plus their own campus's |
+| `game` | The arcade, right under the week's game (the homepage hero) and outside its card | Signed out: placements for every campus. Signed in: those plus their own campus's |
 | `event` | One event's page, under its crumbs. A placement names the event by its address (`/events/<slug>`) | Signed-in players at that event's campus (events are campus-only) |
 | `feed` | A card in the feed's fixed sponsor slots (§11) | Signed-in players at the placement's campus, or every campus. Never an Afterclass+ member |
+
+A line is drawn as a ticket stub (`sponsor.css`, classes `ac-slot*`): a coloured end that carries the label, a perforation, then the words and one key. It lies flat where there is room and stands upright in a narrow column, and a coupon rides under a second perforation. The label is on the ticket in every form.
 
 The page asks for its line in the browser (`POST /api/v1/slots/{slot}`, `{event}` for an event). The server picks a live placement for that slot and viewer, or the day's house line. Two placements live in the same slot at once share it, one picked at random per view. Nothing about the viewer other than their campus decides which line they get.
 
@@ -71,7 +73,7 @@ A **sponsored card in the feed** is different: it takes a whole screen of the sc
 
 ## 6. Rules every change keeps (ADR-0015)
 
-- **`SPONSOR-INV-1`** Every sponsor line says "Sponsored" and "Presented by &lt;name&gt;" where it appears; every house line says "From Afterclass". Neither is styled as game content (its own dashed strip and tag). Tested by rendering.
+- **`SPONSOR-INV-1`** Every sponsor line says "Sponsored" and "Presented by &lt;name&gt;" where it appears; every house line says "From Afterclass". Neither is styled as game content: the line is a ticket of its own with its label on it, outside the game's card. Tested by rendering.
 - **`SPONSOR-INV-2`** Nothing reaches players without approval by a second staff member, inside its window. Tested.
 - **`SPONSOR-INV-3`** No banned category, at either layer. Tested.
 - **`SPONSOR-INV-4`** Every view and click count is read from `daily_counters` and moves when a view or click happens; none names a person, and a load-test account adds nothing. Tested.
