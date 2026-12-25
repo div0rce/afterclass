@@ -125,7 +125,15 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
           cancelUrl: `${origin}/plus`,
         });
         // Remembered so that deleting the account can close it before it is paid (PRIVACY.md §6).
-        await repo.plus.rememberCheckout(account.userId, session.id);
+        // One that could not be recorded is closed before anyone is given its address.
+        const kept = await repo.plus.rememberCheckout(account.userId, session.id).catch((err: unknown) => {
+          platform.warn('plus: a checkout could not be recorded', err);
+          return false;
+        });
+        if (!kept) {
+          await endCheckouts(platform, [session.id]);
+          return fail(reply, request, 409, 'CONFLICT', 'That checkout was closed. Nothing was charged.');
+        }
         noStore(reply);
         return reply.send({ url: session.url } satisfies contracts.PlusRedirect);
       } catch (err) {
