@@ -608,12 +608,20 @@ function Room({ tagline }: { readonly tagline: string }): ReactElement {
   const [held, setHeld] = useState<Held | null>(null);
   /** Whether the server has answered yet, so a later reload that fails leaves the room up. */
   const shown = useRef(false);
+  /** Counts every write twice, as it goes out and as its answer comes back, so a read can tell that one crossed it. */
+  const writes = useRef(0);
 
   useEffect(() => {
     if (player === undefined) return undefined;
     let active = true;
+    const before = writes.current;
     void api<View>('GET', '/api/v1/valentine').then((res) => {
       if (!active) return;
+      // Read before the player's last press was stored: showing it would take that press back. Read again.
+      if (writes.current !== before) {
+        setTurn((t) => t + 1);
+        return;
+      }
       // A background reload that fails keeps what is on screen; the next one tries again.
       if (!res.ok && res.status !== 404 && shown.current) {
         setAsOf(Date.now());
@@ -651,7 +659,9 @@ function Room({ tagline }: { readonly tagline: string }): ReactElement {
   async function send<T>(method: 'POST' | 'PUT' | 'PATCH', path: string, body?: unknown): Promise<T | true | false> {
     setBusy(true);
     setNote('');
+    writes.current += 1;
     const res = await api<T>(method, path, body);
+    writes.current += 1;
     setBusy(false);
     if (!res.ok) {
       setNote(res.message);
