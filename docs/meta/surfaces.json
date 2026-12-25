@@ -634,6 +634,15 @@
       ]
     },
     {
+      "id": "partners.deal",
+      "kind": "page",
+      "route": "/partners/deal",
+      "file": "apps/web/src/app/(platform)/partners/deal/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
       "id": "partners.media-kit",
       "kind": "page",
       "route": "/partners/media-kit",

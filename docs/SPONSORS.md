@@ -98,7 +98,7 @@ admin can revoke it from the staff desk (Money gates) at once.
 
 `/partners` on the platform host (linked from the site footer as "Sponsor us") is the sales page; `/partners/media-kit` is the longer version on one printable page (its print stylesheet drops the site around it). Both are public and read only real counts.
 
-The sales page is a picture, not a brochure (`DESIGN.md` §1, §3). It carries what an owner needs to say yes and nothing else: a shop drawn in the game, three drawn steps (students scan the sticker, the shop is in their game, they show the code), the prices (Free for the sticker and item; the plan's monthly and yearly price), one line on how a plan renews and is cancelled, and one button to **hello@afterclass.lol**. The lists of what each offer includes, the categories we accept and refuse (§3), and the labelling rules (§6) are on the media kit, in the Terms and in this doc; they are not repeated on the page. The kit is linked from the page only once the player count is a real number and not "under 50" (§8.2). The owner does the outreach and signs every agreement; the page only describes the offer and links to **hello@afterclass.lol**.
+The sales page is a picture, not a brochure (`DESIGN.md` §1, §3). It carries what an owner needs to say yes and nothing else: a shop drawn in the game, three drawn steps (students scan the sticker, the shop is in their game, they show the code), the prices (Free for the sticker and item; the plan's monthly and yearly price), one line on how a plan renews and is cancelled, one button to **hello@afterclass.lol** and a link to the deal calculator (§8.3). The lists of what each offer includes, the categories we accept and refuse (§3), and the labelling rules (§6) are on the media kit, in the Terms and in this doc; they are not repeated on the page. The kit is linked from the page only once the player count is a real number and not "under 50" (§8.2). The owner does the outreach and signs every agreement; the page only describes the offer and links to **hello@afterclass.lol**.
 
 ### 8.1 What a shop is offered
 
@@ -130,6 +130,17 @@ No price is written in the code or in this doc. The page shows the plan's price 
 - **`SPONSOR-INV-7`** The tiers name only placements the slots support, per month by invoice, with no promised reach. Tested.
 
 The business test this page serves is `B-01` in `EXPERIMENTS.md`.
+
+### 8.3 The deal calculator
+
+`/partners/deal` (public, linked from the sales page) helps an owner pick a percent off and a minimum order. Three controls: what a usual order comes to, what share of the menu price the food costs, and the percent off. The answer is one line, "20% off $17 or more", over two orders drawn to scale: today's and one with the deal. The math is `shopDeal` in `packages/core/src/platform/shop-deal.ts`.
+
+- **The minimum** is the smallest whole-dollar order at which the shop keeps at least as much, after food, as it keeps from a usual order at full price: `usual × (100 − food) ÷ (100 − food − off)`, rounded up. So a regular who uses the deal costs the shop nothing, and a new customer is all gain.
+- **Too steep.** When that is more than twice a usual order (`SHOP_DEAL_STEEP`), the page says to take less off and offers no deal to send.
+- **What it counts.** Food only: no wages, rent or card fees, and the page says so. The controls open on example numbers, not on a claim about any shop.
+- **The percent comes off the shop's normal menu price**, and the page says that too. A price raised to pay for the discount is a fake discount (ADR-0015).
+- **What the plan costs** is one line, "6 orders from new customers cover the $49 month", shown only when Stripe has given a price.
+- Nothing entered is sent or stored. The button opens the owner's own email with the deal written in it.
 
 ## 9. Coupons
 
