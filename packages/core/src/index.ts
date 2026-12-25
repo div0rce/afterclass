@@ -25,3 +25,4 @@ export * as room from './room/index.js';
 export * as vote from './vote/index.js';
 export * as passing from './passing/index.js';
 export * as valentine from './valentine/index.js';
+export * as character from './character/index.js';

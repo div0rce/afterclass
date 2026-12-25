@@ -1,8 +1,8 @@
-// apps/api — the signed-in player's own account: GET/PATCH /api/v1/account.
+// apps/api — the signed-in player's own account: GET/PATCH /api/v1/account, and PUT /api/v1/account/character.
 // This is the private view (tickets, consents, invite code). It never includes the email address
 // or the phone number: the client only learns WHETHER a phone is verified.
 import type { FastifyPluginAsync } from 'fastify';
-import { platform as contracts, type domain } from '@quad/core';
+import { character, platform as contracts, type domain } from '@quad/core';
 import { fileFlag, prescreen, type Checked } from './prescreen.js';
 import { isValidHandle, listTenants, rejectName, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
@@ -47,6 +47,7 @@ export async function accountResponse(platform: Platform, account: domain.Accoun
     referralCode: row.referralCode,
     ...(card.guild ? { guild: { slug: card.guild.slug, name: card.guild.name, role: card.guild.role, ...(card.guild.tag ? { tag: card.guild.tag } : {}) } } : {}),
     details: { graduationYear: row.graduationYear, age: row.age, instagram: row.instagram },
+    characterMade: row.characterMade,
   };
 }
 
@@ -246,6 +247,18 @@ export function makeAccountRoutes(platform: Platform, sessions?: AccountSessions
       await fileFlag(platform, screen, { tenantId: account.tenantId, userId: account.userId, targetType: 'player', targetId: account.userId });
       noStore(reply);
       return reply.send(await accountResponse(platform, account));
+    });
+
+    // The character (docs/CHARACTER.md): one string of picks, each from a fixed list. Anything that is not
+    // exactly a look is refused, so nothing a player typed or uploaded can ever be stored here.
+    app.put('/api/v1/account/character', { preHandler: platform.limit('character', 60, 3600) }, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const look = body(request)['look'];
+      if (!character.isLook(look)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'That is not a character.');
+      await platform.repo.accounts.saveLook(account.userId, look);
+      noStore(reply);
+      return reply.send({ look } satisfies contracts.SaveCharacter);
     });
   };
 }

@@ -122,6 +122,9 @@ export async function policyId(name: PolicyName): Promise<string> {
   return rows.find((r) => r.name === name)?.id as string;
 }
 
+/** The key a test world signs its mailed links with. Not a secret: it exists only here. */
+export const HASH_SECRET = 'test-only-key-for-hashing-school-request-addresses';
+
 /** `logs`, when given, receives every line the app logs. `hashSecret: null` runs the app without one. */
 /**
  * `cooldownMs`, `dynamicCooldown` and `gameplay` are Quad's: left out, the canvas has no cooldown and no arcade rules.
@@ -169,7 +172,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
       texts,
       mail,
       siteUrl: SITE_URL,
-      ...(over.hashSecret === null ? {} : { hashSecret: 'test-only-key-for-hashing-school-request-addresses' }),
+      ...(over.hashSecret === null ? {} : { hashSecret: HASH_SECRET }),
       ...(over.payments ? { payments: over.payments } : {}),
       ...(over.ucompute ? { ucompute: over.ucompute } : {}),
       ...(over.pushTransport ? { pushTransport: over.pushTransport } : {}),

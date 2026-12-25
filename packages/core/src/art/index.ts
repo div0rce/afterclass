@@ -57,6 +57,14 @@ export const ITEM_KINDS: readonly ItemKind[] = ['avatar', 'frame', 'banner', 'ti
 /** The kinds that live in a room (docs/ROOM.md): they are placed there, never worn. */
 export const ROOM_KINDS: readonly ItemKind[] = ['furniture', 'wall', 'floor', 'wallpaper'];
 
+/**
+ * Kinds that are put away (docs/CHARACTER.md §6): their items, their art and everyone's pick stay in the
+ * database, and nothing shows, sells, trades, draws or wears one. The old icons went here when players
+ * got characters. Taking a kind off this list brings all of it back as it was.
+ */
+export const SHELVED_KINDS: readonly ItemKind[] = ['avatar'];
+export const isShelved = (kind: string): boolean => (SHELVED_KINDS as readonly string[]).includes(kind);
+
 /** The slot an item of each kind is equipped into; a collectible is shown, never equipped. */
 export const SLOT_FOR_KIND: Readonly<Record<ItemKind, string | null>> = {
   avatar: 'avatar',

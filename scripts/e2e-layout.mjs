@@ -20,13 +20,14 @@
 //
 //   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log DATABASE_URL=... node scripts/e2e-layout.mjs
 //   E2E_SHOTS=<folder> saves a screenshot of every page that fails. E2E_ONLY=/start,/plus walks only those.
-/* global Image, document, getComputedStyle, location, window */
+/* global document, getComputedStyle, location, window */
 import { createRequire } from 'node:module';
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { auditLayout } from './layout-audit.mjs';
+import { pictures } from './pictures.mjs';
 import { auditIcons, auditUnfurl } from './unfurl-audit.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 
@@ -68,10 +69,11 @@ const PARTS = {
   '/archives/[term]/replay': ['f26'],
 };
 
-/** The windows the arcade is measured in: two phones, a tablet, and laptops from a short one to a tall one. */
+/** The windows the arcade is measured in: three phones up to the biggest, a tablet, and laptops from a short one to a tall one. */
 export const ARCADE_SIZES = [
   [375, 667],
   [390, 844],
+  [440, 956],
   [768, 1024],
   [1100, 700],
   [1280, 720],
@@ -180,6 +182,16 @@ function arcadeProblems({ pulse = false } = {}) {
     const ends = all('.ac-shelf .ac-game').filter((g) => Math.round(box(one('.ac-cover', g)).top) === first).map((g) => box(g).bottom);
     const apart = second - Math.max(...ends);
     if (apart > covers[0].height / 2) problems.push(`the shelf's two rows stand ${Math.round(apart)}px apart`);
+  }
+
+  // A phone: the words on top take one line, the stage is no taller than its scene, and on a phone of
+  // today's height the whole of today's game is on the first screen too.
+  if (window.innerWidth <= 620) {
+    const motto = one('.ac-motto');
+    if (box(motto).height > parseFloat(window.getComputedStyle(motto).lineHeight) * 1.5) problems.push('the line on top takes two lines');
+    const art = one('.ac-hero:not([data-art="mural"]) .ac-hero-art');
+    if (art && box(art).height > box(art).width / 2 + 40) problems.push(`the stage is ${Math.round(box(art).height - box(art).width / 2)}px taller than its scene: empty bands`);
+    if (band && window.innerHeight >= 800 && !next && box(band).bottom > floor) problems.push(`today's game ends ${Math.round(box(band).bottom - floor)}px below the first screen`);
   }
 
   // A laptop: the stage, the line under it and both rows of covers, with their words, in one view.
@@ -319,54 +331,6 @@ async function open(page, url) {
   await page.locator('.ac-loading').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
   // Entrances finish before anything is measured: a card half-way through sliding in overlaps its neighbour.
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-}
-
-/**
- * Every picture a page asks for arrives as a picture. Watches the page's image requests (an `<img>`, an
- * SVG `<image>`, a CSS background) and answers the ones that failed since it was last asked: a 404, or a
- * redirect that ends on a page of words, leaves a hole where the art was and nothing else notices.
- */
-function pictures(page) {
-  let broken = [];
-  let arrived = [];
-  page.on('response', (res) => {
-    if (res.request().resourceType() !== 'image') return;
-    const status = res.status();
-    if (status >= 300 && status < 400) return; // followed; where it ends is judged
-    const type = res.headers()['content-type'] ?? '';
-    if (status >= 400 || !type.startsWith('image/')) broken.push(`${new URL(res.url()).pathname} answered ${status} ${type || 'with no type'}`);
-    else arrived.push(res.url());
-  });
-  page.on('requestfailed', (req) => {
-    const why = req.failure()?.errorText ?? '';
-    if (req.resourceType() === 'image' && !why.includes('ERR_ABORTED')) broken.push(`${new URL(req.url()).pathname} failed: ${why}`);
-  });
-  return async () => {
-    // A file that arrived as a picture and cannot be drawn (a corrupt PNG, an SVG that does not parse):
-    // each one is decoded again in the page, so an SVG <image> and a CSS background are judged like an <img>.
-    // Only on a page of the picture's own host: a page may draw its own pictures and no one else's
-    // (img-src 'self'), and the back key that ends a page's turn can land on the other host.
-    const here = new URL(page.url()).origin;
-    const urls = [...new Set(arrived)].filter((src) => new URL(src).origin === here);
-    const undrawn = await page.evaluate(
-      (list) =>
-        Promise.all(
-          list.map((src) => {
-            const img = new Image();
-            img.src = src;
-            return img.decode().then(
-              () => (img.naturalWidth > 0 || src.split('?')[0].endsWith('.svg') ? null : `${new URL(src).pathname} could not be drawn`),
-              () => `${new URL(src).pathname} could not be drawn`,
-            );
-          }),
-        ).then((found) => found.filter(Boolean)),
-      urls,
-    );
-    const all = [...new Set([...broken, ...undrawn])];
-    broken = [];
-    arrived = [];
-    return all;
-  };
 }
 
 const routes = pages();
@@ -515,7 +479,7 @@ try {
     const seen = ['Pick your name'];
     for (let i = 0; i < 6; i += 1) {
       const heading = await page
-        .locator('.st-head h1')
+        .locator('.st-head h1, .ch-title h1') // the character maker fills the screen, so its heading is its own
         .filter({ hasNotText: new RegExp(`^(${seen.join('|').replace(/\?/g, '\\?')})$`) })
         .first()
         .textContent({ timeout: 8000 })
@@ -545,9 +509,16 @@ try {
         await page.locator('.st-age-key').last().click();
         await fits(page, '/start: Pick your class (answered)');
       }
-      await page.locator('.st-step').getByRole('button', { name: /Skip|Continue/ }).first().click();
+      if (heading.trim() === 'Make it you') {
+        // Every tab of the character maker: its own set of pictures or colors.
+        for (const tab of await page.locator('.ch-tab').all()) {
+          await tab.click();
+          await fits(page, `/start: Make it you (${((await tab.textContent()) ?? '').trim()})`);
+        }
+      }
+      await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
     }
-    check('first run was walked past the name', seen.length >= 3, seen.join(' > '));
+    check('first run was walked to its last screen', seen.at(-1) === 'the last screen' || seen.at(-1) === 'Verify your phone', seen.join(' > '));
     const startPictures = await brokenPictures();
     check('/start, every step: every picture loads', startPictures.length === 0, startPictures.slice(0, 6).join('\n       '));
     await page.close();

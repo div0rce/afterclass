@@ -1,0 +1,207 @@
+// Characters (docs/CHARACTER.md): what a saved look may be, that one saved today still draws the same person
+// next year, and that every option a player can pick can be seen.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { art, character } from '@quad/core';
+import { source } from '../../../../scripts/character/sprites.mjs';
+
+const { FIELDS, OPTIONS, STARTERS, encode, parse } = character;
+type Picks = character.Picks;
+const base = parse(STARTERS[1]!)!;
+const seen = (picks: Picks, size: character.Size = 'big'): string => JSON.stringify(character.figure(picks, size).cells);
+
+/**
+ * The options of the first release, written out. A saved look stores places in these lists, so a list may
+ * only grow at its end (CHARACTER-INV-2): an option renamed is fine to update here, one moved or removed is
+ * somebody's face changing overnight.
+ */
+const RELEASED: Readonly<Record<character.Field, readonly string[]>> = {
+  skin: Array.from({ length: 36 }, (_, i) => `Tone ${i + 1}`),
+  head: 'Round|Oval|Heart|Square|Soft'.split('|'),
+  ears: 'Regular|Small|Big'.split('|'),
+  cheeks: 'Blush|None|Rosy'.split('|'),
+  freckles: 'None|A few|Many'.split('|'),
+  mark: 'None|Mole, cheek|Mole, other cheek|Mole, lip|Scar, brow|Scar, cheek|Birthmark|Vitiligo|Dimples|Tired eyes|Spots|Cleft chin'.split('|'),
+  eyes: 'Dot|Tall|Almond|Big|Sleepy|Happy|Line|Lashes|Wink|Wide|Narrow|Hooded|Downturned'.split('|'),
+  eyeColor: 'Black|Dark brown|Brown|Hazel|Green|Blue|Grey|Amber'.split('|'),
+  eyeGap: 'Usual|Closer|Wider'.split('|'),
+  brows: 'Soft|None|Thick|Bushy|Arched|Straight|Raised|Set'.split('|'),
+  nose: 'None|Dot|Nostrils|Line|Wide|Button|Pointed|Big'.split('|'),
+  mouth: 'Smile|Cat|Flat|Oh|Grin|Teeth|Lips|Smirk|Tongue|Braces|Frown|Full lips|Laugh'.split('|'),
+  lips: 'Natural|Rose|Red|Berry|Plum|Coral|Black'.split('|'),
+  hair: 'Bald|Buzz|Crop|Flat top|Bowl|Side part|Quiff|Spiky|Messy|Curls|Curly top|Afro|Short afro|Waves|Bob|Bob with a fringe|Long|Long with a fringe|Long waves|Long curls|To one side|High ponytail|Low ponytail|Pigtails|Puffs|Top bun|Two buns|Box braids|Two braids|Cornrows|Short locs|Long locs|Half up|Mohawk|Curtains|Pixie|Receding|Sides only|Twists|Mullet|One long braid|Wolf cut'.split('|'),
+  hairColor: 'Black|Soft black|Dark brown|Chestnut|Light brown|Caramel|Ginger|Auburn|Blonde|Light blonde|Platinum|Grey|Blue|Pink|Purple|Green|Red|Teal'.split('|'),
+  beard: 'None|Stubble|Moustache|Goatee|Chin strap|Short beard|Full beard|Long beard|Sideburns|Handlebar'.split('|'),
+  beardColor: 'Same as hair|Black|Soft black|Dark brown|Chestnut|Light brown|Caramel|Ginger|Auburn|Blonde|Light blonde|Platinum|Grey|Blue|Pink|Purple|Green|Red|Teal'.split('|'),
+  glasses: 'None|Round|Square|Big|Half rim|Shades|Thin'.split('|'),
+  glassesColor: 'Black|Tortoise|Gold|Red|Blue|Pink|White'.split('|'),
+  hat: 'None|Hijab|Long hijab|Head wrap|Turban|Patka|Kippah|Durag|Beanie|Cap|Cap, backwards|Bucket hat|Headband|Bow|Headphones|Flower'.split('|'),
+  hatColor: 'Cream|Black|Grey|Red|Orange|Yellow|Green|Forest|Teal|Sky|Blue|Denim|Purple|Lilac|Pink|Maroon|Brown|Tan'.split('|'),
+  earrings: 'None|Studs|Hoops|Drops|One stud'.split('|'),
+  piercing: 'None|Nose stud|Septum|Brow|Lip'.split('|'),
+  aid: 'None|Hearing aids|Hearing aid|Cochlear implant'.split('|'),
+  metal: 'Gold|Silver|Rose gold'.split('|'),
+  build: 'Slim|Medium|Curvy|Broad'.split('|'),
+  height: 'Short|Medium|Tall'.split('|'),
+  top: 'Hoodie|Crew neck|T-shirt|Stripes|Jacket|Flannel|Tank top|Jersey|Turtleneck|Tunic|Cardigan|Dress|Varsity'.split('|'),
+  topColor: 'Cream|Black|Grey|Red|Orange|Yellow|Green|Forest|Teal|Sky|Blue|Denim|Purple|Lilac|Pink|Maroon|Brown|Tan'.split('|'),
+  bottom: 'Trousers|Shorts|Skirt|Long skirt|Joggers|Wide leg'.split('|'),
+  bottomColor: 'Cream|Black|Grey|Red|Orange|Yellow|Green|Forest|Teal|Sky|Blue|Denim|Purple|Lilac|Pink|Maroon|Brown|Tan'.split('|'),
+  shoes: 'Sneakers|Boots|Slides|High tops'.split('|'),
+  shoeColor: 'Cream|Black|Grey|Red|Orange|Yellow|Green|Forest|Teal|Sky|Blue|Denim|Purple|Lilac|Pink|Maroon|Brown|Tan'.split('|'),
+  move: 'None|Wheelchair|Cane|White cane|Prosthetic leg|Prosthetic leg, other side'.split('|'),
+  tile: 'Pink|Aqua|Lime|Periwinkle|Peach|Butter|Lilac|Mint|Coral|Cream|Sky|Rose'.split('|'),
+  makeup: 'None|Liner|Pink lids|Blue lids|Violet lids|Gold lids|Bindi|Tilak|Glitter'.split('|'),
+  neck: 'None|Chain|Pendant|Pearls|Lanyard|Scarf|Tie|Bow tie|Headphones'.split('|'),
+  neckColor: 'Cream|Black|Grey|Red|Orange|Yellow|Green|Forest|Teal|Sky|Blue|Denim|Purple|Lilac|Pink|Maroon|Brown|Tan'.split('|'),
+};
+
+describe('a look', () => {
+  it('goes out and comes back the same', () => {
+    for (const look of STARTERS) expect(encode(parse(look)!)).toBe(look);
+    let roll = 0.137;
+    const next = (): number => (roll = (roll * 9301 + 0.49297) % 1);
+    for (let i = 0; i < 200; i++) {
+      const look = character.shuffle(next);
+      expect(character.isLook(look), look).toBe(true);
+      expect(encode(parse(look)!)).toBe(look);
+    }
+  });
+
+  it('is exactly one version, one length and one known option per field, or it is nothing', () => {
+    const good = STARTERS[0]!;
+    expect(good).toHaveLength(character.LENGTH);
+    for (const bad of [null, undefined, 1, {}, [good], '', good.slice(0, -1), `${good}0`, `0${good.slice(1)}`, `2${good.slice(1)}`]) expect(parse(bad), String(bad)).toBeNull();
+    for (let i = 0; i < FIELDS.length; i++) {
+      const past = OPTIONS[FIELDS[i]!].length;
+      for (const ch of ['-', ' ', '<', 'é', ...(past < character.MOST ? ['0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'[past]!] : [])]) {
+        expect(parse(good.slice(0, i + 1) + ch + good.slice(i + 2)), `${FIELDS[i]} ${ch}`).toBeNull();
+      }
+    }
+  });
+
+  it('refuses to be written with an option there is not', () => {
+    for (const n of [-1, 1.5, Number.NaN, OPTIONS.hair.length]) expect(() => encode({ ...base, hair: n })).toThrow(RangeError);
+  });
+
+  it('keeps every field and every option in its place for good', () => {
+    expect(FIELDS.slice(0, Object.keys(RELEASED).length)).toEqual(Object.keys(RELEASED));
+    for (const [field, list] of Object.entries(RELEASED)) expect(OPTIONS[field as character.Field].slice(0, list.length), field).toEqual(list);
+  });
+
+  it('can count every list with one character', () => {
+    for (const field of FIELDS) expect(OPTIONS[field].length, field).toBeLessThanOrEqual(character.MOST);
+    for (const field of FIELDS) expect(new Set(OPTIONS[field]).size, `${field} names two options the same`).toBe(OPTIONS[field].length);
+  });
+});
+
+describe('the starting characters', () => {
+  it('are eighteen different people, not one in eighteen colors', () => {
+    expect(new Set(STARTERS).size).toBe(18);
+    const shape = (look: string): string => {
+      const p = parse(look)!;
+      return [p.hair, p.hat, p.eyes, p.brows, p.mouth, p.beard, p.glasses, p.head].join();
+    };
+    expect(new Set(STARTERS.map(shape)).size).toBe(18);
+    // Every depth of skin has somebody, and so do head coverings and mobility aids.
+    const picks = STARTERS.map((l) => parse(l)!);
+    for (const [from, to] of [[0, 6], [6, 12], [12, 18], [18, 24], [24, 33]] as const) expect(picks.some((p) => p.skin >= from && p.skin < to), `skin ${from} to ${to}`).toBe(true);
+    for (const hat of [1, 4]) expect(picks.some((p) => p.hat === hat), OPTIONS.hat[hat]).toBe(true);
+    expect(picks.some((p) => p.move > 0)).toBe(true);
+    expect(picks.some((p) => p.aid > 0)).toBe(true);
+  });
+
+  it('are given out the same way every time, to everybody about evenly', () => {
+    expect(character.starter('user-1')).toBe(character.starter('user-1'));
+    const faces = new Map<string, number>();
+    for (let i = 0; i < 1800; i++) {
+      const p = parse(character.starter(`ck${i.toString(36)}zq`))!;
+      const face = [p.hair, p.hat, p.skin].join();
+      faces.set(face, (faces.get(face) ?? 0) + 1);
+    }
+    expect(faces.size).toBe(18);
+    expect(Math.min(...faces.values())).toBeGreaterThan(50);
+  });
+});
+
+describe('the pictures', () => {
+  it('are the ones in scripts/character, drawn again', () => {
+    const now = readFileSync(new URL('../../../../packages/core/src/character/parts.ts', import.meta.url), 'utf8');
+    expect(now === source(), 'out of date: node scripts/build-character-art.mjs').toBe(true);
+  });
+
+  it('show every option as something of its own', () => {
+    // What has to be worn for the color of it, or a small thing beside it, to be seen.
+    const with_: Partial<Record<character.Field, Partial<Picks>>> = {
+      beardColor: { beard: 6 }, glassesColor: { glasses: 1 }, hatColor: { hat: 8 }, neckColor: { neck: 5 }, metal: { earrings: 2 }, lips: { mouth: 11 }, eyeColor: { eyes: 3, glasses: 0 },
+    };
+    for (const field of FIELDS) {
+      if (field === 'tile') continue;
+      const look = { ...base, glasses: 0, ...with_[field] };
+      const pictures = OPTIONS[field].map((_, i) => seen({ ...look, [field]: i }));
+      // "Same as hair" is the hair's own color, so it matches one of the others by design.
+      const same = field === 'beardColor' ? 1 : 0;
+      expect(new Set(pictures).size, field).toBe(pictures.length - same);
+    }
+  });
+
+  it('are whole at both sizes for anybody a shuffle can make', () => {
+    let roll = 0.71;
+    const next = (): number => (roll = (roll * 9301 + 0.49297) % 1);
+    for (let i = 0; i < 150; i++) {
+      const look = character.shuffle(next);
+      const picks = parse(look)!;
+      for (const size of ['big', 'room'] as const) {
+        const { w, h, cells } = character.figure(picks, size);
+        expect([w, h]).toEqual([character.FRAME[size].w, character.FRAME[size].h]);
+        expect(cells).toHaveLength(w * h);
+        // One check for the whole picture: a check for each of its cells takes seconds.
+        expect(cells.filter((c) => c !== null && !/^#[0-9a-f]{6}$/.test(c)), look).toEqual([]);
+        // Feet on the floor and nothing hanging in the air above the frame.
+        const rows = Array.from({ length: h }, (_, y) => cells.slice(y * w, (y + 1) * w).some(Boolean));
+        expect(rows.lastIndexOf(true), `${look} ${size}`).toBeGreaterThanOrEqual(h - 4);
+        expect(rows.indexOf(true), `${look} ${size}`).toBeLessThan(h / 3);
+      }
+    }
+  });
+
+  it('cut the same icon whatever the height, and cover hair and ears only under what covers them', () => {
+    const icons = [0, 1, 2].map((height) => JSON.stringify(character.icon({ ...base, height })));
+    expect(new Set(icons).size).toBe(1);
+    expect(character.icon(base).cells).toHaveLength(40 * character.ICON);
+    for (const hat of OPTIONS.hat.keys()) {
+      const under = character.covered({ ...base, hat });
+      const hairs = new Set([2, 11, 16].map((hair) => seen({ ...base, hat, hair })));
+      expect(hairs.size === 1, `${OPTIONS.hat[hat]} hides hair`).toBe(under.hair);
+      const ears = new Set([0, 2].map((e) => seen({ ...base, hat, ears: e, glasses: 0 })));
+      expect(ears.size === 1, `${OPTIONS.hat[hat]} hides ears`).toBe(under.ears);
+    }
+  });
+
+  it('come out of `paths` cell for cell', () => {
+    const picture = character.icon(base);
+    const back: (string | null)[] = new Array(picture.w * picture.h).fill(null);
+    for (const { fill, d } of character.paths(picture)) {
+      for (const [, x, y, n] of d.matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) for (let i = 0; i < Number(n); i++) back[Number(y) * picture.w + Number(x) + i] = fill;
+    }
+    expect(back).toEqual(picture.cells);
+  });
+
+  it('offer a swatch for every color option, in its own place', () => {
+    for (const field of FIELDS) {
+      const colors = character.swatches(field, base);
+      if (field.endsWith('Color') || ['skin', 'lips', 'metal', 'tile'].includes(field)) {
+        expect(colors, field).toHaveLength(OPTIONS[field].length);
+        for (const c of colors!) expect(c, field).toMatch(/^#[0-9a-f]{6}$/i);
+      } else expect(colors, field).toBeNull();
+    }
+    expect(character.swatches('beardColor', base)![0]).toBe(character.swatches('hairColor', base)![base.hairColor]);
+  });
+});
+
+describe('the icons', () => {
+  it('are the only kind of item put away', () => {
+    expect(art.SHELVED_KINDS).toEqual(['avatar']);
+    expect(art.ITEM_KINDS.filter((k) => art.isShelved(k))).toEqual(['avatar']);
+  });
+});
