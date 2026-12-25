@@ -24,3 +24,4 @@ export * as push from './push/index.js';
 export * as room from './room/index.js';
 export * as vote from './vote/index.js';
 export * as passing from './passing/index.js';
+export * as valentine from './valentine/index.js';

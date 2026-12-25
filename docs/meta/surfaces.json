@@ -456,6 +456,16 @@
       "note": "The campus bracket: today's matchups to vote on, the field as a tree, the winner (docs/BRACKET.md). Shut until the game is released."
     },
     {
+      "id": "valentine",
+      "kind": "page",
+      "route": "/valentine",
+      "file": "apps/web/src/app/(platform)/valentine/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Valentine's room (docs/VALENTINE.md). The game is not built: the page is its art and one line, coming soon from December to February 14 and closed otherwise."
+    },
+    {
       "id": "desk.bracket",
       "kind": "page",
       "route": "/admin/bracket",

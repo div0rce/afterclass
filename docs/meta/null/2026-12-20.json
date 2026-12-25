@@ -1666,6 +1666,34 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "valentine",
+      "kind": "feature",
+      "decision": "build",
+      "because": "The owner asked for a Valentine's matcher announced on the arcade: fourteen days of small games before February 14 that ask what a long survey would, then one match from the player's own campus. What ships now is the announcement (a cover on the shelf and a page that says it is coming), the cards, the season's days and the pairing engine, carried over from the owner's earlier matcher with its two faults fixed. It costs no table and no route: nothing stores an answer or pairs anyone until the room is built to the rules in the doc.",
+      "evidence": [
+        {
+          "file": "docs/VALENTINE.md",
+          "has": "The two most alike players who can be paired always are."
+        },
+        {
+          "file": "apps/api/src/platform/valentine-rules.test.ts"
+        },
+        {
+          "file": "apps/web/src/platform/valentine.test.tsx"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "valentine"
+        ],
+        "metadata": [
+          "(platform)/valentine/opengraph-image.tsx",
+          "(platform)/valentine/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
     }
   ]
 }
