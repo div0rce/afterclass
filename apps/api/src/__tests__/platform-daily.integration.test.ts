@@ -83,6 +83,28 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe("the feed's Today card and the game behind it", () => {
+  const today = async (p: Player | null, qs = '') => (await call<{ cards: Array<{ daily?: string; result?: { score: number; points: number[] } | null }> }>(world, p, 'GET', `/api/v1/feed${qs}`)).body.cards[0];
+
+  it('never says the five are up on a day with no game', async () => {
+    const ana = await signIn(world, 'ana');
+    expect((await get(ana)).status).toBe('closed');
+    expect((await today(ana))?.daily).toBe('off');
+    expect((await today(null, '?campus=rutgers'))?.daily).toBe('off');
+  });
+
+  it('says they are up when the game can be played, and done with its points after', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    // The feed is read before anyone has asked for the game: the day is picked for it, and is the same day.
+    expect((await today(ana))?.daily).toBe('open');
+    expect((await today(null, '?campus=rutgers'))?.daily).toBe('open');
+    expect((await get(ana)).status).toBe('ready');
+    const state = await playDay(ana, ['alpha', 'bravo', 'charlie', 'delta', 'echo']);
+    expect(await today(ana)).toMatchObject({ daily: 'done', result: { score: state.result?.score, points: state.result?.answers.map((a) => a.points) } });
+  });
+});
+
 describe('the release flag', () => {
   it('answers 404 on every route and settles nothing while the game is off', async () => {
     await bank();

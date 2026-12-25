@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { ArcadeMotion } from './arcade-motion';
 import { COVERS, ENCORE, LATER, type LaterGame } from './covers';
+import { PlayHere } from './daily-here';
 import { DailyBandScene } from './daily-art';
 import { isEarlyAccess, shelf, type ComingWeek, type Lineup, type ScheduledGame, type SoonGame } from './games';
 import { Countdown, DailyKey } from './landing-client';
@@ -192,11 +193,11 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
         ) : null}
 
         {daily ? (
-          <Link className="ac-daily" href="/daily" aria-label="Today's Daily">
+          <PlayHere className="ac-daily" aria-label="Today's Daily">
             <DailyBandScene />
             <span className="ac-daily-name">Daily</span>
             <DailyKey />
-          </Link>
+          </PlayHere>
         ) : null}
 
         <ol className="ac-shelf" aria-label="This season's games">
