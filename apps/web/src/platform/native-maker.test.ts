@@ -232,6 +232,15 @@ describe('a photo in the iPhone app goes nowhere', () => {
   });
 });
 
+describe('the whole screen', () => {
+  // The first picture of it had the tab bar over the sheet: the page underneath had finished loading, and asked for one.
+  it('has no tab bar, whatever the page underneath does', () => {
+    expect(code('Rules/MainTab.swift')).toMatch(/static let whole: Set<String> = \[[^\]]*"\/character"/);
+    expect(code('Shell.swift')).toContain('.toolbar(MainTab.bar(showing: showing, tabs: browser.tabs, bleed: browser.bleed, front: router.front) ? .visible : .hidden, for: .tabBar)');
+    expect(code('Maker.swift')).toContain('.toolbar(.hidden, for: .tabBar)');
+  });
+});
+
 describe('the pictures of the iPhone app', () => {
   it('ask for places the maker has', () => {
     const inside = [...(/'\/character': \[([^\]]*)\]/.exec(file('../../../../scripts/ios/pictures.mjs'))?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1]!);

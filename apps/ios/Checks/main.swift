@@ -36,6 +36,12 @@ check("a look-alike path is no tab", MainTab.move(to: "/roommates", from: .feed,
 check("a path drawn in Swift opens in Swift", MainTab.move(to: "/notifications", from: .room, drawn: drawn) == .screen)
 check("the front door is no tab", MainTab.standing(at: "/") == nil)
 
+// The bar steps aside for a page that asks for the whole glass, and for a Swift screen that fills it.
+check("a tab has the bar", !MainTab.bare(page: false, screen: nil))
+check("a page that wants the whole glass has none", MainTab.bare(page: true, screen: nil))
+check("the character maker has none, though the page under it does", MainTab.bare(page: false, screen: "/character"))
+check("another Swift screen keeps it", !MainTab.bare(page: false, screen: "/shop"))
+
 // Which cookie goes with a request: the session everywhere under the root, nothing to anyone else.
 func cookie(_ name: String, _ domain: String, path: String = "/", ends: Date? = nil) -> HTTPCookie {
     var fields: [HTTPCookiePropertyKey: Any] = [.name: name, .value: "v", .domain: domain, .path: path, .secure: "TRUE"]

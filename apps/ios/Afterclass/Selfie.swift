@@ -109,16 +109,42 @@ struct Selfie: View {
     /// For a picture of each step in the simulator, which has no camera: the player's own character sits for it.
     private func rehearse() {
         guard let step = Rehearsal.part, ["fit", "pick"].contains(step) else { return }
-        let size = CGSize(width: 900, height: 1200)
+        let someone = Self.nobody()
+        photo = someone
+        if step == "pick" { use(PhotoFit(width: someone.size.width, height: someone.size.height)) }
+    }
+
+    /// A picture of nobody, painted flat like the suites' own (scripts/painted-photo.mjs), in points of the 180 by 240 frame.
+    private static func nobody() -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        photo = UIGraphicsImageRenderer(size: size, format: format).image { pen in
-            UIColor(white: 0.72, alpha: 1).setFill()
-            pen.fill(CGRect(origin: .zero, size: size))
-            pen.cgContext.interpolationQuality = .none
-            Cast.image(who, .big, key: who.look).draw(in: CGRect(x: 130, y: 210, width: 640, height: 864))
+        return UIGraphicsImageRenderer(size: CGSize(width: 900, height: 1200), format: format).image { pen in
+            let page = pen.cgContext
+            page.scaleBy(x: 5, y: 5)
+            func block(_ color: String, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, round: Bool = false) {
+                page.setFillColor(UIColor(Color(hex: Paint.hex(color))).cgColor)
+                let place = CGRect(x: x, y: y, width: width, height: height)
+                if round { page.fillEllipse(in: place) } else { page.fill(place) }
+            }
+            block("#cdd2ce", 0, 0, 180, 240)
+            block("#2d5fb8", 4, 193, 172, 47)
+            let hair = CGMutablePath()
+            hair.addEllipse(in: CGRect(x: 27, y: 32, width: 126, height: 160))
+            hair.addRect(CGRect(x: 27, y: 112, width: 126, height: 106))
+            page.saveGState()
+            page.addPath(hair)
+            page.clip()
+            block("#2e211a", 0, 0, 180, 240)
+            for strand in stride(from: CGFloat(0), to: 180, by: 3) { block("#3a2d26", strand, 0, 1, 240) }
+            page.restoreGState()
+            block("#a96b45", 69, 112, 42, 90)
+            block("#c3855f", 48, 56, 84, 112, round: true)
+            for side: CGFloat in [0, 34] {
+                block("#2e211a", 66 + side, 91, 14, 3)
+                block("#181212", 69 + side, 100, 8, 10, round: true)
+            }
+            block("#964e46", 80, 139, 20, 4)
         }
-        if step == "pick" { use(PhotoFit(width: size.width, height: size.height)) }
     }
     #endif
 }
