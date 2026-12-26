@@ -96,6 +96,8 @@ struct Pictures: Decodable {
     struct Person: Decodable {
         let look: String
         let icon, big, room: UInt32
+        /// Sitting, playing, laughing and cheering.
+        let poses: [UInt32]
     }
     let pictures: [Person]
 }
@@ -116,6 +118,7 @@ let site: Pictures = read("apps/ios/Checks/characters.json")
 let off = site.pictures.filter { person in
     guard let who = Figure(look: person.look, art: art) else { return true }
     return sum(who.picture(.icon)) != person.icon || sum(who.picture(.big)) != person.big || sum(who.picture(.room)) != person.room
+        || [Figure.Pose.sit, .play, .laugh, .cheer].map { sum(who.picture(.big, $0)) } != person.poses
 }
 check("\(site.pictures.count) characters come out as the site draws them", site.pictures.count > 1000 && off.isEmpty)
 for person in off.prefix(5) { print("      \(person.look)") }
@@ -139,6 +142,7 @@ crewChecks()
 shopChecks()
 makerChecks(art)
 photoChecks()
+startChecks(art)
 passingChecks()
 rideChecks()
 quadChecks()

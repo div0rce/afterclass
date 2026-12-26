@@ -35,15 +35,23 @@ const named = [.../static let named: \[String\] = \[([^\]]*)\]/.exec(screens)[1]
 /** Tabs whose front has a view in Swift (`Front.face`): anything but a plain `.web`. */
 const fronts = ['feed', 'arcade', 'room'].filter((tab) => !new RegExp(`case \\.${tab}: \\.web\\n`).test(screens)).map((tab) => `/${tab}`);
 drawn.push(...fronts);
+// First run stands in place of the tabs, so it is in none of their lists.
+drawn.push('/start');
 // Quad's board stands on a game's host, so it is not among the root's paths; the root hands /canvas on to it. A pixel is placed there, so it is last.
 drawn.push('/canvas');
 const inSwift = (screen) => drawn.includes(screen) || named.includes(path.posix.dirname(screen));
-/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets and each step of its photo, the shop's aisles and what its tray holds, and Quad's board on its way, in play and cheering. */
-const INSIDE = { '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'], '/shop': ['room', 'frames', 'banners', 'titles', 'tray', 'sure', 'wear', 'freeze'], '/canvas': ['load', 'practice', 'cheer', 'pick', 'mix', 'place'] };
+/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets and each step of its photo, the shop's aisles and what its tray holds, first run's screens (those with a field also as they are with the keyboard up), and Quad's board on its way, in play and cheering. */
+const INSIDE = {
+  '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'],
+  '/shop': ['room', 'frames', 'banners', 'titles', 'tray', 'sure', 'wear', 'freeze'],
+  '/start': [.../enum Screen: Int, CaseIterable \{\s*case ([^\n]+)/.exec(readFileSync(new URL('../../apps/ios/Afterclass/Start.swift', import.meta.url), 'utf8'))[1].split(', ')].filter((part) => part !== 'wait').flatMap((part) => (['email', 'code', 'name'].includes(part) ? [part, `${part}.typing`] : [part])),
+  '/canvas': ['load', 'practice', 'cheer', 'pick', 'mix', 'place'],
+};
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */
 const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])].flatMap((screen) => {
   const name = screen.slice(1).replaceAll('/', '-');
-  return [{ name, screen }, ...(INSIDE[screen] ?? []).map((part) => ({ name: `${name}-${part}`, screen, more: ['-rehearse-part', part] }))];
+  // First run's own front is a visitor's (below): a player who has finished it gets it only a step at a time.
+  return [...(screen === '/start' ? [] : [{ name, screen }]), ...(INSIDE[screen] ?? []).map((part) => ({ name: `${name}-${part}`, screen, more: ['-rehearse-part', part] }))];
 });
 /** A shop's deal over /you, on each of its screens (Rehearsal.swift). Nothing is used: the seed holds one ready and one running. */
 for (const mode of ['ask', 'live', 'lost', 'elsewhere']) shots.push({ screen: '/you', name: `you-deal-${mode}`, more: ['-rehearse-deal', mode] });
@@ -202,11 +210,11 @@ for (const name of Object.keys(ROOMS)) await room(name, PHONE, 9000);
 // One of the seed's shops moves to the arcade's slot, so its ticket has a deal to take. After the pictures above, which show our own line there.
 const { rowCount: moved } = await db.query("UPDATE sponsor_placements SET slot = 'game', event_slug = NULL WHERE sponsor_id IN (SELECT id FROM sponsors WHERE name = 'Look Burgers')");
 if (!moved) bad.push('arcade-offer: the seed made no deal to show');
-// The arcade is longer than the glass, and a visitor meets it too.
+// The arcade is longer than the glass. A visitor meets first run, whatever they asked for.
 for (const [name, ...args] of [
   ['arcade-shelf', session, '-rehearse-at', 'shelf'],
   ['arcade-foot', session, '-rehearse-at', 'foot'],
-  ['arcade-visitor', 'none'],
+  ['start', 'none'],
   ['arcade-offer', session, '-rehearse-at', 'slot'],
   ['arcade-deal', session, '-rehearse-at', 'slot', '-rehearse-part', 'deal'],
 ]) {

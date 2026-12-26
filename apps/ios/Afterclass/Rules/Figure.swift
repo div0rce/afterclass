@@ -23,6 +23,16 @@ struct Picture {
 }
 
 struct Figure {
+    /// What the whole person is doing. `sit` is on something low, facing us: its top edge goes at row `seat`
+    /// and the soles are at row 53, whatever the person's height. `play` and `laugh` sit too, with a phone in both
+    /// hands, and with one arm up and one on the belly. `cheer` stands. Someone in a wheelchair stays in it, in every pose.
+    enum Pose: String, CaseIterable, Decodable {
+        case stand, sit, play, laugh, cheer
+    }
+
+    /// The row of the big picture where the top edge of what a sitting person sits on goes.
+    static let seat = 46
+
     enum Kind: String {
         /// The head and shoulders, 40 cells square.
         case icon
@@ -75,10 +85,13 @@ struct Figure {
     /// The color of the tile an icon sits on.
     var tile: UInt32 { Paint.hex(art.tiles[self[.tile]]) }
 
-    func picture(_ kind: Kind) -> Picture {
+    /// Only the big picture has poses.
+    func picture(_ kind: Kind, _ pose: Pose = .stand) -> Picture {
         switch kind {
-        case .big, .room:
-            return paint(room: kind == .room)
+        case .big:
+            return paint(room: false, pose)
+        case .room:
+            return paint(room: true)
         case .icon:
             // The same face whatever the person's height.
             let whole = with(.height, 1).paint(room: false, top: Self.tops[1])
@@ -117,6 +130,9 @@ struct Figure {
     /// The row of the big drawing where a pair of glasses crosses the nose.
     private static let bridge = 16
 
+    /// Tops that reach over the knees of someone sitting: a tunic and a dress.
+    private static let longTops: Set = [9, 11]
+
     /// How far down the drawing starts for a short, medium and tall person.
     private static let tops = [8, 6, 4]
     private static let roomTops = [4, 3, 2]
@@ -128,12 +144,29 @@ struct Figure {
     private static let empty: UInt8 = 0
 
     private var hat: CharacterArt.Hat { art.hats[self[.hat]] }
-    private var seated: Bool { self[.move] == Self.wheelchair }
-    private var stature: Int { seated ? 1 : self[.height] }
+    private var chair: Bool { self[.move] == Self.wheelchair }
+
+    /// On something low that is not their own chair.
+    private func couch(_ pose: Pose) -> Bool { !chair && [.sit, .play, .laugh].contains(pose) }
+    private func stature(_ pose: Pose) -> Int { chair || couch(pose) ? 1 : self[.height] }
+
+    /// What each arm does, left and right; nil hangs at the side. A cane stays in its hand unless both are needed.
+    private func arms(_ pose: Pose) -> (left: String?, right: String?) {
+        let raised = [2, 3].contains(self[.move]) ? "down" : "up"
+        switch pose {
+        case .stand, .sit: return (nil, nil)
+        case .play: return ("hold", "hold")
+        case .laugh: return ("belly", raised)
+        case .cheer: return ("up", raised)
+        }
+    }
 
     /// The parts of a character, in the order they are painted.
-    private func stack(room: Bool) -> [Layer] {
-        let height = stature
+    private func stack(room: Bool, _ pose: Pose) -> [Layer] {
+        let height = stature(pose)
+        let couch = couch(pose)
+        let arms = arms(pose)
+        let sleeve = art.sleeves[self[.top]]
         let build = self[.build]
         let legs = art.heights[height][room ? 1 : 0]
         let up = art.heights[height][room ? 3 : 2]
@@ -146,13 +179,21 @@ struct Figure {
         let move = self[.move]
         var layers: [Layer] = []
 
-        if seated { layers.append(Layer(key: "chair.back")) }
+        if chair { layers.append(Layer(key: "chair.back")) }
         layers.append(Layer(key: "hair.\(hair).behind", hair: true))
-        layers.append(Layer(key: seated ? "legs.seat" : "legs.\(self[.bottom]).\(build).\(height)", dy: -up))
-        if move == 4 || move == 5 { layers.append(Layer(key: "limb.\(move - 4).\(height)", dy: -up)) }
-        layers.append(Layer(key: "shoes.\(self[.shoes])", dy: legs - up))
-        layers.append(Layer(key: "arms.\(art.sleeves[self[.top]]).\(build)", dy: -up))
+        if !couch {
+            layers.append(Layer(key: chair ? "legs.seat" : "legs.\(self[.bottom]).\(build).\(height)", dy: -up))
+            if move == 4 || move == 5 { layers.append(Layer(key: "limb.\(move - 4).\(height)", dy: -up)) }
+            layers.append(Layer(key: "shoes.\(self[.shoes])", dy: legs - up))
+        }
+        if arms.left == nil { layers.append(Layer(key: "arms.\(sleeve).\(build)", dy: -up)) }
         layers.append(Layer(key: "top.\(self[.top]).\(build)", dy: -up))
+        if couch {
+            // The knees are nearer to us than the body is.
+            layers.append(Layer(key: "lap.\(self[.bottom]).\(Self.longTops.contains(self[.top]) ? 1 : 0)"))
+            if move == 4 || move == 5 { layers.append(Layer(key: "limb.\(move - 4).1")) }
+            layers.append(Layer(key: "shoes.\(self[.shoes])"))
+        }
         layers.append(Layer(key: "neck.\(self[.neck])", dy: -up))
         layers.append(Layer(key: "hair.\(hair).drape", hair: true))
         layers.append(Layer(key: "hat.\(self[.hat]).cloth", dy: -up))
@@ -187,18 +228,22 @@ struct Figure {
         }
         let ring = self[.piercing]
         layers.append(Layer(key: "piercing.\(ring)", dy: ring == Self.lipPiercing ? mouth : Self.nosePiercings.contains(ring) ? nose : 0, feature: true))
-        if seated { layers.append(Layer(key: "chair.front")) }
+        if chair { layers.append(Layer(key: "chair.front")) }
+        // Arms that do something are in front of everything: the body, and long hair.
+        if pose == .play { layers.append(Layer(key: "phone", dy: -up)) }
+        if let left = arms.left { layers.append(Layer(key: "arm.\(left).0.\(sleeve).\(build)", dy: -up)) }
+        if let right = arms.right { layers.append(Layer(key: "arm.\(right).1.\(sleeve).\(build)", dy: -up)) }
         if move == 2 || move == 3 { layers.append(Layer(key: "cane.\(move - 2).\(build).\(height)", dy: -up)) }
         return layers
     }
 
     // MARK: Painting
 
-    private func paint(room: Bool, top forced: Int? = nil) -> Picture {
+    private func paint(room: Bool, _ pose: Pose = .stand, top forced: Int? = nil) -> Picture {
         let w = room ? 20 : 40
         let h = room ? 27 : 54
         let keys = room ? art.room : art.big
-        let top = forced ?? (room ? Self.roomTops : Self.tops)[stature]
+        let top = forced ?? (room ? Self.roomTops : Self.tops)[stature(pose)]
         let cut = hat.cut.map { room ? $0 / 2 : $0 }
         let ink = art.role("ink")
         let erase = art.role("erase")
@@ -207,7 +252,7 @@ struct Figure {
         var roles = [UInt8](repeating: Self.empty, count: w * h)
         var small = [Bool](repeating: false, count: w * h)
 
-        for layer in stack(room: room) {
+        for layer in stack(room: room, pose) {
             if layer.hair, hat.hides { continue }
             guard let at = keys[layer.key] else { continue }
             let sprite = art.sprites[at]

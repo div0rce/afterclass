@@ -88,6 +88,13 @@ export const PARTY: readonly (readonly [Act, Act, Act])[] = [
 ];
 const PARTY_BEATS = 5;
 
+/** You, in the seat: laughing at your own phone once you are in, grinning along with the others before that. */
+export function yoursAt(beat: number, happy: boolean, party: boolean): Act {
+  if (party) return beat % 4 < 2 ? hehe : grin;
+  if (happy) return { pose: 'sit', over: GRIN };
+  return beat % 12 === 0 ? { pose: 'sit', over: BLINK } : { pose: 'sit' };
+}
+
 // One beat for everything that keeps time with the lounge (the line under it says what is on the screen). It
 // counts while the page is looked at and motion is welcome; otherwise it stays on the still frame.
 let beatNow = STILL;
@@ -152,21 +159,26 @@ export function showAt(beat: number, shows: readonly Show[]): { readonly show: S
 export type Channel = { readonly on: 'shows'; readonly shows: readonly Show[] } | { readonly on: 'sign' } | { readonly on: 'room'; readonly look: string | null; readonly pieces: readonly Piece[] };
 
 /** The word on the frame of the screen. */
-const LABEL: Readonly<Record<Show, string>> = { sign: 'Afterclass', quad: 'Quad', daily: 'Daily', room: 'Your room' };
+export const LABEL: Readonly<Record<Show, string>> = { sign: 'Afterclass', quad: 'Quad', daily: 'Daily', room: 'Your room' };
 
 /** How many pixels land on a board in a beat: the whole picture is up before the channel turns. */
 const PACE = 14;
+/** How much is there this far into a show: pixels on Quad's board, pieces in the room. */
+export const placedBy = (picture: number, into: number): number => Math.min(pixelsOf(picture), 12 + into * PACE);
+export const piecesBy = (into: number): readonly Piece[] => PIECE_KEYS.slice(0, Math.floor(into / 2));
+/** The beat the daily's answer comes back on. */
+export const SCORED = 6;
 
 function Showing({ show, into, round, beat, you }: { readonly show: Show; readonly into: number; readonly round: number; readonly beat: number; readonly you: string | null }): ReactElement {
   // Every turn of the dial but the first goes through a beat of snow.
   if (into === 0 && beat !== STILL) return <Snow beat={beat} />;
   if (show === 'quad') {
     const picture = round % PICTURES.length;
-    return <Board picture={picture} placed={Math.min(pixelsOf(picture), 12 + into * PACE)} />;
+    return <Board picture={picture} placed={placedBy(picture, into)} />;
   }
-  if (show === 'daily') return <DailyScreen score={into < 6 ? null : 100} />;
+  if (show === 'daily') return <DailyScreen score={into < SCORED ? null : 100} />;
   // Your room, filling up: nobody is in it until somebody is in your seat.
-  if (show === 'room') return <DormScreen look={you} pieces={PIECE_KEYS.slice(0, Math.floor(into / 2))} />;
+  if (show === 'room') return <DormScreen look={you} pieces={piecesBy(into)} />;
   return <SignScreen beat={beat} />;
 }
 
@@ -190,7 +202,7 @@ export function Lounge({ channel, seat, near = false, cheer = 0, party = false }
   const acts = happy ? PARTY[beat % PARTY.length]! : SCRIPT[beat % SCRIPT.length]!;
   const places = [SEATS[0], SEATS[1], SEATS[3]] as const;
   const you = typeof seat === 'object' ? seat.look : null;
-  const yours: Act = party ? (beat % 4 < 2 ? hehe : grin) : happy ? { pose: 'sit', over: GRIN } : { pose: 'sit', ...(beat % 12 === 0 ? { over: BLINK } : {}) };
+  const yours = yoursAt(beat, happy, party);
   // Whoever has just sat down, or just changed, sinks into the cushion.
   const mine = seat === 'open' ? '' : (you ?? 'nobody');
   const now = channel.on === 'shows' ? showAt(beat, channel.shows) : null;

@@ -67,7 +67,7 @@ function Block({ x, y, w, h, fill, light, dark }: { readonly x: number; readonly
 
 /** Quad's own colors, by the names its palette gives them. */
 const quad = (name: string): string => DEFAULT_PALETTE.colors.find((c) => c.name === name)!.hex;
-const BOARD: Paints = { R: quad('Red'), C: quad('Coral'), W: quad('White'), K: quad('Black'), O: quad('Orange'), P: quad('Pink'), Y: quad('Gold'), G: quad('Green'), L: quad('Lime'), S: quad('Sky'), V: quad('Violet'), B: quad('Brown') };
+export const BOARD: Paints = { R: quad('Red'), C: quad('Coral'), W: quad('White'), K: quad('Black'), O: quad('Orange'), P: quad('Pink'), Y: quad('Gold'), G: quad('Green'), L: quad('Lime'), S: quad('Sky'), V: quad('Violet'), B: quad('Brown') };
 
 /** What the campus draws: boards of 16 by 9 pixels. */
 export const PICTURES = [
@@ -79,7 +79,7 @@ const BOARD_W = 16;
 const PIXEL = 6;
 
 /** The order a picture's pixels land in: scattered, as a campus places them, and always the same. */
-const ORDER: readonly (readonly number[])[] = PICTURES.map((rows) =>
+export const ORDER: readonly (readonly number[])[] = PICTURES.map((rows) =>
   [...rows.join('')]
     .flatMap((c, i) => (c === '.' ? [] : [i]))
     .sort((a, b) => ((a * 7919 + 13) % 101) - ((b * 7919 + 13) % 101) || a - b),
@@ -284,6 +284,7 @@ const PIECES = {
 export type Piece = keyof typeof PIECES;
 export const PIECE_KEYS = Object.keys(PIECES) as readonly Piece[];
 export const pieceName = (piece: Piece): string => PIECES[piece].name;
+export const pieceAt = (piece: Piece): readonly number[] => PIECES[piece].at;
 /** The fern is drawn flat and stood here; the others are built where they stand. */
 const FERN_AT = { x: 25, y: 39 } as const;
 

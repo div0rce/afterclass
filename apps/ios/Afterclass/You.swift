@@ -205,8 +205,8 @@ struct You: View {
         do {
             let _: Nothing = try await API.shared.send("POST", "/api/v1/auth/signout")
             error = nil
+            // Nobody is playing now, so first run comes up, on signing in.
             await session.refresh()
-            router.open("/")
         } catch let said as Refusal {
             error = said.message
         } catch {}
