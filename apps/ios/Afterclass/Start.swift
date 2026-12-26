@@ -32,8 +32,8 @@ struct Start: View {
     /// How much of the glass the keyboard has. Room is made for it here and not by SwiftUI, so that the panel, the
     /// scene and who is in it all move by one clock.
     @State private var keyboard: CGFloat = 0
-    /// The step that is up takes the keyboard by itself, and it is not there yet. Room is made for it from the step's
-    /// first frame, as much as the last one took: iOS starts it well before it says how tall it is on a slow phone.
+    /// A field has been touched, or the step that is up takes the keyboard by itself, and it is not there yet. Room is
+    /// made for it at once, as much as the last one took: a slow phone says how tall it is well after it has started.
     @State private var coming = false
     /// What the phone last said of its keyboard, whatever was done about it.
     @State private var heard: CGFloat = 0
@@ -49,7 +49,7 @@ struct Start: View {
         GeometryReader { space in
             let safe = space.safeAreaInsets
             let up = typing || coming
-            let room = coming && !typing ? KeyRoom.expected(KeyRoom.last, glass: space.size.height + safe.top + safe.bottom, foot: safe.bottom) : keyboard
+            let room = coming && !typing ? KeyRoom.expected(KeyRoom.last(digits: digits), digits: digits, glass: space.size.height + safe.top + safe.bottom, foot: safe.bottom) : keyboard
             let under = max(0, room - safe.bottom)
             let seen = space.size.height + safe.top - under
             let fit = Fit(wide: space.size.width, small: glass > 0 && glass <= 700, typing: up)
@@ -69,7 +69,7 @@ struct Start: View {
             .overlay(alignment: .top) { if let along = flow.along { Along(at: along.at, of: along.of, shows: !up && flow.screen != .name, calm: calm) } }
             .accessibilityHidden(shown == .look)
             // A finger drawn down puts the keyboard away.
-            .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { if up, $0.translation.height > 36 { Self.settle() } })
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { if up, $0.translation.height > 36 { settle() } })
         }
         .ignoresSafeArea(.keyboard)
         .background { Look.night.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { glass = $0 }.ignoresSafeArea() }
@@ -87,6 +87,24 @@ struct Start: View {
         .task { await flow.tune() }
     }
 
+    /// The code and the phone's number are typed on the lower keyboard.
+    private var digits: Bool { flow.screen == .code || flow.screen == .phone }
+
+    /// A field is about to take the keyboard. The panel sets off first and iOS's keyboard with it, not the panel after
+    /// it. The first keyboard since the app was opened waits until the panel is up: iOS holds everything still while it
+    /// fetches that one, and the field would stand under it.
+    private func ask() async {
+        guard !typing, !KeyRoom.missing else { return }
+        if !coming { withAnimation(calm ? nil : Self.ride) { coming = true } }
+        if !KeyRoom.met { try? await Task.sleep(for: .milliseconds(300)) }
+    }
+
+    /// The field let go of it, and the panel goes down with it. Not when the next step's field is about to have it.
+    private func leave() {
+        guard !coming else { return }
+        withAnimation(calm ? nil : Self.ride) { (typing, keyboard) = (false, 0) }
+    }
+
     /// The keyboard is on its way to standing this tall.
     private func made(room: CGFloat) {
         heard = room
@@ -97,19 +115,25 @@ struct Start: View {
         // One that settles a little lower once it is up is not followed down: the panel would drop after it, and what
         // is under the panel is the panel's own color.
         if up, typing, room < keyboard, keyboard - room < 24 { return coming = false }
-        if up { KeyRoom.last = Double(room) }
+        if up { KeyRoom.came(Double(room), digits: digits) }
         withAnimation(calm ? nil : Self.ride) { (typing, keyboard, coming) = (up, room, false) }
     }
 
-    /// A keyboard that room was made for and that never came: there is a real one plugged in, or the player was quicker
-    /// than it and put it away. A second is long for a keyboard and short for a step standing too high.
+    /// A keyboard that room was made for and that never came: there is a real one plugged in. A second and a half is
+    /// long for a keyboard and short for a step standing too high. It is counted in short waits, because none of them
+    /// passes while the phone stands still to fetch the keyboard.
     private func giveUp() async {
-        guard coming, (try? await Task.sleep(for: .seconds(1))) != nil, coming else { return }
+        for _ in 0 ..< 15 {
+            guard coming, (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
+        }
+        guard coming else { return }
+        KeyRoom.missing = !KeyRoom.whole(heard)
         withAnimation(calm ? nil : Self.ride) { (typing, keyboard, coming) = (KeyRoom.whole(heard), heard, false) }
     }
 
     /// Puts the keyboard away, whichever field it is up for.
-    static func settle() {
+    private func settle() {
+        withAnimation(calm ? nil : Self.ride) { (typing, keyboard, coming) = (false, 0, false) }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
@@ -118,7 +142,7 @@ struct Start: View {
     private func turn(to next: Screen) {
         guard next != shown else { return }
         // The code's field takes the keyboard by itself: there is nothing else to do there.
-        let keys = next == .code
+        let keys = next == .code && !KeyRoom.missing
         // Out of waiting there is nothing to slide away from.
         if shown == .wait || calm { (shown, coming) = (next, keys) } else {
             onward = next.rawValue > shown.rawValue
@@ -147,7 +171,7 @@ struct Start: View {
             .contentShape(Rectangle())
             // The way on, for whoever goes for the seat itself; and a tap beside a field puts the keyboard away.
             .onTapGesture {
-                guard flow.screen == .welcome else { return Self.settle() }
+                guard flow.screen == .welcome else { return settle() }
                 Native.feel("tap")
                 flow.sit()
             }
@@ -191,7 +215,8 @@ struct Start: View {
     }
 
     private func step(_ screen: Screen, _ fit: Fit) -> some View {
-        VStack(alignment: .leading, spacing: fit.typing ? 8 : fit.small ? 10 : 14) {
+        let keyboard = Keyboard(ask: ask, leave: leave)
+        return VStack(alignment: .leading, spacing: fit.typing ? 8 : fit.small ? 10 : 14) {
             if screen == .welcome { Opening(tempo: tempo, shows: flow.shows, fit: fit, calm: calm) }
             // The sticker on the person says what is being picked, once there is no room for both.
             if let title = flow.title(screen), !(fit.typing && screen == .name) {
@@ -206,13 +231,13 @@ struct Start: View {
                 Bones(calm: calm)
                 if let problem = flow.problem { Notice(text: problem, tone: .bad).id(problem) }
             case .welcome: WelcomeStep(flow: flow)
-            case .email: EmailStep(flow: flow)
-            case .code: CodeStep(flow: flow)
-            case .name: NameStep(flow: flow, fit: fit)
+            case .email: EmailStep(flow: flow, keyboard: keyboard)
+            case .code: CodeStep(flow: flow, keyboard: keyboard)
+            case .name: NameStep(flow: flow, fit: fit, keyboard: keyboard)
             case .year: YearStep(flow: flow)
             // The maker is over all of it.
             case .look: Color.clear.frame(height: 220)
-            case .phone: PhoneStep(flow: flow)
+            case .phone: PhoneStep(flow: flow, keyboard: keyboard)
             case .room: RoomStep(flow: flow, fit: fit)
             case .done: DoneStep(flow: flow)
             }
@@ -243,6 +268,17 @@ extension Start {
     }
 }
 
+extension Start {
+    /// What a field says to the frame, so that room for a keyboard is made and given back with it and not once iOS has
+    /// got round to saying so.
+    struct Keyboard {
+        /// The field is about to take it. Comes back when it may.
+        let ask: @MainActor () async -> Void
+        /// The field let go of it.
+        let leave: @MainActor () -> Void
+    }
+}
+
 // MARK: - Pieces of the frame
 
 private extension Start {
@@ -267,6 +303,8 @@ private extension Start {
                 }
             }
             .opacity(shows ? 1 : 0)
+            // Gone before what hangs on the wall rides up through where it was, and back once that is down again.
+            .animation(calm ? nil : shows ? .linear(duration: 0.2).delay(0.15) : .linear(duration: 0.05), value: shows)
             .padding(.top, 10)
             .padding(.horizontal, 12)
             .accessibilityElement(children: .ignore)

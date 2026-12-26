@@ -91,6 +91,11 @@ func startChecks(_ art: CharacterArt) {
     // Room for a keyboard that is not up yet.
     check("a keyboard is made room for as the last one stood", KeyRoom.expected(301, glass: 874, foot: 34) == 301 && KeyRoom.expected(260, glass: 667, foot: 0) == 260)
     check("or as iOS's own does, when there was none, or none that can be here", KeyRoom.expected(nil, glass: 874, foot: 34) == 336 && KeyRoom.expected(nil, glass: 956, foot: 34) == 346 && KeyRoom.expected(55, glass: 667, foot: 0) == 260 && KeyRoom.expected(700, glass: 874, foot: 34) == 336)
+    check("digits have a lower one", KeyRoom.expected(nil, digits: true, glass: 874, foot: 34) == 303 && KeyRoom.expected(291, digits: true, glass: 874, foot: 34) == 291)
+    let kept = UserDefaults.standard.object(forKey: "keys.room")
+    KeyRoom.missing = true
+    KeyRoom.came(301, digits: true)
+    check("what one took is kept for its own kind, and says that there is one", KeyRoom.last(digits: true) == 301 && KeyRoom.last(digits: false) == kept as? Double && KeyRoom.met && !KeyRoom.missing)
     check("the bar that stands in for one is not one", !KeyRoom.whole(0) && !KeyRoom.whole(69) && KeyRoom.whole(216))
 
     // The lounge.

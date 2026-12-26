@@ -120,6 +120,34 @@ private extension Start {
         }
     }
 
+    /// Something to type in, touched anywhere on it. A field that is touched takes the keyboard by itself and iOS may
+    /// hold everything still for that, so the touch that wakes it is taken here, and the panel goes up first.
+    struct Field: ViewModifier {
+        @FocusState<Bool>.Binding var typing: Bool
+        let keyboard: Keyboard
+        /// It takes the keyboard by itself, as its step comes up.
+        var takes = false
+
+        func body(content: Content) -> some View {
+            content
+                .overlay {
+                    if !typing { Color.clear.contentShape(Rectangle()).onTapGesture(perform: touch).accessibilityHidden(true) }
+                }
+                // It can be reached without a touch too, by VoiceOver or from a real keyboard.
+                .onChange(of: typing) { _, now in
+                    if now { Task { await keyboard.ask() } } else { keyboard.leave() }
+                }
+                .task { if takes { touch() } }
+        }
+
+        private func touch() {
+            Task {
+                await keyboard.ask()
+                typing = true
+            }
+        }
+    }
+
     static func prompt(_ words: String) -> Text { Text(words).foregroundStyle(Color(hex: 0x6F76A8)) }
 
     /// Six digits: one real field, so the phone can fill it in from the mail or the text, drawn as six boxes. The
@@ -128,6 +156,7 @@ private extension Start {
         let label: String
         let busy: Bool
         @Binding var code: String
+        let keyboard: Keyboard
         let onFull: (String) -> Void
         @FocusState private var typing: Bool
 
@@ -159,14 +188,13 @@ private extension Start {
                     .opacity(0.02)
                     .accessibilityLabel(label)
             }
-            .onTapGesture { typing = true }
+            .modifier(Field(typing: $typing, keyboard: keyboard, takes: true))
             .onChange(of: code) { was, now in
                 let digits = String(now.filter { $0.isASCII && $0.isNumber }.prefix(6))
                 // One digit too many changes nothing; a whole new code, pasted or filled in, is a new answer.
                 if digits != now { code = digits } else if digits.count == 6, was.count < 6 || (was.count == 6 && was != digits) { onFull(digits) }
             }
             .allowsHitTesting(!busy)
-            .task { typing = true }
         }
     }
 }
@@ -230,6 +258,7 @@ extension Start {
 extension Start {
     struct EmailStep: View {
         @ObservedObject var flow: Flow
+        let keyboard: Keyboard
         @FocusState private var typing: Bool
         @State private var paper: Paper?
 
@@ -252,8 +281,7 @@ extension Start {
                 .onSubmit { send() }
                 .accessibilityLabel("University email")
                 .modifier(Box(border: typing ? Look.paper : Look.line))
-                .onTapGesture { typing = true }
-                .task { if flow.posing { typing = true } }
+                .modifier(Field(typing: $typing, keyboard: keyboard, takes: flow.posing))
             Say(problem: flow.problem)
             Keys(back: { flow.backToOpening() }) {
                 Button(flow.busy ? "Sending…" : "Email me a code") { send() }
@@ -288,6 +316,7 @@ extension Start {
 
     struct CodeStep: View {
         @ObservedObject var flow: Flow
+        let keyboard: Keyboard
         @State private var code = ""
 
         var body: some View {
@@ -298,7 +327,7 @@ extension Start {
                     .foregroundStyle(Look.paper)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Digits(label: "Six-digit code from the email", busy: flow.busy, code: $code) { enter($0) }
+            Digits(label: "Six-digit code from the email", busy: flow.busy, code: $code, keyboard: keyboard) { enter($0) }
             Say(problem: flow.problem)
             Keys(back: { flow.otherEmail() }) {
                 Button(flow.busy ? "One moment…" : "Sign in") { enter(code) }
@@ -333,6 +362,7 @@ extension Start {
     struct NameStep: View {
         @ObservedObject var flow: Flow
         let fit: Fit
+        let keyboard: Keyboard
         @State private var typed = ""
         /// The last name the server was asked about, and whether somebody has it.
         @State private var seen: (name: String, taken: Bool)?
@@ -368,9 +398,8 @@ extension Start {
             }
             .font(Look.display(20))
             .modifier(Box(border: hint.tone == .good ? Look.good : hint.tone == .bad ? Look.bad : typing ? Look.paper : Look.line))
-            .onTapGesture { typing = true }
+            .modifier(Field(typing: $typing, keyboard: keyboard, takes: flow.posing))
             .onAppear { typed = flow.typed }
-            .task { if flow.posing { typing = true } }
             .onChange(of: typed) { _, now in
                 let name = Self.clean(now)
                 if name != now { typed = name }
@@ -526,6 +555,7 @@ extension Start {
     /// first run without one.
     struct PhoneStep: View {
         @ObservedObject var flow: Flow
+        let keyboard: Keyboard
         @State private var number = ""
         @State private var code = ""
         @FocusState private var typing: Bool
@@ -540,7 +570,7 @@ extension Start {
                 }
             } else if let pending = flow.phone?.phone.pending, !flow.renumbering {
                 Hint(text: "Code we texted to \(pending.masked)")
-                Digits(label: "Code we texted to \(pending.masked)", busy: flow.busy, code: $code) { enter($0) }
+                Digits(label: "Code we texted to \(pending.masked)", busy: flow.busy, code: $code, keyboard: keyboard) { enter($0) }
                 Say(problem: flow.problem, hint: "It works for 10 minutes. Never share it with anyone.")
                 Keys(back: flow.back) {
                     Button(flow.busy ? "Checking…" : "Verify number") { enter(code) }.buttonStyle(Slab()).disabled(flow.busy)
@@ -563,7 +593,7 @@ extension Start {
                     .focused($typing)
                     .accessibilityLabel("Mobile number")
                     .modifier(Box(border: typing ? Look.paper : Look.line))
-                    .onTapGesture { typing = true }
+                    .modifier(Field(typing: $typing, keyboard: keyboard))
                     .onChange(of: number) { flow.problem = nil }
                 Say(problem: flow.problem, hint: "US numbers only. We text a 6-digit code to check the number is yours.")
                 waiting { left in
