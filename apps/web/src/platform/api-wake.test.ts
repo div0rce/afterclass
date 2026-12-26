@@ -49,7 +49,8 @@ describe('asking again when a tab comes back', () => {
     expect((await api('GET', PATH)).wait).toBe(12);
     answer(null);
     expect((await api('GET', PATH)).wait).toBe(5);
-    answer('9000');
-    expect((await api('GET', PATH)).wait).toBe(60);
+    // Some limits last ten minutes: asking again any sooner would only be refused again.
+    answer('600');
+    expect((await api('GET', PATH)).wait).toBe(600);
   });
 });
