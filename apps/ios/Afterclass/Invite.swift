@@ -205,16 +205,17 @@ private struct YourLink: View {
             if links.game != nil {
                 Choices(options: [Art.Named(key: "game", label: "\(game ?? "Game") link"), Art.Named(key: "platform", label: "Afterclass link")], room: room, value: $which)
             }
-            Text(link.replacingOccurrences(of: "https://", with: ""))
-                .font(Look.text(.subheadline))
-                .foregroundStyle(Look.dim)
-                .lineLimit(1)
-                .accessibilityLabel("Your invite link")
-            Button("Share") { share() }.buttonStyle(Pill(face: Color(hex: room.color), ink: Color(hex: room.ink), wide: true))
-            HStack(spacing: 10) {
-                Button("Text a friend") { text() }.buttonStyle(Pill.quiet(wide: true))
-                Button(copied ? "Copied" : "Copy") { copy() }.buttonStyle(Pill.quiet(wide: true))
+            HStack(spacing: 12) {
+                Text(link.replacingOccurrences(of: "https://", with: ""))
+                    .font(Look.text(.subheadline))
+                    .foregroundStyle(Look.dim)
+                    .lineLimit(1)
+                    .accessibilityLabel("Your invite link")
+                Spacer(minLength: 0)
+                Button(copied ? "Copied" : "Copy") { copy() }.buttonStyle(Pill.quiet(small: true)).fixedSize()
             }
+            Button("Share") { share() }.buttonStyle(Pill(face: Color(hex: room.color), ink: Color(hex: room.ink), wide: true)).besideBack()
+            Button("Text a friend") { text() }.buttonStyle(Pill.quiet(wide: true)).besideBack()
         }
         .modifier(Deck())
         .sensoryFeedback(.success, trigger: copied) { _, now in now }

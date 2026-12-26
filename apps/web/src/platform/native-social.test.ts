@@ -11,6 +11,14 @@ const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, 
 const swift = read('../../../ios/Afterclass/Friends.swift') + read('../../../ios/Afterclass/People.swift');
 const site = read('../app/(platform)/friends/page.tsx') + read('./social.tsx');
 
+describe('the invite link in the iPhone app', () => {
+  it('keeps every wide button clear of the back key', () => {
+    const wide = read('../../../ios/Afterclass/Invite.swift').split('\n').filter((line) => line.includes('Button(') && line.includes('wide: true'));
+    expect(wide).toHaveLength(2);
+    for (const line of wide) expect(line).toMatch(/\.besideBack\(\)$/);
+  });
+});
+
 describe('friends in the iPhone app', () => {
   it('knows the games by the site\'s names', async () => {
     const names = GAMES.map((g) => `        ${JSON.stringify(g.id)}: ${JSON.stringify(g.name)},`).join('\n');
