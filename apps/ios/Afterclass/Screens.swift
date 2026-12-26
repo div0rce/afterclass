@@ -69,6 +69,7 @@ struct Screens: View {
         case "/invite": Invite()
         case "/settings": SettingsScreen()
         case "/guilds": Crews()
+        case "/canvas": if let host = page.host { QuadScreen(host: host, query: page.query) }
         default:
             if let name = Named.end(of: page.path, under: "/u") { Profile(handle: name) }
             if let name = Named.end(of: page.path, under: "/guilds") { CrewPage(slug: name.lowercased()) }

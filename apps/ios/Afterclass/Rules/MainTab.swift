@@ -39,7 +39,7 @@ enum MainTab: String, CaseIterable, Identifiable {
     }
 
     /// Swift screens that fill the glass, so the bar steps aside for them.
-    static let whole: Set<String> = ["/character"]
+    static let whole: Set<String> = ["/canvas", "/character"]
 
     /// Whether a tab stands without the bar. Only what is on top of it is asked: the last step of its trail, or its
     /// front page. `drawn` is a front page in Swift; `asked` holds what wants no bar over it just now: pages of the

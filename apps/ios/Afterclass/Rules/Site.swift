@@ -28,6 +28,18 @@ struct Site {
         return Site.matches(host, root)
     }
 
+    /// The host whose pixel board an address opens, or nothing. A board stands at /canvas on a game's host. The root
+    /// hands its own /canvas to Quad, and Quad's front door is its board (apps/web/src/platform/routes.ts).
+    func board(_ url: URL) -> String? {
+        guard owns(url), let host = url.host?.lowercased() else { return nil }
+        let quad = "quad.\(root)"
+        switch MainTab.trimmed(url.path) {
+        case "/canvas": return host == root ? quad : host
+        case "", "/": return host == quad ? quad : nil
+        default: return nil
+        }
+    }
+
     /// A host a page may pass through inside the app: ours, or a configured sign-in wall.
     func staysInApp(_ url: URL) -> Bool {
         if owns(url) { return true }

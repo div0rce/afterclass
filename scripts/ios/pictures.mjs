@@ -22,9 +22,11 @@ const named = [.../static let named: \[String\] = \[([^\]]*)\]/.exec(screens)[1]
 /** Tabs whose front has a view in Swift (`Front.face`): anything but a plain `.web`. */
 const fronts = ['feed', 'arcade', 'room'].filter((tab) => !new RegExp(`case \\.${tab}: \\.web\\n`).test(screens)).map((tab) => `/${tab}`);
 drawn.push(...fronts);
+// Quad's board stands on a game's host, so it is not among the root's paths; the root hands /canvas on to it. A pixel is placed there, so it is last.
+drawn.push('/canvas');
 const inSwift = (screen) => drawn.includes(screen) || named.includes(path.posix.dirname(screen));
-/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets, and each step of its photo. */
-const INSIDE = { '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'] };
+/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets and each step of its photo, and Quad's board on its way, in play and cheering. */
+const INSIDE = { '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'], '/canvas': ['load', 'practice', 'cheer', 'pick', 'mix', 'place'] };
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */
 const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])].flatMap((screen) => {
   const name = screen.slice(1).replaceAll('/', '-');
@@ -81,6 +83,8 @@ for (const [i, { name, screen, as, more = [], first, wait = 9000 }] of all.entri
   if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
   // A crash leaves the home screen: the app has to be still there.
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
+  // The whole way there and back: the app's own key, the session, the server's rules, the board.
+  if (name === 'canvas-place' && (await db.query("SELECT 1 FROM pixels WHERE canvas_id = 'look_now' AND x = 12 AND y = 8")).rowCount !== 1) bad.push('the pixel the app placed never reached the board');
   console.log(`${name}: ${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
 }
 // The bus ride to the room, ten times slower than it is, so each part of it can be looked at (docs/IOS.md §1d).

@@ -11,20 +11,24 @@ struct Refusal: Error, Equatable {
     let message: String
     /// What a screen may act on, when the server said more (docs/API.md): why, and the amounts it is about.
     var details = Details()
+    /// The server's own name for it, such as `COOLDOWN_ACTIVE`.
+    var code: String?
 
     struct Details: Decodable, Equatable {
         var reason: String?
         var price: Int?
         var balance: Int?
+        var retryAfterMs: Double?
 
         init() {}
-        private enum Part: CodingKey { case reason, price, balance }
+        private enum Part: CodingKey { case reason, price, balance, retryAfterMs }
         /// Read one by one: a detail of another shape is left out, and the message still arrives.
         init(from decoder: Decoder) throws {
             let box = try decoder.container(keyedBy: Part.self)
             reason = try? box.decode(String.self, forKey: .reason)
             price = try? box.decode(Int.self, forKey: .price)
             balance = try? box.decode(Int.self, forKey: .balance)
+            retryAfterMs = try? box.decode(Double.self, forKey: .retryAfterMs)
         }
     }
 
@@ -46,11 +50,15 @@ final class API {
     static let shared = API(site: .current)
 
     private let site: Site
+    private let host: String
     private let line: URLSession
+    private let wire: URLSession
     private var cookies: WKHTTPCookieStore { WKWebsiteDataStore.default().httpCookieStore }
 
-    init(site: Site) {
+    /// `host` is a game's own host, for what the server answers there and not on the root.
+    init(site: Site, host: String? = nil) {
         self.site = site
+        self.host = host ?? site.root
         // Nothing of an answer is kept on disk, and URLSession's own cookies are off: the web view's are the only ones.
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
@@ -58,6 +66,9 @@ final class API {
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 20
         line = URLSession(configuration: config, delegate: Straight(), delegateQueue: nil)
+        // A quiet board is no lost line: whoever holds one asks for a sign of life itself (`QuadLive`).
+        config.timeoutIntervalForRequest = 3600
+        wire = URLSession(configuration: config, delegate: Straight(), delegateQueue: nil)
     }
 
     func get<Answer: Decodable>(_ path: String) async throws -> Answer {
@@ -70,8 +81,20 @@ final class API {
         try await ask(method, path, body: body.map { try JSONEncoder().encode($0) }, headers: headers)
     }
 
+    /// A live line to the same host as the same player, not open until it is resumed. The server takes one only from
+    /// its own pages, so it says which site it is.
+    func socket(_ path: String) async throws -> URLSessionWebSocketTask {
+        guard let url = URL(string: "https://\(host)\(path)"), site.owns(url), let live = URL(string: "wss://\(host)\(path)") else { throw Refusal.unread }
+        var request = URLRequest(url: live)
+        request.setValue("https://\(host)", forHTTPHeaderField: "Origin")
+        request.setValue(Native.agent, forHTTPHeaderField: "User-Agent")
+        // By the https form of the address: the session is a cookie for https only.
+        request.setValue(Jar.header(await cookies.allCookies(), for: url), forHTTPHeaderField: "Cookie")
+        return wire.webSocketTask(with: request)
+    }
+
     private func ask<Answer: Decodable>(_ method: String, _ path: String, body: Data?, headers: [String: String]) async throws -> Answer {
-        guard let url = URL(string: "https://\(site.root)\(path)"), site.owns(url) else { throw Refusal.unread }
+        guard let url = URL(string: "https://\(host)\(path)"), site.owns(url) else { throw Refusal.unread }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.httpBody = body
@@ -98,7 +121,9 @@ final class API {
         await keep(response, from: url)
         guard (200 ..< 300).contains(response.statusCode) else {
             let failure = try? JSONDecoder().decode(Failure.self, from: data)
-            throw Refusal.said(response.statusCode, failure?.error.message, failure?.error.details)
+            var refusal = Refusal.said(response.statusCode, failure?.error.message, failure?.error.details)
+            refusal.code = failure?.error.code
+            throw refusal
         }
         if let nothing = Nothing() as? Answer { return nothing }
         do {
@@ -118,6 +143,7 @@ final class API {
 
     private struct Failure: Decodable {
         struct Said: Decodable {
+            let code: String?
             let message: String?
             let details: Refusal.Details?
         }

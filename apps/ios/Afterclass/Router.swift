@@ -75,6 +75,11 @@ final class Router: ObservableObject {
 
     /// Another tab's front page or a Swift screen: true when it was opened here, so the page that asked stays put.
     private func take(_ url: URL, from asking: MainTab, over: Bool = false) -> Bool {
+        // A board stands on a game's own host, so it is asked about before the root's paths are.
+        if let host = site.board(url) {
+            trails[asking] = (trails[asking] ?? []).showing(Page(path: "/canvas", query: url.query, host: host))
+            return true
+        }
         guard url.host?.lowercased() == site.root else { return false }
         // Back out of signing in leads to the site's front door. Over a Swift screen, that is the screen it was opened from.
         if over, url.path.isEmpty || url.path == "/", backOut(of: asking) { return true }

@@ -127,6 +127,7 @@ crewChecks()
 makerChecks(art)
 photoChecks()
 rideChecks()
+quadChecks()
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

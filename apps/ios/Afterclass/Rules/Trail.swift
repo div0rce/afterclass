@@ -7,6 +7,8 @@ struct Page: Hashable {
     let path: String
     var query: String?
     var web: URL?
+    /// The game's host, for a board: two campuses' boards are two screens.
+    var host: String?
 
     /// How a page of the site is told from the others on its tab: by the address it was opened for, the front page by none.
     static func mark(_ web: URL?) -> String { web?.absoluteString ?? "" }
@@ -27,7 +29,7 @@ extension [Page] {
     /// The trail with this Swift screen on top. One already on it is gone back to, never opened a second time.
     func showing(_ screen: Page) -> [Page] {
         var trail = self
-        if let at = trail.firstIndex(where: { $0.web == nil && $0.path == screen.path }) {
+        if let at = trail.firstIndex(where: { $0.web == nil && $0.path == screen.path && $0.host == screen.host }) {
             trail.removeSubrange(at...)
         } else {
             while trail.last?.passing == true { trail.removeLast() }
