@@ -35,15 +35,17 @@ enum Native {
 
     /// A plain tap on a link to another tab, or to a path with a Swift screen, is handed over whole: the
     /// page does not start going there first. `own` is the tab the page stands on.
-    static func linkHook(root: String, own: String, others: [String]) -> String {
+    static func linkHook(root: String, own: String, others: [String], named: [String]) -> String {
         let list = others.filter { $0 != own }.map { "'\($0)'" }.joined(separator: ",")
+        let roots = named.map { "'\($0)/'" }.joined(separator: ",")
         return """
         window.addEventListener('click', function (e) {
           if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
           if (!a || a.hasAttribute('download')) return;
           var u = new URL(a.href, location.href);
-          if (u.host !== '\(root)' || [\(list)].indexOf(u.pathname) < 0) return;
+          var named = [\(roots)].some(function (r) { var end = u.pathname.slice(r.length); return u.pathname.indexOf(r) === 0 && end && end.indexOf('/') < 0; });
+          if (u.host !== '\(root)' || !named && [\(list)].indexOf(u.pathname) < 0) return;
           e.preventDefault();
           e.stopImmediatePropagation();
           window.webkit.messageHandlers.afterclass.postMessage({ do: 'open', url: u.href });
@@ -80,10 +82,24 @@ enum Native {
         return await permission()
     }
 
+    /// Whether the player wants the reminder on this phone, for the pages and the Swift screens alike. Nil until either has said.
+    static var wanted: Bool? { UserDefaults.standard.object(forKey: "remind") as? Bool }
+    static var reminding: Bool {
+        get { wanted ?? false }
+        set { UserDefaults.standard.set(newValue, forKey: "remind") }
+    }
+
+    /// When the reminder now held is due.
+    static var heldAt: Date? {
+        get { UserDefaults.standard.object(forKey: "remind.at") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: "remind.at") }
+    }
+
     /// Hold one reminder for `at` (replacing any other), or none when `at` is nil or already past.
     static func remind(at: Date?, title: String, body: String, path: String) async -> Bool {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [reminder])
+        heldAt = nil
         guard let at, at.timeIntervalSinceNow > 1, await permission() == "on" else { return false }
         let content = UNMutableNotificationContent()
         content.title = String(title.prefix(80))
@@ -94,6 +110,7 @@ enum Native {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: at.timeIntervalSinceNow, repeats: false)
         do {
             try await center.add(UNNotificationRequest(identifier: reminder, content: content, trigger: trigger))
+            heldAt = at
             return true
         } catch {
             return false
@@ -135,6 +152,9 @@ extension Browser {
             // Only ever another tab or a Swift screen; anything else stays the page's own business.
             let url = (ask["url"] as? String).flatMap(URL.init(string:))
             replyHandler(url.map { site.owns($0) && route($0) } ?? false, nil)
+        case "back":
+            // The first screen of signing in has nowhere to go back to by itself.
+            replyHandler(leave(), nil)
         case "feel":
             Native.feel(ask["kind"] as? String ?? "")
             replyHandler(true, nil)
@@ -142,6 +162,15 @@ extension Browser {
             Task { replyHandler(await Native.permission(), nil) }
         case "notify.ask":
             Task { replyHandler(await Native.ask(), nil) }
+        case "remind.state":
+            // Nothing when neither side has ever said: the page then says what it knows (`remind.keep`).
+            guard let on = Native.wanted else { return replyHandler(nil, nil) }
+            var kept: [String: Any] = ["on": on]
+            if let at = Native.heldAt { kept["at"] = at.timeIntervalSince1970 * 1000 }
+            replyHandler(kept, nil)
+        case "remind.keep":
+            Native.reminding = ask["on"] as? Bool ?? false
+            replyHandler(true, nil)
         case "remind":
             // `at` is milliseconds since 1970, as a page's Date gives it; absent or null clears the reminder.
             let at = (ask["at"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }

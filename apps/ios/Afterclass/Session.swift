@@ -13,6 +13,12 @@ struct Account: Decodable, Equatable {
     var role: String?
     /// False until they make their own character; the site then asks them to.
     var characterMade: Bool?
+    var university: University?
+
+    struct University: Decodable, Equatable {
+        let slug: String
+        let title: String
+    }
 }
 
 @MainActor
@@ -24,6 +30,10 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
     }
 
     @Published private(set) var who: Who = .unknown
+    /// The player's campus, by slug.
+    var campus: String? {
+        if case .player(let account) = who { account.university?.slug } else { nil }
+    }
     /// Somebody else, or nobody, is playing now.
     var changed: () -> Void = {}
 

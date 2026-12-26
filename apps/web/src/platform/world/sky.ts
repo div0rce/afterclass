@@ -1,6 +1,6 @@
 // apps/web — what the sky over a room is made of (docs/ROOM.md §2b): its clouds, its stars, the marks on
 // the sun and the moon, and what falls. Drawings and numbers only, no elements: the iPhone app draws the
-// same ones, from a file written out of this one (apps/ios/Afterclass/World.json, docs/IOS.md §1d).
+// same ones, from a file written out of this one (apps/ios/Afterclass/World.json, docs/IOS.md §1e).
 import type { room as rules } from '@quad/core';
 
 /** The light on the sun's face, the rays round it, and the seas on a moon that is nearly full. */

@@ -14,7 +14,7 @@ import { push } from '@quad/core';
 import { api, useApi } from './api';
 import { BLOCKED_LINE, INSTALLED_KEY, isStandalone, pushSupport, subscribedHere, turnOff, turnOn, WORKER_PATH, type PushSupport } from './app-install';
 import { pref } from './feed-juice';
-import { answerPresses, feel, inShell, notifyState, REMIND_BLOCKED, REMIND_LINE, remindAfter, remindOn, turnRemindOff, turnRemindOn, type Allowed } from './native';
+import { answerPresses, feel, inShell, notifyState, REMIND_BLOCKED, REMIND_LINE, remindAfter, remindOn, syncRemind, turnRemindOff, turnRemindOn, type Allowed } from './native';
 import { SurfaceView } from './surface-view';
 import { Notice, Section } from './ui';
 
@@ -276,7 +276,7 @@ function useRemind(): { allowed: Allowed | null; on: boolean; set: (allowed: All
   const [on, setOn] = useState(false);
   useEffect(() => {
     let live = true;
-    void notifyState().then((state) => {
+    void Promise.all([notifyState(), syncRemind()]).then(([state]) => {
       if (!live) return;
       setAllowed(state);
       setOn(state === 'on' && remindOn());

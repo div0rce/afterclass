@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 final class Router: ObservableObject {
     @Published private(set) var tab: MainTab = .feed
+    /// The tab before this one: where leaving the room goes.
+    private(set) var before: MainTab?
     /// The tabs the player has been to. The others load nothing until they are.
     @Published private(set) var opened: Set<MainTab> = [.feed]
     @Published var trails: [MainTab: [Page]] = [:] {
@@ -19,11 +21,12 @@ final class Router: ObservableObject {
     @Published private(set) var wakes: [MainTab: Int] = [:]
     @Published private(set) var asked: [MainTab: URL] = [:]
 
-    /// Pages on screen without the tab bar. By page and not by tab: one coming up is heard before the one under it goes.
-    @Published private var bared: [MainTab: Set<ObjectIdentifier>] = [:]
+    /// Pages that want no tab bar over them, on screen or not (`MainTab.bare` asks the one on top).
+    @Published private var bared: [MainTab: Set<String>] = [:]
 
     let site: Site
     let session: Session
+    let motion = Motion()
     private var browsers: [MainTab: Browser] = [:]
     private var reminders: Reminders?
 
@@ -47,6 +50,7 @@ final class Router: ObservableObject {
         let here = tab
         let made = Browser(site: site, tab: here, over: url)
         made.route = { [weak self] url in self?.take(url, from: here, over: true) ?? false }
+        made.leave = { [weak self] in self?.backOut(of: here) ?? false }
         return made
     }
 
@@ -72,6 +76,8 @@ final class Router: ObservableObject {
     /// Another tab's front page or a Swift screen: true when it was opened here, so the page that asked stays put.
     private func take(_ url: URL, from asking: MainTab, over: Bool = false) -> Bool {
         guard url.host?.lowercased() == site.root else { return false }
+        // Back out of signing in leads to the site's front door. Over a Swift screen, that is the screen it was opened from.
+        if over, url.path.isEmpty || url.path == "/", backOut(of: asking) { return true }
         switch MainTab.move(to: url.path, from: asking, over: over, drawn: Drawn.has) {
         case .here:
             guard MainTab.standing(at: url.path) == asking else { return false }
@@ -102,31 +108,55 @@ final class Router: ObservableObject {
         }
     }
 
+    /// Out of signing in, back to what it was opened over: false when it stands over nothing of the app's.
+    private func backOut(of tab: MainTab) -> Bool {
+        guard let left = trails[tab]?.backedOut else { return false }
+        trails[tab] = left
+        return true
+    }
+
     /// Back to a tab's Swift front, with the address when it says more than "this tab".
     private func come(to tab: MainTab, with url: URL) {
         trails[tab] = []
         asked[tab] = url.query != nil || url.fragment != nil ? url : nil
     }
 
+    /// A tab's front says it has something to show, so the bus that brought the player drives off (`Motion.swift`).
+    func arrived(_ tab: MainTab) { motion.arrived(tab) }
+
     private func show(_ next: MainTab) {
+        if next != tab {
+            before = tab
+            motion.go(from: tab, to: next, campus: session.campus)
+        }
         opened.insert(next)
         tab = next
         wake(next)
+        Task {
+            if !drawn(next) { await browser(next).painted() }
+            motion.drawn(next)
+        }
     }
 
     private func wake(_ tab: MainTab) {
         if drawn(tab) { wakes[tab, default: 0] += 1 } else { browser(tab).wake() }
     }
 
-    func isBare(_ tab: MainTab) -> Bool {
-        let top = trails[tab]?.last
-        return MainTab.bare(page: bared[tab]?.isEmpty == false, screen: top?.web == nil ? top?.path : nil)
-    }
+    func isBare(_ tab: MainTab) -> Bool { MainTab.bare(tab, top: trails[tab]?.last, drawn: drawn(tab), asked: bared[tab] ?? []) }
 
     func bare(_ page: Browser, _ on: Bool) {
-        let id = ObjectIdentifier(page)
-        guard bared[page.tab, default: []].contains(id) != on else { return }
-        if on { bared[page.tab, default: []].insert(id) } else { bared[page.tab]?.remove(id) }
+        bare(Page.mark(page.over), on: page.tab, on)
+    }
+
+    /// A Swift screen says it by its own path, for as long as it wants the whole glass.
+    func bare(_ mark: String, on tab: MainTab, _ on: Bool) {
+        guard bared[tab, default: []].contains(mark) != on else { return }
+        if on { bared[tab, default: []].insert(mark) } else { bared[tab]?.remove(mark) }
+    }
+
+    /// The Swift screen is gone, whichever tab it stood on.
+    func clear(_ mark: String) {
+        for tab in MainTab.allCases { bare(mark, on: tab, false) }
     }
 
     /// The Swift screen the player is looking at, or nothing when it is a page of the site.

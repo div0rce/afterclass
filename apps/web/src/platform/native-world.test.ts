@@ -1,4 +1,4 @@
-// The iPhone app draws the hall, the ground and the sky round a room itself (docs/IOS.md §1d). The halls come
+// The iPhone app draws the hall, the ground and the sky round a room itself (docs/IOS.md §1e). The halls come
 // to it from the API, as they come to the page. This writes what it cannot be sent: the made-up hall and what
 // the sky is made of (World.json), and the pictures and places its own drawing is held to (Checks/world.json).
 // CI draws every one in Swift and compares. After changing a hall, the drawing or the sky, run

@@ -1,5 +1,5 @@
 // Draws a hall and the ground round it (docs/ROOM.md §2b): a port of apps/web/src/platform/world/draw.ts,
-// step for step, because CI holds the two to the same picture, cell for cell (docs/IOS.md §1d). It is seen
+// step for step, because CI holds the two to the same picture, cell for cell (docs/IOS.md §1e). It is seen
 // from the room's own angle: a point (x, y, z) lands at (x - y, (x + y) / 2 - z). The building is a height
 // for every cell of its plan; trees, lamps and blocks are laid over it by how near they are. One art cell is
 // one pixel. No views here: it runs off the main thread, and in the checks without a phone.

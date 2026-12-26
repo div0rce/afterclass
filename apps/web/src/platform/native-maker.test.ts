@@ -256,8 +256,8 @@ describe('the whole screen', () => {
   // The first picture of it had the tab bar over the sheet: hiding the bar from inside the tab does nothing.
   it('has no tab bar, and the tab itself says so', () => {
     expect(code('Rules/MainTab.swift')).toMatch(/static let whole: Set<String> = \[[^\]]*"\/character"/);
-    expect(code('Router.swift')).toContain('MainTab.bare(page: bared[tab]?.isEmpty == false, screen: top?.web == nil ? top?.path : nil)');
-    expect(code('Shell.swift')).toContain('.toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)');
+    expect(code('Router.swift')).toContain('MainTab.bare(tab, top: trails[tab]?.last, drawn: drawn(tab), asked: bared[tab] ?? [])');
+    expect(code('Shell.swift')).toContain('.toolbar(router.isBare(router.tab) ? .hidden : .visible, for: .tabBar)');
     expect(code('Maker.swift')).not.toContain('for: .tabBar');
   });
 });
