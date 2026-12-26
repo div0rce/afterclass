@@ -27,6 +27,13 @@ export function registerAsk(r: platform.ShopRegister): { readonly say: string; r
   }
 }
 
+/** What an owner back from the register's own page is told when it did not connect. */
+export function registerSaid(came: string): string {
+  if (came === 'no') return 'Not connected. You can do it any time.';
+  if (came === 'taken') return 'That account already counts for another shop here. Connect this shop’s own.';
+  return 'That did not go through. Try connecting again.';
+}
+
 export function ShopSales({ months, register, busy, onConnect, onDisconnect }: {
   readonly months: readonly platform.ShopMonth[];
   readonly register: platform.ShopRegister | null;
