@@ -81,7 +81,7 @@ describe('the bus ride in the iPhone app', () => {
     expect(run.split('function turn(phone)')[1]?.split('\n}')[0]).toMatch(/simctl\('shutdown', up\);[^]*'bootstatus', phone, '-b'/);
     expect(readFileSync(file('../../../../scripts/ios/pictures.sh'), 'utf8')).not.toContain('simctl bootstatus');
     // What a stop comes to is `Ride.Stop`, held in apps/ios/Checks/RideChecks.swift. A tab that is still loading at the last look fails too (Dec 26: the arcade).
-    expect(swift('Rehearsal')).toContain('stop.look(at: Date().timeIntervalSince(from), gone: router.motion.trip == nil || router.motion.leaving)');
+    expect(swift('Rehearsal')).toContain('stop.look(at: Date().timeIntervalSince(from), gone: router.motion.trip == nil || router.motion.leaving, over: router.motion.trip != nil)');
     expect(swift('Rehearsal')).toContain('Set(walk).filter { !router.motion.came($0) }');
   });
 });
