@@ -1,0 +1,12 @@
+# First run is one flow, left to right, in one moving scene, and signing in is a step of it (asked for Dec 25: "The onboarding makes you understand the app and sign in", "Onboarding is always left to right"). The privacy page no longer lists the tour among what the browser keeps
+/start
+/signin
+/signin/confirm
+/privacy
+# The how-tos turn left to right too
+/you
+/invite
+/guilds
+/market
+# A player who never made a character has the starting person of their name, not of their account id, so the face on every page of such an account is another one: every page that shows an avatar, which is all of them
+*

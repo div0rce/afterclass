@@ -1,13 +1,15 @@
 'use client';
 
-// apps/web — the front door. One university email, one emailed code typed here (a browser's mail also
-// carries a link), and you are signed in to every Afterclass game. No password exists to steal or forget.
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
+// apps/web — the front door: two screens of first run (first.tsx), so signing in and getting started are
+// the same thing. One university email, one emailed code typed here (a browser's mail also carries a link),
+// and you are signed in to every Afterclass game. No password exists to steal or forget.
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import type { platform } from '@quad/core';
 import { afterSignIn, cleanCode, codeMessage, confirmMessage, isLikelyEmail, PENDING_KEY, pendingSince, requestMessage, retainSignInToken } from '@/auth/auth-client';
 import { api } from './api';
-import { usePlayer } from './player';
-import { Notice, Room } from './ui';
+import { feel } from './feed-juice';
+import { Bones, First, Keys } from './first';
+import { Notice } from './ui';
 
 const PENDING_EVENT = 'signin:pending';
 
@@ -24,7 +26,8 @@ function readPending(): boolean {
   }
 }
 
-function remember(on: boolean): void {
+/** Whether this tab is waiting for a code, noted so a reload still shows where to type it. */
+export function markPending(on: boolean): void {
   try {
     if (on) window.sessionStorage.setItem(PENDING_KEY, String(Date.now()));
     else window.sessionStorage.removeItem(PENDING_KEY);
@@ -34,151 +37,190 @@ function remember(on: boolean): void {
   window.dispatchEvent(new Event(PENDING_EVENT));
 }
 
-export function SignIn({ next, placeholder = 'you@school.edu', children }: { readonly next: string; readonly placeholder?: string; readonly children?: ReactNode }): ReactElement {
-  const { player } = usePlayer();
-  const [email, setEmail] = useState('');
-  const [sentTo, setSentTo] = useState('');
+/** A mail is on its way from this tab, though the page may no longer know the address (it was reloaded). */
+export const usePending = (): boolean => useSyncExternalStore(watchPending, readPending, () => false);
+
+/** Asks for a code. Answers with what went wrong, or an empty string when it is on its way. */
+async function request(address: string, next: string | null): Promise<string> {
+  if (!isLikelyEmail(address)) return requestMessage(422);
+  const res = await api('POST', '/api/v1/auth/verify/request', { email: address, ...(next ? { next } : {}) });
+  return res.status === 202 ? '' : requestMessage(res.status);
+}
+
+export function EmailStep({ email, placeholder, next, back, onEmail, onSent }: {
+  readonly email: string;
+  readonly placeholder: string;
+  readonly next: string | null;
+  readonly back: (() => void) | string;
+  readonly onEmail: (value: string) => void;
+  readonly onSent: () => void;
+}): ReactElement {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const [code, setCode] = useState('');
-  // A mail is on its way from this tab, though the page may no longer know the address (it was reloaded).
-  const pending = useSyncExternalStore(watchPending, readPending, () => false);
 
-  // Already signed in (here or in another tab): carry on to where they were headed.
-  useEffect(() => {
-    if (!player) return;
-    remember(false); // signed in some other way (the link): the code this tab waited for is spent
-    window.location.replace(afterSignIn({ onboarded: player.onboarded, next }, next));
-  }, [player, next]);
-
-  async function send(event?: React.FormEvent): Promise<void> {
-    event?.preventDefault();
-    const address = email.trim();
-    if (!isLikelyEmail(address)) {
-      setProblem(requestMessage(422));
-      return;
-    }
+  async function send(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
     setBusy(true);
     setProblem('');
-    const res = await api('POST', '/api/v1/auth/verify/request', { email: address, next });
+    const wrong = await request(email.trim(), next);
     setBusy(false);
-    if (res.status === 202) {
-      setSentTo(address);
-      setCode('');
-      remember(true);
-    } else setProblem(requestMessage(res.status));
+    setProblem(wrong);
+    if (wrong) return;
+    feel('tap');
+    onSent();
   }
 
-  // The code from the mail, typed in the browser that asked: for a mail that opens somewhere else.
-  async function enter(event: React.FormEvent): Promise<void> {
-    event.preventDefault();
-    const digits = cleanCode(code);
+  return (
+    <form className="st-step" onSubmit={(e) => void send(e)} noValidate>
+      <input
+        className="ac-input st-field"
+        type="email"
+        name="email"
+        value={email}
+        onChange={(e) => {
+          onEmail(e.target.value);
+          setProblem('');
+        }}
+        autoComplete="email"
+        inputMode="email"
+        autoCapitalize="none"
+        spellCheck={false}
+        enterKeyHint="send"
+        placeholder={placeholder}
+        aria-label="University email"
+        data-first
+        required
+      />
+      {problem ? <Notice tone="bad">{problem}</Notice> : null}
+      <Keys back={back}>
+        <button type="submit" className="st-key" disabled={busy}>
+          {busy ? 'Sending…' : 'Email me a code'}
+        </button>
+      </Keys>
+      <p className="st-fine">
+        By going on you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
+      </p>
+    </form>
+  );
+}
+
+const BOXES = [0, 1, 2, 3, 4, 5] as const;
+
+/** The six digits: one real field, so a phone can fill it in from the mail, drawn as six boxes. */
+function CodeField({ code, busy, onCode }: { readonly code: string; readonly busy: boolean; readonly onCode: (digits: string) => void }): ReactElement {
+  return (
+    <label className="st-code">
+      <span className="ac-sr">Six-digit code from the email</span>
+      <input
+        type="text"
+        name="code"
+        value={code}
+        onChange={(e) => onCode(e.target.value.replace(/\D/g, '').slice(0, BOXES.length))}
+        autoComplete="one-time-code"
+        inputMode="numeric"
+        enterKeyHint="go"
+        readOnly={busy}
+        data-first
+      />
+      <span className="st-boxes" aria-hidden="true">
+        {BOXES.map((i) => (
+          <span key={i} {...(i === Math.min(code.length, 5) ? { 'data-here': '' } : {})}>
+            {code[i] ?? ''}
+          </span>
+        ))}
+      </span>
+    </label>
+  );
+}
+
+export function CodeStep({ sentTo, next, onBack, onIn }: {
+  /** Where the code went, when this page still knows. */
+  readonly sentTo: string;
+  readonly next: string | null;
+  readonly onBack: () => void;
+  /** Signed in. The step stays as it is, busy, until the next one takes its place. */
+  readonly onIn: (answer: platform.ConfirmSignInResponse) => void;
+}): ReactElement {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState<'in' | 'again' | null>(null);
+  const [problem, setProblem] = useState('');
+  const [again, setAgain] = useState(false);
+
+  async function enter(typed: string): Promise<void> {
+    const digits = cleanCode(typed);
     if (!digits) {
       setProblem(codeMessage(422));
       return;
     }
-    setBusy(true);
+    setBusy('in');
     setProblem('');
     const res = await api<platform.ConfirmSignInResponse>('POST', '/api/v1/auth/verify/code', { code: digits });
     if (res.ok && res.data) {
-      remember(false);
-      window.location.replace(afterSignIn(res.data, next));
+      markPending(false);
+      feel('right');
+      onIn(res.data);
       return;
     }
-    setBusy(false);
+    setBusy(null);
+    setCode('');
     setProblem(codeMessage(res.status));
   }
 
-  const sent = sentTo !== '' || pending;
+  async function send(): Promise<void> {
+    setBusy('again');
+    setProblem('');
+    const wrong = await request(sentTo, next);
+    setBusy(null);
+    setProblem(wrong);
+    if (wrong) return;
+    markPending(true);
+    setCode('');
+    setAgain(true);
+  }
 
   return (
-    <Room room="account" title={sent ? 'Check your email' : 'Sign in'} icon={sent ? 'mail' : 'person'} lede="One account for every Afterclass game.">
-      <div className="ac-door">
-        <div className="ac-card">
-          {sent ? (
-            <>
-              <p>
-                We sent a six-digit code to {sentTo ? <strong>{sentTo}</strong> : 'your email'}. Type it here. It works once and expires in a few minutes.
-              </p>
-              <form className="ac-form" onSubmit={(e) => void enter(e)} noValidate>
-                <label className="ac-field">
-                  <span>Code</span>
-                  <input
-                    className="ac-input ac-input--code"
-                    type="text"
-                    name="code"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    autoComplete="one-time-code"
-                    inputMode="numeric"
-                    pattern="[0-9 ]*"
-                    maxLength={7}
-                    placeholder="000000"
-                    aria-label="Six-digit code from the email"
-                  />
-                </label>
-                <button type="submit" className="ac-btn ac-btn--wide" disabled={busy}>
-                  {busy ? 'One moment…' : 'Sign in'}
-                </button>
-              </form>
-              <div className="ac-actions">
-                {sentTo ? (
-                  <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void send()}>
-                    {busy ? 'Sending…' : 'Send it again'}
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="ac-link"
-                  onClick={() => {
-                    setSentTo('');
-                    setProblem('');
-                    remember(false);
-                  }}
-                >
-                  Use a different email
-                </button>
-              </div>
-            </>
-          ) : (
-            <form className="ac-form" onSubmit={(e) => void send(e)} noValidate>
-              <label className="ac-field">
-                <span>University email</span>
-                <input
-                  className="ac-input"
-                  type="email"
-                  name="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="email"
-                  inputMode="email"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder={placeholder}
-                  required
-                />
-                <span className="ac-hint">We email you a code. There is no password.</span>
-              </label>
-              <button type="submit" className="ac-btn ac-btn--wide" disabled={busy}>
-                {busy ? 'Sending…' : 'Email me a code'}
-              </button>
-              <p className="ac-hint">
-                By signing in you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>. Only your username is
-                ever shown to other players, never your email.
-              </p>
-            </form>
-          )}
-          {problem ? <Notice tone="bad">{problem}</Notice> : null}
-        </div>
-        <div className="ac-stack">
-          {children}
-          <p className="ac-dim">Your username, tickets, friends and crew come with you into every one of them.</p>
-        </div>
-      </div>
-    </Room>
+    <form
+      className="st-step"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void enter(code);
+      }}
+      noValidate
+    >
+      {sentTo ? <p className="st-hint st-sent">{sentTo}</p> : null}
+      <CodeField
+        code={code}
+        busy={busy !== null}
+        onCode={(digits) => {
+          setCode(digits);
+          setProblem('');
+          // The sixth digit is the last thing to say: there is nothing left to press.
+          if (digits.length === BOXES.length && digits !== code) void enter(digits);
+        }}
+      />
+      {problem ? <Notice tone="bad">{problem}</Notice> : null}
+      <Keys back={onBack}>
+        <button type="submit" className="st-key" disabled={busy !== null}>
+          {busy === 'in' ? 'One moment…' : 'Sign in'}
+        </button>
+      </Keys>
+      <p className="st-fine" role="status">
+        {again ? 'Sent again. ' : 'Nothing yet? '}
+        {sentTo ? (
+          <button type="button" className="st-link" disabled={busy !== null} onClick={() => void send()}>
+            {busy === 'again' ? 'Sending…' : 'Send it again'}
+          </button>
+        ) : (
+          <button type="button" className="st-link" onClick={onBack}>
+            Use a different email
+          </button>
+        )}
+      </p>
+    </form>
   );
 }
 
+/** The mailed link, opened: the same lounge while it is checked, and the way to a new code when it is spent. */
 export function ConfirmSignIn({ fallback }: { readonly fallback: string }): ReactElement {
   const [problem, setProblem] = useState('');
   const token = useRef<string | null | undefined>(undefined);
@@ -198,28 +240,31 @@ export function ConfirmSignIn({ fallback }: { readonly fallback: string }): Reac
       }
       const res = await api<platform.ConfirmSignInResponse>('POST', '/api/v1/auth/verify/confirm', { token: value });
       if (res.ok && res.data) {
-        remember(false); // the link spent the token the code shared
+        markPending(false); // the link spent the token the code shared
         window.location.replace(afterSignIn(res.data, fallback));
       } else setProblem(confirmMessage(res.status));
     })();
   }, [fallback]);
 
   return (
-    <Room room="account" title={problem ? "That link didn't work" : 'Signing you in'} icon={problem ? 'cross' : 'check'}>
-      {problem ? (
-        <div className="ac-card">
-          <Notice tone="bad">{problem}</Notice>
-          <div className="ac-actions">
-            <a className="ac-btn" href="/signin">
-              Get a new link
-            </a>
+    <First
+      view={{
+        screen: 'link',
+        title: problem ? 'That link is spent.' : 'Signing you in.',
+        lounge: { channel: { on: 'boards' }, seat: problem ? 'open' : 'nobody' },
+        body: problem ? (
+          <div className="st-step">
+            <Notice tone="bad">{problem}</Notice>
+            <Keys>
+              <a className="st-key" href="/signin">
+                Get a code
+              </a>
+            </Keys>
           </div>
-        </div>
-      ) : (
-        <p className="ac-loading" role="status">
-          One moment…
-        </p>
-      )}
-    </Room>
+        ) : (
+          <Bones />
+        ),
+      }}
+    />
   );
 }

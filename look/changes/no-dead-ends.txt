@@ -1,0 +1,11 @@
+# A room with nothing in it yet leads somewhere (asked for Dec 24: "actually connect everything"): the feed's first card on a day with no daily, the sleeping daily, RPS as a match to play, empty scores, the bracket before its week, the hunt, achievements, and the store and Afterclass+ while they are closed
+/feed
+/daily
+/rps
+/scores
+/bracket
+/hunt
+/drops
+/achievements
+/store
+/plus

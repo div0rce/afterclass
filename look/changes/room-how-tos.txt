@@ -1,0 +1,8 @@
+# The rules of invites, crews and the market are picture cards behind a "?" key in the room's marquee, not paragraphs on the page; "Let crews find me" is a switch
+/invite
+/guilds
+/market
+# The rest of the same sweep: the shop, the Workshop and the signed-in devices say in a line what took a paragraph, and the streak freeze has the streak's how-to behind its "?" key
+/shop
+/workshop
+/settings

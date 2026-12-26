@@ -1,11 +1,11 @@
 // Afterclass — the platform site in a real browser (docs/PLATFORM.md, docs/TESTING.md). Two signed-in
 // people, a player on a phone and a staff admin, against a running API and web app:
 //
-//   a first open from the app: the tour, card by card, ending on the way in, and seen only once
-//   sign-in by emailed link on the platform root (and by the code in the same mail, typed where it was
-//   asked for), and arriving signed in on the Quad host
-//   first run (the tour first in a browser that has not seen it, the phone step only where the server
-//   can text a code), a profile with no email or phone
+//   a first open from the app: one flow, left to right, from a pixel to the first game with nothing between
+//   (the scene moving, the code typed, a new face with every letter of the name, the phone step only where
+//   the server can text a code, and the last key working with nothing shared)
+//   sign-in by emailed link on the platform root, and arriving signed in on the Quad host
+//   an account that quits first run halfway, and a profile with no email or phone
 //   the shop and the locker (tickets only, no money path), friends, a guild and its Progress section,
 //   getting to the room and back (the tab lit on the tap, the bus ride, the way back, a second visit drawn at once),
 //   the room (a piece placed, a friend's stamp, a friend's room on its floor, a hall picked and stepped back from, a loft on loan and looked under, a shut door),
@@ -45,6 +45,7 @@ import { paintedPhoto } from './painted-photo.mjs';
 import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
+import { HOW_TOS, howTosSeen } from './how-tos.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const GAME = WEB.replace('://', '://quad.');
@@ -161,6 +162,9 @@ await db.connect();
 try {
   const playerContext = await browser.newContext({ viewport: SIZES.phone });
   const staffContext = await browser.newContext({ viewport: SIZES.phone });
+  // The player meets the streak's and the crew's how-to when each is due; the rest wait behind their keys.
+  await howTosSeen(playerContext, { except: ['streak', 'crew'] });
+  await howTosSeen(staffContext);
   const page = await playerContext.newPage();
   const staff = await staffContext.newPage();
   const errors = [];
@@ -170,50 +174,78 @@ try {
   const me = `pl${run}`;
   const email = `${me}@rutgers.edu`;
 
-  // ---- A first open from the app: the tour, then the way in (docs/FRONTEND.md §9b) -----------------------
+  // ---- A first open from the app: one flow, left to right (docs/FRONTEND.md §9b) --------------------------
   const APP = `${WEB}/?utm_source=app&utm_medium=ios`;
-  /** The card the reel has come to rest on, counted from the top. */
-  const resting = () => page.locator('.fd').evaluate((el) => Math.round(el.scrollTop / Math.max(1, el.querySelector('.fd-card')?.offsetHeight ?? 1)));
-  const posters = () => page.locator('.fd-card .fd-word').allTextContents();
+  const title = (on) => text(on.locator('.st-slide:not([inert]) .st-title, .ch-title h1'));
+  /** The screen is the one whose heading this is, and it has finished sliding in. */
+  const showing = async (on, heading) => {
+    const got = await until(() => title(on).catch(() => ''), (t) => t === heading);
+    await on.locator('.st-slide--gone').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+    await on.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+    return got === heading;
+  };
+  /** Which side the screen came in from, and whether anything on it has to be scrolled up or down to. */
+  const cameFrom = (on) => on.locator('.st-slide:not([inert])').getAttribute('data-from');
+  const tall = (on) => on.evaluate(() => Math.max(document.scrollingElement.scrollHeight - window.innerHeight, ...[...document.querySelectorAll('.st-panel')].map((el) => el.scrollHeight - el.clientHeight)));
+  /** Two looks at the scene, a moment apart: people who sit still are a picture. */
+  const moves = async (on) => {
+    const look = () => on.locator('.lg').evaluate((el) => el.innerHTML);
+    const before = await look();
+    return (await until(look, (now) => now !== before, 4000)) !== before;
+  };
+  // Against a stand-in for the iPhone app's shell: first run is the whole screen, island and home bar included.
+  {
+    const phone = await browser.newContext({ viewport: SIZES.phone });
+    await phone.addInitScript(() => {
+      window.asked = [];
+      window.webkit = { messageHandlers: { afterclass: { postMessage: (message) => { window.asked.push(message); return Promise.resolve(true); } } } };
+    });
+    const app = await phone.newPage();
+    const screen = () => app.evaluate(() => window.asked.filter((m) => m.do === 'bleed').map((m) => m.on).join(' '));
+    await go(app, `${WEB}/signin`);
+    await showing(app, 'Your seat is open.');
+    check('in the app first run asks for the whole screen', (await until(screen, (s) => s === 'true')) === 'true', await screen());
+    await app.getByRole('link', { name: 'Back' }).click();
+    await app.waitForURL((url) => url.pathname !== '/signin');
+    check('and gives it back when it is left', (await until(screen, (s) => s === 'true false')) === 'true false', await screen());
+    await phone.close();
+  }
   await go(page, APP);
-  await page.locator('.fd-card').first().waitFor();
-  check('a visitor who opens the app starts on the tour', new URL(page.url()).pathname === '/start', page.url());
-  check('the tour is a welcome, a card for each part of Afterclass, and the way in', (await posters()).join(' ') === 'Hey Feed Daily Arcade Room Crews Drops Join', (await posters()).join(' '));
-  check('the card the reel rests on is the one whose scene plays', (await until(() => page.locator('.fd-card[data-on]').evaluateAll((on) => on.map((card) => card.querySelector('.fd-word')?.textContent).join(' ')), (t) => t === 'Hey')) === 'Hey');
-  await shots(page, 'tour');
-  await page.locator('.fd-card').first().getByRole('button', { name: 'Show me' }).click();
-  check('the key turns one card', (await until(resting, (n) => n === 1)) === 1);
-  check('a tour half seen is not marked seen', (await page.evaluate(() => window.localStorage.getItem('ac.toured'))) === null);
-  await page.locator('.fd-card').nth(1).getByRole('button', { name: 'Skip' }).click();
-  check('Skip goes to the way in', (await until(resting, (n) => n === 7)) === 7);
-  check('the browser remembers the tour was seen', (await page.evaluate(() => window.localStorage.getItem('ac.toured'))) === '1');
-  await shots(page, 'tour-way-in');
-  await go(page, APP);
-  await page.locator('.fd-card').first().waitFor();
-  check('once seen, the app opens on the way in', (await posters())[0] === 'Join', (await posters()).join(' '));
-  check('the way in leads to sign-in and to the arcade', (await page.locator('.fd-card').first().locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href')).join(' '))) === '/signin /arcade');
-  // Reading the tour again from under the seat, Skip goes back up to it, not to the tour's own end.
-  await page.keyboard.press('ArrowDown');
-  await until(resting, (n) => n === 1);
-  await page.locator('.fd-card').nth(1).getByRole('button', { name: 'Skip' }).click();
-  check('Skip on a second look goes to the way in too', (await until(resting, (n) => n === 0)) === 0);
-  await go(page, `${WEB}/`);
-  check("the arcade is still the website's front door", new URL(page.url()).pathname === '/' && (await page.locator('.fd-card').count()) === 0, page.url());
+  check('a visitor who opens the app starts on first run', new URL(page.url()).pathname === '/start', page.url());
+  check('its first screen is a pixel to place, not a page to read', await showing(page, 'One pixel is yours.'), await title(page));
+  check('with no bar, no tabs and no way to wander off', (await page.locator('.ac-bar, .ac-tabs').count()) === 0 && (await page.getByText(/look around/i).count()) === 0);
+  check('the people in the scene move', await moves(page));
+  check('nothing on it is up or down', (await tall(page)) <= 0, `${await tall(page)}px`);
+  await shots(page, 'start-pixel');
+  await page.getByRole('button', { name: 'Gold' }).click();
+  // It lands the way a pixel lands on Quad: it falls, hits, and throws chips of its own color.
+  const flying = () => page.locator('.lg-chip').evaluateAll((chips) => chips.filter((chip) => getComputedStyle(chip).opacity === '1').length);
+  check('the pixel throws chips as it lands', (await until(flying, (n) => n > 5, 2000)) > 5);
+  check('and none of them is left on the board', (await until(flying, (n) => n === 0, 2000)) === 0);
+  check('one tap places it, and the way in comes by itself', await showing(page, 'Your seat is open.'), await title(page));
+  check('on is from the right', (await cameFrom(page)) === 'right', String(await cameFrom(page)));
+  await page.getByRole('button', { name: 'Back' }).click();
+  check('back is from the left, with the pixel still there', (await showing(page, 'One pixel is yours.')) && (await cameFrom(page)) === 'left' && (await page.getByRole('button', { name: 'Gold' }).getAttribute('aria-pressed')) === 'true');
+  await page.getByRole('button', { name: 'I have an account' }).click();
+  await showing(page, 'Your seat is open.');
+  await shots(page, 'start-email');
 
-  // ---- Sign in on the platform root with an emailed link ------------------------------------------------
-  await go(page, `${WEB}/signin`);
-  await shots(page, 'signin');
+  // The email, then the code from it, typed here as the iPhone app does it. No page is loaded on the way.
+  await page.evaluate(() => (window.__sameSitting = true));
   await page.getByLabel('University email').fill(email);
   const from = logLength();
   await page.getByRole('button', { name: 'Email me a code' }).click();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
-  check('asking for a link says where it went', (await text(page.locator('.ac-card'))).includes(email));
-  // The mail also carries a code, typed in the browser that asked. A wrong one says so and signs nobody in.
+  await showing(page, 'Check your email.');
+  check('asking for a code says where it went', (await text(page.locator('.st-sent'))) === email);
+  const fonts = await page.evaluate(() => ['.st-boxes > span', '.st-slide:not([inert]) .st-title'].map((el) => getComputedStyle(document.querySelector(el)).fontFamily));
+  check('the code is set in the letters of the heading', fonts[0] === fonts[1], fonts.join(' and '));
+  await shots(page, 'start-code');
   const mailed = await fromLog(from, /\) code (\d{6})/g);
-  await page.getByLabel('Six-digit code from the email').fill(mailed === '000000' ? '000001' : '000000');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  check('a wrong code says so', (await until(() => text(page.locator('.ac-card')), (t) => t.includes("didn't work"))).includes("That code didn't work."));
-  await shots(page, 'signin-code');
+  const field = page.getByLabel('Six-digit code from the email');
+  // A wrong one says so and signs nobody in.
+  await field.fill(mailed === '000000' ? '000001' : '000000');
+  check('a wrong code says so, and the boxes are empty again', (await until(() => text(page.locator('.st-step .ac-notice')).catch(() => ''), (t) => t.includes("didn't work"))).includes("That code didn't work.") && (await field.inputValue()) === '');
+  await shots(page, 'start-code-wrong');
   {
     // A second browser that learned the code cannot use it: it never asked.
     const thief = await browser.newContext({ viewport: SIZES.phone });
@@ -221,28 +253,50 @@ try {
     check('the code is no use to a browser that did not ask', stolen.status() === 409, String(stolen.status()));
     await thief.close();
   }
-  const token = await fromLog(from, /\(token ([^)\s]+)\)/g);
-  await go(page, `${WEB}/signin/confirm?token=${encodeURIComponent(token)}`);
-  await page.waitForURL(/\/start/);
-  check('a new account lands on first run', new URL(page.url()).pathname === '/start', page.url());
+  await field.pressSequentially(mailed);
+  check('the sixth digit signs in, with nothing to press, and the name comes next', await showing(page, 'Pick your name'), await title(page));
+  check('in the same sitting: no page was loaded', await page.evaluate(() => window.__sameSitting === true && window.location.pathname === '/start'), page.url());
 
   // ---- First run: the steps are what the server offers ------------------------------------------------
   const prefs = await json(playerContext, '/api/v1/notifications/preferences');
   const offer = await json(playerContext, '/api/v1/account/onboarding');
   const phoneStep = prefs.available === true && !prefs.phone.verified;
-  // This browser has seen the tour, so first run starts at the name.
-  const steps = 4 + (phoneStep ? 1 : 0);
-  await page.locator('.st-progress').waitFor();
-  check(`first run has ${steps} steps (texts ${prefs.available ? 'available' : 'not configured'})`, (await text(page.locator('.st-progress span'))) === `Step 1 of ${steps}`, await text(page.locator('.st-progress span')));
+  // The seat: a grey nobody until there is a letter, and then somebody else with every letter.
+  const who = () => page.locator('.lg-land').getAttribute('data-who');
+  check('nobody has a name yet: a grey nobody in the seat and no sticker by it', (await who()) === 'nobody' && (await page.locator('.st-tag').count()) === 0, await who());
+  await shots(page, 'start-name-empty');
+  const faces = [];
+  for (const letter of 'tester') {
+    await page.locator('#st-handle').press(letter);
+    faces.push(await who());
+  }
+  check('every letter typed is somebody else in the seat', faces.every((face, i) => face !== (faces[i - 1] ?? 'nobody')), faces.join(' '));
+  await page.locator('#st-handle').fill('');
+  check('and with it all rubbed out, nobody again', (await until(who, (w) => w === 'nobody')) === 'nobody');
+  const clipped = await page.locator('.st-at').evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector('span'));
+    const at = range.getBoundingClientRect();
+    return { left: Math.round(at.left - box.left), top: Math.round(at.top - box.top), bottom: Math.round(box.bottom - at.bottom), width: Math.round(at.width) };
+  });
+  check('the @ is whole, with room around it', clipped.width >= 12 && clipped.left >= 12 && clipped.top >= 4 && clipped.bottom >= 4, JSON.stringify(clipped));
   await page.locator('#st-handle').fill(me);
-  check('the name is checked as it is typed', (await until(() => text(page.locator('#st-name-hint')), (t) => t.includes('is free'))).includes(`@${me} is free.`));
+  check('the name is checked as it is typed', (await until(() => text(page.locator('#st-name-hint')), (t) => t === "It's yours.")) === "It's yours.");
+  const typedWho = await who();
   await shots(page, 'start-name');
   await page.getByRole('button', { name: 'Continue' }).click();
   const seen = ['Pick your name'];
-  for (let i = 0; i < steps - 1; i += 1) {
-    // The character maker fills the screen, so its heading is its own.
-    const heading = await until(() => text(page.locator('.st-head h1, .ch-title h1')), (t) => t !== '' && !seen.includes(t));
+  let last = '';
+  for (let i = 0; i < 7; i += 1) {
+    const heading = await until(() => title(page).catch(() => ''), (t) => t !== '' && !seen.includes(t));
+    if (heading.startsWith("You're in")) {
+      last = heading;
+      break;
+    }
+    await showing(page, heading);
     seen.push(heading);
+    if (heading !== 'Make it you') check(`${heading}: comes in from the right, with nothing to scroll to`, (await cameFrom(page)) === 'right' && (await tall(page)) <= 0, `${await cameFrom(page)}, ${await tall(page)}px`);
     if (heading === 'Verify your phone') {
       await shots(page, 'start-phone');
       await page.getByLabel('Mobile number').fill(`(201) 555-${String(Date.now() % 10000).padStart(4, '0')}`);
@@ -254,12 +308,14 @@ try {
       check('the texted code verifies the number', (await until(async () => (await json(playerContext, '/api/v1/account')).phoneVerified, (v) => v === true)) === true);
       await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
     } else if (heading === 'Pick your class') {
+      check('the person in the seat is the one everybody sees', (await json(playerContext, '/api/v1/account')).card.look === typedWho, typedWho);
       await shots(page, 'start-class');
-      await page.locator('.st-class-go').click();
-      check('the class step asks for both answers before it moves on', (await until(() => text(page.locator('.st-step .ac-notice')), (t) => t !== '')).includes('Pick the year'));
+      const onward = page.locator('.st-step').getByRole('button', { name: 'Continue' });
+      await onward.click();
+      check('the class step asks for both answers before it moves on', (await until(() => text(page.locator('.st-step .ac-notice')).catch(() => ''), (t) => t !== '')).includes('Pick the year'));
       await page.locator('.st-year').first().click();
       await page.locator('.st-age-key').first().click();
-      await page.locator('.st-class-go').click();
+      await onward.click();
       const details = await until(async () => (await json(playerContext, '/api/v1/account')).details, (d) => d?.graduationYear !== null);
       check('the class year and the age answer are saved', offer.years.includes(details.graduationYear) && details.age === 'adult', JSON.stringify(details));
     } else if (heading === 'Make it you') {
@@ -274,24 +330,57 @@ try {
       // The answer reads "made" and the look apart, so one asked for mid-save can say made and still show the old look.
       const saved = await until(() => json(playerContext, '/api/v1/account'), (a) => a.characterMade === true && a.card.look !== was);
       check('the character made in first run is saved', saved.characterMade === true && saved.card.look !== was, JSON.stringify(saved.card.look));
-    } else if (heading === 'Bring friends?') {
-      await shots(page, 'start-last');
-      await page.getByRole('button', { name: 'Done' }).click();
+    } else if (heading === 'Say what nobody else says.') {
+      // The daily's one rule, tried: the answer everybody gave gets nowhere, another one does.
+      await page.getByRole('button', { name: 'Pepperoni' }).click();
+      check('the answer everybody gave is not it', (await text(page.locator('.st-step [role="status"]'))) === 'Everyone said that. Try another.');
+      await shots(page, 'start-daily');
+      await page.getByRole('button', { name: 'Pineapple' }).click();
+    } else if (heading === 'This room is yours.') {
+      await shots(page, 'start-room');
+      for (const piece of ['Desk', 'Fern', 'Whiteboard']) await page.getByRole('button', { name: piece }).click();
     } else {
       check('first run has no step this suite does not know', false, heading);
       break;
     }
   }
-  check('the phone step is there only when the server can text a code', seen.includes('Verify your phone') === phoneStep, seen.join(' > '));
-  // The last screen: the player in their seat, and what the server says finishing paid.
-  await page.locator('.st-tour-end').waitFor();
-  check('first run ends by naming the player', (await text(page.locator('.st-tour-end'))) === `You're in, @${me}.`, await text(page.locator('.st-tour-end')));
-  check('and shows what finishing paid, from the server', offer.reward > 0 ? (await text(page.locator('.st-tour-paid'))).includes(offer.reward.toLocaleString('en-US')) : (await page.locator('.st-tour-paid').count()) === 0, String(offer.reward));
+  check('the steps are the ones asked for, in order', seen.join(' > ') === ['Pick your name', 'Pick your class', 'Make it you', ...(phoneStep ? ['Verify your phone'] : []), 'Say what nobody else says.', 'This room is yours.'].join(' > '), seen.join(' > '));
+  check('first run ends by naming the player', last === `You're in, @${me}.`, last);
+  check('and shows what finishing paid, from the server', offer.reward > 0 ? (await text(page.locator('.st-paid'))).includes(offer.reward.toLocaleString('en-US')) : (await page.locator('.st-paid').count()) === 0, String(offer.reward));
   await shots(page, 'start-in');
+  // Nothing has been shared, and nothing has to be: the way on works on the first tap.
   await page.getByRole('button', { name: 'Start playing' }).click();
   await page.waitForURL((url) => url.pathname !== '/start', { timeout: 15000 });
+  check('Start playing works at once, with no link shared, and opens the feed', new URL(page.url()).origin === new URL(WEB).origin && new URL(page.url()).pathname === '/feed', page.url());
   const account = await json(playerContext, '/api/v1/account');
   check('finishing first run marks the account set up', account.onboarded === true, JSON.stringify(account).slice(0, 120));
+  await go(page, `${WEB}/start`);
+  await page.waitForURL((url) => url.pathname !== '/start', { timeout: 15000 });
+  check('first run is seen once: opened again, it leads on to the feed', new URL(page.url()).pathname === '/feed', page.url());
+
+  // ---- The website's front door, and the emailed link --------------------------------------------------
+  {
+    const web = await browser.newContext({ viewport: SIZES.phone });
+    const visitor = await web.newPage();
+    visitor.setDefaultTimeout(10000);
+    await go(visitor, `${WEB}/`);
+    check("the arcade is still the website's front door", new URL(visitor.url()).pathname === '/' && (await visitor.locator('.st').count()) === 0, visitor.url());
+    await go(visitor, `${WEB}/signin`);
+    check('sign-in is the same flow, opened on the email', await showing(visitor, 'Your seat is open.'), await title(visitor));
+    check('with a way back to the arcade', (await visitor.locator('.st-back').getAttribute('href')) === '/');
+    await visitor.getByLabel('University email').fill(email);
+    const asked = logLength();
+    await visitor.getByRole('button', { name: 'Email me a code' }).click();
+    await showing(visitor, 'Check your email.');
+    const token = await fromLog(asked, /\(token ([^)\s]+)\)/g);
+    await visitor.goto(`${WEB}/signin/confirm?token=${encodeURIComponent(token)}`);
+    await visitor.waitForURL((url) => !url.pathname.startsWith('/signin'), { timeout: 15000 });
+    check('the emailed link signs a player in, past first run', !new URL(visitor.url()).pathname.startsWith('/start') && (await json(web, '/api/v1/account')).card?.handle === me, visitor.url());
+    await visitor.goto(`${WEB}/signin/confirm?token=${encodeURIComponent(token)}`);
+    check('a link that was used says so, with the way to a new code', (await showing(visitor, 'That link is spent.')) && (await visitor.getByRole('link', { name: 'Get a code' }).getAttribute('href')) === '/signin');
+    await shots(visitor, 'signin-spent');
+    await web.close();
+  }
 
   // ---- Every room in reach: the You button in the bar opens one page with all of them, no menus -------------------------
   await go(page, `${WEB}/shop`);
@@ -378,6 +467,105 @@ try {
   await go(page, `${WEB}/you`);
   check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
+
+  // ---- No room is a dead end: with nothing in it yet, each still has something to press ------------------
+  // A new player, a day with no daily, no tournament, no bracket and nobody on a board.
+  const bare = await playerContext.newPage();
+  await bare.route('**/api/v1/daily', async (route) => {
+    const res = await route.fetch();
+    return res.ok() ? route.fulfill({ response: res, json: { ...(await res.json()), status: 'closed' } }) : route.fulfill({ response: res });
+  });
+  await bare.route('**/api/v1/rps', async (route) => {
+    const res = await route.fetch();
+    return res.ok() ? route.fulfill({ response: res, json: { ...(await res.json()), tournaments: [] } }) : route.fulfill({ response: res });
+  });
+  await bare.route(/\/api\/v1\/bracket(\?|$)/, (route) => route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'Not here.' } } }));
+  await bare.route(/\/api\/v1\/scores\?/, async (route) => {
+    const res = await route.fetch();
+    return res.ok() ? route.fulfill({ response: res, json: { ...(await res.json()), rows: [], total: 0, nextCursor: null, you: null } }) : route.fulfill({ response: res });
+  });
+  const shut = [];
+  for (const room of [...rooms.filter((r) => !r.startsWith('/u/')), '/bracket']) {
+    await go(bare, `${WEB}${room}`);
+    const ways = () => bare.locator('main').first().evaluate((el) => [...el.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled)')].filter((x) => !x.closest('footer') && x.checkVisibility()).length);
+    if ((await until(ways, (n) => n > 0, 4000)) === 0) shut.push(room);
+  }
+  check('no room is a dead end, whatever it has in it', shut.length === 0, shut.join(' '));
+  await go(bare, `${WEB}/achievements`);
+  await until(() => bare.locator('.av-go a').count(), (n) => n > 0, 4000);
+  const earned = await bare.locator('.av-go a').evaluateAll((all) => all.map((a) => a.getAttribute('href')));
+  check('each group of achievements leads to where it is earned', earned.length === (await bare.locator('.av-grid').count()) && ['/arcade', '/friends', '/invite', '/shop', '/events'].every((href) => earned.includes(href)), earned.join(' '));
+  await go(bare, `${WEB}/daily`);
+  check('a day with no daily leads to the arcade', (await bare.locator('.daily-stage a[href="/arcade"]').count()) === 1, await text(bare.locator('.daily-line')));
+  await shots(bare, 'daily-none');
+  await go(bare, `${WEB}/scores`);
+  check('an empty board leads to its game', ((await bare.locator('.ac-empty a').first().getAttribute('href')) ?? '').endsWith('/canvas'));
+  await go(bare, `${WEB}/rps`);
+  await bare.locator('.rps-quick').waitFor();
+  await shots(bare, 'rps-quick');
+  const handsBefore = (await json(playerContext, '/api/v1/quick')).left;
+  for (const move of ['Rock', 'Paper', 'Scissors']) await bare.locator('.rps-quick').getByRole('button', { name: move, exact: true }).click();
+  await bare.locator('.rps-quick').getByRole('button', { name: 'Throw', exact: true }).click();
+  await bare.locator('.rps-quick').getByRole('button', { name: 'Again', exact: true }).click();
+  await bare.locator('.rps-quick').getByRole('button', { name: 'Rock', exact: true }).waitFor();
+  check('with no tournament on, RPS is a match to play, one hand after another', (await json(playerContext, '/api/v1/quick')).left === handsBefore - 1);
+  await bare.close();
+
+  // ---- How streaks work: the rules are picture cards behind the streak card's "?" key ----------------------
+  const how = page.locator('dialog.ht[open]');
+  const askHow = page.getByRole('button', { name: 'How streaks work' });
+  // The page notes "seen" when the sheet's close event arrives, a frame after the sheet is off the screen.
+  // Whatever comes next (clearing the note, leaving the page) waits for it, or it lands on either side of it.
+  const noted = (id) => until(() => page.evaluate((key) => window.localStorage.getItem(key), `ac.how.${id}.1`), (v) => v === '1');
+  check('with no streak yet, how streaks work waits behind its key', (await askHow.isEnabled()) && (await how.count()) === 0);
+  await askHow.click();
+  await how.waitFor();
+  const howCards = await how.locator('.fd-card').count();
+  check('it is five cards', howCards === 5, `${howCards}`);
+  const onServer = await json(playerContext, '/api/v1/streak');
+  const back = await text(how.locator('.fd-card').nth(howCards - 1).locator('.fd-line'));
+  check("its numbers are the server's", back.includes(`${onServer.comebackAfterDays} days`) && back.includes(`${onServer.comebackTickets}`), back);
+  const spots = await how.locator('.fd-card').evaluateAll((cards) => cards.map((el) => [el.offsetLeft, el.offsetTop]));
+  check('they are read left to right, one beside the other', spots.every(([x, y], i) => y === spots[0][1] && (i === 0 || x > spots[i - 1][0])), JSON.stringify(spots));
+  const cardAt = () => how.locator('.ht-row').evaluate((el) => Math.round(el.scrollLeft / el.clientWidth));
+  await page.keyboard.press('ArrowRight');
+  check('the arrow keys turn them too', (await until(cardAt, (n) => n === 1)) === 1);
+  await how.locator('.fd-card').nth(1).getByRole('button', { name: 'Back' }).click();
+  check('and Back goes back one', (await until(cardAt, (n) => n === 0)) === 0);
+  for (let i = 0; i < howCards; i += 1) {
+    await how.locator('.fd-card').nth(i).locator('.fd-key').click();
+    if (i < howCards - 1) await until(cardAt, (n) => n === i + 1);
+  }
+  check('its keys turn the cards and the last one closes it, back on the key', (await until(() => how.count(), (n) => n === 0)) === 0 && (await askHow.evaluate((el) => el === document.activeElement)));
+  check('and it is noted as seen', (await noted('streak')) === '1');
+  // The first time there is a streak to keep it opens by itself, once. The server's own answer, three days in.
+  await page.evaluate(() => window.localStorage.removeItem('ac.how.streak.1'));
+  await page.route('**/api/v1/streak', async (route) => {
+    const res = await route.fetch();
+    return route.fulfill({ response: res, json: { ...(await res.json()), current: 3, best: 3, freezes: 1 } });
+  });
+  // In the shop the player is there to buy: the freeze's "?" is a key, and nothing opens over its tray.
+  await go(page, `${WEB}/shop#freezes`);
+  const freezeTray = page.locator('dialog.sp-tray[open]');
+  await freezeTray.getByRole('button', { name: 'How streaks work' }).waitFor();
+  await sleep(500);
+  check('the streak freeze in the shop has the how-to behind its key, and it never opens there by itself', (await how.count()) === 0);
+  await freezeTray.getByRole('button', { name: 'How streaks work' }).click();
+  await how.waitFor();
+  await how.getByRole('button', { name: 'Close' }).click();
+  check('closing it there leaves the freeze where it was', (await until(() => how.count(), (n) => n === 0)) === 0 && (await freezeTray.count()) === 1);
+  await noted('streak');
+  await page.evaluate(() => window.localStorage.removeItem('ac.how.streak.1'));
+  await go(page, `${WEB}/you`);
+  await how.waitFor({ timeout: 8000 });
+  await page.keyboard.press('Escape');
+  check('it opens by itself the first time there is a streak, and Escape closes it', (await until(() => how.count(), (n) => n === 0)) === 0);
+  await noted('streak');
+  await go(page, `${WEB}/you`);
+  await page.locator('.sk-n').filter({ hasText: '3' }).waitFor();
+  await sleep(500);
+  check('and never by itself again', (await how.count()) === 0);
+  await page.unroute('**/api/v1/streak');
 
   // ---- One bar everywhere: leaving the arcade keeps the same bar, so it never flashes ----------------------
   await go(page, `${WEB}/`);
@@ -904,6 +1092,47 @@ try {
   await staff.getByRole('button', { name: 'Accept invitation' }).click();
   const members = async () => { const d = await json(staffContext, `/api/v1/guilds/${guildUrl.split('/').pop()}`); return (d.guild ?? d).members; };
   check('the invited friend accepts and joins', (await until(members, (n) => n === 2)) === 2);
+
+  // ---- The rules of the rooms are picture cards behind a "?" key (docs/FRONTEND.md §9b-2) ----------------
+  await go(page, `${WEB}/guilds`);
+  await how.waitFor({ timeout: 8000 });
+  check('with a crew to belong to, how crews work opens by itself', (await how.getAttribute('aria-label')) === 'How crews work');
+  await page.keyboard.press('Escape');
+  await until(() => how.count(), (n) => n === 0);
+  await noted('crew');
+  const rules = {
+    invite: async () => { const { lifetime, game } = await json(playerContext, '/api/v1/invites'); return [lifetime.perFriend, lifetime.welcome, ...(game ? [game.goal, game.reward.tickets] : [])]; },
+    crew: async () => { const { scoring, createCost } = await json(playerContext, '/api/v1/guilds'); return [scoring.top, scoring.memberCap, createCost]; },
+    market: async () => [`${(await json(playerContext, '/api/v1/market')).rules.feeBps / 100}%`],
+  };
+  // On the smallest phone we fit: every card says its line, its small print and its key without a scroll.
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const { id, title, page: path } of HOW_TOS.filter((h) => h.id in rules)) {
+    await go(page, `${WEB}${path}`);
+    const ask = page.getByRole('button', { name: title });
+    await ask.click();
+    await how.waitFor();
+    const cards = how.locator('.fd-card');
+    const total = await cards.count();
+    const lines = [];
+    const cut = [];
+    for (let i = 0; i < total; i += 1) {
+      const card = cards.nth(i);
+      await until(() => card.evaluate((el) => Math.round(el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left)), (x) => x === 0);
+      lines.push(await text(card.locator('.fd-line')), await text(card.locator('.fd-word')));
+      for (const part of ['.fd-line', '.ht-sub', '.fd-key']) {
+        const box = (await card.locator(part).count()) ? await card.locator(part).boundingBox() : null;
+        if (part === '.fd-line' && (await card.locator('.fd-word').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; })) > 1) cut.push(`${i + 1} the word breaks`);
+        if (box && (box.x < 0 || box.y < 0 || box.x + box.width > 320 || box.y + box.height > 568)) cut.push(`${i + 1} ${part}`);
+      }
+      await card.locator('.fd-key').click();
+    }
+    const told = lines.join(' ');
+    const missing = (await rules[id]()).filter((n) => !told.includes(typeof n === 'number' ? n.toLocaleString('en-US') : n));
+    check(`${title}: ${total} cards, the server's numbers, all of it on a small phone`, total >= 4 && missing.length === 0 && cut.length === 0, [...missing.map((n) => `no ${n}`), ...cut].join(', '));
+    check(`${title}: the last key closes it, back on the "?"`, (await until(() => how.count(), (n) => n === 0)) === 0 && (await ask.evaluate((el) => el === document.activeElement)));
+  }
+  await page.setViewportSize(SIZES.phone);
 
   // ---- The room: full screen, a piece placed two ways, a friend in to stamp it, a loft on loan (docs/ROOM.md) ----
   // A filter changes the address and not the page: leaving the room goes back to the board as it was filtered.
@@ -1490,7 +1719,7 @@ try {
   });
   check('Leave is the bottom left key of the room, thumb-sized', exitKey.left <= 24 && exitKey.low <= 48 && exitKey.wide >= 44 && exitKey.tall >= 44, JSON.stringify(exitKey));
   {
-    // ---- A whole sign-in with the typed code, as the iPhone app does it ---------------------------------
+    // ---- First run, left halfway: from the way in, and from every step after it -------------------------
     const typed = await browser.newContext({ viewport: SIZES.phone });
     const typedPage = await typed.newPage();
     typedPage.setDefaultTimeout(10000);
@@ -1498,29 +1727,20 @@ try {
     await typedPage.getByLabel('University email').fill(`cd${run}@rutgers.edu`);
     const asked = logLength();
     await typedPage.getByRole('button', { name: 'Email me a code' }).click();
-    await typedPage.getByRole('heading', { name: 'Check your email' }).waitFor();
+    await showing(typedPage, 'Check your email.');
     const digits = await fromLog(asked, /\) code (\d{6})/g);
     // A reload (the app coming back from Mail) keeps the code field, without the address.
     await typedPage.reload();
-    await typedPage.getByRole('heading', { name: 'Check your email' }).waitFor();
-    check('a reload keeps the code field and forgets the address', !(await text(typedPage.locator('.ac-card'))).includes(`cd${run}@rutgers.edu`));
+    check('a reload keeps the code field', await showing(typedPage, 'Check your email.'));
+    check('and forgets the address', !(await text(typedPage.locator('.st-panel'))).includes(`cd${run}`) && (await typedPage.getByRole('button', { name: 'Use a different email' }).count()) === 1);
+    // Pasted with a space in the middle, as a mail app copies it.
     await typedPage.getByLabel('Six-digit code from the email').fill(`${digits.slice(0, 3)} ${digits.slice(3)}`);
-    await typedPage.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await typedPage.waitForURL(/\/start/);
-    check('the typed code signs a new account in', new URL(typedPage.url()).pathname === '/start', typedPage.url());
-    // This browser never saw the tour, so the new account gets it first, ending where it picks its name.
-    await typedPage.locator('.fd-card').first().waitFor();
-    check('a new account in a browser that has not seen the tour gets it first', (await typedPage.locator('.fd-card .fd-word').allTextContents()).join(' ') === 'Hey Feed Daily Arcade Room Crews Drops');
-    await typedPage.locator('.fd').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    await typedPage.getByRole('button', { name: 'Pick your name' }).click();
-    await typedPage.locator('#st-handle').waitFor();
-    check("the tour's last key opens the first step of setup", (await text(typedPage.locator('.st-head h1'))) === 'Pick your name');
+    check('the typed code signs a new account in, and its name comes next', (await showing(typedPage, 'Pick your name')) && new URL(typedPage.url()).pathname === '/start', typedPage.url());
     // Left there: an account that walks away from first run is brought back to it from the feed.
     await typedPage.goto(`${WEB}/feed`);
     await typedPage.waitForURL(/\/start/);
     check('an account that left first run is brought back to it from the feed', new URL(typedPage.url()).pathname === '/start' && new URL(typedPage.url()).searchParams.get('next') === '/feed', typedPage.url());
-    await typedPage.locator('#st-handle').waitFor();
-    check('and is not shown the tour again', (await typedPage.locator('.fd-card').count()) === 0);
+    check('and to the step it left, not to the start of it', await showing(typedPage, 'Pick your name'), await title(typedPage));
     // An older account, through first run before a name and a phone were asked for, on a campus that
     // texts: its real answers with those two facts changed. Its name comes first, then its phone.
     const older = async (page) => {
@@ -1535,8 +1755,9 @@ try {
         return route.fulfill({ response: res, json: { ...prefs, available: true, phone: { ...prefs.phone, verified: false } } });
       });
       await page.goto(`${WEB}/start`);
-      await page.locator('.st-progress').waitFor();
-      const shown = `${await text(page.locator('.st-head h1'))}, ${await text(page.locator('.st-progress span'))}`;
+      await until(() => title(page).catch(() => ''), (t) => t !== '');
+      const line = page.locator('.st-along + .ac-sr');
+      const shown = `${await title(page)}, ${(await line.count()) ? await text(line) : 'the only step'}`;
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       return shown;
     };
@@ -1570,19 +1791,21 @@ try {
     }
     if (new URL(again.url()).pathname !== '/start') await again.goto(`${WEB}/start`);
     await again.getByRole('heading', { name: 'Pick your class' }).waitFor();
-    check('on the step where they left, under the name they picked', (await text(again.locator('.st-card-text strong'))) === `@${quitter}`);
+    check('on the step where they left, under the name they picked', (await text(again.locator('.st-tag'))) === `@${quitter}`);
     await shots(again, 'start-resumed');
     const named = await older(again);
-    check('and once it has a name, its phone and nothing else', named === 'Verify your phone, Step 1 of 1', named);
+    check('and once it has a name, its phone and nothing else', named === 'Verify your phone, the only step', named);
     // What stays open: the rules anyone may read, and the settings, where an account is deleted.
     await again.goto(`${WEB}/privacy`);
     await sleep(800);
     check('the privacy page stays open before first run ends', new URL(again.url()).pathname === '/privacy', again.url());
     // The one way out that is not the end: signed out, the way in is waiting.
     await again.goto(`${WEB}/start`);
+    await showing(again, 'Pick your class');
+    await again.getByRole('button', { name: 'Back' }).click();
+    await showing(again, 'Pick your name');
     await again.getByRole('button', { name: 'Sign out' }).click();
-    await again.locator('.fd-card .fd-word').first().waitFor();
-    check('signing out of first run leaves a visitor at the way in', (await again.evaluate(async () => (await fetch('/api/v1/account')).json())).authenticated === false && (await text(again.locator('.fd-card .fd-word').first())) === 'Join');
+    check('signing out of first run leaves a visitor at its first screen', (await showing(again, 'One pixel is yours.')) && (await again.evaluate(async () => (await fetch('/api/v1/account')).json())).authenticated === false);
 
     await signInQuietly(typed, `del${run}`);
     const deletion = await typed.newPage();
@@ -1603,7 +1826,7 @@ try {
     check('deleting the account signs the player out', after === false);
     await typed.close();
 
-    // ---- Start over, a private test site's key: absent here, and where the server allows it, back to the tour ---
+    // ---- Start over, a private test site's key: absent here, and where the server allows it, back to first run ---
     const fresh = await browser.newContext({ viewport: SIZES.phone });
     await signInQuietly(fresh, `ovr${run}`);
     const over = await fresh.newPage();
@@ -1618,7 +1841,7 @@ try {
       return route.fulfill({ response: answer, json: body.authenticated ? { ...body, canStartOver: true } : body });
     });
     await over.evaluate(() => {
-      localStorage.setItem('ac.toured', '1');
+      localStorage.setItem('ac.start.step', 'room');
       sessionStorage.setItem('ac_arrived', '1');
     });
     await go(over, `${WEB}/settings`);
@@ -1626,9 +1849,8 @@ try {
     await shots(over, 'settings-start-over');
     await over.getByRole('button', { name: 'Wipe it' }).click();
     await over.waitForURL((u) => new URL(u).pathname === '/start');
-    await over.locator('.fd-card .fd-word').first().waitFor();
-    check('starting over opens the tour from its first card', (await text(over.locator('.fd-card .fd-word').first())) === 'Hey');
-    check('signed out, with the tour unseen', await over.evaluate(async () => (await (await fetch('/api/v1/account')).json()).authenticated === false && localStorage.getItem('ac.toured') === null));
+    check('starting over opens first run on its first screen', await showing(over, 'One pixel is yours.'), await title(over));
+    check('signed out, with nothing remembered', await over.evaluate(async () => (await (await fetch('/api/v1/account')).json()).authenticated === false && localStorage.getItem('ac.start.step') === null));
     await fresh.close();
   }
 

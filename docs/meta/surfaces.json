@@ -782,7 +782,7 @@
       "evidence": [
         {
           "file": "apps/web/src/platform/start.tsx",
-          "has": "surface=\"start\""
+          "has": "shareLink('start'"
         }
       ]
     },
