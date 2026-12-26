@@ -285,7 +285,8 @@ export function seasonalGameEnabled(id: string, env: Env = process.env): boolean
 /**
  * The days an operator pinned for a seasonal game in AFTERCLASS_GAMES_FILE
  * (`{ "valentine": { "firstDay": "2027-01-29", "revealAt": "2027-02-12T22:00:00Z" } }`). Unpinned, the
- * game keeps its own calendar days. The game's rules decide whether a pin is usable.
+ * game keeps its own calendar days. A pinned first day moves the whole season, to any dates. The
+ * game's rules decide whether a pin is usable.
  */
 export function seasonPins(id: string, env: Env = process.env): { readonly firstDay?: string; readonly revealAt?: string } {
   const o = readOverrides(env)[id] ?? {};
@@ -300,6 +301,8 @@ export interface ValentineStatus {
   readonly today: string;
   readonly season: valentine.Season;
   readonly phase: valentine.Phase;
+  /** The moment the next campus day begins. */
+  readonly turnsAt: string;
 }
 
 /**
@@ -308,6 +311,6 @@ export interface ValentineStatus {
  */
 export function valentineStatus(now: number, env: Env = process.env, zone: string = CAMPUS_TZ): ValentineStatus {
   const today = platform.localDay(new Date(now), zone);
-  const season = valentine.seasonFor(valentine.seasonYear(today), zone, seasonPins(valentine.VALENTINE_GAME, env));
-  return { enabled: seasonalGameEnabled(valentine.VALENTINE_GAME, env), today, season, phase: valentine.phaseOf(season, today, now) };
+  const season = valentine.seasonOn(today, zone, seasonPins(valentine.VALENTINE_GAME, env));
+  return { enabled: seasonalGameEnabled(valentine.VALENTINE_GAME, env), today, season, phase: valentine.phaseOf(season, today, now), turnsAt: valentine.turnsAt(today, zone) };
 }
