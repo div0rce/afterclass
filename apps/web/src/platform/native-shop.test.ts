@@ -151,7 +151,7 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
 
   it('puts no empty boards under the window', () => {
     expect(read('./shopfront.tsx')).toContain("a.key !== 'window' || counter.length > 0 || freeze ?");
-    expect(shop).toMatch(/if !leaving\.isEmpty \|\| \(player != nil && freeze != nil\) \{\s*Boards\(/);
+    expect(shop).toMatch(/if !leaving\.isEmpty \|\| freeze != nil \{\s*Boards\(/);
   });
 
   // The app is one build and the checks are another: the rules with their own files (docs/IOS.md §4).
@@ -164,5 +164,18 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
     }
     expect(seen.size).toBeGreaterThan(50);
     expect([...seen].filter(([, at]) => at.length > 1 && at.some((one) => !one.hidden)).map(([name, at]) => `${name}: ${at.map((one) => one.file.split('/ios/')[1]).join(', ')}`)).toEqual([]);
+  });
+
+  it('puts the freeze up with the shelves, so nothing on them moves over for it', () => {
+    const load = /private func load\(\) async \{([\s\S]*?)\n {4}\}\n/.exec(shop)?.[1] ?? '';
+    expect(load.indexOf('await (purse, ice)')).toBeGreaterThan(0);
+    expect(load.indexOf('await (purse, ice)')).toBeLessThan(load.indexOf('items = answer.items'));
+    // What the address named comes up with them, not after one more trip to the server.
+    expect(load.indexOf('arrive()')).toBeLessThan(load.indexOf('session.refresh()'));
+  });
+
+  it('is photographed again when a picture of it came too early', () => {
+    const script = read('../../../../scripts/ios/pictures.mjs');
+    expect(script).toContain('the same picture as');
   });
 });

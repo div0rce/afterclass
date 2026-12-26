@@ -53,7 +53,7 @@ const INSIDE = {
 const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])].flatMap((screen) => {
   const name = screen.slice(1).replaceAll('/', '-');
   // First run's own front is a visitor's (below): a player who has finished it gets it only a step at a time.
-  return [...(screen === '/start' ? [] : [{ name, screen }]), ...(INSIDE[screen] ?? []).map((part) => ({ name: `${name}-${part}`, screen, more: ['-rehearse-part', part] }))];
+  return [...(screen === '/start' ? [] : [{ name, screen }]), ...(INSIDE[screen] ?? []).map((part) => ({ name: `${name}-${part}`, screen, more: ['-rehearse-part', part], ...(screen === '/shop' ? { wait: 15000 } : {}) }))];
 });
 /** A shop's deal over /you, on each of its screens (Rehearsal.swift). Nothing is used: the seed holds one ready and one running. */
 for (const mode of ['ask', 'live', 'lost', 'elsewhere']) shots.push({ screen: '/you', name: `you-deal-${mode}`, more: ['-rehearse-deal', mode] });
@@ -206,9 +206,21 @@ await part('the ride to the room', async () => {
   for (const file of rides) inLog(file, 900);
   if (gone(PHONE)) bad.push('the ride to the room: the app is gone');
 });
+/** Another picture of this screen that is the same to the last byte: the clock and the battery stand still for the camera. */
+const taken = [];
+const bytes = (name) => { try { return readFileSync(path.join(OUT, `${name}.png`)); } catch { return Buffer.from(name); } };
+const twin = (screen, file) => taken.find((one) => one.screen === screen && bytes(one.file).equals(bytes(file)))?.file;
 for (const { name, screen, as, more = [], first, wait = SCREEN } of all) {
   const views = asked(SLOT);
-  await shoot(PHONE, `${inSwift(screen) ? 'swift' : 'web'}-${name}`, wait, { as, first }, '-rehearse-open', screen, ...more);
+  const file = `${inSwift(screen) ? 'swift' : 'web'}-${name}`;
+  await shoot(PHONE, file, wait, { as, first }, '-rehearse-open', screen, ...more);
+  // The same picture as another place in the shop was taken before the app got there: once more, with time for a slow Mac.
+  if (screen === '/shop' && twin(screen, file)) {
+    await shoot(PHONE, file, wait * 3, { as, first }, '-rehearse-open', screen, ...more);
+    const same = twin(screen, file);
+    if (same) bad.push(`${file}: the same picture as ${same}, so the app never got there`);
+  }
+  taken.push({ screen, file });
   if (screen === '/arcade' && asked(SLOT) - views !== 1) bad.push(`/arcade: came up once and asked for the slot ${asked(SLOT) - views} times`);
   // The whole way there and back: the app's own key, the session, the server's rules, the board.
   if (name === 'canvas-place' && (await db.query("SELECT 1 FROM pixels WHERE canvas_id = 'look_now' AND x = 12 AND y = 8")).rowCount !== 1) bad.push('the pixel the app placed never reached the board');

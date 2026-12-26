@@ -19,6 +19,8 @@ struct ShopTray: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var height: CGFloat = 420
+    /// What the home bar takes under the tray, which its height does not count.
+    @State private var under: CGFloat = 0
     @State private var busy = false
 
     var body: some View {
@@ -30,6 +32,7 @@ struct ShopTray: View {
                     IceOffer(freeze: freeze, tickets: tickets, earn: earn, busy: $busy, changed: changed, leave: leave)
                 }
             }
+            .padding(.bottom, max(4, 20 - under))
             .background {
                 // The tray is as tall as what is on it.
                 GeometryReader { size in
@@ -37,6 +40,13 @@ struct ShopTray: View {
                         .onAppear { height = size.size.height }
                         .onChange(of: size.size.height) { _, now in height = now }
                 }
+            }
+        }
+        .background {
+            GeometryReader { glass in
+                Color.clear
+                    .onAppear { under = glass.safeAreaInsets.bottom }
+                    .onChange(of: glass.safeAreaInsets.bottom) { _, now in under = now }
             }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -109,7 +119,6 @@ private struct Offer: View {
                 report
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 20)
         }
         .modifier(Felt(till: till))
         .onChange(of: till.busy || putting) { _, now in busy = now }
@@ -227,7 +236,6 @@ private struct IceOffer: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 20)
         }
         .modifier(Felt(till: till))
         .onChange(of: till.busy) { _, now in busy = now }

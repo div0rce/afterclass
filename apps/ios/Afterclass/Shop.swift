@@ -144,8 +144,8 @@ struct Shop: View {
                                 if here.aisle.key == "window" {
                                     ShopWindow(items: here.items, card: player?.card, tickets: tickets, now: now, open: open)
                                     // Nothing to stand on them, no boards.
-                                    if !leaving.isEmpty || (player != nil && freeze != nil) {
-                                        Boards(freeze: player == nil ? nil : freeze, items: leaving, card: player?.card, tickets: tickets, now: now, width: room.size.width, under: under, open: open)
+                                    if !leaving.isEmpty || freeze != nil {
+                                        Boards(freeze: freeze, items: leaving, card: player?.card, tickets: tickets, now: now, width: room.size.width, under: under, open: open)
                                     }
                                 } else {
                                     Boards(freeze: nil, items: here.items, card: player?.card, tickets: tickets, now: now, width: room.size.width, under: under, open: open)
@@ -197,9 +197,18 @@ struct Shop: View {
         router.open(path)
     }
 
+    /// The shelves, the purse and the freeze are asked for together and stand up together: a freeze that came
+    /// later would push its neighbours along the shelf.
     private func load() async {
+        let visitor = session.who == .nobody
+        async let purse: Wallet? = own("/api/v1/wallet")
+        async let ice: Freeze? = own("/api/v1/streak")
         do {
             let answer: Answer = try await API.shared.get("/api/v1/shop")
+            let (mine, block) = await (purse, ice)
+            guard !Task.isCancelled else { return }
+            wallet = visitor ? nil : mine ?? wallet
+            freeze = visitor ? nil : block ?? freeze
             now = Date()
             items = answer.items
             refusal = nil
@@ -207,18 +216,14 @@ struct Shop: View {
             // Shelves already on screen stay.
             refusal = said
         } catch { return }
-        guard session.who != .nobody else {
-            wallet = nil
-            freeze = nil
-            return
-        }
-        async let purse: Wallet? = try? API.shared.get("/api/v1/wallet")
-        async let ice: Freeze? = try? API.shared.get("/api/v1/streak")
-        let (mine, block) = await (purse, ice)
-        if let mine { wallet = mine }
-        if let block { freeze = block }
-        await session.refresh()
         arrive()
+        if !visitor { await session.refresh() }
+    }
+
+    /// Something of the player's own: nothing for a visitor, or when it did not come.
+    private func own<Mine: Decodable>(_ path: String) async -> Mine? {
+        guard session.who != .nobody else { return nil }
+        return try? await API.shared.get(path)
     }
 
     /// Once, when the shelves first stand: up comes what the address named.
