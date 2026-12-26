@@ -82,8 +82,15 @@ export interface Answer {
   readonly error: string;
 }
 
-/** The answer on screen after a new one. A background reload that fails keeps what this reader already sees. */
-export const settleAnswer = (had: Answer | null, next: Answer): Answer => (next.error && had?.view && had.reader === next.reader ? had : next);
+/**
+ * The answer on screen after a new one. A background reload that fails keeps what this reader already sees.
+ * So does one that has not heard of their pick: a pick is for good, so that answer was asked for before it.
+ */
+export function settleAnswer(had: Answer | null, next: Answer): Answer {
+  if (!had?.view || had.reader !== next.reader) return next;
+  const before = had.view.mine?.picked === true && next.view?.mine?.picked === false && next.view.state === had.view.state;
+  return next.error || before ? had : next;
+}
 
 /** The answer this reader may see: one player's window is never left up for the next while theirs is on its way. */
 export const answerFor = (got: Answer | null, reader: string): Answer | null => (got?.reader === reader ? got : null);

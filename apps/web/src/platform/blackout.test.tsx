@@ -87,6 +87,14 @@ describe('what is on screen', () => {
     expect(settleAnswer(answer, { reader: 'ben|', ...failed })).toEqual({ reader: 'ben|', ...failed });
     expect(settleAnswer(answer, { reader: 'ana|', view: null, error: '' }).view).toBeNull(); // turned off: it goes
   });
+
+  it('keeps a pick when an answer asked for before it comes in after it', () => {
+    const picked = { reader: 'ana|', view: view({ mine: mine() }), error: '' };
+    const old = { reader: 'ana|', view: view({ mine: mine({ picked: false }) }), error: '' };
+    expect(settleAnswer(picked, old)).toBe(picked);
+    expect(settleAnswer(old, picked)).toBe(picked);
+    expect(settleAnswer(picked, { ...old, reader: 'ben|' }).reader).toBe('ben|');
+  });
 });
 
 describe('a shared link', () => {
