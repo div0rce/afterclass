@@ -126,8 +126,9 @@ struct Maker<Lead: View>: View {
                     .overlay(alignment: .top) { top(near: near).padding(.top, max(12, safe.top)) }
                     .overlay(alignment: .bottom) { tools(who, part?.nudge) }
                 panel(group, part, who, look, width: whole.width, foot: safe.bottom)
-                    // What is being saved is what is on the screen: nothing can be picked until the answer is back.
-                    .allowsHitTesting(!busy)
+                    // What is being saved is what is on the screen: nothing can be picked until the answer is back,
+                    // by VoiceOver either, which does not go by hit testing.
+                    .disabled(busy)
                     .background(Look.paper, in: sheet)
                     .background(shade, in: sheet.offset(y: -4))
             }
@@ -181,8 +182,8 @@ struct Maker<Lead: View>: View {
                 .animation(calm ? nil : .easeOut(duration: 0.16), value: near)
             Spacer(minLength: 0)
             Button(finished ? "Done" : "Save") { Task { await save() } }
-                .buttonStyle(Knob(word: true))
-                .allowsHitTesting(!busy)
+                .buttonStyle(Knob(word: true, fades: false))
+                .disabled(busy)
         }
         .padding(.leading, 16)
         .padding(.trailing, 12)
@@ -235,12 +236,14 @@ struct Maker<Lead: View>: View {
     private var finished: Bool { made && steps.now == saved }
 
     private func go(_ change: (inout MakerSteps) -> Void) {
+        guard !busy else { return }
         problem = nil
         change(&steps)
         Draft.keep(handle, steps.now == saved ? nil : steps.now)
     }
 
     private func save() async {
+        guard !busy else { return }
         guard !finished else { return onDone() }
         busy = true
         problem = nil
@@ -385,6 +388,8 @@ struct Knob: ButtonStyle {
     var word = false
     var face = Look.ink
     var ink = Look.paper
+    /// Off for a key that only waits for a save, which is over in a moment.
+    var fades = true
     @Environment(\.shade) private var shade
     @Environment(\.isEnabled) private var enabled
 
@@ -398,7 +403,7 @@ struct Knob: ButtonStyle {
             .offset(y: configuration.isPressed ? 4 : 0)
             .background { Capsule().fill(shade).offset(y: 4) }
             .compositingGroup()
-            .opacity(enabled ? 1 : 0.35)
+            .opacity(enabled || !fades ? 1 : 0.35)
             .contentShape(Rectangle())
     }
 }
@@ -697,7 +702,7 @@ private struct Options: View {
                 .font(Look.text())
                 .foregroundStyle(Look.ink)
             Spacer(minLength: 0)
-            Button("Headwear", action: onHeadwear).buttonStyle(Knob(word: true))
+            Button("Headwear", action: onHeadwear).buttonStyle(Knob(word: true, fades: false))
         }
         .padding(.horizontal, 16)
         .padding(.top, 20)
