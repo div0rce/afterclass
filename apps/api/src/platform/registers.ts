@@ -120,7 +120,8 @@ async function read(platform: Platform, { reader, ring }: Registers, start: Regi
   const sales = new Map(orders.filter((o) => o.closedAt >= row.connectedAt && (!row.endsAt || o.closedAt < row.endsAt) && o.discountIds.some((d) => ours.has(d))).map((o) => [o.id, { orderId: o.id, day: contracts.localDay(o.closedAt, campusZone(row.tenantId)), cents: o.cents }]));
   const returns = new Map(orders.flatMap((o) => o.returns.map((r) => [`${r.orderId} ${o.id}`, { orderId: r.orderId, returnId: o.id, cents: r.cents }] as const)));
   const behind = to.getTime() < until.getTime();
-  const last = row.endsAt && row.endsAt < to ? row.endsAt : to;
+  // The plan's end itself is not counted, so one that falls on a month's first moment leaves that month alone.
+  const last = row.endsAt && row.endsAt <= to ? new Date(row.endsAt.getTime() - 1) : to;
   const months = [...new Set([row.readTo < last ? row.readTo : last, last].map((at) => campusMonth(at, row.tenantId)))];
   await registers.record(row, { discountIds, sales: [...sales.values()], returns: [...returns.values()], readTo: to, nextReadAt: behind ? now : new Date(now.getTime() + REGISTER_READ_EVERY_MS), months, caughtUp: !behind });
 }

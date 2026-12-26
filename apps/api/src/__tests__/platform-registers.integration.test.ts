@@ -144,6 +144,20 @@ describe('connecting a register', () => {
     expect((await month())?.sales).toEqual({ orders: 2, cents: 2100, source: 'register' });
   });
 
+  it('REGISTER-20: a plan that ends as a month begins says nothing about that month', async () => {
+    // Midnight on campus: March starts at the moment the plan is over.
+    world.clock.now = Date.parse('2027-03-01T04:00:00.000Z');
+    await endsInAnHour();
+    square.orders = [sale('last', 1000, { closedAt: iso(55 * 60_000) })];
+    await later(3 * HOUR);
+    await pass();
+    expect(await prisma.sponsorRegister.count()).toBe(0);
+    expect((await prisma.sponsorRegisterMonth.findMany()).map((m) => m.month)).toEqual(['2027-02']);
+    const typed = await call(world, dean, 'POST', `/api/v1/staff/sponsors/${shopId}/register-total`, { month: '2027-03', orders: 2, cents: 1800 });
+    expect(typed.status).toBe(200);
+    expect(await month()).toMatchObject({ month: '2027-03', sales: { orders: 2, cents: 1800, source: 'shop' } });
+  });
+
   it('REGISTER-17: that last read is tried again while Square is down, for a week and no longer', async () => {
     await endsInAnHour();
     square.orders = [sale('last', 1000, { closedAt: iso(55 * 60_000) })];
