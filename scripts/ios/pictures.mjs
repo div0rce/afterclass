@@ -2,7 +2,7 @@
 // (scripts/ios/pictures.sh starts everything this needs). A screen drawn in Swift is named "swift-…",
 // one that is still the site's page "web-…", from the app's own list (apps/ios/Afterclass/Screens.swift),
 // so neither is ever taken for the other.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -65,8 +65,26 @@ simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', 
 const started = Date.now();
 for (let i = 0; Date.now() - started < 22000; i++) simctl('io', PHONE, 'screenshot', path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`));
 if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push('the ride to the room: the app is gone');
+// From tab to tab at the speed a player sees, filmed whole: a jump between two frames shows in no single picture.
+for (const [name, ...more] of [['walk'], ['walk-still', '-rehearse-still', 'YES']]) {
+  try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running */ }
+  const film = path.join(OUT, `${name}.mov`);
+  const camera = spawn('xcrun', ['simctl', 'io', PHONE, 'recordVideo', '--codec', 'h264', '--force', film], { stdio: 'ignore' });
+  await sleep(3000);
+  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-walk', 'arcade,feed,arcade,room,feed,room,arcade,room,feed', '-rehearse-after', '9', ...more);
+  await sleep(38000);
+  const done = new Promise((resolve) => camera.once('exit', resolve));
+  camera.kill('SIGINT');
+  await done;
+  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
+}
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {
+  for (const file of readdirSync(OUT).filter((name) => name.endsWith('.mov')).sort()) {
+    const small = path.join(tmpdir(), file.replace('.mov', '.mp4'));
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path.join(OUT, file), '-vf', 'fps=30,scale=390:-2', '-an', '-crf', '30', small]);
+    console.log(`::group::${file}\n${readFileSync(small).toString('base64').replace(/.{1,4000}/g, `PICTURE ${file} $&\n`)}::endgroup::`);
+  }
   for (const file of readdirSync(OUT).filter((name) => name.endsWith('.png')).sort()) {
     const small = path.join(tmpdir(), file.replace('.png', '.jpg'));
     execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '1400', path.join(OUT, file), '--out', small], { stdio: 'ignore' });

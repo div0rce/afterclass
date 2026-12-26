@@ -3,6 +3,8 @@
 //   simctl launch booted <bundle id> -rehearse-session <cookie> -rehearse-open /shop
 // A second screen, some seconds after the first, and everything that moves slowed down, to film a ride:
 //   … -rehearse-open /feed -rehearse-then /room -rehearse-after 8 -rehearse-pace 10
+// Or from tab to tab, the way a thumb does it on the bar, three seconds on each:
+//   … -rehearse-open /feed -rehearse-walk arcade,feed,room,feed -rehearse-after 8
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -11,15 +13,22 @@ import WebKit
 enum Rehearsal {
     private static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
     private static var then: String? { UserDefaults.standard.string(forKey: "rehearse-then") }
+    private static var walk: [MainTab] { (UserDefaults.standard.string(forKey: "rehearse-walk") ?? "").split(separator: ",").compactMap { MainTab(rawValue: String($0)) } }
+    /// As the app was before it had any motion of its own, to tell a fault of the motion from one of the tabs.
+    static var still: Bool { UserDefaults.standard.bool(forKey: "rehearse-still") }
     private static var after: Double { UserDefaults.standard.double(forKey: "rehearse-after") }
     private static var session: String? { UserDefaults.standard.string(forKey: "rehearse-session") }
 
     @MainActor
     static func play(on router: Router) async {
         if let open { router.open(open) }
-        guard let then else { return }
+        guard then != nil || !walk.isEmpty else { return }
         try? await Task.sleep(for: .seconds(after))
-        router.open(then)
+        if let then { router.open(then) }
+        for tab in walk {
+            router.select(tab)
+            try? await Task.sleep(for: .seconds(3))
+        }
     }
 
     /// Puts the player's session where a sign-in would have.
