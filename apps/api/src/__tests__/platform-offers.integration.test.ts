@@ -76,6 +76,17 @@ describe('which offers are eligible', () => {
     expect((await prisma.decision.findUniqueOrThrow({ where: { id: res.body.decisionId } })).action).toBe('none');
   });
 
+  it('puts nothing for sale in front of a player who said they are under 18, a box ticked at checkout or not', async () => {
+    for (const adult of [false, true]) {
+      const ana = await playerIn('rotation', adult);
+      await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: new Date(NOW) } });
+      const res = await next(ana);
+      const d = await prisma.decision.findUniqueOrThrow({ where: { id: res.body.decisionId } });
+      expect((d.candidates as unknown as platform.Candidate[]).filter((c) => c.eligible).map((c) => c.action)).toEqual(['none']);
+      expect([res.body.card, (await exposures(ana.userId)).length]).toEqual([null, 0]);
+    }
+  });
+
   it('offers neither when its page would say it is not open: no Afterclass+ price from Stripe, nothing in the store to buy', async () => {
     const ana = await playerIn('rotation');
     prices = { price_plus_monthly: null, price_starter: null };

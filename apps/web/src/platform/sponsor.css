@@ -156,8 +156,7 @@ button.ac-slot-go {
   opacity: 0.6;
 }
 
-/* A coupon offer: its own row on the body, torn off by a second perforation, the code big enough to
-   read across a counter. */
+/* A coupon offer: its own row on the body, torn off by a second perforation. */
 .ac-slot-coupon {
   grid-column: 2 / -1;
   grid-row: 2;
@@ -183,13 +182,6 @@ button.ac-slot-go {
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.ac-slot-code {
-  font-size: 1.15rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  user-select: all;
 }
 
 /* A narrow place (a phone, a slim column): the ticket stands upright. The label is a strip across the
@@ -243,7 +235,7 @@ button.ac-slot-go {
   }
 }
 
-/* The You page's list of codes: one per row, the code first. */
+/* The You page's list of deals: one per row, its key last. */
 .ac-coupons ul {
   display: grid;
   gap: 10px;

@@ -13,6 +13,7 @@ import type { MailMessage } from '../auth/mail.js';
 import { inviteSignIn } from '../platform/invites.js';
 import { mergeRewards } from '../platform/rewards.js';
 import type { Payments } from '../platform/platform.js';
+import type { Registers } from '../platform/registers.js';
 import { DEFAULT_TEXTS_CONFIG, type TextsConfig } from '../platform/texts/rules.js';
 import { createTexts, type Texts } from '../platform/texts/service.js';
 import type { TextSendError, TextTransport } from '../platform/texts/transport.js';
@@ -44,9 +45,13 @@ export async function reset(): Promise<void> {
   await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_suggestions" DISABLE TRIGGER USER');
+  await prisma.$executeRawUnsafe('ALTER TABLE "experiment_reads" DISABLE TRIGGER USER');
+  await prisma.$executeRawUnsafe('ALTER TABLE "experiment_runs" DISABLE TRIGGER USER');
   try {
     // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools, the text stop list, the growth counters, the rival pass markers, sponsors, handled Stripe events and early store reversals stand alone.
     await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events","daily_counters","rival_runs","sponsors","stripe_events","catalogue_reversals" CASCADE');
+    // The judge's plans and reads stand alone and refuse every delete but this one. So do the operator's costs.
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "experiment_reads","experiment_runs","shop_costs"');
     // Money gates stand alone too: back to what the M6 migration seeds, so every test starts with the live surfaces open.
     await prisma.$executeRawUnsafe('DELETE FROM "money_gates"');
     await prisma.$executeRawUnsafe(`INSERT INTO "money_gates" ("surface", "state", "evidence_kind", "reason", "approved_at") SELECT s, 'approved', 'pre-gate launch', 'live before M6', now() FROM unnest(ARRAY['plus', 'store', 'market', 'sponsors']) AS s`);
@@ -54,6 +59,8 @@ export async function reset(): Promise<void> {
     await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
     await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');
     await prisma.$executeRawUnsafe('ALTER TABLE "moderation_suggestions" ENABLE TRIGGER USER');
+    await prisma.$executeRawUnsafe('ALTER TABLE "experiment_reads" ENABLE TRIGGER USER');
+    await prisma.$executeRawUnsafe('ALTER TABLE "experiment_runs" ENABLE TRIGGER USER');
   }
 }
 
@@ -131,7 +138,7 @@ export const HASH_SECRET = 'test-only-key-for-hashing-school-request-addresses';
  * `batch` picks the placement path (group commit or not); left out, `QUAD_PLACE_BATCH` does.
  * With `dynamicCooldown` the load is the count of placements in the minute before `clock.now`, so moving the clock on empties it.
  */
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; testSite?: true; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; ucompute?: UCompute; pushTransport?: PushTransport; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; testSite?: true; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; registers?: Registers; ucompute?: UCompute; pushTransport?: PushTransport; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -175,6 +182,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
       ...(over.hashSecret === null ? {} : { hashSecret: HASH_SECRET }),
       ...(over.testSite ? { testSite: over.testSite } : {}),
       ...(over.payments ? { payments: over.payments } : {}),
+      ...(over.registers ? { registers: over.registers } : {}),
       ...(over.ucompute ? { ucompute: over.ucompute } : {}),
       ...(over.pushTransport ? { pushTransport: over.pushTransport } : {}),
     },

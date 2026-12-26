@@ -1,4 +1,4 @@
-// The world round a room comes out of the app as the site draws it, cell for cell (docs/IOS.md §1c). The
+// The world round a room comes out of the app as the site draws it, cell for cell (docs/IOS.md §1d). The
 // halls, the pictures and the places to match are world.json, written by native-world.test.ts.
 import Foundation
 

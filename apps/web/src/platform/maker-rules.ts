@@ -167,6 +167,14 @@ export const GROUPS: readonly Group[] = [
   },
 ];
 
+// ---- What the player's own face does on the stage ---------------------------------------------------------
+/** A blink. */
+export const BLINK: Over = { eyes: 6 };
+/** Eyes with no lids left to close: Happy, Line and Wink. */
+export const SHUT: readonly number[] = [5, 6, 8];
+/** When the character is saved. */
+export const CHEER: Over = { eyes: 5, mouth: 4 };
+
 /** The parts of a group that can change something on this person. */
 export function parts(group: Group, picks: character.Picks): readonly Part[] {
   return group.parts.filter((p) => p.colorStays || !p.gone?.(picks));

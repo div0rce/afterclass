@@ -9,17 +9,13 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
 import { character, type platform } from '@quad/core';
 import { api } from './api';
 import { Face, Whole, picksOf, tileOf, type Over } from './character';
-import { GROUPS, back, draft, keep, now, nudged, opened, parts, picked, step, type GroupKey, type Nudge, type Part, type Steps } from './maker-rules';
+import { BLINK, CHEER, GROUPS, SHUT, back, draft, keep, now, nudged, opened, parts, picked, step, type GroupKey, type Nudge, type Part, type Steps } from './maker-rules';
 import { bleed } from './native';
 import { Sprite } from './pixels';
 import { Selfie } from './selfie';
 import { usePlayer, type Player } from './player';
 import { Notice } from './ui';
 
-/** Eyes with no lids left to close: Happy, Line and Wink. */
-const SHUT = [5, 6, 8];
-/** What the character does when it is saved. */
-const CHEER: Over = { eyes: 5, mouth: 4 };
 const CHEER_MS = 700;
 
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -41,7 +37,7 @@ function Stage({ look, near, cheer }: { readonly look: string; readonly near: bo
           <Whole look={look} {...(cheer ? { over: CHEER } : {})} />
           {cheer || SHUT.includes(eyes) ? null : (
             <span className="ch-blink" data-look="live">
-              <Whole look={look} over={{ eyes: 6 }} />
+              <Whole look={look} over={BLINK} />
             </span>
           )}
         </div>

@@ -98,7 +98,7 @@ describe('the first open', () => {
     expect(title(draw())).toBe('One pixel is yours.');
     // A signed-in player is not shown the way in for a moment on every reload.
     expect(title(draw({ known: true }))).toBe('');
-    expect(draw({ known: true })).toContain('Loading…');
+    expect(draw({ known: true })).toContain('aria-label="Loading"');
   });
 
   it('is the same flow on /signin, opened on the email', () => {

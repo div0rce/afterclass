@@ -13,6 +13,7 @@ import { AppBar } from '@/components/ui/app-bar';
 import { useTenant } from '@/components/tenant-provider';
 import { api, useApi } from '@/platform/api';
 import { SWITCHES, fieldGroups, localToIso, patchAt, rulesPatch, valueAt } from '@/moderation/quad-admin';
+import { Bones } from '@/platform/bones';
 
 const when = (ms: number): string => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const clock = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -75,7 +76,7 @@ export default function QuadAdminPage(): React.ReactElement {
         <div className="quad-panel">
           <AppBar tenantLabel={tenant?.title ?? null} right={<GameMe />} />
           <div className="quad-admin__body">
-            <p role="status">{data === undefined ? 'Loading…' : status === 401 ? 'Sign in as an admin to see the game controls.' : status === 403 ? 'The game controls are for admins.' : error}</p>
+            {data === undefined ? <Bones /> : <p role="status">{status === 401 ? 'Sign in as an admin to see the game controls.' : status === 403 ? 'The game controls are for admins.' : error}</p>}
           </div>
         </div>
       </main>

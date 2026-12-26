@@ -116,6 +116,15 @@ const LINES: Readonly<Record<string, (data: Data) => InboxLine>> = {
   },
   // Release alert (docs/NOTIFICATIONS.md §13): one per new game, to players who asked.
   'release.out': (d) => ({ room: 'games', text: `${text(d, 'name', 'A new game')} is out. ${text(d, 'tagline')}`.trim(), href: '/arcade', action: 'Play' }),
+  // Save and win back (docs/NOTIFICATIONS.md §15). No price here: the page it opens shows Stripe's.
+  'offer.back': (d) => {
+    if (d['kind'] === 'store_unpaid') return { room: 'store', text: `You left ${text(d, 'name', 'something in the store')} at the checkout. Nothing was charged`, href: '/store' };
+    const words =
+      d['kind'] === 'leaving' ? `Your Afterclass+ ends ${text(d, 'day', 'soon')}. You can still keep it`
+      : d['kind'] === 'ended' ? `Your Afterclass+ ended ${text(d, 'day', 'this month')}. You can turn it back on`
+      : 'You left Afterclass+ at the checkout. Nothing was charged';
+    return { room: 'plus', icon: 'plus', text: words, href: '/plus' };
+  },
   'streak.comeback': (d) => ({ room: 'you', icon: 'flame', text: `Welcome back${tickets(d)}`, href: '/you' }),
   achievement: (d) => ({
     room: 'achievements',

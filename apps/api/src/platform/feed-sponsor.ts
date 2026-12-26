@@ -74,7 +74,7 @@ export async function sponsoredFor(platform: Platform, account: { userId: string
   return {
     id: row.id, kind: 'sponsor', spot, sponsor: placement.sponsor.name, look: contracts.shopLook(placement.sponsor.name, placement.sponsor), text: placement.text, image: placement.imageUrl,
     href: `/api/v1/slots/go/${encodeURIComponent(placement.id)}`,
-    coupon: placement.coupon ? { placementId: placement.id, offer: placement.coupon } : null,
+    coupon: placement.coupon ? { placementId: placement.id, offer: contracts.dealText(placement.coupon, placement.couponMinCents) } : null,
     drop: drop && drop.tenantId === account.tenantId ? { name: drop.name, place: drop.place, item: item ? { name: item.name, art: item.art as art.ItemArt } : null } : null,
   };
 }

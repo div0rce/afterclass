@@ -45,6 +45,12 @@ check("a page that only looks like sign-in stays", [site("/signing")].showing(sh
 check("the same screen asked for something else shows that", [you, shop].showing(Page(path: "/you", query: "a=1")) == [Page(path: "/you", query: "a=1")])
 check("the front door is no tab", MainTab.standing(at: "/") == nil)
 
+// The bar steps aside for a page that asks for the whole glass, and for a Swift screen that fills it.
+check("a tab has the bar", !MainTab.bare(page: false, screen: nil))
+check("a page that wants the whole glass has none", MainTab.bare(page: true, screen: nil))
+check("the character maker has none, though the page under it does", MainTab.bare(page: false, screen: "/character"))
+check("another Swift screen keeps it", !MainTab.bare(page: false, screen: "/shop"))
+
 // Which cookie goes with a request: the session everywhere under the root, nothing to anyone else.
 func cookie(_ name: String, _ domain: String, path: String = "/", ends: Date? = nil) -> HTTPCookie {
     var fields: [HTTPCookiePropertyKey: Any] = [.name: name, .value: "v", .domain: domain, .path: path, .secure: "TRUE"]
@@ -98,8 +104,11 @@ check("nor another version's", Figure(look: "2" + someone.dropFirst(), art: art)
 check("the stand-in for an unknown look is a character", Figure(look: art.fallback, art: art) != nil)
 
 streakChecks()
+dealChecks()
 showingChecks()
 worldChecks()
+makerChecks(art)
+photoChecks()
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

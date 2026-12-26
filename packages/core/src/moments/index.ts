@@ -59,7 +59,7 @@ export function isPlay(raw: unknown): raw is Play {
 
 /** What a game hands over after it has committed its own result. */
 export interface MomentDraft {
-  /** The game's id in the registry (`daily`, `quick`, `rps`, `quad`). */
+  /** The game's id in the registry (`daily`, `quick`, `rps`, `quad`, `squirrels`). */
   readonly game: string;
   readonly type: MomentType;
   /** Whose play it was. */
@@ -210,6 +210,10 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
   },
   quad: {
     turf: { base: (c) => `@${c.owner.handle} holds the ${PART_WORDS[String(c.play['part'])] ?? 'middle'} of Quad with ${many(c.facts.held ?? 0, 'pixel', 'pixels')}.`, key: 'Take a pixel', poster: 'Turf' },
+  },
+  squirrels: {
+    // The computer is always called the computer (ADR-0047). A student who lost is never on the card.
+    beat: { base: (c) => `@${c.owner.handle} ${c.play['computer'] === true ? 'beat the computer' : 'won'} with ${many(c.facts.score ?? 0, 'fry', 'fries')} left. Win with more.`, key: 'Play Squirrels', poster: 'Fries' },
   },
 };
 
@@ -383,6 +387,10 @@ export function playReplay(point: ReplayPoint, moves: readonly string[]): Replay
 export const TURF_MIN = 6;
 /** A turf try is decided by what the reader paints inside this many hours. */
 export const TURF_HOURS = 24;
+/** A win in a head-to-head game is there to be beaten for this long, or until its player wins again. */
+export const DUEL_DAYS = 7;
+/** A try at one is decided by the reader's next match, when they finish it inside this many hours. */
+export const DUEL_HOURS = 24;
 /** The ninth a cell falls in, 0 to 8, row by row from the top-left: the same split `feed.canvasPart` names. */
 export function partOf(x: number, y: number, width: number, height: number): number {
   const third = (v: number, size: number): number => Math.min(2, Math.max(0, Math.floor(((v + 0.5) / size) * 3)));

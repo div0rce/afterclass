@@ -1,4 +1,4 @@
-// What stands behind a room (docs/IOS.md §1c): the hall the player lives in, the block it is on and the sky
+// What stands behind a room (docs/IOS.md §1d): the hall the player lives in, the block it is on and the sky
 // over the campus as it is now; and what the weather sends down in front of it all. `World.swift` works the
 // drawing out and `Sky.swift` where things hang. This keeps the squares and puts them on the glass, in
 // layers, so a drag or a pinch only moves what is already there. Nothing here decides anything, and nothing

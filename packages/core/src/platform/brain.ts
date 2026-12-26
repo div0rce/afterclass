@@ -7,6 +7,7 @@
 //
 // Pure: no I/O, clock or Math.random. The API reads the counts and passes them in.
 import { NEXT_ACTIONS, NO_ACTION, type Candidate, type NextAction } from './decisions.js';
+import { bannedBy, NEXT_HOOKS } from './hooks.js';
 import { isOfferAction, seeded } from './offers.js';
 import { fnv1a } from './pulse.js';
 import { drawBeta } from '../feed/mix.js';
@@ -127,6 +128,9 @@ export interface BrainMove {
   readonly later: number;
   readonly spread: number;
   readonly score: number;
+  /** What it says will happen if this move is shown: back tomorrow, and paid for (offers only). The judge holds it to both. */
+  readonly back?: number;
+  readonly paid?: number;
 }
 
 export interface BrainThought {
@@ -154,8 +158,10 @@ export const brainArm = (userId: string): BrainArm => (seeded(fnv1a(`brain-1:${u
 export const isPlay = (a: NextAction): boolean => a === 'territory' || a === 'play_quad';
 
 /** The hard rules, before any score. A dropped move can never be chosen, whatever it is worth. */
-export function brainRule(c: Candidate, situation: BrainSituation, player: BrainPlayer): string | null {
+export function brainRule(c: Candidate, situation: BrainSituation, player: BrainPlayer, hooks: typeof NEXT_HOOKS = NEXT_HOOKS): string | null {
   if (c.action === NO_ACTION) return null;
+  const banned = bannedBy(hooks[c.action]);
+  if (banned) return `never built: ${banned}`;
   if (!c.eligible) return c.why;
   if (!isOfferAction(c.action)) return null;
   if (situation === 'play') return 'offers stay below play';
@@ -224,16 +230,22 @@ export function think(input: BrainInput): BrainThought {
     let today = 0;
     let later = 0;
     let squares = 0;
+    let returns = 0;
+    let buys = 0;
     for (let world = 0; world < BRAIN_WORLDS; world++) {
       // Every move meets the same worlds: the draws restart from the same place for each of them, so
       // two moves differ by what is known about them and not by luck.
       const draw = (what: string, [a, b]: readonly [number, number]): number => drawBeta(a, b, seeded(fnv1a(`${input.seed}:${world}:${what}`)));
       let money = 0;
       if (isOfferAction(c.action)) {
-        money = c.action === 'sponsor_offer' ? draw('follow', odds.follow) * dials.shop : draw('buy', odds.buy) * odds.price * dials.now;
+        const buy = c.action === 'sponsor_offer' ? 0 : draw('buy', odds.buy);
+        money = c.action === 'sponsor_offer' ? draw('follow', odds.follow) * dials.shop : buy * odds.price * dials.now;
+        buys += buy;
       }
       const back = Math.min(1 - 1e-9, Math.max(1e-9, draw('back', odds.back)));
-      const ahead = visitsAhead(squash(logit(back) + tilt), usual) * visitDay;
+      const tomorrow = squash(logit(back) + tilt);
+      const ahead = visitsAhead(tomorrow, usual) * visitDay;
+      returns += tomorrow;
       today += money;
       later += ahead;
       squares += (money + ahead) ** 2;
@@ -241,7 +253,8 @@ export function think(input: BrainInput): BrainThought {
     today /= BRAIN_WORLDS;
     later /= BRAIN_WORLDS;
     const spread = Math.sqrt(Math.max(0, squares / BRAIN_WORLDS - (today + later) ** 2));
-    return { action: c.action, dropped: null, today: roundCents(today), later: roundCents(later), spread: roundCents(spread), score: roundCents(today + later - BRAIN_RISK * spread) };
+    return { action: c.action, dropped: null, today: roundCents(today), later: roundCents(later), spread: roundCents(spread), score: roundCents(today + later - BRAIN_RISK * spread),
+      back: roundCents(returns / BRAIN_WORLDS), ...(c.action === 'plus_offer' || c.action === 'store_offer' ? { paid: roundCents(buys / BRAIN_WORLDS) } : {}) };
   });
 
   const allowed = moves.filter((m) => m.dropped === null);
@@ -278,8 +291,8 @@ export interface StaffBrainResponse {
   readonly days: number;
   readonly campus: string | null;
   readonly policy: string;
-  /** `watching`: it thinks and the rules choose. `live`: it chooses for its half. */
-  readonly mode: 'watching' | 'live';
+  /** `watching`: it thinks and the rules choose. `live`: it chooses for its half. `won`, `lost`: C-01 is over, and it chooses for everyone it may think about, or for nobody. */
+  readonly mode: 'watching' | 'live' | 'won' | 'lost';
   readonly liveFrom: string | null;
   /** Decisions it thought about that had more than one allowed move, and how often it agreed with what was shown. */
   readonly thoughts: number;

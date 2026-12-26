@@ -10,8 +10,8 @@ import { realPlayer, type Db } from './shared.js';
 export interface MoneyRepository {
   /** Post every payment on record that has no event yet. Returns how many events were written. */
   post(now: Date): Promise<number>;
-  /** Totals of events at or after `since`: one campus, or (null) all. */
-  totals(since: Date, tenantId: string | null): Promise<platform.MoneyTotalRow[]>;
+  /** Totals of events at or after `since` (and before `until`): one campus, or (null) all. */
+  totals(since: Date, tenantId: string | null, until?: Date): Promise<platform.MoneyTotalRow[]>;
   /** Payments on record with no event, and events whose record no longer says so: one campus, or (null) all. */
   audit(now: Date, tenantId: string | null): Promise<platform.MoneyAudit>;
 }
@@ -80,13 +80,13 @@ export function money(db: Db): MoneyRepository {
       ON CONFLICT (source, kind, ref) DO NOTHING`;
   }
 
-  async function totals(since: Date, tenantId: string | null): Promise<platform.MoneyTotalRow[]> {
+  async function totals(since: Date, tenantId: string | null, until?: Date): Promise<platform.MoneyTotalRow[]> {
     return db.$queryRaw`
       SELECT source, currency, kind, sum(amount_cents)::float8 AS cents, count(*)::int AS events,
              coalesce(sum(amount_cents) FILTER (WHERE decision_action IS NOT NULL), 0)::float8 AS "offeredCents",
              (count(*) FILTER (WHERE decision_action IS NOT NULL))::int AS "offeredEvents"
       FROM money_events
-      WHERE at >= ${since} AND (${tenantId}::text IS NULL OR tenant_id = ${tenantId})
+      WHERE at >= ${since} ${until ? Prisma.sql`AND at < ${until}` : Prisma.empty} AND (${tenantId}::text IS NULL OR tenant_id = ${tenantId})
       GROUP BY source, currency, kind`;
   }
 

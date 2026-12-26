@@ -126,7 +126,7 @@ export function makePlusRoutes(platform: Platform): FastifyPluginAsync {
         });
         // Remembered so that deleting the account can close it before it is paid (PRIVACY.md §6).
         // One that could not be recorded is closed before anyone is given its address.
-        const kept = await repo.plus.rememberCheckout(account.userId, session.id).catch((err: unknown) => {
+        const kept = await repo.plus.rememberCheckout(account.userId, session.id, now).catch((err: unknown) => {
           platform.warn('plus: a checkout could not be recorded', err);
           return false;
         });

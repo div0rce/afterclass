@@ -1,0 +1,4 @@
+# The feed's Today card: its key says "Give me five" and plays the game right there, a player with no streak reads how it is won, and a day with no game says the next five are on their way (asked for Dec 25: play it where it is pressed, with more engaging words than "Play"). A signed-in player who asks for / or /signin lands on the feed, so those show it too
+/feed
+/
+/signin

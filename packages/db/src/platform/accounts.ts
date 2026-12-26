@@ -71,10 +71,11 @@ export interface MailSwitches {
   readonly rivalEmail: boolean;
   readonly rivalInbox: boolean;
   readonly weeklyEmail: boolean;
+  readonly offers: boolean;
 }
 
 /** Each switch and the "User" column that stores when it was turned off. */
-export const MAIL_COLUMNS = { rivalEmail: 'rivalEmailOffAt', rivalInbox: 'rivalInboxOffAt', weeklyEmail: 'weeklyEmailOffAt' } as const;
+export const MAIL_COLUMNS = { rivalEmail: 'rivalEmailOffAt', rivalInbox: 'rivalInboxOffAt', weeklyEmail: 'weeklyEmailOffAt', offers: 'offersOffAt' } as const;
 
 /** A player as shown anywhere: name, equipped cosmetics, guild tag. Art is opaque JSON here. */
 export interface CardRow {
@@ -123,7 +124,7 @@ export function accounts(db: Db) {
       select: {
         id: true, publicHandle: true, displayName: true, bio: true, createdAt: true, onboardedAt: true,
         phoneVerifiedAt: true, smsMarketingConsentAt: true, releaseEmailOptInAt: true,
-        rivalEmailOffAt: true, rivalInboxOffAt: true, weeklyEmailOffAt: true,
+        rivalEmailOffAt: true, rivalInboxOffAt: true, weeklyEmailOffAt: true, offersOffAt: true,
         profileVisibility: true, friendRequestPolicy: true, activityVisibility: true, referralCode: true,
         graduationYear: true, adultAttestedAt: true, minorSaidAt: true, instagramHandle: true,
         profileColor: true, profileCard: true, look: true, hall: true,
@@ -140,7 +141,7 @@ export function accounts(db: Db) {
       phoneVerified: u.phoneVerifiedAt !== null,
       smsMarketing: u.smsMarketingConsentAt !== null,
       releaseEmail: u.releaseEmailOptInAt !== null,
-      mail: { rivalEmail: u.rivalEmailOffAt === null, rivalInbox: u.rivalInboxOffAt === null, weeklyEmail: u.weeklyEmailOffAt === null },
+      mail: { rivalEmail: u.rivalEmailOffAt === null, rivalInbox: u.rivalInboxOffAt === null, weeklyEmail: u.weeklyEmailOffAt === null, offers: u.offersOffAt === null },
       profileVisibility: u.profileVisibility,
       friendRequestPolicy: u.friendRequestPolicy,
       activityVisibility: u.activityVisibility,

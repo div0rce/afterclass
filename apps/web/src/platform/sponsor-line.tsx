@@ -6,13 +6,12 @@
 // the browser so the one request is the one view counted.
 import './sponsor.css';
 import { useEffect, useState, type ReactElement } from 'react';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import { api, useApi } from './api';
+import { DealKey, dealLine } from './shop-deal';
 
-const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
-
-/** A sponsor's coupon offer: one code per player, claimed on a tap and the same code on every tap after. */
-function CouponOffer({ id, sponsor, offer }: { readonly id: string; readonly sponsor: string; readonly offer: string }): ReactElement {
+/** A shop's deal: taken on a tap, kept under You, and used from here or there. */
+function CouponOffer({ id, offer }: { readonly id: string; readonly offer: string }): ReactElement {
   const [got, setGot] = useState<platform.PlayerCoupon | null>(null);
   const [said, setSaid] = useState('');
   const [busy, setBusy] = useState(false);
@@ -21,7 +20,7 @@ function CouponOffer({ id, sponsor, offer }: { readonly id: string; readonly spo
     void api<platform.PlayerCoupon>('POST', `/api/v1/slots/coupon/${encodeURIComponent(id)}`, {}).then((res) => {
       setBusy(false);
       if (res.ok && res.data) return setGot(res.data);
-      setSaid(res.status === 401 ? 'Sign in to get a code.' : res.message);
+      setSaid(res.status === 401 ? 'Sign in to get this deal.' : res.message);
     });
   };
   return (
@@ -31,14 +30,12 @@ function CouponOffer({ id, sponsor, offer }: { readonly id: string; readonly spo
       </span>
       {got ? (
         <span className="ac-slot-claimed">
-          <code className="ac-slot-code">{got.code}</code>
-          <span className="ac-small">
-            {got.redeemedAt ? 'Used.' : `Show it at ${sponsor} by ${DAY.format(new Date(got.redeemBy))}. It is also under You.`}
-          </span>
+          <DealKey coupon={got} onChange={setGot} className="ac-slot-go" />
+          <span className="ac-small">{dealLine(got)} It is also under You.</span>
         </span>
       ) : (
         <button type="button" className="ac-slot-go" disabled={busy} onClick={claim}>
-          Get my code
+          Get this deal
         </button>
       )}
       {said ? (
@@ -68,7 +65,7 @@ export function SlotLineView({ line }: { readonly line: platform.SlotLine }): Re
           <a className="ac-slot-go" href={line.href} rel="sponsored noopener noreferrer" target="_blank">
             Visit<span className="ac-sr"> {line.sponsor} (opens their site)</span>
           </a>
-          {line.coupon ? <CouponOffer id={line.id} sponsor={line.sponsor} offer={line.coupon} /> : null}
+          {line.coupon ? <CouponOffer id={line.id} offer={line.coupon} /> : null}
         </div>
       </aside>
     );
@@ -103,22 +100,25 @@ export function SlotLine({ slot, event }: { readonly slot: platform.SponsorSlot;
   return line ? <SlotLineView line={line} /> : null;
 }
 
-/** The player's coupon codes, on the You page. Nothing at all when they hold none. */
+/** The player's deals, on the You page. Nothing at all when they hold none. */
 export function MyCoupons(): ReactElement | null {
   const mine = useApi<platform.CouponsResponse>('/api/v1/coupons');
-  const coupons = mine.data?.coupons ?? [];
+  // A deal used on this page since the list was read.
+  const [changed, setChanged] = useState<ReadonlyMap<string, platform.PlayerCoupon>>(new Map());
+  // One that is over leaves the list.
+  const coupons = (mine.data?.coupons ?? []).map((c) => changed.get(c.id) ?? c).filter((c) => c.state !== 'over');
   if (coupons.length === 0) return null;
   return (
-    <section className="ac-card ac-coupons" aria-label="Your coupon codes">
-      <h2 className="ac-small">Your coupon codes</h2>
+    <section className="ac-card ac-coupons" aria-label="Your deals">
+      <h2 className="ac-small">Your deals</h2>
       <ul>
         {coupons.map((c) => (
-          <li key={c.code}>
-            <code className="ac-slot-code">{c.code}</code>
+          <li key={c.id}>
             <span>
-              <b>{c.sponsor}</b>: {c.offer}
+              <b>{c.sponsor}</b>: {platform.dealText(c.offer, c.minCents)}
             </span>
-            <span className="ac-dim ac-small">{c.redeemedAt ? `Used ${DAY.format(new Date(c.redeemedAt))}` : `Show it by ${DAY.format(new Date(c.redeemBy))}`}</span>
+            <span className="ac-dim ac-small">{dealLine(c)}</span>
+            <DealKey coupon={c} onChange={(now) => setChanged((had) => new Map(had).set(now.id, now))} className="ac-btn ac-btn--small" />
           </li>
         ))}
       </ul>

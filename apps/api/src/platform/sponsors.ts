@@ -6,9 +6,11 @@
 //   GET  /api/v1/slots/go/:id           a click: counted, then a 302 to the sponsor's link (or the
 //                                       house line's page). Never a link a client sent.
 //   /api/v1/staff/sponsors...           admins make sponsors and placements; a second admin approves.
-//   POST /api/v1/slots/coupon/:id       a signed-in player claims their code for a live placement's offer.
-//   GET  /api/v1/coupons                the player's own codes.
-//   POST /api/v1/staff/coupons/redeem   staff mark a code redeemed (Idempotency-Key required).
+//   POST /api/v1/slots/coupon/:id       a signed-in player takes a live placement's deal.
+//   GET  /api/v1/coupons                the player's own deals.
+//   POST /api/v1/coupons/:id/activate   the player uses one: live on their screen for the cashier.
+//   GET  /api/v1/coupons/:id/screen     whether a screen is still the one showing it.
+//   POST /api/v1/staff/sponsors/:id/deal  how often a player may use the shop's deal.
 //   GET  /api/v1/staff/sponsor-report   admins: per sponsor per month, from the day counters (or CSV).
 //   POST /api/v1/staff/sponsor-invoices            admins bill a shop: Stripe makes and sends the invoice.
 //   POST /api/v1/staff/sponsor-invoices/:id/send   try again when Stripe did not answer the first time.
@@ -22,8 +24,7 @@
 // account adds nothing.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts } from '@quad/core';
-import type { CouponRow, InvoiceRow } from '@quad/db';
-import { readIdempotencyKey } from '../routes/idempotency.js';
+import type { CouponRow, DealUseRow, InvoiceRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, param, requireAccount, requireStaff } from './http.js';
 import { moneyOpen } from './money-gates.js';
@@ -39,10 +40,33 @@ const DAY_MS = 86_400_000;
 const REPORT_MONTHS = 12;
 const REPORT_MONTHS_MAX = 36;
 
-const couponView = (r: CouponRow): contracts.PlayerCoupon => ({
-  code: r.code, sponsor: r.placement.sponsor.name, offer: r.placement.coupon ?? '', claimedAt: r.claimedAt.toISOString(),
-  redeemBy: contracts.couponRedeemBy(r.placement.endsAt).toISOString(), redeemedAt: r.redeemedAt?.toISOString() ?? null,
-});
+/** What decides a player's deals: their uses so far, Afterclass+, and whether the sponsors money gate is open. */
+interface Holder {
+  readonly uses: readonly DealUseRow[];
+  readonly member: boolean;
+  readonly open: boolean;
+  readonly now: Date;
+}
+
+/** One use of a deal: its period, and where it stands. */
+const standing = (r: CouponRow, { uses, member, open, now }: Holder): { day: string; period: string; every: contracts.MemberDealEvery; state: contracts.DealState; active: DealUseRow | null } => {
+  const day = campusDay(now, r.tenantId);
+  const every = contracts.dealEveryFor(member, r.every, r.everyPlus);
+  const period = contracts.dealPeriod(every, day, r.placement.id, now);
+  const live = open && contracts.placementState(r.placement, now) === 'live';
+  const state = contracts.dealState({ codeId: r.id, sponsorId: r.placement.sponsor.id, period, live, useBy: contracts.couponRedeemBy(r.placement.endsAt) }, uses, now);
+  return { day, period, every, state, active: uses.find((u) => u.codeId === r.id && u.activeUntil > now) ?? null };
+};
+
+const couponView = (r: CouponRow, holder: Holder): contracts.PlayerCoupon => {
+  const { day, every, state, active } = standing(r, holder);
+  const { now } = holder;
+  return {
+    id: r.id, sponsor: r.placement.sponsor.name, offer: r.placement.coupon ?? '', minCents: r.placement.couponMinCents, look: contracts.shopLook(r.placement.sponsor.name, r.placement.sponsor), every, state,
+    claimedAt: r.claimedAt.toISOString(), redeemBy: contracts.couponRedeemBy(r.placement.endsAt).toISOString(),
+    activeMs: active ? active.activeUntil.getTime() - now.getTime() : 0, againOn: state === 'used' || state === 'active' ? contracts.dealAgain(every, day) : null,
+  };
+};
 
 const invoiceBrief = (b: InvoiceRow): NonNullable<contracts.StaffPlacement['invoice']> => ({ id: b.id, status: b.status, amountCents: b.amountCents, paidAt: b.paidAt?.toISOString() ?? null });
 
@@ -112,8 +136,14 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
   const desk = { preHandler: platform.limit('staff-desk', 120, 60) };
   const act = { preHandler: platform.limit('staff-act', 60, 60) };
   const claims = { preHandler: platform.limit('coupon-claims', 30, 3600) };
-  // A busy counter can redeem a lot in a minute; a code cannot be guessed past this (about 49 random bits).
-  const redeems = { preHandler: platform.limit('coupon-redeems', 120, 60) };
+  const activations = { preHandler: platform.limit('coupon-activations', 60, 3600) };
+  // An open screen asks every ten seconds whether it is still the one: 180 in its half hour, and room for a few.
+  const screens = { preHandler: platform.limit('coupon-screens', 900, 3600) };
+
+  const holderOf = async (userId: string, now: Date): Promise<Holder> => {
+    const [uses, member, open] = await Promise.all([repo.sponsors.usesOf(userId), repo.plus.isPlus(userId, now), moneyOpen(platform, 'sponsors')]);
+    return { uses, member, open, now };
+  };
 
   const count = async (metric: string, key: string, account: { userId: string; tenantId: string } | null): Promise<void> => {
     try {
@@ -145,7 +175,7 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
         line = {
           kind: 'sponsor', id: pick.id, sponsor: pick.sponsor.name, text: pick.text,
           ...(pick.imageUrl ? { image: pick.imageUrl } : {}), href: `/api/v1/slots/go/${encodeURIComponent(pick.id)}`,
-          ...(pick.coupon ? { coupon: pick.coupon } : {}),
+          ...(pick.coupon ? { coupon: contracts.dealText(pick.coupon, pick.couponMinCents) } : {}),
         };
         await count(contracts.SLOT_VIEW_METRIC, pick.id, account);
       } else {
@@ -196,12 +226,12 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       const handle = (id: string): string => cards.get(id)?.handle ?? 'former staff';
       noStore(reply);
       return reply.send({
-        sponsors: list.map((s) => ({ id: s.id, name: s.name, notes: s.notes, category: s.category as contracts.SponsorCategory, look: contracts.shopLook(s.name, s), lookSet: Boolean(s.artKind || s.artColor || s.logoUrl) })),
+        sponsors: list.map((s) => ({ id: s.id, name: s.name, notes: s.notes, category: s.category as contracts.SponsorCategory, look: contracts.shopLook(s.name, s), every: s.dealEvery as contracts.DealEvery, everyPlus: s.dealEveryPlus as contracts.MemberDealEvery, lookSet: Boolean(s.artKind || s.artColor || s.logoUrl) })),
         placements: rows.map((r) => ({
           id: r.id, sponsor: { id: r.sponsor.id, name: r.sponsor.name, category: r.sponsor.category }, campus: r.tenantId, slot: r.slot as contracts.PlacementSlot, event: r.eventSlug, text: r.text, image: r.imageUrl, link: r.link,
           startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString(), state: contracts.placementState(r, now),
           createdBy: handle(r.createdByUserId), reviewedBy: r.reviewedByUserId ? handle(r.reviewedByUserId) : null, mine: r.createdByUserId === account.userId,
-          coupon: r.coupon, weight: r.weight, billing: r.billing,
+          coupon: r.coupon, couponMinCents: r.couponMinCents, weight: r.weight, billing: r.billing,
           invoice: r.invoiceId && billOf.has(r.invoiceId) ? invoiceBrief(billOf.get(r.invoiceId) as InvoiceRow) : null,
           ...(totals.get(r.id) ?? { views: 0, clicks: 0, claimed: 0, redeemed: 0 }),
         })),
@@ -244,6 +274,19 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       const row = await repo.sponsors.setLook({ id: param(request, 'id'), artKind: kind, artColor: color === null ? null : color.toLowerCase(), logoUrl: logo, byUserId: account.userId, tenantId: account.tenantId });
       if (!row) return fail(reply, request, 404, 'NOT_FOUND', 'No sponsor by that id.');
       return reply.send({ look: contracts.shopLook(row.name, row) } satisfies { look: contracts.ShopLook });
+    });
+
+    // How often one player may use the shop's deal: its owner decides, staff write it down.
+    app.post('/api/v1/staff/sponsors/:id/deal', act, async (request, reply) => {
+      const account = requireStaff(request, reply, 'admin');
+      if (!account) return reply;
+      const every = body(request)['every'];
+      if (!contracts.isDealEvery(every)) return fail(reply, request, 422, 'VALIDATION_ERROR', `Say how often: ${contracts.DEAL_EVERY.join(', ')}.`);
+      const everyPlus = body(request)['everyPlus'] ?? 'any';
+      if (!contracts.isMemberDealEvery(everyPlus)) return fail(reply, request, 422, 'VALIDATION_ERROR', `Say how often for a member: ${contracts.MEMBER_DEAL_EVERY.join(', ')}.`);
+      const row = await repo.sponsors.setDealEvery({ id: param(request, 'id'), every, everyPlus, byUserId: account.userId, tenantId: account.tenantId });
+      if (!row) return fail(reply, request, 404, 'NOT_FOUND', 'No sponsor by that id.');
+      return reply.send({ every, everyPlus } satisfies Pick<contracts.StaffSponsor, 'every' | 'everyPlus'>);
     });
 
     app.post('/api/v1/staff/sponsor-placements', act, async (request, reply) => {
@@ -289,9 +332,14 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       if (coupon !== null && (coupon.length < 3 || coupon.length > contracts.COUPON_OFFER_MAX)) {
         return fail(reply, request, 422, 'VALIDATION_ERROR', `Write the coupon offer in 3 to ${contracts.COUPON_OFFER_MAX} characters, or leave it empty.`);
       }
+      // Every new deal has one: the owner picks the amount.
+      const couponMinCents = input['couponMinCents'] ?? null;
+      if (coupon === null ? couponMinCents !== null : !contracts.isDealMinimum(couponMinCents)) {
+        return fail(reply, request, 422, 'VALIDATION_ERROR', 'A deal needs its minimum order, from $1 to $500.');
+      }
       const refused = contracts.sponsorRefusal(sponsor.category, sponsor.name, text, link, ...(coupon ? [coupon] : []));
       if (refused) return fail(reply, request, 422, 'VALIDATION_ERROR', refused);
-      const row = await repo.sponsors.createPlacement({ sponsorId: sponsor.id, tenantId, slot, eventSlug, text, imageUrl, link, startsAt, endsAt, coupon, weight, billing, byUserId: account.userId, actorTenantId: account.tenantId });
+      const row = await repo.sponsors.createPlacement({ sponsorId: sponsor.id, tenantId, slot, eventSlug, text, imageUrl, link, startsAt, endsAt, coupon, couponMinCents: contracts.isDealMinimum(couponMinCents) ? couponMinCents : null, weight, billing, byUserId: account.userId, actorTenantId: account.tenantId });
       return reply.status(201).send({ id: row.id, state: contracts.placementState(row, platform.now()) });
     });
 
@@ -334,34 +382,49 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       if (!row || !seen || !row.coupon || contracts.placementState(row, now) !== 'live' || !(await moneyOpen(platform, 'sponsors'))) return fail(reply, request, 404, 'NOT_FOUND', 'No offer to claim here right now.');
       const claimed = await repo.sponsors.claim({ placementId: row.id, userId: account.userId, tenantId: account.tenantId, day: campusDay(now, account.tenantId), now });
       noStore(reply);
-      return reply.status(claimed.created ? 201 : 200).send(couponView(claimed.row));
+      return reply.status(claimed.created ? 201 : 200).send(couponView(claimed.row, await holderOf(account.userId, now)));
     });
 
     app.get('/api/v1/coupons', async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
-      const rows = await repo.sponsors.codesOf(account.userId);
+      const [rows, holder] = await Promise.all([repo.sponsors.codesOf(account.userId), holderOf(account.userId, platform.now())]);
       noStore(reply);
-      return reply.send({ coupons: rows.map(couponView) } satisfies contracts.CouponsResponse);
+      return reply.send({ coupons: rows.map((r) => couponView(r, holder)) } satisfies contracts.CouponsResponse);
     });
 
-    // Admins at the player's campus (or the operator) mark a code used, at the counter or from a list the
-    // sponsor sends. Single use is the database's: see repo.sponsors.redeem.
-    app.post('/api/v1/staff/coupons/redeem', redeems, async (request, reply) => {
-      const account = requireStaff(request, reply, 'admin');
+    // The player uses their own deal: from now it is live on one screen, for the cashier, until its end.
+    // A second call while it is live is the same use, moved to the screen that asks.
+    app.post('/api/v1/coupons/:id/activate', activations, async (request, reply) => {
+      const account = requireAccount(request, reply);
       if (!account) return reply;
-      const key = readIdempotencyKey(request);
-      if (!key.ok) return fail(reply, request, 400, 'VALIDATION_ERROR', key.message);
-      const code = contracts.readCouponCode(body(request)['code']);
-      if (!code) return fail(reply, request, 422, 'VALIDATION_ERROR', 'A code looks like ABCDE-23456.');
-      const row = await repo.sponsors.findCode(code);
-      if (!row || (account.role !== 'operator' && row.tenantId !== account.tenantId)) return fail(reply, request, 404, 'NOT_FOUND', 'No such code here.');
+      const screen = body(request)['screen'];
+      if (!contracts.isScreenId(screen)) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say which screen: { screen }.');
+      const row = await repo.sponsors.codeOf(param(request, 'id'), account.userId);
+      if (!row) return fail(reply, request, 404, 'NOT_FOUND', 'No such deal of yours.');
       const now = platform.now();
-      if (!row.redeemedAt && now > contracts.couponRedeemBy(row.placement.endsAt)) return fail(reply, request, 409, 'CONFLICT', 'This code has expired.');
-      const done = await repo.sponsors.redeem({ id: row.id, key: key.key, byUserId: account.userId, now, day: campusDay(now, row.tenantId) });
+      const { day, period, state } = standing(row, await holderOf(account.userId, now));
       noStore(reply);
-      if (done.outcome === 'taken') return fail(reply, request, 409, 'CONFLICT', `Already redeemed on ${done.redeemedAt.toISOString()}.`);
-      return reply.send({ code: row.code, sponsor: row.placement.sponsor.name, offer: row.placement.coupon ?? '', redeemedAt: done.redeemedAt.toISOString() } satisfies contracts.RedeemResponse);
+      if (state === 'over') return fail(reply, request, 409, 'CONFLICT', 'This deal is over.');
+      const outcome = state === 'used' ? 'used' : await repo.sponsors.activate({
+        id: row.id, userId: account.userId, tenantId: row.tenantId, sponsorId: row.placement.sponsor.id, placementId: row.placement.id, period, screen, now,
+        until: new Date(now.getTime() + contracts.DEAL_ACTIVE_MINUTES * 60_000), day,
+      });
+      if (outcome === 'busy') return fail(reply, request, 409, 'CONFLICT', 'Another deal of yours is on. Start this one when it ends.');
+      if (outcome === 'used') return fail(reply, request, 409, 'CONFLICT', 'You have used this deal.');
+      const coupon = couponView(row, await holderOf(account.userId, now));
+      return reply.status(outcome === 'started' ? 201 : 200).send({ started: outcome === 'started', coupon } satisfies contracts.ActivateResponse);
+    });
+
+    app.get('/api/v1/coupons/:id/screen', screens, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const row = await repo.sponsors.codeOf(param(request, 'id'), account.userId);
+      if (!row) return fail(reply, request, 404, 'NOT_FOUND', 'No such deal of yours.');
+      const now = platform.now();
+      const active = (await repo.sponsors.usesOf(account.userId)).find((u) => u.codeId === row.id && u.activeUntil > now);
+      noStore(reply);
+      return reply.send({ here: active !== undefined && active.screen === ((request.query ?? {}) as Record<string, unknown>)['screen'], activeMs: active ? active.activeUntil.getTime() - now.getTime() : 0 } satisfies contracts.ScreenResponse);
     });
 
     // ---- Billing a shop (docs/SPONSORS.md §12) ----
@@ -497,10 +560,14 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       const asked = Number(query['months'] ?? REPORT_MONTHS);
       const months = Number.isInteger(asked) ? Math.min(Math.max(asked, 1), REPORT_MONTHS_MAX) : REPORT_MONTHS;
       const since = reportSince(platform.now(), months);
-      const rows = await repo.sponsors.monthly(since, account.role === 'operator' ? null : account.tenantId);
-      const out: contracts.SponsorMonth[] = rows.map((r) => ({
-        month: r.month, sponsor: { id: r.sponsorId, name: r.sponsorName }, views: r.views, clicks: r.clicks, claimed: r.claimed, redeemed: r.redeemed, visits: r.visits, repeats: r.repeats,
-      }));
+      const campus = account.role === 'operator' ? null : account.tenantId;
+      const [rows, sold] = await Promise.all([repo.sponsors.monthly(since, campus), repo.registers.sales({ since, tenantId: campus, sponsorId: null })]);
+      const out = contracts.withSales(
+        rows.map((r) => ({
+          month: r.month, sponsor: { id: r.sponsorId, name: r.sponsorName }, views: r.views, clicks: r.clicks, claimed: r.claimed, redeemed: r.redeemed, visits: r.visits, repeats: r.repeats, sales: null,
+        })),
+        sold,
+      );
       noStore(reply);
       if (query['format'] === 'csv') {
         return reply

@@ -62,3 +62,11 @@ export const uncovered = (routes, parts = PARTS) => routes.filter((r) => r.inclu
  * values to a `[part]` page (a record a seed just made), after the ones in PARTS.
  */
 export const addresses = (routes, me, parts = PARTS, more = {}) => routes.flatMap((r) => (r.includes('[') ? [...new Set([...parts[r], ...(more[r] ?? [])])].map((v) => r.replace(/\[[^\]]+\]/, v === 'me' ? me : v)) : [r]));
+
+/** Staff pages whose numbers move as people use the site. */
+const COUNTS = ['/admin/growth', '/admin/visits', '/admin/board'];
+
+/** Splits staff pages into the ones that count what players do and the rest, each in the order given. */
+export function countsFirst(urls) {
+  return { counts: urls.filter((u) => COUNTS.includes(u)), rest: urls.filter((u) => !COUNTS.includes(u)) };
+}

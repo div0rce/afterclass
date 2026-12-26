@@ -192,8 +192,7 @@ export function First({ view }: { readonly view: View }): ReactElement {
 /** The panel before anybody knows who is here: the shapes of a heading, a field and a key. */
 export function Bones(): ReactElement {
   return (
-    <div className="st-bones" role="status">
-      <span className="ac-sr">Loading…</span>
+    <div className="st-bones" role="status" aria-label="Loading">
       <i />
       <i />
       <i />

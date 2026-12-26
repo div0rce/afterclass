@@ -5,7 +5,7 @@
 //
 // "By the time the card was chosen" is read from the decision: only a known adult is ever thought about,
 // so a stored thought says so. `adultAttestedAt` cannot: every checkout writes it again.
-import { realPlayer, type Db } from './shared.js';
+import { honestPlayer, realPlayer, type Db } from './shared.js';
 
 /** The counts and facts as `@quad/core` takes them (platform/brain.ts says what each one means). */
 export interface BrainCountRow {
@@ -59,7 +59,7 @@ export function brain(db: Db) {
         FROM decisions d JOIN "User" u ON u.id = d.user_id
         WHERE d.created_at >= ${since} AND d.created_at < ${until} AND d.surface = 'home'
           AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId})
-          AND d.thought IS NOT NULL AND u."adultAttestedAt" IS NOT NULL AND u."minorSaidAt" IS NULL AND NOT u."isSynthetic"
+          AND d.thought IS NOT NULL AND u."adultAttestedAt" IS NOT NULL AND u."minorSaidAt" IS NULL AND NOT u."isSynthetic" AND ${honestPlayer('u.id')}
           AND (SELECT count(*) FROM jsonb_array_elements(d.candidates) c WHERE (c->>'eligible')::boolean) > 1
           -- When the brain chose, its own rules may have left one move of several eligible ones.
           AND (d.policy NOT LIKE 'brain-%' OR (d.thought->>'choices')::int > 1)
@@ -94,7 +94,7 @@ export function brain(db: Db) {
         SELECT d.user_id, min(d.created_at) AS first_at
         FROM decisions d JOIN "User" u ON u.id = d.user_id
         WHERE d.created_at >= ${since} AND d.created_at < ${until} AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId})
-          AND d.thought IS NOT NULL AND u."adultAttestedAt" IS NOT NULL AND u."minorSaidAt" IS NULL AND NOT u."isSynthetic"
+          AND d.thought IS NOT NULL AND u."adultAttestedAt" IS NOT NULL AND u."minorSaidAt" IS NULL AND NOT u."isSynthetic" AND ${honestPlayer('u.id')}
         GROUP BY d.user_id
       ),
       here AS (
@@ -172,7 +172,57 @@ export function brain(db: Db) {
     return { differs, arms };
   }
 
-  return { learned, player, read };
+  /**
+   * C-01, one row per player from their first thought while it was choosing (never before `since`): what
+   * they paid less what was taken back, and their days here on any page from `visitsSince` on.
+   */
+  async function halves(input: { since: Date; visitsSince: Date }): Promise<Array<{ arm: 'brain' | 'rules'; cents: number; visits: number }>> {
+    return db.$queryRaw`
+      WITH mine AS (
+        SELECT d.user_id, min(d.thought->>'arm') AS arm, min(d.created_at) AS first_at
+        FROM decisions d
+        WHERE d.created_at >= ${input.since} AND d.thought IS NOT NULL AND (d.thought->>'live')::boolean AND ${realPlayer('d.user_id')}
+        GROUP BY d.user_id
+      )
+      SELECT arm,
+        coalesce((SELECT sum(m.amount_cents) FROM money_events m WHERE m.user_id = mine.user_id AND m.currency = 'usd' AND m.at >= mine.first_at), 0)::int AS cents,
+        (SELECT count(*) FROM (
+          SELECT d.created_at::date FROM decisions d WHERE d.user_id = mine.user_id AND d.created_at >= greatest(mine.first_at, ${input.visitsSince})
+          UNION SELECT s.started_at::date FROM sittings s WHERE s.user_id = mine.user_id AND s.started_at >= greatest(mine.first_at, ${input.visitsSince})
+        ) x)::int AS visits
+      FROM mine ORDER BY mine.user_id`;
+  }
+
+  /**
+   * What it said would happen and what did, over closed days: for each player-day, the last card shown,
+   * if its thought carries a forecast for that move. Paid means a payment tied to that card in the ledger's way.
+   */
+  async function forecasts(input: { now: Date; days: number }): Promise<Array<{ what: 'back' | 'paid'; p: number; days: number; hits: number }>> {
+    const today = startOfDay(input.now);
+    return db.$queryRaw`
+      WITH last AS (
+        SELECT DISTINCT ON (d.user_id, d.created_at::date) d.id, d.user_id, d.action, d.created_at, d.created_at::date AS day, d.thought
+        FROM decisions d
+        WHERE d.created_at >= ${daysFrom(today, -input.days)} AND d.created_at < ${daysFrom(today, -1)} AND d.surface = 'home' AND d.thought IS NOT NULL AND ${realPlayer('d.user_id')}
+        ORDER BY d.user_id, d.created_at::date, d.created_at DESC, d.id DESC
+      ),
+      said AS (SELECT l.*, (m->>'back')::float8 AS back, (m->>'paid')::float8 AS paid FROM last l CROSS JOIN LATERAL jsonb_array_elements(l.thought->'moves') m WHERE m->>'action' = l.action),
+      met AS (
+        SELECT 'back' AS what, round(s.back::numeric, 2)::float8 AS p,
+          EXISTS (SELECT 1 FROM decisions n WHERE n.user_id = s.user_id AND n.created_at >= s.day + 1 AND n.created_at < s.day + 2)
+          OR EXISTS (SELECT 1 FROM sittings v WHERE v.user_id = s.user_id AND v.started_at >= s.day + 1 AND v.started_at < s.day + 2) AS hit
+        FROM said s WHERE s.back IS NOT NULL
+        UNION ALL
+        SELECT 'paid', round(s.paid::numeric, 3)::float8,
+          EXISTS (SELECT 1 FROM money_events m WHERE m.user_id = s.user_id AND m.kind = 'paid' AND m.decision_action = s.action AND m.at >= s.created_at AND m.at <= s.created_at + interval '24 hours'
+            AND NOT EXISTS (SELECT 1 FROM money_events r WHERE r.source = m.source AND r.ref = m.ref AND r.kind = 'reversed')
+            AND NOT EXISTS (SELECT 1 FROM decisions n WHERE n.user_id = s.user_id AND n.action = s.action AND n.created_at > s.created_at AND n.created_at <= m.at))
+        FROM said s WHERE s.paid IS NOT NULL
+      )
+      SELECT what, p, count(*)::int AS days, (count(*) FILTER (WHERE hit))::int AS hits FROM met GROUP BY what, p ORDER BY what, p`;
+  }
+
+  return { learned, player, read, halves, forecasts };
 }
 
 export type BrainRepository = ReturnType<typeof brain>;

@@ -12,6 +12,9 @@
 // The list of pages is read from apps/web/src/app, so a new page is walked the day it is added. A page
 // with a `[part]` in its path needs an entry in PARTS below; without one this script fails and says so.
 //
+// Every page is also opened with its answers held back: it has to show the shape of what is coming, and
+// nothing already there may move when they land.
+//
 // The arcade is held to more than fitting (docs/FRONTEND.md §3, the arcade row): the week's game, the
 // line under it and both rows of covers in one laptop view, its key above the tab bar on a phone, art
 // that the card never covers, and a shelf with no row left short. Those are checked at the end, as a
@@ -22,7 +25,7 @@
 //
 //   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log AFTERCLASS_GAMES_FILE=/tmp/games.json DATABASE_URL=... node scripts/e2e-layout.mjs
 //   E2E_SHOTS=<folder> saves a screenshot of every page that fails. E2E_ONLY=/start,/plus walks only those.
-/* global document, getComputedStyle, location, window */
+/* global document, getComputedStyle, location, NodeFilter, window */
 import { createRequire } from 'node:module';
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -65,7 +68,7 @@ const PARTS = {
   '/d/[code]': ['n0tadr0p0000'],
   '/partners/plan/[token]': ['not-a-plan'],
   '/room/[handle]': ['me', 'no_such_player'],
-  '/admin/[section]': ['plus', 'growth', 'visits', 'reports'],
+  '/admin/[section]': ['plus', 'board', 'growth', 'visits', 'reports'],
   '/admin/events/[slug]': ['no-such-event'],
   '/events/[slug]': ['no-such-event'],
   '/guilds/[slug]': ['no-such-guild'],
@@ -336,6 +339,8 @@ function pages() {
 
 let failed = 0;
 let walked = 0;
+/** Pages that showed shapes while they loaded. */
+const loaded = new Set();
 function check(name, ok, detail = '') {
   if (!ok) failed += 1;
   if (!ok || process.env.E2E_VERBOSE) console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `\n       ${detail}` : ''}`);
@@ -458,6 +463,86 @@ async function wayBack(page, name, press) {
   check(`${name}: pressing the back key leaves the page`, left, pressed ? `still at ${page.url()}` : 'the key could not be pressed: something covers it');
 }
 
+/** What a player sees while a page waits for its answers, read in the page. */
+function waiting() {
+  const seen = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.top < window.innerHeight && getComputedStyle(el).visibility !== 'hidden' ? r : null;
+  };
+  const tabs = document.querySelector('.ac-tabs');
+  const floor = tabs && getComputedStyle(tabs).display !== 'none' ? tabs.getBoundingClientRect().top : window.innerHeight;
+  const words = [];
+  for (const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); walk.nextNode(); ) {
+    const el = walk.currentNode.parentElement;
+    const r = el && !el.closest('script, style, title') ? seen(el) : null;
+    if (r && r.width > 2 && /^\s*(loading|one moment|please wait)/i.test(walk.currentNode.data)) words.push(walk.currentNode.data.trim());
+  }
+  const bones = [...document.querySelectorAll('.bn')].filter(seen);
+  const drawn = [...document.querySelectorAll('.bn > *, .bn > * > *')].map(seen).filter(Boolean);
+  const foot = document.querySelector('.ac-foot');
+  const steady = {};
+  for (const [name, selector] of Object.entries({ 'the tickets': '.ac-bar-tix', 'the streak': '.sk-top', 'the bell': '.ac-bell', 'your face': '.ac-bar .ac-me', 'the title': '.ac-marquee h1' })) {
+    const el = document.querySelector(selector);
+    const r = el?.getBoundingClientRect();
+    // A title that turns into another one ("School not found") is a new title, not the same one moved.
+    if (r && r.width > 0) steady[`${name}${name === 'the title' ? ` "${el.textContent}"` : ''}`] = [Math.round(r.left), Math.round(r.top)];
+  }
+  return {
+    words,
+    bones: bones.length,
+    page: bones.some((el) => !el.classList.contains('bn-part')),
+    end: Math.round((Math.max(0, ...drawn.map((r) => Math.min(r.bottom, floor))) / floor) * 100),
+    foot: foot ? Math.round(floor - foot.getBoundingClientRect().top) : 0,
+    steady,
+  };
+}
+
+/**
+ * A page while it loads (docs/FRONTEND.md §9c-4). Every read is held back, as a slow connection would:
+ * the screen must show the shape of what is coming, never a word like "Loading", and when the answers
+ * land, what was already there must not have moved.
+ */
+async function loads(context, url) {
+  for (const size of ['phone', 'desktop']) {
+    const page = await context.newPage();
+    await page.setViewportSize(SIZES[size]);
+    let answer = () => {};
+    const held = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await page.route('**/api/v1/**', async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (route.request().method() === 'GET' && pathname !== '/api/v1/account') await held;
+      await route.continue().catch(() => {}); // the page may be closed by now
+    });
+    const name = `${url} while it loads @${size}`;
+    await page.goto(`${WEB}${url}`);
+    // The account answers first, as it does for a player; from there on the page is on its own.
+    await page.locator('.ac-bar .ac-me, .quad-bar, .rm-wait, main').first().waitFor({ timeout: 8000 }).catch(() => {});
+    await sleep(700);
+    const before = await page.evaluate(waiting);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/loading-${slug(url)}-${size}.png` });
+    check(`${name}: shapes, not words`, before.words.length === 0, before.words.join(', '));
+    if (before.page) {
+      check(`${name}: the shapes fill the first screen`, before.end >= (size === 'phone' ? 75 : 60), `they end ${before.end}% down it`);
+      check(`${name}: the page's foot waits below`, before.foot <= 0, `it stands ${before.foot}px up the first screen`);
+    }
+    answer();
+    await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+    await page.locator('.bn').first().waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
+    await sleep(150);
+    const after = await page.evaluate(waiting);
+    check(`${name}: the shapes give way to the page`, after.bones === 0, `${after.bones} still there`);
+    const moved = Object.entries(before.steady).flatMap(([what, [x, y]]) => {
+      const now = after.steady[what];
+      return now && Math.hypot(now[0] - x, now[1] - y) > 2 ? [`${what} moved ${now[0] - x}, ${now[1] - y}px`] : [];
+    });
+    check(`${name}: nothing moves when the answers land`, moved.length === 0, moved.join('\n       '));
+    loaded.add(before.bones > 0 ? url : '');
+    await page.close();
+  }
+}
+
 async function open(page, url) {
   await page.goto(url);
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // a game keeps a socket open
@@ -476,7 +561,7 @@ if (missing.length > 0) {
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const run = Date.now().toString(36);
 const pg = createRequire(new URL('../packages/db/package.json', import.meta.url))('pg');
-const db = new pg.Client({ connectionString: DATABASE_URL });
+const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
 await db.connect();
 try {
@@ -519,6 +604,12 @@ try {
     }
     await page.close();
   }
+  // ---- Every page while its answers are on the way ----------------------------------------------------
+  for (const url of urls) if (url !== '/start') await loads(player, url);
+  loaded.delete('');
+  console.log(`layout e2e: ${loaded.size} pages draw their shapes while they load`);
+  if (!ONLY) check('the pages that wait for an answer draw its shape', loaded.size >= 30, [...loaded].join(' '));
+
   // A page nobody made: the not-found screen.
   if (!ONLY) {
     const page = await guest.newPage();
