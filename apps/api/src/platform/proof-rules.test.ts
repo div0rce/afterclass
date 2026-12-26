@@ -103,8 +103,27 @@ const counts = (over: Partial<platform.ProofCounts> = {}): platform.ProofCounts 
 
 describe('a shop’s month', () => {
   it('takes what was left out off the counts, and keeps a visit whose account is gone', () => {
-    const acts = [act({ tapped: true }), act({ userId: 'mod', staff: true, repeat: true }), act({ kind: 'code', userId: 'mod', staff: true }), act({ kind: 'used', userId: 'mod', staff: true }), act({ sponsorId: 'bagels', userId: 'mod', staff: true })];
+    const acts = [act({ tapped: true }), act({ userId: 'mod', staff: true, repeat: true }), act({ kind: 'took', userId: 'mod', staff: true }), act({ kind: 'activated', userId: 'mod', staff: true }), act({ sponsorId: 'bagels', userId: 'mod', staff: true })];
     expect(platform.monthProof([counts()], acts)).toEqual([{ ...counts(), claimed: 1, redeemed: 0, visits: 2, repeats: 0, tapped: 1, setAside: { staff: 2 } }]);
+  });
+
+  it('counts every activation of a deal, takes off every one that is set aside, and names that deal once', () => {
+    const weekly = (userId: string, over: Partial<Act> = {}): Act[] => [0, 7, 14].map((d) => act({ kind: 'activated', ref: 'offer', userId, minutes: 60 + d * 1440, ...over }));
+    const took = (userId: string, over: Partial<Act> = {}): Act => act({ kind: 'took', ref: 'offer', userId, ...over });
+    const [row] = platform.monthProof([counts({ claimed: 2, redeemed: 6, visits: 0, repeats: 0 })], [took('u1'), ...weekly('u1'), took('mod', { staff: true }), ...weekly('mod', { staff: true })]);
+    expect(row).toMatchObject({ claimed: 1, redeemed: 3, setAside: { staff: 1 } });
+    // Taken last month, activated in this one: still taken off, and still said.
+    expect(platform.monthProof([counts({ claimed: 0, redeemed: 3, visits: 0, repeats: 0 })], weekly('mod', { staff: true }))[0]).toMatchObject({ claimed: 0, redeemed: 0, setAside: { staff: 1 } });
+  });
+
+  it('leaves out what a farm activates, whenever it does, and never two friends using a deal again', () => {
+    const ring = Array.from({ length: 4 }, (_, i) => act({ kind: 'took', ref: 'offer', userId: `r${i}`, inviterId: 'boss', played: false, minutes: i }));
+    const later = ring.map((a, i) => act({ kind: 'activated', ref: 'offer', userId: a.userId, inviterId: 'boss', played: false, minutes: 1440 * (i + 1) }));
+    expect(why([...ring, ...later])).toEqual(Array.from({ length: 8 }, () => 'farm'));
+    // Taken in an earlier month, activated together in this one.
+    expect(why(later.map((a, i) => ({ ...a, at: new Date(T0 + i * 60_000) })))).toEqual(['farm', 'farm', 'farm', 'farm']);
+    const pair = ['a', 'b'].flatMap((userId) => [0, 30].map((minutes) => act({ kind: 'activated', ref: 'offer', userId, inviterId: 'boss', played: false, minutes })));
+    expect(why(pair)).toEqual([null, null, null, null]);
   });
 
   it('never goes below zero when a count was missed', () => {
@@ -120,7 +139,8 @@ describe('a shop’s month', () => {
 
   it('reads out only counts on record, and says when some were left out', () => {
     const base = { month: '2027-02', views: 1204, clicks: 61, claimed: 38, redeemed: 1, visits: 31, repeats: 4, tapped: 22, setAside: {} };
-    expect(platform.proofSays('Look Pizza', base)).toBe('Look Pizza, February 2027: 1 code was used at your counter; 38 students took your code; 31 visits to scan your item, 4 by someone who had been before; 1,204 times your card was shown and 61 tapped.');
+    expect(platform.proofSays('Look Pizza', base)).toBe('Look Pizza, February 2027: your deal was activated 1 time; 38 students took your deal; 31 visits to scan your item, 4 by someone who had been before; 1,204 times your card was shown and 61 tapped.');
+    expect(platform.proofSays('Look Pizza', { ...base, redeemed: 12 })).not.toMatch(/code|counter|used|sold|sale/i);
     expect(platform.proofSays('Look Pizza', { ...base, setAside: { staff: 2, farm: 4 } })).toContain('We left out 6 that did not look like real customers.');
     expect(platform.proofSays('Look Pizza', { ...base, views: 0, clicks: 0, claimed: 0, redeemed: 0, visits: 0, repeats: 0 })).toBe('Look Pizza, February 2027: nothing to report.');
   });

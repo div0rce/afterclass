@@ -34,7 +34,7 @@ async function shop(name = 'Look Pizza'): Promise<string> {
   return made.body.id;
 }
 async function offer(sponsorId: string): Promise<string> {
-  const made = await call<{ id: string }>(world, dean, 'POST', '/api/v1/staff/sponsor-placements', { sponsorId, slot: 'game', text: 'A slice after class.', link: 'https://pizza.example.com', coupon: 'Free garlic knots', startsAt: at(-HOUR).toISOString(), endsAt: at(20 * DAY).toISOString() });
+  const made = await call<{ id: string }>(world, dean, 'POST', '/api/v1/staff/sponsor-placements', { sponsorId, slot: 'game', text: 'A slice after class.', link: 'https://pizza.example.com', coupon: 'Free garlic knots', couponMinCents: 1800, startsAt: at(-HOUR).toISOString(), endsAt: at(20 * DAY).toISOString() });
   expect((await call(world, rosa, 'POST', `/api/v1/staff/sponsor-placements/${made.body.id}/approve`, {})).status).toBe(200);
   return made.body.id;
 }
@@ -45,6 +45,16 @@ async function drop(sponsorId: string, name = 'Counter pin'): Promise<string> {
 }
 const scan = async (p: Player, code: string): Promise<void> => {
   const res = await call(world, p, 'POST', `/api/v1/drops/${code}/claim`, {});
+  expect(res.status, res.raw).toBe(201);
+};
+
+const take = async (p: Player, placement: string): Promise<string> => {
+  const res = await call<platform.PlayerCoupon>(world, p, 'POST', `/api/v1/slots/coupon/${placement}`, {});
+  expect(res.status, res.raw).toBe(201);
+  return res.body.id;
+};
+const activate = async (p: Player, deal: string): Promise<void> => {
+  const res = await call(world, p, 'POST', `/api/v1/coupons/${deal}/activate`, { screen: 'ab'.repeat(16) });
   expect(res.status, res.raw).toBe(201);
 };
 
@@ -71,9 +81,8 @@ describe('the month a shop is told', () => {
     const placement = await offer(pizza);
     const [one, two] = [await drop(pizza), await drop(pizza, 'Second pin')];
     await call(world, ana, 'POST', '/api/v1/slots/game', {});
-    const code = (await call<platform.PlayerCoupon>(world, ana, 'POST', `/api/v1/slots/coupon/${placement}`, {})).body.code;
-    expect((await call(world, dean, 'POST', `/api/v1/slots/coupon/${placement}`, {})).status).toBe(201);
-    expect((await call(world, dean, 'POST', '/api/v1/staff/coupons/redeem', { code }, { 'idempotency-key': 'proof-1' })).status).toBe(200);
+    // Both activate it. The staff member's is taken off, so the shop is told of one.
+    for (const p of [ana, dean]) await activate(p, await take(p, placement));
     for (const p of [ana, ben, dean]) await scan(p, one);
     world.clock.now += HOUR;
     for (const p of [ana, dean]) await scan(p, two);
@@ -94,10 +103,37 @@ describe('the month a shop is told', () => {
 
     const staff = await call<platform.StaffProofResponse>(world, rosa, 'GET', '/api/v1/staff/sponsor-proof');
     expect(staff.body.proofs).toEqual([expect.objectContaining({ month: '2027-02', sponsor: { id: pizza, name: 'Look Pizza' }, campus: TENANT_ID, visits: 3, setAside: [{ why: 'staff', n: 3 }] })]);
-    expect(staff.body.proofs[0]?.says).toBe('Look Pizza, February 2027: 1 code was used at your counter; 1 student took your code; 3 visits to scan your item, 1 by someone who had been before; 1 time your card was shown. We left out 3 that did not look like real customers.');
+    expect(staff.body.proofs[0]?.says).toBe('Look Pizza, February 2027: your deal was activated 1 time; 1 student took your deal; 3 visits to scan your item, 1 by someone who had been before; 1 time your card was shown. We left out 3 that did not look like real customers.');
     for (const secret of ['ana', 'ben', ana.userId, ben.userId]) expect(staff.raw).not.toContain(`"${secret}"`);
     expect((await call(world, ben, 'GET', '/api/v1/staff/sponsor-proof')).status).toBe(403);
     expect((await call(world, null, 'GET', '/api/v1/staff/sponsor-proof')).status).toBe(401);
+  });
+
+  it('counts a deal once for each week it is activated, and takes off every one of a second account’s', async () => {
+    const pizza = await shop();
+    const placement = await offer(pizza);
+    const twin = await signIn(world, 'anatwo');
+    await prisma.user.updateMany({ where: { id: { in: [ana.userId, twin.userId] } }, data: { identityKey: 'one-mailbox' } });
+    const deals: Array<readonly [Player, string]> = [];
+    for (const p of [ana, ben, twin]) {
+      deals.push([p, await take(p, placement)]);
+      world.clock.now += 60_000;
+    }
+    // A day in each of three weeks, one of them in February.
+    for (const day of ['2027-02-27T17:00:00Z', '2027-03-02T17:00:00Z', '2027-03-09T17:00:00Z']) {
+      go(day);
+      for (const [p, deal] of deals) {
+        await activate(p, deal);
+        world.clock.now += 60_000;
+      }
+    }
+    expect(await prisma.sponsorDealUse.count()).toBe(9);
+    go('2027-04-04T12:00:00Z');
+    await pass();
+    expect(await rows()).toEqual([
+      expect.objectContaining({ month: '2027-02', claimed: 2, redeemed: 2, setAside: { twin: 1 } }),
+      expect.objectContaining({ month: '2027-03', claimed: 0, redeemed: 4, setAside: { twin: 1 } }),
+    ]);
   });
 
   it('files a visit under the campus day, so 11 PM on the last of the month is that month’s', async () => {

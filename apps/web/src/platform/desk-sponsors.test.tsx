@@ -5,7 +5,7 @@ import { Floors, Proofs } from './desk-sponsors';
 
 const proof: platform.StaffProof = {
   month: '2027-02', sponsor: { id: 's1', name: 'Look Pizza' }, campus: 'ten', views: 90, clicks: 7, claimed: 2, redeemed: 1, visits: 3, repeats: 1, tapped: 2,
-  setAside: [{ why: 'staff', n: 2 }, { why: 'farm', n: 4 }], says: 'Look Pizza, February 2027: 1 code was used at your counter.',
+  setAside: [{ why: 'staff', n: 2 }, { why: 'farm', n: 4 }], says: 'Look Pizza, February 2027: your deal was activated 1 time.',
 };
 
 describe('what shops are told', () => {
