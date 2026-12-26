@@ -68,7 +68,9 @@ enum Times {
             words.locale = Locale(identifier: "en_US")
             words.timeZone = zone
             words.dateFormat = "zzz"
-            self.zone = words.string(from: moment)
+            let name = words.string(from: moment)
+            // Apple's phones and Macs write London's winter as "GMT+0"; the site writes "GMT".
+            self.zone = name == "GMT+0" ? "GMT" : name
         }
     }
 
