@@ -86,7 +86,7 @@ private struct ReelBoard: View {
                 Drawing(Drawing.has(scene.art) ? scene.art : "quiet", playing: live, live: live, fill: fill)
             }
             if let score = scene.score { ScoreTray(score: score, paint: paint, size: size) }
-            if let film = scene.film { frame { Film(term: film, live: live) } }
+            if let film = scene.film { framed { Film(term: film, live: live) } }
             if scene.mystery == true { standing { Mystery(u: u) } } else if scene.art.hasPrefix("drop."), let item = scene.item { standing { ItemView(art: item) } }
             if let emblem = scene.emblem {
                 if scene.art.isEmpty {
@@ -117,7 +117,7 @@ private struct ReelBoard: View {
             .position(x: size.width / 2, y: size.height - 216 * u)
     }
 
-    private func frame(@ViewBuilder _ what: () -> some View) -> some View {
+    private func framed(@ViewBuilder _ what: () -> some View) -> some View {
         what()
             .clipShape(RoundedRectangle(cornerRadius: 8 * u))
             .padding(8 * u)
@@ -475,8 +475,9 @@ private struct SaidBars: View {
     private struct Up: Shape {
         func path(in rect: CGRect) -> Path {
             let k = rect.width / 12
+            let corners: [(CGFloat, CGFloat)] = [(6, 1), (11, 8), (8, 8), (8, 11), (4, 11), (4, 8), (1, 8)]
             var path = Path()
-            path.addLines([(6, 1), (11, 8), (8, 8), (8, 11), (4, 11), (4, 8), (1, 8)].map { CGPoint(x: rect.minX + $0.0 * k, y: rect.minY + $0.1 * k) })
+            path.addLines(corners.map { x, y in CGPoint(x: rect.minX + x * k, y: rect.minY + y * k) })
             path.closeSubpath()
             return path
         }

@@ -17,6 +17,8 @@ struct ReelCardView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var still
 
+    private static let rest: [CGFloat] = [0]
+    private static let shake: [CGFloat] = [0, -8, 8, -4, 0]
     private var play: ReelPlay { desk.play(stop) }
     private var live: Bool { desk.at == stop && desk.up }
 
@@ -30,7 +32,7 @@ struct ReelCardView: View {
             } vote: { row in
                 Task { await desk.vote(row, stop, card) }
             }
-            .phaseAnimator(still ? [0] : [0, -8, 8, -4, 0], trigger: missed(play)) { scene, x in scene.offset(x: x) } animation: { _ in .linear(duration: 0.07) }
+            .phaseAnimator(still ? Self.rest : Self.shake, trigger: missed(play)) { scene, x in scene.offset(x: x) } animation: { _ in .linear(duration: 0.07) }
             .overlay(alignment: .topTrailing) { corner(face, paint).padding(16) }
             .overlay(alignment: .topLeading) {
                 if let tag, desk.run.count == 0 { Pinned(text: tag, turn: -4).padding(16) }
