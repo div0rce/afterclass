@@ -21,3 +21,20 @@ export function hangTheSky() {
     body.style.top = '-165px';
   }
 }
+
+/**
+ * A photograph taken three times over with nothing changed between them. Two is not enough: a picture of a whole
+ * page resizes the window for a moment, and a strip that is put back in place by its page (Blackout's halls) was
+ * caught on its neighbor twice running, on a busy machine.
+ */
+export async function steadyShot(take, wait, { same = 3, most = 10 } = {}) {
+  let last = await take();
+  let alike = 1;
+  for (let i = 1; i < most && alike < same; i += 1) {
+    await wait();
+    const next = await take();
+    alike = next.equals(last) ? alike + 1 : 1;
+    last = next;
+  }
+  return { shot: last, steady: alike >= same };
+}

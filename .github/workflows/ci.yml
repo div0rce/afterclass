@@ -278,7 +278,7 @@ jobs:
   browser_suites:
     name: browser suites (Quad and Afterclass)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:17-alpine
@@ -375,7 +375,7 @@ jobs:
     name: look check (every screen, before and after)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:17-alpine
