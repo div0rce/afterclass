@@ -37,4 +37,11 @@ enum MainTab: String, CaseIterable, Identifiable {
         if let owner = standing(at: path), owner != here || over { return .tab(owner) }
         return .here
     }
+
+    /// Swift screens that fill the glass, so the bar steps aside for them.
+    static let whole: Set<String> = ["/character"]
+
+    /// Whether a tab stands without the bar: `page` is a page of the site that asked for the whole glass, `screen` the
+    /// Swift screen on top of the tab's trail, if one is.
+    static func bare(page: Bool, screen: String?) -> Bool { page || screen.map(whole.contains) == true }
 }
