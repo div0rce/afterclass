@@ -61,7 +61,7 @@ const INSIDE = {
 const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])].flatMap((screen) => {
   const name = screen.slice(1).replaceAll('/', '-');
   // First run's own front is a visitor's (below): a player who has finished it gets it only a step at a time.
-  return [...(screen === '/start' ? [] : [{ name, screen }]), ...(INSIDE[screen] ?? []).map((part) => ({ name: `${name}-${part}`, screen, more: ['-rehearse-part', part], ...(screen === '/shop' ? { wait: 15000 } : {}) }))];
+  return [...(screen === '/start' ? [] : [{ name, screen }]), ...(INSIDE[screen] ?? []).map((part) => ({ name: `${name}-${part}`, screen, more: ['-rehearse-part', part], ...(screen === '/shop' ? { asks: 'GET /api/v1/shop ' } : {}) }))];
 });
 /** A shop's deal over /you, on each of its screens (Rehearsal.swift). Nothing is used: the seed holds one ready and one running. */
 for (const mode of ['ask', 'live', 'lost', 'elsewhere']) shots.push({ screen: '/you', name: `you-deal-${mode}`, more: ['-rehearse-deal', mode] });
@@ -164,6 +164,8 @@ const shoot = (phone, name, wait, { as = session, first, asks }, ...words) => pa
   await first?.();
   simctl('launch', phone, BUNDLE, '-rehearse-session', as, ...words);
   await sleep(wait);
+  // A slow Mac may not have come to the screen's own question yet: it is the question that says the screen is up.
+  for (const end = Date.now() + 45000; asks && asked(asks) === wanted && Date.now() < end;) await sleep(500);
   // One with a moment of its own (a clock that is running, a cheer on Quad's board) is taken at that moment.
   if (wait === SCREEN && !name.includes('canvas')) await quiet();
   const file = path.join(OUT, `${name}.png`);
@@ -229,14 +231,14 @@ await part('the ride to the room', async () => {
 const taken = [];
 const bytes = (name) => { try { return readFileSync(path.join(OUT, `${name}.png`)); } catch { return Buffer.from(name); } };
 const twin = (screen, file) => taken.find((one) => one.screen === screen && bytes(one.file).equals(bytes(file)))?.file;
-for (const { name, screen, as, more = [], first, wait = SCREEN } of all) {
+for (const { name, screen, as, more = [], first, asks, wait = SCREEN } of all) {
   const file = `${inSwift(screen) ? 'swift' : 'web'}-${name}`;
   if (!wanted(file)) continue;
   const views = asked(SLOT);
-  await shoot(PHONE, file, wait, { as, first }, '-rehearse-open', screen, ...more);
+  await shoot(PHONE, file, wait, { as, first, asks }, '-rehearse-open', screen, ...more);
   // The same picture as another place in the shop was taken before the app got there: once more, with time for a slow Mac.
   if (screen === '/shop' && twin(screen, file)) {
-    await shoot(PHONE, file, wait * 3, { as, first }, '-rehearse-open', screen, ...more);
+    await shoot(PHONE, file, wait * 3, { as, first, asks }, '-rehearse-open', screen, ...more);
     const same = twin(screen, file);
     if (same) bad.push(`${file}: the same picture as ${same}, so the app never got there`);
   }

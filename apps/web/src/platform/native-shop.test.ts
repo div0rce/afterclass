@@ -177,5 +177,8 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
   it('is photographed again when a picture of it came too early', () => {
     const script = read('../../../../scripts/ios/pictures.mjs');
     expect(script).toContain('the same picture as');
+    expect(script).toContain("screen === '/shop' ? { asks: 'GET /api/v1/shop ' }");
+    // And what the address named does not wait for the shelves to be asked for twice.
+    expect(shop).toMatch(/\.task\(id: player\?\.card\?\.handle\) \{[^}]*arrive\(\)\s*await load\(\)/);
   });
 });
