@@ -58,10 +58,12 @@ describe('founding a guild', () => {
 
     const guild = await detail(ana, 'night-owls');
     expect(guild).toMatchObject({ name: 'Night Owls', tag: 'OWL', members: 1, viewer: { role: 'owner', inAnotherGuild: false } });
-    const list = await call<{ mine?: { slug: string; role: string }; guilds: Array<{ slug: string }>; createCost: number }>(world, ana, 'GET', '/api/v1/guilds');
+    const list = await call<{ mine?: { slug: string; role: string }; guilds: Array<{ slug: string }>; createCost: number; scoring: { top: number; memberCap: number } }>(world, ana, 'GET', '/api/v1/guilds');
     expect(list.body.mine).toMatchObject({ slug: 'night-owls', role: 'owner' });
     expect(list.body.guilds.map((g) => g.slug)).toEqual(['night-owls']);
     expect(list.body.createCost).toBe(100);
+    // The page explains the weekly score with the numbers it is counted by, the same ones the crew's own page carries.
+    expect(list.body.scoring).toEqual({ top: guild.scoring.top, memberCap: guild.scoring.memberCap });
     expect((await call(world, null, 'GET', '/api/v1/guilds')).status).toBe(401);
   });
 

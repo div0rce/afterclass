@@ -36,6 +36,8 @@ describe('a character', () => {
     expect(mine.characterMade).toBe(false);
     expect((await account(ana)).card.look).toBe(mine.card.look);
     expect((await seenBy(ben, 'ana')).look).toBe(mine.card.look);
+    // It is the one their name gives, the same one first run drew while they typed it.
+    expect(mine.card.look).toBe(character.called('ana'));
     // It is worked out, not stored: nothing says they picked it.
     expect(await stored(ana)).toBeNull();
   });
@@ -71,7 +73,7 @@ describe('a character', () => {
   it('falls back to a starting one when what is stored is no longer a character', async () => {
     await prisma.user.update({ where: { id: ana.userId }, data: { look: 'not a look' } });
     const mine = await account(ana);
-    expect(mine.card.look).toBe(character.starter(ana.userId));
+    expect(mine.card.look).toBe(character.called('ana'));
     expect(mine.characterMade).toBe(false);
   });
 
@@ -109,7 +111,7 @@ describe('the icons a character took the place of', () => {
     expect((await call(world, ana, 'PUT', '/api/v1/locker/equipped/avatar', { itemId: 'hat' })).status).toBe(404);
     expect((await call(world, ana, 'POST', '/api/v1/market/listings', { itemId: 'hat', price: 100 })).status).toBeGreaterThanOrEqual(400);
     expect((await call(world, ana, 'POST', '/api/v1/workshop', { kind: 'avatar', name: 'Sun', price: 100, art: ART })).status).toBe(422);
-    expect(await seenBy(ben, 'ana')).toEqual({ handle: 'ana', look: character.starter(ana.userId) });
+    expect(await seenBy(ben, 'ana')).toEqual({ handle: 'ana', look: character.called('ana') });
   });
 
   it('are kept: the item, who owns it and who was wearing it', async () => {

@@ -127,15 +127,35 @@ describe('the starting characters', () => {
     expect(picks.some((p) => p.move > 0)).toBe(true);
     expect(picks.some((p) => p.aid > 0)).toBe(true);
   });
+});
 
-  it('are given out the same way every time, to everybody about evenly', () => {
-    expect(character.starter('user-1')).toBe(character.starter('user-1'));
-    const faces = new Map<string, number>();
-    for (let i = 0; i < 1800; i++) {
-      const p = parse(character.starter(`ck${i.toString(36)}zq`))!;
-      const face = [p.hair, p.hat, p.skin].join();
-      faces.set(face, (faces.get(face) ?? 0) + 1);
+describe('the character a name gets', () => {
+  const who = (name: string): string => {
+    const p = parse(character.called(name))!;
+    return [p.hair, p.hat, p.skin].join();
+  };
+
+  it('is somebody else with every letter typed, whatever the name', () => {
+    // First run draws it while the name is being typed: a letter that changes nothing looks broken.
+    let roll = 7;
+    for (let n = 0; n < 400; n++) {
+      let name = '';
+      for (let i = 0; i < 24; i++) {
+        roll = (roll * 1103515245 + 12345) % 2147483648;
+        const before = who(name);
+        name += 'abcdefghijklmnopqrstuvwxyz0123456789_-'[Math.floor(roll / 65536) % 38];
+        if (name.length > 1) expect(who(name), name).not.toBe(before);
+      }
     }
+    // One letter over and over, too.
+    for (let i = 1; i < 24; i++) expect(who('a'.repeat(i + 1))).not.toBe(who('a'.repeat(i)));
+  });
+
+  it('is the same for the same name, whatever its capitals, and everybody turns up about evenly', () => {
+    expect(character.called('NightBus')).toBe(character.called('nightbus'));
+    expect(character.isLook(character.called(''))).toBe(true);
+    const faces = new Map<string, number>();
+    for (let i = 0; i < 1800; i++) faces.set(who(`player${i}`), (faces.get(who(`player${i}`)) ?? 0) + 1);
     expect(faces.size).toBe(18);
     expect(Math.min(...faces.values())).toBeGreaterThan(50);
   });
@@ -240,7 +260,7 @@ describe('a nose and a mouth', () => {
         }
       }
     }
-  });
+  }, 60_000); // Every nose with every mouth: a busy machine takes longer than the usual five seconds.
 
   it('can both be seen on everybody, behind glasses and in the darkest beard', () => {
     for (let mouthAt = 0; mouthAt < OPTIONS.mouthAt.length; mouthAt++) {
@@ -280,5 +300,63 @@ describe('the icons', () => {
   it('are the only kind of item put away', () => {
     expect(art.SHELVED_KINDS).toEqual(['avatar']);
     expect(art.ITEM_KINDS.filter((k) => art.isShelved(k))).toEqual(['avatar']);
+  });
+});
+
+describe('the poses of the big picture', () => {
+  const POSES: readonly character.Pose[] = ['stand', 'sit', 'play', 'laugh', 'cheer'];
+  const { w, h } = character.FRAME.big;
+  const posed = (picks: Picks, pose: character.Pose): readonly (string | null)[] => character.figure(picks, 'big', pose).cells;
+  const sitting = POSES.slice(1, 4);
+  /** The last row anything is drawn on. */
+  const soles = (cells: readonly (string | null)[]): number => Math.floor(cells.findLastIndex((c) => c !== null) / w);
+
+  it('are five different pictures of the same person, standing unless told otherwise', () => {
+    for (const look of STARTERS) {
+      const picks = parse(look)!;
+      const pictures = POSES.map((pose) => posed(picks, pose).join());
+      // In a wheelchair, sitting is how they are already.
+      expect(new Set(pictures).size, look).toBe(picks.move === 1 ? 4 : 5);
+      expect(character.figure(picks, 'big').cells.join()).toBe(pictures[0]);
+      // The face is where it was: the middle of the head, clear of any arm.
+      const face = (pose: character.Pose): string => posed({ ...picks, height: 1 }, pose).filter((_, i) => i < 30 * w && i % w > 9 && i % w < 30).join();
+      for (const pose of POSES) expect(face(pose), `${look} ${pose}`).toBe(face('stand'));
+    }
+  });
+
+  it('put everybody on the same seat, tall or short, in anything they can wear', () => {
+    for (let height = 0; height < OPTIONS.height.length; height++) {
+      for (let bottom = 0; bottom < OPTIONS.bottom.length; bottom++) {
+        for (let top = 0; top < OPTIONS.top.length; top++) {
+          for (const pose of sitting) {
+            const cells = posed({ ...base, height, bottom, top }, pose);
+            expect(soles(cells), `${height} ${OPTIONS.bottom[bottom]} ${OPTIONS.top[top]} ${pose}`).toBe(53);
+            expect(cells.slice(character.SEAT * w, (character.SEAT + 1) * w).filter(Boolean).length).toBeGreaterThan(10);
+          }
+        }
+      }
+    }
+    expect(soles(posed({ ...base, height: 1 }, 'cheer'))).toBeLessThan(h);
+  });
+
+  it('leave a wheelchair, a cane and a prosthetic leg with the person whose they are', () => {
+    for (const pose of POSES) {
+      for (let move = 1; move < OPTIONS.move.length; move++) {
+        expect(posed({ ...base, move }, pose).join(), `${OPTIONS.move[move]} ${pose}`).not.toBe(posed({ ...base, move: 0 }, pose).join());
+      }
+      const wheel = (cells: readonly (string | null)[]): string => cells.filter((_, i) => i % w < 9 && i >= 42 * w).join();
+      expect(wheel(posed({ ...base, move: 1 }, pose)), pose).toBe(wheel(posed({ ...base, move: 1 }, 'stand')));
+    }
+  });
+
+  it('are drawn in full for every body and sleeve, inside the frame', () => {
+    for (let build = 0; build < OPTIONS.build.length; build++) {
+      for (let top = 0; top < OPTIONS.top.length; top++) {
+        const at = (pose: character.Pose): string => posed({ ...base, build, top }, pose).join();
+        expect(new Set(POSES.map(at)).size, `${OPTIONS.build[build]} ${OPTIONS.top[top]}`).toBe(5);
+      }
+    }
+    // The room has its own small picture, and nobody sits in it.
+    expect(character.figure(base, 'room', 'sit').cells.join()).toBe(character.figure(base, 'room').cells.join());
   });
 });

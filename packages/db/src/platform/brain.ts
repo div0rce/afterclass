@@ -1,4 +1,4 @@
-// @quad/db — what the brain reads (ADR-0035): what a campus's adult players did after each homepage
+// @quad/db — what the brain reads (ADR-0045): what a campus's adult players did after each homepage
 // card, the little it knows about the player in front of it, and the staff read. It learns only from
 // players who had confirmed they are 18 or older by the time the card was chosen (ADR-0023 §2.4), never
 // from load-test accounts, and every count is a player-day, so nobody counts twice by reloading.

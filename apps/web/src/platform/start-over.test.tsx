@@ -26,7 +26,7 @@ describe('Start over', () => {
     expect(renderToStaticMarkup(<StartOver player={{ card, canStartOver: true }} />)).toContain('>Start over</button>');
   });
 
-  it("deletes the player's own account, clears the browser's notes and opens the tour", async () => {
+  it("deletes the player's own account, clears the browser's notes and opens first run", async () => {
     const { window, fetch } = browser(204);
     expect(await startOver('juice')).toBeNull();
     expect(fetch).toHaveBeenCalledWith('/api/v1/account', expect.objectContaining({ method: 'DELETE', body: '{"confirm":"juice"}' }));

@@ -1,4 +1,4 @@
-// The brain at the homepage card, end to end (ADR-0035): who it is asked about and who it never is; that
+// The brain at the homepage card, end to end (ADR-0045): who it is asked about and who it never is; that
 // a watching brain changes nothing a player sees; what it learns, from whom, and how a payment is tied
 // to the card before it; what it does once live, and to which half; and the staff read. Payments are
 // written as the money ledger posts them: nothing here reaches Stripe.

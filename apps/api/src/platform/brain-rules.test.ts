@@ -1,4 +1,4 @@
-// The brain's rules (ADR-0035, packages/core/src/platform/brain.ts), without a database: what it may
+// The brain's rules (ADR-0045, packages/core/src/platform/brain.ts), without a database: what it may
 // never choose, what makes it change its mind, and that the same facts always give the same answer.
 import { describe, expect, it } from 'vitest';
 import { feed, platform as rules } from '@quad/core';
@@ -50,7 +50,7 @@ describe('what the brain may never choose', () => {
   });
 
   it('is told nothing about who the player is or what they have spent in all', () => {
-    // A new field here is a new thing the brain knows about a person: ADR-0035 and PRIVACY.md change first.
+    // A new field here is a new thing the brain knows about a person: ADR-0045 and PRIVACY.md change first.
     const known: Record<keyof rules.BrainPlayer, true> = { here: true, possible: true, ignored: true, paidLately: true };
     expect(Object.keys(player).sort()).toEqual(Object.keys(known).sort());
   });

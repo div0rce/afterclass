@@ -18,7 +18,7 @@
 // (`EXPERIMENTS.md` O-01) the bandit. Only a player who attested 18+ at checkout is enrolled; everyone
 // else gets rotation. An offer card shown to an enrolled player is an exposure in their arm.
 //
-// The brain (ADR-0035) thinks about the same options for a player known to be 18 or older; its thought is
+// The brain (ADR-0045) thinks about the same options for a player known to be 18 or older; its thought is
 // stored beside the decision. While it only watches, the rules' choice is what is shown.
 //
 // The listener's timed pass (with the event steps) runs `sweepDecisions`: every decision still open after
