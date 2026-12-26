@@ -26,6 +26,7 @@ enum Surfaces {
         ("desk.sponsors", ["admin", "sponsors"]),
         ("desk.drops", ["admin", "drops"]),
         ("desk.bracket", ["admin", "bracket"]),
+        ("desk.valentine", ["admin", "valentine"]),
         ("desk.daily", ["admin", "daily"]),
         ("desk.bar", ["admin", "bar"]),
         ("ambassadors", ["ambassadors"]),
