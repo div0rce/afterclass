@@ -444,9 +444,12 @@ jobs:
           "$RUNNER_TEMP/shell-checks"
 
       - name: Build for the simulator, unsigned
-        # bash by name, so a failed build is not hidden by the `tail` after it (pipefail).
+        # The whole log is long, and its last lines do not say what is wrong: a failed build prints the errors.
         shell: bash
-        run: xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build | tail -n 40
+        run: |
+          xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcode.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/xcode.log" | sort -u | head -n 60; tail -n 5 "$RUNNER_TEMP/xcode.log"; exit 1; }
+          tail -n 5 "$RUNNER_TEMP/xcode.log"
 
   # Preserve the existing required-check name while the implementation fans out for lower latency.
   verify:
