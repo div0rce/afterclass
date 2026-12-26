@@ -56,7 +56,7 @@ Decided in one read (`repo.moments.open`) for every game, for the feed and for a
 
 Turning the switch on takes every moment of that player off every feed at the next read. There is no second switch: a moment is news about a player, and that switch already says whether there is any.
 
-**"You passed @ana."** Another feature can tell the read about a relation (`registerMomentRelation`). Passing is the one there is. It is one card a day at most, says no place, no day and no time, and is never told to a reader who said they are under 18, so it cannot be used to list who somebody walked past.
+**"You passed @ana."** Another feature can tell the read about a relation (`registerMomentRelation`). Passing is the one there is. It is one card a day at most, only for a pass whose bell has rung ([PASSING.md](PASSING.md)), is gone at the next read once either player turns passing off, says no place, no day and no time, and is never told to a reader who said they are under 18, so it cannot be used to list who somebody walked past.
 
 ## 5. The games that make moments
 

@@ -25,6 +25,7 @@ struct Shell: View {
         .sensoryFeedback(.selection, trigger: router.tab)
         .overlay { RideOver(motion: router.motion) }
         .background(Counted(views: views, router: router, session: router.session, awake: phase == .active))
+        .modifier(PassingCarried())
         .environmentObject(router)
         .environmentObject(router.session)
         #if DEBUG

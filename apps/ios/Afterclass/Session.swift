@@ -27,6 +27,12 @@ struct Account: Decodable, Equatable {
         return handle.range(of: "^user_[0-9a-f]{6,10}$", options: .regularExpression) == nil
     }
 
+    let details: Details?
+
+    struct Details: Decodable, Equatable {
+        /// "adult", "minor", or nothing while the player has not said.
+        let age: String?
+    }
     var university: University?
 
     struct University: Decodable, Equatable {

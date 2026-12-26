@@ -77,6 +77,7 @@ export const PAGE_SURFACES = [
   { id: 'canvas', route: '/canvas' },
   { id: 'moderation', route: '/moderation' },
   { id: 'moderation.quad', route: '/moderation/quad' },
+  { id: 'passing', route: '/passing' },
   { id: 'policy', route: '/policy' },
 ] as const;
 

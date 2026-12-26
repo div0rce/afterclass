@@ -50,6 +50,7 @@ private struct SettingsList: View {
     @State private var years: [Int] = []
     @State private var prefs: Prefs?
     @State private var push = false
+    @State private var passing = false
     @State private var allowed: String?
     @State private var reminding = false
     @State private var sheet: Sheet?
@@ -70,6 +71,8 @@ private struct SettingsList: View {
             }
             Part(title: "Profile") { Lines { profile } }
             Part(title: "Privacy") { privacy }
+            // On only from its own screen (PassingRoom.swift); here to be turned off.
+            if passing { Part(title: "Passing") { Lines { walked } } }
             Part(title: "What we send you") { Lines { messages } }
             Texts(doing: doing)
             if let prefs { Part(title: "Feed") { Lines { feed(prefs) } } }
@@ -167,6 +170,21 @@ private struct SettingsList: View {
             Text("Your email address and phone number are never shown to other players, whatever you choose here.")
                 .font(Look.text(.footnote, .semibold))
                 .foregroundStyle(Look.dim)
+        }
+    }
+
+    private var walked: some View {
+        flip("Passing", "Players you walk past see your name and character a few hours later.", passing) { on in
+            guard !on else { return }
+            passing = false
+            Task {
+                do {
+                    try await PassingLine.shared.turnOff(mine.card.handle)
+                    doing.said = .init(good: true, text: "Passing is off.")
+                } catch let said as Refusal {
+                    doing.said = .init(good: false, text: PassingRoom.stopped(said))
+                } catch {}
+            }
         }
     }
 
@@ -273,9 +291,11 @@ private struct SettingsList: View {
         async let offer: Offer? = try? await API.shared.get("/api/v1/account/onboarding")
         async let feed: Prefs? = try? await API.shared.get("/api/v1/feed/me")
         async let browsers: Push? = try? await API.shared.get("/api/v1/push")
+        async let walks: PassingState? = try? await PassingLine.shared.state()
         years = await offer?.years ?? []
         prefs = await feed
         push = await browsers?.on ?? false
+        passing = await walks?.on ?? false
     }
 
     private func look() async {
