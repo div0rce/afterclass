@@ -33,7 +33,7 @@ struct PassingRoom: View {
 
     var body: some View {
         Screen(reload: reload) {
-            Hallway(looks: looks)
+            PassingHall(looks: looks)
                 .accessibilityElement()
                 .accessibilityLabel("Passing")
                 .accessibilityAddTraits(.isHeader)
@@ -202,7 +202,7 @@ private struct Say: View {
 
 /// The hallway between classes with people in it, on one grid: a cell of a person is a cell of the wall
 /// (`Corridor.swift`, written from the site's own drawing). The wall runs on up behind the clock.
-private struct Hallway: View {
+private struct PassingHall: View {
     let looks: [String?]
 
     var body: some View {

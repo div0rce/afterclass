@@ -158,7 +158,7 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
   it.each([{ part: 'the app', roots: ['../../../ios/Afterclass'] }, { part: 'the checks', roots: ['../../../ios/Afterclass/Rules', '../../../ios/Checks'] }])('shares no type name between two files of $part, which only a Mac would notice', ({ roots }) => {
     const seen = new Map<string, { file: string; hidden: boolean }[]>();
     for (const file of roots.flatMap((at) => { const root = fileURLToPath(new URL(at, import.meta.url)); return readdirSync(root, { recursive: true, encoding: 'utf8' }).map((name) => `${root}/${name}`); }).filter((name) => name.endsWith('.swift'))) {
-      for (const m of readFileSync(file, 'utf8').matchAll(/^(?:@\w+(?:\([^)]*\))? )*(private |fileprivate )?(?:final )?(?:struct|class|enum|protocol|actor) (\w+)/gm)) {
+      for (const m of readFileSync(file, 'utf8').matchAll(/^(?:@\w+(?:\([^)]*\))? )*(private |fileprivate )?(?:final )?(?:struct|class|enum|protocol|actor|typealias) (\w+)/gm)) {
         seen.set(m[2] ?? '', [...(seen.get(m[2] ?? '') ?? []), { file, hidden: m[1] !== undefined }]);
       }
     }
