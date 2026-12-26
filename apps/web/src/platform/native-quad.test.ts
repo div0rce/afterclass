@@ -443,6 +443,8 @@ describe('Quad in the iPhone app', () => {
     // It never takes a tap, and it stands still for a player who asked for less motion.
     expect(flash).toContain('.allowsHitTesting(false)');
     expect(flash).toContain('if calm {');
+    // It fades as one picture, as the site's does: left to fade piece by piece, the medal's shadow shows through it.
+    for (const [file, fades] of [[flash, 'pose.words'], [flash, 'pose.shows'], [app('QuadScreen.swift'), 'calm ? 1 : Self.breath[step]']] as const) expect(file.split(`.opacity(${fades})`)[0]!.trimEnd().endsWith('.compositingGroup()'), fades).toBe(true);
     // One player's flash never outlives them: the next one's starts afresh.
     expect(app('QuadScreen.swift')).toMatch(/CheersFor\(handle: card\.handle[^\n]*\.id\(card\.handle\)/);
   });
