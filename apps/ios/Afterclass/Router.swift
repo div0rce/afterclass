@@ -41,6 +41,10 @@ final class Router: ObservableObject {
         if let known = browsers[tab] { return known }
         let made = Browser(site: site, tab: tab)
         made.route = { [weak self] url in self?.take(url, from: tab) ?? false }
+        made.landed = { [weak self] in
+            // A page came through, so the server can be asked again who is playing.
+            if let session = self?.session, session.who == .unknown { Task { await session.refresh() } }
+        }
         browsers[tab] = made
         return made
     }
@@ -54,7 +58,8 @@ final class Router: ObservableObject {
         return made
     }
 
-    private func drawn(_ tab: MainTab) -> Bool { Front.face(tab, session.who) != .web }
+    private func face(_ tab: MainTab) -> Front.Face { Front.face(tab, session.who, missed: session.missed) }
+    private func drawn(_ tab: MainTab) -> Bool { face(tab) != .web }
 
     /// A tap on the bar. On the tab already up it goes back to that tab's front page.
     func select(_ next: MainTab) {
@@ -147,7 +152,11 @@ final class Router: ObservableObject {
         if drawn(tab) { wakes[tab, default: 0] += 1 } else { browser(tab).wake() }
     }
 
-    func isBare(_ tab: MainTab) -> Bool { MainTab.bare(tab, top: trails[tab]?.last, drawn: drawn(tab), asked: bared[tab] ?? []) }
+    func isBare(_ tab: MainTab) -> Bool {
+        // The mark alone, as the app opens: the bar comes once, with the page, and never goes away again under it.
+        if trails[tab]?.isEmpty != false, face(tab) == .wait { return true }
+        return MainTab.bare(tab, top: trails[tab]?.last, drawn: drawn(tab), asked: bared[tab] ?? [])
+    }
 
     func bare(_ page: Browser, _ on: Bool) {
         bare(Page.mark(page.over), on: page.tab, on)
@@ -169,7 +178,7 @@ final class Router: ObservableObject {
 
     private func front(of tab: MainTab) -> String? {
         if let top = trails[tab]?.last { return top.web == nil ? top.path : nil }
-        return Front.face(tab, session.who) == .swift ? tab.path : nil
+        return face(tab) == .swift ? tab.path : nil
     }
 
     /// The player changed. The page they did it on moves on by itself; what every other page shows was the last

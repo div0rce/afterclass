@@ -9,6 +9,8 @@ import WebKit
 final class Browser: NSObject, ObservableObject {
     @Published var lost = false
     @Published var ready = false
+    /// The first page is on the glass, some frames after it is ready.
+    @Published var drawn = false
     @Published var path = "/"
     /// The page fills the whole screen (a scene such as a room), so the tab bar steps aside.
     @Published var bleed = false
@@ -29,6 +31,8 @@ final class Browser: NSObject, ObservableObject {
     var route: (URL) -> Bool = { _ in false }
     /// Backs out of signing in (`Router.backOut`): false for a tab's own page, which has its own history to go back in.
     var leave: () -> Bool = { false }
+    /// A page has loaded.
+    var landed: () -> Void = {}
     /// What this page shows was the last player's: it starts over when its tab is next up.
     var stale = false
     private var watch: NSKeyValueObservation?
@@ -193,6 +197,11 @@ extension Browser: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         ready = true
         lost = false
+        landed()
+        guard !drawn else { return }
+        Task { [weak self] in await self?.painted(); self?.drawn = true }
+        // A page that never answers is shown all the same.
+        Task { [weak self] in try? await Task.sleep(for: .seconds(0.6)); self?.drawn = true }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

@@ -24,11 +24,12 @@ enum Front {
     }
 
     /// The feed is only for a player past first run; the arcade is for a visitor too. Each tab has its own rule.
-    static func face(_ tab: MainTab, _ who: Session.Who) -> Face {
+    /// When the session could not be read (`missed`), the site's page comes up: it says there is no signal, or shows the wall.
+    static func face(_ tab: MainTab, _ who: Session.Who, missed: Bool) -> Face {
         switch tab {
         case .feed:
             switch who {
-            case .unknown: .wait
+            case .unknown: missed ? .web : .wait
             case .nobody: .web
             case .player(let account): account.settled ? .swift : .web
             }

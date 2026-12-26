@@ -47,6 +47,8 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
     }
 
     @Published private(set) var who: Who = .unknown
+    /// Somebody may be playing, and the server could not be asked who: no signal, or a wall in front of the site.
+    @Published private(set) var missed = false
     /// The player's campus, by slug.
     var campus: String? {
         if case .player(let account) = who { account.university?.slug } else { nil }
@@ -73,7 +75,10 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
     /// Ask the server again. A failed request keeps what we knew: only a real answer changes who is playing.
     func refresh() async {
         let asked = turn
-        guard let account: Account = try? await API.shared.get("/api/v1/account"), asked == turn else { return }
+        let account: Account? = try? await API.shared.get("/api/v1/account")
+        guard asked == turn else { return }
+        guard let account else { return missed = who == .unknown }
+        missed = false
         who = account.authenticated ? .player(account) : .nobody
     }
 

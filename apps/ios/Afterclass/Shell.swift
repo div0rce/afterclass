@@ -84,10 +84,10 @@ private struct Stand: View {
 
     @ViewBuilder
     private var front: some View {
-        switch Front.face(tab, session.who) {
+        switch Front.face(tab, session.who, missed: session.missed) {
         case .web: WebStand(browser: router.browser(tab))
         case .swift: Fronts(tab: tab)
-        case .wait: ZStack { Look.night.ignoresSafeArea(); Mark() }
+        case .wait: Opening()
         }
     }
 }
@@ -123,8 +123,8 @@ struct WebStand: View {
                 .opacity(showing ? 1 : 0)
             if browser.lost {
                 Lost { browser.again() }
-            } else if !browser.ready {
-                Mark().accessibilityLabel("Afterclass")
+            } else if !browser.drawn {
+                Opening()
             }
         }
         .overlay(alignment: .top) {
@@ -161,6 +161,17 @@ struct Shade: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The night and the mark, until there is something to show. In the middle of the glass, with the bar or without it,
+/// so it stands still from the app's first frame to its first page.
+struct Opening: View {
+    var body: some View {
+        ZStack { Look.night; Mark() }
+            .ignoresSafeArea()
+            .accessibilityElement()
+            .accessibilityLabel("Afterclass")
     }
 }
 
