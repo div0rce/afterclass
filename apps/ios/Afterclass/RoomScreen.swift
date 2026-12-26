@@ -1,0 +1,296 @@
+// The room (docs/ROOM.md, docs/IOS.md §1d): the whole screen, seen corner-on against the campus and its sky.
+// This puts the parts together: `RoomBoard.swift` is the room on the glass, `RoomKeys.swift` what floats
+// over it, `RoomPlay.swift` what a press does and `RoomStay.swift` whose room is up. What is left here is a
+// door that is shut, the wait before one opens, and where the app goes from a room.
+import SwiftUI
+
+/// The Room tab, or another player's room opened from a link anywhere in the app.
+struct RoomScreen: View {
+    /// Whose: nothing is the player's own.
+    var handle: String?
+    @EnvironmentObject private var router: Router
+    @EnvironmentObject private var session: Session
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack {
+            switch session.who {
+            case .unknown: Opening()
+            case .nobody: Knock(handle: handle, leave: leave)
+            case .player(let account):
+                // Somebody else on this phone starts over.
+                RoomInside(handle: handle, tickets: account.tickets ?? 0, session: session, leave: leave).id(account.card?.handle)
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+    }
+
+    /// The room has no tab bar over it, so it carries its own way out: to the tab the player came from.
+    private func leave() {
+        if handle == nil { router.select(router.before ?? .feed) } else { dismiss() }
+    }
+}
+
+extension API: RoomLine {}
+
+private struct RoomInside: View {
+    let handle: String?
+    let tickets: Int
+    let leave: () -> Void
+    @State private var stay: Room.Stay
+    /// The view stands across the street.
+    @State private var away = false
+    /// The first picture is up.
+    @State private var up = false
+    @State private var asksHall = false
+    /// The sky was looked at again since the room opened.
+    @State private var looked = false
+    @EnvironmentObject private var router: Router
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
+
+    init(handle: String?, tickets: Int, session: Session, leave: @escaping () -> Void) {
+        (self.handle, self.tickets, self.leave) = (handle, tickets, leave)
+        _stay = State(initialValue: Room.Stay(handle) { whose in
+            Room.Play(handle: whose, line: API.shared, feel: { Native.feel($0) }, spent: { await session.refresh() })
+        })
+    }
+
+    var body: some View {
+        let play = stay.play
+        GeometryReader { space in
+            ZStack {
+                if let home = play.view, let scene = play.scene(person: RoomCast.whole(home.owner.look), icons: Art.sprites) {
+                    RoomBoard(play: play, scene: scene, home: home, away: $away, visit: { go(.visit($0)) }, ready: { up = true })
+                        .ignoresSafeArea()
+                    Falling(sky: home.sky).ignoresSafeArea()
+                    if up {
+                        RoomKeys(play: play, home: home, seen: scene.see, going: stay.going, edge: space.safeAreaInsets, away: $away, go: go, open: router.open, askHall: { asksHall = true })
+                    } else {
+                        Opening()
+                    }
+                } else if let door = door(play) {
+                    door
+                } else {
+                    Opening()
+                }
+            }
+        }
+        .background(Opening.night.ignoresSafeArea())
+        .sheet(isPresented: $asksHall) { halls(play) }
+        .onChange(of: tickets, initial: true) { stay.play.tickets = tickets }
+        // The shop sends something to be seen here.
+        .onChange(of: router.asked[.room], initial: true) { _, address in
+            guard handle == nil, let id = Room.tried(address) else { return }
+            _ = stay.home()
+            stay.play.want(id)
+        }
+        // A second tap on the tab is the way back to the player's own room, as it stands on every other tab.
+        .onChange(of: router.tops[.room]) { if handle == nil { away = false; _ = stay.home() } }
+        .task(id: handle == nil ? router.wakes[.room] : nil) { await stay.play.again() }
+        .task(id: phase) { await watch() }
+    }
+
+    /// Out of the window again: soon after the room opens, since the first answer may come before the weather is known, then now and then.
+    private func watch() async {
+        guard phase == .active else { return }
+        var wait = looked ? 1.0 : 20.0
+        while true {
+            do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+            looked = true
+            await stay.play.lookOut()
+            wait = 300
+        }
+    }
+
+    // MARK: Going somewhere
+
+    private func go(_ act: Room.Act) {
+        switch act {
+        case .leave: leave()
+        case .home: if !stay.home() { router.open("/room") }
+        case .visit(let who):
+            // It is counted as the screen it is on the site, though this one never left.
+            Views.count("room.visit")
+            Task { await stay.visit(who) }
+        case .insta(let name): if let url = URL(string: "https://www.instagram.com/\(name.escaped)/") { openURL(url) }
+        default: break
+        }
+    }
+
+    private func halls(_ play: Room.Play) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Where do you live?").font(Look.display(22)).foregroundStyle(Look.paper).accessibilityAddTraits(.isHeader)
+                HallPicker(own: play.view?.own?.hall, seenBy: play.view?.own?.hallSeenBy, season: play.view?.sky.season ?? .fall, busy: play.busy) { hall in
+                    asksHall = false
+                    play.live(in: hall)
+                }
+            }
+            .padding(16)
+            .padding(.top, 12)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Look.night)
+        // The room it is about stays in view and can be moved behind it.
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+    }
+
+    // MARK: Shut
+
+    private func door(_ play: Room.Play) -> Door<AnyView>? {
+        func shut(_ title: String, _ line: String, _ mark: Mark, @ViewBuilder _ keys: () -> some View) -> Door<AnyView> {
+            Door(title: title, line: line, mark: mark, leave: leave, keys: AnyView(keys()))
+        }
+        if play.term != nil, let why = play.keptRefusal {
+            return shut("Kept room", why.message, .sign("!")) {
+                Button("Try again") { if let term = play.term { Task { await play.openKept(term) } } }.buttonStyle(Slab(shade: RoomLook.shade))
+                Button("Now") { play.closeKept() }.buttonStyle(Slab.quiet)
+            }
+        }
+        if case .shut(let shut_) = play.answer {
+            let line = shut_.closed == "empty" ? "Has not moved in yet." : shut_.closed == "friends" ? "Friends only." : "Not taking visitors."
+            return shut("@\(shut_.owner.handle)", line, .player(shut_.owner)) {
+                Button(shut_.closed == "friends" ? "See profile" : "Profile") { router.open("/u/\(shut_.owner.handle.escaped)") }.buttonStyle(Slab.quiet)
+                Button("My room") { go(.home) }.buttonStyle(Slab(shade: RoomLook.shade))
+            }
+        }
+        guard play.answer == nil, let why = play.refusal else { return nil }
+        if why.status == 404 {
+            return shut("No such room", "Nobody by that name lives here.", .sign("?")) {
+                Button("Your room") { go(.home) }.buttonStyle(Slab.quiet)
+            }
+        }
+        return shut("Room", why.message, .sign("!")) {
+            Button("Try again") { Task { await play.load() } }.buttonStyle(Slab(shade: RoomLook.shade))
+        }
+    }
+
+    private typealias Mark = Door<AnyView>.Mark
+}
+
+/// A room's door to somebody who is not signed in. A friend's link is how a new player arrives, so it says
+/// whose room this is. Whether anyone lives there is not said until they sign in.
+private struct Knock: View {
+    let handle: String?
+    let leave: () -> Void
+    @EnvironmentObject private var router: Router
+
+    var body: some View {
+        Door(
+            title: handle.map { "@\($0)'s room" } ?? "Your room",
+            line: handle == nil ? "A dorm room that is yours for four years." : "Sign in to see how they set it up.",
+            mark: .icon("person"), leave: leave,
+            keys: Button("Sign in") { router.open("/signin?next=/room\(handle.map { "/\($0.escaped)" } ?? "")") }.buttonStyle(Slab(shade: RoomLook.shade))
+        )
+    }
+}
+
+/// The hall outside a room, the same one the picture on its link shows: whoever taps that picture lands where it was drawn.
+private struct Door<Keys: View>: View {
+    enum Mark {
+        case sign(String), icon(String), player(Card)
+    }
+
+    let title: String
+    let line: String
+    let mark: Mark
+    let leave: () -> Void
+    let keys: Keys
+
+    var body: some View {
+        ZStack {
+            VStack(spacing: 16) {
+                picture.padding(.bottom, 56)
+                Text(title).font(Look.display(title.count > 14 ? 24 : 32)).multilineTextAlignment(.center).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
+                Text(line).font(Look.text(.callout)).multilineTextAlignment(.center)
+                VStack(spacing: 16) { keys }.padding(.top, 4)
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 96)
+            Dock(keys: [Room.DockKey(label: "Leave", icon: "undo", at: 1, act: .leave, says: "Leave the room")], face: Look.line) { _ in
+                Native.feel("tap")
+                leave()
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(Look.paper)
+        .background(Color(hex: 0x1B2052).ignoresSafeArea())
+    }
+
+    private var picture: some View {
+        ZStack {
+            // The frame, and the leaf in it with its light side and its dark one.
+            UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16).fill(Look.ink).frame(width: 160, height: 200)
+                .background(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16).fill(Look.ink).offset(x: 8))
+            UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(Color(hex: 0x19C2A0))
+                .overlay(alignment: .top) { Color.white.opacity(0.25).frame(height: 8) }
+                .overlay(alignment: .leading) { Color.white.opacity(0.25).frame(width: 8).padding(.top, 8) }
+                .overlay(alignment: .trailing) { Look.ink.opacity(0.2).frame(width: 8) }
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8))
+                .overlay { plate }
+                .overlay(alignment: .topTrailing) {
+                    Circle().fill(Look.ticket).frame(width: 16, height: 16).overlay(Circle().strokeBorder(Look.ink, lineWidth: 3)).offset(x: -16, y: 106)
+                }
+                .frame(width: 136, height: 188)
+                .offset(y: 6)
+        }
+        .frame(width: 160, height: 200)
+        // The skirting board and the floor from wall to wall and down behind the words, the mat, and the light under the door.
+        .background(alignment: .top) {
+            ZStack(alignment: .top) {
+                VStack(spacing: 0) { Color(hex: 0x2A3070).frame(height: 16); Color(hex: 0x0B0E24) }.frame(width: 1200, height: 1200).offset(y: 184)
+                Path { path in
+                    path.addLines([CGPoint(x: 0, y: 0), CGPoint(x: 168, y: 0), CGPoint(x: 160, y: 20), CGPoint(x: -8, y: 20)])
+                    path.closeSubpath()
+                }
+                .fill(Look.ticket)
+                .frame(width: 168, height: 20)
+                .offset(y: 200)
+                RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0xFF4D8F)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Look.ink, lineWidth: 4)).frame(width: 120, height: 20).offset(y: 208)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var plate: some View {
+        switch mark {
+        case .sign(let sign): Text(sign).font(.custom("DelaGothicOne-Regular", fixedSize: 40)).foregroundStyle(Look.ink)
+        case .icon(let name): Pixels(name, size: 40).foregroundStyle(Look.ink)
+        case .player(let card): Avatar(card: card, size: 56)
+        }
+    }
+}
+
+/// A room on its way: the night the building stands in and the floor's outline, so going there is a blink of sky and not of color.
+private struct Opening: View {
+    /// The first moment, before the sky is on the screen.
+    static let night = Color(hex: 0x101845)
+
+    var body: some View {
+        ZStack {
+            Self.night
+            Stepped(seconds: 0.4) { dim in
+                Diamond().fill(Look.line).frame(width: 280, height: 140).opacity(dim ? 0.55 : 1)
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Opening the room")
+    }
+
+    private struct Diamond: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.addLines([CGPoint(x: rect.midX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.midY), CGPoint(x: rect.midX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.midY)])
+            path.closeSubpath()
+            return path
+        }
+    }
+}

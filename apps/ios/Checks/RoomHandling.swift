@@ -117,8 +117,8 @@ private func board() {
         let (a, b) = (camera.under(point, board.world), was.under(point, board.world))
         return abs(a.x - b.x) < 0.001 && abs(a.y - b.y) < 0.001
     }
-    check("a pinch holds the room under the fingers", still(board.zoomed(home, by: 1.4, at: Dot(x: 120, y: 500)), Dot(x: 120, y: 500), home))
-    check("and stops at both ends", board.zoomed(home, by: 50, at: middle).k == home.k * 3 && board.zoomed(home, by: 0.001, at: middle).k == board.farthest && board.farthest <= board.away.k)
+    check("a pinch holds the room under the fingers", still(board.pulled(home, dx: 0, dy: 0, by: 1.4, at: Dot(x: 120, y: 500)), Dot(x: 120, y: 500), home))
+    check("and stops at both ends", board.pulled(home, dx: 0, dy: 0, by: 50, at: middle).k == home.k * 3 && board.pulled(home, dx: 0, dy: 0, by: 0.001, at: middle).k == board.farthest && board.farthest <= board.away.k)
     check("where the view rests it is let be", board.clamped(home) == home && board.stretched(home) == home)
     var pulled = home
     pulled.x += 4000
@@ -127,6 +127,9 @@ private func board() {
     var more = pulled
     more.x += 100
     check("the further the slower", board.stretched(more).x - given.x < 20)
+    let bit = (0 ..< 40).reduce(home) { at, _ in board.pulled(at, dx: 100, dy: 0, by: 1, at: middle) }
+    let back = (0 ..< 40).reduce(bit) { at, _ in board.pulled(at, dx: -100, dy: 0, by: 1, at: middle) }
+    check("pulled bit by bit it gives as much as at once, and comes back the way it went", abs(bit.x - given.x) < 0.5 && abs(back.x - home.x) < 0.5 && back.k == home.k)
     let away = board.away, box = board.whole
     check("the whole hall fits between the keys", away.x + box.x0 * away.k >= -0.001 && away.x + box.x1 * away.k <= screen.w + 0.001 && away.y + box.y0 * away.k >= Room.Board.head - 0.001 && away.y + box.y1 * away.k <= screen.h - Room.Board.foot + 0.001)
     let down = board.start(from: 0, to: 2)

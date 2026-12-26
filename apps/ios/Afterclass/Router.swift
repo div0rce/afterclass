@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 final class Router: ObservableObject {
     @Published private(set) var tab: MainTab = .feed
+    /// The tab that was up before this one: a front with no tab bar over it leads back there.
+    private(set) var before: MainTab?
     /// The tabs the player has been to. The others load nothing until they are.
     @Published private(set) var opened: Set<MainTab> = [.feed]
     @Published var trails: [MainTab: [Page]] = [:] {
@@ -110,6 +112,7 @@ final class Router: ObservableObject {
 
     private func show(_ next: MainTab) {
         opened.insert(next)
+        if next != tab { before = tab }
         tab = next
         wake(next)
     }

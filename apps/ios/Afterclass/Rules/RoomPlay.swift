@@ -79,6 +79,8 @@ extension Room {
         private(set) var term: String?
         private(set) var kept: Home?
         private(set) var keptRefusal: Refusal?
+        /// The kept room on its way.
+        private(set) var opening: String?
 
         // What is in hand.
         private(set) var picked: String?
@@ -177,8 +179,9 @@ extension Room {
 
         /// The room and its shop again: its tab is up again, and the shop may have sold something meanwhile.
         func again() async {
+            let stocked = shelf != nil
             await load()
-            if home?.mine == true { await stock() }
+            if stocked, home?.mine == true { await stock() }
         }
 
         /// Look out of the window: only the sky is taken, so nothing in hand moves.
@@ -205,20 +208,21 @@ extension Room {
             note = at.note ?? ""
         }
 
+        /// A term's kept room. The room as it is now stays on the screen until that one is read.
         func openKept(_ name: String) async {
             reset()
-            (term, kept, keptRefusal) = (name, nil, nil)
+            opening = name
             do {
                 let got: Home = try await line.get("/api/v1/room/kept/\(Self.step(name))")
-                if term == name { kept = got }
+                if opening == name { (opening, term, kept, keptRefusal) = (nil, name, got, nil) }
             } catch let why as Refusal {
-                if term == name { keptRefusal = why }
+                if opening == name { (opening, term, kept, keptRefusal) = (nil, name, nil, why) }
             } catch {}
         }
 
         func closeKept() {
             reset()
-            (term, kept, keptRefusal) = (nil, nil, nil)
+            (opening, term, kept, keptRefusal) = (nil, nil, nil, nil)
         }
 
         // MARK: What there is
@@ -471,6 +475,9 @@ extension Room {
         }
 
         // MARK: Moving
+
+        /// Something to be told in the line over the keys.
+        func tell(_ line: String) { note = line }
 
         /// It does not go: said in the line, and to the hand.
         private func noRoom(_ line: String) {

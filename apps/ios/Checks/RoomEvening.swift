@@ -364,6 +364,16 @@ func evening(_ told: [String: Any]) async {
         check("last term's room is looked at in place of this one", mine.view?.keptOn != nil && labels(mine) == ["Leave", "Now"] && mine.slider == nil)
         _ = mine.press(.now)
         check("and Now comes back", mine.view?.keptOn == nil && mine.term == nil)
+        server.hold("GET /api/v1/room/kept")
+        async let slow: Void = mine.openKept("fall-2026")
+        await settle()
+        check("until last term's room is read this one stays", mine.view != nil && mine.view?.keptOn == nil && mine.opening == "fall-2026")
+        mine.closeKept()
+        server.release("GET /api/v1/room/kept")
+        await slow
+        check("and one that was given up on does not open", mine.term == nil && mine.opening == nil)
+
+        await visiting(server)
     }
 
     // Two answers out of order, and something the shop was asked to show.
@@ -385,4 +395,48 @@ func evening(_ told: [String: Any]) async {
         await sent.load()
         check("and is then in hand", sent.offered?.item.id == "fridge" && sent.inHand == "fridge" && server.asked.isEmpty)
     }
+}
+
+/// From one room to another without leaving the screen.
+@MainActor
+private func visiting(_ server: Server) async {
+    check("a path says whose room it is", Room.visited("/room/sam") == "sam" && Room.visited("/room") == nil && Room.visited("/room/") == nil && Room.visited("/room/sam/x") == nil && Room.visited("/rooms/sam") == nil)
+    check("and an address what to show in it", Room.tried(URL(string: "https://live.example/room?try=fridge")) == "fridge" && Room.tried(URL(string: "https://live.example/room?try=")) == nil && Room.tried(URL(string: "https://live.example/room")) == nil && Room.tried(nil) == nil)
+    let stay = Room.Stay(nil) { Room.Play(handle: $0, line: server) }
+    let own = stay.play
+    await own.load()
+    own.tickets = 40
+    own.toggle(.pieces)
+    server.hold("GET /api/v1/rooms/sam")
+    async let slow: Void = stay.visit("sam")
+    await settle()
+    check("on the way to a friend the player's own room stays, with nothing open", stay.play === own && stay.going == "sam" && own.row == nil && own.view != nil)
+    server.release("GET /api/v1/rooms/sam")
+    await slow
+    check("and then the friend's is up", stay.play.handle == "sam" && stay.going == nil && stay.play.view?.owner.handle == "sam" && stay.play.tickets == 40)
+    check("My room is the one that was left", stay.home() && stay.play === own)
+
+    server.hold("GET /api/v1/rooms/sam")
+    async let first: Void = stay.visit("sam")
+    await settle()
+    await stay.visit("jo")
+    server.release("GET /api/v1/rooms/sam")
+    await first
+    check("the friend tapped last is the one visited", stay.play.handle == "jo")
+    server.hold("GET /api/v1/rooms/sam")
+    async let late: Void = stay.visit("sam")
+    await settle()
+    check("a player who goes home on the way", stay.home() && stay.going == nil)
+    server.release("GET /api/v1/rooms/sam")
+    await late
+    check("is not taken there after all", stay.play === own)
+
+    server.refuse["GET /api/v1/rooms/sam"] = Refusal(status: 0, message: "No connection.")
+    await stay.visit("sam")
+    check("without a connection it stays here and says so", stay.play === own && own.say == Room.Say(text: "No connection.", bad: true))
+    await stay.visit("lou")
+    check("a shut door is gone to", stay.play.handle == "lou" && stay.play.view == nil && stay.play.answer != nil)
+
+    let guest = Room.Stay("sam") { Room.Play(handle: $0, line: server) }
+    check("opened on a friend's room, the player's own is the app's to open", !guest.home() && guest.play.handle == "sam")
 }

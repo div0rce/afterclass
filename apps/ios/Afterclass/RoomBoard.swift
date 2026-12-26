@@ -389,7 +389,7 @@ final class RoomBoardView: UIView {
         case .view(let dx, let dy, let by, let at):
             resting = false
             drift = nil
-            camera = pulled(by == 1 ? camera : board.zoomed(camera, by: by, at: at), dx, dy)
+            camera = board.pulled(camera, dx: dx, dy: dy, by: by, at: at)
             place()
             // Pinched nearer from across the street, the view is the player's own again.
             if away, camera.k > board.away.k * 1.15 {
@@ -411,18 +411,6 @@ final class RoomBoardView: UIView {
         case .back:
             letGo()
         }
-    }
-
-    /// The view moved by a finger: past an edge it follows less and less.
-    private func pulled(_ camera: Room.Camera, _ dx: Double, _ dy: Double) -> Room.Camera {
-        guard let board else { return camera }
-        let reach = board.reach(camera.k)
-        func along(_ at: Double, _ by: Double, _ edge: ClosedRange<Double>, _ side: Double) -> Double {
-            let over = at > edge.upperBound ? at - edge.upperBound : at < edge.lowerBound ? edge.lowerBound - at : 0
-            let out = (at >= edge.upperBound && by > 0) || (at <= edge.lowerBound && by < 0)
-            return at + by * (out ? 0.55 * pow(max(0, 1 - over / side), 2) : 1)
-        }
-        return Room.Camera(k: camera.k, x: along(camera.x, dx, reach.x, board.screen.w), y: along(camera.y, dy, reach.y, board.screen.h))
     }
 
     private func tap(_ point: Room.Dot) {
@@ -550,13 +538,7 @@ private actor Painter {
     }
 
     private static func picture(_ sheet: Room.Sheet) -> Picture? {
-        let bytes = sheet.dots.withUnsafeBytes { Data($0) }
-        guard let data = CGDataProvider(data: bytes as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB), let image = CGImage(
-            width: sheet.w, height: sheet.h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: sheet.w * 4, space: space,
-            // 0xAARRGGBB as the phone keeps it in memory, multiplied already.
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-            provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent
-        ) else { return nil }
+        guard let image = CGImage.dots(sheet.dots, w: sheet.w, h: sheet.h) else { return nil }
         let scale = Double(sheet.scale)
         return Picture(image: image, frame: CGRect(x: sheet.from.x, y: sheet.from.y, width: Double(sheet.w) / scale, height: Double(sheet.h) / scale))
     }
@@ -564,11 +546,35 @@ private actor Painter {
     private static let nothing: Picture = picture(Room.Sheet(from: Room.Dot(x: 0, y: 0), w: 1, h: 1, scale: 1))!
 }
 
+private extension CGImage {
+    /// Dots as `Room.Sheet` keeps them: 0xAARRGGBB, multiplied already.
+    static func dots(_ dots: [UInt32], w: Int, h: Int) -> CGImage? {
+        guard w > 0, h > 0, dots.count == w * h, let data = CGDataProvider(data: dots.withUnsafeBytes { Data($0) } as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(
+            width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+            provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        )
+    }
+}
+
 /// The people of the rooms, worked out once each: whoever lives there on the room's own pixels, and a friend's head at a window.
 @MainActor
 enum RoomCast {
     private static var people: [String?: Room.Cells] = [:]
     private static var faces: [String?: Room.Cells] = [:]
+
+    private static var shelf: [String: UIImage] = [:]
+
+    /// A piece by itself, from the side it is sold with.
+    static func shelved(_ id: String, _ drawing: Room.Drawing) -> UIImage {
+        if let known = shelf[id] { return known }
+        let cells = drawing.side(0).cells
+        let dots = cells.at.map { Int($0) < cells.palette.count ? 0xFF00_0000 | cells.palette[Int($0)] : 0 }
+        let made = CGImage.dots(dots, w: cells.w, h: cells.h).map { UIImage(cgImage: $0) } ?? UIImage()
+        shelf[id] = made
+        return made
+    }
 
     static func whole(_ look: String?) -> Room.Cells? {
         if let known = people[look] { return known }

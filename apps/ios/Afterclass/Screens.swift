@@ -7,7 +7,8 @@ enum Drawn {
     /// Exact paths on the platform root.
     static let paths: [String] = ["/notifications", "/shop", "/locker", "/you"]
 
-    static func has(_ path: String) -> Bool { paths.contains(path) }
+    /// Those, and every player's room.
+    static func has(_ path: String) -> Bool { paths.contains(path) || Room.visited(path) != nil }
 }
 
 /// A tab whose front page is drawn in Swift. To draw one: its view in `Fronts`, and here when it shows.
@@ -25,7 +26,8 @@ enum Front {
         switch tab {
         case .feed: .web
         case .arcade: .web
-        case .room: .web
+        // Signed out it is a shut door with the way in on it.
+        case .room: who == .unknown ? .wait : .swift
         }
     }
 }
@@ -39,7 +41,8 @@ struct Fronts: View {
 
     var body: some View {
         switch tab {
-        case .feed, .arcade, .room: EmptyView()
+        case .feed, .arcade: EmptyView()
+        case .room: RoomScreen()
         }
     }
 }
@@ -58,7 +61,7 @@ struct Screens: View {
         case "/shop": Shop()
         case "/locker": Locker()
         case "/you": You()
-        default: EmptyView()
+        case let path: if let handle = Room.visited(path) { RoomScreen(handle: handle).background(SwipeBack()) }
         }
     }
 }

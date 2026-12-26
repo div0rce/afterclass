@@ -71,17 +71,25 @@ extension Room {
             return Camera(k: k, x: x, y: y)
         }
 
-        /// Pinched `by` so much about a point of the screen that stays where it is.
-        func zoomed(_ camera: Camera, by: Double, at point: Dot) -> Camera {
-            let k = min(closest, max(farthest, camera.k * by)), ratio = k / camera.k
-            return clamped(Camera(k: k, x: point.x - (point.x - camera.x) * ratio, y: point.y - (point.y - camera.y) * ratio))
-        }
-
         /// Past its edge the view gives, less the further it is pulled, as every scroll view on the phone does.
         func stretched(_ camera: Camera) -> Camera {
             let held = clamped(camera)
             func give(_ over: Double, _ side: Double) -> Double { over == 0 ? 0 : (1 - 1 / (abs(over) * 0.55 / side + 1)) * side * (over < 0 ? -1 : 1) }
             return Camera(k: held.k, x: held.x + give(camera.x - held.x, screen.w), y: held.y + give(camera.y - held.y, screen.h))
+        }
+
+        /// How far it was pulled to give so much: `stretched` the other way round.
+        private func loosened(_ camera: Camera) -> Camera {
+            let held = clamped(camera)
+            func pull(_ given: Double, _ side: Double) -> Double { given == 0 ? 0 : (1 / (1 - min(0.99, abs(given) / side)) - 1) * side / 0.55 * (given < 0 ? -1 : 1) }
+            return Camera(k: held.k, x: held.x + pull(camera.x - held.x, screen.w), y: held.y + pull(camera.y - held.y, screen.h))
+        }
+
+        /// The view under fingers that went so far and spread `by` so much about a point of the screen.
+        func pulled(_ camera: Camera, dx: Double, dy: Double, by: Double, at point: Dot) -> Camera {
+            let from = loosened(camera), k = min(closest, max(farthest, from.k * by)), ratio = k / from.k
+            let was = Dot(x: point.x - dx, y: point.y - dy)
+            return stretched(Camera(k: k, x: point.x - (was.x - from.x) * ratio, y: point.y - (was.y - from.y) * ratio))
         }
 
         /// Where the view starts when the room is come to from another floor: beside it by so many storeys, so
