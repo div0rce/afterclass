@@ -50,9 +50,6 @@ final class Motion: ObservableObject {
 
     /// The player changes tab. `campus` is the player's, by slug: with no buses there, or no player, there is no ride.
     func go(from: MainTab, to: MainTab, campus: String?) {
-        #if DEBUG
-        if Rehearsal.still { return }
-        #endif
         guard from != to, !UIAccessibility.isReduceMotionEnabled else {
             trip = nil
             return
