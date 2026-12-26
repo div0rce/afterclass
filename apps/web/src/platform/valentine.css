@@ -36,6 +36,11 @@
   text-transform: uppercase;
 }
 
+/* With the "?" in the stage's corner the name stops short of it. */
+.vl-stage:has(> .ht-key--corner) > .vl-name {
+  font-size: clamp(1.5rem, 8.2vw, 5rem);
+}
+
 .vl-art {
   display: grid;
   justify-items: center;
