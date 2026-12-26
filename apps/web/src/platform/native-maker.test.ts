@@ -262,6 +262,19 @@ describe('the whole screen', () => {
   });
 });
 
+describe('while a character is being saved', () => {
+  // Blocking touches alone left VoiceOver free to pick again, and the pick was lost when the maker closed.
+  it('nothing can be picked or saved again, by touch or by VoiceOver', () => {
+    const maker = code('Maker.swift');
+    expect(maker).not.toMatch(/allowsHitTesting\(!\s*busy\)/);
+    expect(maker).toMatch(/panel\(group, part, who, look, [^\n]+\s+\.disabled\(busy\)/);
+    expect(maker).toMatch(/Button\(finished \? "Done" : "Save"\)[^\n]+\n[^\n]+\n\s+\.disabled\(busy\)/);
+    for (const step of ['private func go(', 'private func save(']) {
+      expect(maker.slice(maker.indexOf(step)).split('\n')[1]).toContain('guard !busy else { return }');
+    }
+  });
+});
+
 describe('the pictures of the iPhone app', () => {
   it('ask for places the maker has', () => {
     const inside = [...(/'\/character': \[([^\]]*)\]/.exec(file('../../../../scripts/ios/pictures.mjs'))?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1]!);
