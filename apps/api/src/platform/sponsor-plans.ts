@@ -28,6 +28,7 @@ import { platformOrigin } from '@quad/config';
 import type { PlanAtStripe, PlanRow } from '@quad/db';
 import type { Payments, Platform } from './platform.js';
 import { body, cleanText, fail, noStore, param, requireStaff } from './http.js';
+import { makeRegisterRoutes, shopMonths } from './registers.js';
 import { planEventOf, StripeError, type StripeSubscription } from './stripe.js';
 
 const PRICE_TTL_MS = 10 * 60_000;
@@ -47,12 +48,19 @@ export const planView = (p: PlanRow, createdBy: string, now: Date): contracts.St
   cancelAtPeriodEnd: p.cancelAtPeriodEnd, pausedUntil: p.pausedUntil?.toISOString() ?? null, createdBy,
 });
 
-const shopView = (p: PlanRow, now: Date): contracts.ShopPlanResponse => ({
-  shop: p.sponsor.name, look: contracts.shopLook(p.sponsor.name, p.sponsor), interval: p.interval, status: p.status, live: contracts.planLive(p, now),
-  amountCents: p.amountCents, currency: p.currency, periodEnd: p.periodEnd?.toISOString() ?? null, liveUntil: p.liveUntil?.toISOString() ?? null,
-  cancelAtPeriodEnd: p.cancelAtPeriodEnd, pausedUntil: p.pausedUntil?.toISOString() ?? null,
-  terms: contracts.PLAN_TERMS[p.interval],
-});
+/** A month that has settled is told one way everywhere on the page: less what was not a customer (docs/SPONSORS.md §16). */
+export const settledMonths = (months: readonly contracts.ShopMonth[], proof: contracts.ShopProof | null): contracts.ShopMonth[] =>
+  months.map((m) => (proof?.month === m.month ? { ...m, activated: proof.redeemed } : m));
+
+async function shopView(platform: Platform, p: PlanRow, now: Date): Promise<contracts.ShopPlanResponse> {
+  const [proof, numbers] = await Promise.all([platform.repo.proof.latest(p.sponsor.id), shopMonths(platform, p, now)]);
+  return {
+    shop: p.sponsor.name, look: contracts.shopLook(p.sponsor.name, p.sponsor), interval: p.interval, status: p.status, live: contracts.planLive(p, now),
+    amountCents: p.amountCents, currency: p.currency, periodEnd: p.periodEnd?.toISOString() ?? null, liveUntil: p.liveUntil?.toISOString() ?? null,
+    cancelAtPeriodEnd: p.cancelAtPeriodEnd, pausedUntil: p.pausedUntil?.toISOString() ?? null,
+    terms: contracts.PLAN_TERMS[p.interval], proof, ...numbers, months: settledMonths(numbers.months, proof),
+  };
+}
 
 let priced: { at: number; of: Payments; prices: contracts.PlanPricesResponse } | null = null;
 
@@ -116,7 +124,7 @@ export async function handlePlanEvent(platform: Platform, event: { id: string; t
   return true;
 }
 
-export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
+export function makeSponsorPlanRoutes(platform: Platform, opts: { readonly cookieSecure: boolean }): FastifyPluginAsync {
   const { repo } = platform;
   const act = { preHandler: platform.limit('staff-act', 60, 60) };
   // A shop's address is a secret in a link: per address, so guessing one is hopeless and a shop is never locked out by another.
@@ -134,10 +142,11 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
     return (await payments.stripe.createPlanCheckout({ customerId: plan.sponsor.stripeCustomerId, priceId, planId: plan.id, successUrl: `${back}?paid=1`, cancelUrl: back, tax: payments.sponsorTax })).url;
   };
 
+  const planOf = async (token: string): Promise<PlanRow | null> => (contracts.isPlanToken(token) ? repo.sponsors.planByHash(planTokenHash(token)) : null);
   /** The plan a shop's address opens, or a 404 that says nothing about why. */
   const shopPlan = async (request: FastifyRequest, reply: FastifyReply): Promise<{ plan: PlanRow; token: string } | null> => {
     const token = param(request, 'token');
-    const plan = contracts.isPlanToken(token) ? await repo.sponsors.planByHash(planTokenHash(token)) : null;
+    const plan = await planOf(token);
     if (!plan) {
       fail(reply, request, 404, 'NOT_FOUND', 'This link is not a plan. Ask Afterclass for a new one: hello@afterclass.lol');
       return null;
@@ -166,7 +175,7 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
     }
     const after = (await repo.sponsors.getPlan(plan.id)) ?? plan;
     noStore(reply);
-    return reply.send(done ? await done(after, now) : shopView(after, now));
+    return reply.send(done ? await done(after, now) : await shopView(platform, after, now));
   };
 
   return async (app) => {
@@ -300,11 +309,13 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
 
     // ---- The shop's own page. No account: the address is the key. ----
 
+    await app.register(makeRegisterRoutes(platform, { cookieSecure: opts.cookieSecure, shopPlan, planOf, view: (plan, now) => shopView(platform, plan, now) }));
+
     app.get('/api/v1/partners/plan/:token', shopRead, async (request, reply) => {
       const found = await shopPlan(request, reply);
       if (!found) return reply;
       noStore(reply);
-      return reply.send(shopView(found.plan, platform.now()));
+      return reply.send(await shopView(platform, found.plan, platform.now()));
     });
 
     app.post('/api/v1/partners/plan/:token/pay', shopAct, async (request, reply) => {

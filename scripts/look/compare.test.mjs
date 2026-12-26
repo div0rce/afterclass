@@ -83,3 +83,12 @@ test('a screen that will not open fails, whether or not it opened before', () =>
   assert.equal(standing({ steady: true }, { failed: 'timeout', steady: true }), 'shut');
   assert.equal(standing({ failed: 'timeout', steady: true }, { failed: 'timeout', steady: true }), 'shut');
 });
+
+test('staff pages that count what players do are photographed before anyone walks', async () => {
+  const { addresses, countsFirst, pages } = await import('../pages.mjs');
+  const { counts, rest } = countsFirst(addresses(pages(), 'look', undefined, {}));
+  assert.deepEqual([...counts].sort(), ['/admin/board', '/admin/growth', '/admin/visits']);
+  assert.ok(rest.includes('/admin/sponsors') && !rest.includes('/admin/growth'));
+  const capture = await (await import('node:fs/promises')).readFile(new URL('./capture.mjs', import.meta.url), 'utf8');
+  assert.ok(capture.indexOf('urls: counts }') > 0 && capture.indexOf('urls: counts }') < capture.indexOf('Promise.all(lines'));
+});

@@ -19,8 +19,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { howTosSeen } from '../how-tos.mjs';
-import { addresses, pages, partsFor, uncovered } from '../pages.mjs';
+import { addresses, countsFirst, pages, partsFor, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
+import { UNDRAWN, hangTheSky } from './drawn.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
@@ -77,10 +78,8 @@ const screens = [];
 async function settle(page) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // a game keeps a socket open
   await page.locator('.ac-loading').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
-  // A hall is drawn a slice at a time (docs/ROOM.md §2b): wait for the block round the room and each picture in the list.
-  await page
-    .waitForFunction(() => document.querySelector('.hs-ground:not([data-drawn]), .hl-art:not([data-drawn])') === null, undefined, { timeout: 15000 })
-    .catch(() => {});
+  // What a page draws by itself is empty until it is drawn: a hall and its block (docs/ROOM.md §2b), Blackout's lit windows.
+  await page.waitForFunction((undrawn) => document.querySelector(undrawn) === null, UNDRAWN, { timeout: 15000 }).catch(() => {});
   await page
     .evaluate(async () => {
       await document.fonts.ready;
@@ -99,6 +98,7 @@ async function settle(page) {
  * that moves by itself is marked on the page with data-look="live" and painted over.
  */
 async function still(page) {
+  await page.evaluate(hangTheSky).catch(() => {});
   const flattened = await page
     .evaluate(() => {
       const boxes = () => document.body.querySelectorAll('*').length;
@@ -237,7 +237,7 @@ const kind = (bytes) => (bytes.subarray(0, 8).toString('hex') === '89504e470d0a1
 
 const started = Date.now();
 const pg = createRequire(new URL('../../packages/db/package.json', import.meta.url))('pg');
-const db = new pg.Client({ connectionString: DATABASE_URL });
+const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
 await db.connect();
 let seedFailures = [];
@@ -273,6 +273,12 @@ try {
     }
     for (const next of lines.filter((l) => l.after === state.name)) await walk(next);
   };
+  // Pages that count what players do are taken before anyone walks: beside the walk, their numbers
+  // depend on who got to the homepage first.
+  const staffLine = lines.find((l) => l.name === 'staff');
+  const { counts, rest } = countsFirst(staffLine.urls);
+  await walk({ ...staffLine, urls: counts });
+  staffLine.urls = rest;
   await Promise.all(lines.filter((l) => !l.after).map(walk));
 
   // ---- Journeys with screens no address reaches: first run, a game in play, a menu open -------------

@@ -255,7 +255,19 @@ export function withStatus(games: readonly GameDefinition[], now: number): reado
  * release date: turning it on is a config change and a restart, like launching a week.
  */
 export function dailyGameEnabled(id: string, env: Env = process.env): boolean {
-  const seed = GAMES.find((g) => g.id === id && g.cadence === 'daily');
+  return switchedOn(id, 'daily', env);
+}
+
+/**
+ * Whether a head-to-head game is on (docs/DUELS.md): the same switch as a daily game's, for a game
+ * whose cadence is 'duel' (`{ "squirrels": { "enabled": true } }`).
+ */
+export function duelGameEnabled(id: string, env: Env = process.env): boolean {
+  return switchedOn(id, 'duel', env);
+}
+
+function switchedOn(id: string, cadence: 'daily' | 'duel', env: Env): boolean {
+  const seed = GAMES.find((g) => g.id === id && g.cadence === cadence);
   if (!seed) return false;
   const offered = listTenants().some((t) => t.status === 'active' && (!t.games || t.games.includes(id)));
   return (readOverrides(env)[id]?.enabled ?? seed.enabled ?? false) && offered;

@@ -178,12 +178,12 @@ export function plus(db: Db) {
   }
 
   /**
-   * Known to be 18 or older: the one question to ask before a player is profiled or enrolled in an offers
-   * test. "Under 18" said in Settings wins over a box ticked at checkout (`ageOf`), which does not undo it.
+   * What a player said of their age, or null. Only `adult` may be profiled or enrolled in an offers test, and
+   * `minor` is offered nothing for sale. "Under 18" said in Settings wins over a box ticked at checkout (`ageOf`).
    */
-  async function knownAdult(userId: string): Promise<boolean> {
+  async function age(userId: string): Promise<'adult' | 'minor' | null> {
     const u = await db.user.findUnique({ where: { id: userId }, select: { adultAttestedAt: true, minorSaidAt: true } });
-    return u !== null && ageOf(u) === 'adult';
+    return u && ageOf(u);
   }
 
   async function attestedAt(userId: string): Promise<Date | null> {
@@ -195,8 +195,8 @@ export function plus(db: Db) {
    * have several open in several tabs, and each could be paid. False when the account is deleted: the
    * session is on no list, so the caller must close it.
    */
-  async function rememberCheckout(userId: string, sessionId: string): Promise<boolean> {
-    const res = await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { plusCheckoutIds: { push: sessionId } } });
+  async function rememberCheckout(userId: string, sessionId: string, now: Date): Promise<boolean> {
+    const res = await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { plusCheckoutIds: { push: sessionId }, plusCheckoutAt: now } });
     return res.count === 1;
   }
 
@@ -284,5 +284,5 @@ export function plus(db: Db) {
         AND (${tenantId}::text IS NULL OR EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = s.user_id AND m."tenantId" = ${tenantId}))`;
   }
 
-  return { latest, rememberCheckout, billing, billable, isPlus, remindersDue, claimReminder, attestAdult, knownAdult, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
+  return { latest, rememberCheckout, billing, billable, isPlus, remindersDue, claimReminder, attestAdult, age, attestedAt, refresh, recordEvent, bannedBilling, counts, recurring };
 }

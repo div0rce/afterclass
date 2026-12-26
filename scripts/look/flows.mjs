@@ -14,7 +14,7 @@
 import { withGames } from '../e2e-games-file.mjs';
 import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
-import { LOOK, PEOPLE } from './seed.mjs';
+import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
 import { VALENTINE } from './valentine.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
@@ -414,6 +414,46 @@ export const FLOWS = [
       await shoot('Blackout card');
     },
   })),
+  {
+    // A shop's deal: what it asks before it starts, and the cashier's screen (docs/SPONSORS.md §9.1). Nothing is
+    // used here: the first is closed again, and the second was started by the seed.
+    path: '/you',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const deals = page.locator('.ac-coupons');
+      await deals.waitFor({ timeout: 10000 });
+      const activate = deals.getByRole('button', { name: 'Activate' });
+      if ((await activate.count()) === 0) return; // a commit from before a deal could be activated
+      await activate.click();
+      await page.locator('.shc[open] .shc-how').waitFor({ timeout: 5000 });
+      await settle(page);
+      await shoot('a deal, before it starts');
+      await page.getByRole('button', { name: 'Not yet' }).click();
+      await deals.getByRole('button', { name: 'Show it' }).click();
+      await page.locator('.shc[open] .shc-clock').waitFor({ timeout: 5000 });
+      await settle(page);
+      await shoot('a deal, for the cashier');
+    },
+  },
+  {
+    // A shop's register before it counts: nothing connected, no discount yet, signed out (docs/SPONSORS.md §19).
+    // Only the answer about the register is written here; the plan is the seed's.
+    path: `/partners/plan/${SHOP_TOKEN}`,
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      for (const [state, name] of [['off', 'before the register is connected'], ['no_discount', 'a register with no discount yet'], ['lost', 'a register that signed us out']]) {
+        await page.route('**/api/v1/partners/plan/*', async (route) => {
+          const real = await (await route.fetch()).json();
+          if (!real.months) return route.fulfill({ json: real }); // a commit from before the register
+          await route.fulfill({ json: { ...real, months: real.months.map((m) => ({ ...m, sales: null })), register: { kind: 'square', state } } });
+        });
+        await page.reload();
+        await settle(page);
+        await shoot(name);
+        await page.unroute('**/api/v1/partners/plan/*');
+      }
+    },
+  },
   // The room behind its keys (docs/ROOM.md §12). Nothing here is saved: a piece is picked, not moved.
   {
     path: '/room',
@@ -462,4 +502,37 @@ export const FLOWS = [
   ...VALENTINE,
   { path: '/canvas', as: 'active', walk: quadInPlay },
   { path: '/canvas', as: 'app', walk: quadInPlay },
+  {
+    // A lost practice match. The lawn and the counts behind the result differ from match to match, so they are put out of sight.
+    path: '/squirrels',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      const play = page.getByRole('button', { name: 'Play', exact: true });
+      if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
+      await play.click();
+      await page.locator('.sq-clock').filter({ hasText: /^1:2/ }).waitFor({ timeout: 15000 }); // past the count-in
+      await page.getByRole('button', { name: 'Give up' }).click();
+      await page.getByRole('button', { name: 'Sure?' }).click();
+      await page.locator('.sq-verdict').waitFor({ timeout: 10000 });
+      // The drawing stops first: a canvas out of sight has nothing to hold it back, and without a graphics card
+      // the drawings pile up for so long that Chrome refuses the pictures after this one.
+      await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; });
+      await page.locator('.sq-canvas, .sq-top, .sq-dock, .sq-count').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
+      await settle(page);
+      await shoot('a lost practice match');
+    },
+  },
+  // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
+  {
+    path: '/partners/deal',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const food = page.getByLabel('Food cost', { exact: true });
+      if (!(await food.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a calculator
+      await food.fill('60');
+      await page.getByLabel('Percent off', { exact: true }).fill('30');
+      await settle(page);
+      await shoot('too steep');
+    },
+  },
 ];

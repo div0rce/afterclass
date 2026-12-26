@@ -12,13 +12,7 @@ import { api } from './api';
 import { Card } from './feed-card';
 import { ItemArt } from './pixels';
 import { ShopScene } from './shop-art';
-
-const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
-
-/** "Show it at the counter by Jan 30", or that it has been used. */
-export function codeLine(code: Pick<platform.PlayerCoupon, 'redeemBy' | 'redeemedAt'>): string {
-  return code.redeemedAt ? 'This code has been used.' : `Show it at the counter by ${DAY.format(new Date(code.redeemBy))}`;
-}
+import { DealKey, dealKey, dealLine } from './shop-deal';
 
 /** How many letters the backdrop must fit on one line: the name's longest word, never fewer than 4. */
 export const wordSpan = (name: string): number => Math.max(4, ...name.split(/\s+/).map((w) => w.length));
@@ -31,11 +25,11 @@ function seen(id: string): void {
   void fetch(`/api/v1/feed/sponsor/${encodeURIComponent(id)}/seen`, { method: 'POST', credentials: 'include', keepalive: true, headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => undefined);
 }
 
-/** The coupon as the ticket on the counter: the offer, and once claimed the code printed on it. */
+/** The deal as the ticket on the counter; once taken it lifts off it. */
 function Ticket({ offer, code }: { readonly offer: string; readonly code: platform.PlayerCoupon | null }): ReactElement {
   return (
     <div className="fsp-ticket" data-claimed={code ? '' : undefined}>
-      {code ? <code className="fsp-code">{code.code}</code> : <span className="fsp-offer">{offer}</span>}
+      <span className="fsp-offer">{offer}</span>
     </div>
   );
 }
@@ -123,7 +117,7 @@ export function Sponsored({ card }: { readonly card: feed.SponsoredCard }): Reac
         Sponsored · Presented by <strong>{card.sponsor}</strong>
       </p>
       <h2 className="fd-line">{card.text}</h2>
-      {code ? <p className="fd-sub">{codeLine(code)}</p> : card.drop ? <p className="fd-sub">{dropLine(card.drop)}</p> : null}
+      {code ? <p className="fd-sub">{dealLine(code)}</p> : card.drop ? <p className="fd-sub">{dropLine(card.drop)}</p> : null}
       {note ? (
         <p className="fd-sub" role="status">
           {note}
@@ -131,8 +125,10 @@ export function Sponsored({ card }: { readonly card: feed.SponsoredCard }): Reac
       ) : null}
       {card.coupon && !code ? (
         <button type="button" className="fd-key" disabled={busy} onClick={claim}>
-          Get my code
+          Get this deal
         </button>
+      ) : code && dealKey(code.state) ? (
+        <DealKey coupon={code} onChange={setCode} className="fd-key" />
       ) : (
         visit
       )}

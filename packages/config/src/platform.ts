@@ -45,8 +45,11 @@ export interface GameSeed {
    *
    * A seasonal game runs on the calendar, the same days every year (Valentine: the two weeks before
    * February 14). It has no week and is never the current game; it is on when an operator enables it.
+   *
+   * A duel is a head-to-head game (docs/DUELS.md): two players, a match a minute or two long, open at
+   * any hour once it is on. It has no week and no release slot.
    */
-  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal';
+  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel';
   /**
    * The week of the schedule a staged game is planned for (ADR-0031). The arcade lists it in that
    * week; the game still opens only when staff open it, and it never becomes the current game.
@@ -72,6 +75,8 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Tags are out on campus. Go find them.', week: 0, cadence: 'staged', plannedWeek: 5, path: '/hunt' },
   // Valentine (docs/VALENTINE.md): fourteen days of small games before February 14, then one match. Off until an operator enables it.
   { id: 'valentine', slug: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.', week: 0, cadence: 'seasonal', path: '/valentine' },
+  // Squirrels (docs/SQUIRRELS.md): the first head-to-head game. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
+  { id: 'squirrels', slug: 'squirrels', name: 'SQUIRRELS', tagline: 'Guard your fries. Send squirrels.', week: 0, cadence: 'duel', path: '/squirrels' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */

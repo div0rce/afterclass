@@ -7,6 +7,7 @@ import type { dto } from '@quad/core';
 import { actionMessage, actOnReport, fetchReports, queueMessage, type ReportAction } from '@/moderation/moderation-client';
 import { AppBar } from '@/components/ui/app-bar';
 import { useTenant } from '@/components/tenant-provider';
+import { Bones } from '@/platform/bones';
 
 async function readQueue(): Promise<{ reports: dto.ReportQueueResponse; message: string }> {
   const { status, data } = await fetchReports();
@@ -157,7 +158,7 @@ export default function ModerationPage(): React.ReactElement {
             </div>
           )}
 
-          {reports === undefined && <p style={{ fontSize: 16, color: 'var(--muted)' }}>Loading…</p>}
+          {reports === undefined && <Bones />}
           {reports && reports.data.length === 0 && !message && (
             <p style={{ fontSize: 16, color: 'var(--muted)' }}>No reports.</p>
           )}

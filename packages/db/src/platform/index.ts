@@ -6,11 +6,18 @@ import { accounts } from './accounts.js';
 import { ambassadors } from './ambassadors.js';
 import { daily } from './daily.js';
 import { drops } from './drops.js';
+import { duels } from './duels.js';
 import { feed } from './feed.js';
 import { quick } from './quick.js';
 import { moments } from './moments.js';
 import { sittings } from './sittings.js';
 import { brain } from './brain.js';
+import { judge } from './judge.js';
+import { leaks } from './leaks.js';
+import { board } from './board.js';
+import { winback } from './winback.js';
+import { proof } from './proof.js';
+import { costs } from './costs.js';
 import { money } from './money.js';
 import { rooms } from './rooms.js';
 import { blackout } from './blackout.js';
@@ -32,12 +39,14 @@ import { passing } from './passing.js';
 import { plus } from './plus.js';
 import { progress } from './progress.js';
 import { push } from './push.js';
+import { registers } from './registers.js';
 import { releases } from './releases.js';
 import { rivals } from './rivals.js';
 import { rps } from './rps.js';
 import { schools } from './schools.js';
 import { scores } from './scores.js';
 import { sentinel } from './sentinel.js';
+import { slots } from './slots.js';
 import { social } from './social.js';
 import { sponsors } from './sponsors.js';
 import { staff } from './staff.js';
@@ -54,12 +63,20 @@ export function createPlatformRepository(db: Db) {
     catalogue: catalogue(db),
     daily: daily(db),
     drops: drops(db),
+    duels: duels(db),
     feed: feed(db),
     quick: quick(db),
     moments: moments(db),
     sittings: sittings(db),
+    leaks: leaks(db),
+    board: board(db),
+    winback: winback(db),
+    proof: proof(db),
+    costs: costs(db),
+    slots: slots(db),
     money: money(db),
     brain: brain(db),
+    judge: judge(db),
     wrapped: wrapped(db),
     rooms: rooms(db),
     blackout: blackout(db),
@@ -80,6 +97,7 @@ export function createPlatformRepository(db: Db) {
     plus: plus(db),
     progress: progress(db),
     push: push(db),
+    registers: registers(db),
     releases: releases(db),
     rivals: rivals(db),
     rps: rps(db),
@@ -126,7 +144,8 @@ export { INVITES_PER_DAY } from './invites.js';
 export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { SchoolPatch, SchoolRow } from './schools.js';
-export type { CouponRow, InvoiceAtStripe, InvoiceRow, PlanAtStripe, PlanRow, LineTotals, PlacementInput, PlacementRow, SponsorMonthRow, SponsorRow, SponsorShowRow } from './sponsors.js';
+export type { RegisterRow, RegisterSalesRow } from './registers.js';
+export type { CouponRow, DealUseRow, InvoiceAtStripe, InvoiceRow, PlanAtStripe, PlanRow, LineTotals, PlacementInput, PlacementRow, SponsorMonthRow, SponsorRow, SponsorShowRow } from './sponsors.js';
 export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
 export type { ContentReportRow, StaffActionInput } from './staff.js';
@@ -143,9 +162,16 @@ export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedSh
 export type { QuickLocked, QuickRepository } from './quick.js';
 export type { MomentRow, MomentsRepository, MomentTryRow, OpenMomentRow } from './moments.js';
 export type { NewSitting, SittingsRepository } from './sittings.js';
+export type { LeaksRepository } from './leaks.js';
+export type { BoardRepository } from './board.js';
+export type { WinbackCandidate, WinbackRepository } from './winback.js';
+export type { CostsRepository, CostsRow } from './costs.js';
+export type { SlotLog, SlotsRepository } from './slots.js';
+export type { ProofActRow, ProofRepository, ProofRow } from './proof.js';
 export type { MoneyRepository } from './money.js';
 export type { BrainRepository } from './brain.js';
 export { brain as brainStore } from './brain.js';
+export type { DuelFinished, DuelStanding, DuelsRepository } from './duels.js';
 export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';
 export { layoutOf } from './rooms.js';
 /** Where a piece ended up, as the room's rule names a spot. */

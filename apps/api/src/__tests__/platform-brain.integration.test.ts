@@ -104,7 +104,8 @@ describe('who it is asked about', () => {
       await prisma.user.update({ where: { id: p.userId }, data: { minorSaidAt } });
       const { row, thought } = await stored(p);
       expect(thought).toBeNull();
-      expect(row.policy).toBe('baseline-1+rotation');
+      // An age nobody knows gets the fixed turn. Under 18 gets nothing for sale at all.
+      expect([row.policy, platform.isOfferAction(row.action)]).toEqual(minorSaidAt ? ['baseline-1', false] : ['baseline-1+rotation', true]);
       expect(row.policyVersions).not.toContain(await policyId('brain'));
     }
   });
@@ -119,7 +120,7 @@ describe('a player who said they are under 18 and later ticked the box at checko
     await platformRepo.plus.attestAdult(p.userId, at(-DAY));
     const { row, thought } = await stored(p);
     expect(thought).toBeNull();
-    expect(row.policy).toBe('baseline-1+rotation');
+    expect([row.policy, row.action]).toEqual(['baseline-1', 'none']);
     expect(await prisma.experimentExposure.count({ where: { userId: p.userId } })).toBe(0);
     expect(await learn()).toEqual(platform.NOTHING_LEARNED);
   });
@@ -210,6 +211,18 @@ describe('what it learns', () => {
     await shown(resting, 'none', at(-5 * DAY), { policy: 'brain-1', thought: { ...thinking('none', 'brain', true), choices: 1 } });
     await shown(free, 'none', at(-5 * DAY), { policy: 'brain-1', thought: thinking('none', 'brain', true) });
     expect((await learn()).counts).toEqual([{ situation: 'quiet', action: 'none', days: 1, followed: 0, back: 0, payments: 0, cents: 0 }]);
+  });
+
+  it('learns nothing from staff, a banned account or a person\u2019s second account (ADR-0041)', async () => {
+    const [first, second, mod, out] = [await player(), await player(), await player(), await player()];
+    for (const p of [first, second, mod, out]) await shown(p, 'plus_offer', at(-3 * DAY), { acted: true });
+    expect((await learn()).counts[0]).toMatchObject({ days: 4 });
+    await prisma.user.updateMany({ where: { id: { in: [first.userId, second.userId] } }, data: { identityKey: 'same-mailbox' } });
+    await prisma.user.update({ where: { id: second.userId }, data: { createdAt: at(-20 * DAY) } });
+    await promote(mod, 'moderator');
+    await prisma.membership.updateMany({ where: { userId: out.userId }, data: { status: 'banned' } });
+    expect((await learn()).counts[0]).toMatchObject({ days: 1, followed: 1 });
+    expect((await learn()).visitDays).toBe(1);
   });
 
   it('keeps apart what happens when there is a game to play and when there is not', async () => {
@@ -303,7 +316,7 @@ describe('what it learns', () => {
     };
     try {
       const { createBrain } = await import('../platform/brain.js');
-      const mind = createBrain({ repo: platformRepo, now: () => at(0), rewards: { brain: { liveFrom: 0 } }, warn: () => undefined } as unknown as Parameters<typeof createBrain>[0]);
+      const mind = createBrain({ repo: platformRepo, now: () => at(0), rewards: { brain: { liveFrom: 0 }, experiments: { act: 1 } }, warn: () => undefined } as unknown as Parameters<typeof createBrain>[0]);
       const people = [await player(), await player(), await player()];
       const all = () => Promise.all(people.map((p) => mind.consider({ userId: p.userId, tenantId: TENANT_ID } as Parameters<typeof mind.consider>[0], OFFERS)));
       expect(await all()).toEqual([null, null, null]);

@@ -152,8 +152,9 @@ export default function GuildsPage(): ReactElement {
       lede="Pick your people. One crew, in every game."
       how={player ? <How id="crew" data={data ?? null} /> : null}
       aside={
-        player && data && !mine ? (
-          <button type="button" className="ac-btn" onClick={() => setFounding(true)}>
+        // Its place is kept while it loads, so the title never moves.
+        player && data !== null && !mine ? (
+          <button type="button" className="ac-btn" style={{ visibility: data ? undefined : 'hidden' }} onClick={() => setFounding(true)}>
             Start a crew
           </button>
         ) : null

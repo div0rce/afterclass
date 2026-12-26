@@ -101,12 +101,12 @@ export function generateCandidates(ctx: DecisionContext): Candidate[] {
     {
       action: 'plus_offer', score: 1,
       eligible: ctx.plus === true,
-      why: ctx.plus ? 'Afterclass+ is open and the player is not a member' : 'the plus gate is closed, checkout is not configured, or the player is a member',
+      why: ctx.plus ? 'Afterclass+ is open and the player is not a member' : 'the plus gate is closed, checkout is not configured, or the player is a member or said they are under 18',
     },
     {
       action: 'store_offer', score: 1,
       eligible: ctx.store === true,
-      why: ctx.store ? 'the store is open' : 'the store gate is closed or nothing has a price',
+      why: ctx.store ? 'the store is open' : 'the store gate is closed, nothing has a price, or the player said they are under 18',
     },
     NO_ACTION_CANDIDATE,
   ];

@@ -66,13 +66,13 @@
     {
       "id": "L-09", "source": "Checkout",
       "leak": "Checkouts started and not paid.",
-      "detection": "Payment diagnostics: store purchases left pending or expired, Plus subscriptions left incomplete.",
-      "evidence": "A store purchase keeps its status, pending, paid, expired or revoked (packages/db/prisma/schema.prisma, CataloguePurchase); a subscription keeps Stripe's status including incomplete (packages/db/prisma/schema.prisma, PlusSubscription). No report counts expired against paid. Stripe holds the charge records (docs/PAYMENTS.md).",
+      "detection": "GET /api/v1/staff/leaks counts store checkouts that ran out and Afterclass+ checkouts opened and never paid, in cents, with the share that came back (docs/PAYMENTS.md section 16).",
+      "evidence": "A store purchase keeps its status, pending, paid, expired or revoked (packages/db/prisma/schema.prisma, CataloguePurchase); a subscription keeps Stripe's status including incomplete (packages/db/prisma/schema.prisma, PlusSubscription). The leak finder counts expired against paid; what comes back from an Afterclass+ checkout left open is read from the save and win back rows (docs/NOTIFICATIONS.md section 15). Stripe holds the charge records (docs/PAYMENTS.md).",
       "cites": [
         { "file": "packages/db/prisma/schema.prisma", "has": "status          String    @default(\"pending\") // pending | paid | expired | revoked" },
         { "file": "packages/db/prisma/schema.prisma", "has": "status             String // Stripe's status: active | trialing | past_due | canceled | unpaid | incomplete | incomplete_expired | paused" }
       ],
-      "grade": "E0", "owner": "Payments, docs/PAYMENTS.md", "status": "partial"
+      "grade": "E0", "owner": "Payments, docs/PAYMENTS.md", "status": "instrumented"
     },
     {
       "id": "L-10", "source": "Pricing",

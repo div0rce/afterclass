@@ -11,8 +11,8 @@
 | --- | --- |
 | **Loopback only.** `UCOMPUTE_URL` must be `http://127.0.0.1`, `http://[::1]` or `http://localhost` (any port). Anything else leaves the client off and the API logs why. | `ucomputeFromEnv` and the `UCompute` constructor in `apps/api/src/services/ucompute.ts` |
 | **No player text leaves the host.** Every chat call sends `target: "local"`, so UCompute never forwards it to a paired device. The unit starts UCompute without `--network` or `--serve-peers`. | `ucompute.ts`, `deploy/host/systemd/quad-ucompute.service` |
-| **Hard 300 ms budget per call** (the constant `UCOMPUTE_TIMEOUT_MS`, not configurable). A timeout, a refused connection, a non-2xx answer or an answer we cannot read is a **fallback**. | `UCompute.#post` |
-| **Counted, never logged.** `ucompute_events_total{event,op}` on `/metrics`: `calls`, `timeouts`, `fallbacks` and, for screening, `verdict_allow`, `verdict_flag`, `verdict_refuse`, per job (`screen`, `blurb`, `embed`). No counter, log line or report note holds the text. | `UCompute.metrics`, `MetricsRegistry.addSection` |
+| **Hard 300 ms budget per call** (the constant `UCOMPUTE_TIMEOUT_MS`, not configurable). Staff asking the money board why wait up to 20 s (§3a); no player waits on that. A timeout, a refused connection, a non-2xx answer or an answer we cannot read is a **fallback**. | `UCompute.#post` |
+| **Counted, never logged.** `ucompute_events_total{event,op}` on `/metrics`: `calls`, `timeouts`, `fallbacks` and, for screening, `verdict_allow`, `verdict_flag`, `verdict_refuse`, per job (`screen`, `blurb`, `why`). No counter, log line or report note holds the text. | `UCompute.metrics`, `MetricsRegistry.addSection` |
 | **Model output never reaches a player.** A refusal shows one of six fixed sentences, picked by category. | `REFUSALS` in `ucompute.ts` |
 | **Text only.** UCompute generates no art (`NG-MACHINE-ART`). | — |
 
@@ -46,6 +46,10 @@ M17's test asks whether the pre-screen beats the human-only moderation queue on 
 
 `POST /api/v1/staff/ucompute/blurb` with `{ itemId }` (admins). It returns `{ draft, saved: false }`: one sentence of at most 140 characters from the item's kind, name, rarity and notes. **Nothing is saved or published.** Staff edit the draft and put it in the catalog themselves (`apps/api/src/platform/catalog.ts`), where it goes through review like any change. With UCompute off or slow the route answers 503 and staff write it by hand.
 
+## 3a. Asking the money board why
+
+`POST /api/v1/staff/board/ask` (admins, ADR-0040) sends the model the board's facts and one question, with a budget of 20 seconds because a staff member is waiting on it. The facts are totals: no name, handle or player text is in them. The answer is shown only if every line cites facts on the board and holds no number those facts do not (`readAnswer` in `@quad/core`); one bad line refuses all of it. One question is answered at a time, so the model stays free to screen names. It is counted under the job `why`.
+
 ## 4. Embeddings: removed
 
 The first Cherry Null review (`docs/meta/null/2026-12-13.json`, ADR-0025) removed catalog embeddings. `POST /api/v1/staff/ucompute/embeddings` stored a vector per catalog item, but nothing read them: no route, job or page called the similarity code, only its own tests did. The route, `UCompute.embed`, `cosine`, `nearest`, the `embeddings` repository and `UCOMPUTE_EMBED_MODEL` are gone. The `embeddings` table stays, unused, so no migration ships with the removal; dropping it is a follow-up migration. They come back together with their first reader (a recommender), measured against a baseline registered in `EXPERIMENTS.md`, never ahead of it.
@@ -55,7 +59,7 @@ The first Cherry Null review (`docs/meta/null/2026-12-13.json`, ADR-0025) remove
 | Variable | Meaning |
 | --- | --- |
 | `UCOMPUTE_URL` | `http://127.0.0.1:8192`. Unset: the client is off. |
-| `UCOMPUTE_CHAT_MODEL` | Catalog or store id of the chat model. Unset: the client is off (no screening, no blurbs, no U-01). |
+| `UCOMPUTE_CHAT_MODEL` | Catalog or store id of the chat model. Unset: the client is off (no screening, no blurbs, no questions to the money board, no U-01). |
 | `UCOMPUTE_API_KEY` | Optional bearer key, when UCompute is started with `--api-key`. |
 
 Running it on the host: `OPERATIONS.md` §9d.

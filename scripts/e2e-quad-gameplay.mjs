@@ -49,7 +49,7 @@ if (!/@(127\.0\.0\.1|localhost)[:/]/.test(DATABASE_URL)) {
 const SIZES = { phone: { width: 390, height: 844 }, small: { width: 360, height: 640 }, tablet: { width: 768, height: 1024 }, desktop: { width: 1280, height: 800 } };
 const run = Date.now().toString(36);
 const pg = createRequire(new URL('../packages/db/package.json', import.meta.url))('pg');
-const db = new pg.Client({ connectionString: DATABASE_URL });
+const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const sql = (text, values = []) => db.query(text, values).then((r) => r.rows);
 
 let failed = 0;
@@ -246,6 +246,18 @@ try {
   check('a pixel lands', (await placeAt(page, 10, 10)) === 'Pixel placed.');
   const ticketsAfterPixel = await until(() => tickets(page), (n) => n > ticketsBeforePixel);
   check('and the tickets it pays show in the corner at once', ticketsAfterPixel > ticketsBeforePixel, `${ticketsBeforePixel} then ${ticketsAfterPixel}`);
+  // Quad's own first unlock is flashed on the board it was earned on, and told once: its notice is read.
+  const yay = page.locator('.yay', { hasText: 'First pixel' });
+  await yay.waitFor({ timeout: 8000 }).catch(() => {});
+  check('a first pixel flashes its achievement over the board', (await yay.count()) === 1 && /achievement unlocked/i.test(await yay.innerText()));
+  const type = (await yay.count()) === 1 ? await yay.locator('.yay-name').evaluate((el) => ({ size: parseFloat(getComputedStyle(el).fontSize), face: getComputedStyle(el).fontFamily })) : null;
+  check('with its name set large, in the pixel type', type !== null && type.size >= 18 && /press/i.test(type.face), JSON.stringify(type));
+  await sleep(600);
+  await shots(page, 'game-achievement-flash', ['phone']);
+  await yay.waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+  check('and leaves by itself', (await yay.count()) === 0);
+  const told = await until(() => sql("SELECT read_at FROM notifications WHERE user_id = $1 AND type = 'achievement' AND data->>'name' = 'First pixel'", [playerId]), (rows) => rows[0]?.read_at != null);
+  check('its notice is read, so Afterclass does not flash it again', told.length === 1 && told[0].read_at != null);
   check('and spends one charge', ((await battery(page).getAttribute('aria-label')) ?? '').startsWith('2 of 3 charges, next in'));
   await shots(page, 'game-battery-charging', ['phone', 'desktop']);
   await placeAt(page, 11, 10);

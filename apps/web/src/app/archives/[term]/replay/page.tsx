@@ -212,7 +212,7 @@ export default function ReplayPage(): React.ReactElement {
                       <span style={{ fontSize: 14, color: 'var(--muted)', textTransform: 'uppercase' }}>of term</span>
                     </>
                   ) : (
-                    <span style={{ fontSize: 14, color: 'var(--muted)', textTransform: 'uppercase' }}>Loading…</span>
+                    <span role="img" aria-label="Loading" className="quad-pixel quad-blink" style={{ fontSize: 12, color: '#fff' }}>···</span>
                   )}
                 </div>
               </div>

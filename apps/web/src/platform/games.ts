@@ -5,11 +5,11 @@
 //
 // The dates themselves (Week 01, break-aware weekly slots, operator overrides) come from
 // `@quad/config/games`, which the API's release alerts read too.
-import { getGame } from '@quad/config';
-import { valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from '@quad/config/games';
+import { GAMES, getGame } from '@quad/config';
+import { duelGameEnabled, valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from '@quad/config/games';
 import { valentine } from '@quad/core';
 
-export { dailyGameEnabled, dailyPromptSeconds, launchAt, loadGames, loadWeeks, weekSlots, withStatus, type GameDefinition, type GameRun, type GameStatus, type ScheduledGame, type WeekSlot } from '@quad/config/games';
+export { dailyGameEnabled, dailyPromptSeconds, duelGameEnabled, launchAt, loadGames, loadWeeks, weekSlots, withStatus, type GameDefinition, type GameRun, type GameStatus, type ScheduledGame, type WeekSlot } from '@quad/config/games';
 
 /** In early access: playable before launch is set, so not "out" and not "released". */
 export function isEarlyAccess(g: ScheduledGame): boolean {
@@ -67,6 +67,14 @@ export function announced(now: number, env: Record<string, string | undefined> =
   return valentineAnnounced(now, env) ? [{ id: game.id, name: game.name, tagline: game.tagline }] : [];
 }
 
+/** A head-to-head game that is on (docs/DUELS.md): it has no week, and is played on the platform itself. */
+export type DuelGame = SoonGame & { readonly path: string };
+
+/** The head-to-head games that are on. */
+export function openDuels(env: Record<string, string | undefined> = process.env): readonly DuelGame[] {
+  return GAMES.flatMap(({ id, name, tagline, path }) => (path && duelGameEnabled(id, env) ? [{ id, name, tagline, path }] : []));
+}
+
 /** How many weeks ahead the arcade lists. */
 export const WEEKS_AHEAD = 4;
 
@@ -82,9 +90,11 @@ export interface Lineup {
   readonly past: readonly ScheduledGame[];
   /** Seasonal games, announced or open in a room of their own (`announced`). Never featured, next, coming or past. */
   readonly soon: readonly SoonGame[];
+  /** Head-to-head games that are on (`openDuels`). Never featured, next, coming or past. */
+  readonly duels: readonly DuelGame[];
 }
 
-export function lineup(games: readonly GameDefinition[], now: number, weeks: readonly WeekSlot[] = [], soon: readonly SoonGame[] = []): Lineup {
+export function lineup(games: readonly GameDefinition[], now: number, weeks: readonly WeekSlot[] = [], soon: readonly SoonGame[] = [], duels: readonly DuelGame[] = []): Lineup {
   const scheduled = [...withStatus(games, now)].sort((a, b) => a.week - b.week);
   const live = scheduled.filter((g) => g.status === 'live');
   const played = scheduled.filter((g) => g.playable);
@@ -110,7 +120,7 @@ export function lineup(games: readonly GameDefinition[], now: number, weeks: rea
   const past = scheduled
     .filter((g) => g.id !== shown?.id && (g.status === 'ended' || g.status === 'archived'))
     .sort((a, b) => lastEnd(b) - lastEnd(a));
-  return { featured, next, games: scheduled, coming, past, soon };
+  return { featured, next, games: scheduled, coming, past, soon, duels };
 }
 
 /** One cover on the arcade's shelf. */
@@ -119,6 +129,8 @@ export type ShelfEntry =
   | { readonly kind: 'played'; readonly game: ScheduledGame }
   /** A game that can be played now and is not the one on top (a second game in early access). */
   | { readonly kind: 'open'; readonly game: ScheduledGame }
+  /** A head-to-head game, open at any hour. */
+  | { readonly kind: 'duel'; readonly game: DuelGame }
   /** A week still to come. */
   | { readonly kind: 'week'; readonly week: ComingWeek }
   /** A seasonal game: announced, or open in a room of its own. */
@@ -126,17 +138,18 @@ export type ShelfEntry =
 
 /**
  * The season as one shelf beside the game on top, in the order the weeks run: the games already
- * played, any other game open now, the weeks ahead, then any seasonal game that is announced. The game on top is never on it, and neither
- * is the first week of a game the page already shows (on top, or open on the shelf as a link). A week
+ * played, any other game open now, the head-to-head games, the weeks ahead, then any seasonal game that
+ * is announced. The game on top is never on it, and neither is the first week of a game the page already shows (on top, or open on the shelf as a link). A week
  * that brings a game back is always listed: that is news about the week, not the game again.
  */
-export function shelf({ featured, next, games, coming, past, soon }: Lineup): readonly ShelfEntry[] {
+export function shelf({ featured, next, games, coming, past, soon, duels }: Lineup): readonly ShelfEntry[] {
   const top = featured ?? next;
   const open = games.filter((g) => g.playable && g.id !== top?.id && !past.some((p) => p.id === g.id));
   const shown = new Set([...(top ? [top.id] : []), ...open.map((g) => g.id)]);
   return [
     ...[...past].sort((a, b) => a.week - b.week).map((game): ShelfEntry => ({ kind: 'played', game })),
     ...open.map((game): ShelfEntry => ({ kind: 'open', game })),
+    ...duels.map((game): ShelfEntry => ({ kind: 'duel', game })),
     ...coming.filter((w) => w.rerun || !w.game || !shown.has(w.game.id)).map((week): ShelfEntry => ({ kind: 'week', week })),
     ...soon.map((game): ShelfEntry => ({ kind: 'soon', game })),
   ];

@@ -146,6 +146,14 @@ a.ad-door:active {
 
 /* ---- Reports and the workshop queue: the thing itself, then what to do about it ------------------ */
 
+.ad-proofs {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .ad-report {
   border-left: 5px solid var(--line);
 }

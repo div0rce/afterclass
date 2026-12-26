@@ -1,7 +1,8 @@
 'use client';
 
 // apps/web — staff set how each shop is drawn (docs/SPONSORS.md §15): what its keeper holds up, its
-// color and its logo. The drawing here is the one the shop's feed card and plan page use.
+// color and its logo, and how often one student may use its deal (§9.1), which its owner decides.
+// The drawing here is the one the shop's feed card and plan page use.
 import './desk-shop-look.css';
 import { useState, type ReactElement } from 'react';
 import { platform } from '@quad/core';
@@ -13,6 +14,50 @@ import { Notice } from './ui';
 export function previewLook(look: platform.ShopLook, logo: string): platform.ShopLook {
   const path = logo.trim();
   return { ...look, logo: platform.isCreativePath(path) ? path : null };
+}
+
+/** The owner's answer to "how often?", for everyone and for Afterclass+ members, kept the moment it is picked. */
+function Every({ sponsor }: { readonly sponsor: platform.StaffSponsor }): ReactElement {
+  const [rule, setRule] = useState({ every: sponsor.every, everyPlus: sponsor.everyPlus });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = (next: typeof rule): void => {
+    const had = rule;
+    setRule(next);
+    setBusy(true);
+    setError('');
+    void api('POST', `/api/v1/staff/sponsors/${encodeURIComponent(sponsor.id)}/deal`, next).then((res) => {
+      setBusy(false);
+      if (res.ok) return;
+      setRule(had);
+      setError(res.message);
+    });
+  };
+  return (
+    <>
+      <label className="ac-field">
+        <span>Each student can use its deal</span>
+        <select className="ac-input" value={rule.every} disabled={busy} onChange={(e) => save({ ...rule, every: e.target.value as platform.DealEvery })}>
+          {platform.DEAL_EVERY.map((e) => (
+            <option key={e} value={e}>
+              {platform.DEAL_EVERY_LABEL[e]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="ac-field">
+        <span>An Afterclass+ member can use it</span>
+        <select className="ac-input" value={rule.everyPlus} disabled={busy} onChange={(e) => save({ ...rule, everyPlus: e.target.value as platform.MemberDealEvery })}>
+          {platform.MEMBER_DEAL_EVERY.map((e) => (
+            <option key={e} value={e}>
+              {e === 'any' ? 'No limit, one at a time' : platform.DEAL_EVERY_LABEL[e]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error ? <Notice tone="bad">{error}</Notice> : null}
+    </>
+  );
 }
 
 function Look({ sponsor, onSaved }: { readonly sponsor: platform.StaffSponsor; readonly onSaved: () => void }): ReactElement {
@@ -53,6 +98,7 @@ function Look({ sponsor, onSaved }: { readonly sponsor: platform.StaffSponsor; r
           <strong>{sponsor.name}</strong>
           {sponsor.lookSet ? null : <span className="ac-dim ac-small"> · not set yet</span>}
         </p>
+        <Every sponsor={sponsor} />
         <label className="ac-field">
           <span>Sells</span>
           <select className="ac-input" value={look.kind} disabled={busy} onChange={(e) => setLook({ ...look, kind: e.target.value as platform.ShopArtKind })}>

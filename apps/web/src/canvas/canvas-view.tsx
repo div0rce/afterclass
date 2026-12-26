@@ -58,6 +58,7 @@ import { SessionShare } from './session-share';
 import { play, setSoundOn, soundOn, subscribeSound, unlock } from './sound';
 import { useGame } from './use-game';
 import { LiveNow } from '@/platform/live-client';
+import { CheersFor } from '@/platform/cheer';
 
 const SCALE_MIN = 1; // the whole board fits the stage
 const TAP_CELL_PX = 16; // a finger can't single out a cell drawn smaller than this
@@ -252,6 +253,13 @@ function subscribeLayout(onChange: () => void): () => void {
 function feedCell(entry: PlacementFeedEntry): Cell | null {
   const at = /^\((\d+), (\d+)\)$/.exec(entry.coord);
   return at ? { x: Number(at[1]), y: Number(at[2]) } : null;
+}
+
+/** An unlock that flashed here has been told: its notice is read, so Afterclass does not flash it again. */
+function cheered(id: string): void {
+  void api('POST', '/api/v1/notifications/read', { ids: [id] }).then((res) => {
+    if (res.ok) accountChanged();
+  });
 }
 
 export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: string | null }): React.ReactElement {
@@ -1023,7 +1031,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
   });
   const countdown = formatCountdown(waitMs);
   const placeLabel = {
-    loading: 'Loading…',
+    loading: 'Pick a color',
     offline: 'Offline',
     signin: 'Sign in to place',
     placing: 'Placing…',
@@ -1120,7 +1128,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
     <span className="quad-live">
       {/* Steady while connected; only loading blinks, so a dot caught mid-blink never reads as a dropped line. */}
       <span className={loadState === 'loading' ? 'quad-dot quad-blink' : 'quad-dot'} style={{ background: loadState === 'ready' ? 'var(--live-red)' : 'var(--status-orange)' }} />
-      <span>{loadState === 'ready' ? 'LIVE' : loadState === 'error' ? 'OFFLINE' : 'LOADING'}</span>
+      {loadState === 'loading' ? <span role="img" aria-label="Loading">···</span> : <span>{loadState === 'ready' ? 'LIVE' : 'OFFLINE'}</span>}
       {/* A real count of signed-in players here, or the next live hour; nothing below Quad's minimum. */}
       <LiveNow gameId="quad" className="quad-live-now" short />
     </span>
@@ -1207,6 +1215,7 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
 
   return (
     <div className="quad-game">
+      {account?.authenticated ? <CheersFor key={account.card.handle} handle={account.card.handle} unread={account.unread} onShown={cheered} /> : null}
       <AppBar tenantLabel={tenantLabel} nav={nav} right={<GameMeView account={account} />} />
       <h1 className="quad-sr-only">Live canvas</h1>
       <div className="quad-game-body">
@@ -1301,7 +1310,8 @@ export function CanvasView({ tenantLabel = null }: { readonly tenantLabel?: stri
 
             {loadState !== 'ready' && (
               <div role={loadState === 'error' ? 'alert' : 'status'} className="quad-canvas-veil">
-                {loadState === 'error' ? 'Could not load the canvas. Please refresh to retry.' : 'Loading canvas…'}
+                {/* Until the board is here: a board, blank. */}
+                {loadState === 'error' ? 'Could not load the canvas. Please refresh to retry.' : <span role="img" aria-label="Loading the board" className="quad-ghost" />}
               </div>
             )}
 

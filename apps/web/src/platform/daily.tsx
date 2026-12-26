@@ -140,6 +140,25 @@ function writeToken(campus: string, token: string | null): void {
 
 const dayLabel = (day: string): string => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
+/** The stage while the first prompt is on its way: its dots and its crowd, so nothing moves when it lands. */
+function Opening(): ReactElement {
+  return (
+    <section className="daily-stage" data-screen="play" aria-busy="true" style={{ '--left': 1 } as CSSProperties}>
+      <div className="daily-top">
+        <ol className="daily-dots" aria-hidden="true">
+          {Array.from({ length: daily.PROMPTS_PER_DAY }, (_, i) => (
+            <li key={i} data-state={i === 0 ? 'now' : 'next'} />
+          ))}
+        </ol>
+      </div>
+      <p className="ac-sr" role="status">
+        Getting your first prompt
+      </p>
+      <AskScene />
+    </section>
+  );
+}
+
 function PromptCard({ prompt, busy, onAnswer }: { readonly prompt: daily.DailyPromptView; readonly busy: boolean; readonly onAnswer: (text: string) => void }): ReactElement {
   const [text, setText] = useState('');
   const [left, setLeft] = useState(() => secondsLeft(prompt.deadline, Date.now(), prompt.seconds));
@@ -420,10 +439,20 @@ function Yesterday({ campus, campusSlug }: { readonly campus: string; readonly c
   );
 }
 
-export function DailyRoom(): ReactElement {
+/** How the game is played over another screen (daily-here.tsx): the campus a visitor plays at, and who hears how it stands. */
+export interface Here {
+  readonly campus: string | null;
+  readonly onState: (state: State) => void;
+}
+
+/**
+ * The game. On its page it opens on its artwork and a Start key. Played `here`, over the screen its
+ * key was pressed on, that press was the start: the first prompt is asked for at once.
+ */
+export function DailyRoom({ here }: { readonly here?: Here } = {}): ReactElement {
   const { player } = usePlayer();
   const search = useSearchParams();
-  const linked = campusOf(search.toString());
+  const linked = here ? here.campus : campusOf(search.toString());
   // A visitor plays at the campus the link names; an account plays at its own.
   const campus = player ? null : linked;
   const [token, setToken] = useState<string | null>(null);
@@ -433,6 +462,29 @@ export function DailyRoom(): ReactElement {
   const [busy, setBusy] = useState(false);
   const [late, setLate] = useState(false);
   const [missing, setMissing] = useState(false);
+  const inPlace = here !== undefined;
+  // The press that opened the game starts it once. Coming back to the tab later only reads where it stands.
+  const begun = useRef(false);
+  // Holds the keyboard between prompts: a phone puts it away when the box it was typing in goes.
+  const hold = useRef<HTMLInputElement>(null);
+
+  const begin = useCallback(async (seat: { readonly campus?: string; readonly guest?: string }, wanted: () => boolean = () => true): Promise<void> => {
+    const res = await api<Started>('POST', '/api/v1/daily/start', { ...seat, ...readSource() });
+    if (!wanted()) return;
+    setMissing(res.status === 404);
+    setReady(true);
+    if (!res.ok || !res.data) {
+      setError(res.status === 404 ? '' : res.message);
+      return;
+    }
+    dropSource();
+    if (seat.campus && res.data.guestToken) {
+      writeToken(seat.campus, res.data.guestToken);
+      setToken(res.data.guestToken);
+    }
+    setError('');
+    setState(res.data);
+  }, []);
 
   /** `wanted` is asked once the answer is in: one for an account that has since left is dropped. */
   const load = useCallback(async (seat: string, wanted: () => boolean = () => true): Promise<void> => {
@@ -450,6 +502,11 @@ export function DailyRoom(): ReactElement {
   useEffect(() => {
     if (seated === undefined) return;
     let active = true;
+    const first = (): boolean => {
+      const go = inPlace && !begun.current;
+      begun.current = true;
+      return go;
+    };
     void (async () => {
       if (seated) {
         // A guest game from today in this browser becomes the account's, once. Whatever the server
@@ -460,7 +517,7 @@ export function DailyRoom(): ReactElement {
           await api('POST', '/api/v1/daily/claim', { guest: held });
           writeToken(slug, null);
         }
-        if (active) await load('', () => active);
+        if (active) await (first() ? begin({}, () => active) : load('', () => active));
         return;
       }
       if (!campus) {
@@ -469,12 +526,12 @@ export function DailyRoom(): ReactElement {
       }
       const held = readToken(campus);
       setToken(held);
-      if (active) await load(seatQuery(campus, held), () => active);
+      if (active) await (first() ? begin({ campus, ...(held ? { guest: held } : {}) }, () => active) : load(seatQuery(campus, held), () => active));
     })();
     return () => {
       active = false;
     };
-  }, [seated, campus, load]);
+  }, [seated, campus, load, begin, inPlace]);
 
   // A page left open past midnight holds yesterday's game: coming back asks again. Never over a game in
   // play, and an answer that lands after Start was pressed is dropped, so nothing is loaded over a prompt.
@@ -508,22 +565,18 @@ export function DailyRoom(): ReactElement {
   const start = async (): Promise<void> => {
     setBusy(true);
     setLate(false);
-    const res = await api<Started>('POST', '/api/v1/daily/start', { ...who, ...readSource() });
+    await begin(who);
     setBusy(false);
-    if (!res.ok || !res.data) {
-      setError(res.message);
-      return;
-    }
-    dropSource();
-    if (campus && res.data.guestToken) {
-      writeToken(campus, res.data.guestToken);
-      setToken(res.data.guestToken);
-    }
-    setError('');
-    setState(res.data);
   };
 
+  // Whoever put the game over their screen hears how it stands, to say so when it closes.
+  const tell = here?.onState;
+  useEffect(() => {
+    if (state) tell?.(state);
+  }, [state, tell]);
+
   const answer = async (position: number, text: string): Promise<void> => {
+    if (position < (state?.prompts ?? 0)) hold.current?.focus({ preventScroll: true });
     setBusy(true);
     const res = await api<daily.DailyAnswerResponse>('POST', '/api/v1/daily/answer', { position, text, ...who });
     setBusy(false);
@@ -541,9 +594,32 @@ export function DailyRoom(): ReactElement {
   const campusSlug = player ? player.university.slug : (campus ?? '');
   const signedOutNoCampus = player === null && !campus;
 
+  if (inPlace && !state && !missing && !signedOutNoCampus) {
+    return (
+      <div className="ac-room daily" style={roomStyle('daily')}>
+        <input ref={hold} className="ac-sr daily-hold" aria-label="Next answer" autoComplete="off" />
+        {error ? (
+          <section className="daily-stage" data-screen="start">
+            <h1 className="daily-name">Daily</h1>
+            <DozeScene />
+            <div className="daily-front">
+              <p className="daily-line" role="alert">{error}</p>
+              <button type="button" className="daily-key daily-key--big" disabled={busy} onClick={() => void start()}>
+                Try again
+              </button>
+            </div>
+          </section>
+        ) : (
+          <Opening />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="ac-room daily" style={roomStyle('daily')}>
-      <title>Daily · Afterclass</title>
+      {inPlace ? null : <title>Daily · Afterclass</title>}
+      {state?.status === 'playing' ? <input ref={hold} className="ac-sr daily-hold" aria-label="Next answer" autoComplete="off" tabIndex={-1} /> : null}
       <Gate loading={player === undefined || !ready} error={error} signedOut={signedOutNoCampus}>
         {missing || !state || state.status === 'closed' ? (
           <>
@@ -557,7 +633,7 @@ export function DailyRoom(): ReactElement {
                 </Link>
               </div>
             </section>
-            {player && !missing ? <Yesterday key={state?.day} campus={state?.campus ?? player.university.title} campusSlug={campusSlug} /> : null}
+            {player && !missing && !inPlace ? <Yesterday key={state?.day} campus={state?.campus ?? player.university.title} campusSlug={campusSlug} /> : null}
           </>
         ) : (
           <>
@@ -612,7 +688,7 @@ export function DailyRoom(): ReactElement {
               </section>
             ) : null}
             {state.status === 'done' ? <Result state={state} campusSlug={campusSlug} onShared={() => void api('POST', '/api/v1/daily/shared')} /> : null}
-            {player && state.status !== 'playing' ? <Yesterday key={state.day} campus={state.campus} campusSlug={campusSlug} /> : null}
+            {player && state.status !== 'playing' && !inPlace ? <Yesterday key={state.day} campus={state.campus} campusSlug={campusSlug} /> : null}
           </>
         )}
       </Gate>

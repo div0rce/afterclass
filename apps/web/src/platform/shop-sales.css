@@ -1,0 +1,69 @@
+/* apps/web — a shop's two numbers and its register (shs-*), on its own page (shop-plan.tsx). Two
+   slips side by side: the numbers are the picture, one word each says what they are. */
+
+.shs {
+  display: grid;
+  gap: 12px;
+}
+
+.shs-month {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.25rem;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.shs-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.shs-slip {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--deck);
+}
+
+.shs-slip[data-kind='sold'] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.shs-slip dd {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2.25rem, 12vw, 3rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.shs-slip dt {
+  order: 1;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.shs-before,
+.shs-say {
+  margin: 0;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+.shs-quiet {
+  justify-self: center;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}

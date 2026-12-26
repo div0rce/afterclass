@@ -1,0 +1,10 @@
+# A shop's discount is activated on the student's phone, with no code to show (asked for Dec 25). Pages that
+# named the code now name the deal, and the staff room gains its minimum order and how often it can be used.
+/you
+/privacy
+/terms
+/partners
+/partners/media-kit
+/partners/plan/*
+/admin/sponsors
+/admin

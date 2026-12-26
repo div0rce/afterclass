@@ -22,9 +22,21 @@ html:has(.fd) body {
   justify-items: center;
 }
 
+/* The same height worked out from the bars' own sizes (the top bar's --ac-bar-h, the tab bar's 72px),
+   for the frames before the page has measured them: without it the first card grew under the reader's eyes. */
+.fd {
+  --fd-fit: calc(100svh - var(--ac-bar-h, 52px) - 72px - env(safe-area-inset-bottom));
+}
+
+@media (min-width: 860px) {
+  .fd {
+    --fd-fit: calc(100svh - var(--ac-bar-h, 76px));
+  }
+}
+
 .fd {
   width: 100%;
-  height: var(--fd-h, 80svh);
+  height: var(--fd-h, var(--fd-fit));
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scroll-snap-type: y mandatory;
@@ -67,7 +79,7 @@ html:has(.fd) body {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   box-sizing: border-box;
-  height: calc(var(--fd-h, 80svh) - var(--fd-peek));
+  height: calc(var(--fd-h, var(--fd-fit)) - var(--fd-peek));
   border-radius: 24px;
   background: var(--ink);
   color: var(--paper);
@@ -710,6 +722,12 @@ html:has(.fd) body {
   height: 28px;
   border-radius: 8px;
   background: var(--deck-2);
+}
+
+/* The small line's own height. */
+.fd-ghost--sub {
+  width: 46%;
+  height: 17px;
 }
 
 .fd-ghost--key {

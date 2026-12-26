@@ -19,6 +19,7 @@
 //   standing when a player comes back to the page, and counted as followed when its key is pressed
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
+//   today's game played over the feed card its key is on, left and gone back to,
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
 //   the daily game is on for the run), counted as a game begun from a share
 //   the web app manifest, its icons and the service worker; push offered after a first result, on in one
@@ -26,6 +27,8 @@
 //   the campus bracket: staff write a field and put it on, a player votes and sees the split (when it is on)
 //   Valentine from the arcade's cover to a match, on dates it sets itself (scripts/e2e-valentine.mjs)
 //   Blackout: a player picks the campus they light, once, and the page shows the server's counts (when it is on)
+//   Squirrels, by keyboard (when it is on): a visitor's practice match, a student's match against the
+//   computer, and two students meeting, each with its result and what the server kept of it
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -38,6 +41,7 @@
 //   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log AFTERCLASS_GAMES_FILE=/tmp/games.json DATABASE_URL=... node scripts/e2e-platform.mjs
 //   E2E_CHANNEL=chrome uses an installed Chrome; E2E_SHOTS=<folder> saves screenshots of every state.
 import { createRequire } from 'node:module';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { finishFirstRun } from './e2e-first-run.mjs';
@@ -65,7 +69,7 @@ if (!/@(127\.0\.0\.1|localhost)[:/]/.test(DATABASE_URL)) {
 const SIZES = { phone: { width: 375, height: 812 }, tablet: { width: 768, height: 1024 }, desktop: { width: 1440, height: 900 } };
 const run = Date.now().toString(36);
 const pg = createRequire(new URL('../packages/db/package.json', import.meta.url))('pg');
-const db = new pg.Client({ connectionString: DATABASE_URL });
+const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const sql = (text, values = []) => db.query(text, values).then((r) => r.rows);
 
 let failed = 0;
@@ -1152,15 +1156,17 @@ try {
   check('leaving the room goes back to the same filters', new URL(page.url()).search === '?scope=friends', page.url());
 
   // Getting there (docs/FRONTEND.md §9c-2): from the arcade, so the way back is not the feed. The tab
-  // lights on the tap, a bus crosses pointed the way the Room tab sits, and it is gone inside a second.
+  // lights on the tap, the red bus pulls up pointed the way the Room tab sits, and it is gone inside a second and a half.
   await page.locator('.ac-tabs a[href="/arcade"]').click();
   await page.waitForURL((url) => url.pathname === '/arcade');
   check('the tab a player is on is the lit one', (await page.locator('.ac-tabs a[data-lit]').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/arcade');
   const rideAt = Date.now();
   await page.locator('.ac-tabs a[href="/room"]').click();
-  const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.textContent ?? null }));
+  const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.getAttribute('data-sign') ?? null, sky: document.querySelector('.mo-ride')?.getAttribute('data-sky') ?? null }));
   check('a tapped tab lights before its screen arrives', onTap.lit === '/room', onTap.lit);
   check('the way to the room is a bus pointed the way the Room tab sits, its sign a campus route', onTap.side === 'right' && /^[A-Z0-9 ]{1,6}$/.test(onTap.sign ?? ''), JSON.stringify(onTap));
+  const painted = await page.locator('.mo-stage img').evaluateAll((all) => Promise.all(all.map((img) => img.decode().then(() => img.naturalWidth, () => 0)))).catch(() => []);
+  check('the street and the bus arrive as pictures, under a sky of the campus clock', ['day', 'dusk', 'night'].includes(onTap.sky) && painted.length === 2 && painted.every((w) => w >= 440), JSON.stringify({ sky: onTap.sky, painted }));
   await page.waitForURL((url) => url.pathname === '/room');
   await page.locator('.rm-view').waitFor();
   await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
@@ -1178,7 +1184,7 @@ try {
   await page.waitForURL((url) => url.pathname === '/room');
   const second = await page.evaluate(() => ({ waiting: document.querySelectorAll('.rm-shut[data-state="loading"]').length, drawn: document.querySelectorAll('.rm-view').length }));
   check('a second visit to the room draws at once, with no empty floor', second.waiting === 0 && second.drawn === 1, JSON.stringify(second));
-  // A room slow to answer stays behind the night: the bus never leaves an empty floor on screen.
+  // A room slow to answer stays behind the street: the bus never leaves an empty floor on screen.
   {
     const slow = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
     const rider = await slow.newPage();
@@ -1982,11 +1988,19 @@ try {
   await page.locator('.yay').first().waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
   const [{ id: meId }] = await sql('SELECT id FROM "User" WHERE email = $1', [`${me}@rutgers.edu`]);
   await sql("INSERT INTO notifications(id, user_id, type, data) VALUES ($1, $2, 'achievement', $3)", [`e2e${run}yay`, meId, JSON.stringify({ name: `Night Owl ${run}`, tickets: 25 })]);
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  // The iPhone app's side of the bridge, stood in for: what the page asks the phone to do is written down.
+  await page.evaluate(() => {
+    window.asked = [];
+    window.webkit = { messageHandlers: { afterclass: { postMessage: async (m) => void window.asked.push(m) } } };
+    window.dispatchEvent(new Event('focus'));
+  });
   const flash = page.locator(`.yay[data-cheer="e2e${run}yay"]`);
   await flash.waitFor({ timeout: 5000 }).catch(() => {});
   const said = (await flash.count()) === 1 ? await flash.innerText() : '';
   check('an unlock flashes over the screen with its name and what it paid', said.includes(`Night Owl ${run}`) && /achievement unlocked/i.test(said) && said.includes('+25'), said);
+  const wins = (await page.evaluate(() => window.asked)).filter((m) => m.do === 'feel' && m.kind === 'win').length;
+  check('the iPhone app is asked for one win it can be felt by', wins === 1, String(wins));
+  await page.evaluate(() => delete window.webkit);
   check('the flash takes no tap: the page under it still answers', (await flash.count()) === 0 || (await flash.evaluate((el) => getComputedStyle(el).pointerEvents)) === 'none');
   if (SHOTS && (await flash.count()) === 1) {
     await sleep(600);
@@ -2177,6 +2191,55 @@ try {
     await shared.evaluate(() => window.dispatchEvent(new Event('focus')));
     check('and says Play again when somebody else signs in from another tab', (await until(dailyKey, (t) => t === 'Play', 4000)) === 'Play', await dailyKey());
     await shared.close();
+
+    // The same game from the feed is played over the card its key is on (docs/DAILY.md, The page).
+    const hereContext = await browser.newContext({ viewport: SIZES.phone });
+    const here = await hereContext.newPage();
+    here.on('pageerror', (err) => errors.push(String(err)));
+    here.setDefaultTimeout(10000);
+    // A slow answer: the card that waits is the card that lands, in the same place and size.
+    await here.route('**/api/v1/feed?*', async (route) => (await sleep(1200), route.continue()));
+    await here.goto(`${WEB}/feed?campus=rutgers`, { waitUntil: 'commit' });
+    const boxOf = (sel) => here.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return [r.top, r.height, el.querySelector('.fd-scene').getBoundingClientRect().height].map(Math.round); });
+    await here.locator('.fd-card[data-kind="waiting"]').waitFor();
+    const early = await boxOf('.fd-card[data-kind="waiting"]');
+    await here.locator('.fd-card[data-kind="today"]').waitFor();
+    const landed = await boxOf('.fd-card[data-kind="today"]');
+    check('the feed lands in the card that was waiting: nothing grows or jumps', early.every((v, i) => Math.abs(v - landed[i]) <= 3), `${early} then ${landed}`);
+    await here.unroute('**/api/v1/feed?*');
+    const key = here.locator('.fd-card[data-kind="today"] .fd-key');
+    await key.waitFor();
+    await shots(here, 'feed-today');
+    const from = here.url();
+    await key.click();
+    const box = here.locator('dialog.daily-here');
+    await box.getByLabel('Prompt 1 of 5').waitFor();
+    check('one press plays today\'s game right there: the first prompt, no other page and no second Start', here.url() === from && (await here.getByRole('button', { name: 'Start' }).count()) === 0, here.url());
+    check('the answer box already has the keyboard', (await until(() => here.evaluate(() => document.activeElement?.id), (id) => id === 'daily-answer')) === 'daily-answer');
+    const fits = await box.evaluate((el) => ({ wide: el.scrollWidth <= el.clientWidth, w: el.clientWidth === window.innerWidth, h: el.clientHeight === window.innerHeight, over: el.scrollHeight - el.clientHeight }));
+    check('the game fills the screen and nothing of it hangs off', fits.wide && fits.w && fits.h && fits.over <= 0, JSON.stringify(fits));
+    await shots(here, 'daily-here-prompt');
+    await box.getByLabel('Your answer').fill('alpha');
+    await here.keyboard.press('Enter');
+    await box.getByLabel('Prompt 2 of 5').waitFor();
+    check('the next prompt keeps the keyboard', (await until(() => here.evaluate(() => document.activeElement?.id), (id) => id === 'daily-answer')) === 'daily-answer');
+    await here.goBack();
+    await box.waitFor({ state: 'detached' });
+    check('going back leaves the game and not the feed, and the key says there is one to go back to', here.url() === from && (await text(key)) === 'Keep going', `${here.url()} ${await text(key)}`);
+    await key.click();
+    await box.getByLabel('Prompt 2 of 5').waitFor();
+    for (let i = 2; i <= 5; i += 1) {
+      await box.getByLabel(`Prompt ${i} of 5`).waitFor();
+      await box.getByLabel('Your answer').fill('alpha');
+      await here.keyboard.press('Enter');
+    }
+    await box.locator('.daily-total').waitFor();
+    await shots(here, 'daily-here-done');
+    const scored = await text(box.locator('.daily-total strong'));
+    await box.getByRole('button', { name: 'Close' }).click();
+    await box.waitFor({ state: 'detached' });
+    check('closing it is the feed again, with the card done and its score', here.url() === from && (await text(here.locator('.fd-card[data-kind="today"] .fd-sub'))).startsWith(`${scored} so far`), await text(here.locator('.fd-card[data-kind="today"]')));
+    await hereContext.close();
   }
 
   // ---- The installed app: a manifest whose icons answer, and the service worker (docs/FRONTEND.md §9g) ----
@@ -2220,6 +2283,16 @@ try {
     await ask.waitFor();
     check('a finished game offers push with one key and one line that says what it sends', (await result.locator('.pw-ask').count()) === 1 && (await text(ask)).startsWith('Tell me when my score settles.'), await text(ask));
     await shots(result, 'daily-push-ask');
+    // The arcade's tile opens it over the arcade too, on the result of a game that is done.
+    await go(result, `${WEB}/arcade`);
+    await result.locator('a.ac-daily').click();
+    await result.locator('dialog.daily-here .daily-total').waitFor();
+    check('the arcade opens today\'s game over itself', new URL(result.url()).pathname === '/arcade', result.url());
+    await result.keyboard.press('Escape');
+    await result.locator('dialog.daily-here').waitFor({ state: 'detached' });
+    check('and Escape closes it on the arcade', new URL(result.url()).pathname === '/arcade', result.url());
+    await go(result, `${WEB}/daily`);
+    await ask.waitFor();
     await ask.click();
     await result.locator('.pw-ask--on').waitFor();
     const kept = await sql('SELECT s.endpoint FROM push_subscriptions s JOIN "User" u ON u.id = s.user_id WHERE u.email = $1', [email]);
@@ -2378,6 +2451,118 @@ try {
   }
   await scan.close();
 
+  // ---- A shop's deal: taken, asked about, shown to the cashier, spent (docs/SPONSORS.md §9.1) ----------------
+  {
+    const post = async (path, data) => (await staffContext.request.post(`${WEB}${path}`, { data })).json();
+    const span = { startsAt: new Date(Date.now() - 3600_000).toISOString(), endsAt: new Date(Date.now() + 24 * 3600_000).toISOString() };
+    const shop = await post('/api/v1/staff/sponsors', { name: `Burgers ${run}`, category: 'food' });
+    const offer = await post('/api/v1/staff/sponsor-placements', { sponsorId: shop.id, slot: 'game', text: 'Burgers after class.', link: 'https://shop.example.com', coupon: '20% off', couponMinCents: 1800, ...span });
+    // The desk wants a second admin and this run has one, so the approval is written where theirs would be. It is
+    // moved to an event nobody opens, so the deal changes no other page of the run.
+    await sql("UPDATE sponsor_placements SET status = 'approved', slot = 'event', event_slug = 'nowhere', reviewed_at = now(), reviewed_by_user_id = (SELECT id FROM \"User\" WHERE id <> created_by_user_id LIMIT 1) WHERE id = $1", [offer.id]);
+    check('a player takes the deal', (await playerContext.request.post(`${WEB}/api/v1/slots/coupon/${offer.id}`, { data: {} })).status() === 201);
+    const deal = page.locator('.ac-coupons li', { hasText: `Burgers ${run}` });
+    await go(page, `${WEB}/you`);
+    await deal.waitFor();
+    check('it is under You with its minimum order and how often', (await text(deal)).includes('20% off, $18 or more') && (await text(deal)).includes('Once a week.'), await text(deal));
+    await deal.getByRole('button', { name: 'Activate' }).click();
+    const sheet = page.locator('.shc[open]');
+    check('it asks first: the deal, the least to spend, how often and how long', (await text(sheet.locator('.shc-deal'))) === '20% off' && (await text(sheet.locator('.shc-min'))) === '$18 or more' && (await text(sheet.locator('.shc-how'))).startsWith('Once a week, for 30 minutes.'));
+    await shots(page, 'deal-ask');
+    await sheet.getByRole('button', { name: 'Not yet' }).click();
+    check('closing it uses nothing', (await json(playerContext, '/api/v1/coupons')).coupons.find((c) => c.sponsor === `Burgers ${run}`).state === 'ready');
+    await deal.getByRole('button', { name: 'Activate' }).click();
+    await sheet.getByRole('button', { name: 'Activate' }).click();
+    await sheet.locator('.shc-clock').waitFor();
+    const handle = (await json(playerContext, '/api/v1/session').catch(() => ({})))?.player?.card?.handle;
+    const who = await text(sheet.locator('.shc-who'));
+    check("the cashier's screen has the deal, the least to spend and whose it is, and no code", /^@\w+/.test(who) && (!handle || who === `@${handle}`) && (await text(sheet.locator('.shc-min'))) === '$18 or more' && !/[A-Z2-9]{5}-[A-Z2-9]{5}/.test(await text(sheet)), who);
+    const clock = () => text(sheet.locator('.shc-clock strong'));
+    const first = await clock();
+    check('its clock runs down from 30 minutes', /^(30:00|29:\d\d)$/.test(first) && (await until(clock, (t) => t !== first)) !== first, first);
+    await shots(page, 'deal-live');
+    await page.reload();
+    await deal.getByRole('button', { name: 'Show it' }).click();
+    await sheet.locator('.shc-clock').waitFor();
+    check('a reload keeps the time that is left', /^29:\d\d$/.test(await clock()), await clock());
+    // A second screen of the same account takes it over, and this one stops showing the deal.
+    const second = await playerContext.newPage();
+    await go(second, `${WEB}/you`);
+    await second.locator('.ac-coupons li', { hasText: `Burgers ${run}` }).getByRole('button', { name: 'Show it' }).click();
+    await second.locator('.shc[open] .shc-clock').waitFor();
+    await sheet.getByText('Open on another screen').waitFor({ timeout: 15000 });
+    check('one screen shows it at a time', (await sheet.locator('.shc-clock').count()) === 0);
+    await second.close();
+    // A phone that cannot ask whether the deal is still its own stops showing it, and shows it again once it can.
+    await sheet.getByRole('button', { name: 'Show it here' }).click();
+    await sheet.locator('.shc-clock').waitFor();
+    await page.route('**/api/v1/coupons/*/screen*', (route) => route.abort());
+    await page.waitForTimeout(12_000);
+    check('one missed check does not take the deal off the phone', (await sheet.locator('.shc-clock').count()) === 1);
+    await sheet.getByText('No signal').waitFor({ timeout: 30_000 });
+    check('a phone with no signal shows no deal', (await sheet.locator('.shc-clock').count()) === 0 && !(await text(sheet)).includes('20% off'), await text(sheet));
+    await shots(page, 'deal-lost');
+    await page.unroute('**/api/v1/coupons/*/screen*');
+    await sheet.locator('.shc-clock').waitFor({ timeout: 15_000 });
+    check('the deal comes back with the signal', true);
+    // Its half hour runs out in a new week: the page asks, and the key is back without a reload.
+    const period = (await sql('SELECT period FROM sponsor_deal_uses WHERE sponsor_id = $1', [shop.id]))[0].period;
+    await sql("UPDATE sponsor_deal_uses SET active_until = now() + interval '8 seconds', period = 'week:2000-01-03' WHERE sponsor_id = $1", [shop.id]);
+    await page.reload();
+    await deal.getByRole('button', { name: 'Show it' }).waitFor();
+    await deal.getByRole('button', { name: 'Activate' }).waitFor({ timeout: 20_000 });
+    check('a deal that ends in a new week is good again on the spot', (await text(deal)).includes('Once a week.'), await text(deal));
+    await sql('UPDATE sponsor_deal_uses SET active_until = now(), period = $2 WHERE sponsor_id = $1', [shop.id, period]);
+    await page.reload();
+    await deal.waitFor();
+    check('after its time it is used until next week', (await text(deal)).includes('Used. Yours again Monday') && (await deal.getByRole('button').count()) === 0, await text(deal));
+    await go(staff, `${WEB}/admin/sponsors`);
+    check('the desk counts it as activated', (await until(async () => /1 deals taken · 1 activated/.test(await staff.locator('body').innerText()), Boolean)) === true);
+  }
+
+  // ---- A shop's two numbers: activated, and what its register sold (docs/SPONSORS.md §19) ---------------------
+  {
+    const shop = await (await staffContext.request.post(`${WEB}/api/v1/staff/sponsors`, { data: { name: `Bagels ${run}`, category: 'food' } })).json();
+    const token = randomBytes(32).toString('base64url');
+    // The plan is written as Stripe's word would leave it: there is no Stripe here.
+    await sql(
+      `INSERT INTO sponsor_plans (id, sponsor_id, tenant_id, interval, status, stripe_subscription_id, amount_cents, currency, started_at, period_end, live_until, manage_hash, created_at, created_by_user_id, updated_at)
+       SELECT $1, id, $2, 'month', 'active', $1, 4900, 'usd', now(), now() + interval '30 days', now() + interval '30 days', $3, now(), created_by_user_id, now() FROM sponsors WHERE id = $4`,
+      [`plan_${run}`, TENANT, createHash('sha256').update(token).digest('hex'), shop.id],
+    );
+    const shopPage = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+    await go(shopPage, `${WEB}/partners/plan/${token}`);
+    const slips = shopPage.locator('.shs-slip');
+    await slips.first().waitFor();
+    check('a shop sees its deals activated, and no sales while nothing counts them', (await slips.count()) === 1 && /^0\s*deals activated$|^deals activated\s*0$/.test(await text(slips.first())), await text(slips.first()));
+    // The desk types in what the shop's own register says.
+    await go(staff, `${WEB}/admin/sponsors`);
+    const form = staff.locator('form', { hasText: 'Save the month' });
+    const month = (await (await shopPage.request.get(`${WEB}/api/v1/partners/plan/${token}`)).json()).months[0].month;
+    await form.getByLabel('Shop').selectOption({ label: `Bagels ${run}` });
+    await form.getByLabel('Month').fill(month);
+    await form.getByLabel('Orders').fill('18');
+    await form.getByLabel('Dollars, after the discount').fill('$1,512.40');
+    await form.getByRole('button', { name: 'Save the month' }).click();
+    await form.getByText('Saved.').waitFor();
+    const row = staff.locator('tr', { hasText: `Bagels ${run}` }).filter({ hasText: month });
+    await row.first().waitFor();
+    check('the report shows it as the shop\'s own count', /18\s*\$1,512 \(shop\)/.test(await text(row.first())), await text(row.first()));
+    await shopPage.reload();
+    await shopPage.locator('.shs-slip[data-kind="sold"]').waitFor();
+    check('the shop sees its sales beside its activations', /18/.test(await text(shopPage.locator('.shs-slip[data-kind="sold"]'))) && (await text(shopPage.locator('.shs-slip[data-kind="sold"]'))).includes('sales, $1,512'), await text(shopPage.locator('.shs-pair')));
+    await shots(shopPage, 'shop-sales');
+    // Connecting: Square is not set up in this stack, so its answers are played; the press has to leave for Square.
+    await shopPage.route('**/api/v1/partners/plan/*', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), register: { kind: 'square', state: 'off' } } }));
+    await shopPage.route('**/api/v1/partners/plan/*/register', (route) => route.fulfill({ json: { url: `${WEB}/partners/plan/${token}?register=no` } }));
+    await shopPage.reload();
+    await shopPage.getByRole('button', { name: 'Connect Square' }).click();
+    await shopPage.getByText('Not connected. You can do it any time.').waitFor();
+    check('an owner who says no comes back to their page, told so once', !shopPage.url().includes('register='), shopPage.url());
+    await shots(shopPage, 'shop-connect');
+    await shopPage.context().close();
+  }
+
   // ---- The campus bracket: staff write a field and put it on, a player votes and sees the split -------------
   const bracketOpen = (await playerContext.request.get(`${WEB}/api/v1/bracket?campus=rutgers`)).status() !== 404;
   if (!bracketOpen) {
@@ -2474,6 +2659,108 @@ try {
       await page.unroute('**/api/v1/blackout', feed);
     }
     await unfurls(playerContext, `${WEB}/blackout?campus=rutgers`);
+  }
+
+  // ---- Squirrels: a visitor practises, a student plays the computer, and two students meet ------------------
+  const duelHome = await playerContext.request.get(`${WEB}/api/v1/duels/squirrels`);
+  if (!duelHome.ok() || !(await duelHome.json()).open) {
+    check('Squirrels is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"squirrels":{"enabled":true}} on the API and the web app');
+  } else {
+    // The keyboard plays the whole match, so nothing here has to find a squirrel in a picture.
+    // The page asks for a first tap until there has been one.
+    const playUntilTapped = async (p) => {
+      await until(() => text(p.locator('.sq-clock')), (t) => t !== '');
+      const cue = await until(async () => {
+        await p.keyboard.press('Space');
+        return p.locator('.sq-stage').getAttribute('data-cue');
+      }, (c) => c !== 'tap', 20000);
+      return cue !== 'tap';
+    };
+    const giveUp = async (p) => {
+      await p.getByRole('button', { name: 'Give up' }).click();
+      await p.getByRole('button', { name: 'Sure?' }).click();
+      await p.locator('.sq-verdict').waitFor();
+    };
+    const visitorContext = await browser.newContext({ viewport: SIZES.phone });
+    const visitor = await visitorContext.newPage();
+    visitor.on('pageerror', (e) => errors.push(`squirrels visitor: ${e.message}`));
+    const sockets = [];
+    visitor.on('websocket', (ws) => sockets.push(ws.url()));
+    await go(visitor, `${WEB}/squirrels`);
+    await shots(visitor, 'squirrels-lobby');
+    await visitor.getByRole('button', { name: 'Play', exact: true }).click();
+    check("a visitor's opponent is called the computer", (await text(visitor.locator('.sq-who b'))) === 'Computer' && (await text(visitor.locator('.sq-chip'))) === 'CPU');
+    check('the keyboard taps a squirrel', await playUntilTapped(visitor));
+    await shots(visitor, 'squirrels-match');
+    await giveUp(visitor);
+    check('a practice match says it counts nowhere, and opens no socket for a visitor', (await text(visitor.locator('.sq-over'))).includes('It counts nowhere') && !sockets.some((url) => url.includes('/duels/')), sockets.join(' '));
+    check('the result counts the squirrels tapped', Number(await text(visitor.locator('.sq-stats dd'))) > 0);
+    check('a loss offers another match and nothing to buy', (await visitor.locator('.sq-over a').count()) === 0 && (await visitor.locator('.sq-over button').allTextContents()).join(' ') === 'Again Done');
+    await shots(visitor, 'squirrels-result');
+    await visitor.getByRole('button', { name: 'Again' }).click();
+    check('Again starts the next match in one press', await visitor.locator('.sq-verdict').waitFor({ state: 'detached', timeout: 5000 }).then(() => visitor.locator('.sq-clock').isVisible(), () => false));
+    await visitorContext.close();
+
+    // Another player's win, met in the reel: the key takes the try, and the next match decides it (docs/MOMENTS.md §5.5).
+    // How a win makes the moment is held by platform-duels.integration.test.ts. Only the deal is staged here.
+    const winner = (await json(staffContext, '/api/v1/account')).card;
+    await sql("INSERT INTO moments(id, tenant_id, game, type, owner_user_id, about, facts, play, expires_at) SELECT $1, $2, 'squirrels', 'beat', u.id, $1, '{\"score\": 14}', '{\"computer\": true}', now() + interval '1 day' FROM \"User\" u WHERE u.\"publicHandle\" = $3", [`sq${run}`, TENANT, winner.handle]);
+    const dealt = { id: `sq${run}`, slot: 0, kind: 'moment', moment: `sq${run}`, game: 'squirrels', type: 'beat', owner: winner, facts: { score: 14 }, tally: { tried: 0, beat: 0 }, relation: null, hook: { kind: 'plain' }, play: { computer: true } };
+    await page.route('**/api/v1/feed/mix**', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { cards: [dealt], next: null, opensAt: null } }) : route.fulfill({ status: 204 })));
+    await go(page, `${WEB}/feed`);
+    const win = page.locator('.fd-card[data-kind="moment"]');
+    for (let i = 0; i < 20 && (await win.count()) === 0; i += 1) {
+      await page.locator('.fd-card').last().evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+      await sleep(400);
+    }
+    await win.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
+    check('a Squirrels win is a card with the fries to beat, and says it was the computer', (await text(win.locator('.fd-line'))) === `@${winner.handle} beat the computer with 14 fries left. Win with more.`, await text(win.locator('.fd-line')));
+    await shots(page, 'moment-squirrels');
+    await win.getByRole('button', { name: 'Play Squirrels' }).click();
+    await page.waitForURL('**/squirrels');
+    await page.unroute('**/api/v1/feed/mix**');
+    const tried = async () => (await sql('SELECT outcome FROM moment_tries WHERE moment_id = $1', [`sq${run}`]))[0]?.outcome;
+    check('its key takes the try and opens the game', (await tried()) === 'open', await tried());
+    await page.getByRole('button', { name: 'vs computer' }).click();
+    check('a student can play the computer straight away, and it is labelled', (await text(page.locator('.sq-who b'))) === 'Computer');
+    await playUntilTapped(page);
+    await giveUp(page);
+    const alone = await json(playerContext, '/api/v1/duels/squirrels');
+    check('the result shows the rating the server kept', alone.played === 1 && alone.lost === 1 && (await text(page.locator('.sq-rating b'))) === String(alone.rating), JSON.stringify(alone));
+    check('and the match decides the try', (await until(tried, (o) => o !== 'open')) === 'missed', await tried());
+
+    await page.getByRole('button', { name: 'Done' }).click();
+    await go(staff, `${WEB}/squirrels`);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await staff.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.locator('.sq-clock').waitFor();
+    check('two students who both press Play meet each other', (await page.locator('.sq-chip').count()) === 0 && (await staff.locator('.sq-chip').count()) === 0, `${await text(page.locator('.sq-who b'))} / ${await text(staff.locator('.sq-who b'))}`);
+    await playUntilTapped(page);
+    await giveUp(staff);
+    await page.locator('.sq-verdict').waitFor();
+    check('when one gives up the other wins', (await text(page.locator('.sq-verdict'))) === 'You win' && (await text(staff.locator('.sq-verdict'))) === 'You lose');
+    const [kept] = await sql('SELECT computer_skill, winner_seat FROM duel_matches WHERE seat_b IS NOT NULL ORDER BY finished_at DESC LIMIT 1');
+    check('the match is kept as one between two students, with no computer level in it', kept !== undefined && kept.computer_skill === null && kept.winner_seat !== null, JSON.stringify(kept));
+  }
+
+  // ---- The shop deal calculator: the answer and the email follow the controls (docs/SPONSORS.md §8.3) -----
+  {
+    await go(page, `${WEB}/partners/deal`);
+    const deal = async () => (await text(page.locator('.sdl-deal'))).replace(/\s+/g, ' ');
+    const slide = (label, to) => page.getByLabel(label, { exact: true }).fill(String(to));
+    const mailed = async () => new URL(await page.getByRole('link', { name: 'Email us this deal' }).getAttribute('href')).searchParams.get('body') ?? '';
+    check('the calculator opens on an answer', (await deal()) === '20% off $17 or more', await deal());
+    await slide('A usual order', 2000);
+    check('a bigger usual order asks for a bigger minimum', (await deal()) === '20% off $28 or more', await deal());
+    check('the email carries the deal on the page', (await mailed()).includes('20% off $28 or more.'), await mailed());
+    await slide('Food cost', 60);
+    await slide('Percent off', 30);
+    check('a deal past twice a usual order is too steep', (await deal()).startsWith('Too steep'), await deal());
+    check('and cannot be emailed', (await page.getByRole('link', { name: 'Email us this deal' }).count()) === 0);
+    await slide('Percent off', 10);
+    check('taking less off brings the answer back', (await deal()) === '10% off $27 or more', await deal());
+    check('and the email with it', (await mailed()).includes('10% off $27 or more.'), await mailed());
+    await shots(page, 'shop-deal');
   }
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------

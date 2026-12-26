@@ -1,17 +1,18 @@
 // apps/api — the UCompute sidecar client (docs/UCOMPUTE.md). UCompute is a local inference daemon
-// with an OpenAI-compatible API on the same host. Two jobs: pre-screen names before they are saved,
-// and draft short blurbs for staff. (Catalog embeddings were removed by the first Cherry Null review,
+// with an OpenAI-compatible API on the same host. Three jobs: pre-screen names before they are saved,
+// draft short blurbs for staff, and put the money board's facts into sentences (ADR-0040). (Catalog embeddings were removed by the first Cherry Null review,
 // docs/meta/null/2026-12-13.json: they were stored and never read.)
 //
 // Rules this file keeps:
 // - Loopback only. A URL whose host is not 127.0.0.1, ::1 or localhost turns the client off, and every
 //   chat call pins `target: "local"` so UCompute never forwards it to a paired peer. No player text
 //   leaves the host.
-// - A hard 300 ms budget per call. A timeout, an error or an answer we cannot read is a fallback: the
+// - A hard 300 ms budget per call (20 s for the board, where a staff member waits on it). A timeout, an error or an answer we cannot read is a fallback: the
 //   existing rules decide alone, a blurb is simply not drafted.
 // - Counted, never logged: calls, timeouts and fallbacks per job, as Prometheus counters. No text.
 
 export const UCOMPUTE_TIMEOUT_MS = 300;
+export const UCOMPUTE_WHY_TIMEOUT_MS = 20_000;
 
 export type ScreenKind = 'handle' | 'guild_name' | 'workshop_title';
 export type ScreenCategory = 'slur' | 'sexual' | 'harassment' | 'impersonation' | 'spam' | 'other';
@@ -21,7 +22,7 @@ export type Screen =
   | { readonly verdict: 'flag'; readonly category: ScreenCategory }
   | { readonly verdict: 'refuse'; readonly category: ScreenCategory; readonly reason: string };
 
-type Op = 'screen' | 'blurb';
+type Op = 'screen' | 'blurb' | 'why';
 
 /** What the player reads when a name is refused. Fixed text: model output never reaches a player. */
 const REFUSALS: Readonly<Record<ScreenCategory, string>> = {
@@ -99,14 +100,14 @@ export class UCompute {
   }
 
   /** POST to UCompute within the budget. null on timeout, error or a non-2xx answer (all counted as fallbacks). */
-  async #post(op: Op, path: string, payload: unknown): Promise<unknown> {
+  async #post(op: Op, path: string, payload: unknown, timeoutMs = this.timeoutMs): Promise<unknown> {
     this.#count('calls', op);
     try {
       const res = await this.#fetch(`${this.#base}${path}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(this.#opts.apiKey ? { authorization: `Bearer ${this.#opts.apiKey}` } : {}) },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`status ${res.status}`);
       return await res.json();
@@ -117,12 +118,12 @@ export class UCompute {
     }
   }
 
-  async #chat(op: Op, system: string, user: string, maxTokens: number): Promise<string | null> {
+  async #chat(op: Op, system: string, user: string, maxTokens: number, timeoutMs?: number): Promise<string | null> {
     const model = this.#opts.chatModel;
     const out = (await this.#post(op, '/v1/chat/completions', {
       model, target: 'local', temperature: 0, max_tokens: maxTokens,
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-    })) as { choices?: Array<{ message?: { content?: unknown } }> } | null;
+    }, timeoutMs)) as { choices?: Array<{ message?: { content?: unknown } }> } | null;
     const text = out?.choices?.[0]?.message?.content;
     if (out && typeof text !== 'string') this.#count('fallbacks', op);
     return typeof text === 'string' ? text : null;
@@ -149,6 +150,11 @@ export class UCompute {
     const text = await this.#chat('blurb', 'Write one upbeat sentence, under 140 characters, describing this cosmetic item for a college games shop. Plain text, no emoji, no prices, no claims about scarcity.', facts, 60);
     const clean = text?.replace(/\s+/g, ' ').trim().slice(0, 140);
     return clean ? clean : null;
+  }
+
+  /** An answer about the money board's facts, unchecked: `readAnswer` in @quad/core decides if it may be shown. */
+  async why(system: string, facts: string): Promise<string | null> {
+    return this.#chat('why', system, facts, 700, UCOMPUTE_WHY_TIMEOUT_MS);
   }
 
   /** Prometheus text for the counters. */
@@ -188,5 +194,5 @@ export function ucomputeFromEnv(env: Record<string, string | undefined>): { ucom
   const chatModel = env['UCOMPUTE_CHAT_MODEL']?.trim();
   if (!chatModel) return { note: 'UCompute is off: UCOMPUTE_CHAT_MODEL is not set.' };
   const apiKey = env['UCOMPUTE_API_KEY']?.trim();
-  return { ucompute: new UCompute({ url, chatModel, ...(apiKey ? { apiKey } : {}) }), note: 'UCompute is on (screening and blurbs).' };
+  return { ucompute: new UCompute({ url, chatModel, ...(apiKey ? { apiKey } : {}) }), note: 'UCompute is on (screening, blurbs and the money board).' };
 }

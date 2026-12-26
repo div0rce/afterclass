@@ -78,6 +78,7 @@ Every part is drawn once, as shapes, in `scripts/character/parts.mjs`. The build
 - **The way out** is a cross at the bottom left on a phone, standing on the sheet's corner, because that is where every way back is (`FRONTEND.md` §9c), and at the top left on a wide screen. First run puts its Skip there. The photo's screens have theirs in the same corner.
 - **Save** is the only write: `PUT /api/v1/account/character` with the look. The page shows Done instead when there is nothing to save.
 - The person blinks, hops when something changes and cheers when saved. With reduced motion they stand still.
+- **In the iPhone app** it is the same maker drawn in Swift ([IOS.md](IOS.md) §1c). What it offers is written from this one, and its rules are held to this one's answers.
 
 ## 4a. Start from a photo
 
@@ -87,7 +88,7 @@ The first tile of Start is "Your photo". It asks, fits, and offers six people. T
 2. **The fit** puts the photo behind an oval. It is dragged, pinched, zoomed with the slider or moved with the arrow keys, and always covers the frame (`selfie-fit.ts`).
 3. **The people** wear what was read: the skin tone, the hair color, a beard or glasses if there are any, the color of the top, and headwear if cloth goes all round the face. Each has a different guess at the hair.
 
-- **`CHARACTER-INV-4`** The photo, and everything read off it, stays in the page. It is not sent, stored or logged, not even the reading; it is wiped when it leaves the screen, and only the picks of the person that was tapped are ever saved, by the player's own Save. No other feature may read a photo of a player: not ranking, offers, ads, matching or the staff desk.
+- **`CHARACTER-INV-4`** The photo, and everything read off it, stays in the page. It is not sent, stored or logged, not even the reading; it is wiped when it leaves the screen, and only the picks of the person that was tapped are ever saved, by the player's own Save. The same holds in the iPhone app, where the photo stays in the maker's own memory. No other feature may read a photo of a player: not ranking, offers, ads, matching or the staff desk.
 - **It reads color, not faces.** `selfie-read.ts` looks at the color of a few places in the oval and at where the hair ends. It does not find, measure or recognise a face, and it never guesses an age, a gender or where anyone is from. There is no model and nothing is downloaded.
 - **Nobody has to.** The 18 starting people are beside it, and a photo is asked for nowhere else.
 - **No photo of a real person is in this repository**, in a test or anywhere else. The suites use a person painted by `scripts/painted-photo.mjs`.
