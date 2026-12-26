@@ -401,6 +401,17 @@ describe('Valentine, announced', () => {
     expect(valentineAnnounced(at('2027-12-02T12:00:00Z'), env)).toBe(true);
   });
 
+  it('keeps the calendar\'s days while it is switched off, whatever days an operator has pinned', () => {
+    const pins = { firstDay: '2027-01-29', revealAt: '2027-02-12T22:00:00Z' };
+    const off = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { enabled: false, ...pins } }) };
+    expect(valentineAnnounced(at('2027-02-12T23:00:00Z'), off)).toBe(true);
+    expect(valentineAnnounced(at('2027-02-13T23:00:00Z'), off)).toBe(true);
+    expect(valentineAnnounced(at('2027-02-14T05:00:00Z'), off)).toBe(false);
+    // Switched on, the pinned days are the game's own: its matches are out, and nothing is still coming.
+    const on = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { enabled: true, ...pins } }) };
+    expect(announced(at('2027-02-12T23:00:00Z'), on)).toEqual([expect.objectContaining({ href: '/valentine', when: 'Matches are out' })]);
+  });
+
   it('names the game from the registry, with nothing that could be taken for a day or a link', () => {
     expect(announced(at('2026-12-24T12:00:00Z'), env)).toEqual([expect.objectContaining({ id: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.' })]);
     expect(announced(at('2027-03-01T12:00:00Z'), env)).toEqual([]);
@@ -409,7 +420,7 @@ describe('Valentine, announced', () => {
   it('reads the season off the calendar: games from January 31, matches on the fourteenth at ten, open through the month', () => {
     const s = valentineStatus(at('2026-12-24T12:00:00Z'), env);
     expect(s).toMatchObject({ enabled: false, today: '2026-12-24', phase: 'soon' });
-    expect(s.season).toEqual({ year: 2027, firstDay: '2027-01-31', lastDay: '2027-02-13', revealAt: '2027-02-14T15:00:00.000Z', endsDay: '2027-02-28' });
+    expect(s.season).toEqual({ id: 20270131, firstDay: '2027-01-31', lastDay: '2027-02-13', revealAt: '2027-02-14T15:00:00.000Z', endsDay: '2027-02-28' });
     expect(valentineStatus(at('2027-02-01T12:00:00Z'), env).phase).toBe('open');
     expect(valentineStatus(at('2027-02-14T14:59:00Z'), env).phase).toBe('matching');
     expect(valentineStatus(at('2027-02-14T15:00:00Z'), env).phase).toBe('revealed');
@@ -422,6 +433,11 @@ describe('Valentine, announced', () => {
     const s = valentineStatus(at('2027-01-29T12:00:00Z'), on);
     expect(s).toMatchObject({ enabled: true, phase: 'open' });
     expect(s.season).toMatchObject({ firstDay: '2027-01-29', lastDay: '2027-02-11', revealAt: '2027-02-12T22:00:00.000Z' });
+    // A pinned first day moves the whole season to any dates: a test site can play it in December.
+    const trial = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { enabled: true, firstDay: '2026-12-20' } }) };
+    expect(valentineStatus(at('2026-12-24T12:00:00Z'), trial)).toMatchObject({ enabled: true, phase: 'open', season: { id: 20261220, lastDay: '2027-01-02', revealAt: '2027-01-03T15:00:00.000Z', endsDay: '2027-01-17' } });
+    // Once it has ended, the pin is spent and the calendar's season is the one coming.
+    expect(valentineStatus(at('2027-01-18T12:00:00Z'), trial)).toMatchObject({ phase: 'soon', season: { id: 20270131 } });
     // A pin that is not a day, or a reveal before the games end, is not kept.
     const bad = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { firstDay: 'soon', revealAt: '2027-02-01T00:00:00Z' } }) };
     expect(valentineStatus(at('2027-01-29T12:00:00Z'), bad).season).toMatchObject({ firstDay: '2027-01-31', revealAt: '2027-02-14T15:00:00.000Z' });
@@ -429,10 +445,35 @@ describe('Valentine, announced', () => {
     expect(valentineStatus(at('2027-02-14T07:30:00Z'), env, 'America/Los_Angeles')).toMatchObject({ today: '2027-02-13', phase: 'open' });
   });
 
-  it('turning it on does not change what the arcade says while its room is not built', () => {
+  it('is only announced while it is switched off, and until its games open when it is on', () => {
     const on = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { enabled: true } }) };
-    expect(announced(at('2026-12-24T12:00:00Z'), on).map((g) => g.id)).toEqual(['valentine']);
+    // Announced: a cover with no link and no line of its own, whether or not it is switched on.
+    expect(announced(at('2026-12-24T12:00:00Z'), env)).toEqual([{ id: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.' }]);
+    expect(announced(at('2026-12-24T12:00:00Z'), on)).toEqual(announced(at('2026-12-24T12:00:00Z'), env));
+    // Switched off, the days its games would run change nothing: there is no room to walk into.
+    expect(announced(at('2027-02-01T12:00:00Z'), env)).toEqual(announced(at('2026-12-24T12:00:00Z'), env));
+    expect(announced(at('2027-02-14T12:00:00Z'), env)).toEqual([]);
+    // It is never one of the weekly games.
     expect(loadGames(on).map((g) => g.id)).not.toContain('valentine');
+  });
+
+  it('is a way into its room from the day its games open until its season ends, and says where the season stands', () => {
+    const on = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { enabled: true } }) };
+    const entry = (iso: string) => announced(at(iso), on).map((g) => [g.href, g.when]);
+    expect(entry('2027-01-31T04:59:00Z')).toEqual([[undefined, undefined]]);
+    expect(entry('2027-01-31T05:00:00Z')).toEqual([['/valentine', 'Out now']]);
+    expect(entry('2027-02-13T23:00:00Z')).toEqual([['/valentine', 'Out now']]);
+    // The night between the last game and the reveal, then the two weeks a match stays up.
+    expect(entry('2027-02-14T05:00:00Z')).toEqual([['/valentine', 'Matches soon']]);
+    expect(entry('2027-02-14T15:00:00Z')).toEqual([['/valentine', 'Matches are out']]);
+    expect(entry('2027-02-28T12:00:00Z')).toEqual([['/valentine', 'Matches are out']]);
+    expect(entry('2027-03-01T05:00:00Z')).toEqual([]);
+    // A season moved to other dates is on the shelf on those dates.
+    const trial = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { enabled: true, firstDay: '2026-12-20' } }) };
+    expect(announced(at('2026-12-24T12:00:00Z'), trial).map((g) => [g.href, g.when])).toEqual([['/valentine', 'Out now']]);
+    // On the shelf it is still one entry, in the same place.
+    const now = at('2027-02-01T12:00:00Z');
+    expect(shelf(lineup(loadGames(on), now, [], announced(now, on))).filter((e) => e.kind === 'soon')).toHaveLength(1);
   });
 });
 

@@ -1699,23 +1699,33 @@
     {
       "id": "valentine",
       "kind": "feature",
-      "decision": "build",
-      "because": "The owner asked for a Valentine's matcher announced on the arcade: fourteen days of small games before February 14 that ask what a long survey would, then one match from the player's own campus. What ships now is the announcement (a cover on the shelf and a page that says it is coming), the cards, the season's days and the pairing engine, carried over from the owner's earlier matcher with its two faults fixed. It costs no table and no route: nothing stores an answer or pairs anyone until the room is built to the rules in the doc.",
+      "decision": "test",
+      "because": "The owner asked for a Valentine's matcher: fourteen days of small games before February 14 that ask what a long survey would, then one match from the player's own campus who is handed the contact the other chose. The cover and the page announce it now; the game itself ships off, behind its registry entry. It costs four small tables, four player routes, a staff count and a pass that runs once a minute, and everything a player gave is deleted when the season ends (ADR-0036). It pays nothing and sells nothing. Whether it is worth running again is read from three counts after February 14: how many played, how many joined, and how many of those were matched.",
       "evidence": [
         {
           "file": "docs/VALENTINE.md",
           "has": "The two most alike players who can be paired always are."
         },
         {
+          "file": "docs/adr/0036-valentine-opt-in-and-deleted.md"
+        },
+        {
           "file": "apps/api/src/platform/valentine-rules.test.ts"
         },
         {
-          "file": "apps/web/src/platform/valentine.test.tsx"
+          "file": "apps/api/src/__tests__/platform-valentine.integration.test.ts"
+        },
+        {
+          "file": "apps/web/src/platform/valentine-room.test.tsx"
         }
       ],
       "covers": {
         "surfaces": [
-          "valentine"
+          "valentine",
+          "desk.valentine"
+        ],
+        "modules": [
+          "makeValentineRoutes"
         ],
         "metadata": [
           "(platform)/valentine/opengraph-image.tsx",
