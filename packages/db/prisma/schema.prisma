@@ -674,6 +674,8 @@ model Sponsor {
   dealUses    SponsorDealUse[]
   register       SponsorRegister?
   registerSales  SponsorRegisterSale[]
+  registerReturns SponsorRegisterReturn[]
+  registerMonths SponsorRegisterMonth[]
   registerTotals SponsorRegisterTotal[]
   moneyEvents MoneyEvent[]
 
@@ -739,24 +741,36 @@ model SponsorRegisterSale {
   day       DateTime @db.Date
   cents     Int // after the discount, before tax and tip
 
-  sponsor Sponsor                 @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
-  returns SponsorRegisterReturn[]
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
 
   @@id([sponsorId, orderId])
   @@index([day])
   @@map("sponsor_register_sales")
 }
 
+// `order_id` may name a sale that has not been read yet, or for a moment one that is not ours.
 model SponsorRegisterReturn {
   sponsorId String @map("sponsor_id")
   orderId   String @map("order_id") // the sale
   returnId  String @map("return_id") // the order that took it back
   cents     Int
 
-  sale SponsorRegisterSale @relation(fields: [sponsorId, orderId], references: [sponsorId, orderId], onDelete: Cascade, map: "sponsor_register_returns_sale_fkey")
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
 
   @@id([sponsorId, orderId, returnId])
   @@map("sponsor_register_returns")
+}
+
+// A campus month the register was read for, sales or none.
+model SponsorRegisterMonth {
+  sponsorId String @map("sponsor_id")
+  tenantId  String @map("tenant_id")
+  month     String // YYYY-MM
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@id([sponsorId, tenantId, month])
+  @@map("sponsor_register_months")
 }
 
 // A month's total a shop read off its own register, typed in by staff.

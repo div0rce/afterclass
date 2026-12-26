@@ -17,6 +17,8 @@ export interface RegisterRow {
   readonly state: 'on' | 'lost';
   readonly connectedAt: Date;
   readonly readTo: Date;
+  /** When the shop's plan stopped being paid for, or null while it runs. Nothing sold after it is counted. */
+  readonly endsAt: Date | null;
 }
 
 /** One sponsor's month of sales with the discount. */
@@ -32,8 +34,13 @@ export interface RegisterSalesRow {
 const SELECT = {
   sponsorId: true, tenantId: true, kind: true, merchantId: true, accessToken: true, refreshToken: true, tokenExpiresAt: true,
   discountIds: true, state: true, connectedAt: true, readTo: true,
+  sponsor: { select: { plan: { select: { status: true, liveUntil: true, endedAt: true, updatedAt: true } } } },
 } as const;
-const asRow = (r: Omit<RegisterRow, 'kind' | 'state'> & { kind: string; state: string }): RegisterRow => ({ ...r, kind: r.kind as contracts.RegisterKind, state: r.state as RegisterRow['state'] });
+type Found = Omit<RegisterRow, 'kind' | 'state' | 'endsAt'> & { kind: string; state: string; sponsor: { plan: { status: string; liveUntil: Date | null; endedAt: Date | null; updatedAt: Date } | null } };
+const asRow = ({ sponsor: { plan }, ...r }: Found): RegisterRow => ({
+  ...r, kind: r.kind as contracts.RegisterKind, state: r.state as RegisterRow['state'],
+  endsAt: plan?.status === 'ended' ? (plan.liveUntil ?? plan.endedAt ?? plan.updatedAt) : null,
+});
 
 export function registers(db: Db) {
   async function get(sponsorId: string): Promise<RegisterRow | null> {
@@ -55,9 +62,19 @@ export function registers(db: Db) {
     });
   }
 
+  /** Returns whose order never turned out to be one of ours. */
+  async function forgetStrays(tx: Prisma.TransactionClient, sponsorId: string): Promise<void> {
+    await tx.$executeRaw`
+      DELETE FROM sponsor_register_returns r WHERE r.sponsor_id = ${sponsorId}
+        AND NOT EXISTS (SELECT 1 FROM sponsor_register_sales s WHERE s.sponsor_id = r.sponsor_id AND s.order_id = r.order_id)`;
+  }
+
   /** Forget the shop's sign-in. The sales already counted stay. */
   async function disconnect(sponsorId: string): Promise<boolean> {
-    return (await db.sponsorRegister.deleteMany({ where: { sponsorId } })).count > 0;
+    return db.$transaction(async (tx) => {
+      await forgetStrays(tx, sponsorId);
+      return (await tx.sponsorRegister.deleteMany({ where: { sponsorId } })).count > 0;
+    });
   }
 
   /** Connected registers whose next read is due, longest waiting first. */
@@ -65,7 +82,7 @@ export function registers(db: Db) {
     return (await db.sponsorRegister.findMany({ where: { state: 'on', nextReadAt: { lte: now } }, orderBy: { nextReadAt: 'asc' }, take: limit, select: SELECT })).map(asRow);
   }
 
-  /** Registers of shops whose plan is over: nothing of theirs is read or kept any more. */
+  /** Registers of shops whose plan is over: read up to its end, then forgotten. */
   async function over(now: Date): Promise<RegisterRow[]> {
     return (await db.sponsorRegister.findMany({ where: { sponsor: { plan: { is: { status: 'ended', OR: [{ liveUntil: null }, { liveUntil: { lte: now } }] } } } }, select: SELECT })).map(asRow);
   }
@@ -92,7 +109,9 @@ export function registers(db: Db) {
 
   /**
    * What one read found, stored whole or not at all with how far it got. An order read twice is one
-   * sale, and a return read twice comes off once. A return of an order that is not ours is left out.
+   * sale, and a return read twice comes off once. While reads are catching up a return can be seen before
+   * the order it belongs to, so it waits; once `caughtUp`, one with no order of ours is forgotten. With
+   * the discount known, each month the read covered is noted, so one with no sales is a counted nought.
    */
   async function record(row: RegisterRow, found: {
     readonly discountIds: readonly string[];
@@ -100,6 +119,8 @@ export function registers(db: Db) {
     readonly returns: ReadonlyArray<{ orderId: string; returnId: string; cents: number }>;
     readonly readTo: Date;
     readonly nextReadAt: Date;
+    readonly months: readonly string[];
+    readonly caughtUp: boolean;
   }): Promise<boolean> {
     return db.$transaction(async (tx) => {
       const kept = await tx.sponsorRegister.updateMany({ where: held(row), data: { discountIds: [...found.discountIds], readTo: found.readTo, nextReadAt: found.nextReadAt } });
@@ -113,13 +134,18 @@ export function registers(db: Db) {
       if (found.returns.length > 0) {
         await tx.$executeRaw`
           INSERT INTO sponsor_register_returns (sponsor_id, order_id, return_id, cents)
-          SELECT s.sponsor_id, r.order_id, r.return_id, r.cents
-          FROM (VALUES ${Prisma.join(found.returns.map((r) => Prisma.sql`(${r.orderId}, ${r.returnId}, ${r.cents}::int)`))}) AS r (order_id, return_id, cents)
-          JOIN sponsor_register_sales s ON s.sponsor_id = ${row.sponsorId} AND s.order_id = r.order_id
+          VALUES ${Prisma.join(found.returns.map((r) => Prisma.sql`(${row.sponsorId}, ${r.orderId}, ${r.returnId}, ${r.cents})`))}
           ON CONFLICT (sponsor_id, order_id, return_id) DO UPDATE SET cents = EXCLUDED.cents`;
       }
+      if (found.caughtUp) await forgetStrays(tx, row.sponsorId);
+      if (found.discountIds.length > 0) await tx.sponsorRegisterMonth.createMany({ data: found.months.map((month) => ({ sponsorId: row.sponsorId, tenantId: row.tenantId, month })), skipDuplicates: true });
       return true;
     });
+  }
+
+  /** Whether the shop's own register was read for that month, connected still or not. */
+  async function counted(sponsorId: string, month: string): Promise<boolean> {
+    return (await db.sponsorRegisterMonth.count({ where: { sponsorId, month } })) > 0;
   }
 
   /** A month's total the shop read off its own register, in place of the last one typed in for it. */
@@ -137,13 +163,13 @@ export function registers(db: Db) {
   /**
    * Sales with the discount per sponsor per month since `since` (a YYYY-MM-01 day), less returns. An
    * order whose whole price came back is no sale. A month the register itself was read for counts from
-   * the register alone; a typed-in total only fills a month it was not. `tenantId` and `sponsorId`:
+   * the register alone, a nought too; a typed-in total only fills a month it was not. `tenantId` and `sponsorId`:
    * null is all of them.
    */
   async function sales(input: { since: string; tenantId: string | null; sponsorId: string | null }): Promise<RegisterSalesRow[]> {
     const { since, tenantId, sponsorId } = input;
     return db.$queryRaw<RegisterSalesRow[]>`
-      WITH read AS (
+      WITH sold AS (
         SELECT to_char(s.day, 'YYYY-MM') AS month, s.sponsor_id, s.tenant_id,
           count(*) FILTER (WHERE COALESCE(r.cents, 0) = 0 OR r.cents < s.cents)::int AS orders,
           sum(GREATEST(s.cents - COALESCE(r.cents, 0), 0))::int AS cents
@@ -152,6 +178,12 @@ export function registers(db: Db) {
           ON r.sponsor_id = s.sponsor_id AND r.order_id = s.order_id
         WHERE s.day >= ${since}::date
         GROUP BY 1, 2, 3
+      ), read AS (
+        SELECT month, sponsor_id, tenant_id, orders, cents FROM sold
+        UNION ALL
+        SELECT m.month, m.sponsor_id, m.tenant_id, 0, 0 FROM sponsor_register_months m
+        WHERE m.month >= ${since.slice(0, 7)}
+          AND NOT EXISTS (SELECT 1 FROM sold WHERE sold.sponsor_id = m.sponsor_id AND sold.tenant_id = m.tenant_id AND sold.month = m.month)
       ), both_ways AS (
         SELECT month, sponsor_id, tenant_id, orders, cents, 'register' AS source FROM read
         UNION ALL
@@ -166,5 +198,5 @@ export function registers(db: Db) {
       ORDER BY b.month DESC, p.name, b.sponsor_id`;
   }
 
-  return { get, connect, disconnect, due, over, shared, renew, lost, later, record, setTotal, sales };
+  return { get, connect, disconnect, due, over, shared, renew, lost, later, record, counted, setTotal, sales };
 }

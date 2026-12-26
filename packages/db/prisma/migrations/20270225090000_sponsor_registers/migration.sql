@@ -1,4 +1,4 @@
--- Sales a shop's register made with its Afterclass discount (docs/SPONSORS.md §16). Additive: four new tables.
+-- Sales a shop's register made with its Afterclass discount (docs/SPONSORS.md §16). Additive: five new tables.
 -- A connected register: the owner's sign-in at Square, its tokens encrypted (docs/SECURITY.md §17a).
 CREATE TABLE "sponsor_registers" (
     "sponsor_id" TEXT NOT NULL,
@@ -33,7 +33,8 @@ CREATE TABLE "sponsor_register_sales" (
 );
 CREATE INDEX "sponsor_register_sales_day_idx" ON "sponsor_register_sales"("day");
 
--- What came back from one of those orders, by the return that took it back.
+-- What came back from one of those orders, by the return that took it back. A return can be read before its
+-- order, so nothing here holds it to one; those of orders that are not ours are deleted once reads caught up.
 CREATE TABLE "sponsor_register_returns" (
     "sponsor_id" TEXT NOT NULL,
     "order_id" TEXT NOT NULL,
@@ -42,6 +43,16 @@ CREATE TABLE "sponsor_register_returns" (
 
     CONSTRAINT "sponsor_register_returns_pkey" PRIMARY KEY ("sponsor_id", "order_id", "return_id"),
     CONSTRAINT "sponsor_register_returns_cents_check" CHECK ("cents" >= 0)
+);
+
+-- A campus month the register was read for, so a month it sold nothing in is a counted nought.
+CREATE TABLE "sponsor_register_months" (
+    "sponsor_id" TEXT NOT NULL,
+    "tenant_id" TEXT NOT NULL,
+    "month" TEXT NOT NULL,
+
+    CONSTRAINT "sponsor_register_months_pkey" PRIMARY KEY ("sponsor_id", "tenant_id", "month"),
+    CONSTRAINT "sponsor_register_months_check" CHECK ("month" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$')
 );
 
 -- A month's total the shop read off its own register, typed in by staff.
@@ -60,5 +71,6 @@ CREATE TABLE "sponsor_register_totals" (
 
 ALTER TABLE "sponsor_registers" ADD CONSTRAINT "sponsor_registers_sponsor_id_fkey" FOREIGN KEY ("sponsor_id") REFERENCES "sponsors"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "sponsor_register_sales" ADD CONSTRAINT "sponsor_register_sales_sponsor_id_fkey" FOREIGN KEY ("sponsor_id") REFERENCES "sponsors"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "sponsor_register_returns" ADD CONSTRAINT "sponsor_register_returns_sale_fkey" FOREIGN KEY ("sponsor_id", "order_id") REFERENCES "sponsor_register_sales"("sponsor_id", "order_id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "sponsor_register_returns" ADD CONSTRAINT "sponsor_register_returns_sponsor_id_fkey" FOREIGN KEY ("sponsor_id") REFERENCES "sponsors"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "sponsor_register_months" ADD CONSTRAINT "sponsor_register_months_sponsor_id_fkey" FOREIGN KEY ("sponsor_id") REFERENCES "sponsors"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "sponsor_register_totals" ADD CONSTRAINT "sponsor_register_totals_sponsor_id_fkey" FOREIGN KEY ("sponsor_id") REFERENCES "sponsors"("id") ON DELETE CASCADE ON UPDATE CASCADE;
