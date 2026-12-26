@@ -226,7 +226,7 @@ The day's `room` counters (`ANALYTICS.md`): `opened` (a room was made), `placed`
 
 ## 12. The pages
 
-`/room` and `/room/<handle>` follow `DESIGN.md`, and here the room is the whole screen. The iPhone app draws both itself, to the same rules ([IOS.md](IOS.md) §1d). The page covers the Afterclass bar and tabs (`.rm-game`), the room is the board, and everything else floats over it. The board is dragged to look around and pinched to zoom (the wheel, or the + and - keys, with a mouse); it opens with the whole room in view and cannot be lost off the screen. It can be dragged down to the lowest friend's floor and, in a visit, up to your own room.
+`/room` and `/room/<handle>` follow `DESIGN.md`, and here the room is the whole screen. The iPhone app draws both itself, to the same rules ([IOS.md](IOS.md) §1f). The page covers the Afterclass bar and tabs (`.rm-game`), the room is the board, and everything else floats over it. The board is dragged to look around and pinched to zoom (the wheel, or the + and - keys, with a mouse); it opens with the whole room in view and cannot be lost off the screen. It can be dragged down to the lowest friend's floor and, in a visit, up to your own room.
 
 Over the board:
 

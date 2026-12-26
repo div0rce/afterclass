@@ -89,6 +89,8 @@ The app draws characters itself, so a list of faces needs no pictures from the s
 - **The tab bar belongs to the tab on screen.** iOS listens to every tab's wish for the bar, the ones off screen too, so each of them says what the one on screen wants (`Router.isBare(router.tab)`). Asking otherwise let a room that finished loading late take the bar from the feed, and locked the app on the second visit to the room.
 - **A tab's front page in Swift calls `router.arrived(tab)`** once its first picture is up, and also when it has only a shut door or a refusal to show. A tab drawn by the site does it by itself. A tab that never says so is let go after five seconds.
 - The rules (which way, which sky, which route, where the sign's lamps land) are `Ride.swift`. Its numbers and the campuses' routes are `Ride.json`, and `apps/ios/Checks/ride.json` holds it to the site's own answers over a year; `native-ride.test.ts` writes both: after changing the ride, `npx vitest run src/platform/native-ride.test.ts -u` in `apps/web`.
+- The drawings are the site's own phone drawings, in `Ride/`. `node scripts/ride-art.mjs` writes both copies.
+- A Swift screen opened over a tab keeps iOS's own push and swipe back.
 
 ## 1e. The world round a room
 
@@ -123,8 +125,6 @@ The room ([ROOM.md](ROOM.md)) in Swift: the player's own on the Room tab, anybod
 - **Fingers.** A tap picks a piece, a hold picks it up, a drag on the piece in hand slides it along the quarter steps with a tick for each, and letting go puts it down. A flick runs on and an edge gives, as anywhere on the phone. With Reduce Motion the view goes straight there.
 - **A room is painted off the main thread**, in numbers, one picture at a time, the newest asked for first. Judge its speed on a release build: a debug one paints many times slower.
 - **Held to the page.** `native-room.test.ts` writes `apps/ios/Checks/room.json` from the site's own code: made-up rooms and every answer the page works out from them. The checks (§4) work each one out in Swift and compare, play an evening of decorating against a made-up server (`RoomEvening.swift`) and put fingers down where a phone would (`RoomHandling.swift`). `room-paint.json` keeps the finished pictures of the rooms by number, so a changed cell fails: after a meant change of the drawing, run the checks once with `ROOM_PAINT=write`. After changing a rule on the site, `npx vitest run src/platform/native-room.test.ts -u` in `apps/web`, then the rule here.
-- The drawings are the site's own phone drawings, in `Ride/`. `node scripts/ride-art.mjs` writes both copies.
-- A Swift screen opened over a tab keeps iOS's own push and swipe back.
 
 ## 2. Building it
 
