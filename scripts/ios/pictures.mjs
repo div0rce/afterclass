@@ -302,6 +302,14 @@ if (fronts.includes('/feed')) {
   }
   console.log(`${takes.length} cards of the feed`);
 }
+// A longer list of passes than the glass holds, for the two phones below: some of the seed's crowd get a name and pass the player.
+await part('a longer list of passes', async () => {
+  const crowd = [0, 1, 2, 3, 4, 5].map((i) => `look_lookcrowd0x${i}`);
+  await db.query(`UPDATE "User" SET "publicHandle" = replace(id, 'look_look', ''), "adultAttestedAt" = now() WHERE id = ANY($1)`, [crowd]);
+  await db.query('INSERT INTO passing_prefs(user_id, on_at) SELECT unnest($1::text[]), now() ON CONFLICT DO NOTHING', [crowd]);
+  const { rowCount } = await db.query("INSERT INTO passes(tenant_id, low_user_id, high_user_id, day, source, shown_at) SELECT 'ten_rutgers', least(u COLLATE \"C\", $2), greatest(u COLLATE \"C\", $2), (now() AT TIME ZONE 'America/New_York')::date::text, 'beacon', now() - interval '1 hour' FROM unnest($1::text[]) u", [crowd, `look_${PEOPLE.active}`]);
+  if (rowCount !== crowd.length) throw new Error('nobody passed');
+});
 // The world round a room, under skies of our own choosing (WorldStage in Rehearsal.swift), and the halls to
 // pick from, on the smallest and the largest phone.
 const WORLDS = {
@@ -320,6 +328,8 @@ for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
       await shoot(phone, `swift-world-${name}-${size}`, first ? 25000 : 12000, { asks: 'GET /api/v1/room/halls' }, '-rehearse-world', JSON.stringify(shot));
       first = false;
     }
+    // Its key and the round back key share the foot of the screen (Rules/Lane.swift).
+    await shoot(phone, `swift-passing-many-${size}`, SCREEN, {}, '-rehearse-open', '/passing');
     // The room's art is worked out the first time it is opened on a phone, which a slow Mac takes a while over.
     for (const [i, name] of ['room-pieces', 'room-hold', 'room-friend'].entries()) await room(name, phone, i === 0 ? 20000 : SCREEN, `-${size}`);
   });

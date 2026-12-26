@@ -106,7 +106,7 @@ struct Screen<Head: View, Content: View>: View {
                 head
                 VStack(alignment: .leading, spacing: 28) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Lane.margin)
             }
             // The last row clears the way back.
             .padding(.bottom, 84)
@@ -115,7 +115,7 @@ struct Screen<Head: View, Content: View>: View {
         .background(Look.night.ignoresSafeArea())
         .overlay(alignment: .top) { Shade(color: Look.night) }
         .overlay(alignment: .bottomLeading) {
-            BackKey { dismiss() }.padding(16)
+            BackKey { dismiss() }.padding(Lane.edge)
         }
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
@@ -130,13 +130,18 @@ struct BackKey: View {
         Button(action: action) {
             Pixels("undo", size: 21)
                 .foregroundStyle(Look.paper)
-                .frame(width: 52, height: 52)
+                .frame(width: Lane.key, height: Lane.key)
                 .background(Look.deck2, in: Circle())
                 .overlay(Circle().strokeBorder(Look.line, lineWidth: 2))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Back")
     }
+}
+
+extension View {
+    /// For a wide button that can come to rest at the foot of a screen: it stops short of the back key (`Rules/Lane.swift`).
+    func besideBack() -> some View { multilineTextAlignment(.center).padding(.horizontal, Lane.beside) }
 }
 
 /// A page of the site opened over something drawn in Swift, with its own history and the way back.

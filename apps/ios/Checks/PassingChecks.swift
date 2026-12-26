@@ -45,4 +45,10 @@ func passingChecks() {
     check("a new phone starts by itself only where iOS has asked already", acts("ada", phone(false)) == [.codes] && acts("ada", phone(false, .ask)) == [])
     check("a no the server missed is told again, and the phone stays quiet", acts("ada", refused: "ada", phone(false)) == [.refuse] && acts("ada", owner: "ada", refused: "ada", phone(true)) == [.stop, .refuse])
     check("one player's no is not another's", acts("ben", refused: "ada", phone(false)) == [.codes])
+
+    // The screen's keys and the round back key, on the narrowest iPhone, a small one, a common one and the widest.
+    for glass: CGFloat in [320, 375, 393, 440] {
+        let (from, to) = (Lane.margin + Lane.beside, glass - Lane.margin - Lane.beside)
+        check("on a \(Int(glass)) point screen the back key never touches a key of the page", from >= Lane.edge + Lane.key + 8 && to - from >= 160)
+    }
 }
