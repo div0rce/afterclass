@@ -16,6 +16,7 @@ import { api, useApi } from './api';
 import { ItemArt } from './pixels';
 import { usePlayer } from './player';
 import { ShopScene } from './shop-art';
+import { DealKey, dealLine } from './shop-deal';
 import { Gate, Notice, SignInLink, roomStyle } from './ui';
 
 const when = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -108,13 +109,13 @@ export function Offer({ coupon }: { readonly coupon: NonNullable<drops.DropView[
       <div className="drop-offer-body">
         <p className="drop-offer-deal">{coupon.offer}</p>
         {code ? (
-          <p className="drop-code">
-            <strong>{code.code}</strong>
-            <span className="ac-small"> Show it at the counter by {when(code.redeemBy)}.</span>
-          </p>
+          <>
+            <DealKey coupon={code} onChange={setCode} className="ac-btn ac-btn--small" />
+            <p className="drop-code ac-small">{dealLine(code)}</p>
+          </>
         ) : (
           <button type="button" className="ac-btn ac-btn--small" onClick={() => void take()}>
-            Get my code
+            Get this deal
           </button>
         )}
         {note ? <Notice tone="bad">{note}</Notice> : null}

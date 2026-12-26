@@ -31,7 +31,7 @@ test('* stands for any run of characters', () => {
 test("a flow's screens answer to the page they start from, or to their own name", () => {
   assert.equal(covers('/start', '/start: Pick your name'), true);
   assert.equal(covers('/start: Pick*', '/start: Pick your name'), true);
-  assert.equal(covers('/start: Pick*', '/start: Bring friends?'), false);
+  assert.equal(covers('/start: Pick*', '/start: This room is yours.'), false);
 });
 
 test("the look check reads the layout suite's PARTS, and every page with a [part] has one", async () => {
@@ -82,4 +82,13 @@ test('a change file that names a removed screen has done its job', () => {
 test('a screen that will not open fails, whether or not it opened before', () => {
   assert.equal(standing({ steady: true }, { failed: 'timeout', steady: true }), 'shut');
   assert.equal(standing({ failed: 'timeout', steady: true }, { failed: 'timeout', steady: true }), 'shut');
+});
+
+test('staff pages that count what players do are photographed before anyone walks', async () => {
+  const { addresses, countsFirst, pages } = await import('../pages.mjs');
+  const { counts, rest } = countsFirst(addresses(pages(), 'look', undefined, {}));
+  assert.deepEqual([...counts].sort(), ['/admin/board', '/admin/growth', '/admin/visits']);
+  assert.ok(rest.includes('/admin/sponsors') && !rest.includes('/admin/growth'));
+  const capture = await (await import('node:fs/promises')).readFile(new URL('./capture.mjs', import.meta.url), 'utf8');
+  assert.ok(capture.indexOf('urls: counts }') > 0 && capture.indexOf('urls: counts }') < capture.indexOf('Promise.all(lines'));
 });

@@ -14,12 +14,13 @@ import type { RoomKey } from './rooms';
 const NAME: Readonly<Record<rps.Move, string>> = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' };
 
 /** The room each game's moments borrow their color from. A game not listed is one of the arcade's. */
-const ROOM: Readonly<Record<string, RoomKey>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games' };
+const ROOM: Readonly<Record<string, RoomKey>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games', squirrels: 'squirrels' };
 export const momentRoom = (game: string): RoomKey => ROOM[game] ?? 'games';
 
 /** Where a moment that is played in its own game leads. Null: that game cannot be opened from here. */
 export function momentHref(game: string, quadUrl: string | null): string | null {
   if (game === 'daily') return '/daily';
+  if (game === 'squirrels') return '/squirrels';
   if (game === 'quad') return quadUrl ? new URL('/canvas', quadUrl).toString() : null;
   return null;
 }

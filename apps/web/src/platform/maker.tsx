@@ -1,22 +1,21 @@
 'use client';
 
 // apps/web — the character maker (docs/CHARACTER.md §4): the player on a stage in their own color, and
-// under it a sheet of stickers, every one of them the player themselves with that one thing changed. Used
-// by its own page (/character) and by first run. What is offered where is in maker-rules.ts.
+// under it a sheet of stickers, every one of them the player themselves with that one thing changed. A group
+// (Face) is picked by its picture and a part of it (Mouth) by its name. Used by its own page (/character) and
+// by first run. What is offered where is in maker-rules.ts.
 import './character.css';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode, type Ref } from 'react';
 import { character, type platform } from '@quad/core';
 import { api } from './api';
 import { Face, Whole, picksOf, tileOf, type Over } from './character';
-import { TABS, back, draft, keep, now, picked, step, type Section, type Steps, type Tab, type TabKey } from './maker-rules';
+import { BLINK, CHEER, GROUPS, SHUT, back, draft, keep, now, nudged, opened, parts, picked, step, type GroupKey, type Nudge, type Part, type Steps } from './maker-rules';
+import { bleed } from './native';
 import { Sprite } from './pixels';
+import { Selfie } from './selfie';
 import { usePlayer, type Player } from './player';
 import { Notice } from './ui';
 
-/** Eyes with no lids left to close: Happy, Line and Wink. */
-const SHUT = [5, 6, 8];
-/** What the character does when it is saved. */
-const CHEER: Over = { eyes: 5, mouth: 4 };
 const CHEER_MS = 700;
 
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -38,7 +37,7 @@ function Stage({ look, near, cheer }: { readonly look: string; readonly near: bo
           <Whole look={look} {...(cheer ? { over: CHEER } : {})} />
           {cheer || SHUT.includes(eyes) ? null : (
             <span className="ch-blink" data-look="live">
-              <Whole look={look} over={{ eyes: 6 }} />
+              <Whole look={look} over={BLINK} />
             </span>
           )}
         </div>
@@ -47,8 +46,8 @@ function Stage({ look, near, cheer }: { readonly look: string; readonly near: bo
   );
 }
 
-/** Part of a player. The icon is square and ends at the shoulders; anything lower comes from the whole picture. */
-function Part({ look, crop, over }: { readonly look: string; readonly crop: readonly [number, number, number, number]; readonly over?: Over | undefined }): ReactElement {
+/** A cut of a player. The icon is square and ends at the shoulders; anything lower comes from the whole picture. */
+function Cut({ look, crop, over }: { readonly look: string; readonly crop: readonly [number, number, number, number]; readonly over?: Over | undefined }): ReactElement {
   const more = over ? { over } : {};
   return crop[1] + crop[3] <= character.ICON ? <Face look={look} crop={crop} {...more} /> : <Whole look={look} crop={crop} {...more} />;
 }
@@ -85,17 +84,15 @@ function Options({ field, label, look, onPick, off = false, className, children 
   );
 }
 
-/** A section: its name (unless the tab has just said it), its colors, and its options. */
-function Group({ section, plain, look, onPick }: { readonly section: Section; readonly plain: boolean; readonly look: string; readonly onPick: (look: string) => void }): ReactElement | null {
+/** One part: its colors, and its options. */
+function Choices({ part, look, onPick }: { readonly part: Part; readonly look: string; readonly onPick: (look: string) => void }): ReactElement {
   const picks = picksOf(look);
-  const { field, label, as, crop, over, color } = section;
-  const gone = section.gone?.(picks) ?? false;
-  if (gone && !color) return null;
+  const { field, label, as, crop, over } = part;
+  const color = part.color?.(picks);
   const swatches = character.swatches(field, picks);
   const same = { look, onPick };
   return (
-    <section className="ch-group" aria-label={label} style={crop ? ({ '--shape': `${crop[2]} / ${crop[3]}` } as CSSProperties) : undefined}>
-      {plain ? null : <h2>{label}</h2>}
+    <div className="ch-group" style={crop ? ({ '--shape': `${crop[2]} / ${crop[3]}` } as CSSProperties) : undefined}>
       {color ? (
         <div className="ch-ink">
           <Options {...same} field={color.field} label={color.label} off={color.off?.(picks) ?? false} className="ch-colors ch-colors--row">
@@ -103,21 +100,25 @@ function Group({ section, plain, look, onPick }: { readonly section: Section; re
           </Options>
         </div>
       ) : null}
-      {gone ? null : (
+      {part.gone?.(picks) ? null : (
         <Options {...same} field={field} label={label} className={as === 'colors' ? 'ch-colors' : as === 'backs' ? 'ch-grid ch-grid--faces' : 'ch-grid'}>
-          {(i) => (as === 'colors' ? { color: swatches?.[i] } : as === 'backs' ? { color: swatches?.[i], art: <Face look={look} /> } : { art: <Part look={look} crop={crop!} over={{ ...over, [field]: i }} /> })}
+          {(i) => (as === 'colors' ? { color: swatches?.[i] } : as === 'backs' ? { color: swatches?.[i], art: <Face look={look} /> } : { art: <Cut look={look} crop={crop!} over={{ ...over, [field]: i }} /> })}
         </Options>
       )}
-    </section>
+    </div>
   );
 }
 
-function Starters({ look, onPick }: { readonly look: string; readonly onPick: (look: string) => void }): ReactElement {
+function Starters({ look, onPick, onPhoto }: { readonly look: string; readonly onPick: (look: string) => void; readonly onPhoto: () => void }): ReactElement {
   const name = useId();
   return (
     <fieldset className="ch-part">
       <legend className="ac-sr">Start from someone</legend>
       <div className="ch-grid ch-grid--faces">
+        <button type="button" className="ch-option ch-option--photo" onClick={onPhoto}>
+          <Sprite name="camera" size={36} />
+          Your photo
+        </button>
         {character.STARTERS.map((starter, i) => (
           <label key={starter} className="ch-option ch-option--back" style={{ background: tileOf(starter) }}>
             <input type="radio" name={name} className="ac-sr" checked={look === starter} onChange={() => onPick(starter)} />
@@ -130,15 +131,31 @@ function Starters({ look, onPick }: { readonly look: string; readonly onPick: (l
   );
 }
 
-function Tabs({ look, at, id, onOpen }: { readonly look: string; readonly at: TabKey; readonly id: string; readonly onOpen: (key: TabKey) => void }): ReactElement {
+/** A row of tabs: the groups, or the parts of one. One stop for the Tab key; the arrows move along the row. */
+function Tabs<K extends string>({ label, of, at, id, sheet, className, onOpen, children }: {
+  readonly label: string;
+  readonly of: readonly { readonly key: K }[];
+  readonly at: K;
+  readonly id: string;
+  /** The panel they open. */
+  readonly sheet: string;
+  readonly className: string;
+  readonly onOpen: (key: K) => void;
+  readonly children: (i: number) => ReactNode;
+}): ReactElement {
   const row = useRef<HTMLDivElement>(null);
-  const picks = picksOf(look);
 
-  // One stop for the Tab key; the arrows move along the row, as in any set of tabs.
+  // What is open is in view, in a row that is wider than the screen.
+  useEffect(() => {
+    const box = row.current;
+    const on = box?.querySelector<HTMLElement>('[aria-selected=true]');
+    if (box && on) box.scrollTo({ left: on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2, behavior: calm() ? 'auto' : 'smooth' });
+  }, [at]);
+
   function along(event: KeyboardEvent): void {
-    const i = TABS.findIndex((t) => t.key === at);
-    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[event.key];
-    const next = to === undefined ? undefined : TABS[(to + TABS.length) % TABS.length];
+    const i = of.findIndex((t) => t.key === at);
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: of.length - 1 }[event.key];
+    const next = to === undefined ? undefined : of[(to + of.length) % of.length];
     if (!next) return;
     event.preventDefault();
     onOpen(next.key);
@@ -146,27 +163,10 @@ function Tabs({ look, at, id, onOpen }: { readonly look: string; readonly at: Ta
   }
 
   return (
-    <div ref={row} className="ch-tabs" role="tablist" aria-label="Parts of your character" onKeyDown={along}>
-      {TABS.map((tab) => (
-        <button
-          key={tab.key}
-          type="button"
-          role="tab"
-          id={`${id}-${tab.key}`}
-          data-tab={tab.key}
-          className="ch-tab"
-          aria-selected={tab.key === at}
-          aria-controls={`${id}-sheet`}
-          tabIndex={tab.key === at ? 0 : -1}
-          onClick={(e) => {
-            onOpen(tab.key);
-            e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
-          }}
-        >
-          <span className="ch-tab-art" data-of={tab.key} style={tab.art ? undefined : { background: character.SKIN[picks.skin] }}>
-            {tab.art ? <Part look={look} crop={tab.art.crop} over={tab.art.over?.(picks)} /> : null}
-          </span>
-          {tab.label}
+    <div ref={row} className={className} role="tablist" aria-label={label} onKeyDown={along}>
+      {of.map(({ key }, i) => (
+        <button key={key} type="button" role="tab" id={`${id}-${key}`} data-tab={key} aria-selected={key === at} aria-controls={sheet} tabIndex={key === at ? 0 : -1} onClick={() => onOpen(key)}>
+          {children(i)}
         </button>
       ))}
     </div>
@@ -185,8 +185,8 @@ function Covered({ onOpen }: { readonly onOpen: () => void }): ReactElement {
   );
 }
 
-function Sheet({ tab, look, id, onPick, onOpen }: { readonly tab: Tab; readonly look: string; readonly id: string; readonly onPick: (look: string) => void; readonly onOpen: (key: TabKey) => void }): ReactElement {
-  // Opening a tab brings what is worn now into view, however far down it is.
+/** What is under the rows, and scrolls. Re-keyed for each part, so it opens with what is worn now in view. */
+function Sheet({ children, ...panel }: { readonly children: ReactNode; readonly id?: string; readonly role?: 'tabpanel'; readonly 'aria-labelledby'?: string }): ReactElement {
   const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = sheet.current;
@@ -200,18 +200,37 @@ function Sheet({ tab, look, id, onPick, onOpen }: { readonly tab: Tab; readonly 
     }
   }, []);
   return (
-    <div ref={sheet} className="ch-sheet" role="tabpanel" id={`${id}-sheet`} aria-labelledby={`${id}-${tab.key}`}>
-      {tab.key === 'start' ? <Starters look={look} onPick={onPick} /> : null}
-      {tab.sections.map((section) => (
-        <Group key={section.field} section={section} plain={section.label === tab.label} look={look} onPick={onPick} />
-      ))}
-      {tab.key === 'hair' && character.covered(picksOf(look)).hair ? <Covered onOpen={() => onOpen('headwear')} /> : null}
+    <div ref={sheet} className="ch-sheet" {...panel}>
+      {children}
     </div>
   );
 }
 
 /**
- * The maker itself. `lead` is the way out without saving and `title` what stands between it and Save.
+ * Two keys beside the face that move a part of it a step at a time: the mouth up and down, the eyes closer
+ * and wider. At its end a key stays where it is and goes quiet, so a keyboard does not lose its place.
+ */
+function Move({ nudge, look, onPick }: { readonly nudge: Nudge; readonly look: string; readonly onPick: (look: string) => void }): ReactElement {
+  return (
+    <div className="ch-move" role="group" aria-label={nudge.label}>
+      {nudge.keys.map(({ label, icon }, i) => {
+        const next = nudged(look, nudge, i === 0 ? -1 : 1);
+        return (
+          <button key={icon} type="button" aria-label={label} aria-disabled={next === null} onClick={() => (next ? onPick(next) : undefined)}>
+            <Sprite name={icon} size={20} />
+          </button>
+        );
+      })}
+      <span className="ac-sr" role="status">
+        {character.OPTIONS[nudge.field][picksOf(look)[nudge.field]]}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The maker itself. `lead` is the way out without saving: bottom left on a phone, where the way back is on
+ * every page, and top left on a wide screen. `title` stands beside Save.
  * `onDone` runs once the character is saved, or at once when there was nothing to save.
  */
 export function Maker({ player, title, lead, heading, onDone }: { readonly player: Player; readonly title: ReactNode; readonly lead: ReactNode; readonly heading?: Ref<HTMLHeadingElement>; readonly onDone: () => void }): ReactElement {
@@ -219,20 +238,35 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
   const handle = player.card.handle;
   const saved = player.card.look;
   const [steps, setSteps] = useState<Steps>(() => step([saved], draft(handle) ?? saved));
-  const [at, setAt] = useState<TabKey>(player.characterMade ? 'hair' : 'start');
+  const [at, setAt] = useState<GroupKey>(player.characterMade ? 'hair' : 'start');
+  // The part each group was left on, so going back to a group goes back to it.
+  const [left, setLeft] = useState<Partial<Record<GroupKey, character.Field>>>({});
   const [busy, setBusy] = useState(false);
   const [cheer, setCheer] = useState(false);
   const [problem, setProblem] = useState('');
+  const [posing, setPosing] = useState(false);
   const id = useId();
   const look = now(steps);
-  const tab = TABS.find((t) => t.key === at)!;
+  const picks = picksOf(look);
+  const group = GROUPS.find((g) => g.key === at)!;
+  const part = opened(group, picks, left[at]);
+  const there = parts(group, picks);
+  const near = part?.near ?? false;
   const finished = look === saved && player.characterMade;
+
+  // In the iPhone app the maker is the whole screen, so their color goes under the island (character.css pads for it).
+  useEffect(() => {
+    bleed(true);
+    return () => bleed(false);
+  }, []);
 
   function go(next: Steps): void {
     setProblem('');
     setSteps(next);
     keep(handle, now(next) === saved ? null : now(next));
   }
+
+  const pick = (next: string): void => go(step(steps, next));
 
   async function save(): Promise<void> {
     if (finished) return onDone();
@@ -251,9 +285,9 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
   }
 
   return (
-    <div className="ch-maker" style={{ '--tile': tileOf(look) } as CSSProperties} {...(tab.near ? { 'data-near': '' } : {})}>
+    <div className="ch-maker" style={{ '--tile': tileOf(look) } as CSSProperties} {...(near ? { 'data-near': '' } : {})}>
+      <div className="ch-lead">{lead}</div>
       <header className="ch-top">
-        {lead}
         <div className="ch-title">
           {typeof title === 'string' ? (
             <h1 ref={heading} tabIndex={-1}>
@@ -267,7 +301,7 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
           {finished ? 'Done' : 'Save'}
         </button>
       </header>
-      <Stage look={look} near={tab.near && !cheer} cheer={cheer} />
+      <Stage look={look} near={near && !cheer} cheer={cheer} />
       <div className="ch-tools">
         <button type="button" className="ch-round" aria-label="Undo" disabled={busy || steps.length < 2} onClick={() => go(back(steps))}>
           <Sprite name="undo" size={20} />
@@ -276,11 +310,61 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
           <Sprite name="dice" size={20} />
         </button>
       </div>
-      <section className="ch-panel" aria-label="Choices">
+      {part?.nudge && !busy ? <Move nudge={part.nudge} look={look} onPick={pick} /> : null}
+      {/* What is being saved is what is on the screen: nothing can be picked until the answer is back. */}
+      <section className="ch-panel" aria-label="Choices" inert={busy}>
         {problem ? <Notice tone="bad">{problem}</Notice> : null}
-        <Tabs look={look} at={at} id={id} onOpen={setAt} />
-        <Sheet key={at} tab={tab} look={look} id={id} onPick={(next) => go(step(steps, next))} onOpen={setAt} />
+        <Tabs label="Your character" of={GROUPS} at={at} id={`${id}-group`} sheet={`${id}-of`} className="ch-tabs" onOpen={setAt}>
+          {(i) => {
+            const { key, label, art } = GROUPS[i]!;
+            return (
+              <>
+                <span className="ch-tab-art" data-of={key} style={art ? undefined : { background: character.SKIN[picks.skin] }}>
+                  {art ? <Cut look={look} crop={art.crop} over={art.over?.(picks)} /> : null}
+                </span>
+                {label}
+              </>
+            );
+          }}
+        </Tabs>
+        <div className="ch-of" role="tabpanel" id={`${id}-of`} aria-labelledby={`${id}-group-${at}`}>
+          {part ? (
+            <>
+              <Tabs key={`parts of ${at}`} label={group.label} of={there.map((p) => ({ key: p.field }))} at={part.field} id={`${id}-part`} sheet={`${id}-sheet`} className="ch-parts" onOpen={(field) => setLeft({ ...left, [at]: field })}>
+                {(i) => <span>{there[i]!.label}</span>}
+              </Tabs>
+              <Sheet key={part.field} role="tabpanel" id={`${id}-sheet`} aria-labelledby={`${id}-part-${part.field}`}>
+                <Choices part={part} look={look} onPick={pick} />
+                {part.field === 'hair' && part.gone?.(picks) ? (
+                  <Covered
+                    onOpen={() => {
+                      setLeft({ ...left, hair: 'hat' });
+                      document.getElementById(`${id}-part-hat`)?.focus();
+                    }}
+                  />
+                ) : null}
+              </Sheet>
+            </>
+          ) : (
+            <Sheet key={at}>
+              <Starters look={look} onPick={pick} onPhoto={() => setPosing(true)} />
+            </Sheet>
+          )}
+        </div>
       </section>
+      {posing ? (
+        <Selfie
+          look={look}
+          onClose={() => setPosing(false)}
+          onPick={(next) => {
+            // Their colors are on; the hair was a guess, so that is the part to go on with.
+            pick(next);
+            setPosing(false);
+            setLeft({ ...left, hair: 'hair' });
+            setAt('hair');
+          }}
+        />
+      ) : null}
     </div>
   );
 }

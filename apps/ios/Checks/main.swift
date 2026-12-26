@@ -57,6 +57,10 @@ check("and one that wants it only while it is played", bare(.feed, you, asked: [
 check("a front page in Swift answers for itself", bare(.room, nil, drawn: true, asked: []) && !bare(.feed, nil, drawn: true, asked: [Page.mark(nil)]))
 check("the front door is no tab", MainTab.standing(at: "/") == nil)
 
+// And what the app itself names as filling the glass.
+check("the character maker has no bar", MainTab.bare(.feed, top: Page(path: "/character"), drawn: false, asked: []))
+check("another Swift screen keeps it", !MainTab.bare(.feed, top: Page(path: "/shop"), drawn: false, asked: []))
+
 // Which cookie goes with a request: the session everywhere under the root, nothing to anyone else.
 func cookie(_ name: String, _ domain: String, path: String = "/", ends: Date? = nil) -> HTTPCookie {
     var fields: [HTTPCookiePropertyKey: Any] = [.name: name, .value: "v", .domain: domain, .path: path, .secure: "TRUE"]
@@ -110,8 +114,11 @@ check("nor another version's", Figure(look: "2" + someone.dropFirst(), art: art)
 check("the stand-in for an unknown look is a character", Figure(look: art.fallback, art: art) != nil)
 
 streakChecks()
+dealChecks()
 showingChecks()
 rideChecks()
+makerChecks(art)
+photoChecks()
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

@@ -10,6 +10,7 @@ import { platform as contracts, type domain } from '@quad/core';
 import type { Platform } from './platform.js';
 import { intParam, noStore, query, requireStaff } from './http.js';
 import { campusDay } from './sponsors.js';
+import { settled, type Settled } from './judge.js';
 
 const DAY_MS = 86_400_000;
 
@@ -18,6 +19,14 @@ export const liveFromDay = (n: number): string | null => {
   const s = String(n);
   return /^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null;
 };
+
+/** Whether it chooses, and for whom: by C-01, which the judge starts and ends, or from the day set by hand. */
+export function brainMode(platform: Pick<Platform, 'now' | 'rewards'>, tenantId: string, test: Settled): contracts.StaffBrainResponse['mode'] {
+  const winner = test.winner('C-01');
+  if (winner !== null) return winner === 'brain' ? 'won' : 'lost';
+  const from = liveFromDay(platform.rewards.brain.liveFrom);
+  return test.brainSince !== null || (from !== null && campusDay(platform.now(), tenantId) >= from) ? 'live' : 'watching';
+}
 
 export interface Brain {
   /** What the brain makes of these options for this player, who must be known to be 18 or older. */
@@ -42,14 +51,16 @@ export function createBrain(platform: Platform): Brain {
     async consider(account, candidates) {
       const now = platform.now();
       try {
-        const [counts, player] = await Promise.all([
+        const [test, counts, player] = await Promise.all([
+          settled(platform),
           learned(account.tenantId, now),
           platform.repo.brain.player({ userId: account.userId, now, days: contracts.BRAIN_LEARN_DAYS, restDays: contracts.BRAIN_REST_DAYS }),
         ]);
         const day = campusDay(now, account.tenantId);
-        const from = liveFromDay(platform.rewards.brain.liveFrom);
-        const live = from !== null && day >= from;
-        const arm = contracts.brainArm(account.userId);
+        const mode = brainMode(platform, account.tenantId, test);
+        const live = mode === 'live' || mode === 'won';
+        // Once C-01 is met it chooses for everyone it may think about; if it was not, for nobody.
+        const arm = mode === 'won' ? 'brain' : contracts.brainArm(account.userId);
         // Only a choice that is really made explores; a watching brain says what it would pick.
         const thought = contracts.think({ candidates, learned: counts, player, seed: contracts.brainSeed(account.userId, day), explore: live && arm === 'brain' });
         return { ...thought, arm, live };
@@ -77,16 +88,16 @@ export function makeBrainRoutes(platform: Platform): FastifyPluginAsync {
       const visitsFrom = Math.floor(now.getTime() / DAY_MS) * DAY_MS - contracts.BRAIN_LEARN_DAYS * DAY_MS;
       const visitsSince = new Date(Math.max(since.getTime(), visitsFrom));
       const liveFrom = liveFromDay(platform.rewards.brain.liveFrom);
-      const live = liveFrom !== null && campusDay(now, account.tenantId) >= liveFrom;
+      const mode = brainMode(platform, account.tenantId, await settled(platform));
       const [learned, read] = await Promise.all([
         platform.repo.brain.learned({ tenantId, now, days: contracts.BRAIN_LEARN_DAYS }),
-        platform.repo.brain.read({ tenantId, since, visitsSince, live }),
+        platform.repo.brain.read({ tenantId, since, visitsSince, live: mode !== 'watching' }),
       ]);
       const same = read.differs.filter((d) => d.shown === d.brain);
       const count = (rows: ReadonlyArray<{ decisions: number }>): number => rows.reduce((n, r) => n + r.decisions, 0);
       noStore(reply);
       return reply.send({
-        since: since.toISOString(), visitsSince: visitsSince.toISOString(), days, campus: tenantId, policy: contracts.BRAIN_POLICY, mode: live ? 'live' : 'watching', liveFrom,
+        since: since.toISOString(), visitsSince: visitsSince.toISOString(), days, campus: tenantId, policy: contracts.BRAIN_POLICY, mode, liveFrom,
         thoughts: count(read.differs), agreed: count(same), differs: read.differs.filter((d) => d.shown !== d.brain), learned, arms: read.arms,
       } satisfies contracts.StaffBrainResponse);
     });

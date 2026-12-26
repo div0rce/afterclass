@@ -26,6 +26,11 @@ enum Ride {
     static func street(_ sky: Sky) -> String { "ride-\(sky.rawValue)-phone" }
     static func bus(_ sky: Sky, _ side: Side) -> String { "\(street(sky))-\(side.rawValue)" }
 
+    /// Where a campus is, in degrees: north and east are positive.
+    struct Place: Decodable {
+        let lat, lon: Double
+    }
+
     struct Point: Equatable {
         let x, y: Double
     }
@@ -37,6 +42,7 @@ enum Ride {
                 let zone, weekday, weekend: String
             }
             let timeZone: String?
+            let place: Place?
             let weekday, weekend: String
             let homes: [Home]
         }
@@ -101,26 +107,33 @@ enum Ride {
         }
     }
 
-    /// The sky over campus now. Sunrise and sunset share one drawing.
-    static func sky(at now: Date, in zone: TimeZone) -> Sky {
-        let clock = read(now, zone)
-        let month = clock.month ?? 1, hour = clock.hour ?? 12
-        // Evening comes early in winter and late in summer.
-        let dusk = month == 12 || month <= 2 ? 16 : month <= 5 ? 18 : month <= 8 ? 19 : 17
-        if hour >= 7 && hour < dusk { return .day }
-        return (hour >= 5 && hour < 7) || (hour >= dusk && hour < dusk + 2) ? .dusk : .night
-    }
-
-    private static func read(_ now: Date, _ zone: TimeZone) -> DateComponents {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        return calendar.dateComponents([.month, .hour, .weekday], from: now)
+    /// The light over campus now, as the site works it out (packages/core/src/room/sky.ts): by how far the sun
+    /// is from rising or setting there. Sunrise and sunset share one drawing.
+    static func sky(at now: Date, over place: Place) -> Sky {
+        func rad(_ deg: Double) -> Double { deg * .pi / 180 }
+        func deg(_ rad: Double) -> Double { rad * 180 / .pi }
+        func turn(_ d: Double) -> Double { (d.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) }
+        // Days since noon on 1 January 2000, in Greenwich.
+        let days = now.timeIntervalSince1970 / 86_400 - 10_957.5
+        let g = rad(357.528 + 0.9856003 * days)
+        let along = rad(turn(280.46 + 0.9856474 * days + 1.915 * sin(g) + 0.02 * sin(2 * g)))
+        let tilt = rad(23.439 - 0.0000004 * days)
+        let north = asin(sin(tilt) * sin(along))
+        let ra = turn(deg(atan2(sin(along) * cos(tilt), cos(along))))
+        // How far the sun is past its highest point, in degrees of the sky's turn, and how many it is up on each side of it.
+        let hour = turn(turn(280.46062 + 360.98564737 * days + place.lon) - ra + 180) - 180
+        let half = deg(acos(max(-1, min(1, (sin(rad(-0.833)) - sin(rad(place.lat)) * sin(north)) / (cos(rad(place.lat)) * cos(north))))))
+        let toEdge = half - abs(hour)
+        return toEdge > 11.25 ? .day : toEdge < -7.5 ? .night : .dusk
     }
 }
 
 extension Ride.Art.Campus {
     /// The campus's own clock; the phone's when the campus has none listed.
     var clock: TimeZone { timeZone.flatMap(TimeZone.init(identifier:)) ?? .current }
+
+    /// The sky over it now. A campus that does not say where it is gets the one the site gives it.
+    func sky(at now: Date) -> Ride.Sky { Ride.sky(at: now, over: place ?? Ride.Place(lat: 40, lon: 0)) }
 
     /// The route on the sign. `zone` is the part of campus a player lives in, when it is known.
     func sign(at now: Date, zone: String? = nil) -> String {

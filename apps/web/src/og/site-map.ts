@@ -6,7 +6,7 @@ import { schemeFor } from '@/platform/routes';
 
 /** Pages anyone can read signed out, by kind of host. Kept short on purpose: only pages worth finding. */
 const PUBLIC = {
-  platform: ['/', '/schools', '/partners', '/partners/media-kit', '/terms', '/privacy', '/policy'],
+  platform: ['/', '/schools', '/partners', '/partners/deal', '/partners/media-kit', '/terms', '/privacy', '/policy'],
   game: ['/canvas', '/archives'],
 } as const;
 
@@ -45,6 +45,7 @@ export function llmsText(site: Site): string {
     '/': 'Games',
     '/schools': 'Add your school',
     '/partners': 'Sponsor a game',
+    '/partners/deal': 'Shop deal calculator',
     '/partners/media-kit': 'Media kit',
     '/terms': 'Terms',
     '/privacy': 'Privacy',

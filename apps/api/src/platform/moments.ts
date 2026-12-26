@@ -104,20 +104,26 @@ export const beatOutcome = (mine: number, theirs: number): Exclude<rules.Outcome
  * A player finished a game that has a score. Two things follow, for any game of the `beat` type:
  * their own open tries at other players' scores of the same thing are decided, and their score
  * becomes something to beat. Best-effort.
+ *
+ * Without `began`, everyone plays the same thing (today's five) and `about` names it: only tries at
+ * that are decided. With `began`, every play is its own thing (a match) and `about` is this one: it
+ * decides tries at any of the game's scores that were taken before it began, and the player's newest
+ * score replaces the one before it.
  */
-export async function scored(platform: Platform, input: { tenantId: string; userId: string; game: string; about: string; score: number; min: number; play: rules.Play; expiresAt: Date; now: Date }): Promise<void> {
-  const { tenantId, userId, game, about, score, now } = input;
+export async function scored(platform: Platform, input: { tenantId: string; userId: string; game: string; about: string; score: number; min: number; play: rules.Play; expiresAt: Date; now: Date; began?: Date }): Promise<void> {
+  const { tenantId, userId, game, about, score, now, began } = input;
   try {
-    for (const t of await platform.repo.moments.openTries({ userId, game, about })) {
+    for (const t of await platform.repo.moments.openTries({ userId, game, ...(began ? {} : { about }) })) {
       const theirs = rules.isFacts(t.moment.facts) ? t.moment.facts.score : undefined;
-      if (t.moment.type !== 'beat' || theirs === undefined) continue;
+      if (t.moment.type !== 'beat' || theirs === undefined || (began && t.at.getTime() > began.getTime())) continue;
       await platform.repo.moments.settle({ momentId: t.moment.id, userId, outcome: beatOutcome(score, theirs), now });
     }
   } catch (err) {
     platform.warn('a try at a moment was not decided', err);
   }
   if (score >= input.min && input.expiresAt.getTime() > now.getTime()) {
-    await offerMoment(platform, { tenantId, game, type: 'beat', ownerId: userId, about, facts: { score }, play: input.play, expiresAt: input.expiresAt }, now);
+    const made = await offerMoment(platform, { tenantId, game, type: 'beat', ownerId: userId, about, facts: { score }, play: input.play, expiresAt: input.expiresAt }, now);
+    if (made !== null && began) await endMoments(platform, { tenantId, game, type: 'beat', ownerUserId: userId, keepAbout: about, now });
   }
 }
 

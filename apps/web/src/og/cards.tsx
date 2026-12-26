@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
 import { ImageResponse } from 'next/og';
 import { rejectName } from '@quad/config';
-import { RIVAL_CELLS, WORDMARK_CELLS } from '@/platform/covers';
+import { RIVAL_CELLS, WORDMARK_CELLS, fryThief } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
 import { identicon } from './mark';
@@ -30,6 +30,7 @@ const assets = Promise.all([
   readFile(join(process.cwd(), 'src/og/assets/dela-gothic-one-latin.ttf')),
   readFile(join(process.cwd(), 'src/og/assets/figtree-800-latin.ttf')),
   readFile(join(process.cwd(), 'public/mail/shelf.png')),
+  readFile(join(process.cwd(), 'public/blackout/card.png')),
 ]);
 
 export async function fonts() {
@@ -187,6 +188,36 @@ export function bracketCard(): ReactElement {
         <BracketTree entries={SAMPLE.entries} matchups={SAMPLE.matchups} width={760} height={456} />
       </div>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 56, top: 28, fontSize: 120, lineHeight: 1, letterSpacing: -5, color: INK }}>THE BRACKET</div>
+    </div>
+  );
+}
+
+/** Blackout's link preview: its name over a hall at night with some windows on. The picture is the same whoever has shown up, so it claims no count. */
+export async function blackoutCard(): Promise<ReactElement> {
+  const hall = `data:image/png;base64,${(await assets)[3].toString('base64')}`;
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: 'linear-gradient(#05060f, #0d1128 62%, #141a38)', position: 'relative' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- Satori draws <img>, not next/image */}
+      <img src={hall} alt="" width={1200} height={630} style={{ position: 'absolute', left: 0, top: 0 }} />
+      <div style={{ ...display, display: 'flex', flexDirection: 'column', position: 'absolute', left: 48, top: 40, fontSize: 140, lineHeight: 0.95, letterSpacing: -6, color: ROOMS.blackout.color }}>
+        <div>BLACK</div>
+        <div>OUT</div>
+      </div>
+    </div>
+  );
+}
+
+/** Squirrels' link preview: its name over the squirrel with the fries, on the mown lawn. */
+export function squirrelsCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#5cb646', position: 'relative' }}>
+      {[0, 210, 420].map((top) => (
+        <div key={top} style={{ display: 'flex', position: 'absolute', left: 0, top, width: 1200, height: 105, background: '#6cc552' }} />
+      ))}
+      <svg width={455} height={507} viewBox="22 100 280 312" style={{ position: 'absolute', left: 372, top: 148 }}>
+        {fryThief()}
+      </svg>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 50, top: 18, fontSize: 145, lineHeight: 1, letterSpacing: -4, color: INK }}>SQUIRRELS</div>
     </div>
   );
 }
@@ -427,10 +458,10 @@ function Chip({ on, style }: { readonly on: string; readonly style: { readonly l
   );
 }
 
-/** A username as it is typed after the @, cut to what fits a card; anything that is not one draws as nothing.
+/** A username as it is typed after the @; anything that is not one draws as nothing. A longer one is refused, never cut: cut, it would be another player's.
  * A name no account may take (`rejectName`: staff names, blocked words) is not one: a card for it would vouch for a fake. */
 export function cardHandle(raw: string): string {
-  return /^[A-Za-z0-9_.-]{1,32}$/.test(raw) && rejectName(raw) === null ? raw.slice(0, 24) : '';
+  return /^[A-Za-z0-9_.-]{1,24}$/.test(raw) && rejectName(raw) === null ? raw : '';
 }
 
 /** A player's mark (the 5x5 pattern every username makes) at `cell` px a pixel, on its ink tile. */

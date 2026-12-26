@@ -348,7 +348,7 @@ export default function GuildPage(): ReactElement {
                 </div>
               </dl>
               <p className="ac-hint">
-                A crew’s week is its top {guild.scoring.top} scorers in {getGame(guild.scoring.gameId)?.name ?? 'the current game'}, up to {guild.scoring.memberCap} points each. A bigger guild
+                A crew’s week is its top {guild.scoring.top} scorers in {getGame(guild.scoring.gameId)?.name ?? 'the current game'}, up to {guild.scoring.memberCap} points each. A bigger crew
                 does not win by being bigger.
               </p>
             </section>

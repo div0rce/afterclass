@@ -45,7 +45,7 @@ export function grantFor(rewards: RewardsConfig, row: Pick<PurchaseRow, 'product
 }
 
 const storeItem = (i: ItemRow): contracts.StoreItem => ({
-  id: i.id, name: i.name, rarity: i.rarity, art: art.oneSide(i.art as art.ItemArt), ...(i.description ? { description: i.description } : {}),
+  id: i.id, name: i.name, rarity: i.rarity, art: art.onShelf(i.art as art.ItemArt), ...(i.description ? { description: i.description } : {}),
 });
 
 /** The store's reads, kept per platform so the Stripe price cache is shared by the route and the homepage offer. */

@@ -1,7 +1,7 @@
 'use client';
 
 // apps/web — a shop's own page for its plan (docs/SPONSORS.md §14). The address is the key: there is
-// no account. One stage says whether the code is on, until when and what it renews at; under it sit
+// no account. One stage says whether the deal is on, until when and what it renews at; under it sit
 // the one thing to do next, then cancel and the card. Every state and every date comes from the
 // API, which stores them only as Stripe has them. Coming back from Stripe's page marks nothing.
 import './shop-plan.css';
@@ -10,6 +10,7 @@ import { useParams } from 'next/navigation';
 import { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { ShopScene } from './shop-art';
+import { ShopSales } from './shop-sales';
 import { roomStyle } from './ui';
 import { Bones } from './bones';
 
@@ -41,7 +42,7 @@ export function planLine(p: platform.ShopPlanResponse, face: PlanFace = planFace
   const price = planPrice(p);
   switch (face) {
     case 'pending':
-      return 'Not paid yet. Your code turns on when the payment goes through.';
+      return 'Not paid yet. Your deal turns on when the payment goes through.';
     case 'on':
       return `Renews ${day(p.periodEnd)}${price ? ` at ${price}` : ''}.`;
     case 'paused':
@@ -49,22 +50,49 @@ export function planLine(p: platform.ShopPlanResponse, face: PlanFace = planFace
     case 'ending':
       return p.live ? `On until ${day(p.liveUntil)}. Then it ends and you are not charged again.` : 'Ended.';
     case 'late':
-      return p.live ? 'Your card did not go through. Fix it to keep your code on.' : 'Off: the last payment did not go through.';
+      return p.live ? 'Your card did not go through. Fix it to keep your deal on.' : 'Off: the last payment did not go through.';
     case 'off':
       return 'Ended. You are not being charged.';
   }
 }
 
+/**
+ * The shop's last month (docs/SPONSORS.md §16). Deals activated is always there, a zero included: it is
+ * what the plan is for, and it is never called a sale (§9.1). The rest show when there is something to count.
+ */
+export function ShopMonth({ proof }: { readonly proof: platform.ShopProof }): ReactElement {
+  const rows: Array<readonly [string, number, string]> = [
+    ['activated', proof.redeemed, proof.redeemed === 1 ? 'deal activated' : 'deals activated'],
+    ['claimed', proof.claimed, proof.claimed === 1 ? 'deal taken' : 'deals taken'],
+    ['visits', proof.visits, proof.visits === 1 ? 'scan' : 'scans'],
+    ['views', proof.views, proof.views === 1 ? 'view' : 'views'],
+  ];
+  return (
+    <section className="spl-month" aria-label={`Your ${platform.monthName(proof.month)}`}>
+      <h2 className="spl-month-name">{platform.monthName(proof.month)}</h2>
+      <ul>
+        {rows
+          .filter(([key, n]) => key === 'activated' || n > 0)
+          .map(([key, n, label]) => (
+            <li key={key}>
+              <b>{n.toLocaleString('en-US')}</b> {label}
+            </li>
+          ))}
+      </ul>
+    </section>
+  );
+}
+
 type Go = platform.PlanGoResponse;
 
-export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: platform.ShopPlanResponse; readonly token: string; readonly justPaid: boolean; readonly onChange: (next: platform.ShopPlanResponse | null) => void }): ReactElement {
+export function ShopPlan({ plan, token, justPaid, said = '', onChange }: { readonly plan: platform.ShopPlanResponse; readonly token: string; readonly justPaid: boolean; readonly said?: string; readonly onChange: (next: platform.ShopPlanResponse | null) => void }): ReactElement {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [asking, setAsking] = useState<'cancel' | null>(null);
   const face = planFace(plan);
   const base = `/api/v1/partners/plan/${encodeURIComponent(token)}`;
 
-  const change = async (what: 'resume' | 'cancel' | 'keep', body: Record<string, unknown> = {}): Promise<void> => {
+  const change = async (what: 'resume' | 'cancel' | 'keep' | 'register/disconnect', body: Record<string, unknown> = {}): Promise<void> => {
     setBusy(true);
     setNote('');
     const res = await api<platform.ShopPlanResponse>('POST', `${base}/${what}`, body);
@@ -74,7 +102,7 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
     setNote(res.message);
     onChange(null);
   };
-  const go = async (what: 'pay' | 'portal'): Promise<void> => {
+  const go = async (what: 'pay' | 'portal' | 'register'): Promise<void> => {
     setBusy(true);
     setNote('');
     const res = await api<Go>('POST', `${base}/${what}`, {});
@@ -95,7 +123,7 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
           </span>
         </div>
         <p className="ac-sr">{plan.shop}</p>
-        <h1 className="spl-state">Your code is {lit ? 'on' : 'off'}</h1>
+        <h1 className="spl-state">Your deal is {lit ? 'on' : 'off'}</h1>
         <p className="spl-line">{face === 'pending' && justPaid ? 'Waiting for Stripe to confirm the payment. This takes a few seconds.' : planLine(plan, face)}</p>
         {face === 'pending' && !justPaid ? (
           <button type="button" className="ac-btn ac-btn--wide spl-key" disabled={busy} onClick={() => void go('pay')}>
@@ -114,22 +142,28 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
         ) : null}
         {face === 'ending' && plan.status === 'active' ? (
           <button type="button" className="ac-btn ac-btn--wide spl-key" disabled={busy} onClick={() => void change('keep')}>
-            Keep my code on
+            Keep my deal on
           </button>
         ) : null}
-        {note ? (
+        {note || said ? (
           <p className="spl-note" role="alert">
-            {note}
+            {note || said}
           </p>
         ) : null}
       </section>
+
+      {plan.proof ? <ShopMonth proof={plan.proof} /> : null}
+
+      {plan.status !== 'pending' ? (
+        <ShopSales months={plan.months} register={running ? plan.register : null} busy={busy} onConnect={() => void go('register')} onDisconnect={() => void change('register/disconnect')} />
+      ) : null}
 
       {running ? (
         <section className="spl-desk" aria-label="Manage your plan">
           {face !== 'ending' ? (
             asking === 'cancel' ? (
               <div className="spl-ask">
-                <p>{face !== 'late' && plan.live && plan.liveUntil ? `Your code stays on until ${day(plan.liveUntil)}, then your plan ends. You are not charged again.` : 'Your plan ends now and your code goes off. You are not charged again.'}</p>
+                <p>{face !== 'late' && plan.live && plan.liveUntil ? `Your deal stays on until ${day(plan.liveUntil)}, then your plan ends. You are not charged again.` : 'Your plan ends now and your deal goes off. You are not charged again.'}</p>
                 <button type="button" className="ac-btn ac-btn--wide ac-btn--bad" disabled={busy} onClick={() => void change('cancel')}>
                   Cancel my plan
                 </button>
@@ -165,6 +199,7 @@ export function ShopPlanRoom(): ReactElement {
   const loaded = useApi<platform.ShopPlanResponse>(`/api/v1/partners/plan/${encodeURIComponent(token)}`);
   const [changed, setChanged] = useState<platform.ShopPlanResponse | null>(null);
   const [justPaid, setJustPaid] = useState(false);
+  const [said, setSaid] = useState('');
   const plan = changed ?? loaded.data ?? null;
   const { reload } = loaded;
 
@@ -188,6 +223,16 @@ export function ShopPlanRoom(): ReactElement {
     };
   }, [reload]);
 
+  // Back from the register's own page. That it is connected shows in the numbers; only a no needs words.
+  useEffect(() => {
+    const came = new URLSearchParams(window.location.search).get('register');
+    if (!came) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (came === 'on') return;
+    const first = window.setTimeout(() => setSaid(came === 'no' ? 'Not connected. You can do it any time.' : 'That did not go through. Try connecting again.'), 0);
+    return () => window.clearTimeout(first);
+  }, []);
+
   return (
     <div className="ac-room spl" style={roomStyle('partners')}>
       <title>Your plan · Afterclass</title>
@@ -209,7 +254,9 @@ export function ShopPlanRoom(): ReactElement {
           plan={plan}
           token={token}
           justPaid={justPaid && plan.status === 'pending'}
+          said={said}
           onChange={(next) => {
+            setSaid('');
             setChanged(next);
             if (!next) reload();
           }}

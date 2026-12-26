@@ -1,4 +1,6 @@
 // apps/api — small helpers shared by every platform route.
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { platform as contracts, type art, type domain, type dto } from '@quad/core';
 import type { CardRow } from '@quad/db';
@@ -41,6 +43,30 @@ export function isStaff(account: domain.Account | null): boolean {
 /** Per-user responses must never be stored by a shared cache. */
 export function noStore(reply: FastifyReply): void {
   void reply.header('Cache-Control', 'no-store');
+}
+
+const pack = promisify(gzip);
+/** Whether a caller takes gzip: it is named, and not at q=0. */
+const takesGzip = (accept: string): boolean =>
+  accept.toLowerCase().split(',').some((part) => {
+    const [name, ...rest] = part.trim().split(/\s*;\s*/);
+    return name === 'gzip' && !rest.some((r) => /^q=0(\.0*)?$/.test(r));
+  });
+/** Below this an answer fits in a few packets either way. */
+const WORTH_PACKING = 8 * 1024;
+
+/**
+ * An `onSend` hook for routes whose answers are mostly drawings: a big one goes out gzipped to whoever
+ * takes that. A furnished room is some 300 KB of rows of cells and a tenth of it packed, and nothing on
+ * the way out of the machine packs JSON.
+ */
+export async function packed(request: FastifyRequest, reply: FastifyReply, payload: unknown): Promise<unknown> {
+  if (typeof payload !== 'string' || payload.length < WORTH_PACKING || reply.hasHeader('content-encoding')) return payload;
+  void reply.header('vary', [reply.getHeader('vary'), 'accept-encoding'].flat().filter(Boolean).join(', '));
+  if (!takesGzip(String(request.headers['accept-encoding'] ?? ''))) return payload;
+  const small = await pack(payload);
+  void reply.header('content-encoding', 'gzip').header('content-length', small.length);
+  return small;
 }
 
 export function body(request: FastifyRequest): Record<string, unknown> {

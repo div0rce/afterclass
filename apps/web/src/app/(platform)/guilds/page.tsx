@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import type { platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
 import { GuildFields, GuildRow, draftOf, overlapHint, overlapLine } from '@/platform/guild-ui';
+import { How } from '@/platform/howto';
 import { usePlayer, type Player } from '@/platform/player';
 import { GuildEmblem, Toast, guildBanner, inkOn, seg, timeAgo, useAct } from '@/platform/social';
 import { Empty, Gate, Notice, Room, Section, Tickets } from '@/platform/ui';
@@ -35,7 +36,7 @@ function Looking(): ReactElement {
         <input type="checkbox" role="switch" checked={data?.on ?? false} disabled={!data || state.busy} onChange={(event) => void flip(event.target.checked)} aria-describedby="looking-about" />
         <span>
           Let crews find me
-          <small id="looking-about">Crews at your school with an open seat see your card and can invite you. We match on the days you played and the games you play, nothing else. Turn it off any time.</small>
+          <small id="looking-about">Crews with an open seat see your card and can invite you. Off any time.</small>
         </span>
       </label>
       {state.error || loaded.error ? <Notice tone="bad">{state.error || loaded.error}</Notice> : null}
@@ -149,6 +150,7 @@ export default function GuildsPage(): ReactElement {
     <Room
       room="guilds"
       lede="Pick your people. One crew, in every game."
+      how={player ? <How id="crew" data={data ?? null} /> : null}
       aside={
         // Its place is kept while it loads, so the title never moves.
         player && data !== null && !mine ? (
@@ -262,7 +264,6 @@ export default function GuildsPage(): ReactElement {
                   Somebody has to go first.
                 </Empty>
               )}
-              <p className="ac-hint">A crew’s week is its best scorers’ points, each one capped, so the biggest crew does not win by size.</p>
             </Section>
           </>
         ) : null}

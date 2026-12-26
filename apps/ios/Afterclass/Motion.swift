@@ -1,4 +1,4 @@
-// How the app moves between its tabs (docs/IOS.md §1c), the same as the site (motion.tsx): a tab comes in
+// How the app moves between its tabs (docs/IOS.md §1d), the same as the site (motion.tsx): a tab comes in
 // a few points from the side it sits on, and the way to a player's room and back is a ride on the red
 // campus bus. Nothing waits on the ride: the tab it goes to loads underneath. A player who asked iOS
 // for less motion gets none of it. A Swift screen opened over a tab keeps iOS's own push and swipe back.
@@ -76,7 +76,7 @@ final class Motion: ObservableObject {
             return
         }
         let now = Date()
-        let made = Trip(side: side, sky: Ride.sky(at: now, in: campus.clock), sign: campus.sign(at: now), to: to, last: Self.glass())
+        let made = Trip(side: side, sky: campus.sky(at: now), sign: campus.sign(at: now), to: to, last: Self.glass())
         pulledUp = false
         leaving = false
         trip = made
@@ -143,7 +143,7 @@ final class Motion: ObservableObject {
     /// The three pictures the next ride needs, read ahead so the bus is there on the tap.
     func ready(campus: String?) async {
         guard let campus = campus.flatMap({ art?.campuses[$0] }) else { return }
-        let sky = Ride.sky(at: Date(), in: campus.clock)
+        let sky = campus.sky(at: Date())
         for name in [Ride.street(sky), Ride.bus(sky, .left), Ride.bus(sky, .right)] where pictures[name] == nil {
             if let read = await UIImage(named: name)?.byPreparingForDisplay() { pictures[name] = read }
         }

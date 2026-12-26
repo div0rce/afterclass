@@ -89,7 +89,8 @@ export function useAccount(): Account | undefined {
   return account;
 }
 
-/** The way out of a game: one round key, top left, as in the room. `/afterclass` is the arcade (routes.ts). */
+/** The way out of a game: one round key, bottom left on a phone and first in the bar at a desk.
+ *  `/afterclass` is the arcade (routes.ts). */
 export function GameBack(): React.ReactElement {
   return (
     <a className="quad-back" href="/afterclass" aria-label="Back to the arcade">

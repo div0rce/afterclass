@@ -8,9 +8,9 @@
 // Views and clicks are aggregate day counts in daily_counters (metric sponsor_view / sponsor_click, key
 // the placement id). Who saw or clicked is never stored, and a load-test account adds nothing.
 //
-// Coupons (§9): a placement may carry an offer; a player claims one code for it, unique everywhere.
-// A code is redeemed once, by one conditional UPDATE (`redeemed_at IS NULL`), so two redemptions racing
-// cannot both win. Claims and redemptions are day counts too (coupon_claim / coupon_redeem).
+// Deals (§9): a placement may carry an offer; a player takes it once and then uses it as often as the
+// shop allows. A use is a row, and a unique index on (shop, player, period) is the limit, so two uses
+// racing cannot both win. Deals taken and used are day counts too (coupon_claim / coupon_redeem).
 import { randomInt } from 'node:crypto';
 import { platform as contracts } from '@quad/core';
 import { isUniqueViolation, type Db, type Tx } from './shared.js';
@@ -28,6 +28,8 @@ export interface SponsorRow extends LookRow {
   readonly name: string;
   readonly category: string;
   readonly notes: string;
+  readonly dealEvery: string;
+  readonly dealEveryPlus: string;
 }
 
 export interface PlacementRow {
@@ -45,6 +47,8 @@ export interface PlacementRow {
   readonly createdByUserId: string;
   readonly reviewedByUserId: string | null;
   readonly coupon: string | null;
+  /** The least a student spends to use the offer; null: no minimum. */
+  readonly couponMinCents: number | null;
   /** A feed placement's shares in the rotation. */
   readonly weight: number;
   readonly billing: 'free' | 'invoice' | 'plan';
@@ -66,6 +70,8 @@ export interface PlacementInput {
   readonly startsAt: Date;
   readonly endsAt: Date;
   readonly coupon: string | null;
+  /** The least a student spends to use the offer; null: no minimum. */
+  readonly couponMinCents: number | null;
   readonly weight: number;
   readonly billing: 'free' | 'invoice' | 'plan';
 }
@@ -143,16 +149,20 @@ export interface InvoiceAtStripe {
   readonly hostedUrl: string | null;
 }
 
-/** A claimed code with what it is for. */
+/** A deal a player took, with what it is for. */
 export interface CouponRow {
   readonly id: string;
-  readonly code: string;
   readonly userId: string;
   readonly tenantId: string;
   readonly claimedAt: Date;
-  readonly redeemedAt: Date | null;
-  readonly redeemKey: string | null;
-  readonly placement: { readonly id: string; readonly tenantId: string | null; readonly endsAt: Date; readonly coupon: string | null; readonly sponsor: { readonly name: string } };
+  readonly placement: PlacementRow;
+  readonly every: contracts.DealEvery;
+  readonly everyPlus: contracts.MemberDealEvery;
+}
+
+/** One time a deal was used, and the screen that may show it. */
+export interface DealUseRow extends contracts.DealUse {
+  readonly screen: string;
 }
 
 export interface SponsorMonthRow {
@@ -176,11 +186,11 @@ export interface LineTotals {
 
 const SELECT = {
   id: true, tenantId: true, slot: true, eventSlug: true, text: true, imageUrl: true, link: true, startsAt: true, endsAt: true,
-  status: true, createdByUserId: true, reviewedByUserId: true, coupon: true, weight: true, billing: true, invoiceId: true, paidAt: true,
+  status: true, createdByUserId: true, reviewedByUserId: true, coupon: true, couponMinCents: true, weight: true, billing: true, invoiceId: true, paidAt: true,
   sponsor: { select: { id: true, name: true, category: true, artKind: true, artColor: true, logoUrl: true, plan: { select: { status: true, liveUntil: true, pausedUntil: true } } } },
 } as const;
 
-const SPONSOR_SELECT = { id: true, name: true, category: true, notes: true, artKind: true, artColor: true, logoUrl: true } as const;
+const SPONSOR_SELECT = { id: true, name: true, category: true, notes: true, artKind: true, artColor: true, logoUrl: true, dealEvery: true, dealEveryPlus: true } as const;
 
 const PLAN_SELECT = {
   id: true, tenantId: true, interval: true, status: true, stripeSubscriptionId: true, amountCents: true, currency: true, periodEnd: true, liveUntil: true,
@@ -208,10 +218,8 @@ const planLiveAt = (now: Date) => ({
 /** A billed placement is something a player can see only once its invoice is paid, or while its shop's plan is. */
 const paidFor = (now: Date) => ({ OR: [{ billing: 'free' }, { paidAt: { not: null } }, { billing: 'plan', sponsor: { plan: { is: planLiveAt(now) } } }] });
 
-const CODE_SELECT = {
-  id: true, code: true, userId: true, tenantId: true, claimedAt: true, redeemedAt: true, redeemKey: true,
-  placement: { select: { id: true, tenantId: true, endsAt: true, coupon: true, sponsor: { select: { name: true } } } },
-} as const;
+const CODE_SELECT = { id: true, userId: true, tenantId: true, claimedAt: true, placement: { select: { ...SELECT, sponsor: { select: { ...SELECT.sponsor.select, dealEvery: true, dealEveryPlus: true } } } } } as const;
+const USE_SELECT = { codeId: true, sponsorId: true, period: true, activeUntil: true, screen: true } as const;
 
 /** One more on a day counter, unless `userId` is a load-test account. One statement, so counts landing together add up. */
 async function bump(conn: Db | Tx, input: { day: string; tenantId: string; metric: string; key: string; userId: string | null }): Promise<void> {
@@ -231,6 +239,11 @@ const asClock = (p: RawClock | null): contracts.PlanClock | null => (p ? { statu
 function asRow(r: Raw): PlacementRow {
   const { plan, ...sponsor } = r.sponsor;
   return { ...r, sponsor, status: r.status as PlacementRow['status'], billing: r.billing as PlacementRow['billing'], plan: asClock(plan) };
+}
+type RawCode = Omit<CouponRow, 'placement' | 'every' | 'everyPlus'> & { placement: Raw & { sponsor: Raw['sponsor'] & { dealEvery: string; dealEveryPlus: string } } };
+function asCode(r: RawCode): CouponRow {
+  const { dealEvery, dealEveryPlus, ...sponsor } = r.placement.sponsor;
+  return { ...r, placement: asRow({ ...r.placement, sponsor }), every: contracts.isDealEvery(dealEvery) ? dealEvery : 'week', everyPlus: contracts.isMemberDealEvery(dealEveryPlus) ? dealEveryPlus : 'any' };
 }
 type RawPlan = Omit<PlanRow, 'status' | 'interval'> & { status: string; interval: string };
 const asPlan = (r: RawPlan): PlanRow => ({ ...r, status: r.status as contracts.PlanStatus, interval: r.interval as contracts.PlanInterval });
@@ -266,6 +279,16 @@ export function sponsors(db: Db) {
       if ((await tx.sponsor.updateMany({ where: { id: input.id }, data: { artKind: input.artKind, artColor: input.artColor, logoUrl: input.logoUrl } })).count !== 1) return null;
       const row = await tx.sponsor.findUniqueOrThrow({ where: { id: input.id }, select: SPONSOR_SELECT });
       await audit(tx, { tenantId: input.tenantId, actorId: input.byUserId, action: 'sponsor.look', targetType: 'sponsor', targetId: row.id, details: { label: row.name, kind: input.artKind, color: input.artColor, logo: input.logoUrl } });
+      return row;
+    });
+  }
+
+  /** Staff set how often one player may use a shop's deal: what its owner chose. Null: no such shop. */
+  async function setDealEvery(input: { id: string; every: contracts.DealEvery; everyPlus: contracts.MemberDealEvery; byUserId: string; tenantId: string }): Promise<SponsorRow | null> {
+    return db.$transaction(async (tx) => {
+      if ((await tx.sponsor.updateMany({ where: { id: input.id }, data: { dealEvery: input.every, dealEveryPlus: input.everyPlus } })).count !== 1) return null;
+      const row = await tx.sponsor.findUniqueOrThrow({ where: { id: input.id }, select: SPONSOR_SELECT });
+      await audit(tx, { tenantId: input.tenantId, actorId: input.byUserId, action: 'sponsor.deal', targetType: 'sponsor', targetId: row.id, details: { label: row.name, every: input.every, plus: input.everyPlus } });
       return row;
     });
   }
@@ -373,14 +396,14 @@ export function sponsors(db: Db) {
   }
 
   /**
-   * A player's code for a placement's offer: the one they already hold, or a new one (counted as one
+   * A player's deal from a placement's offer: the one they already hold, or a new one (counted as one
    * claim on `day` at their campus, unless they are a load-test account). The unique indexes decide
    * races: the same player twice gets one code, and a drawn code already taken is drawn again.
    */
   async function claim(input: { placementId: string; userId: string; tenantId: string; day: string; now: Date }): Promise<{ row: CouponRow; created: boolean }> {
     for (let attempt = 0; ; attempt += 1) {
       const held = await db.sponsorCouponCode.findUnique({ where: { placementId_userId: { placementId: input.placementId, userId: input.userId } }, select: CODE_SELECT });
-      if (held) return { row: held, created: false };
+      if (held) return { row: asCode(held), created: false };
       try {
         const row = await db.$transaction(async (tx) => {
           const made = await tx.sponsorCouponCode.create({
@@ -390,7 +413,7 @@ export function sponsors(db: Db) {
           await bump(tx, { day: input.day, tenantId: input.tenantId, metric: contracts.COUPON_CLAIM_METRIC, key: input.placementId, userId: input.userId });
           return made;
         });
-        return { row, created: true };
+        return { row: asCode(row), created: true };
       } catch (e) {
         // The player's other request won (the next read finds its code), or the code was taken (draw again).
         if (!isUniqueViolation(e) || attempt >= 4) throw e;
@@ -398,32 +421,44 @@ export function sponsors(db: Db) {
     }
   }
 
-  async function findCode(code: string): Promise<CouponRow | null> {
-    return db.sponsorCouponCode.findUnique({ where: { code }, select: CODE_SELECT });
+  /** A player's deals, newest first. */
+  async function codesOf(userId: string): Promise<CouponRow[]> {
+    return (await db.sponsorCouponCode.findMany({ where: { userId }, select: CODE_SELECT, orderBy: [{ claimedAt: 'desc' }, { id: 'asc' }] })).map(asCode);
   }
 
-  /** A player's codes, newest first. */
-  async function codesOf(userId: string): Promise<CouponRow[]> {
-    return db.sponsorCouponCode.findMany({ where: { userId }, select: CODE_SELECT, orderBy: [{ claimedAt: 'desc' }, { id: 'asc' }] });
+  /** One of a player's own deals; null when it is not theirs. */
+  async function codeOf(id: string, userId: string): Promise<CouponRow | null> {
+    const row = await db.sponsorCouponCode.findFirst({ where: { id, userId }, select: CODE_SELECT });
+    return row ? asCode(row) : null;
+  }
+
+  /** Every time a player used a shop's deal, newest first. */
+  async function usesOf(userId: string): Promise<DealUseRow[]> {
+    return db.sponsorDealUse.findMany({ where: { userId }, select: USE_SELECT, orderBy: { usedAt: 'desc' } });
   }
 
   /**
-   * Redeem a code once. The UPDATE only matches while redeemed_at is null, so of any number of
-   * attempts racing, the database lets exactly one through; only that one counts. A later attempt
-   * with the winner's Idempotency-Key is a replay of it; any other is `taken`.
+   * The player uses their deal (docs/SPONSORS.md §9.1): live on `screen` until `until`. One row per
+   * player, per shop, per period is the database's, so of any number of requests racing exactly one
+   * writes it, and only that one counts. While it is live another call moves it to its own screen and
+   * keeps the first one's end. `used`: this period was already used, and `busy`: another deal of theirs
+   * is live, since a player has one running at a time. Neither changes anything.
    */
-  async function redeem(input: { id: string; key: string; byUserId: string; now: Date; day: string }): Promise<{ outcome: 'redeemed' | 'replay' | 'taken'; redeemedAt: Date }> {
+  async function activate(input: { id: string; userId: string; tenantId: string; sponsorId: string; placementId: string; period: string; screen: string; now: Date; until: Date; day: string }): Promise<'started' | 'moved' | 'used' | 'busy'> {
+    const move = async (tx: Tx): Promise<boolean> =>
+      (await tx.sponsorDealUse.updateMany({ where: { codeId: input.id, userId: input.userId, activeUntil: { gt: input.now } }, data: { screen: input.screen } })).count > 0;
     return db.$transaction(async (tx) => {
-      const won = await tx.sponsorCouponCode.updateMany({
-        where: { id: input.id, redeemedAt: null },
-        data: { redeemedAt: input.now, redeemKey: input.key, redeemedByUserId: input.byUserId },
+      // One at a time for a player, so two shops' deals started at once cannot both run.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${input.userId} FOR NO KEY UPDATE`;
+      if (await move(tx)) return 'moved';
+      if (await tx.sponsorDealUse.findFirst({ where: { userId: input.userId, codeId: { not: input.id }, activeUntil: { gt: input.now } }, select: { id: true } })) return 'busy';
+      const made = await tx.sponsorDealUse.createMany({
+        data: [{ codeId: input.id, sponsorId: input.sponsorId, userId: input.userId, period: input.period, usedAt: input.now, activeUntil: input.until, screen: input.screen }],
+        skipDuplicates: true,
       });
-      const row = await tx.sponsorCouponCode.findUniqueOrThrow({ where: { id: input.id }, select: { tenantId: true, placementId: true, userId: true, redeemKey: true, redeemedAt: true } });
-      if (won.count === 1) {
-        await bump(tx, { day: input.day, tenantId: row.tenantId, metric: contracts.COUPON_REDEEM_METRIC, key: row.placementId, userId: row.userId });
-        return { outcome: 'redeemed' as const, redeemedAt: input.now };
-      }
-      return { outcome: row.redeemKey === input.key ? ('replay' as const) : ('taken' as const), redeemedAt: row.redeemedAt ?? input.now };
+      if (made.count === 0) return 'used';
+      await bump(tx, { day: input.day, tenantId: input.tenantId, metric: contracts.COUPON_REDEEM_METRIC, key: input.placementId, userId: input.userId });
+      return 'started';
     });
   }
 
@@ -463,6 +498,16 @@ export function sponsors(db: Db) {
         AND (${tenantId}::text IS NULL OR c.tenant_id IS NULL OR c.tenant_id = ${tenantId})
       GROUP BY 1, 2, 3
       ORDER BY month DESC, s.name, s.id`;
+  }
+
+  /** Times one shop's deals were activated, by month since `since` (a YYYY-MM-01 day), at every campus. */
+  async function activated(sponsorId: string, since: string): Promise<Map<string, number>> {
+    const rows = await db.$queryRaw<Array<{ month: string; n: number }>>`
+      SELECT to_char(d.day, 'YYYY-MM') AS month, sum(d.n)::int AS n
+      FROM daily_counters d JOIN sponsor_placements p ON p.id = d.key
+      WHERE d.metric = ${contracts.COUPON_REDEEM_METRIC} AND p.sponsor_id = ${sponsorId} AND d.day >= ${since}::date
+      GROUP BY 1`;
+    return new Map(rows.map((r) => [r.month, r.n]));
   }
 
   // ---- Sponsored cards in the feed (docs/FEED.md §11) ----
@@ -777,7 +822,7 @@ export function sponsors(db: Db) {
 
   return {
     openPlan, getPlan, planByHash, listPlans, relinkPlan, notePlan, syncPlan, isPlanSubscription,
-    createSponsor, listSponsors, setLook, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, findCode, codesOf, redeem, purgeCodes, monthly,
+    createSponsor, listSponsors, setLook, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, setDealEvery, codesOf, codeOf, usesOf, activate, purgeCodes, monthly, activated,
     served, serve, seen, purgeShows, setCustomer, customerOf, createInvoice, getInvoice, listInvoices, invoiceAtStripe, invoiceSent, syncInvoice, voidInvoice,
   };
 }

@@ -317,6 +317,8 @@ take() { # commit
     --exclude '*.tsbuildinfo' --exclude next-env.d.ts --exclude packages/db/src/generated "$T/app.in/" "$APP/"
   rm -rf "$T/app.in"
   cp "$APP/deploy/host/testsite.sh" "$T/bin/testsite.sh"
+  # A tree from before this helper existed leaves the one that is here.
+  [ ! -f "$APP/deploy/host/testsite-before-update.sh" ] || cp "$APP/deploy/host/testsite-before-update.sh" "$T/bin/"
   say "tree is at $rev. Next: testsite.sh build"
 }
 

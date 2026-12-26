@@ -1,0 +1,142 @@
+/* Where you live: the list of halls (docs/ROOM.md §2b), and the one-time ask over the room's keys. */
+
+.hl-sheet {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+  max-height: 56vh;
+  padding: 12px 16px 16px;
+  border-radius: 20px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 6px 6px 0 var(--shade);
+  overflow-y: auto;
+  touch-action: pan-y;
+  pointer-events: auto;
+  animation: rm-rise 140ms ease-out;
+}
+
+.hl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hl-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.hl-head > .rm-round {
+  background: var(--deck-2);
+  box-shadow: 0 4px 0 #000;
+}
+
+.hl-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--room);
+  color: var(--room-ink);
+  pointer-events: auto;
+  box-shadow: 0 4px 0 var(--shade);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.hl-ask:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.hl-zones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hl-zone {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--deck-2);
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.hl-zone[aria-pressed='true'] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.hl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.hl-hall {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 0 8px;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--deck-2);
+  color: var(--paper);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hl-hall[aria-pressed='true'] {
+  outline: 3px solid var(--room);
+}
+
+.hl-hall:focus-visible,
+.hl-zone:focus-visible,
+.hl-ask:focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 2px;
+}
+
+.hl-hall--wait {
+  aspect-ratio: 168 / 148;
+  opacity: 0.5;
+}
+
+.hl-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #74c4f2;
+  image-rendering: pixelated;
+}
+
+.hl-name {
+  padding: 0 10px;
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-sheet {
+    animation: none;
+  }
+}

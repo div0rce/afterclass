@@ -1,4 +1,4 @@
-// The iPhone app draws the bus ride to a player's room itself (docs/IOS.md §1c). It gets the letters of the
+// The iPhone app draws the bus ride to a player's room itself (docs/IOS.md §1d). It gets the letters of the
 // sign, the drawing's camera and the campuses' routes from here, and a list of the site's own answers that
 // CI holds the Swift to (apps/ios/Checks/main.swift). After changing the ride, `npx vitest run
 // src/platform/native-ride.test.ts -u` in apps/web.
@@ -19,7 +19,7 @@ const json = (value: object): string => `${JSON.stringify(value, null, 1)}\n`;
 describe('the bus ride in the iPhone app', () => {
   it('has the site\'s sign, camera and routes', async () => {
     const letters = Object.fromEntries(Object.entries(LETTERS).map(([letter, rows]) => [letter, rows.split(' ')]));
-    const campuses = Object.fromEntries(buses.map((t) => [t.slug, { timeZone: t.timeZone, ...t.transit }]));
+    const campuses = Object.fromEntries(buses.map((t) => [t.slug, { timeZone: t.timeZone, place: t.place, ...t.transit }]));
     expect(Object.keys(campuses).length).toBeGreaterThan(0);
     await expect(json({ ...RIDE_SIZE.phone, camera: SIGN, letters, campuses })).toMatchFileSnapshot('../../../ios/Afterclass/Ride.json');
   });
@@ -31,7 +31,7 @@ describe('the bus ride in the iPhone app', () => {
       return Array.from({ length: 165 }, (_, i) => {
         const at = new Date(Date.UTC(2027, 0, 1) + i * 191_100_000);
         const zone = zones[i % zones.length] ?? null;
-        return { at: at.getTime() / 1000, campus: t.slug, zone, sky: rideSky(at, t.timeZone), sign: tenant.busSign(t.transit!, zone, at, t.timeZone) };
+        return { at: at.getTime() / 1000, campus: t.slug, zone, sky: rideSky(at, t), sign: tenant.busSign(t.transit!, zone, at, t.timeZone) };
       });
     });
     expect(new Set(moments.map((m) => m.sky)).size).toBe(3);

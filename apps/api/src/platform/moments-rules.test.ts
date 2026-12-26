@@ -83,6 +83,12 @@ describe('the words on a card', () => {
     expect(moments.lines(card({ tally: { tried: 1, beat: 0 } }))).toEqual({ line: "Beat @ana's 340 today.", small: '1 player tried. 0 beat it.' });
   });
 
+  it('says who a head-to-head win was against only when it was the computer', () => {
+    const win = (score: number, computer: boolean) => moments.lines(card({ game: 'squirrels', facts: { score }, play: { computer } })).line;
+    expect(win(14, true)).toBe('@ana beat the computer with 14 fries left. Win with more.');
+    expect(win(1, false)).toBe('@ana won with 1 fry left. Win with more.');
+  });
+
   it('tells a pass with no place, no day and no time', () => {
     expect(moments.lines(card({ hook: { kind: 'passed' } })).line).toBe('You passed @ana.');
   });

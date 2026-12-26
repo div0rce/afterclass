@@ -1,13 +1,15 @@
 // @quad/core — the room (docs/ROOM.md): a dorm room a player furnishes with what they own. Pure: the
-// room's grid, where a piece may stand, what the window shows at a moment on the campus clock, who
+// room's grid, where a piece may stand, the sky over the campus at a moment (`sky.ts`), who
 // may come in, how a loan is paid down, and the types the API sends.
 //
 // The room is drawn corner-on (2.5D): a floor of tiles 8 across and 5 deep seen as a diamond, and two
 // walls 3 tiles high meeting at the back. A piece on the floor takes the tiles of its footprint,
-// across and deep, and stands on quarters of a tile, facing one of four ways; a piece on the long wall
-// takes its whole rectangle, in tiles of 16 art cells.
+// across and deep, facing one of four ways; a piece on the long wall takes its whole rectangle, in
+// tiles of 16 art cells. Both are put on quarters of a tile.
 import type { ItemArt, ItemKind, PatternArt, PixelArt, PixelView } from '../art/index.js';
 import type { PlayerCard } from '../platform/index.js';
+import type { Hall } from '../hall/index.js';
+import type { Sky } from './sky.js';
 
 /** Art cells to a tile. */
 export const TILE = 16;
@@ -19,10 +21,10 @@ export const NOOK_ROWS = 2;
 /** Pins the corkboard holds. */
 export const BOARD_SLOTS = 6;
 /**
- * Steps to a tile, for a piece on the floor or the loft: it stands on quarters of a tile. A quarter is
- * four art cells, so a step lands on whole cells of the drawing; halves are there, so a piece can be
- * centered between two tiles or under something an odd number of tiles wide; and a piece two tiles
- * long turns about its own middle onto the same steps.
+ * Steps to a tile: a piece stands, or hangs, on quarters of one. A quarter is four art cells, so a step
+ * lands on whole cells of the drawing; halves are there, so a piece can be centered between two tiles
+ * or under something an odd number of tiles wide; and a piece two tiles long turns about its own
+ * middle onto the same steps.
  */
 export const STEPS = 4;
 export const STEP = 1 / STEPS;
@@ -86,8 +88,15 @@ export function canTurn(art: ItemArt): boolean {
 }
 
 /** A piece's drawing facing `turn`: the one it is sold with, or one of its other three sides. A piece that cannot turn has one. */
-export function viewOf(art: PixelArt, turn: Turn = 0): Pick<PixelView, 'palette' | 'rows'> {
+export function viewOf(art: PixelArt, turn: Turn = 0): Pick<PixelView, 'palette' | 'rows' | 'shadow' | 'light'> {
   return (turn !== 0 && art.turns?.[turn - 1]) || art;
+}
+
+/** How big a drawing is in the room, in cells of the room: a finer one packs more of its own into each. */
+export function sizeOf(art: PixelArt, turn: Turn = 0): { readonly w: number; readonly h: number } {
+  const { rows } = viewOf(art, turn);
+  const fine = art.fine ?? 1;
+  return { w: (rows[0]?.length ?? 1) / fine, h: rows.length / fine };
 }
 
 /**
@@ -97,7 +106,8 @@ export function viewOf(art: PixelArt, turn: Turn = 0): Pick<PixelView, 'palette'
 export function footprint(art: ItemArt, turn: Turn = 0): { readonly w: number; readonly h: number } {
   if (art.type !== 'pixels') return { w: 1, h: 1 };
   if (art.foot) return turn % 2 === 1 && canTurn(art) ? { w: art.foot[1], h: art.foot[0] } : { w: art.foot[0], h: art.foot[1] };
-  return { w: Math.max(1, Math.ceil((art.rows[0]?.length ?? 1) / TILE)), h: Math.max(1, Math.ceil(art.rows.length / TILE)) };
+  const { w, h } = sizeOf(art);
+  return { w: Math.max(1, Math.ceil(w / TILE)), h: Math.max(1, Math.ceil(h / TILE)) };
 }
 
 export function surfacesFor(kind: ItemKind): readonly Surface[] {
@@ -108,8 +118,8 @@ export function surfacesFor(kind: ItemKind): readonly Surface[] {
 }
 
 /**
- * Where a piece is: its surface and the back corner of what it takes there, in tiles. On the floor and
- * the loft `x` and `y` are in quarters of a tile (`STEPS`); on the wall and the corkboard they are whole.
+ * Where a piece is: its surface and the back corner of what it takes there (on the wall, the top left
+ * one), in quarters of a tile (`STEPS`). A slot of the corkboard is a whole number.
  */
 export interface Spot {
   readonly surface: Surface;
@@ -136,13 +146,13 @@ export function pieceAt(item: { readonly kind: ItemKind; readonly art: ItemArt }
   return { kind: item.kind, ...footprint(item.art, turn) };
 }
 
-/** Whether a coordinate is one a piece can stand on there: a quarter of a tile on the floor and the loft, a whole one elsewhere. */
+/** Whether a coordinate is one a piece can be put on there: a quarter of a tile, or a whole slot of the corkboard. */
 export function onGrid(surface: Surface, value: number): boolean {
   if (!Number.isFinite(value)) return false;
-  return Number.isInteger(surface === 'floor' || surface === 'loft' ? value * STEPS : value);
+  return Number.isInteger(surface === 'board' ? value : value * STEPS);
 }
 
-/** The nearest step to a point of the floor, in tiles. */
+/** The nearest step to a point of the floor or the wall, in tiles. */
 export const snap = (value: number): number => Math.round(value * STEPS) / STEPS;
 
 function overlap(a: Rect, b: Rect): boolean {
@@ -204,7 +214,7 @@ export function turnedSpot(standing: Pick<Standing, 'surface' | 'x' | 'y' | 'w' 
  * Null when nothing that near is free.
  */
 export function nearestFit(layout: Layout, others: readonly Standing[], piece: { readonly kind: ItemKind; readonly w: number; readonly h: number }, want: Spot, reach = 1): Spot | null {
-  if (want.surface !== 'floor' && want.surface !== 'loft') return spotProblem(layout, others, piece, want) === null ? want : null;
+  if (want.surface === 'board') return spotProblem(layout, others, piece, want) === null ? want : null;
   const grid = gridOf(want.surface, layout);
   // Inside the room first: a piece dragged past a wall stops at it.
   const home = { x: Math.min(Math.max(0, grid.w - piece.w), Math.max(0, snap(want.x))), y: Math.min(Math.max(0, grid.h - piece.h), Math.max(0, snap(want.y))) };
@@ -226,29 +236,13 @@ export function nearestFit(layout: Layout, others: readonly Standing[], piece: {
   return best;
 }
 
-// ---- The window: the real season and time of day on the campus clock ------------------------------
+// ---- The sky: the real season, hour and weather where the campus is ------------------------------
 
-export type Season = 'winter' | 'spring' | 'summer' | 'fall';
-export type Light = 'dawn' | 'day' | 'dusk' | 'night';
+export * from './sky.js';
 
-export interface Sky {
-  readonly season: Season;
-  readonly light: Light;
-}
-
-/** Evening comes early in winter and late in summer: the hour dusk starts, by season. */
-const DUSK: Readonly<Record<Season, number>> = { winter: 16, spring: 18, summer: 19, fall: 17 };
-
-/** What the window shows at `now` where the campus is. */
-export function skyAt(now: Date, timeZone: string): Sky {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone, month: 'numeric', hour: 'numeric', hourCycle: 'h23' }).formatToParts(now);
-  const read = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  const month = read('month');
-  const hour = read('hour');
-  const season: Season = month === 12 || month <= 2 ? 'winter' : month <= 5 ? 'spring' : month <= 8 ? 'summer' : 'fall';
-  const dusk = DUSK[season];
-  const light: Light = hour >= 5 && hour < 7 ? 'dawn' : hour >= 7 && hour < dusk ? 'day' : hour >= dusk && hour < dusk + 2 ? 'dusk' : 'night';
-  return { season, light };
+/** Every hall of a campus: where a player picks theirs from. */
+export interface HallsResponse {
+  readonly halls: readonly Hall[];
 }
 
 // ---- Visits and stamps ------------------------------------------------------------------------------
@@ -424,6 +418,23 @@ export interface RoomItem {
   readonly from?: { readonly name: string; readonly place: string };
 }
 
+/**
+ * Something the shop has that a room can hold and the player does not have yet (GET /api/v1/room/shop):
+ * drawn from all four sides, so it is tried where it would stand before it is bought (§5a).
+ */
+export interface ForSale extends Pick<RoomItem, 'id' | 'kind' | 'name' | 'rarity' | 'art' | 'w' | 'h'> {
+  /** Tickets. 0 is free. The purchase is charged at the shop's own price, which this one is checked against. */
+  readonly price: number;
+  /** A limited item: how many are left to buy. */
+  readonly left?: number;
+  /** A seasonal item: when it leaves the shop. */
+  readonly until?: string;
+}
+
+export interface RoomShopResponse {
+  readonly items: readonly ForSale[];
+}
+
 export interface RoomStamp {
   readonly stamp: StampId;
   /** The campus day it was left. */
@@ -487,9 +498,15 @@ export interface RoomView {
   readonly keptOn?: string;
   /** Set on a friend's room that has a floor in the viewer's building: where it is, and the building round it. */
   readonly building?: RoomBuilding;
+  /** The real hall the building is drawn as (§2b): the owner's, when they said where they live and the viewer may know it, or else the viewer's own. Absent: the made-up building. */
+  readonly hall?: Hall;
   /** The owner's side of the room. */
   readonly own?: {
     readonly entry: Entry;
+    /** Where the owner said they live: a hall's id, `none` when they would rather not say, null when they have not been asked. */
+    readonly hall: string | null;
+    /** Who the hall is drawn for besides the owner: friends, or nobody until the owner has said they are 18 or over. */
+    readonly hallSeenBy: 'friends' | 'me';
     readonly floorId: string | null;
     readonly wallpaperId: string | null;
     /** The loan being paid, if one is open. */
@@ -500,8 +517,8 @@ export interface RoomView {
     readonly visitors: ReadonlyArray<{ readonly card: PlayerCard; readonly day: string }>;
     /** Friends whose rooms are open to the owner, each on its floor of the building, highest first. */
     readonly neighbors: readonly RoomNeighbor[];
-    /** Whether the owner has put the room up for room of the week (§9b). */
-    readonly showcase: boolean;
+    /** Whether this room can be picked for room of the week (§9b): every room can, unless its owner is one who is not shown. */
+    readonly weekly: boolean;
     /** This week's room of the week on the owner's campus, when there is one they may see. `mine` when it is theirs. */
     readonly week?: { readonly card: PlayerCard; readonly mine: boolean };
     /** The rooms kept at the end of earlier terms, newest first (§9c). */

@@ -1,0 +1,3 @@
+# The shop's own page shows its last settled month as a till receipt, and the Sponsors desk lists what each shop is told.
+/partners/plan/*
+/admin/sponsors

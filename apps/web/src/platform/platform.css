@@ -522,6 +522,12 @@ body:has(.ac-root) {
     animation: ac-wobble 700ms ease-in-out both;
   }
 
+  .ac-game:hover .ac-n-head {
+    animation: ac-munch 900ms ease-in-out both;
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+
   .ac-game:hover .ac-e-again {
     animation: ac-again 700ms ease-in-out both;
     transform-box: view-box;
@@ -581,6 +587,12 @@ body:has(.ac-root) {
   animation: ac-wobble 700ms ease-in-out both;
 }
 
+.ac-game[data-play] .ac-n-head {
+  animation: ac-munch 900ms ease-in-out both;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
 .ac-game[data-play] .ac-e-again {
   animation: ac-again 700ms ease-in-out both;
   transform-box: view-box;
@@ -599,6 +611,19 @@ body:has(.ac-root) {
 @keyframes ac-swell {
   40% {
     transform: scale(1.1);
+  }
+}
+
+/* Three bites. */
+@keyframes ac-munch {
+  17%,
+  50%,
+  83% {
+    transform: translateY(10px) scale(1.03, 0.95);
+  }
+  33%,
+  67% {
+    transform: none;
   }
 }
 

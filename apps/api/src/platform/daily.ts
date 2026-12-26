@@ -262,7 +262,7 @@ export function createDaily(platform: Platform) {
 
   /** Whether this campus has a game to play on `day`: the game is on here and the day has its prompts, picked now if nobody has asked yet. */
   async function isUp(tenantId: string, day: string): Promise<boolean> {
-    return dailyOpen(tenantId) && (await repo.daily.openDay(tenantId, day, true)) !== null;
+    return dailyOpen(tenantId) && (await repo.daily.hasGame(tenantId, day));
   }
 
   async function resultOn(tenantId: string, userId: string, day: string): Promise<rules.DailyResult | null> {

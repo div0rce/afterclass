@@ -1,8 +1,8 @@
 // What the CI workflow promises about its own runs (.github/workflows/ci.yml): an outdated run of a pull request
-// stops, a run on main never does, and a stopped run cannot count as a pass.
+// stops, a run on main never does, and a stopped run cannot count as a pass. And what no workflow may do: deploy.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
 
@@ -36,5 +36,16 @@ test('verify runs even when a check was stopped, and then fails', () => {
   for (const [name, job] of Object.entries(gates)) {
     assert.ok(verify.includes(`\n          ${name}_RESULT: \${{ needs.${job}.result }}\n`), `${name}_RESULT is what ${job} came to`);
     assert.ok(verify.includes(`test "$${name}_RESULT" = success`), `${job} has to succeed`);
+  }
+});
+
+// Merging does not deploy (docs/DEPLOYMENT.md §9). A workflow once sent every push to main to a public Vercel address.
+test('no workflow deploys, and none holds a hosting token', () => {
+  const folder = new URL('../.github/workflows/', import.meta.url);
+  const files = readdirSync(folder).filter((name) => /\.ya?ml$/.test(name));
+  assert.ok(files.includes('ci.yml'), 'the workflows were found');
+  for (const name of files) {
+    const text = readFileSync(new URL(name, folder), 'utf8');
+    assert.doesNotMatch(text, /vercel|netlify|wrangler|flyctl|release\.sh|ship\.sh/i, `${name} deploys nowhere`);
   }
 });

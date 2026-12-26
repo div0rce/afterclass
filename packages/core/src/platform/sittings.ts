@@ -42,9 +42,12 @@ export const DID_ROUTES = [
   { method: 'POST', route: '/api/v1/shares', did: 'share', surface: 'invite' },
 ] as const satisfies ReadonlyArray<{ method: string; route: string; did: string; surface: ViewSurface; when?: string }>;
 
-export type Did = (typeof DID_ROUTES)[number]['did'];
+/** Things done over a socket, which no finished request carries: the server signals them itself. */
+export const DID_LIVE = ['duel.play'] as const;
 
-const DID_IDS: readonly string[] = DID_ROUTES.map((d) => d.did);
+export type Did = (typeof DID_ROUTES)[number]['did'] | (typeof DID_LIVE)[number];
+
+const DID_IDS: readonly string[] = [...DID_ROUTES.map((d) => d.did), ...DID_LIVE];
 export const isDid = (raw: unknown): raw is Did => typeof raw === 'string' && DID_IDS.includes(raw);
 
 /** The thing done by a request to this route, or null when the route is not one a sitting counts. */

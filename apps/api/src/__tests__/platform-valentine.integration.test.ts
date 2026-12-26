@@ -377,7 +377,7 @@ describe('the pairing', () => {
     expect(Object.keys(hers ?? {}).sort()).toEqual(['agreed', 'both', 'contact', 'handle', 'look', 'shared', 'state']);
     // The character each is seen as everywhere: the one a player made, or the one they were given.
     expect(hers).toMatchObject({ look: character.STARTERS[4] });
-    expect(his).toMatchObject({ look: character.starter(ana.userId) });
+    expect(his).toMatchObject({ look: character.called('ana') });
     const both = hers?.state === 'matched' ? hers.both : [];
     expect(both).toHaveLength(rules.BOTH_MAX);
     for (const line of both) {

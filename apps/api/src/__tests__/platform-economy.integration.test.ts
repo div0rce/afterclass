@@ -46,7 +46,7 @@ function noonTomorrow(): number {
 }
 
 /** A card with nothing on it: the handle and the character the player was given. */
-const bare = (who: Player, handle: string) => ({ handle, look: character.starter(who.userId) });
+const bare = (handle: string) => ({ handle, look: character.called(handle) });
 
 /** What the test shop sells. The real catalog is code and changes; these scenarios need fixed prices. */
 function shelf(): CatalogItem[] {
@@ -435,7 +435,7 @@ describe('the locker', () => {
     expect(mine.items.frame).toMatchObject([{ id: 'frm_ringleader', source: 'reward' }]);
     expect(Number.isNaN(Date.parse(mine.items.banner[0]?.at ?? ''))).toBe(false);
     expect(mine.equipped).toEqual({});
-    expect(mine.card).toEqual(bare(ana, 'ana'));
+    expect(mine.card).toEqual(bare('ana'));
     expect((await req(null, 'GET', '/api/v1/locker')).status).toBe(401);
     expect(Object.values((await locker(ben)).items).flat()).toEqual([]);
   });
@@ -459,7 +459,7 @@ describe('the locker', () => {
     expect(worn.status).toBe(200);
     expect(worn.body.equipped).toEqual({ banner: 'hat' });
     expect(worn.body.banner).toEqual(PIXELS);
-    expect(worn.body.card).toEqual(bare(ana, 'ana'));
+    expect(worn.body.card).toEqual(bare('ana'));
     expect(worn.body.items.banner[0]).toMatchObject({ id: 'hat', equipped: 'banner' });
   });
 
@@ -470,7 +470,7 @@ describe('the locker', () => {
       expect((await buy(ana, itemId)).status).toBe(201);
       expect((await wear(ana, slot, itemId)).status).toBe(200);
     }
-    const card = { ...bare(ana, 'ana'), frame: GLOW, title: 'Night owl' };
+    const card = { ...bare('ana'), frame: GLOW, title: 'Night owl' };
     expect((await account(ana)).body.card).toEqual(card);
     const seen = await req<platform.PlayerProfile>(ben, 'GET', '/api/v1/players/ana');
     expect(seen.body.card).toEqual(card);
@@ -491,8 +491,8 @@ describe('the locker', () => {
     const off = await takeOff(ana, 'banner');
     expect(off.status).toBe(200);
     expect(off.body.equipped).toEqual({});
-    expect(off.body.card).toEqual(bare(ana, 'ana'));
-    expect((await account(ana)).body.card).toEqual(bare(ana, 'ana'));
+    expect(off.body.card).toEqual(bare('ana'));
+    expect((await account(ana)).body.card).toEqual(bare('ana'));
     expect((await takeOff(ana, 'banner')).status).toBe(200); // nothing on is not an error
     expect((await takeOff(ana, 'hands')).status).toBe(404);
     expect((await takeOff(null, 'banner')).status).toBe(401);
@@ -504,8 +504,8 @@ describe('the locker', () => {
     await buy(ana, 'hat');
     await wear(ana, 'banner', 'hat');
     await prisma.item.update({ where: { id: 'hat' }, data: { status: 'removed' } });
-    expect((await account(ana)).body.card).toEqual(bare(ana, 'ana'));
-    expect((await req<platform.PlayerProfile>(ben, 'GET', '/api/v1/players/ana')).body.card).toEqual(bare(ana, 'ana'));
+    expect((await account(ana)).body.card).toEqual(bare('ana'));
+    expect((await req<platform.PlayerProfile>(ben, 'GET', '/api/v1/players/ana')).body.card).toEqual(bare('ana'));
     const mine = await locker(ana);
     expect(mine.items.banner).toEqual([]);
     expect(mine.equipped).toEqual({});
@@ -675,7 +675,7 @@ describe('staff', () => {
     const mine = await locker(ana);
     expect(mine.items.banner).toEqual([]);
     expect(mine.equipped).toEqual({});
-    expect(mine.card).toEqual(bare(ana, 'ana'));
+    expect(mine.card).toEqual(bare('ana'));
     expect((await history(ana)).body.data[0]).toMatchObject({ kind: 'shop.refund', amount: 100, balance: 500, memo: 'Hat: Bought by mistake' });
     // Support sees which item a purchase line bought, so a refund can name it.
     expect((await ledgerOf(dean, 'ana')).body.data.slice(0, 2)).toMatchObject([{ kind: 'shop.refund', by: 'dean' }, { kind: 'shop.purchase', itemId: 'hat' }]);

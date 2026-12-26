@@ -85,7 +85,7 @@ jobs:
       # "free" beside a price, ads worded as recommendations).
       - name: Copy lint
         run: |
-          node --test scripts/ci-workflow.test.mjs scripts/copy-lint.test.mjs scripts/bench/pulse-gate.test.mjs scripts/ucompute/u01-read.test.mjs scripts/look/compare.test.mjs scripts/look/gmail-dark.test.mjs scripts/e2e-sign-in.test.mjs
+          node --test scripts/ci-workflow.test.mjs scripts/copy-lint.test.mjs scripts/bench/pulse-gate.test.mjs scripts/ucompute/u01-read.test.mjs scripts/look/compare.test.mjs scripts/look/drawn.test.mjs scripts/look/gmail-dark.test.mjs scripts/e2e-sign-in.test.mjs scripts/e2e-games-file.test.mjs
           pnpm check:copy
 
       # docs/README.md lists every doc and links nowhere broken (ADR-0017).
@@ -109,6 +109,9 @@ jobs:
       # The private test site's refusals, its sign-in wall and stepping aside, against stand-ins.
       - name: Host test site script
         run: bash deploy/host/testsite.test.sh
+      # What runs before each of its updates: the copy of its data and renumbered migrations.
+      - name: Host test site update step
+        run: bash deploy/host/testsite-before-update.test.sh
 
       # Turbo schedules independent workspace checks in parallel while respecting package build
       # dependencies. The root ESLint invocation covers scripts/config outside workspaces.
@@ -299,12 +302,15 @@ jobs:
       AFTERCLASS_PLATFORM_HOST: afterclass.localhost
       QUAD_COOKIE_INSECURE: "1"
       API_PROXY_ORIGIN: http://127.0.0.1:3001
-      # The daily game is off by default; the browser suite plays it, so this run turns it on.
-      AFTERCLASS_GAMES_FILE: ${{ github.workspace }}/scripts/e2e-games.json
+      # The daily game is off by default; the browser suite plays it, so this run turns it on. The stack reads
+      # a copy: the suites change it for a moment to see the arcade with another game on top.
+      AFTERCLASS_GAMES_FILE: /tmp/e2e-games.json
       E2E_REQUIRE_DAILY: "1"
       # Push needs keys; the browser suite checks the ask and the off switch, so this run prints pushes
       # to the API log with a key pair of its own and sends nothing.
       PUSH_DEV_LOG: "1"
+      # One weather over the rooms, whatever it is doing outside.
+      WEATHER: clear
       E2E_REQUIRE_PUSH: "1"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -336,6 +342,7 @@ jobs:
 
       - name: Start the stack
         run: |
+          cp scripts/e2e-games.json "$AFTERCLASS_GAMES_FILE"
           (cd apps/api && PORT=3001 TRUST_PROXY=loopback nohup node dist/index.js > "$GITHUB_WORKSPACE/api.log" 2>&1 &)
           (cd apps/web && nohup pnpm exec next start -p 3002 > "$GITHUB_WORKSPACE/web.log" 2>&1 &)
           (nohup node scripts/dev-edge.mjs > "$GITHUB_WORKSPACE/edge.log" 2>&1 &)
@@ -429,8 +436,9 @@ jobs:
   # photographs at a phone's size with the app's user agent.
   ios_build:
     name: iPhone app builds
-    runs-on: macos-15
-    timeout-minutes: 20
+    # Xcode 27, the one the app is built with by hand. The Messages card's kept pictures were drawn here.
+    runs-on: xcode-27
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -441,10 +449,48 @@ jobs:
           swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o "$RUNNER_TEMP/shell-checks"
           "$RUNNER_TEMP/shell-checks"
 
-      - name: Build for the simulator, unsigned
-        # bash by name, so a failed build is not hidden by the `tail` after it (pipefail).
-        shell: bash
-        run: xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build | tail -n 40
+      - name: Pick a simulator
+        run: |
+          xcodebuild -version
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          test -n "$id" && test "$id" != null
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+
+      - name: Build the app and test the card
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures"
+          set -o pipefail
+          TEST_RUNNER_PICTURES_OUT="$RUNNER_TEMP/pictures" xcodebuild test \
+            -project apps/ios/Afterclass.xcodeproj -scheme AfterclassMessages \
+            -destination "id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: .*apps/ios|Test Case|Executed|TEST|BUILD"
+
+      # The proof that Messages can find the card: the phone itself lists it once the app is installed.
+      - name: Messages finds the card
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" -b
+          xcrun simctl install "$SIMULATOR" "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator/Afterclass.app"
+          for i in $(seq 1 10); do
+            xcrun simctl spawn "$SIMULATOR" pluginkit -m -p com.apple.message-payload-provider | tee found.txt
+            grep -q "lol.afterclass.app.messages" found.txt && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: messages-pictures
+          path: ${{ runner.temp }}/pictures
+          retention-days: 14
+
+      # The same pictures as text, for whoever keeps a new look and can read the log but not the
+      # artifact store: `sed -n 's/^.*PICTURES //p' log | base64 -d | tar xz`.
+      - name: Pictures in the log
+        if: failure()
+        run: tar cz -C "$RUNNER_TEMP/pictures" . | base64 -b 1000 | sed 's/^/PICTURES /'
 
   # Preserve the existing required-check name while the implementation fans out for lower latency.
   verify:

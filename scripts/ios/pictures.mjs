@@ -20,8 +20,12 @@ const drawn = [.../static let paths: \[String\] = \[([^\]]*)\]/.exec(screens)[1]
 /** Tabs whose front has a view in Swift (`Front.face`): anything but a plain `.web`. */
 const fronts = ['feed', 'arcade', 'room'].filter((tab) => !new RegExp(`case \\.${tab}: \\.web\\n`).test(screens)).map((tab) => `/${tab}`);
 drawn.push(...fronts);
+/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets, and each step of its photo. */
+const INSIDE = { '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'] };
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */
-const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])];
+const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])].flatMap((screen) => [[], ...(INSIDE[screen] ?? []).map((part) => ['-rehearse-part', part])].map((more) => ({ screen, name: [`${drawn.includes(screen) ? 'swift' : 'web'}-${screen.slice(1).replaceAll('/', '-')}`, ...more.slice(1)].join('-'), more })));
+/** A shop's deal over /you, on each of its screens (Rehearsal.swift). Nothing is used: the seed holds one ready and one running. */
+for (const mode of ['ask', 'live', 'lost', 'elsewhere']) shots.push({ screen: '/you', name: `swift-you-deal-${mode}`, more: ['-rehearse-deal', mode] });
 
 const { Client } = createRequire(new URL('../../packages/db/package.json', import.meta.url))('pg');
 const db = new Client({ connectionString: DATABASE_URL });
@@ -45,20 +49,20 @@ const session = (await player.cookies()).find((c) => c.name === 'ac_session').va
 /** What the app asked the server so far, by its own name for itself. */
 const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
 const bad = [];
-for (const [i, screen] of shots.entries()) {
+for (const [i, { screen, name, more }] of shots.entries()) {
   try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
   const before = asked();
-  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen);
+  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen, ...more);
   // The first launch on a fresh phone is slow; a page on the site also has to load.
   await sleep(i === 0 ? 25000 : 9000);
-  const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${screen.slice(1).replaceAll('/', '-')}.png`);
+  const file = path.join(OUT, `${name}.png`);
   simctl('io', PHONE, 'screenshot', file);
-  if (asked() === before) bad.push(`${screen}: the app never reached the server, so the picture is of its "no signal"`);
+  if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
   // A crash leaves the home screen: the app has to be still there.
-  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
-  console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
+  console.log(`${name} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
 }
-// The bus ride to the room, ten times slower than it is, so each part of it can be looked at (docs/IOS.md §1c).
+// The bus ride to the room, ten times slower than it is, so each part of it can be looked at (docs/IOS.md §1d).
 try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running */ }
 simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-then', '/room', '-rehearse-after', '9', '-rehearse-pace', '10');
 // `launch` returns after the app has been up for a while, so the film starts at once to catch the bus coming in.

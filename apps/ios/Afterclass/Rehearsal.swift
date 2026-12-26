@@ -5,6 +5,8 @@
 //   … -rehearse-open /feed -rehearse-then /room -rehearse-after 8 -rehearse-pace 10
 // Or from tab to tab, the way a thumb does it on the bar, three seconds on each:
 //   … -rehearse-open /feed -rehearse-walk arcade,feed,room,feed -rehearse-after 8
+// `-rehearse-deal ask` (or live, lost, elsewhere) puts that screen of a shop's deal up over /you,
+// and `-rehearse-part mouth` goes on to a place inside a screen that no address leads to.
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -12,10 +14,13 @@ import UIKit
 import WebKit
 
 enum Rehearsal {
-    private static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
+    static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
     private static var then: String? { UserDefaults.standard.string(forKey: "rehearse-then") }
     private static var walk: [MainTab] { (UserDefaults.standard.string(forKey: "rehearse-walk") ?? "").split(separator: ",").compactMap { MainTab(rawValue: String($0)) } }
     private static var after: Double { UserDefaults.standard.double(forKey: "rehearse-after") }
+    static var deal: DealScreen.Mode? { UserDefaults.standard.string(forKey: "rehearse-deal").flatMap { DealScreen.Mode(rawValue: $0) } }
+    /// A place inside the character maker: a group, a part of one, or a step of the photo (`photo`, `fit`, `pick`).
+    static var part: String? { UserDefaults.standard.string(forKey: "rehearse-part") }
     private static var session: String? { UserDefaults.standard.string(forKey: "rehearse-session") }
 
     @MainActor

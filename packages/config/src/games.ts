@@ -9,7 +9,7 @@
 // Until AFTERCLASS_WEEK1_AT holds a real time, launch is not set: no game has a date, none is
 // released, and no release alert goes out.
 import { readFileSync } from 'node:fs';
-import { daily, platform, valentine } from '@quad/core';
+import { blackout, daily, platform, valentine } from '@quad/core';
 import { campusCalendar, promoPushesAllowed } from './liveops.js';
 import { GAMES, RERUN_WEEKS, WEEKLY_GAMES } from './platform.js';
 import { listTenants } from './tenants.js';
@@ -255,7 +255,19 @@ export function withStatus(games: readonly GameDefinition[], now: number): reado
  * release date: turning it on is a config change and a restart, like launching a week.
  */
 export function dailyGameEnabled(id: string, env: Env = process.env): boolean {
-  const seed = GAMES.find((g) => g.id === id && g.cadence === 'daily');
+  return switchedOn(id, 'daily', env);
+}
+
+/**
+ * Whether a head-to-head game is on (docs/DUELS.md): the same switch as a daily game's, for a game
+ * whose cadence is 'duel' (`{ "squirrels": { "enabled": true } }`).
+ */
+export function duelGameEnabled(id: string, env: Env = process.env): boolean {
+  return switchedOn(id, 'duel', env);
+}
+
+function switchedOn(id: string, cadence: 'daily' | 'duel', env: Env): boolean {
+  const seed = GAMES.find((g) => g.id === id && g.cadence === cadence);
   if (!seed) return false;
   const offered = listTenants().some((t) => t.status === 'active' && (!t.games || t.games.includes(id)));
   return (readOverrides(env)[id]?.enabled ?? seed.enabled ?? false) && offered;
@@ -291,6 +303,24 @@ export function seasonalGameEnabled(id: string, env: Env = process.env): boolean
 export function seasonPins(id: string, env: Env = process.env): { readonly firstDay?: string; readonly revealAt?: string } {
   const o = readOverrides(env)[id] ?? {};
   return { ...(typeof o.firstDay === 'string' ? { firstDay: o.firstDay } : {}), ...(typeof o.revealAt === 'string' ? { revealAt: o.revealAt } : {}) };
+}
+
+/**
+ * Whether Blackout is on: an operator has enabled it in AFTERCLASS_GAMES_FILE
+ * (`{ "blackout": { "enabled": true } }`). It is the launch week's event, not a game, so it has no
+ * registry entry; its days are the campus's launch day and the three after it (docs/BLACKOUT.md).
+ */
+export function blackoutEnabled(env: Env = process.env): boolean {
+  return readOverrides(env)[blackout.BLACKOUT]?.enabled === true;
+}
+
+/**
+ * The first day an operator pinned Blackout to (`{ "blackout": { "enabled": true, "firstDay": "2027-01-12" } }`),
+ * to rehearse it on a test site; null to run on the campus's launch day. A value that is not a day is ignored.
+ */
+export function blackoutFirstDay(env: Env = process.env): string | null {
+  const day = readOverrides(env)[blackout.BLACKOUT]?.firstDay;
+  return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) ? day : null;
 }
 
 /** Where Valentine's season stands on a campus's clock. */

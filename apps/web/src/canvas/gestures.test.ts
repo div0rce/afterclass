@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PAN_SLACK, clampAxis, fitCell, maxZoom, pinchScale, restAt } from './gestures';
+import { PAN_SLACK, clampAxis, crispCell, fitCell, maxZoom, pinchScale, restAt, tagSpot } from './gestures';
 
 describe('pinchScale', () => {
   it('scales by the finger-distance ratio, clamped', () => {
@@ -75,5 +75,55 @@ describe('maxZoom', () => {
     expect(maxZoom(10)).toBe(8); // never less than the 8× every board gets
     expect(maxZoom(1.5) * 1.5).toBeCloseTo(40); // a phone: deep enough for a thumb
     expect(maxZoom(0)).toBe(8); // nothing fitted yet
+  });
+});
+
+describe('crispCell', () => {
+  it('gives a cell a whole number of the pixels the screen really has', () => {
+    for (const dpr of [1, 2, 3]) expect((crispCell(9.7, dpr) * dpr) % 1).toBeCloseTo(0);
+    expect(crispCell(9.7, 1)).toBe(9);
+    expect(crispCell(9.7, 3)).toBeCloseTo(29 / 3); // a sharp phone gives up a third of a pixel, not most of one
+  });
+
+  it('leaves a tiny cell alone: rounding it down would shrink the whole board', () => {
+    expect(crispCell(2.9, 1)).toBe(2.9);
+  });
+});
+
+describe('tagSpot', () => {
+  const pads = { top: 60, bottom: 56, left: 0, right: 0 };
+  const cell = (middle: number, top: number, height = 28) => ({ middle, top, height });
+
+  it('stands above the pixel, clear of the finger, when there is room for a story', () => {
+    expect(tagSpot(cell(201, 300), 402, 634, pads)).toMatchObject({ side: 'above', edge: 288, left: 77, width: 248, tail: 124, brief: false });
+  });
+
+  it('goes below a pixel near the top, and stays out from under the keys at the foot', () => {
+    const spot = tagSpot(cell(201, 90), 402, 634, pads)!;
+    expect(spot).toMatchObject({ side: 'below', edge: 130, brief: false });
+    expect(spot.edge + spot.maxHeight).toBeLessThanOrEqual(634 - pads.bottom);
+  });
+
+  it('never leaves the screen at the sides, and its pointer still finds the pixel', () => {
+    const first = tagSpot(cell(14, 300), 402, 634, pads)!;
+    const last = tagSpot(cell(390, 300), 402, 634, pads)!;
+    expect(first.left).toBe(12);
+    expect(last.left + last.width).toBe(402 - 12);
+    expect(first.left + first.tail).toBe(32); // as near as a tag with round corners can point
+    expect(last.left + last.tail).toBe(370);
+  });
+
+  it('stands clear of the whole block a power-up would paint', () => {
+    expect(tagSpot(cell(201, 300, 84), 402, 634, pads)!.edge).toBe(288);
+    expect(tagSpot(cell(201, 90, 84), 402, 634, pads)!.edge).toBe(90 + 84 + 12);
+  });
+
+  it('keeps to one line where neither side has room for more', () => {
+    expect(tagSpot(cell(150, 110), 300, 240, pads)!.brief).toBe(true);
+  });
+
+  it('is gone with a pixel that has been dragged off the board', () => {
+    expect(tagSpot(cell(-20, 300), 402, 634, pads)).toBeNull();
+    expect(tagSpot(cell(201, 700), 402, 634, pads)).toBeNull();
   });
 });

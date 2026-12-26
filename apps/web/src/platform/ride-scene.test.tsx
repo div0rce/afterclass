@@ -18,19 +18,19 @@ const sharp = createRequire(require.resolve('next/package.json'))('sharp') as (f
 const pixels = (name: string) => sharp(file(name)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 
 describe('the sky over the ride', () => {
-  const at = (iso: string): RideSky => rideSky(new Date(iso), 'America/New_York');
+  const at = (iso: string): RideSky => rideSky(new Date(iso), TENANTS.find((t) => t.place)!);
 
   it('is the one campus has right now', () => {
     expect(at('2027-02-02T17:00:00Z')).toBe('day'); // noon
     expect(at('2027-02-03T04:00:00Z')).toBe('night'); // eleven at night
-    expect(at('2027-02-02T11:00:00Z')).toBe('dusk'); // six in the morning: sunrise is drawn as sunset is
+    expect(at('2027-02-02T12:10:00Z')).toBe('dusk'); // ten past seven: sunrise is drawn as sunset is
   });
 
   it('turns from day to sunset to night in that order, every season', () => {
     for (const day of ['2027-01-15', '2027-04-15', '2027-07-15', '2027-10-15']) {
       const seen: RideSky[] = [];
       for (let hour = 12; hour < 24; hour += 1) {
-        const sky = rideSky(new Date(`${day}T${hour}:30:00Z`), 'UTC');
+        const sky = rideSky(new Date(`${day}T${hour}:30:00Z`), {});
         if (seen.at(-1) !== sky) seen.push(sky);
       }
       expect(seen, day).toEqual(['day', 'dusk', 'night']);

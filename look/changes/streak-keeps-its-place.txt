@@ -1,2 +1,0 @@
-# The streak in the top bar is as wide before its count is in as after, so the tickets beside it never slide while a page loads (asked for Dec 25: no blipping). On a wide screen that moves the tickets a few pixels on every page.
-*

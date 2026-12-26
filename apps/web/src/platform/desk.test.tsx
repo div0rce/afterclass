@@ -15,6 +15,7 @@ describe('the staff desk', () => {
     expect(hrefs(html)).toContain('/moderation/quad');
     expect(hrefs(html)).toContain('/admin/growth');
     expect(hrefs(html)).toContain('/admin/visits');
+    expect(hrefs(html)).toContain('/admin/board');
     expect(html).toContain('Quad rules');
     expect(html).not.toContain('Not built yet');
   });
@@ -25,6 +26,7 @@ describe('the staff desk', () => {
     expect(hrefs(html)).not.toContain('/moderation/quad');
     expect(hrefs(html)).not.toContain('/admin/growth');
     expect(hrefs(html)).not.toContain('/admin/visits');
+    expect(hrefs(html)).not.toContain('/admin/board');
     expect(hrefs(html)).toContain('/admin/guilds');
   });
 

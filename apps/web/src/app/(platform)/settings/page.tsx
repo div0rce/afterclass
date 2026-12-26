@@ -161,6 +161,13 @@ const MAIL: ReadonlyArray<{ readonly key: keyof platform.MailSwitches; readonly 
     on: 'The weekly email is on.',
     off: 'No more weekly emails.',
   },
+  {
+    key: 'offers',
+    label: 'Tell me when my Afterclass+ is ending or I left a checkout',
+    detail: 'One notification and one email a month at most. Card problems are always emailed.',
+    on: 'Membership and checkout messages are on.',
+    off: 'No more membership and checkout messages.',
+  },
 ];
 
 function Messages({ player }: { readonly player: Player }): ReactElement {
@@ -326,7 +333,7 @@ function Sessions(): ReactElement {
   return (
     <Section title="Signed-in devices">
       <div className="ac-card">
-        <p>Signing in on a new phone or laptop keeps you signed in there for 30 days. If you lost a device or used a shared computer, sign out of all of them at once.</p>
+        <p>Lost a phone, or used a shared computer? Sign out everywhere at once.</p>
         {problem ? <Notice tone="bad">{problem}</Notice> : null}
         <div className="ac-actions">
           <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void everywhere()}>

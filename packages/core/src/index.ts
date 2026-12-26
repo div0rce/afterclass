@@ -27,3 +27,7 @@ export * as vote from './vote/index.js';
 export * as passing from './passing/index.js';
 export * as valentine from './valentine/index.js';
 export * as character from './character/index.js';
+export * as blackout from './blackout/index.js';
+export * as hall from './hall/index.js';
+export * as duel from './duel/index.js';
+export * as squirrels from './squirrels/index.js';

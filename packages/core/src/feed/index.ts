@@ -5,6 +5,7 @@
 // a stored event, so every count on it is a count of rows (ADR-0015).
 import type { ItemArt } from '../art/index.js';
 import type { DailySplitRow } from '../daily/index.js';
+import type { Side } from '../blackout/index.js';
 import type { HuntResult } from '../drops/index.js';
 import type { GuildSummary, PlayerCard } from '../platform/index.js';
 import type { StampId } from '../room/index.js';
@@ -159,7 +160,7 @@ interface CardBase {
 export interface TodayCard {
   readonly id: 'today';
   readonly kind: 'today';
-  /** The daily game: not offered here, waiting to be played, or done for the day. */
+  /** The daily game: none today (not offered here, or no prompts to ask), waiting to be played, or done for the day. */
   readonly daily: 'off' | 'open' | 'done';
   /** Days in a row, from the stored streak. Zero when signed out or none. */
   readonly streak: number;
@@ -380,6 +381,18 @@ export interface HuntCard {
   readonly result: HuntResult;
 }
 
+/** Blackout (docs/BLACKOUT.md): tonight's halls while it is on, then once who was brightest on the last night. */
+export interface BlackoutCard {
+  readonly id: string;
+  readonly kind: 'blackout';
+  readonly over: boolean;
+  readonly night: number;
+  readonly day: string;
+  readonly sides: readonly Side[];
+  /** The brightest sides, by zone. Empty until it is over. */
+  readonly winners: readonly string[];
+}
+
 /** A campus bracket that has finished (docs/BRACKET.md): what won, with the stored count of votes and of the players who cast them. */
 export interface BracketCard {
   readonly id: string;
@@ -475,10 +488,10 @@ export type DailyNewsCard = SettledCard | SaidCard;
 /** What happened to the reader, drawn from stored rows: it comes straight after Today. */
 export type YoursCard = SettledCard | AddedCard | HeldCard | TriedCard | TerritoryCard | StampedCard | SharedCard | StandingCard | WrappedOpenCard;
 /** What the whole campus is told, drawn from stored rows: it comes before the news. */
-export type CampusCard = SaidCard | ResultCard | HuntCard | BracketCard | RoomWeekCard | EventCard | NoteCard;
+export type CampusCard = BlackoutCard | SaidCard | ResultCard | HuntCard | BracketCard | RoomWeekCard | EventCard | NoteCard;
 export type StoredCard = YoursCard | CampusCard;
 export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'held', 'tried', 'territory', 'stamped', 'shared', 'standing', 'wrapped'];
-export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['said', 'result', 'hunt', 'bracket', 'roomweek', 'event', 'note'];
+export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['blackout', 'said', 'result', 'hunt', 'bracket', 'roomweek', 'event', 'note'];
 export const isStoredCard = (card: FeedCard): card is StoredCard => (YOURS_KINDS as readonly string[]).includes(card.kind) || (CAMPUS_KINDS as readonly string[]).includes(card.kind);
 /** The news the catch-up always keeps room for, however many stored cards there are. */
 export const NEWS_FLOOR = 3;
@@ -622,3 +635,4 @@ export interface MixMark {
 }
 export * from './mix.js';
 export * from './sponsor.js';
+export * from './slot-book.js';

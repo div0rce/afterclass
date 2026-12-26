@@ -27,9 +27,12 @@ import type { ReadinessCheck } from './routes/health.js';
 import { clampCooldownMs } from './services/cooldown.js';
 import { placementBatcher, type PlacementDeps } from './services/placement.js';
 import { RedisRateCounter, type RateCounter } from './services/rate-counter.js';
+import { weatherFromEnv } from './platform/weather.js';
 import { ucomputeFromEnv } from './services/ucompute.js';
 import { redactingLogger } from './security/redact.js';
-import { keyringFromEnv } from './security/secrets.js';
+import { keyringFromEnv, type Keyring } from './security/secrets.js';
+import { isSquareEnvironment, SquareRest } from './platform/square.js';
+import type { Registers } from './platform/registers.js';
 
 const VERIFICATION_TTL_SECONDS = 15 * 60;
 // How long a sign-in lasts (absolute, not extended by use). One session covers every game.
@@ -171,9 +174,22 @@ export function loadPayments(env: Record<string, string | undefined>): { payment
   const shopPrices = { ...(shopMonth ? { month: shopMonth } : {}), ...(shopYear ? { year: shopYear } : {}) };
   const plans = shopMonth || shopYear ? ` Shop plans: ${[shopMonth ? 'monthly' : '', shopYear ? 'yearly' : ''].filter(Boolean).join(' and ')}.` : ' Shop plans are not sold (STRIPE_PRICE_SHOP_MONTHLY and STRIPE_PRICE_SHOP_YEARLY are not set).';
   return {
-    payments: { stripe: new StripeRest({ secretKey }), priceId, webhookSecret, prices, ...(sponsorTax ? { sponsorTax } : {}), ...(shopMonth || shopYear ? { shopPrices } : {}) },
+    payments: { stripe: new StripeRest({ secretKey }), test: mode === 'test', priceId, webhookSecret, prices, ...(sponsorTax ? { sponsorTax } : {}), ...(shopMonth || shopYear ? { shopPrices } : {}) },
     note: `Afterclass+ is on (Stripe ${mode} mode).${store}${billing}${plans}`,
   };
+}
+
+/**
+ * Shops' own registers (docs/SPONSORS.md §19). A shop can connect Square only when the app's id and
+ * secret, which Square they are for, and a key to encrypt the shop's tokens with are all set.
+ */
+export function loadRegisters(env: Record<string, string | undefined>, ring: Keyring | null): { registers?: Registers; note: string } {
+  const appId = env['SQUARE_APP_ID']?.trim();
+  const secret = env['SQUARE_APP_SECRET']?.trim();
+  const environment = env['SQUARE_ENVIRONMENT']?.trim();
+  if (!appId || !secret || !isSquareEnvironment(environment)) return { note: 'Shops cannot connect Square: SQUARE_APP_ID, SQUARE_APP_SECRET and SQUARE_ENVIRONMENT (production or sandbox) are not all set.' };
+  if (!ring) return { note: "Shops cannot connect Square: SECRETS_KEYRING is not set, and a shop's tokens are never stored unencrypted." };
+  return { registers: { reader: new SquareRest({ appId, secret, environment }), ring }, note: `Shops can connect Square (${environment}).` };
 }
 
 /**
@@ -192,9 +208,9 @@ export function cataloguePrices(raw: string | undefined): Readonly<Record<string
 }
 
 export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<RuntimeApp> {
-  // The keyring for third-party secrets at rest (docs/SECURITY.md §17a). Nothing stores one yet; it is
-  // read here so a malformed SECRETS_KEYRING stops the API at boot, not at the first token it writes.
-  keyringFromEnv(process.env);
+  // The keyring for third-party secrets at rest (docs/SECURITY.md §17a). Read first, so a malformed
+  // SECRETS_KEYRING stops the API at boot, not at the first token it writes.
+  const registers = loadRegisters(process.env, keyringFromEnv(process.env));
   // Group commit for placements (docs/PERFORMANCE.md §21c). Read here so a bad value stops boot.
   const placeBatch = placementBatchConfig(process.env);
   let placement: PlacementDeps | undefined;
@@ -385,7 +401,9 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
             ...(HASH_SECRET ? { hashSecret: HASH_SECRET } : {}),
             ...(isTestSite(process.env) ? { testSite: true as const } : {}),
             ...(payments.payments ? { payments: payments.payments } : {}),
+            ...(registers.registers ? { registers: registers.registers } : {}),
             ...(sidecar.ucompute ? { ucompute: sidecar.ucompute } : {}),
+            weather: weatherFromEnv(process.env, (m, err) => void process.stderr.write(`[weather] ${m} (${err instanceof Error ? err.message : String(err)})\n`)),
           },
         }
       : {}),
@@ -431,6 +449,7 @@ export async function createRuntimeApp(opts: RuntimeAppOptions = {}): Promise<Ru
   if (textsNote) app.log.info(textsNote);
   if (pushNote) app.log.info(pushNote);
   if (platformRepo) app.log.info(payments.note);
+  if (platformRepo) app.log.info(registers.note);
   if (platformRepo) app.log.info(sidecar.note);
 
   const quad = app.quad;

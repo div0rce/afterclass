@@ -420,6 +420,47 @@ Every payment received or taken back is one row in `money_events`, so there is o
 - **Read.** `GET /api/v1/staff/money` (admin): totals by source and currency, and `audit`: how many payments on record have no event (`missing`, above zero only until the next pass) and how many store or invoice events no longer match a record (`extra`, which should be zero), for the same campus as the totals.
 - **Tests.** `platform-money.integration.test.ts` (posting once, refunds, settling, load-test accounts, the offer window, campus scope, the ledger adding up to the records) and `money-rules.test.ts`.
 
+## 16. The leak finder (ADR-0038)
+
+`GET /api/v1/staff/leaks` lists money that nearly came in and did not, from the same records as the ledger. One read, no writes, totals only.
+
+| Leak | Counted when | Price |
+| --- | --- | --- |
+| `plus_failing` | a subscription is `past_due` | what it renews at |
+| `plus_leaving` | it is paid up and set to end | what it renews at |
+| `plus_quiet` | it is active, two weeks old or more, and its player has not been here for 14 days | what it renews at |
+| `plus_unpaid` | a checkout was opened 1 to 28 days ago and no subscription followed | what Afterclass+ sells for now |
+| `plus_ended` | a member's last subscription ended in the last 90 days and they have none | what it renewed at |
+| `store_unpaid` | a store checkout ran out in the last 28 days and the player has not bought that product since | what the product last sold for |
+| `shop_failing`, `shop_leaving` | a shop's plan is `past_due`, or active and set to end | what it renews at |
+| `shop_overdue` | a sent invoice is past its due day and not paid or void | its amount |
+| `shop_unopened` | a plan was opened for a shop over 3 days ago and never paid | none on record |
+
+- **Once each.** A player with several unpaid checkouts for one product, or several ended subscriptions, is one, at the last. A member who left and then opened a checkout is `plus_unpaid` only.
+- **What comes back** is measured for four of them, over losses too old to still be a lead and at most a year old: store checkouts later paid, ended members who subscribed again, and, from the save and win back rows (`NOTIFICATIONS.md` §15, message or not), members leaving and Afterclass+ checkouts left who paid within 28 days. The rest are held (`worth` null) until something records what came of them.
+- **Left out:** load-test, deleted and banned accounts, players who said they are under 18, currencies other than US dollars.
+- **Tests.** `platform-leaks.integration.test.ts` and `leaks-rules.test.ts`.
+
+## 17. The money board (ADR-0040)
+
+`GET /api/v1/staff/board` gathers the ledger, the leak finder, the brain and the judge into facts, and `/admin/board` draws them. Nothing is written, nobody is named, load-test accounts are left out. `days` is 1 to 90 (default 30). An answer is used again for a minute.
+
+| Section | What it holds | From |
+|---|---|---|
+| `money` | net per source and currency; per player who played; how many paid; whether ledger and records agree | `money_events`, `active_days` |
+| `why` | each source against the same number of days before: payments, average payment, money taken back | `money_events` |
+| `features` | what the players who opened a feature paid for anything, per player, over 28 days at most | `sittings`, `money_events` |
+| `offers` | each homepage offer in player-days, and the payments within 24 hours of it | `decisions`, `money_events` |
+| `leaks` | §16 | the leak finder |
+| `brain` | its picks over the last day, and what it expected from them | `decisions.thought` |
+| `tests` | each judged experiment with its dates, range and winner, once read; for the operator only | `experiment_reads` |
+| `gaps` | what no record can answer | nothing |
+
+- **Kinds.** `live` is counted. `test` is money taken while the Stripe key is a test key. `guess` is a forecast. `unmeasured` has no number.
+- **Small groups.** A feature opened by fewer than 10 players shows no money. Players under 18 have no account on their visits, so they are in no feature's money.
+- **Ask.** `POST /api/v1/staff/board/ask` with `{ question }` (200 characters) answers from the facts only (`UCOMPUTE.md` §3a).
+- **Tests.** `board-rules.test.ts`, `platform-board.integration.test.ts`, `desk-board.test.tsx`.
+
 ## Document control
 
 - **Grounded in:** ADR-0013, ADR-0015; Stripe's documentation for Managed Payments, Checkout Sessions,

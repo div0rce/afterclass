@@ -7,7 +7,7 @@ import Fastify from 'fastify';
 import websocketPlugin from '@fastify/websocket';
 import cookiePlugin from '@fastify/cookie';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
-import { gameplay } from '@quad/core';
+import { gameplay, platform as contracts } from '@quad/core';
 import { SubscriptionRegistry } from '@quad/realtime';
 import errorsPlugin from './plugins/errors.js';
 import securityHeadersPlugin from './plugins/security-headers.js';
@@ -15,6 +15,7 @@ import accessLogPlugin from './plugins/access-log.js';
 import { makeMetricsPlugin } from './plugins/metrics.js';
 import { MetricsRegistry } from './metrics/registry.js';
 import type { UCompute } from './services/ucompute.js';
+import { fixedWeather, type WeatherSource } from './platform/weather.js';
 import tenantPlugin from './plugins/tenant.js';
 import tenantCorsPlugin from './plugins/tenant-cors.js';
 import { makeIdentityPlugin, type IdentityResolver } from './plugins/identity.js';
@@ -61,12 +62,16 @@ import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
+import { createBlackout, makeBlackoutRoutes } from './platform/blackout.js';
+import { createDuels, makeDuelRoutes } from './platform/duel.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
 import { createValentine, makeValentineRoutes } from './platform/valentine.js';
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
 import { createSittings, makeSittingsRoutes, sittingSignalOf, type Sittings } from './platform/sittings.js';
 import { makeBrainRoutes } from './platform/brain.js';
+import { createJudgePass, makeJudgeRoutes } from './platform/judge.js';
+import { makeBoardRoutes } from './platform/board.js';
 import { createMoneyPass, makeMoneyRoutes } from './platform/money.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
@@ -77,11 +82,16 @@ import { createMoments } from './platform/moments-feed.js';
 import { MOMENT_GAMES } from './platform/moments-games.js';
 import { makeWrappedRoutes } from './platform/wrapped.js';
 import { runReleaseAlerts } from './platform/releases.js';
+import { createWinbackPass } from './platform/winback.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeAmbassadorRoutes } from './platform/ambassadors.js';
 import { makeSponsorRoutes, purgeCoupons } from './platform/sponsors.js';
+import { createProofPass, makeProofRoutes } from './platform/proof.js';
+import { makeFloorRoutes } from './platform/floor.js';
+import { makeSlotRoutes } from './platform/slots.js';
 import { makeSponsorPlanRoutes } from './platform/sponsor-plans.js';
+import { readRegisters, type Registers } from './platform/registers.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { makeNameFirst } from './platform/name-first.js';
 import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
@@ -94,6 +104,7 @@ import { makeNextRoutes, sweepDecisions } from './platform/next.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
+import { createPassingSweep, makePassingRoutes } from './platform/passing.js';
 import { makePushRoutes } from './platform/push/routes.js';
 import { createPush } from './platform/push/service.js';
 import type { PushTransport } from './platform/push/transport.js';
@@ -146,8 +157,12 @@ export interface BuildAppOptions {
     readonly pushTransport?: PushTransport;
     /** Afterclass+ through Stripe. Left out, subscriptions are "not open": every money route answers 503. */
     readonly payments?: Payments;
+    /** Shops' own registers. Left out, none can be connected; totals can still be typed in. */
+    readonly registers?: Registers;
     /** The local UCompute sidecar. Left out, names are checked by the rules alone (docs/UCOMPUTE.md). */
     readonly ucompute?: UCompute;
+    /** Absent: always clear. */
+    readonly weather?: WeatherSource;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -286,7 +301,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
       ...(opts.platform.testSite ? { testSite: opts.platform.testSite } : {}),
       ...(opts.platform.payments ? { payments: opts.platform.payments } : {}),
+      ...(opts.platform.registers ? { registers: opts.platform.registers } : {}),
       ...(opts.platform.ucompute ? { ucompute: opts.platform.ucompute } : {}),
+      weather: opts.platform.weather ?? fixedWeather('clear'),
       quadCharges: async (tenantId, userId) => (quadGame ? ((await quadGame.state(tenantId, userId))?.me?.charges ?? null) : null),
     };
     const ucompute = opts.platform.ucompute;
@@ -329,7 +346,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeInviteRoutes(platform));
     await app.register(makeAmbassadorRoutes(platform));
     await app.register(makeSponsorRoutes(platform));
-    await app.register(makeSponsorPlanRoutes(platform));
+    await app.register(makeSponsorPlanRoutes(platform, { cookieSecure }));
     await app.register(makeOnboardingRoutes(platform));
     const sessionStore = opts.auth?.sessionStore;
     await app.register(makeAccountRoutes(platform, sessionStore ? { endAll: (userId) => sessionStore.revokeAllForUser(userId), clearCookies: clearSessionCookies } : undefined));
@@ -356,6 +373,13 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const dailyGame = createDaily(platform);
     app.decorate('runDaily', dailyGame.sweep);
     await app.register(makeDailyRoutes(platform, dailyGame));
+    // Head-to-head games (docs/DUELS.md): each behind its game registry entry. Live matches tick inside the
+    // route plugin; the listener deletes old finished matches each hour.
+    const duels = createDuels(platform, (who, game) => {
+      if (contracts.isViewSurface(game)) sittings?.signal(who, { kind: 'did', surface: game, did: 'duel.play' });
+    });
+    app.decorate('runDuels', duels.sweep);
+    await app.register(makeDuelRoutes(platform, duels));
     // The campus bracket (docs/BRACKET.md): behind its game registry entry; the listener closes ended rounds each minute.
     const campusBracket = createCampusBracket(platform);
     app.decorate('runBracket', campusBracket.sweep);
@@ -364,26 +388,37 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const valentineGame = createValentine(platform);
     app.decorate('runValentine', valentineGame.sweep);
     await app.register(makeValentineRoutes(platform, valentineGame));
+    // Blackout (docs/BLACKOUT.md), the launch week's event: off until an operator enables it.
+    await app.register(makeBlackoutRoutes(platform, createBlackout(platform)));
     await app.register(makeDropsRoutes(platform));
     await app.register(makeRoomRoutes(platform));
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
     await app.register(makeMoneyRoutes(platform));
-    await app.register(makeBrainRoutes(platform));
+    await app.register(makeBoardRoutes(platform));
+    await app.register(makeJudgeRoutes(platform));
     const moments = createMoments(platform, MOMENT_GAMES);
+    await app.register(makeBrainRoutes(platform));
     await app.register(makeFeedRoutes(platform, dailyGame, moments));
     await app.register(makeFeedMixRoutes(platform, moments));
     await app.register(moments.routes);
     await app.register(makeFeedNoteRoutes(platform));
     await app.register(makeTimelapseRoutes(platform));
     await app.register(makeFeedSponsorRoutes(platform));
+    await app.register(makeProofRoutes(platform));
+    await app.register(makeFloorRoutes(platform));
+    await app.register(makeSlotRoutes(platform));
     await app.register(makeQuickRoutes(platform));
+    await app.register(makePassingRoutes(platform));
+    const sweepPassing = createPassingSweep(platform);
     await app.register(makeWrappedRoutes(platform));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
-    // notices), then closing ended guild weeks, then deleting expired sponsor coupon codes, then closing
+    // notices), then closing ended guild weeks, then deleting expired shop deals, then closing
     // homepage-card decisions past their 24-hour window (ADR-0021).
     const events = platform;
     const postMoney = createMoneyPass(events);
+    const writeProof = createProofPass(events);
+    const readExperiments = createJudgePass(events);
     app.decorate('runEvents', async () => {
       await runEvents(events);
       await closeGuildWeeks(events);
@@ -395,18 +430,26 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await moments.sweep();
       await sweepRooms(events);
       await sweepDeletedAccounts(events);
+      await sweepPassing();
       await sittings?.sweep();
       await postMoney();
+      await writeProof();
+      // Last: it reads what the steps above closed and posted.
+      await readExperiments();
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));
     // A ban cancels the banned player's Afterclass+ with Stripe, retried until Stripe confirms; and
     // store purchases whose checkout hold ended are settled with Stripe.
     app.decorate('runPlusSweep', () => runPlusSweep(events));
+    // What shops' registers sold with their Afterclass discount (docs/SPONSORS.md §19).
+    app.decorate('runRegisters', () => readRegisters(events));
     // Places in the duo queue that lapsed and pairs past their keep, for players who never come back.
     app.decorate('runPairingSweep', () => runPairingSweep(events));
     // One alert per player per new game, to those who asked (docs/NOTIFICATIONS.md §13).
     app.decorate('runReleaseAlerts', () => runReleaseAlerts(events));
+    // One message when a membership is ending or a checkout was left (docs/NOTIFICATIONS.md §15).
+    app.decorate('runWinback', createWinbackPass(events));
     await app.register(makeRivalRoutes(platform));
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeMarketRoutes(platform));

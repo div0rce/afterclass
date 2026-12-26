@@ -129,6 +129,19 @@ describe('the release flag', () => {
 describe('the day on the feed', () => {
   const read = async (p: Player | null, q = ''): Promise<feed.FeedCard[]> => (await call<feed.FeedResponse>(world, p, 'GET', `/api/v1/feed${q}`)).body.cards;
 
+  it('never says the five are up on a day the bank cannot fill, and picks no prompts by asking', async () => {
+    const ana = await signIn(world, 'ana');
+    expect((await read(ana))[0]).toMatchObject({ kind: 'today', daily: 'off', result: null });
+    expect((await read(null, '?campus=rutgers'))[0]).toMatchObject({ kind: 'today', daily: 'off' });
+    await bank();
+    expect((await read(ana))[0]).toMatchObject({ kind: 'today', daily: 'open' });
+    expect(await prisma.dailyDay.count()).toBe(0);
+    // The day has the last prompts in the bank: it still has its game once they are picked.
+    expect((await get(ana)).status).toBe('ready');
+    expect(await prisma.dailyDay.count()).toBe(1);
+    expect((await read(ana))[0]).toMatchObject({ kind: 'today', daily: 'open' });
+  });
+
   it('shows your five on the Today card, then the settled day and how the campus split', async () => {
     await bank(2);
     const ana = await signIn(world, 'ana');

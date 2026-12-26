@@ -1,6 +1,6 @@
 /* apps/web — the room (rm-*). Art first (docs/DESIGN.md): the room is the whole screen, seen
-   corner-on, on the room's coral. Everything pressed floats over it: a plate at the top, round keys
-   along the bottom, and an ink sheet that slides up over the floor. Shadows are hard and fall down
+   corner-on, against the night. What is pressed floats over it: a dock of keys along the bottom, one
+   ink row that opens in its place, and the tickets in the top corner. Shadows are hard and fall down
    and to the right. Type comes in four sizes (name, body, small, key); gaps are multiples of 4. */
 
 html:has(.rm-game) {
@@ -40,12 +40,12 @@ html:has(.rm-game) {
 }
 
 .rm-bad {
+  display: inline-block;
   color: var(--ink);
   background: var(--bad);
   padding: 4px 8px;
   border-radius: 8px;
 }
-
 
 /* ---- Outside: the rest of the building, dark, with friends' windows -------------------------------- */
 
@@ -63,52 +63,16 @@ html:has(.rm-game) {
   left: 0;
   top: 0;
   z-index: 0;
-  --wall-a: #1d2350;
-  --wall-b: #151a3c;
-  --roof: #1b2150;
-  --glass: #0e1230;
 }
 
-.rm-out[data-season='winter'] {
-  --roof: #343c70;
-}
-
-.rm-out-roof,
 .rm-out-face {
   transform-origin: 0 0;
 }
 
-/* The L of roof: the whole floor, less the corner that is the room. A parapet runs round it. */
-.rm-out-roof {
-  background: var(--roof);
-  box-shadow: inset 0 0 0 4px var(--wall-a), inset 0 0 0 5px #0b0d1c;
-  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%);
-}
-
-/* A face: brick courses, and a band at every floor. */
-.rm-out-face {
-  background:
-    linear-gradient(#0b0d1c 0 2px, transparent 2px) 0 0 / 100% 48px,
-    repeating-linear-gradient(rgb(11 13 28 / 0.22) 0 1px, transparent 1px 8px),
-    var(--wall-a);
-  box-shadow: inset 0 0 0 1px #0b0d1c;
-}
-
-.rm-out-face--right {
-  background:
-    linear-gradient(#0b0d1c 0 2px, transparent 2px) 0 0 / 100% 48px,
-    repeating-linear-gradient(rgb(11 13 28 / 0.22) 0 1px, transparent 1px 8px),
-    var(--wall-b);
-}
-
 .rm-out-pane {
-  background: var(--glass);
-  box-shadow: 0 0 0 1px #0b0d1c, inset 0 -3px 0 #2a3070;
-}
-
-/* Blinds down. */
-.rm-out-pane[data-blind] {
-  background: repeating-linear-gradient(#232a5c 0 2px, var(--glass) 2px 4px);
+  box-sizing: border-box;
+  border: 2px solid #f1efe6;
+  box-shadow: 0 0 0 1px #0b0d1c;
 }
 
 /* A friend's floor: every window of it dim when they have not played today, warm when they have. The
@@ -122,13 +86,13 @@ html:has(.rm-game) {
   position: absolute;
 }
 
-.rm-out-pane--friend {
+.rm-out-home > .rm-out-pane {
   display: grid;
   place-items: end center;
   background: #2a3070;
 }
 
-.rm-out-home[data-lit] > .rm-out-pane--friend {
+.rm-out-home[data-lit] > .rm-out-pane {
   background: linear-gradient(#ffe9a8, #ffc857);
   box-shadow: 0 0 0 1px #0b0d1c, inset 0 -3px 0 #c9892a, 0 0 10px 2px rgb(255 200 87 / 0.35);
 }
@@ -245,37 +209,8 @@ html:has(.rm-game) {
   overflow: hidden;
   cursor: grab;
   touch-action: none;
-  /* The sky the building stands in: the hour on the campus clock, kept low so the room is the light. */
-  background: linear-gradient(#070914, #141a40 70%);
-}
-
-.rm-view[data-light='dawn'] {
-  background: linear-gradient(#1d1a3d, #5a3a5e 62%, #8a5560);
-}
-
-.rm-view[data-light='day'] {
-  background: linear-gradient(#1c2f5e, #2f5288 70%);
-}
-
-.rm-view[data-light='dusk'] {
-  background: linear-gradient(#15122f, #4a2a5a 60%, #8a4048);
-}
-
-/* Stars, at night and as it gets dark: single cells, so they stay pixels. */
-.rm-view[data-light='night']::before,
-.rm-view[data-light='dusk']::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 2px;
-  height: 2px;
-  color: #f7f4ea;
-  box-shadow:
-    8vw 14vh, 22vw 7vh, 37vw 19vh, 55vw 9vh, 71vw 16vh, 88vw 6vh, 94vw 24vh, 14vw 30vh,
-    46vw 27vh, 63vw 33vh, 80vw 30vh, 30vw 38vh, 5vw 45vh, 92vw 44vh;
-  opacity: 0.7;
-  pointer-events: none;
+  /* The first moment, before the sky is on the screen. */
+  background: #101845;
 }
 
 .rm-game:has(.rm-view) {
@@ -334,12 +269,29 @@ html:has(.rm-game) {
   overflow: visible;
 }
 
-.rm-wall > .rm-paint {
-  box-shadow: inset 0 -5px 0 rgb(11 13 28 / 0.55);
+.rm-wall--side > .rm-paint {
+  filter: brightness(0.86);
 }
 
-.rm-wall--side > .rm-paint {
-  filter: brightness(0.8);
+/* The skirting board, in the window frame's white: a lit edge, a face, a shade, and the line of the floor. */
+.rm-skirt {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5px;
+  background: linear-gradient(#0b0d1c 0 0.5px, #fff 0.5px 1px, #f7f4ea 1px 3px, #d8d4e6 3px 4px, #a6a5c8 4px 4.5px, #0b0d1c 4.5px);
+  pointer-events: none;
+}
+
+/* The corner the walls meet in is a little darker, in two steps. */
+.rm-skirt::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 8px;
+  height: 48px;
+  background: linear-gradient(90deg, rgb(11 13 28 / 0.26) 0 3px, rgb(11 13 28 / 0.12) 3px);
 }
 
 .rm-floor {
@@ -349,9 +301,37 @@ html:has(.rm-game) {
 .rm-grid {
   inset: 0;
   background:
-    linear-gradient(90deg, rgb(11 13 28 / 0.16) 1px, transparent 1px) 0 0 / 16px 16px,
-    linear-gradient(rgb(11 13 28 / 0.16) 1px, transparent 1px) 0 0 / 16px 16px;
+    linear-gradient(90deg, rgb(11 13 28 / 0.24) 0 2px, rgb(11 13 28 / 0.12) 2px 4px, transparent 4px),
+    linear-gradient(rgb(11 13 28 / 0.24) 0 2px, rgb(11 13 28 / 0.12) 2px 4px, transparent 4px),
+    linear-gradient(90deg, rgb(11 13 28 / 0.1) 0.5px, transparent 0.5px) 0 0 / 16px 16px,
+    linear-gradient(rgb(11 13 28 / 0.1) 0.5px, transparent 0.5px) 0 0 / 16px 16px;
   pointer-events: none;
+}
+
+/* Light and shade (docs/ROOM.md 2c): shadows are solid ink in one layer that is seen through, the
+   window's light is on the floor, and the hour lies over everything. None of them takes a press. */
+.rm-shades,
+.rm-beam,
+.rm-hour {
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.rm-shades {
+  fill: var(--ink);
+  opacity: 0.3;
+}
+
+.rm-hour {
+  z-index: 90;
+  mix-blend-mode: multiply;
+  transition: opacity 0.2s;
+}
+
+.rm-hour[data-off] {
+  opacity: 0;
 }
 
 .rm-slab {
@@ -388,26 +368,24 @@ html:has(.rm-game) {
   pointer-events: none;
 }
 
-.rm-loft[data-see] .rm-tile--lit {
-  pointer-events: auto;
-}
-
 .rm-deck {
-  background: repeating-linear-gradient(90deg, #e89a14 0 7px, #a85a2e 7px 8px);
+  background:
+    linear-gradient(#efb877 0.5px, transparent 0.5px) 0 0.5px / 100% 8px,
+    linear-gradient(#7c4425 0.5px, #d1925a 0.5px) 0 0 / 100% 8px;
   box-shadow: inset 0 0 0 1px var(--ink);
   cursor: pointer;
 }
 
 .rm-slab--deck.rm-slab--left {
-  background: #a85a2e;
+  background: #ab6737;
 }
 
 .rm-slab--deck.rm-slab--right {
-  background: #6b3a1e;
+  background: #7c4425;
 }
 
 .rm-post {
-  background: #6b3a1e;
+  background: linear-gradient(90deg, #d1925a 0 1px, #ab6737 1px 1.5px, #7c4425 1.5px);
   box-shadow: inset 0 0 0 0.5px var(--ink);
 }
 
@@ -416,6 +394,15 @@ html:has(.rm-game) {
 }
 
 .rm-window {
+  display: grid;
+  width: 100%;
+  height: 100%;
+}
+
+.rm-window > .ac-pixels,
+.rm-cork > .ac-pixels {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }
@@ -430,27 +417,17 @@ html:has(.rm-game) {
   }
 }
 
-
 .rm-cork {
   z-index: 1;
   padding: 0;
   border: 0;
   border-radius: 0;
-  background:
-    radial-gradient(#8f4a24 18%, transparent 20%) 0 0 / 4px 4px,
-    #c98a4b;
-  box-shadow: inset 0 0 0 2px #6b3a1e;
+  background: none;
   cursor: pointer;
 }
 
 .rm-cork:disabled {
   cursor: default;
-}
-
-.rm-cork[data-open] {
-  outline: 2px dashed var(--paper);
-  outline-offset: -2px;
-  animation: rm-pulse 0.8s steps(2) infinite;
 }
 
 .rm-pin {
@@ -492,15 +469,11 @@ html:has(.rm-game) {
   filter: drop-shadow(1px 0 0 var(--paper)) drop-shadow(-1px 0 0 var(--paper)) drop-shadow(0 1px 0 var(--paper)) drop-shadow(0 -1px 0 var(--paper));
 }
 
-.rm-piece[data-moving] {
-  opacity: 0.35;
-}
-
 .rm-piece:focus-visible {
   outline: 1px solid var(--paper);
 }
 
-/* The picked piece can be slid where it stands: it takes a drag of its own, and the board stays put. */
+/* The picked piece can be slid where it is: it takes a drag of its own, and the board stays put. */
 .rm-piece[data-grip] {
   cursor: grab;
   touch-action: none;
@@ -516,13 +489,18 @@ html:has(.rm-game) {
   opacity: 0.85;
 }
 
-/* Under it: the quarter steps of the tiles round it, and the floor it would take there. */
+/* Under it: the quarter steps of the tiles round it, and the floor or wall it would take there. */
 .rm-steps {
   background:
     linear-gradient(90deg, rgb(247 244 234 / 0.2) 1px, transparent 1px) 0 0 / 4px 4px,
     linear-gradient(rgb(247 244 234 / 0.2) 1px, transparent 1px) 0 0 / 4px 4px;
   box-shadow: inset 0 0 0 1px rgb(247 244 234 / 0.2);
   pointer-events: none;
+}
+
+.rm-wall > .rm-steps,
+.rm-wall > .rm-foot {
+  z-index: 1;
 }
 
 .rm-foot {
@@ -564,12 +542,7 @@ html:has(.rm-game) {
   pointer-events: none;
 }
 
-/* The shadow at their feet reaches a cell past the box. */
-.rm-me > svg {
-  overflow: visible;
-}
-
-/* A tile: nothing to see until it is pressed, lit when the carried piece can go there. */
+/* A tile: nothing to see until it is pressed, or waiting for a piece from the row. */
 .rm-tile {
   padding: 0;
   border: 0;
@@ -584,16 +557,8 @@ html:has(.rm-game) {
   box-shadow: inset 0 0 0 1px var(--paper);
 }
 
-.rm-tile--lit {
-  background: rgb(247 244 234 / 0.34);
-  box-shadow: inset 0 0 0 1px var(--paper);
-  animation: rm-pulse 0.8s steps(2) infinite;
-}
-
-.rm-tile--lit:hover,
 .rm-tile:focus-visible {
   background: var(--paper);
-  animation: none;
   outline: none;
 }
 
@@ -620,85 +585,71 @@ html:has(.rm-game) {
   pointer-events: auto;
 }
 
-.rm-plate {
-  display: grid;
-  gap: 4px;
+/* Whose room it is, in one line: only a visit and a kept room need to say. */
+.rm-who {
+  display: flex;
   min-width: 0;
-  margin-right: auto;
-  padding: 8px 12px;
-  border-radius: 12px;
+  max-width: calc(100% - 64px);
+  min-height: 48px;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 24px;
   background: var(--ink);
   color: var(--paper);
-  box-shadow: 4px 4px 0 var(--shade);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  line-height: 1;
+  box-shadow: 0 4px 0 var(--shade);
 }
 
-.rm-plate .rm-name {
-  font-size: 1.25rem;
-}
-
-.rm-plate .rm-term {
-  color: var(--room);
-}
-
-/* The owner's Instagram on the door plate: one quiet line, a full-height tap. */
-.rm-ig {
-  display: inline-flex;
+.rm-who > a {
+  display: flex;
+  min-width: 0;
+  min-height: 48px;
   align-items: center;
-  min-height: 44px;
-  margin: -8px 0;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--paper);
-  font-size: 0.8125rem;
-  font-weight: 700;
+  gap: 12px;
+  margin: 0 -16px 0 -8px;
+  padding-right: 16px;
+  border-radius: 24px;
+  color: inherit;
   text-decoration: none;
+}
+
+.rm-who > a > span:last-child {
+  overflow: hidden;
+  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.rm-ig:focus-visible {
-  outline: 3px solid var(--paper);
-  outline-offset: 2px;
-}
-
-/* A party is on: a key under the term that opens the shelves where its pieces are. */
-.rm-party {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  margin: 4px -4px -4px;
-  padding: 0 12px;
-  border-radius: 8px;
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 800;
-  text-decoration: none;
-  box-shadow: 2px 2px 0 var(--room);
-}
-
-.rm-party:active {
-  transform: translate(2px, 2px);
-  box-shadow: none;
-}
-
-.rm-party:focus-visible {
+.rm-who > a:focus-visible {
   outline: 2px solid var(--paper);
   outline-offset: 2px;
 }
 
+/* The tickets: a key, since what is for sale is one press away. */
 .rm-purse {
   display: inline-flex;
   align-items: center;
   min-height: 48px;
+  margin-left: auto;
   padding: 0 16px;
+  border: 0;
   border-radius: 24px;
   background: var(--sun, #ffd635);
   color: var(--ink);
+  font: inherit;
   font-weight: 800;
-  text-decoration: none;
+  cursor: pointer;
   box-shadow: 0 4px 0 var(--shade);
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+}
+
+.rm-purse:active {
+  transform: translateY(4px);
+  box-shadow: none;
 }
 
 .rm-round {
@@ -746,20 +697,30 @@ html:has(.rm-game) {
   background: currentColor;
 }
 
-/* Down the right edge, under the top keys: one to see under the loft, and the two a mouse zooms with. */
+/* Down the right edge: a party's shelf, the kept rooms, one to see under the loft, and the two a mouse
+   zooms with. In your own room they start under the tickets. */
 .rm-side {
   position: absolute;
   right: 12px;
-  top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+  top: max(12px, env(safe-area-inset-top));
   z-index: 4;
   display: grid;
   justify-items: end;
   gap: 8px;
 }
 
+.rm-game[data-mine] .rm-side {
+  top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+}
+
 .rm-zoom {
   display: grid;
   gap: 8px;
+}
+
+.rm-party {
+  background: var(--paper);
+  color: var(--ink);
 }
 
 .rm-under[aria-pressed='true'] {
@@ -798,7 +759,15 @@ html:has(.rm-game) {
   box-shadow: 4px 4px 0 var(--shade);
 }
 
-/* Four keys over the bottom right, where a thumb rests: one step of the picked piece along each side of the room. */
+/* Nothing to say, nothing shown; it stays on the page so what comes next is read out. */
+.rm-bottom > .rm-line:empty {
+  position: absolute;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* Four keys over the bottom right, where a thumb rests: one step of the picked piece each way. */
 .rm-bottom > .rm-nudge {
   position: absolute;
   right: 12px;
@@ -809,42 +778,67 @@ html:has(.rm-game) {
   margin-bottom: 12px;
 }
 
-.rm-nudge-ne {
+.rm-way-ne {
   transform: rotate(90deg);
 }
 
-.rm-nudge-se {
+.rm-way-se,
+.rm-way-down {
   transform: rotate(180deg);
 }
 
-.rm-nudge-sw {
+.rm-way-sw {
   transform: rotate(270deg);
 }
 
+/* Five places on every screen, so a key stays where it was when the ones beside it change. */
 .rm-dock {
-  display: flex;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(56px, 72px));
+  gap: 4px;
+  justify-content: center;
+  width: 100%;
 }
 
 .rm-dock-key {
   display: grid;
   justify-items: center;
   gap: 8px;
-  min-width: 64px;
-  /* Room at the sides for the count that sits on the key's corner. */
-  padding: 0 4px;
+  min-width: 0;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--paper);
   font: inherit;
   font-size: 0.875rem;
   font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  /* Outlined in ink, so a label reads on a sunlit wall, on snow and on the night alike. */
+  text-shadow:
+    2px 0 var(--ink),
+    -2px 0 var(--ink),
+    0 2px var(--ink),
+    0 -2px var(--ink),
+    1px 1px var(--ink),
+    -1px 1px var(--ink),
+    1px -1px var(--ink),
+    -1px -1px var(--ink);
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .rm-dock-key .rm-round {
+  text-shadow: none;
   width: 56px;
   height: 56px;
+}
+
+/* A key two or three places wide is a bar: the one thing this dock is for, or the way out of it. */
+.rm-dock-key[data-wide] .rm-round {
+  width: 100%;
+  border-radius: 28px;
 }
 
 .rm-dock-key:hover .rm-round {
@@ -855,6 +849,26 @@ html:has(.rm-game) {
 .rm-dock-key:active .rm-round {
   transform: translateY(4px);
   box-shadow: 0 0 0 var(--shade);
+}
+
+.rm-dock-key:disabled {
+  cursor: default;
+}
+
+.rm-dock-key:disabled .rm-round {
+  transform: none;
+  background: var(--ink);
+  color: var(--dim);
+  box-shadow: 0 4px 0 var(--shade);
+}
+
+.rm-dock-key:focus-visible {
+  outline: none;
+}
+
+.rm-dock-key:focus-visible .rm-round {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
 }
 
 .rm-dock-key[data-first] .rm-round {
@@ -874,24 +888,9 @@ html:has(.rm-game) {
   border-radius: 12px;
   background: var(--paper);
   color: var(--ink);
+  text-shadow: none;
   font-size: 0.875rem;
   font-weight: 800;
-}
-
-/* The sheet: an ink counter that comes up over the floor. */
-.rm-sheet {
-  display: grid;
-  gap: 12px;
-  width: 100%;
-  max-height: 56vh;
-  padding: 12px 16px 16px;
-  border-radius: 20px;
-  background: var(--ink);
-  color: var(--paper);
-  box-shadow: 6px 6px 0 var(--shade);
-  overflow-y: auto;
-  touch-action: pan-y;
-  animation: rm-rise 140ms ease-out;
 }
 
 @keyframes rm-rise {
@@ -907,82 +906,11 @@ html:has(.rm-game) {
     transition: none;
   }
 
-  .rm-sheet,
   .rm-strip,
-  .rm-tile--lit,
-  .rm-cork[data-open],
   .rm-dock-key[data-first] .rm-round,
   .rm-fall {
     animation: none;
   }
-}
-
-.rm-sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.rm-sheet .rm-round {
-  background: var(--deck-2);
-  box-shadow: 0 4px 0 #000;
-}
-
-.rm-sheet .rm-key {
-  background: var(--room);
-  color: var(--room-ink);
-  box-shadow: 0 4px 0 #000;
-}
-
-.rm-sheet .rm-key--quiet {
-  background: transparent;
-  color: var(--paper);
-  box-shadow: none;
-}
-
-.rm-sheet .rm-key--bad {
-  background: var(--bad);
-  color: var(--ink);
-}
-
-.rm-sheet .rm-small {
-  color: var(--dim);
-  opacity: 1;
-}
-
-.rm-shelf {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-}
-
-.rm-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.rm-pins {
-  display: grid;
-  gap: 8px;
-}
-
-.rm-pinned {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-
-.rm-pinned .rm-card-art {
-  background: var(--deck-2);
-}
-
-.rm-pinned strong,
-.rm-pinned .rm-small {
-  display: block;
 }
 
 .rm-name {
@@ -998,14 +926,6 @@ html:has(.rm-game) {
   font-size: clamp(1.25rem, 5.4vw, 2rem);
 }
 
-.rm-term {
-  flex: none;
-  font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: 0.875rem;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
 .rm-line {
   min-height: 24px;
   font-size: 1rem;
@@ -1016,16 +936,17 @@ html:has(.rm-game) {
 
 .rm-tray {
   display: flex;
+  align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--ink);
+  padding: 4px 0 8px 8px;
   overflow-x: auto;
   scrollbar-width: none;
+  touch-action: pan-x;
 }
 
 .rm-slot {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
@@ -1065,52 +986,130 @@ html:has(.rm-game) {
 .rm-slot > * {
   width: 100%;
   height: 100%;
-  border-radius: 4px;
 }
 
-.rm-slot[data-kind='wallpaper'] > * {
-  border-radius: 50%;
+.rm-slot > .ac-art-pattern {
+  border-radius: 0;
 }
 
-.rm-tray[data-first] .rm-slot {
-  animation: rm-hop 0.9s steps(2) infinite;
+/* Paint is shown the way it goes on: a floor lies as a diamond, a wall leans back from the corner. */
+.rm-slot[data-kind='floor'] > .ac-art-pattern {
+  clip-path: polygon(50% 12%, 100% 50%, 50% 88%, 0 50%);
+}
+
+.rm-slot[data-kind='wallpaper'] > .ac-art-pattern {
+  clip-path: polygon(8% 0, 92% 34%, 92% 100%, 8% 66%);
+}
+
+/* What it costs, on a ticket over the foot of the slot. */
+.rm-slot > .rm-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: auto;
+  height: 20px;
+  padding: 0 8px;
+  background: var(--sun, #ffd635);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 20px;
+  transform: translateX(-50%);
+  /* Notched at the sides, like the ticket it is. */
+  clip-path: polygon(0 0, 100% 0, 100% 30%, calc(100% - 3px) 30%, calc(100% - 3px) 70%, 100% 70%, 100% 100%, 0 100%, 0 70%, 3px 70%, 3px 30%, 0 30%);
+}
+
+.rm-slot > .rm-tag[data-short] {
+  background: var(--dim);
+}
+
+/* A slot that says its name: who can come in. */
+.rm-slot--named {
+  grid-template-rows: 24px auto;
+  align-content: center;
+  gap: 4px;
+  width: 72px;
+  padding: 4px;
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.rm-slot--named > svg {
+  width: 24px;
+  height: 24px;
+}
+
+.rm-slot--named[aria-pressed='true'] {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+/* A name in the row: a friend, a kept room, whoever left a stamp. */
+.rm-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 64px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--deck-2);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #000;
+}
+
+.rm-chip:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+.rm-chip:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+.rm-star {
+  color: var(--sun, #ffd635);
+}
+
+.rm-mark {
+  display: grid;
+}
+
+.rm-rule {
+  flex: none;
+  width: 2px;
+  height: 48px;
+  margin: 0 4px;
+  background: var(--deck-2);
+}
+
+/* The one thing in its row, as wide as the row. */
+.rm-wide {
+  display: grid;
+  flex: 1;
+  min-height: 64px;
+  align-items: center;
+  font-weight: 700;
+}
+
+.rm-wide > .rm-key {
+  width: 100%;
 }
 
 @keyframes rm-hop {
   to {
     transform: translateY(-4px);
   }
-}
-
-/* The picked piece: its picture, where it came from, and what the owner can do with it. */
-.rm-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px 16px;
-  width: 100%;
-}
-
-.rm-card-art {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--ink);
-}
-
-.rm-card-art > .ac-pixels {
-  width: 100%;
-  height: 100%;
-}
-
-.rm-card-keys {
-  display: flex;
-  gap: 8px;
 }
 
 /* Keys: chunky, with a hard shadow that presses down. */
@@ -1170,40 +1169,6 @@ html:has(.rm-game) {
   color: var(--ink);
 }
 
-
-/* The picked piece floats on its own ink card. */
-.rm-bottom > .rm-card {
-  width: auto;
-  padding: 12px 16px;
-  border-radius: 16px;
-  background: var(--ink);
-  color: var(--paper);
-  box-shadow: 4px 4px 0 var(--shade);
-}
-
-.rm-bottom > .rm-card .rm-card-art {
-  background: var(--deck-2);
-}
-
-.rm-bottom > .rm-card .rm-key {
-  background: var(--room);
-  color: var(--room-ink);
-  box-shadow: 0 4px 0 #000;
-}
-
-.rm-bottom > .rm-card .rm-key--quiet {
-  background: transparent;
-  color: var(--paper);
-  box-shadow: none;
-}
-
-.rm-bottom > .rm-key--quiet {
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
-  box-shadow: 0 4px 0 var(--shade);
-}
-
 /* Stamps: marks pressed into ink squares. */
 .rm-ink {
   display: flex;
@@ -1242,7 +1207,10 @@ html:has(.rm-game) {
 
 /* ---- A door, shut, and the wait before a room opens ------------------------------------------------ */
 
+/* The hall outside a room, the same one the picture on its link shows (`roomCard` in og/cards.tsx):
+   whoever taps that picture lands where it was drawn. */
 .rm-shut {
+  --shade: #05060f;
   position: absolute;
   inset: 0;
   display: grid;
@@ -1250,7 +1218,22 @@ html:has(.rm-game) {
   justify-items: center;
   gap: 16px;
   padding: 72px 24px 24px;
+  background: #1b2052;
+  color: var(--paper);
   text-align: center;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.rm-shut > .rm-key {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.rm-shut > .rm-key--quiet,
+.rm-shut .rm-dock-key .rm-round {
+  background: #2a3070;
+  color: var(--paper);
 }
 
 /* A room that is opening: the night the building stands in and the floor's outline, so going from
@@ -1272,14 +1255,55 @@ html:has(.rm-game) {
 }
 
 .rm-door {
+  position: relative;
   display: grid;
   place-items: end center;
   width: 160px;
   height: 200px;
   padding: 12px 12px 0;
+  margin-bottom: 56px;
   border-radius: 16px 16px 0 0;
   background: var(--ink);
-  box-shadow: 8px 8px 0 var(--night);
+  box-shadow: 8px 0 0 var(--ink);
+}
+
+/* The skirting board and the floor, from wall to wall and down behind the words. */
+.rm-door::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  left: 50%;
+  bottom: -100vh;
+  width: 100vw;
+  height: calc(100vh + 16px);
+  transform: translateX(-50%);
+  background: linear-gradient(#2a3070 0 16px, #0b0e24 16px);
+}
+
+/* The light under the door, and the mat it falls on. */
+.rm-door::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 100%;
+  left: 20px;
+  width: 120px;
+  height: 20px;
+  border: 4px solid var(--ink);
+  border-radius: 6px;
+  background: #ff4d8f;
+  translate: 0 8px;
+}
+
+.rm-door-light {
+  position: absolute;
+  z-index: -1;
+  top: 100%;
+  left: -8px;
+  width: 168px;
+  height: 20px;
+  background: #ffd635;
+  transform: skewX(-24deg);
 }
 
 .rm-door-leaf {
@@ -1289,8 +1313,8 @@ html:has(.rm-game) {
   width: 100%;
   height: 100%;
   border-radius: 8px 8px 0 0;
-  background: var(--room);
-  color: var(--room-ink);
+  background: #19c2a0;
+  color: var(--ink);
   box-shadow:
     inset 8px 8px 0 rgb(255 255 255 / 0.25),
     inset -8px 0 0 rgb(11 13 28 / 0.2);
@@ -1306,63 +1330,56 @@ html:has(.rm-game) {
   line-height: 1;
 }
 
+/* An owner's mark is a tile of its own, as it is on the link's picture. */
+.rm-door-mark {
+  display: block;
+  width: 56px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--ink);
+}
+
+.rm-door-mark > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .rm-door-knob {
   position: absolute;
   right: 16px;
   top: 56%;
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: var(--ink);
-}
-
-.rm-label {
-  color: var(--dim);
-  font-size: 0.875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.rm-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.rm-choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 16px;
-  border: 2px solid var(--line);
-  border-radius: 12px;
-  background: var(--deck);
-  color: var(--paper);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.rm-choice[aria-pressed='true'] {
-  border-color: var(--room);
-  background: var(--room);
-  color: var(--room-ink);
+  border: 3px solid var(--ink);
+  background: #ffd635;
 }
 
 .rm-ask {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.rm-ask-line {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.rm-ask-line > .rm-small {
+  display: block;
+  color: var(--dim);
+  opacity: 1;
 }
 
 .rm-loan {
   position: relative;
   width: 100%;
-  height: 32px;
-  border-radius: 8px;
+  height: 48px;
+  border-radius: 12px;
   background: var(--deck-2);
   overflow: hidden;
 }
@@ -1376,51 +1393,21 @@ html:has(.rm-game) {
 .rm-loan-n {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
+  display: grid;
+  place-items: center;
   color: var(--paper);
-  font-size: 0.875rem;
   font-weight: 700;
   mix-blend-mode: difference;
 }
 
-.rm-visitors {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-}
-
-.rm-visitor {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  color: var(--paper);
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.rm-visitor .rm-small {
-  margin-left: auto;
-}
-
-
-.rm-sheet .rm-tray {
-  padding: 4px 0 8px;
-  background: none;
-  touch-action: pan-x;
-}
-
-/* The pieces to choose from: one row along the bottom, where the dock was, so the room stays in view. */
+/* What there is to choose from: one row along the bottom, where the dock was, so the room stays in view. */
 .rm-strip {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 8px 0 8px 8px;
+  padding: 8px 8px 8px 0;
   border-radius: 20px;
   background: var(--ink);
   color: var(--paper);
@@ -1433,16 +1420,13 @@ html:has(.rm-game) {
   box-shadow: 0 4px 0 #000;
 }
 
-.rm-strip > .rm-tray {
-  padding: 4px 8px 8px 0;
-  background: none;
-  touch-action: pan-x;
+.rm-strip > .rm-over {
+  grid-column: 1 / -1;
+  padding: 4px 0 0 12px;
 }
 
-.rm-strip > .rm-ask {
-  grid-column: 1 / -1;
-  justify-content: center;
-  padding: 4px 8px 0 0;
+.rm-strip .rm-key {
+  padding: 0 16px;
 }
 
 .rm-strip .rm-key {
@@ -1462,7 +1446,7 @@ html:has(.rm-game) {
   color: var(--ink);
 }
 
-/* A slot that is a key, not a piece: the shop, and clearing the room. */
+/* A slot that is a key, not a piece: the eraser that clears the room. */
 .rm-slot--key {
   background: none;
   color: var(--paper);
@@ -1490,29 +1474,8 @@ html:has(.rm-game) {
   color: var(--ink);
 }
 
-/* The term on the plate, when there is a kept room to look back at: it is a key. */
-.rm-term--key {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  margin: -12px 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--room);
-  cursor: pointer;
-}
-
-.rm-term--key:focus-visible {
-  outline: 2px solid var(--paper);
-  outline-offset: 2px;
-}
-
-.rm-now {
-  flex: none;
-}
-
-a.rm-choice {
-  text-decoration: none;
+/* On a colored key the ticket is the color of the words beside it. */
+.rm-round--go .ac-tix > svg,
+.rm-strip .rm-key .ac-tix > svg {
+  color: inherit;
 }

@@ -8,8 +8,13 @@ import { CLIP } from './clip';
 // `shared` is the title a message app prints over the link's own address: the page's name alone,
 // since the site's goes out as og:site_name and saying it twice is how a preview reads as spam
 // (Apple TN3156).
+//
+// `title.default` is empty on Afterclass on purpose. Most of its pages name themselves with a <title>
+// of their own (`Room`, platform/ui.tsx), and the browser shows the first <title> it finds, so a
+// default here put the homepage's name on every one of them. Only the homepage says HOME_TITLE.
+export const HOME_TITLE = 'Afterclass · New game every week';
 const AFTERCLASS = {
-  title: { default: 'Afterclass · New game every week', template: '%s · Afterclass' },
+  title: { default: '', template: '%s · Afterclass' },
   shared: 'New game every week',
   description: 'Afterclass is the campus arcade: a new game every week, one account for all of them. First up: Quad.',
 };

@@ -154,7 +154,7 @@ export function Motion(): ReactElement | null {
   // The pictures of the next ride are fetched once the page is quiet, and only for a player who will see one.
   useEffect(() => {
     if (!campus || calm()) return undefined;
-    const ready = window.setTimeout(() => readyRide(rideSky(new Date(), campus.timeZone), rideShape(window.innerWidth, window.innerHeight)), 1200);
+    const ready = window.setTimeout(() => readyRide(rideSky(new Date(), campus), rideShape(window.innerWidth, window.innerHeight)), 1200);
     return () => window.clearTimeout(ready);
   }, [campus, pathname]);
 
@@ -184,7 +184,7 @@ export function Motion(): ReactElement | null {
       }
       // Where a player lives is not on the account yet: until it is, every bus is the campus's own route.
       const sign = tenant.busSign(buses.transit, null, new Date(), buses.timeZone);
-      set({ going: to, ride: { side, phase: 'in', since: performance.now(), toRoom: to === 'room', sign, sky: rideSky(new Date(), buses.timeZone), shape: rideShape(window.innerWidth, window.innerHeight) } });
+      set({ going: to, ride: { side, phase: 'in', since: performance.now(), toRoom: to === 'room', sign, sky: rideSky(new Date(), buses), shape: rideShape(window.innerWidth, window.innerHeight) } });
     };
     document.addEventListener('click', onClick);
     return () => document.removeEventListener('click', onClick);

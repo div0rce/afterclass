@@ -44,14 +44,14 @@ struct Marquee<Aside: View>: View {
                 .offset(x: 12)
         }
         .background(alignment: .bottom) { Color(hex: room.color).frame(height: 1200) }
-        .clipShape(Tall())
+        .clipShape(OpenTop())
     }
+}
 
-    /// Cut at the sides and the foot, open at the top.
-    private struct Tall: Shape {
-        func path(in rect: CGRect) -> Path {
-            Path(CGRect(x: rect.minX, y: rect.minY - 1200, width: rect.width, height: rect.height + 1200))
-        }
+/// Cut at the sides and the foot, open at the top.
+struct OpenTop: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY - 1200, width: rect.width, height: rect.height + 1200))
     }
 }
 

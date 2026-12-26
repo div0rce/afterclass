@@ -4,7 +4,7 @@
 // driving right and left. Only the sign is lit here, because its route changes with the player and the day.
 import type { StaticImageData } from 'next/image';
 import type { ReactElement } from 'react';
-import { room as rules } from '@quad/core';
+import { room as rules, type tenant } from '@quad/core';
 import dayPhone from './ride/day-phone.png';
 import dayPhoneLeft from './ride/day-phone-left.png';
 import dayPhoneRight from './ride/day-phone-right.png';
@@ -36,8 +36,9 @@ export const RIDE_ART: Readonly<Record<RideSky, Readonly<Record<RideShape, Art>>
 };
 
 /** The sky over campus now, as the room's window has it. Sunrise and sunset share one drawing. */
-export function rideSky(now: Date, timeZone: string | undefined): RideSky {
-  const { light } = rules.skyAt(now, timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+export function rideSky(now: Date, campus: Pick<tenant.TenantConfig, 'timeZone' | 'place'>): RideSky {
+  // A campus that does not say where it is gets the same sky the API gives its rooms (streaks.ts).
+  const { light } = rules.skyAt(now, campus.timeZone ?? 'UTC', campus.place ?? { lat: 40, lon: 0 });
   return light === 'dawn' ? 'dusk' : light;
 }
 

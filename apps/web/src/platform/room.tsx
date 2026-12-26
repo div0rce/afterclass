@@ -1,21 +1,24 @@
 'use client';
 
 // apps/web — the room (docs/ROOM.md). Art first (docs/DESIGN.md): the room is the whole screen, like a
-// game board. What a player presses floats over it: a plate with whose room it is, a dock of round
-// keys along the bottom (the room's, or the picked piece's), one row of pieces to choose from, and a
-// sheet that slides up over the floor for the paint, the door and the loan. A piece chosen from the
-// row lands in the room at once, picked: it is slid, nudged, turned and locked where it stands.
-// Every change is the server's to accept: the page asks, then draws what comes back.
+// game board, and what a player presses floats over it: a dock of keys along the bottom, one row of
+// things to choose from in its place when a key opens one, and the tickets at the top. A piece chosen
+// from the row lands in the room at once, picked: it is slid, nudged, turned and locked where it is.
+// One from the shop is tried the same way, in the room, before it is bought (§5a). Every change is the
+// server's to accept: the page asks, then draws what comes back.
 import './room.css';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { art, room as rules } from '@quad/core';
+import { room as rules } from '@quad/core';
+import { identicon } from '@/og/mark';
 import { api, useApi } from './api';
-import { useOpening, useWayBack } from './motion';
-import { bleed } from './native';
+import { useOpening } from './motion';
+import { bleed, feel } from './native';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
+import { HallPicker } from './room-hall';
+import { Dock, DoorStrip, GrowStrip, KeptDock, KeptStrip, OwnDock, PaintStrip, PieceDock, PiecesStrip, PinsStrip, STAMP_INK, StampDock, StampsStrip, StepKeys, VisitDock, growLine, weekLine } from './room-keys';
 import { Scene } from './room-scene';
 import { SignInLink, Tickets, roomStyle } from './ui';
 
@@ -30,14 +33,6 @@ export function historyLine(item: Pick<rules.RoomItem, 'got' | 'how' | 'from'>):
   return `${day(item.got)} · ${how}`;
 }
 
-const STAMP_INK: Readonly<Record<rules.StampId, string>> = { star: '#ffd635', heart: '#ff4d8f', bolt: '#51e9f4', crown: '#ff7a1a', flame: '#f0384c', snow: '#c2fbff' };
-const ENTRY: Readonly<Record<rules.Entry, { readonly label: string; readonly icon: 'heart' | 'eye' | 'lock' }>> = {
-  friends: { label: 'Friends', icon: 'heart' },
-  campus: { label: 'Campus', icon: 'eye' },
-  nobody: { label: 'Nobody', icon: 'lock' },
-};
-const EXPANSION: Readonly<Record<rules.Expansion, string>> = { loft: 'Loft', nook: 'Desk nook' };
-
 /** What the owner has that is not in the room yet, in the order the tray shows it. */
 export function trayOf(view: Pick<rules.RoomView, 'items' | 'standing'>): rules.RoomItem[] {
   const standing = new Set(view.standing.map((s) => s.itemId));
@@ -45,39 +40,41 @@ export function trayOf(view: Pick<rules.RoomView, 'items' | 'standing'>): rules.
   return view.items.filter((i) => order.includes(i.kind) && !standing.has(i.id)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 }
 
-/** The one line over the room: what to do, or what is picked. */
-export function promptLine(view: rules.RoomView, carrying: rules.RoomItem | null, firstVisit: boolean, choosing = false): string {
-  if (carrying) return carrying.kind === 'collectible' ? 'Tap the corkboard.' : 'Tap a lit spot.';
-  if (choosing) return 'Pick a piece.';
+/**
+ * The line over the keys when nothing is picked, or '' when there is nothing a player needs told. The
+ * room explains itself; a line is for what the drawing cannot say.
+ */
+export function roomLine(view: Pick<rules.RoomView, 'keptOn' | 'mine' | 'myStamp' | 'own'>, firstVisit: boolean): string {
   if (view.keptOn) return `As it stood on ${day(view.keptOn)}.`;
-  if (!view.mine) return view.myStamp ? 'You stamped this room.' : view.myStamp === null ? 'Leave a stamp.' : 'Looking in as staff.';
+  if (!view.mine) return view.myStamp === undefined ? 'Looking in as staff.' : '';
   if (firstVisit) return 'Place your first piece.';
   if (view.own?.party?.favor.given) return `${view.own.party.name} favor: ${view.own.party.favor.name}. It is in your pieces.`;
-  return trayOf(view).length > 0 ? 'Tap a tile to place something.' : 'Tap anything to see where it came from.';
+  return '';
 }
 
 /**
- * Where a piece chosen from the row lands: as near as it can stand to the tile that was tapped, its
- * middle on that tile, or to the middle of the floor when none was. A tile at the edge of the room
- * takes a piece wider than one tile, which then stands against the wall. Null when the floor has no
- * room for it.
+ * Where a piece chosen from the row lands: as near as it can be to the tile that was tapped, its middle
+ * on that tile, or to the middle of the floor when none was. A tile at the edge of the room takes a
+ * piece wider than one tile, which then stands against the wall. A wall piece hangs over that tile, at
+ * the height of the window; a pin takes the first slot of the corkboard. Null when there is no room.
  */
 export function landing(view: Pick<rules.RoomView, 'layout' | 'standing'>, item: Pick<rules.RoomItem, 'id' | 'kind' | 'art'>, target: rules.Spot | null): rules.Spot | null {
   const piece = rules.pieceAt(item);
-  if (!piece || item.kind !== 'furniture') return null;
+  if (!piece) return null;
   const others = view.standing.filter((s) => s.itemId !== item.id);
+  if (item.kind !== 'furniture' && item.kind !== 'wall') return rules.firstFree(view.layout, others, piece);
+  const tile = target?.surface === 'floor' ? target : null;
   // The floor first; up on the loft, in a room that has one, only when the floor is full.
-  for (const surface of view.layout.loft ? (['floor', 'loft'] as const) : (['floor'] as const)) {
+  const surfaces: readonly rules.Surface[] = item.kind === 'wall' ? ['wall'] : view.layout.loft ? ['floor', 'loft'] : ['floor'];
+  for (const surface of surfaces) {
     const grid = rules.gridOf(surface, view.layout);
-    const middle = target?.surface === 'floor' ? { x: target.x + 0.5, y: target.y + 0.5 } : { x: grid.w / 2, y: grid.h / 2 };
+    const middle = { x: tile ? tile.x + 0.5 : grid.w / 2, y: surface === 'wall' ? 1 : tile ? tile.y + 0.5 : grid.h / 2 };
     const want: rules.Spot = { surface, x: rules.snap(middle.x - piece.w / 2), y: rules.snap(middle.y - piece.h / 2) };
     const spot = rules.nearestFit(view.layout, others, piece, want, Math.max(grid.w, grid.h));
     if (spot) return spot;
   }
   return null;
 }
-
-type Act = (run: () => Promise<{ ok: boolean; message: string }>) => Promise<void>;
 
 /** Where a piece is put, and which way it faces there. */
 export type Placed = rules.Spot & { readonly turn: rules.Turn };
@@ -113,6 +110,59 @@ export function withMoves<T extends Pick<rules.RoomView, 'standing' | 'items'>>(
 }
 
 
+/** Something from the shop, being tried in the room: a piece where it would stand, or a floor or wallpaper (`spot` null). Nothing is bought and nobody else sees it. */
+export interface Trial {
+  readonly item: rules.ForSale;
+  readonly spot: Placed | null;
+  /** Names the purchase, should there be one, so a lost answer or a second tap never charges twice. */
+  readonly key: string;
+  /** Asked to be bought and not yet known to stand where it was tried. */
+  readonly buying?: boolean;
+}
+
+/**
+ * What the trial is in the room as it reads now. `sale`: still the shop's. `held`: theirs, but the
+ * answer to buying it or setting it down never came, so it stays in hand where it was until it is
+ * locked. Null: it is a piece like the others.
+ */
+export function trialState(view: Pick<rules.RoomView, 'standing' | 'items'>, { item, spot, buying }: Pick<Trial, 'item' | 'spot' | 'buying'>): 'sale' | 'held' | null {
+  if (!view.items.some((i) => i.id === item.id)) return 'sale';
+  return buying && spot && !view.standing.some((s) => s.itemId === item.id) ? 'held' : null;
+}
+
+/**
+ * What the room opens with when the shop's page sent something to be seen in it. A piece still for sale
+ * is tried where it would land; one that is theirs and not standing yet is in hand there until it is
+ * locked, so following a link never moves anything; one that stands is picked. A paint opens its row.
+ */
+export function arriving(view: Pick<rules.RoomView, 'layout' | 'standing' | 'items'>, forSale: readonly rules.ForSale[], id: string): { readonly pick?: string; readonly trial?: Omit<Trial, 'key'>; readonly open?: 'pieces' | 'paint'; readonly note?: string } {
+  if (view.standing.some((s) => s.itemId === id)) return { pick: id };
+  const own = view.items.find((i) => i.id === id);
+  const item = own ? { ...own, price: 0 } : forSale.find((i) => i.id === id);
+  if (!item) return { open: 'pieces' };
+  if (item.art.type === 'pattern') return { open: 'paint', ...(own ? {} : { trial: { item, spot: null } }) };
+  const fit = landing(view, item, null);
+  if (!fit) return { note: 'No room for it. Put a piece away first.' };
+  return { trial: { item, spot: { ...fit, turn: 0 }, ...(own ? { buying: true } : {}) } };
+}
+
+/** A room with what is being tried in it. */
+export function withTrial<T extends Pick<rules.RoomView, 'standing' | 'items' | 'floor' | 'wallpaper'>>(view: T, { item, spot }: Pick<Trial, 'item' | 'spot'>): T {
+  if (!spot) return item.art.type === 'pattern' ? { ...view, [item.kind === 'floor' ? 'floor' : 'wallpaper']: item.art } : view;
+  const size = rules.pieceAt(item, spot.turn);
+  if (!size) return view;
+  return { ...view, items: view.items.some((i) => i.id === item.id) ? view.items : [...view.items, item], standing: [...view.standing, { itemId: item.id, surface: spot.surface, x: spot.x, y: spot.y, turn: spot.turn, w: size.w, h: size.h }] };
+}
+
+/** What a player has to know before buying what they are trying: what it leaves them with, or how far off it is; and, until it is asked for, whether it is about to leave the shop. */
+export function trialLine(item: Pick<rules.ForSale, 'price' | 'left' | 'until'>, tickets: number, sure: boolean): string {
+  const n = (amount: number): string => amount.toLocaleString('en-US');
+  if (item.price > tickets) return `You need ${n(item.price - tickets)} more ${item.price - tickets === 1 ? 'ticket' : 'tickets'}.`;
+  if (sure) return `You have ${n(tickets)}. After, ${n(tickets - item.price)}.`;
+  if (item.left !== undefined) return `${n(item.left)} left`;
+  return item.until ? `In the shop until ${day(item.until.slice(0, 10))}` : '';
+}
+
 /** A piece on its way somewhere: a move the server has not been asked for yet. */
 export interface Move {
   readonly itemId: string;
@@ -129,18 +179,7 @@ export function lineUp(waiting: readonly Move[], next: Move): Move[] {
   return [...(last?.itemId === next.itemId ? waiting.slice(0, -1) : waiting), next];
 }
 
-type SheetName = 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept';
-
-/** The way out: the room covers the whole screen, so it carries its own. */
-function Leave(): ReactElement {
-  // Back to the screen the room was opened from (platform/motion.tsx), not always the feed.
-  const back = useWayBack();
-  return (
-    <Link className="rm-round" href={back} aria-label="Leave the room">
-      <Sprite name="undo" size={20} />
-    </Link>
-  );
-}
+type StripName = 'hall' | 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept';
 
 /** A door drawn shut, for a room that is not open to you (or to anyone yet). */
 function Door({ mark }: { readonly mark: ReactNode }): ReactElement {
@@ -150,6 +189,7 @@ function Door({ mark }: { readonly mark: ReactNode }): ReactElement {
         <span className="rm-door-plate">{mark}</span>
         <span className="rm-door-knob" />
       </span>
+      <span className="rm-door-light" />
     </div>
   );
 }
@@ -157,14 +197,32 @@ function Door({ mark }: { readonly mark: ReactNode }): ReactElement {
 function Shut({ title, line, mark, children }: { readonly title: string; readonly line: string; readonly mark: ReactNode; readonly children?: ReactNode }): ReactElement {
   return (
     <section className="rm-shut" data-state="shut">
-      <div className="rm-top">
-        <Leave />
-      </div>
       <Door mark={mark} />
-      <h1 className="rm-name">{title}</h1>
+      <h1 className="rm-name" {...(title.length > 14 ? { 'data-long': '' } : {})}>
+        {title}
+      </h1>
       <p className="rm-line">{line}</p>
       {children}
+      <div className="rm-bottom">
+        <Dock name={title} keys={[]} leave />
+      </div>
     </section>
+  );
+}
+
+/**
+ * A room's door to someone who is not signed in. A friend's link is how a new player arrives, so it
+ * says whose room this is, with the mark their link's picture has (`og/cards.tsx`). `name` is read off
+ * the address and nothing else: whether anyone lives here is not said until they sign in.
+ */
+export function Knock({ handle, name }: { readonly handle?: string | undefined; readonly name?: string | undefined }): ReactElement {
+  const theirs = Boolean(name);
+  const title = !handle ? 'Your room' : theirs ? `@${name}'s room` : 'A dorm room';
+  const line = !handle ? 'A dorm room that is yours for four years.' : theirs ? 'Sign in to see how they set it up.' : 'Sign in to see inside.';
+  return (
+    <Shut title={title} line={line} mark={name ? <span className="rm-door-mark"><ItemArt art={identicon(name)} /></span> : <Sprite name="person" size={32} />}>
+      <SignInLink className="rm-key" />
+    </Shut>
   );
 }
 
@@ -178,120 +236,72 @@ function Skeleton(): ReactElement {
   );
 }
 
-/** A sheet that slides up over the room. */
-function Sheet({ title, onClose, children }: { readonly title: string; readonly onClose: () => void; readonly children: ReactNode }): ReactElement {
-  return (
-    <section className="rm-sheet" aria-label={title}>
-      <header className="rm-sheet-head">
-        <h2 className="rm-label">{title}</h2>
-        <button type="button" className="rm-round rm-round--small" onClick={onClose} aria-label="Close">
-          <Sprite name="cross" size={16} />
-        </button>
-      </header>
-      {children}
-    </section>
-  );
+/** How long an open room waits before it looks out of the window again: soon after it opens, since the first answer may come before the weather is known, and then now and then. */
+const LOOK_OUT_MS = [20_000, 5 * 60_000] as const;
+
+/**
+ * The sky over an open room as time goes by. The room is asked for again and only its sky is taken, so
+ * nothing in hand moves, and an answer that does not come leaves the sky as it was.
+ */
+function useSkyOver(path: string | null, room: rules.RoomResponse | null): rules.Sky | null {
+  const [seen, setSeen] = useState<{ readonly of: rules.RoomResponse; readonly sky: rules.Sky } | null>(null);
+  const latest = useRef(room);
+  useEffect(() => {
+    latest.current = room;
+  }, [room]);
+  useEffect(() => {
+    if (!path) return undefined;
+    let timer = 0;
+    let gone = false;
+    let asking = false;
+    const look = async (): Promise<void> => {
+      asking = true;
+      const of = latest.current;
+      const res = document.hidden || !of ? null : await api<rules.RoomResponse>('GET', path);
+      asking = false;
+      if (gone) return;
+      if (of && res?.ok && res.data && res.data.closed === undefined) setSeen({ of, sky: res.data.sky });
+      timer = window.setTimeout(() => void look(), LOOK_OUT_MS[1]);
+    };
+    timer = window.setTimeout(() => void look(), LOOK_OUT_MS[0]);
+    const back = (): void => {
+      if (document.hidden || asking) return; // one on its way sets the next itself
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void look(), 1000);
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [path]);
+  // A room loaded since has a newer sky of its own.
+  return seen && seen.of === room ? seen.sky : null;
 }
 
-/** Who may come in, and who has been by. */
-function DoorSheet({ view, act, busy }: { readonly view: rules.RoomView; readonly act: Act; readonly busy: boolean }): ReactElement | null {
-  const own = view.own;
-  if (!own) return null;
-  return (
-    <>
-      <div className="rm-choices" role="group" aria-label="Who can visit">
-        {rules.ENTRIES.map((entry) => (
-          <button key={entry} type="button" className="rm-choice" aria-pressed={own.entry === entry} disabled={busy} onClick={() => void act(() => api('PUT', '/api/v1/room/entry', { entry }))}>
-            <Sprite name={ENTRY[entry].icon} size={16} />
-            {ENTRY[entry].label}
-          </button>
-        ))}
-      </div>
-      <h3 className="rm-label">Room of the week</h3>
-      <div className="rm-choices">
-        <button
-          type="button"
-          className="rm-choice"
-          aria-pressed={own.showcase}
-          disabled={busy}
-          onClick={() => void act(() => api('PUT', '/api/v1/room/showcase', { on: !own.showcase }))}
-        >
-          <Sprite name="star" size={16} />
-          {own.showcase ? 'Mine is up for it' : 'Put mine up'}
-        </button>
-        {own.week && !own.week.mine ? (
-          <Link className="rm-choice" href={`/room/${encodeURIComponent(own.week.card.handle)}`}>
-            <Avatar card={own.week.card} size={24} />
-            Visit @{own.week.card.handle}
-          </Link>
-        ) : null}
-      </div>
-      <p className="rm-small">{own.week?.mine ? 'Yours is the room of the week. Campus can visit until Monday.' : 'If yours is picked, campus can visit it for that week.'}</p>
-      {own.visitors.length > 0 ? (
-        <>
-          <h3 className="rm-label">Stopped by</h3>
-          <ul className="rm-visitors">
-            {own.visitors.map((v) => (
-              <li key={v.card.handle}>
-                <Link href={`/room/${encodeURIComponent(v.card.handle)}`} className="rm-visitor">
-                  <Avatar card={v.card} size={32} />
-                  <span>@{v.card.handle}</span>
-                  <span className="rm-small">{day(v.day)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p className="rm-small">Nobody has stopped by yet.</p>
-      )}
-    </>
-  );
-}
-
-/** More room: the loan being paid, or the next one to take. */
-function GrowSheet({ view, act, busy }: { readonly view: rules.RoomView; readonly act: Act; readonly busy: boolean }): ReactElement | null {
-  const own = view.own;
-  if (!own) return null;
-  return (
-    <>
-      {own.loan ? (
-        <>
-          <h3 className="rm-label">{EXPANSION[own.loan.expansion]} loan</h3>
-          <div className="rm-loan" role="img" aria-label={`${own.loan.paid} of ${own.loan.amount} tickets paid`}>
-            <span className="rm-loan-bar" style={{ width: `${(own.loan.paid / own.loan.amount) * 100}%` }} />
-            <span className="rm-loan-n">
-              <Tickets amount={own.loan.paid} /> / {own.loan.amount.toLocaleString('en-US')}
-            </span>
-          </div>
-          <p className="rm-small">Half of what you earn by playing goes here. No interest, no deadline.</p>
-        </>
-      ) : null}
-      {own.next ? (
-        <>
-          <button type="button" className="rm-key" disabled={busy} onClick={() => void act(() => api('POST', '/api/v1/room/loans', { expansion: own.next?.expansion }))}>
-            Add a {EXPANSION[own.next.expansion].toLowerCase()} <Tickets amount={own.next.amount} />
-          </button>
-          <p className="rm-small">Yours right away. Paid off by half of what you earn playing, never by tickets you bought.</p>
-        </>
-      ) : null}
-      {!own.loan && !own.next ? <p className="rm-small">This room is as big as it gets. A bigger place comes with move-in day.</p> : null}
-    </>
-  );
-}
-
-/** The room of `handle`, or your own with none. */
-export function RoomPage({ handle }: { readonly handle?: string }): ReactElement {
+/**
+ * The room of `handle`, or your own with none. `name`: the handle again, when it is one an account could
+ * have. `want`: something the shop's page was asked to show in your room (`/room?try=<item>`).
+ */
+export function RoomPage({ handle, name, want }: { readonly handle?: string; readonly name?: string; readonly want?: string }): ReactElement {
   const { player, refresh } = usePlayer();
   const path = player ? (handle ? `/api/v1/rooms/${encodeURIComponent(handle)}` : '/api/v1/room') : null;
   const loaded = useApi<rules.RoomResponse>(path);
+  const data = loaded.data;
   // A term's kept room, looked at in place of the room as it is now. Only your own room has any.
   const [keptTerm, setKeptTerm] = useState<string | null>(null);
   const keptLoaded = useApi<rules.RoomView>(player && keptTerm ? `/api/v1/room/kept/${encodeURIComponent(keptTerm)}` : null);
+  // What the shop has for this room, asked for with the room, so the row of pieces opens whole.
+  const shelf = useApi<rules.RoomShopResponse>(data && data.closed === undefined && data.mine ? '/api/v1/room/shop' : null);
   const [picked, setPicked] = useState<string | null>(null);
-  const [carrying, setCarrying] = useState<string | null>(null);
+  const [trying, setTrying] = useState<Trial | null>(null);
+  const [wanted, setWanted] = useState(want ?? null);
+  const [sure, setSure] = useState(false);
   const [stampOf, setStampOf] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<SheetName | null>(null);
+  const [stamping, setStamping] = useState(false);
+  const [strip, setStrip] = useState<StripName | null>(null);
+  const [atShelf, setAtShelf] = useState(false);
   const [target, setTarget] = useState<rules.Spot | null>(null);
   // In the iPhone app the room is the whole screen, island and home bar included (room.css pads for them).
   useEffect(() => {
@@ -308,7 +318,8 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
   const acting = useRef(false);
   const sending = useRef<Promise<void> | null>(null);
   const latest = useRef<rules.RoomResponse | null>(null);
-  const room = loaded.data ?? null;
+  const room = data ?? null;
+  const sky = useSkyOver(path, room);
   useEffect(() => {
     latest.current = room;
   }, [room]);
@@ -341,7 +352,7 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
     })();
   };
 
-  const act: Act = async (run) => {
+  const act = async (run: () => Promise<{ ok: boolean; message: string }>): Promise<void> => {
     acting.current = true;
     setBusy(true);
     await sending.current; // a move still on its way lands first
@@ -354,16 +365,12 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
     void refresh();
   };
 
-  const data = loaded.data;
-  const whose = handle ? `@${handle}` : 'Your room';
+  const known = player ? handle : name; // signed out, only a name an account could have is repeated
+  const whose = known ? `@${known}` : handle ? 'Room' : 'Your room';
   let body: ReactElement;
   if (player === undefined || (player && data === undefined)) body = <Skeleton />;
   else if (player === null) {
-    body = (
-      <Shut title="Your room" line="A dorm room that is yours for four years." mark={<Sprite name="person" size={32} />}>
-        <SignInLink className="rm-key" />
-      </Shut>
-    );
+    body = <Knock handle={handle} name={name} />;
   } else if (!data) {
     body =
       loaded.status === 404 ? (
@@ -403,64 +410,95 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
     );
   } else {
     const now = keptTerm && keptLoaded.data ? keptLoaded.data : data;
-    // The owner's own moves show before the server has answered them.
-    const view = now === data && data.mine ? withMoves(data, new Map([...shifts].filter(([, s]) => s.settled === null || s.settled === data).map(([id, s]) => [id, s.spot]))) : now;
-    const own = view.own;
+    // The owner's own moves show before the server has answered them, and what they are trying shows only here.
+    const placed = now === data && data.mine ? withMoves(data, new Map([...shifts].filter(([, s]) => s.settled === null || s.settled === data).map(([id, s]) => [id, s.spot]))) : now;
+    // A kept room keeps the evening it was kept in.
+    const mine = now === data && sky ? { ...placed, sky } : placed;
+    const own = mine.own;
+    const has = new Set(mine.items.map((i) => i.id));
+    const forSale = (shelf.data?.items ?? []).filter((i) => !has.has(i.id));
+    // Bought, or given meanwhile, it is a piece like the others. The shelf's own copy has the newest price.
+    const state = trying && now === data && data.mine ? trialState(mine, trying) : null;
+    const trial = trying && state ? { ...trying, item: forSale.find((i) => i.id === trying.item.id) ?? trying.item } : null;
+    const view = trial ? withTrial(mine, trial) : mine;
     const byId = new Map(view.items.map((i) => [i.id, i]));
-    const tray = view.mine ? trayOf(view) : [];
-    const carried = carrying ? (byId.get(carrying) ?? null) : null;
-    const shown = picked ? (byId.get(picked) ?? null) : null;
-    const standing = new Set(view.standing.map((s) => s.itemId));
+    const tray = view.mine ? trayOf(mine) : [];
+    const tickets = player.tickets;
+    // A piece being tried is in hand whenever nothing else is: it is bought or put back, never left standing.
+    const inHand = picked ?? (trial?.spot ? trial.item.id : null);
+    const shown = inHand ? (byId.get(inHand) ?? null) : null;
+    const tried = trial?.spot && shown?.id === trial.item.id ? trial : null;
+    /** The same, while it can still be bought or put back. */
+    const offered = state === 'sale' ? tried : null;
     const pins = view.standing.filter((s) => s.surface === 'board').flatMap((s) => byId.get(s.itemId) ?? []);
     const stamp = stampOf ? view.stamps.find((s) => s.by.handle === stampOf) : undefined;
-    const firstVisit = view.mine && !touched && tray.length > 0 && view.standing.length <= 4 && view.stamps.length === 0;
-    const paint = view.mine ? view.items.filter((i) => i.kind === 'floor' || i.kind === 'wallpaper') : [];
+    const firstVisit = view.mine && !touched && !trial && tray.length > 0 && view.standing.length <= 4 && view.stamps.length === 0;
 
     const standingOf = (itemId: string): rules.Standing | null => view.standing.find((s) => s.itemId === itemId) ?? null;
     const others = (itemId: string): rules.Standing[] => view.standing.filter((s) => s.itemId !== itemId);
-    /** The picked piece, when its owner can slide it where it stands: furniture on the floor or the loft. */
-    const slider = view.mine && shown && !carried && !sheet ? (view.standing.find((s) => s.itemId === shown.id && (s.surface === 'floor' || s.surface === 'loft')) ?? null) : null;
+    const editing = view.mine && !strip && shown ? standingOf(shown.id) : null;
+    /** The picked piece, when its owner can slide it where it is: anything but a pin. */
+    const slider = editing && editing.surface !== 'board' ? editing : null;
 
     const reset = (): void => {
       setPicked(null);
-      setCarrying(null);
       setStampOf(null);
-      setSheet(null);
+      setStamping(false);
+      setStrip(null);
+      setAtShelf(false);
       setTarget(null);
       setAsking(false);
+      setSure(false);
       setNote('');
+      setTrying((was) => (was?.spot ? was : null)); // a paint is tried while its row is open
     };
-    const setDown = (item: rules.RoomItem, spot: rules.Spot | { auto: true }): void => {
+    /** Open one of the rows, or close it when it is the one that is open. */
+    const toggle = (name: StripName): void => {
       reset();
-      setPicked(item.id);
-      if ('auto' in spot) void act(() => api('PUT', `/api/v1/room/placements/${encodeURIComponent(item.id)}`, spot));
-      else moveTo(item.id, { ...spot, turn: 0 });
+      if (strip !== name) setStrip(name);
     };
-    /** One step along the floor for the picked piece, when there is room for it. */
+    const toShelf = (): void => {
+      reset();
+      setAtShelf(true);
+      setStrip('pieces');
+    };
+    /** Put a piece somewhere: one of theirs through the server, one they are trying on this page only. */
+    const put = (itemId: string, spot: Placed): void => {
+      if (!trial?.spot || itemId !== trial.item.id) return moveTo(itemId, spot);
+      if (acting.current) return;
+      setNote('');
+      setTrying({ ...trial, spot });
+    };
+    /** It does not go: said in the line, and to the hand. */
+    const noRoom = (line: string): void => {
+      feel('warn');
+      setNote(line);
+    };
+    /** One step along the floor or the wall for the picked piece, when there is room for it. */
     const nudge = (itemId: string, dx: number, dy: number): void => {
       const from = standingOf(itemId);
       const item = byId.get(itemId);
       const piece = from && item ? rules.pieceAt(item, from.turn) : null;
       if (!from || !piece) return;
       const spot: Placed = { surface: from.surface, x: from.x + dx * rules.STEP, y: from.y + dy * rules.STEP, turn: from.turn };
-      if (rules.spotProblem(view.layout, others(itemId), piece, spot) === null) moveTo(itemId, spot);
-      else setNote('No room that way.');
+      if (rules.spotProblem(view.layout, others(itemId), piece, spot) === null) put(itemId, spot);
+      else noRoom('No room that way.');
     };
     /** Turn the picked piece where it stands: a quarter turn, or on round to the next way it fits there. */
     const turn = (itemId: string): void => {
       const from = standingOf(itemId);
       const item = byId.get(itemId);
-      if (!from || !item) return;
+      if (!from || !item || !rules.pieceAt(item, 1)) return;
       for (const by of [1, 2, 3]) {
         const to = rules.nextTurn(from.turn, by);
         const piece = rules.pieceAt(item, to);
         const fit = piece ? rules.nearestFit(view.layout, others(itemId), piece, rules.turnedSpot(from, to, piece)) : null;
         if (!fit) continue;
-        moveTo(itemId, { ...fit, turn: to });
+        put(itemId, { ...fit, turn: to });
         if (by > 1) setNote('No room for it sideways here.');
         return;
       }
-      setNote('No room to turn it here.');
+      noRoom('No room to turn it here.');
     };
     /** Up onto the loft, or back down to the floor: as near as the piece fits to where it stood. */
     const lift = (itemId: string): void => {
@@ -471,141 +509,291 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
       const to = from.surface === 'loft' ? 'floor' : 'loft';
       const grid = rules.gridOf(to, view.layout);
       const fit = rules.nearestFit(view.layout, others(itemId), piece, { surface: to, x: from.x, y: from.y }, Math.max(grid.w, grid.h));
-      if (fit) moveTo(itemId, { ...fit, turn: from.turn });
-      else setNote(to === 'loft' ? 'No room up there.' : 'No room down there.');
+      if (fit) put(itemId, { ...fit, turn: from.turn });
+      else noRoom(to === 'loft' ? 'No room up there.' : 'No room down there.');
     };
     /**
-     * A piece chosen from the row. Furniture lands in the room at once, picked, by the tile that was
-     * tapped: from there it is slid under a thumb, turned and locked. A wall piece hangs on one of a
-     * few hooks, which light up to be tapped, and a pin goes to the corkboard.
+     * A piece chosen from the row lands in the room at once, picked, by the tile that was tapped: from
+     * there it is slid under a thumb, turned and locked.
      */
     const choose = (item: rules.RoomItem): void => {
-      if (item.kind === 'collectible') return setDown(item, { auto: true });
-      if (item.kind === 'furniture') {
-        const fit = landing(view, item, target);
-        if (fit) return setDown(item, fit);
-        reset();
-        return setNote('No room for it. Put a piece away first.');
-      }
+      const fit = landing(mine, item, target);
       reset();
+      setTrying(null);
+      if (!fit) return noRoom('No room for it. Put a piece away first.');
       setPicked(item.id);
-      setCarrying(item.id);
+      moveTo(item.id, { ...fit, turn: 0 });
     };
+    /** The same for something in the shop, except that it is only tried: a paint goes on while its row stays open. */
+    const tryOut = (item: rules.ForSale): void => {
+      const key = crypto.randomUUID();
+      if (item.art.type === 'pattern') {
+        setNote('');
+        setSure(false);
+        return setTrying(trying?.item.id === item.id ? null : { item, spot: null, key });
+      }
+      const fit = landing(mine, item, target);
+      reset();
+      setTrying(fit ? { item, spot: { ...fit, turn: 0 }, key } : null);
+      if (!fit) noRoom('No room for it. Put a piece away first.');
+    };
+    /**
+     * Buy what is being tried and leave it where it is. The shop takes its own price, and refuses if it
+     * is not the one shown here. The trial stays in the room until the room is read again with the piece in it.
+     */
+    const buy = ({ item, spot, key }: Trial): void => {
+      setSure(false);
+      const still = (buying: boolean) => (was: Trial | null): Trial | null => (was?.key === key ? { ...was, buying } : was);
+      setTrying(still(true));
+      void act(async () => {
+        const bought = await api('POST', `/api/v1/shop/${encodeURIComponent(item.id)}/buy`, { expectedPrice: item.price }, { 'Idempotency-Key': key });
+        feel(bought.ok ? 'win' : 'fail');
+        if (!bought.ok) {
+          shelf.reload();
+          return bought;
+        }
+        const set = await (spot ? api('PUT', `/api/v1/room/placements/${encodeURIComponent(item.id)}`, spot) : api('PUT', `/api/v1/room/${item.kind}`, { itemId: item.id }));
+        if (set.ok) setTrying(still(false));
+        return set;
+      });
+    };
+    /** Leave the piece in hand where it is. One that was bought without the page hearing of it is set down now. */
+    const lock = (): void => {
+      feel('thud');
+      reset();
+      if (!tried?.spot || offered) return;
+      setTrying(null);
+      moveTo(tried.item.id, tried.spot);
+    };
+    /** Buying takes two presses, unless it is free, and the second key is not where the first one was. */
+    const askToBuy = (it: Trial): void => (it.item.price === 0 ? buy(it) : setSure(true));
 
-    const line = note ? (
-      <span className="rm-bad">{note}</span>
-    ) : stamp ? (
-      `@${stamp.by.handle} · ${day(stamp.day)}`
-    ) : shown && !carried ? (
-      <>
-        {shown.name}
-        {view.mine ? <span className="rm-small rm-when">{historyLine(shown)}</span> : null}
-      </>
-    ) : (
-      promptLine(view, carried, firstVisit, sheet === 'pieces')
-    );
+    // Come from the shop's page with something to see here: it is in hand once the room and the shelf are both in.
+    if (wanted !== null && now === data && data.mine && shelf.data !== undefined) {
+      setWanted(null);
+      const at = arriving(mine, forSale, wanted);
+      if (at.open) setStrip(at.open);
+      if (at.pick) setPicked(at.pick);
+      if (at.trial) setTrying({ ...at.trial, key: crypto.randomUUID() });
+      if (at.note) setNote(at.note);
+    }
+
+    // ---- The keys along the bottom, for what is going on -------------------------------------------
+
+    let dock: ReactElement;
+    if (stamp) dock = <StampDock stamp={stamp} mine={view.mine} busy={busy} onTakeDown={() => (reset(), void act(() => api('DELETE', `/api/v1/room/stamps/${encodeURIComponent(stamp.by.handle)}`)))} onDone={reset} />;
+    else if (shown && editing) {
+      dock = (
+        <PieceDock
+          name={shown.name}
+          offer={offered ? { price: offered.item.price, tickets, sure } : null}
+          loft={slider && shown.kind === 'furniture' && view.layout.loft ? (slider.surface === 'loft' ? 'up' : 'down') : null}
+          turns={slider !== null && rules.pieceAt(shown, 1) !== null}
+          busy={busy}
+          onAway={() => {
+            if (tried) {
+              if (offered) toShelf(); // on to the next thing to try
+              else reset();
+              setTrying(null);
+            } else {
+              reset();
+              void act(() => api('DELETE', `/api/v1/room/placements/${encodeURIComponent(shown.id)}`));
+            }
+          }}
+          onLift={() => lift(shown.id)}
+          onLock={lock}
+          onTurn={() => turn(shown.id)}
+          onBuy={() => offered && askToBuy(offered)}
+          onSpend={() => offered && buy(offered)}
+          onBack={() => setSure(false)}
+        />
+      );
+    } else if (view.keptOn) dock = <KeptDock term={view.term} onNow={() => (reset(), setKeptTerm(null))} />;
+    else if (own) dock = <OwnDock entry={own.entry} pieces={tray.length} first={firstVisit} onOpen={toggle} />;
+    else {
+      dock = (
+        <VisitDock
+          view={view}
+          stamping={stamping}
+          busy={busy}
+          onStamp={() => {
+            reset();
+            setStamping(!stamping);
+          }}
+        />
+      );
+    }
+
+    // ---- The one row that opens where the dock was --------------------------------------------------
+
+    let row: ReactElement | null = null;
+    /** The shop did not answer: its rows say so, with a key that asks again. */
+    const unread = shelf.data === null ? { onRetry: shelf.reload } : {};
+    if (strip === 'pieces' && own) {
+      row = (
+        <PiecesStrip
+          tray={tray}
+          shelf={{ items: forSale.filter((i) => i.art.type !== 'pattern'), tickets, onTry: tryOut, ...unread }}
+          atShelf={atShelf}
+          canClear={mine.standing.length > 0}
+          asking={asking}
+          busy={busy}
+          onAsk={setAsking}
+          onClear={() => {
+            reset();
+            void act(() => api('POST', '/api/v1/room/clear', {}));
+          }}
+          onChoose={choose}
+          onClose={reset}
+        />
+      );
+    } else if (strip === 'paint' && own) {
+      const kinds = (items: readonly rules.ForSale[]): rules.ForSale[] => (['floor', 'wallpaper'] as const).flatMap((kind) => items.filter((i) => i.kind === kind));
+      const on = trial && !trial.spot ? trial : null;
+      row = (
+        <PaintStrip
+          paint={(['floor', 'wallpaper'] as const).flatMap((kind) => mine.items.filter((i) => i.kind === kind))}
+          own={own}
+          shelf={{ items: kinds(forSale), tickets, onTry: tryOut, ...unread }}
+          trying={on?.item.id ?? null}
+          busy={busy}
+          over={
+            on ? (
+              <span className="rm-ask">
+                <span className="rm-ask-line">
+                  {on.item.name}
+                  <span className="rm-small">{trialLine(on.item, tickets, sure)}</span>
+                </span>
+                {sure ? (
+                  <>
+                    <button type="button" className="rm-key" disabled={busy} onClick={() => buy(on)}>
+                      Spend {on.item.price.toLocaleString('en-US')}
+                    </button>
+                    <button type="button" className="rm-key rm-key--quiet" disabled={busy} onClick={() => setSure(false)}>
+                      Back
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="rm-key" disabled={busy || on.item.price > tickets} onClick={() => askToBuy(on)}>
+                    {on.item.price === 0 ? 'Get it' : <>Buy <Tickets amount={on.item.price} /></>}
+                  </button>
+                )}
+              </span>
+            ) : null
+          }
+          onPaint={(item, isOn) => {
+            setTrying(null);
+            setSure(false);
+            void act(() => api('PUT', `/api/v1/room/${item.kind}`, { itemId: isOn ? null : item.id }));
+          }}
+          onClose={reset}
+        />
+      );
+    } else if (strip === 'door' && own) row = <DoorStrip own={own} busy={busy} hall={view.hall?.name ?? null} onEntry={(entry) => void act(() => api('PUT', '/api/v1/room/entry', { entry }))} onHall={() => toggle('hall')} onClose={reset} />;
+    else if (strip === 'hall' && own) {
+      row = (
+        <HallPicker
+          own={own}
+          season={view.sky.season}
+          busy={busy}
+          onPick={(hall) => {
+            reset();
+            void act(() => api('PUT', '/api/v1/room/hall', { hall }));
+          }}
+          onClose={reset}
+        />
+      );
+    } else if (strip === 'grow' && own) row = <GrowStrip own={own} busy={busy} onGrow={(expansion) => void act(() => api('POST', '/api/v1/room/loans', { expansion }))} onClose={reset} />;
+    else if (strip === 'kept' && own) row = <KeptStrip kept={own.kept} onOpen={(term) => (reset(), setKeptTerm(term))} onClose={reset} />;
+    else if (strip === 'stamps') row = <StampsStrip stamps={view.stamps} onOpen={(who) => (reset(), setStampOf(who))} onClose={reset} />;
+    else if (strip === 'pins') row = <PinsStrip pins={pins} mine={view.mine} onOpen={(id) => (reset(), setPicked(id))} onClose={reset} />;
+
+    let line: ReactNode = strip === 'door' && own?.weekly ? weekLine(own.week?.mine === true) : strip === 'grow' && own ? growLine(own) : strip ? '' : roomLine(view, firstVisit);
+    if (note) line = <span className="rm-bad">{note}</span>;
+    else if ((strip === 'pieces' || strip === 'paint') && shelf.data === null) line = <span className="rm-bad">{shelf.error || 'The shop would not open.'}</span>;
+    else if (stamp) line = `@${stamp.by.handle} · ${day(stamp.day)}`;
+    else if (shown && !strip) {
+      line = (
+        <>
+          {shown.name}
+          {view.mine ? <span className="rm-small rm-when">{offered ? trialLine(offered.item, tickets, sure) : historyLine(shown)}</span> : null}
+        </>
+      );
+    }
 
     body = (
       <>
         <Scene
           view={view}
-          picked={picked}
-          carry={carried ? { item: carried } : null}
-          target={sheet === 'pieces' ? target : null}
+          picked={inHand}
+          target={strip === 'pieces' ? target : null}
+          lit={view.mine && (inHand !== null || trial !== null || strip === 'paint')}
           stampInk={STAMP_INK}
           pickedStamp={stampOf}
           onPiece={(id) => {
-            const same = picked === id;
+            if (inHand === id) return lock();
             reset();
-            if (!same) setPicked(id);
+            setPicked(id);
           }}
-          {...(view.mine && carried ? { onSpot: (spot: rules.Spot) => setDown(carried, spot) } : {})}
           {...(view.mine
             ? {
                 onMove: (itemId: string, spot: rules.Spot) => {
                   const from = standingOf(itemId);
-                  if (from) moveTo(itemId, { ...spot, turn: from.turn });
+                  if (from) put(itemId, { ...spot, turn: from.turn });
                 },
                 onNudge: nudge,
                 onTurn: turn,
-              }
-            : {})}
-          {...(view.mine
-            ? {
                 onTile: (spot: rules.Spot) => {
-                  // With a piece picked, a tap on the floor locks it where it stands. Otherwise the
-                  // tile is where the next piece chosen will land.
-                  const locking = shown !== null && sheet === null;
+                  // With a piece picked, a tap on the floor locks it where it is; one that is only being
+                  // tried stays in hand. Otherwise the tile is where the next piece chosen will land.
+                  if (shown !== null && !strip) return lock();
                   reset();
-                  if (locking) return;
                   setTarget(spot);
-                  setSheet('pieces');
+                  setStrip('pieces');
                 },
               }
             : {})}
-          onBoard={() => {
-            if (view.mine && carried?.kind === 'collectible') return setDown(carried, { auto: true });
-            const open = sheet === 'pins';
-            reset();
-            if (!open) setSheet('pins');
-          }}
-          onStamps={() => {
-            const open = sheet === 'stamps';
-            reset();
-            if (!open) setSheet('stamps');
-          }}
+          onBoard={() => toggle('pins')}
+          onStamps={() => toggle('stamps')}
           onStamp={(who) => {
-            const same = stampOf === who;
             reset();
-            if (!same) setStampOf(who);
+            if (stampOf !== who) setStampOf(who);
           }}
+          aside={
+            own ? (
+              <>
+                {own.party ? (
+                  <button type="button" className="rm-round rm-round--small rm-party" onClick={toShelf} aria-label={`${own.party.name} party, to ${day(own.party.until)}. See what is for sale`}>
+                    <Sprite name="snow" size={16} />
+                  </button>
+                ) : null}
+                {own.kept.length > 0 ? (
+                  <button type="button" className="rm-round rm-round--small" onClick={() => toggle('kept')} aria-expanded={strip === 'kept'} aria-label="Look back at a kept room">
+                    <Sprite name="clock" size={16} />
+                  </button>
+                ) : null}
+              </>
+            ) : null
+          }
         />
 
         <header className="rm-top">
-          <Leave />
-          <div className="rm-plate">
-            <h1 className="rm-name" {...(view.owner.handle.length > 12 ? { 'data-long': '' } : {})}>
-              {view.mine || view.keptOn ? 'Your room' : `@${view.owner.handle}`}
-            </h1>
-            {own && own.kept.length > 0 ? (
-              <button type="button" className="rm-term rm-term--key" onClick={() => (sheet === 'kept' ? reset() : (reset(), setSheet('kept')))} aria-label={`${view.term}. Look back at a kept room`}>
-                {view.term}
-                <Sprite name="undo" size={12} />
-              </button>
-            ) : (
-              <p className="rm-term">{view.term}</p>
-            )}
-            {view.instagram && !view.keptOn ? (
-              <a className="rm-ig" href={`https://www.instagram.com/${encodeURIComponent(view.instagram)}/`} target="_blank" rel="noopener noreferrer nofollow">
-                IG @{view.instagram}
-              </a>
-            ) : null}
-            {view.own?.party ? (
-              <Link className="rm-party" href="/shop" aria-label={`${view.own.party.name} party, to ${day(view.own.party.until)}. Open the shop`}>
-                <Sprite name="snow" size={16} />
-                {view.own.party.name}
-              </Link>
-            ) : null}
-          </div>
           {view.keptOn ? (
-            <button
-              type="button"
-              className="rm-key rm-now"
-              onClick={() => {
-                reset();
-                setKeptTerm(null);
-              }}
-            >
-              Now
-            </button>
-          ) : view.mine && player ? (
-            <Link className="rm-purse" href="/shop" aria-label="Your tickets. Open the shop">
-              <Tickets amount={player.tickets} />
-            </Link>
+            <h1 className="rm-who">{view.term}</h1>
+          ) : own ? (
+            <>
+              <h1 className="ac-sr">Your room</h1>
+              <button type="button" className="rm-purse" onClick={toShelf} aria-label={`${tickets.toLocaleString('en-US')} tickets. See what is for sale`}>
+                <Tickets amount={tickets} />
+              </button>
+            </>
           ) : (
-            <Link className="rm-round" href="/room" aria-label="Your room">
-              <Sprite name="bed" size={20} />
-            </Link>
+            <h1 className="rm-who">
+              <Link href={`/u/${encodeURIComponent(view.owner.handle)}`}>
+                <Avatar card={view.owner} size={32} />
+                <span>@{view.owner.handle}</span>
+              </Link>
+            </h1>
           )}
         </header>
 
@@ -613,343 +801,42 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
           <p className="rm-line" role="status">
             {line}
           </p>
-
-          {slider ? (
-            <div className="rm-nudge" role="group" aria-label="Slide it a step">
-              <button type="button" className="rm-round rm-round--small" onClick={() => nudge(slider.itemId, -1, 0)} aria-label="Slide up and left">
-                <Sprite name="corner" size={16} />
-              </button>
-              <button type="button" className="rm-round rm-round--small" onClick={() => nudge(slider.itemId, 0, -1)} aria-label="Slide up and right">
-                <Sprite name="corner" size={16} className="rm-nudge-ne" />
-              </button>
-              <button type="button" className="rm-round rm-round--small" onClick={() => nudge(slider.itemId, 0, 1)} aria-label="Slide down and left">
-                <Sprite name="corner" size={16} className="rm-nudge-sw" />
-              </button>
-              <button type="button" className="rm-round rm-round--small" onClick={() => nudge(slider.itemId, 1, 0)} aria-label="Slide down and right">
-                <Sprite name="corner" size={16} className="rm-nudge-se" />
-              </button>
-            </div>
-          ) : null}
-
-          {shown && !carried && !sheet && view.mine && standing.has(shown.id) ? (
-            <nav className="rm-dock" aria-label={shown.name}>
-              {slider && rules.pieceAt(shown, 1) ? (
-                <button type="button" className="rm-dock-key" disabled={busy} onClick={() => turn(shown.id)}>
-                  <span className="rm-round">
-                    <Sprite name="redo" size={24} />
-                  </span>
-                  Turn
-                </button>
-              ) : null}
-              {slider && view.layout.loft ? (
-                <button type="button" className="rm-dock-key" disabled={busy} onClick={() => lift(shown.id)}>
-                  <span className="rm-round">
-                    <Sprite name="corner" size={24} className={slider.surface === 'loft' ? 'rm-nudge-sw' : 'rm-nudge-ne'} />
-                  </span>
-                  {slider.surface === 'loft' ? 'Floor' : 'Loft'}
-                </button>
-              ) : null}
-              {!slider && shown.kind === 'wall' ? (
-                <button
-                  type="button"
-                  className="rm-dock-key"
-                  disabled={busy}
-                  onClick={() => {
-                    setSheet(null);
-                    setCarrying(shown.id);
-                  }}
-                >
-                  <span className="rm-round">
-                    <Sprite name="corner" size={24} />
-                  </span>
-                  Move
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="rm-dock-key"
-                disabled={busy}
-                onClick={() => {
-                  reset();
-                  void act(() => api('DELETE', `/api/v1/room/placements/${encodeURIComponent(shown.id)}`));
-                }}
-              >
-                <span className="rm-round">
-                  <Sprite name="chest" size={24} />
-                </span>
-                Put away
-              </button>
-              <button type="button" className="rm-dock-key" onClick={reset}>
-                <span className="rm-round rm-round--go">
-                  <Sprite name="lock" size={24} />
-                </span>
-                Lock
-              </button>
-            </nav>
-          ) : null}
-
-          {stamp && !sheet ? (
-            <div className="rm-card">
-              <span className="rm-card-art" style={{ color: STAMP_INK[stamp.stamp] }}>
-                <Sprite name={stamp.stamp} size={32} />
-              </span>
-              <span className="rm-card-keys">
-                <Link className="rm-key rm-key--quiet" href={`/room/${encodeURIComponent(stamp.by.handle)}`}>
-                  {view.mine ? 'Visit back' : 'Visit'}
-                </Link>
-                {view.mine ? (
-                  <button
-                    type="button"
-                    className="rm-key rm-key--quiet"
-                    disabled={busy}
-                    onClick={() => {
-                      reset();
-                      void act(() => api('DELETE', `/api/v1/room/stamps/${encodeURIComponent(stamp.by.handle)}`));
-                    }}
-                  >
-                    Take down
-                  </button>
-                ) : null}
-              </span>
-            </div>
-          ) : null}
-
-          {carried ? (
-            <div className="rm-card">
-              <span className="rm-card-art">
-                <ItemArt art={art.oneSide(carried.art)} />
-              </span>
-              <span className="rm-card-keys">
-                <button type="button" className="rm-key rm-key--quiet" onClick={reset}>
-                  Never mind
-                </button>
-              </span>
-            </div>
-          ) : null}
-
-          {!view.mine && !view.keptOn && view.myStamp === null && !stamp && !sheet ? (
+          {slider && !(offered && sure) ? <StepKeys on={slider.surface} onStep={(dx, dy) => nudge(slider.itemId, dx, dy)} /> : null}
+          {stamping && view.myStamp === null && !strip && !stamp ? (
             <div className="rm-ink" role="group" aria-label="Leave a stamp">
               {rules.STAMPS.map((id) => (
-                <button key={id} type="button" className="rm-stamp" style={{ color: STAMP_INK[id] }} aria-label={`Stamp: ${id}`} disabled={busy} onClick={() => void act(() => api('POST', `/api/v1/rooms/${encodeURIComponent(view.owner.handle)}/stamp`, { stamp: id }))}>
+                <button
+                  key={id}
+                  type="button"
+                  className="rm-stamp"
+                  style={{ color: STAMP_INK[id] }}
+                  aria-label={`Stamp: ${id}`}
+                  disabled={busy}
+                  onClick={() => {
+                    feel('thud');
+                    reset();
+                    void act(() => api('POST', `/api/v1/rooms/${encodeURIComponent(view.owner.handle)}/stamp`, { stamp: id }));
+                  }}
+                >
                   <Sprite name={id} size={24} />
                 </button>
               ))}
             </div>
           ) : null}
-
-          {view.mine && own && !carried && !sheet && !shown && !stamp ? (
-            <nav className="rm-dock" aria-label="Your room">
-              <button type="button" className="rm-dock-key" onClick={() => setSheet('pieces')} {...(firstVisit ? { 'data-first': '' } : {})}>
-                <span className="rm-round">
-                  <Sprite name="chest" size={24} />
-                  {tray.length > 0 ? <span className="rm-count">{tray.length}</span> : null}
-                </span>
-                Pieces
-              </button>
-              <button type="button" className="rm-dock-key" onClick={() => setSheet('paint')}>
-                <span className="rm-round">
-                  <Sprite name="bucket" size={24} />
-                </span>
-                Paint
-              </button>
-              <button type="button" className="rm-dock-key" onClick={() => setSheet('door')}>
-                <span className="rm-round">
-                  <Sprite name={ENTRY[own.entry].icon} size={24} />
-                </span>
-                Door
-              </button>
-              <button type="button" className="rm-dock-key" onClick={() => setSheet('grow')}>
-                <span className="rm-round">
-                  <Sprite name="plus" size={24} />
-                </span>
-                Grow
-              </button>
-            </nav>
+          {own?.hall === null && !firstVisit && !strip && !shown && !stamp ? (
+            <button type="button" className="hl-ask" onClick={() => toggle('hall')}>
+              <Sprite name="home" size={16} />
+              Where do you live?
+            </button>
           ) : null}
-
-          {sheet === 'pieces' && view.mine ? (
-            <section className="rm-strip" aria-label="Pieces">
-              {asking ? (
-                <span className="rm-ask" role="alertdialog" aria-label="Clear the room?">
-                  <span className="rm-small">Everything goes back to your pieces.</span>
-                  <button
-                    type="button"
-                    className="rm-key rm-key--bad"
-                    disabled={busy}
-                    onClick={() => {
-                      reset();
-                      void act(() => api('POST', '/api/v1/room/clear', {}));
-                    }}
-                  >
-                    Clear it
-                  </button>
-                  <button type="button" className="rm-key rm-key--quiet" onClick={() => setAsking(false)}>
-                    Keep it
-                  </button>
-                </span>
-              ) : null}
-              <button type="button" className="rm-round rm-round--small" onClick={reset} aria-label="Close">
-                <Sprite name="cross" size={16} />
-              </button>
-              <ul className="rm-tray" aria-label="Not in the room yet">
-                {tray.map((item) => (
-                  <li key={item.id}>
-                    <button type="button" className="rm-slot" aria-label={`Place ${item.name}`} disabled={busy} onClick={() => choose(item)}>
-                      <ItemArt art={item.art} />
-                    </button>
-                  </li>
-                ))}
-                <li>
-                  <Link className="rm-slot rm-slot--key" href="/shop" aria-label="Shop">
-                    <Sprite name="ticket" size={24} />
-                  </Link>
-                </li>
-                {view.standing.length > 0 ? (
-                  <li>
-                    <button type="button" className="rm-slot rm-slot--key" aria-label="Clear the room" aria-expanded={asking} disabled={busy} onClick={() => setAsking(!asking)}>
-                      <Sprite name="eraser" size={24} />
-                    </button>
-                  </li>
-                ) : null}
-              </ul>
-            </section>
-          ) : null}
-
-          {sheet === 'paint' && own ? (
-            <Sheet title="Paint" onClose={reset}>
-              {(['floor', 'wallpaper'] as const).map((kind) => {
-                const mine = paint.filter((i) => i.kind === kind);
-                return (
-                  <div key={kind} className="rm-shelf">
-                    <h3 className="rm-label">{kind === 'floor' ? 'Floor' : 'Walls'}</h3>
-                    {mine.length > 0 ? (
-                      <ul className="rm-tray rm-tray--swatches">
-                        {mine.map((item) => {
-                          const on = (kind === 'floor' ? own.floorId : own.wallpaperId) === item.id;
-                          return (
-                            <li key={item.id}>
-                              <button type="button" className="rm-slot" data-kind={kind} aria-pressed={on} aria-label={`${item.name}, ${kind}`} disabled={busy} onClick={() => void act(() => api('PUT', `/api/v1/room/${kind}`, { itemId: on ? null : item.id }))}>
-                                <ItemArt art={item.art} />
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    ) : (
-                      <Link className="rm-key rm-key--quiet" href="/shop">
-                        Shop
-                      </Link>
-                    )}
-                  </div>
-                );
-              })}
-            </Sheet>
-          ) : null}
-
-          {sheet === 'door' ? (
-            <Sheet title="Who can visit" onClose={reset}>
-              <DoorSheet view={view} act={act} busy={busy} />
-            </Sheet>
-          ) : null}
-
-          {sheet === 'grow' ? (
-            <Sheet title="More room" onClose={reset}>
-              <GrowSheet view={view} act={act} busy={busy} />
-            </Sheet>
-          ) : null}
-
-          {sheet === 'kept' && own ? (
-            <Sheet title="Kept rooms" onClose={reset}>
-              <div className="rm-choices">
-                {own.kept.map((k) => (
-                  <button
-                    key={k.term}
-                    type="button"
-                    className="rm-choice"
-                    onClick={() => {
-                      reset();
-                      setKeptTerm(k.term);
-                    }}
-                  >
-                    <Sprite name="bed" size={16} />
-                    {k.name}
-                  </button>
-                ))}
-              </div>
-              <p className="rm-small">Your room as it stood on the last day of classes.</p>
-            </Sheet>
-          ) : null}
-
-          {sheet === 'stamps' ? (
-            <Sheet title="Stamps" onClose={reset}>
-              <ul className="rm-pins">
-                {view.stamps.map((left) => (
-                  <li key={left.by.handle} className="rm-pinned">
-                    <span className="rm-card-art" style={{ color: STAMP_INK[left.stamp] }}>
-                      <Sprite name={left.stamp} size={32} />
-                    </span>
-                    <span>
-                      <Link href={`/room/${encodeURIComponent(left.by.handle)}`}>
-                        <strong>@{left.by.handle}</strong>
-                      </Link>
-                      <span className="rm-small">{day(left.day)}</span>
-                    </span>
-                    {view.mine ? (
-                      <button
-                        type="button"
-                        className="rm-round rm-round--small"
-                        disabled={busy}
-                        aria-label={`Take down the stamp from @${left.by.handle}`}
-                        onClick={() => void act(() => api('DELETE', `/api/v1/room/stamps/${encodeURIComponent(left.by.handle)}`))}
-                      >
-                        <Sprite name="cross" size={16} />
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </Sheet>
-          ) : null}
-
-          {sheet === 'pins' ? (
-            <Sheet title="Corkboard" onClose={reset}>
-              {pins.length > 0 ? (
-                <ul className="rm-pins">
-                  {pins.map((pin) => (
-                    <li key={pin.id} className="rm-pinned">
-                      <span className="rm-card-art">
-                        <ItemArt art={pin.art} />
-                      </span>
-                      <span>
-                        <strong>{pin.name}</strong>
-                        {view.mine ? <span className="rm-small">{historyLine(pin)}</span> : null}
-                      </span>
-                      {view.mine ? (
-                        <button
-                          type="button"
-                          className="rm-round rm-round--small"
-                          disabled={busy}
-                          aria-label={`Unpin ${pin.name}`}
-                          onClick={() => void act(() => api('DELETE', `/api/v1/room/placements/${encodeURIComponent(pin.id)}`))}
-                        >
-                          <Sprite name="cross" size={16} />
-                        </button>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="rm-small">{view.mine ? 'Pins come from drops around campus. Scan one and it lands here.' : 'No pins yet.'}</p>
-              )}
-            </Sheet>
-          ) : null}
+          {row ?? dock}
         </div>
       </>
     );
   }
 
   return (
-    <div className="rm rm-game" style={roomStyle('room')}>
+    <div className="rm rm-game" style={roomStyle('room')} {...(data && data.closed === undefined && data.mine && !keptTerm ? { 'data-mine': '' } : {})}>
       <title>{`${data && data.closed === undefined && !data.mine ? `@${data.owner.handle}` : whose === 'Your room' ? 'Room' : whose} · Afterclass`}</title>
       {body}
     </div>
@@ -957,7 +844,7 @@ export function RoomPage({ handle }: { readonly handle?: string }): ReactElement
 }
 
 /** The page at /room/<handle>. */
-export function VisitRoom(): ReactElement {
+export function VisitRoom({ name }: { readonly name: string }): ReactElement {
   const { handle } = useParams<{ handle: string }>();
-  return <RoomPage handle={decodeURIComponent(handle)} />;
+  return <RoomPage handle={decodeURIComponent(handle)} name={name} />;
 }

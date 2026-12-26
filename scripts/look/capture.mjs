@@ -18,8 +18,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
-import { addresses, pages, partsFor, uncovered } from '../pages.mjs';
+import { howTosSeen } from '../how-tos.mjs';
+import { addresses, countsFirst, pages, partsFor, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
+import { UNDRAWN, hangTheSky } from './drawn.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
@@ -76,6 +78,8 @@ const screens = [];
 async function settle(page) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // a game keeps a socket open
   await page.locator('.ac-loading').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+  // What a page draws by itself is empty until it is drawn: a hall and its block (docs/ROOM.md §2b), Blackout's lit windows.
+  await page.waitForFunction((undrawn) => document.querySelector(undrawn) === null, UNDRAWN, { timeout: 15000 }).catch(() => {});
   await page
     .evaluate(async () => {
       await document.fonts.ready;
@@ -94,8 +98,11 @@ async function settle(page) {
  * that moves by itself is marked on the page with data-look="live" and painted over.
  */
 async function still(page) {
-  await page
+  await page.evaluate(hangTheSky).catch(() => {});
+  const flattened = await page
     .evaluate(() => {
+      const boxes = () => document.body.querySelectorAll('*').length;
+      const before = boxes();
       const rules = [
         [/\b(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z?\b/g, (m, day) => `${day} 00:00`], // a timestamp shown raw
         [/\b\d{1,2}:\d{2}(:\d{2})?(\s?[AP]M)?\b/gi, (m) => `00:00${/m$/i.test(m) ? ' PM' : ''}`],
@@ -116,7 +123,12 @@ async function still(page) {
       }
       // A <time> is a clock or a date by its own word, however its pieces are nested.
       for (const el of document.body.querySelectorAll('time')) {
-        if (/\d/.test(el.textContent) && !el.closest('[data-look="live"]')) el.textContent = el.textContent.replace(/\d+/g, '00');
+        if (el.closest('[data-look="live"]')) continue;
+        // Text by text: writing the whole element would flatten a countdown's boxes into one line of words.
+        const pieces = document.createTreeWalker(el, 4);
+        for (let node = pieces.nextNode(); node; node = pieces.nextNode()) {
+          if (/\d/.test(node.nodeValue)) node.nodeValue = node.nodeValue.replace(/\d+/g, '00');
+        }
       }
       // A framework writes "5h 18m 21s" as several pieces of text in one element: read them as the one line they are.
       for (const el of document.body.querySelectorAll('*')) {
@@ -132,8 +144,11 @@ async function still(page) {
         const value = input.value.replace(/\/r\/[0-9A-Z]{2,}/g, (m) => `/r/${'0'.repeat(m.length - 3)}`).replace(/\blocalhost:\d{2,5}/g, 'localhost');
         if (value !== input.value) input.value = value;
       }
+      return before - boxes();
     })
-    .catch(() => {});
+    .catch(() => 0);
+  // Only words may be rewritten. An element lost here is a piece of the design nobody compares any more.
+  if (flattened > 0) throw new Error(`the look check itself removed ${flattened} element${flattened === 1 ? '' : 's'} from the page while stilling its clocks`);
 }
 
 /**
@@ -145,12 +160,15 @@ async function shoot(page, name, facts, missingPictures) {
   const file = `${name}.png`;
   mkdirSync(path.dirname(path.join(OUT, file)), { recursive: true });
   const height = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => 0);
+  // Under a modal dialog the screen is the picture. A picture of the whole page stretches the window to the
+  // page's length first, and a reel inside the dialog is then turned back to its first card.
+  const modal = await page.evaluate(() => document.querySelector('dialog:modal') !== null).catch(() => false);
   const options = {
     animations: 'disabled',
     caret: 'hide',
     mask: [page.locator('[data-look="live"]')],
     maskColor: '#ff00ff',
-    ...(height > TALLEST ? { clip: { x: 0, y: 0, width: page.viewportSize().width, height: TALLEST }, fullPage: true } : { fullPage: true }),
+    ...(modal ? {} : height > TALLEST ? { clip: { x: 0, y: 0, width: page.viewportSize().width, height: TALLEST }, fullPage: true } : { fullPage: true }),
   };
   const take = async () => {
     await still(page);
@@ -185,6 +203,8 @@ function cheeredAlready() {
 /** A page, opened fresh at one size by one person. Errors the page throws are the page's, and are kept. */
 async function visit(browser, state, device, deviceName, url, name, act) {
   const context = await browser.newContext({ ...device, reducedMotion: 'reduce', storageState: state.storage, ...(state.agent ? { userAgent: state.agent } : {}) });
+  // A how-to opens over its page once by itself (docs/FRONTEND.md §9b-2). The page is what is photographed; each how-to has a flow of its own (flows.mjs).
+  await howTosSeen(context);
   // The iPhone app's web view has no web push, so nothing about notifications in a browser belongs on its screens.
   if (state.agent === APP_AGENT) await context.addInitScript(() => ['PushManager', 'Notification'].forEach((name) => delete globalThis[name]));
   await context.addInitScript(cheeredAlready);
@@ -217,7 +237,7 @@ const kind = (bytes) => (bytes.subarray(0, 8).toString('hex') === '89504e470d0a1
 
 const started = Date.now();
 const pg = createRequire(new URL('../../packages/db/package.json', import.meta.url))('pg');
-const db = new pg.Client({ connectionString: DATABASE_URL });
+const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
 await db.connect();
 let seedFailures = [];
@@ -253,12 +273,18 @@ try {
     }
     for (const next of lines.filter((l) => l.after === state.name)) await walk(next);
   };
+  // Pages that count what players do are taken before anyone walks: beside the walk, their numbers
+  // depend on who got to the homepage first.
+  const staffLine = lines.find((l) => l.name === 'staff');
+  const { counts, rest } = countsFirst(staffLine.urls);
+  await walk({ ...staffLine, urls: counts });
+  staffLine.urls = rest;
   await Promise.all(lines.filter((l) => !l.after).map(walk));
 
   // ---- Journeys with screens no address reaches: first run, a game in play, a menu open -------------
   for (const flow of FLOWS.filter((f) => wanted(f.path))) {
-    const people = { out: empty, new: storage.new, active: storage.active, staff: storage.staff };
-    let state = { name: flow.as, storage: people[flow.as] };
+    const people = { out: empty, new: storage.new, active: storage.active, staff: storage.staff, app: storage.active };
+    let state = { name: flow.as, storage: people[flow.as], ...(flow.as === 'app' ? { agent: APP_AGENT, devices: ['phone'] } : {}) };
     if (flow.as === 'unnamed') {
       // An account that has signed in and not yet picked a name: one per device, since walking first run uses it up.
       for (const deviceName of Object.keys(DEVICES)) {
@@ -269,7 +295,7 @@ try {
       }
       continue;
     }
-    for (const deviceName of Object.keys(DEVICES)) await visit(browser, state, DEVICES[deviceName], deviceName, flow.path, { path: flow.path }, flow.walk);
+    for (const deviceName of state.devices ?? Object.keys(DEVICES)) await visit(browser, state, DEVICES[deviceName], deviceName, flow.path, { path: flow.path }, flow.walk);
   }
 
   // ---- Every email, as a mail app draws it, with its pictures fetched the way a mail app fetches them ----

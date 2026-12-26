@@ -187,7 +187,17 @@ function Shelf({ data }: { readonly data: Store }): ReactElement | null {
   const { season, starter, drops } = data;
   const pass = season && season.pass.price && !season.pass.owned ? season.pass.price : null;
   const forSale = !!pass || !!(starter && starter.price && !starter.bought) || drops.length > 0;
-  if (!forSale) return starter?.bought ? <Notice>You have the starter pack. Nothing else is on sale right now.</Notice> : <Notice>Nothing is on sale right now. Nothing on this page can charge you.</Notice>;
+  // Tickets still buy things: the way on is the ticket shop.
+  if (!forSale) {
+    return (
+      <div className="sto-stack">
+        <Notice>{starter?.bought ? 'You have the starter pack. Nothing else is on sale right now.' : 'Nothing is on sale right now. Nothing on this page can charge you.'}</Notice>
+        <Link className="ac-btn" href="/shop">
+          Open the shop
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className="sto-stack">
       <div className="ac-card sto-adult">

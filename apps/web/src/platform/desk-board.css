@@ -1,0 +1,86 @@
+/* apps/web — the staff Money board (bd-*): one card a fact, the number first, and what kind of number it
+   is beside its name. A guess is dashed and a gap is plain, so neither can be taken for a count. */
+
+.bd-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bd-fact {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--deck);
+  overflow-wrap: anywhere;
+}
+
+.bd-fact[data-state='guess'],
+.bd-fact[data-state='test'] {
+  border: 2px dashed var(--ticket);
+}
+
+.bd-fact[data-state='unmeasured'] {
+  border-color: var(--line);
+  background: transparent;
+}
+
+.bd-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bd-state {
+  flex: none;
+  color: var(--dim);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.bd-fact[data-state='live'] .bd-state {
+  color: var(--good);
+}
+
+.bd-fact[data-state='guess'] .bd-state,
+.bd-fact[data-state='test'] .bd-state {
+  color: var(--ticket);
+}
+
+.bd-value {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.6rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bd-says {
+  color: var(--dim);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.bd-ask {
+  margin-top: 12px;
+}
+
+.bd-answer {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.bd-answer > ul:first-child {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}

@@ -36,6 +36,16 @@ export const realPlayer = (column: string): Prisma.Sql =>
   Prisma.sql`NOT EXISTS (SELECT 1 FROM "User" syn WHERE syn.id = ${Prisma.raw(column)} AND syn."isSynthetic")`;
 
 /**
+ * A SQL condition true when the user id in `column` is one the machine may learn from (ADR-0041): not
+ * staff, not banned, and not a later account of a person who already has one. `column` as above.
+ */
+export const honestPlayer = (column: string): Prisma.Sql => {
+  const id = Prisma.raw(column);
+  return Prisma.sql`NOT EXISTS (SELECT 1 FROM "Membership" hm WHERE hm."userId" = ${id} AND (hm.role IN ('moderator', 'admin', 'operator') OR hm.status = 'banned'))
+    AND NOT EXISTS (SELECT 1 FROM "User" me JOIN "User" first ON first."identityKey" = me."identityKey" AND first.id <> me.id AND first.status <> 'deleted' AND (first."createdAt", first.id) < (me."createdAt", me.id) WHERE me.id = ${id})`;
+};
+
+/**
  * Ids of the placements a moderator's rollback has taken off the canvas, in one canvas or across a
  * university. It is the canvas's own fold (`gameplay.cellSurvivors`, docs/REPLAY.md): a placement is
  * rolled back when it is not among its cell's survivors. Every feed and notice that shows placements

@@ -1,4 +1,4 @@
-// The bus to the room is the site's: its way, its sky, its route and every lamp of its sign (docs/IOS.md §1c).
+// The bus to the room is the site's: its way, its sky, its route and every lamp of its sign (docs/IOS.md §1d).
 import Foundation
 
 private struct Rides: Decodable {
@@ -37,7 +37,7 @@ func rideChecks() {
     let wrong = rides.moments.filter { one in
         guard let campus = bus.campuses[one.campus] else { return true }
         let now = Date(timeIntervalSince1970: one.at)
-        return Ride.sky(at: now, in: campus.clock) != one.sky || campus.sign(at: now, zone: one.zone) != one.sign
+        return campus.sky(at: now) != one.sky || campus.sign(at: now, zone: one.zone) != one.sign
     }
     check("the sky and the route are the site's at \(rides.moments.count) moments of a year", rides.moments.count > 100 && wrong.isEmpty)
     for one in rides.signs {
