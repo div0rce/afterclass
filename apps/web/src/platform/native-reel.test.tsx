@@ -10,9 +10,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { feed, moments, type art, type platform, type quick } from '@quad/core';
 import { COVERS } from './covers';
+import { IN_APP, SOUNDS } from './feed-juice';
+import { AUTO_MS, MARKS, isMark, lastMark, nextMark } from './feed-run';
 import { News, Said, Settled, Today, Week } from './feed';
 import { mixCard } from './feed-mix';
-import { Sponsored } from './feed-sponsor';
+import { Sponsored, wordSpan } from './feed-sponsor';
 import { Standing, Stored } from './feed-stored';
 import { ROOMS } from './rooms';
 
@@ -243,12 +245,33 @@ describe('the reel', () => {
     expect(end).toMatchObject({ word: 'Tomorrow', line: "That's everything for today.", sub: 'A new day starts in 14h', scene: { art: 'quiet.tomorrow' } });
   });
 
+  it("says the site's own fixed words where no card carries them", () => {
+    const plain = (text: string): string => text.replace(/&apos;/g, "'").replace(/\s+/g, ' ');
+    const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+    const site = plain(['feed', 'feed-mix', 'feed-run', 'feed-card', 'feed-match', 'feed-sponsor', 'feed-said', 'social'].map((name) => read(`./${name}.tsx`)).join('\n'));
+    const app = plain(['Feed', 'FeedCards', 'FeedScenes', 'FeedDesk'].map((name) => read(`../../../ios/Afterclass/${name}.swift`)).join('\n'));
+    for (const words of [
+      'The feed did not load.', 'The rest did not load.', 'Try again', 'That did not save. Tap again.', 'That did not go through. Try again.', 'Get my code', 'Presented by ', 'Next card by itself',
+      'Show less like this', 'Sound and auto-advance', 'Report a player on this card', 'Cancel the report', 'Take back throw ', 'Loading the feed', 'Report sent', 'They are not told who reported them.', 'Send report',
+    ]) {
+      expect(site, `the site no longer says "${words}"`).toContain(words);
+      expect(app, `the app does not say "${words}"`).toContain(words);
+    }
+  });
+
   it('is what the app reads', async () => {
     const cards = [...TODAY, ...STORED].flatMap((c) => feed.reelOf({ cards: [c], since: at, until: at, hidden: false, tailor: true }, null, ctx).cards);
     const sent = {
       feed: { ...all([today(), settled(), ...NEWS], ad), cards: [...cards, ...all([today(), settled(), ...NEWS], ad).cards] },
       mix: { ...feed.reelMixOf({ cards: [...MIX, { ...plain, slot: 7 }], next: null, opensAt: '2027-01-21T05:00:00.000Z' }, { ...ctx, zone: 'America/New_York' }) },
+      // The reel's own numbers on the site, which the app keeps a copy of (Reel.swift).
+      site: {
+        sounds: SOUNDS, feel: IN_APP, auto: AUTO_MS, flick: feed.FLICK_MS,
+        runs: Array.from({ length: 64 }, (_, i) => i + 1).map((run) => ({ run, last: lastMark(run), next: nextMark(run), mark: isMark(run) })),
+        spans: ['Bo', 'Corner Slice', 'Stuff Yer Face', 'Hansel n Griddle'].map((name) => ({ name, span: wordSpan(name) })),
+      },
     };
+    expect(MARKS.length).toBeGreaterThan(0);
     // Told on one clock, whatever machine writes it.
     const text = JSON.stringify(sent, null, 1).replace(/(Thu|Fri|Sat|Sun)[^"]*?(AM|PM)/g, 'Fri 6:00 PM');
     await expect(`${text}\n`).toMatchFileSnapshot('../../../ios/Checks/reel.json');

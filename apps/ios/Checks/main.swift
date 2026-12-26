@@ -88,7 +88,7 @@ check("nor one with a pick there is no art for", Figure(look: "1" + String(repea
 check("nor another version's", Figure(look: "2" + someone.dropFirst(), art: art) == nil)
 check("the stand-in for an unknown look is a character", Figure(look: art.fallback, art: art) != nil)
 
-streakChecks()
+checkStreaks()
 checkDrawings()
 checkMural()
 checkArcade()

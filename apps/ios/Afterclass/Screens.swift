@@ -23,7 +23,12 @@ enum Front {
     /// The feed is only for a player past first run; the arcade is for a visitor too. Each tab has its own rule.
     static func face(_ tab: MainTab, _ who: Session.Who) -> Face {
         switch tab {
-        case .feed: .web
+        case .feed:
+            switch who {
+            case .unknown: .wait
+            case .nobody: .web
+            case .player(let account): account.settled ? .swift : .web
+            }
         case .arcade: .swift
         case .room: .web
         }
@@ -36,11 +41,15 @@ enum Front {
 /// a query or a fragment brought the tab up.
 struct Fronts: View {
     let tab: MainTab
+    @EnvironmentObject private var session: Session
 
     var body: some View {
         switch tab {
         case .arcade: ArcadeFront()
-        case .feed, .room: EmptyView()
+        case .feed:
+            // Another player's feed is another feed: nothing of the last one is left on screen.
+            if case .player(let account) = session.who { FeedFront(account: account).id(account.card?.handle) }
+        case .room: EmptyView()
         }
     }
 }

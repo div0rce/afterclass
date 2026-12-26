@@ -101,6 +101,8 @@ final class API {
             throw Refusal.said(response.statusCode, failure?.error.message, failure?.error.details)
         }
         if let nothing = Nothing() as? Answer { return nothing }
+        // A picture of ours: asked for as `Data`, it is handed over as it came.
+        if let file = data as? Answer { return file }
         do {
             return try JSONDecoder().decode(Answer.self, from: data)
         } catch {

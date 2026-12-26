@@ -439,11 +439,11 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `until`, `hidden`, `tailor`) | 404 (no campus named),429 | `FEED` §1–§4 |
+| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `until`, `hidden`, `tailor`); `?as=reel`: `ReelResponse` | 404 (no campus named),429 | `FEED` §1–§4, §12 |
 | POST | `/api/v1/feed/seen` | account | self | `{until?}` | 204 | 401,422,429 | `FEED` §3.6 |
 | GET | `/api/v1/feed/me` | account | self | — | `{hidden, tailor}` | 401,429 | `FEED` §4, §7.3 |
 | PUT | `/api/v1/feed/me` | account | self | `{hidden?, tailor?}` | `{hidden, tailor}` | 401,422,429 | `FEED` §4, §7.3 |
-| POST | `/api/v1/feed/said` | account | self | `{day, answer}` | `{day, mine, split}` | 401,404,422,429 | `FEED` §7.9 |
+| POST | `/api/v1/feed/said` | account | self | `{day, answer}` | `{day, mine, split}`; `?as=reel` adds `told` | 401,404,422,429 | `FEED` §7.9, §12 |
 | GET | `/api/v1/feed/timelapse/:term` | public | the site's or the named university | `?campus` for a visitor | `TimelapseResponse` | 404,429 | `FEED` §3a |
 | GET | `/api/v1/staff/feed/notes` | moderator | own university | — | `{notes: NoteRow[]}` | 401,403,429 | `FEED` §3a |
 | POST | `/api/v1/staff/feed/notes` | admin | own university | `{line, href?, startsAt?, endsAt}` | `{note}` | 401,403,422,429 | `FEED` §3a |
@@ -454,12 +454,12 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | POST | `/api/v1/push/leave` | account | self | `{endpoint}` | 204 | 401,422,429 | `NOTIFICATIONS` §14 |
 | POST | `/api/v1/push/here` | account | self | `{endpoint}` | `{here}` | 401,422,429 | `NOTIFICATIONS` §14 |
 | POST | `/api/v1/app/installed` | account | self | — | 204 | 401,429 | `NOTIFICATIONS` §14, `ANALYTICS` §13.1 |
-| GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`) | 401,429 | `FEED` §7 |
+| GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`); `?as=reel`: `ReelMixResponse` | 401,429 | `FEED` §7, §12 |
 | POST | `/api/v1/feed/mix/:id` | account | own card | `{ms?, done?, less?}` | 204 | 401,404,422,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/reset` | account | self | — | 204 | 401,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/sponsor/{id}/seen` | account | own served card | — | 204, adding one `sponsor_view` the first time. 120 a minute | 401,404,429 | `FEED` §11, `SPONSORS` §11 |
-| POST | `/api/v1/quick` | account | self, own university | `{moves}` (three of `rock`, `paper`, `scissors`) | `QuickResponse` (`state`, `mine`, `left`; when `played` also `theirs`, `opponent`, `score`) | 401,404,409,422,429 | `FEED` §7.6 |
-| POST | `/api/v1/moments/:id/try` | account | self, own university | `{moves}` (three throws, or as many as the match has left), or `{}` | `TryResponse` (`outcome`, `tally`, `reveal`) | 401,404,409,422,429 | `MOMENTS`, `FEED` §7.14 |
+| POST | `/api/v1/quick` | account | self, own university | `{moves}` (three of `rock`, `paper`, `scissors`) | `QuickResponse` (`state`, `mine`, `left`; when `played` also `theirs`, `opponent`, `score`); `?as=reel` adds `told` | 401,404,409,422,429 | `FEED` §7.6, §12 |
+| POST | `/api/v1/moments/:id/try` | account | self, own university | `{moves}` (three throws, or as many as the match has left), or `{}` | `TryResponse` (`outcome`, `tally`, `reveal`); `?as=reel` adds `told` | 401,404,409,422,429 | `MOMENTS`, `FEED` §7.14, §12 |
 
 ### 12.3e Afterclass: the room
 
@@ -537,7 +537,7 @@ What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every o
 | POST | `/api/v1/staff/sponsors` | admin | — | `{name, category, notes?}` | `201` the sponsor. A banned category, or a name or notes pointing at one, is `422` | 401,403,422,429 | `SPONSORS` §3 |
 | POST | `/api/v1/staff/sponsors/{id}/look` | admin | — | `{kind?, color?, logo?}`: `kind` one of `SHOP_ART_KINDS`, `color` `#rrggbb`, `logo` a file of ours under `/sponsors/`. A part left out goes back to its default | `{look}` `ShopLook` `{kind, color, logo}`; on the staff record | 401,403,404,422,429 | `SPONSORS` §15 |
 | POST | `/api/v1/staff/sponsor-placements` | admin | own university (the operator: `campus`, empty for every campus) | `{sponsorId, slot, event?, text, link, image?, coupon?, weight?, billing?, startsAt, endsAt, campus?}` (`slot`: `game`, `event` or `feed`; `coupon`: the offer, 3 to 80 characters, approved with the placement; `weight`: a feed card's shares, 1 to 10; `billing`: `free` (default) or `invoice`) | `201 {id, state: 'draft'}` | 401,403,422 (banned word, bad link, image or offer, window over or reversed, no such event at the campus),429 | `SPONSORS` §2, §3, §9 |
-| POST | `/api/v1/slots/coupon/{id}` | signed in | the placement's campus, or every campus | — (`id` a placement id) | `PlayerCoupon` `{code, sponsor, offer, claimedAt, redeemBy, redeemedAt}`: `201` a new code (adds one `coupon_claim` at the player's campus day; a load-test account adds nothing), `200` the code the player already holds for this offer. Not live, no offer, or not shown at the player's campus is `404`. `no-store`. 30 an hour per player (`coupon-claims`) | 401,404,429 | `SPONSORS` §9 |
+| POST | `/api/v1/slots/coupon/{id}` | signed in | the placement's campus, or every campus | — (`id` a placement id) | `PlayerCoupon` `{code, sponsor, offer, claimedAt, redeemBy, redeemedAt}`: `201` a new code (adds one `coupon_claim` at the player's campus day; a load-test account adds nothing), `200` the code the player already holds for this offer. Not live, no offer, or not shown at the player's campus is `404`. `no-store`. 30 an hour per player (`coupon-claims`); `?as=reel` adds `told` | 401,404,429 | `SPONSORS` §9, `FEED` §12 |
 | GET | `/api/v1/coupons` | signed in | own | — | `CouponsResponse` `{coupons}`: the player's codes, newest first. `no-store` | 401 | `SPONSORS` §9 |
 | POST | `/api/v1/staff/coupons/redeem` | admin | codes claimed at own university (the operator: all) | `{code}` (any case, spaces or dashes) + `Idempotency-Key` header | `RedeemResponse` `{code, sponsor, offer, redeemedAt}`, adding one `coupon_redeem`. Single use is the database's: a conditional update while `redeemed_at` is null. The same key again replays `200` with the first `redeemedAt`; any other key on a used code is `409`; past `redeemBy` is `409`. `no-store`. 120 a minute per admin (`coupon-redeems`) | 400 (no key),401,403,404,409,422,429 | `SPONSORS` §9 |
 | GET | `/api/v1/staff/sponsor-report` | admin | placements at own university and every campus (the operator: all) | `?months=` (1 to 36, default 12) `&format=csv` | `SponsorReportResponse` `{since, rows}`: per sponsor per month since the first of the month `months - 1` back, views, clicks, codes claimed, codes redeemed, drop visits and repeat visits, summed from `daily_counters`; newest month, then sponsor name, then id. `format=csv` returns the same rows as `text/csv` (an attachment). `no-store` | 401,403,429 | `SPONSORS` §10 |

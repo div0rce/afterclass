@@ -1796,5 +1796,502 @@
     "art": "quiet.tomorrow"
    }
   }
+ },
+ "site": {
+  "sounds": {
+   "turn": [
+    {
+     "from": 240,
+     "to": 180,
+     "at": 0,
+     "for": 0.04,
+     "wave": "triangle",
+     "gain": 0.05
+    }
+   ],
+   "tap": [
+    {
+     "from": 520,
+     "at": 0,
+     "for": 0.03,
+     "wave": "square",
+     "gain": 0.04
+    }
+   ],
+   "right": [
+    {
+     "from": 523,
+     "at": 0,
+     "for": 0.07,
+     "wave": "square",
+     "gain": 0.05
+    },
+    {
+     "from": 659,
+     "at": 0.07,
+     "for": 0.07,
+     "wave": "square",
+     "gain": 0.05
+    },
+    {
+     "from": 784,
+     "at": 0.14,
+     "for": 0.12,
+     "wave": "square",
+     "gain": 0.05
+    }
+   ],
+   "wrong": [
+    {
+     "from": 196,
+     "to": 131,
+     "at": 0,
+     "for": 0.2,
+     "wave": "sawtooth",
+     "gain": 0.05
+    }
+   ],
+   "mark": [
+    {
+     "from": 523,
+     "at": 0,
+     "for": 0.06,
+     "wave": "square",
+     "gain": 0.05
+    },
+    {
+     "from": 659,
+     "at": 0.06,
+     "for": 0.06,
+     "wave": "square",
+     "gain": 0.05
+    },
+    {
+     "from": 784,
+     "at": 0.12,
+     "for": 0.06,
+     "wave": "square",
+     "gain": 0.05
+    },
+    {
+     "from": 1047,
+     "at": 0.18,
+     "for": 0.22,
+     "wave": "triangle",
+     "gain": 0.07
+    }
+   ]
+  },
+  "feel": {
+   "right": "win",
+   "wrong": "fail",
+   "mark": "win"
+  },
+  "auto": 1800,
+  "flick": 200,
+  "runs": [
+   {
+    "run": 1,
+    "last": 0,
+    "next": 3,
+    "mark": false
+   },
+   {
+    "run": 2,
+    "last": 0,
+    "next": 3,
+    "mark": false
+   },
+   {
+    "run": 3,
+    "last": 3,
+    "next": 5,
+    "mark": true
+   },
+   {
+    "run": 4,
+    "last": 3,
+    "next": 5,
+    "mark": false
+   },
+   {
+    "run": 5,
+    "last": 5,
+    "next": 10,
+    "mark": true
+   },
+   {
+    "run": 6,
+    "last": 5,
+    "next": 10,
+    "mark": false
+   },
+   {
+    "run": 7,
+    "last": 5,
+    "next": 10,
+    "mark": false
+   },
+   {
+    "run": 8,
+    "last": 5,
+    "next": 10,
+    "mark": false
+   },
+   {
+    "run": 9,
+    "last": 5,
+    "next": 10,
+    "mark": false
+   },
+   {
+    "run": 10,
+    "last": 10,
+    "next": 15,
+    "mark": true
+   },
+   {
+    "run": 11,
+    "last": 10,
+    "next": 15,
+    "mark": false
+   },
+   {
+    "run": 12,
+    "last": 10,
+    "next": 15,
+    "mark": false
+   },
+   {
+    "run": 13,
+    "last": 10,
+    "next": 15,
+    "mark": false
+   },
+   {
+    "run": 14,
+    "last": 10,
+    "next": 15,
+    "mark": false
+   },
+   {
+    "run": 15,
+    "last": 15,
+    "next": 20,
+    "mark": true
+   },
+   {
+    "run": 16,
+    "last": 15,
+    "next": 20,
+    "mark": false
+   },
+   {
+    "run": 17,
+    "last": 15,
+    "next": 20,
+    "mark": false
+   },
+   {
+    "run": 18,
+    "last": 15,
+    "next": 20,
+    "mark": false
+   },
+   {
+    "run": 19,
+    "last": 15,
+    "next": 20,
+    "mark": false
+   },
+   {
+    "run": 20,
+    "last": 20,
+    "next": 30,
+    "mark": true
+   },
+   {
+    "run": 21,
+    "last": 20,
+    "next": 30,
+    "mark": false
+   },
+   {
+    "run": 22,
+    "last": 20,
+    "next": 30,
+    "mark": false
+   },
+   {
+    "run": 23,
+    "last": 20,
+    "next": 30,
+    "mark": false
+   },
+   {
+    "run": 24,
+    "last": 20,
+    "next": 30,
+    "mark": false
+   },
+   {
+    "run": 25,
+    "last": 20,
+    "next": 30,
+    "mark": false
+   },
+   {
+    "run": 26,
+    "last": 20,
+    "next": 30,
+    "mark": false
+   },
+   {
+    "run": 27,
+    "last": 20,
+    "next": 30,
+    "mark": false
+   },
+   {
+    "run": 28,
+    "last": 20,
+    "next": 30,
+    "mark": false
+   },
+   {
+    "run": 29,
+    "last": 20,
+    "next": 30,
+    "mark": false
+   },
+   {
+    "run": 30,
+    "last": 30,
+    "next": 40,
+    "mark": true
+   },
+   {
+    "run": 31,
+    "last": 30,
+    "next": 40,
+    "mark": false
+   },
+   {
+    "run": 32,
+    "last": 30,
+    "next": 40,
+    "mark": false
+   },
+   {
+    "run": 33,
+    "last": 30,
+    "next": 40,
+    "mark": false
+   },
+   {
+    "run": 34,
+    "last": 30,
+    "next": 40,
+    "mark": false
+   },
+   {
+    "run": 35,
+    "last": 30,
+    "next": 40,
+    "mark": false
+   },
+   {
+    "run": 36,
+    "last": 30,
+    "next": 40,
+    "mark": false
+   },
+   {
+    "run": 37,
+    "last": 30,
+    "next": 40,
+    "mark": false
+   },
+   {
+    "run": 38,
+    "last": 30,
+    "next": 40,
+    "mark": false
+   },
+   {
+    "run": 39,
+    "last": 30,
+    "next": 40,
+    "mark": false
+   },
+   {
+    "run": 40,
+    "last": 40,
+    "next": 50,
+    "mark": true
+   },
+   {
+    "run": 41,
+    "last": 40,
+    "next": 50,
+    "mark": false
+   },
+   {
+    "run": 42,
+    "last": 40,
+    "next": 50,
+    "mark": false
+   },
+   {
+    "run": 43,
+    "last": 40,
+    "next": 50,
+    "mark": false
+   },
+   {
+    "run": 44,
+    "last": 40,
+    "next": 50,
+    "mark": false
+   },
+   {
+    "run": 45,
+    "last": 40,
+    "next": 50,
+    "mark": false
+   },
+   {
+    "run": 46,
+    "last": 40,
+    "next": 50,
+    "mark": false
+   },
+   {
+    "run": 47,
+    "last": 40,
+    "next": 50,
+    "mark": false
+   },
+   {
+    "run": 48,
+    "last": 40,
+    "next": 50,
+    "mark": false
+   },
+   {
+    "run": 49,
+    "last": 40,
+    "next": 50,
+    "mark": false
+   },
+   {
+    "run": 50,
+    "last": 50,
+    "next": 60,
+    "mark": true
+   },
+   {
+    "run": 51,
+    "last": 50,
+    "next": 60,
+    "mark": false
+   },
+   {
+    "run": 52,
+    "last": 50,
+    "next": 60,
+    "mark": false
+   },
+   {
+    "run": 53,
+    "last": 50,
+    "next": 60,
+    "mark": false
+   },
+   {
+    "run": 54,
+    "last": 50,
+    "next": 60,
+    "mark": false
+   },
+   {
+    "run": 55,
+    "last": 50,
+    "next": 60,
+    "mark": false
+   },
+   {
+    "run": 56,
+    "last": 50,
+    "next": 60,
+    "mark": false
+   },
+   {
+    "run": 57,
+    "last": 50,
+    "next": 60,
+    "mark": false
+   },
+   {
+    "run": 58,
+    "last": 50,
+    "next": 60,
+    "mark": false
+   },
+   {
+    "run": 59,
+    "last": 50,
+    "next": 60,
+    "mark": false
+   },
+   {
+    "run": 60,
+    "last": 60,
+    "next": 70,
+    "mark": true
+   },
+   {
+    "run": 61,
+    "last": 60,
+    "next": 70,
+    "mark": false
+   },
+   {
+    "run": 62,
+    "last": 60,
+    "next": 70,
+    "mark": false
+   },
+   {
+    "run": 63,
+    "last": 60,
+    "next": 70,
+    "mark": false
+   },
+   {
+    "run": 64,
+    "last": 60,
+    "next": 70,
+    "mark": false
+   }
+  ],
+  "spans": [
+   {
+    "name": "Bo",
+    "span": 4
+   },
+   {
+    "name": "Corner Slice",
+    "span": 6
+   },
+   {
+    "name": "Stuff Yer Face",
+    "span": 5
+   },
+   {
+    "name": "Hansel n Griddle",
+    "span": 7
+   }
+  ]
  }
 }

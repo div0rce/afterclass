@@ -7,6 +7,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { seed } from '../look/seed.mjs';
 
@@ -58,11 +59,28 @@ for (const [i, screen] of shots.entries()) {
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
   console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
 }
+// Every kind of card the feed can show, from the cards the site's own test writes for the app's checks.
+if (fronts.includes('/feed')) {
+  const file = fileURLToPath(new URL('../../apps/ios/Checks/reel.json', import.meta.url));
+  const sent = JSON.parse(readFileSync(file, 'utf8'));
+  const seen = new Set();
+  // One of each kind and drawing, and the played face of what is played in the card itself.
+  const cards = [...sent.feed.cards, ...sent.mix.cards].filter(({ kind, face }) => !seen.has(`${kind} ${face.scene.art}`) && seen.add(`${kind} ${face.scene.art}`));
+  const takes = [...cards.map((card) => [card, false]), ...cards.filter((card) => card.call || card.match || card.moment?.throws > 0).map((card) => [card, true])];
+  for (const [card, played] of takes) {
+    simctl('terminate', PHONE, BUNDLE);
+    simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-cards', file, '-rehearse-card', card.id, ...(played ? ['-rehearse-play', 'YES'] : []));
+    await sleep(5000);
+    simctl('io', PHONE, 'screenshot', path.join(OUT, `card-${card.id.replace(/\W+/g, '-')}${played ? '-played' : ''}.png`));
+    if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`the card ${card.id}: the app is gone`);
+  }
+  console.log(`${takes.length} cards of the feed`);
+}
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {
   for (const file of readdirSync(OUT).filter((name) => name.endsWith('.png')).sort()) {
     const small = path.join(tmpdir(), file.replace('.png', '.jpg'));
-    execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '1400', path.join(OUT, file), '--out', small], { stdio: 'ignore' });
+    execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', file.startsWith('card-') ? '900' : '1400', path.join(OUT, file), '--out', small], { stdio: 'ignore' });
     console.log(`::group::${file}\n${readFileSync(small).toString('base64').replace(/.{1,4000}/g, `PICTURE ${file} $&\n`)}::endgroup::`);
   }
 }

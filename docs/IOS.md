@@ -42,6 +42,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 | `/locker` | `Locker.swift` |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
 | `/arcade` (a tab's front page) | `Arcade.swift` draws it, `ArcadeFloor.swift` asks the server, `ArcadeNote.swift` is what the character says, `SlotTicket.swift` the slot's line, `Lineup.swift` the words and sums (§1e) |
+| `/feed` (a tab's front page) | `Feed.swift` is the reel, `FeedCards.swift` a card and what is played in it, `FeedScenes.swift` its scene, `FeedDesk.swift` asks the server and plays the sounds, `Reel.swift` the rules (§1f). A visitor and an account still in first run get the site's page |
 
 Staff and shop-owner pages stay web pages.
 
@@ -83,6 +84,18 @@ One answer, `GET /api/v1/arcade`, says what stands on the arcade, in what order 
 - **Turns.** A phone has no pointer, so the covers on screen take turns to move, one at a time. Quad's mural moves by itself and takes none. Nothing moves with Reduce Motion.
 - **Time** runs on the server's clock. The page asks again when a game opens or today's Daily closes, and the live line is asked for twice a minute.
 - **Held to the site**: `native-arcade.test.ts` writes the live line in four time zones, the notes, the countdowns, the turns, the Daily's key, the slot's label and the campus standing from the site's own code to `apps/ios/Checks/arcade.json`, and the checks (§4) work each one out in Swift. After changing one, bring `Lineup.swift` in line and run `npx vitest run src/platform/native-arcade.test.ts -u` in `apps/web`. The same test fails when a fixed line on the page is worded differently in the two.
+
+## 1f. The feed
+
+The server sends each card finished ([FEED.md](FEED.md) §12): its words, the drawing in its scene and what is filled into it, who is named and what the key opens. The app has no case for a kind of card, so a new kind needs nothing here unless something new is played in it.
+
+- **The reel** is one card to a screen, and every swipe stops on the next. The catch-up comes first, then the mix, then the day's end. `Reel` holds the order, when more is asked for, and the match that waits behind an unplayed one. `Dwell` measures how long a card was looked at, and only while the feed is in front with nothing over it.
+- **Played in the card**: a quick match, "Call it", an upvote on what the campus said, and playable moments ([MOMENTS.md](MOMENTS.md)). A moment played in its own game is taken first and opens that game only once the server has stored the try. What a played card says is the server's (`told`).
+- **After it**: the run, the sounds and the reel moving on by itself follow [FEED.md](FEED.md) §7.10 to §7.13, the calm reel for a reader under 18 included. The sounds are made from the site's notes, play beside the reader's own music and stay quiet with the phone's silent switch. With Reduce Motion or VoiceOver the reel never moves by itself.
+- **A sponsored card** keeps its dashed frame, its sticker and its line. Its key goes through our counter and opens in Safari.
+- **The poster word** is League Gothic (`Fonts/LeagueGothic-Latin.ttf`), the site's own, cut to the letters a card can show.
+- **Held to the site**: `native-reel.test.tsx` renders every kind of card on the site and compares its words, key, tag and players with what the app is sent, then writes those cards with the site's sounds, marks and times to `apps/ios/Checks/reel.json`. The checks (§4) read them with the app's own code. After changing a card, the run or a sound, bring `Reel.swift` in line and run `npx vitest run src/platform/native-reel.test.tsx -u` in `apps/web`. The same test fails when a fixed line is worded differently in the two.
+- **Photographed**: the picture run (§4) also takes every kind of card, played and not, from that same file.
 
 ## 2. Building it
 

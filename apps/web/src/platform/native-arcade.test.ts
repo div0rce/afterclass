@@ -21,7 +21,7 @@ const { resetsAt, shares } = await import('./rivalry');
 const { SlotLineView } = await import('./sponsor-line');
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-const swift = (name: string): string => read(`../../../ios/Afterclass/${name}.swift`);
+const swift = (name: string): string => read(`../../../ios/Afterclass/${name === 'Lineup' ? 'Rules/' : ''}${name}.swift`);
 const at = (iso: string): number => Date.parse(iso);
 
 // ---- The live line -------------------------------------------------------------------------------------

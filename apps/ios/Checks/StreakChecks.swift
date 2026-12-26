@@ -1,7 +1,7 @@
 // The streak card comes out as the site works it out: the fire, the ice, the bar and the clock (docs/IOS.md §1a).
 import Foundation
 
-private struct Card: Decodable {
+private struct Cases: Decodable {
     struct Case: Decodable {
         let name: String
         let answer: Streak
@@ -14,8 +14,8 @@ private struct Card: Decodable {
     let cases: [Case]
 }
 
-func streakChecks() {
-    let card: Card = read("apps/ios/Checks/streak.json")
+func checkStreaks() {
+    let card: Cases = read("apps/ios/Checks/streak.json")
     check("there are streaks to compare", card.cases.count > 10)
     for one in card.cases {
         let s = one.answer
