@@ -206,6 +206,7 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | POST | `/api/v1/platform/tenants` | operator | cross-tenant | `OnboardTenantCommand` | `TenantMetaResponse` | 401,403,422 | `MULTI_TENANCY` |
 | GET | `/api/v1/platform/tenants` | operator | cross-tenant | `ListTenantsQuery` | `TenantListResponse` | 401,403 | `MULTI_TENANCY` |
 | GET | `/api/v1/games/live` | public | optional (none: every campus) | — | `LiveGamesResponse` | — | `GAMEPLAY` §11a |
+| GET | `/api/v1/arcade` | public | none | — | `ArcadeResponse`: the server's clock, the week's game on top, whether the Daily is on, and the shelf in order, each with its words and, only when it can be played, its address | — | the arcade in the iPhone app; the site's `/arcade` is drawn from the same function ([IOS.md](IOS.md) §1j) |
 | GET | `/api/v1/schools` | public | none | `q` | `SchoolsResponse` | 429 | `MULTI_TENANCY` §14a |
 | GET | `/api/v1/schools/{slug}` | public | none | — | `SchoolResponse` | 404 | `MULTI_TENANCY` §14a |
 | POST | `/api/v1/schools/interest` | public | none | `{ school, email, notify }`⁵ | `202 { status: 'sent' }` | 404,409,422,429,503 | `MULTI_TENANCY` §14a |
@@ -467,11 +468,11 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `until`, `hidden`, `tailor`) | 404 (no campus named),429 | `FEED` §1–§4 |
+| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `until`, `hidden`, `tailor`); `?as=reel`: `ReelResponse` | 404 (no campus named),429 | `FEED` §1–§4, §12 |
 | POST | `/api/v1/feed/seen` | account | self | `{until?}` | 204 | 401,422,429 | `FEED` §3.6 |
 | GET | `/api/v1/feed/me` | account | self | — | `{hidden, tailor}` | 401,429 | `FEED` §4, §7.3 |
 | PUT | `/api/v1/feed/me` | account | self | `{hidden?, tailor?}` | `{hidden, tailor}` | 401,422,429 | `FEED` §4, §7.3 |
-| POST | `/api/v1/feed/said` | account | self | `{day, answer}` | `{day, mine, split}` | 401,404,422,429 | `FEED` §7.9 |
+| POST | `/api/v1/feed/said` | account | self | `{day, answer}` | `{day, mine, split}`; `?as=reel` adds `told` | 401,404,422,429 | `FEED` §7.9, §12 |
 | GET | `/api/v1/feed/timelapse/:term` | public | the site's or the named university | `?campus` for a visitor | `TimelapseResponse` | 404,429 | `FEED` §3a |
 | GET | `/api/v1/staff/feed/notes` | moderator | own university | — | `{notes: NoteRow[]}` | 401,403,429 | `FEED` §3a |
 | POST | `/api/v1/staff/feed/notes` | admin | own university | `{line, href?, startsAt?, endsAt}` | `{note}` | 401,403,422,429 | `FEED` §3a |
@@ -488,13 +489,13 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | POST | `/api/v1/passing/heard` | account | self | `{heard: [{code, at}]}`, 200 at most | `204` whatever matched. 120 an hour | 401,422,429 | `PASSING` §2 |
 | GET | `/api/v1/passing/passed` | account | self | — | `PassedResponse`: `{passed: [{player, day, days}]}`, today's and yesterday's shown passes | 401,429 | `PASSING` §4 |
 | POST | `/api/v1/app/installed` | account | self | — | 204 | 401,429 | `NOTIFICATIONS` §14, `ANALYTICS` §13.1 |
-| GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`) | 401,429 | `FEED` §7 |
+| GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`); `?as=reel`: `ReelMixResponse` | 401,429 | `FEED` §7, §12 |
 | POST | `/api/v1/feed/mix/:id` | account | own card | `{ms?, done?, less?}` | 204 | 401,404,422,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/reset` | account | self | — | 204 | 401,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/sponsor/{id}/seen` | account | own served card | — | 204, adding one `sponsor_view` the first time. 120 a minute | 401,404,429 | `FEED` §11, `SPONSORS` §11 |
 | GET | `/api/v1/quick` | account | self | — | `QuickHome` (`open`, `left`: the hands left today). 120 a minute | 401,429 | `FEED` §7.6 |
-| POST | `/api/v1/quick` | account | self, own university | `{moves}` (three of `rock`, `paper`, `scissors`) | `QuickResponse` (`state`, `mine`, `left`; when `played` also `theirs`, `opponent`, `score`) | 401,404,409,422,429 | `FEED` §7.6 |
-| POST | `/api/v1/moments/:id/try` | account | self, own university | `{moves}` (three throws, or as many as the match has left), or `{}` | `TryResponse` (`outcome`, `tally`, `reveal`) | 401,404,409,422,429 | `MOMENTS`, `FEED` §7.14 |
+| POST | `/api/v1/quick` | account | self, own university | `{moves}` (three of `rock`, `paper`, `scissors`) | `QuickResponse` (`state`, `mine`, `left`; when `played` also `theirs`, `opponent`, `score`); `?as=reel` adds `told` | 401,404,409,422,429 | `FEED` §7.6, §12 |
+| POST | `/api/v1/moments/:id/try` | account | self, own university | `{moves}` (three throws, or as many as the match has left), or `{}` | `TryResponse` (`outcome`, `tally`, `reveal`); `?as=reel` adds `told` | 401,404,409,422,429 | `MOMENTS`, `FEED` §7.14, §12 |
 
 ### 12.3e Afterclass: the room
 

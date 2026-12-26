@@ -89,7 +89,7 @@ The rest of the head-to-head games (`DUELS.md`) need only their words and their 
 1. **Commit first, then offer.** After the game's own transaction: `offerMoment(platform, { tenantId, game, type, ownerId, about, facts, play, expiresAt })` (`apps/api/src/platform/moments.ts`). A game with a score calls `scored` instead, which also decides the player's own open tries.
 2. **Words.** One entry in `GAMES` in `packages/core/src/moments`: the plain line, the key and the poster word. A game without an entry is refused.
 3. **A judge.** One `MomentGame` in `apps/api/src/platform/moments-games.ts`: whether this reader can play it now, what a well-formed try is, and how it went. What the reader has to find out is read there, never put in `play`.
-4. **The card.** `apps/web/src/platform/feed-moment.tsx` draws the owner and the number, and either throws or a key into the game. A game with another kind of play adds its body there, and its address in `momentHref`.
+4. **The card.** `apps/web/src/platform/feed-moment.tsx` draws the owner and the number, and either throws or a key into the game. A game with another kind of play adds its body there, and its address in `momentHref`. The iPhone app draws the same card from what `momentScene` and `momentTold` in `packages/core/src/feed/reel.ts` send it ([FEED.md](FEED.md) §12); throws and a key into a game need nothing in the app.
 5. **Tests.** A row in each of the four files in §8.
 
 A live room game leaves a moment only when its result means something to one player alone, later.

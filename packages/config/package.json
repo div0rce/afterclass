@@ -18,6 +18,10 @@
     "./games": {
       "types": "./dist/games.d.ts",
       "default": "./dist/games.js"
+    },
+    "./lineup": {
+      "types": "./dist/lineup.d.ts",
+      "default": "./dist/lineup.js"
     }
   },
   "dependencies": {

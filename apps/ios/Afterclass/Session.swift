@@ -13,6 +13,20 @@ struct Account: Decodable, Equatable {
     var role: String?
     /// False until they make their own character; the site then asks them to.
     var characterMade: Bool?
+    /// Past setup: they picked a name and said what the site needs to know.
+    var onboarded: Bool?
+    var details: Details?
+
+    struct Details: Decodable, Equatable { var age: String? }
+
+    /// They said they are under 18. Never asked is not an answer.
+    var minor: Bool { details?.age == "minor" }
+    /// Setup is behind them and the name is their own, not the one an account begins with.
+    var settled: Bool {
+        guard onboarded == true, let handle = card?.handle else { return false }
+        return handle.range(of: "^user_[0-9a-f]{6,10}$", options: .regularExpression) == nil
+    }
+
     var university: University?
 
     struct University: Decodable, Equatable {

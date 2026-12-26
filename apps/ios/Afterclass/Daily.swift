@@ -136,7 +136,7 @@ struct DailyRoom: View {
     private var stage: some View {
         if session.who == .nobody {
             DailyStart(scene: .crowd, line: "Say what nobody else says.") {
-                Button("Sign in") { router.open("/signin?next=/daily") }.buttonStyle(DailyKey(big: true)).frame(maxWidth: .infinity, alignment: .trailing)
+                Button("Sign in") { router.open("/signin?next=/daily") }.buttonStyle(DailyPress(big: true)).frame(maxWidth: .infinity, alignment: .trailing)
             }
         } else if game.missing {
             DailyStart(scene: .quiet, line: "Not open on this campus yet.") { arcade }
@@ -153,7 +153,7 @@ struct DailyRoom: View {
                         VStack(alignment: .leading, spacing: 6) { facts(state) }
                     }
                     Button("Start") { Native.feel("thud"); Task { await game.start() } }
-                        .buttonStyle(DailyKey(big: true))
+                        .buttonStyle(DailyPress(big: true))
                         .disabled(game.busy)
                         // At the end, clear of the way back in the other corner.
                         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -161,7 +161,7 @@ struct DailyRoom: View {
             }
         } else if let refusal = game.refusal {
             DailyStart(scene: .quiet, line: refusal.message) {
-                Button("Again") { Task { await game.load() } }.buttonStyle(DailyKey())
+                Button("Again") { Task { await game.load() } }.buttonStyle(DailyPress())
             }
         } else {
             DailyStart(scene: .crowd, line: " ") {}
@@ -170,7 +170,7 @@ struct DailyRoom: View {
 
     /// No game here today, and something else to play.
     private var arcade: some View {
-        Button("Open the arcade") { router.open("/arcade") }.buttonStyle(DailyKey()).frame(maxWidth: .infinity, alignment: .trailing)
+        Button("Open the arcade") { router.open("/arcade") }.buttonStyle(DailyPress()).frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     @ViewBuilder
@@ -217,7 +217,7 @@ private enum Green {
 }
 
 /// The room's key: a slab in the heading's face that goes down when pressed.
-private struct DailyKey: ButtonStyle {
+private struct DailyPress: ButtonStyle {
     var face = Green.room
     var ink = Look.ink
     var shade = Green.shade
@@ -333,7 +333,7 @@ private struct DailyPlay: View {
             Text("0").font(Look.display(104)).frame(maxWidth: .infinity, alignment: .trailing)
             Text("Time ran out.").font(Look.display(34)).accessibilityAddTraits(.isHeader)
             Button("Next prompt") { Task { await game.start() } }
-                .buttonStyle(DailyKey(face: Look.ink, ink: .white, shade: Green.redShade))
+                .buttonStyle(DailyPress(face: Look.ink, ink: .white, shade: Green.redShade))
                 .disabled(game.busy)
             Spacer(minLength: 0)
         }
@@ -447,7 +447,7 @@ private struct DailyAsk: View {
                 .background { bubble }
                 .accessibilityLabel("Your answer")
             Button("Lock in") { lock() }
-                .buttonStyle(DailyKey(face: Look.ink, ink: .white, shade: low ? Green.redShade : Green.shade))
+                .buttonStyle(DailyPress(face: Look.ink, ink: .white, shade: low ? Green.redShade : Green.shade))
                 .fixedSize()
                 .disabled(sent || empty)
         }
@@ -600,7 +600,7 @@ private struct DailyShare: View {
     var ink = Look.ink
 
     var body: some View {
-        Button("Share", action: share).buttonStyle(DailyKey(face: face, ink: ink)).fixedSize()
+        Button("Share", action: share).buttonStyle(DailyPress(face: face, ink: ink)).fixedSize()
     }
 
     private func share() {

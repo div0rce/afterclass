@@ -25,6 +25,7 @@ import { makeGameAdminRoutes, makeGameRoutes } from './routes/game.js';
 import { rulesLoader } from './services/game-facts.js';
 import { createGame, type Game } from './services/gameplay.js';
 import { makeWsRoutes } from './routes/ws.js';
+import { makeArcadeRoutes } from './routes/arcade.js';
 import { makeLiveRoutes } from './routes/live.js';
 import { makeSessionRoutes } from './routes/session.js';
 import { makeModerationRoutes } from './routes/moderation.js';
@@ -278,6 +279,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   const cookieSecure = opts.auth?.cookieSecure ?? true;
   await app.register(makeIdentityPlugin(resolver, { secure: cookieSecure, maxAgeSeconds: sessionTtlSeconds }));
   await app.register(makeHealthRoutes(opts.readinessChecks ?? []));
+  await app.register(makeArcadeRoutes());
 
   let platform: Platform | undefined;
   let sittings: Sittings | undefined;

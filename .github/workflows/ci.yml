@@ -141,6 +141,7 @@ jobs:
   integration:
     name: integration
     runs-on: ubuntu-latest
+    # The suites take about 20 minutes on a slow runner, and a run cut short reads as a failure.
     timeout-minutes: 35
     services:
       postgres:
@@ -444,7 +445,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Where a tap goes and what a request carries (the shell's rules and characters, run without a phone)
+      - name: Where a tap goes and what a request carries (the shell's rules, characters and mural, run without a phone)
         run: |
           swiftc -O apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o "$RUNNER_TEMP/shell-checks"
           "$RUNNER_TEMP/shell-checks"
