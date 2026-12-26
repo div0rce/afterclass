@@ -28,9 +28,11 @@ export default function NotificationsPage(): ReactElement {
     void api('POST', '/api/v1/notifications/read').then(refresh);
   }, [unread, refresh]);
   const items = inbox.data?.items ?? [];
+  // The bell already knows how many are new, so the line under the title is right from the first frame.
+  const fresh = inbox.data?.unread ?? player?.unread ?? 0;
 
   return (
-    <Room room="notifications" lede={unread > 0 ? `${unread} new since you last looked.` : 'Friends, crews and rewards, as they happen.'}>
+    <Room room="notifications" lede={fresh > 0 ? `${fresh} new since you last looked.` : 'Friends, crews and rewards, as they happen.'}>
       <Gate loading={player === undefined || (player !== null && inbox.data === undefined)} signedOut={player === null} error={inbox.error}>
         {items.length === 0 ? (
           <Empty
