@@ -14,7 +14,7 @@ enum Rehearsal {
     private static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
     private static var then: String? { UserDefaults.standard.string(forKey: "rehearse-then") }
     private static var walk: [MainTab] { (UserDefaults.standard.string(forKey: "rehearse-walk") ?? "").split(separator: ",").compactMap { MainTab(rawValue: String($0)) } }
-    /// As the app was before it had any motion of its own, to tell a fault of the motion from one of the tabs.
+    /// The tabs as they were on the phone of Dec 25: no motion, and the bar asked for again off screen. For the film beside the new one.
     static var still: Bool { UserDefaults.standard.bool(forKey: "rehearse-still") }
     private static var after: Double { UserDefaults.standard.double(forKey: "rehearse-after") }
     private static var session: String? { UserDefaults.standard.string(forKey: "rehearse-session") }
