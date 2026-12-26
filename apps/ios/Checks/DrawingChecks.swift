@@ -26,7 +26,7 @@ private func fields(_ sketch: Sketch) -> [Double] {
     return sums
 }
 
-func checkDrawings() {
+func drawingChecks() {
     let sketches: [String: Sketch] = read("apps/ios/Afterclass/Drawings.json")
     let grids: [String: String] = read("apps/ios/Checks/drawings.json")
     check("the app has every drawing the site made", sketches.count > 70 && Set(sketches.keys) == Set(grids.keys))

@@ -14,7 +14,7 @@ private struct Cases: Decodable {
     let cases: [Case]
 }
 
-func checkStreaks() {
+func streakChecks() {
     let card: Cases = read("apps/ios/Checks/streak.json")
     check("there are streaks to compare", card.cases.count > 10)
     for one in card.cases {

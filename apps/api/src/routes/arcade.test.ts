@@ -46,6 +46,15 @@ describe('GET /api/v1/arcade', () => {
     expect(page.shelf[1]).toMatchObject({ cover: 'bracket', when: 'Feb 1', startsAt: '2027-02-01T05:00:00.000Z', opensAt: '2027-02-01T05:00:00.000Z' });
   });
 
+  it('makes a seasonal game a way into its room once it is switched on and open, and only names it before', async () => {
+    writeFileSync(games, JSON.stringify({ valentine: { enabled: true } }));
+    vi.stubEnv('AFTERCLASS_GAMES_FILE', games);
+    const seen = async (now: string) => (await asked(now)).shelf.find((c) => c.cover === 'valentine');
+    expect(await seen('2027-01-20T12:00:00Z')).toEqual({ key: 'valentine', cover: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.', when: 'Coming soon' });
+    expect(await seen('2027-02-01T12:00:00Z')).toMatchObject({ when: 'Out now', url: '/valentine' });
+    expect(await seen('2027-02-14T16:00:00Z')).toMatchObject({ when: 'Matches are out', url: '/valentine' });
+  });
+
   it('links a game on the host it was asked on when that is ours, and never on a stranger\'s', async () => {
     const now = '2026-12-25T20:00:00Z';
     const url = async (headers: Record<string, string>) => (await asked(now, headers)).top?.url;

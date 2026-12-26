@@ -39,7 +39,7 @@ private func plain(_ id: String, match: Bool = false) -> ReelCard {
     return card
 }
 
-func checkReel() {
+func reelChecks() {
     let sent: Sent = read("apps/ios/Checks/reel.json")
     let all = sent.feed.cards + sent.mix.cards
     check("the app reads every card the server sends", all.count > 50 && Set(all.map(\.kind)).count > 20)
