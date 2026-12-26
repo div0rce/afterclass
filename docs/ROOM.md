@@ -64,6 +64,8 @@ The building in a visit is the visitor's, never the owner's: it holds the visito
 
 ## 2b. The hall, the block and the sky
 
+The iPhone app draws the same thing in Swift from the same data, and a check holds the two equal cell for cell ([IOS.md](IOS.md) §1c).
+
 **The halls.** The building is drawn as the hall its player lives in: every residence hall of the campus, and the large student buildings near it. A hall is data (`HallLook`): how many storeys, the wall and its color, the shape and beat of the windows, the wings, the roof, and what it stands on (a lawn, a street, a corner in town, the river, the woods). It is a cartoon made from what the building looks like from outside: sizes are the room's, not measured, and nothing on it is a sign, a logo or a word. A building off campus is there because students live in it, not as a partner. Halls belong to their campus's configuration (`packages/config/src/halls/`), so a campus without any uses the made-up building (`world/plain.ts`).
 
 To add a hall: write it in the campus's file from the parts in `build.ts`, with the corner of one wing at 0, 0 (the room is cut into it), and run its test. Look at it from the picker and with the step-back key before it ships.
