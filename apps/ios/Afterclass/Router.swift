@@ -128,7 +128,10 @@ final class Router: ObservableObject {
         if drawn(tab) { wakes[tab, default: 0] += 1 } else { browser(tab).wake() }
     }
 
-    func isBare(_ tab: MainTab) -> Bool { bared[tab]?.isEmpty == false }
+    func isBare(_ tab: MainTab) -> Bool {
+        let top = trails[tab]?.last
+        return MainTab.bare(page: bared[tab]?.isEmpty == false, screen: top?.web == nil ? top?.path : nil)
+    }
 
     func bare(_ page: Browser, _ on: Bool) { bare(page, on: page.tab, on) }
 

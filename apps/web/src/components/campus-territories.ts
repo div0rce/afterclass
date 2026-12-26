@@ -33,6 +33,11 @@ const sortBy = (idx: ArrayLike<number>, key: (i: number) => number) => {
   return Int32Array.from(Array.from(keys.keys()).sort((a, b) => keys[a]! - keys[b]!), k => idx[k]!);
 };
 
+/** Lots that fall the same way every time: the same `seed`, the same board. */
+export function seeded(seed: number): () => number {
+  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+}
+
 /**
  * An r/place-style board for Rutgers: flags underneath, crews' art piled on top and overlapping, painted in
  * by players who each start, pause and finish on their own clock. Then rivals raid pixel by pixel, forever.

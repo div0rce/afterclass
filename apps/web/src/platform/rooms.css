@@ -88,52 +88,6 @@
   white-space: nowrap;
 }
 
-/* The way back, on every screen that is not a tab or You: the round key the room and every game carry,
-   in the same corner. Where the tabs are under the thumb it stands in the name's place; at a desk the bar
-   keeps its name and its rooms, which are the way back there. */
-.ac-back {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--deck-2);
-  color: var(--paper);
-  text-decoration: none;
-  box-shadow: 0 4px 0 #05071a;
-  transition:
-    transform 80ms ease-out,
-    box-shadow 80ms ease-out;
-}
-
-.ac-back:hover {
-  transform: translateY(-1px);
-}
-
-.ac-back:active {
-  transform: translateY(4px);
-  box-shadow: 0 0 0 #05071a;
-}
-
-@media (max-width: 859px) {
-  .ac-bar:has(.ac-back) .ac-bar-mark {
-    display: none;
-  }
-}
-
-@media (min-width: 860px) {
-  .ac-back {
-    display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ac-back {
-    transition: none;
-  }
-}
-
 /* On the homepage the name is the page's heading; it looks exactly like the bar's link. */
 .ac-bar-name {
   min-width: 0;
@@ -225,6 +179,11 @@
 
 .ac-tix .ac-sprite {
   color: var(--ticket);
+}
+
+/* On a filled key the ticket is the key's ink: ticket yellow on a yellow key is no ticket at all. */
+.ac-btn:not(.ac-btn--quiet) .ac-tix .ac-sprite {
+  color: inherit;
 }
 
 .ac-bar-tix {
@@ -361,7 +320,48 @@
   background: var(--night);
 }
 
-.ac-tabs a {
+/* The way back, on every screen that is not a tab or You: a round key at the bar's left end, in thumb's
+   reach. The tabs share what is left. At a desk the bar is gone, and the name and the rooms on top are
+   the way back. */
+.ac-tabs:has(.ac-back) {
+  grid-template-columns: 44px;
+  column-gap: 8px;
+  padding-left: calc(12px + env(safe-area-inset-left));
+}
+
+.ac-back {
+  display: grid;
+  align-self: center;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--deck-2);
+  color: var(--paper);
+  text-decoration: none;
+  box-shadow: 0 4px 0 #05071a;
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ac-back:hover {
+  transform: translateY(-1px);
+}
+
+.ac-back:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 #05071a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-back {
+    transition: none;
+  }
+}
+
+.ac-tabs a:not(.ac-back) {
   display: grid;
   justify-items: center;
   gap: 4px;
@@ -393,12 +393,12 @@
   overflow: hidden;
 }
 
-.ac-tabs a {
+.ac-tabs a:not(.ac-back) {
   transition: transform 90ms ease-out;
   -webkit-tap-highlight-color: transparent;
 }
 
-.ac-tabs a:active {
+.ac-tabs a:not(.ac-back):active {
   transform: scale(0.94);
 }
 
@@ -478,6 +478,17 @@
   text-wrap: balance;
 }
 
+/* The room's "?" key, in the corner a thumb and an eye both find; the words keep clear of it. */
+.ac-marquee-how {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.ac-marquee-text--how {
+  padding-right: 36px;
+}
+
 .ac-marquee-aside {
   display: flex;
   flex-wrap: wrap;
@@ -507,6 +518,12 @@
   padding: clamp(14px, 2vw, 22px);
   border-radius: 18px;
   background: var(--deck);
+}
+
+/* A browser hangs a legend on its fieldset's top edge, half out of the card. Floated, it is the card's first row. */
+.ac-card > .ac-legend {
+  float: left;
+  padding: 0;
 }
 
 .ac-card h3 {
@@ -707,6 +724,46 @@ textarea.ac-input {
   height: 24px;
   margin: 0;
   accent-color: var(--room);
+}
+
+/* On or off, at once: a switch, not a box on a form. */
+.ac-check input[role='switch'] {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: var(--deck-2);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 140ms, border-color 140ms;
+}
+
+.ac-check input[role='switch']::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--dim);
+  transition: transform 140ms ease-out, background-color 140ms;
+}
+
+.ac-check input[role='switch']:checked {
+  border-color: var(--room);
+  background: var(--room);
+}
+
+.ac-check input[role='switch']:checked::before {
+  background: var(--room-ink);
+  transform: translateX(20px);
+}
+
+.ac-check input[role='switch']:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .ac-check span {

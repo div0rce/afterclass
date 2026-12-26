@@ -23,7 +23,7 @@ Four types, and every game picks from them:
 
 ## 2. What is stored
 
-`moments` holds one row per game, type, owner and what it was about, so offering twice is one moment. `moment_tries` holds one row per player and moment: the outcome and when. A moment lives 14 days at most. Tries still open when it ends are closed as missed by the timed pass, except where a try has its own time to run (§5.4): those are looked at by their game when that time is up. Both tables are deleted 90 days after the moment ended, and with the account: a deleted account's moments go with every try at them, and so do its own tries (`ERASE_PLAN`, `PRIVACY.md` §6).
+`moments` holds one row per game, type, owner and what it was about, so offering twice is one moment. `moment_tries` holds one row per player and moment: the outcome and when. A moment lives 14 days at most. Tries still open when it ends are closed as missed by the timed pass, except where a try has its own time to run (§5.4, §5.5): those are looked at by their game when that time is up. Both tables are deleted 90 days after the moment ended, and with the account: a deleted account's moments go with every try at them, and so do its own tries (`ERASE_PLAN`, `PRIVACY.md` §6).
 
 Making a moment is best-effort: a failure is logged and never undoes the play it is about. A draft that is not well formed is refused, never repaired. A load-test account's play makes none.
 
@@ -76,6 +76,14 @@ A finished bracket match leaves its turning point: the last time the winner was 
 
 The canvas is split in nine. A player with the most cells in a ninth, six at least and nobody level, holds it. The reader takes it by painting over one of the holder's cells there within 24 hours. Quad's write path is not touched: the canvas is read when a feed asks, at most every five minutes for a campus. When the ground changes hands the old holder's moment ends, but a try already taken keeps its own 24 hours: paint put down in that time counts even if the player never opens the feed again, and paint after it does not.
 
+### 5.5 Squirrels: `beat`
+
+Winning a match leaves the fries that were left on the winner's tray, for seven days or until that player wins again: the newest win replaces the one before it. The card says when the win was against the computer (ADR-0047) and never names a student who lost. A match has no shared subject the way today's five have, so a try is decided by the reader's next match, against anyone, that began after they took it: a win with more fries left beats it, the same number is level, and anything else misses. A try keeps its own 24 hours, so the owner winning again does not cost a reader the match they are in. The computer plays each player at about their own level, so the same number of fries is about as hard for everyone.
+
+A win because the other side left is not a win to beat, and decides nothing. Leaving a match is a loss like any other.
+
+The rest of the head-to-head games (`DUELS.md`) need only their words and their judge: what a player has left is part of every game's rules (`duel.Rules.left`), and the match server hands it over for all of them.
+
 ## 6. Adding a game
 
 1. **Commit first, then offer.** After the game's own transaction: `offerMoment(platform, { tenantId, game, type, ownerId, about, facts, play, expiresAt })` (`apps/api/src/platform/moments.ts`). A game with a score calls `scored` instead, which also decides the player's own open tries.
@@ -93,4 +101,4 @@ A live room game leaves a moment only when its result means something to one pla
 
 ## 8. Tests
 
-`apps/api/src/platform/moments-rules.test.ts` (the facts a game may send, every hook and its line, the order, the turning point and the replay, who holds what), `apps/api/src/__tests__/platform-moments.integration.test.ts` (each game's moment from the play that makes it to the try that ends it, one try each, who is never shown, what is never on a card, the two catch-up cards, the sweep), `apps/web/src/platform/feed-moment.test.tsx` (every card as drawn, and what each asks for) and `scripts/e2e-platform.mjs` (a player ends another player's streak in the reel, on a phone and on a desktop).
+`apps/api/src/platform/moments-rules.test.ts` (the facts a game may send, every hook and its line, the order, the turning point and the replay, who holds what), `apps/api/src/__tests__/platform-moments.integration.test.ts` (each game's moment from the play that makes it to the try that ends it, one try each, who is never shown, what is never on a card, the two catch-up cards, the sweep), `apps/api/src/platform/duel-hub.test.ts` and `platform-duels.integration.test.ts` (the same for a head-to-head win), `apps/web/src/platform/feed-moment.test.tsx` (every card as drawn, and what each asks for) and `scripts/e2e-platform.mjs` (a player ends another player's streak in the reel, on a phone and on a desktop, and takes a Squirrels win into a match that decides it).

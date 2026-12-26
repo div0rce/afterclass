@@ -13,8 +13,11 @@ declare module 'fastify' {
     runEvents?: () => Promise<void>;
     runRivals?: () => Promise<void>;
     runPlusSweep?: () => Promise<void>;
+    /** Read the shops' registers that are due (docs/SPONSORS.md §19). */
+    runRegisters?: () => Promise<void>;
     runPairingSweep?: () => Promise<void>;
     runReleaseAlerts?: () => Promise<void>;
+    runWinback?: () => Promise<void>;
     /** Apply RPS deadlines that are due (docs/RPS.md §3). */
     runRps?: () => Promise<void>;
     /** Settle daily-game days that have ended, and pay their scores (docs/DAILY.md §4). */
@@ -23,6 +26,8 @@ declare module 'fastify' {
     runBracket?: () => Promise<void>;
     /** Pair each campus whose Valentine matches are due, and delete what an ended season held (docs/VALENTINE.md §5). */
     runValentine?: () => Promise<void>;
+    /** Delete finished head-to-head matches past their keep time (docs/DUELS.md §7). */
+    runDuels?: () => Promise<void>;
   }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */

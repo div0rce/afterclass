@@ -1,0 +1,2 @@
+# The operator's Sponsors desk works out the least a shop's plan can cost from the bills typed in.
+/admin/sponsors

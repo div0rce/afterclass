@@ -23,8 +23,15 @@ const named = [.../static let named: \[String\] = \[([^\]]*)\]/.exec(screens)[1]
 const fronts = ['feed', 'arcade', 'room'].filter((tab) => !new RegExp(`case \\.${tab}: \\.web\\n`).test(screens)).map((tab) => `/${tab}`);
 drawn.push(...fronts);
 const inSwift = (screen) => drawn.includes(screen) || named.includes(path.posix.dirname(screen));
+/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets, and each step of its photo. */
+const INSIDE = { '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'] };
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */
-const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])];
+const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])].flatMap((screen) => {
+  const name = screen.slice(1).replaceAll('/', '-');
+  return [{ name, screen }, ...(INSIDE[screen] ?? []).map((part) => ({ name: `${name}-${part}`, screen, more: ['-rehearse-part', part] }))];
+});
+/** A shop's deal over /you, on each of its screens (Rehearsal.swift). Nothing is used: the seed holds one ready and one running. */
+for (const mode of ['ask', 'live', 'lost', 'elsewhere']) shots.push({ screen: '/you', name: `you-deal-${mode}`, more: ['-rehearse-deal', mode] });
 
 const { Client } = createRequire(new URL('../../packages/db/package.json', import.meta.url))('pg');
 const db = new Client({ connectionString: DATABASE_URL });
@@ -57,23 +64,23 @@ const states = [
   // The clock is running: the picture is of the prompt, not of a game that ran out while the app opened.
   { name: 'daily-play', screen: '/daily', as: fresh, first: () => contexts.new.request.post(`${WEB}/api/v1/daily/start`, { data: {} }), wait: 6000 },
 ];
-const all = [...shots.map((screen) => ({ name: screen.slice(1).replaceAll('/', '-'), screen, as: session })), ...states];
+const all = [...shots.map((shot) => ({ ...shot, as: session })), ...states];
 
 /** What the app asked the server so far, by its own name for itself. */
 const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
 const bad = [];
-for (const [i, { name, screen, as, first, wait = 9000 }] of all.entries()) {
+for (const [i, { name, screen, as, more = [], first, wait = 9000 }] of all.entries()) {
   try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
   const before = asked();
   await first?.();
-  simctl('launch', PHONE, BUNDLE, '-rehearse-session', as, '-rehearse-open', screen);
+  simctl('launch', PHONE, BUNDLE, '-rehearse-session', as, '-rehearse-open', screen, ...more);
   // The first launch on a fresh phone is slow; a page on the site also has to load.
   await sleep(i === 0 ? 25000 : wait);
   const file = path.join(OUT, `${inSwift(screen) ? 'swift' : 'web'}-${name}.png`);
   simctl('io', PHONE, 'screenshot', file);
-  if (asked() === before) bad.push(`${screen}: the app never reached the server, so the picture is of its "no signal"`);
+  if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
   // A crash leaves the home screen: the app has to be still there.
-  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
+  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
   console.log(`${name}: ${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
 }
 // A small copy of each in the log, for a reader who can open the log and not the artifact.

@@ -4,7 +4,7 @@
 // There are three tabs: your room (what you have kept), the feed (what happened) and the arcade (what
 // to play). On a phone they are a tab bar under your thumb. Every other room is on one page, /you,
 // behind one button: your avatar in the bar. No menus. Any screen that is not a tab or You carries one
-// round key, top left, that goes back (ways-back.ts).
+// round key that goes back (ways-back.ts), first in the tab bar: bottom left, under the thumb.
 import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -21,9 +21,11 @@ import { parentOf, wayBack, type Trail } from './ways-back';
 
 /** Pages that are one job with no detours: no rooms, no tabs. */
 const FOCUSED = ['/signin', '/start', '/character'];
+/** First run and signing in fill the screen with a scene of their own (first.tsx): no bar over it either. */
+const BARE = ['/signin', '/start'];
 // The feed is one card to a screen and scrolls inside itself: nothing sits below it, so the page
 // itself has nowhere to scroll to.
-const REEL = ['/feed'];
+const REEL = ['/feed', '/shop'];
 
 type Current = { 'aria-current'?: 'page' | 'true' };
 
@@ -116,7 +118,7 @@ export function BackKey({ className = 'ac-back', icon = 'undo' }: { readonly cla
   );
 }
 
-/** The rooms under your thumb (phones only). */
+/** The rooms under your thumb (phones only), after the way back on a screen that has one. */
 export function TabBar(): ReactElement {
   const pathname = usePathname();
   const here = roomOfPath(pathname);
@@ -125,6 +127,7 @@ export function TabBar(): ReactElement {
   const lit = going !== null && TABS.includes(going) ? going : arcadeHolds(pathname) ? 'games' : here;
   return (
     <nav className="ac-tabs" aria-label="Rooms">
+      <BackKey />
       {TABS.map((key) => (
         // Loaded ahead whole: a tab opens from what is already here, not from a round trip.
         <Link key={key} href={ROOMS[key].href} prefetch style={roomStyle(key)} {...tabCurrent(key, pathname)} {...(lit === key ? { 'data-lit': '' } : {})}>
@@ -136,7 +139,7 @@ export function TabBar(): ReactElement {
   );
 }
 
-/** The bar along the top of every page: the way back or the name, the rooms (wide screens) and you.
+/** The bar along the top of every page: the name, the rooms (wide screens) and you.
  *  On the homepage the name is the page's heading. */
 export function TopBar({ focused = false, home = false }: { readonly focused?: boolean; readonly home?: boolean }): ReactElement {
   const pathname = usePathname();
@@ -147,7 +150,6 @@ export function TopBar({ focused = false, home = false }: { readonly focused?: b
   );
   return (
     <header className="ac-bar">
-      {focused ? null : <BackKey />}
       {home ? <h1 className="ac-bar-name">{mark}</h1> : mark}
       {focused ? null : (
         <nav className="ac-nav" aria-label="Rooms">
@@ -168,11 +170,12 @@ export function TopBar({ focused = false, home = false }: { readonly focused?: b
 // lays out its own wide shelf, so it skips the room column.
 function Frame({ children, home }: { readonly children: ReactNode; readonly home: boolean }): ReactElement {
   const pathname = usePathname();
-  const focused = FOCUSED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const under = (p: string): boolean => pathname === p || pathname.startsWith(`${p}/`);
+  const focused = FOCUSED.some(under);
   useShellTabs(!focused);
   return (
     <>
-      <TopBar focused={focused} home={home} />
+      {BARE.some(under) ? null : <TopBar focused={focused} home={home} />}
       {home ? children : <main className="ac-page">{children}</main>}
       {focused || REEL.includes(pathname) ? null : <SiteFoot />}
       {focused ? null : <TabBar />}

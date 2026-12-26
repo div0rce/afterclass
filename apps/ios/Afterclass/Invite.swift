@@ -87,9 +87,9 @@ struct Invite: View {
             .background(game.unlocked ? Color(hex: room.color) : Look.deck2, in: RoundedRectangle(cornerRadius: 12))
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(game.unlocked ? "Unlocked" : "Unlocks"): \(game.reward.tickets.said) tickets and \(game.reward.label) in \(game.name)")
-            Text(game.open ? "A friend counts when they follow your link and then play. The seats empty again every season." : "\(game.name) is between seasons. Your link starts counting when the next one opens.")
-                .font(Look.text(.footnote, .semibold))
-                .foregroundStyle(Look.dim)
+            if !game.open {
+                Text("\(game.name) is between seasons. Your link counts when the next one opens.").font(Look.text(.footnote, .semibold)).foregroundStyle(Look.dim)
+            }
         }
         .modifier(Deck())
     }
@@ -132,7 +132,7 @@ struct Invite: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(invites.milestones, id: \.count) { stop($0, last: $0.count == invites.milestones.last?.count) }
             }
-            Text("Every new player who joins through your link and plays: +\(all.perFriend.said) tickets for you, +\(all.welcome.said) for them.")
+            Text("Each new player: +\(all.perFriend.said) tickets you, +\(all.welcome.said) them")
                 .font(Look.text(.footnote, .semibold))
                 .foregroundStyle(Look.dim)
         }
@@ -215,7 +215,6 @@ private struct YourLink: View {
                 Button("Text a friend") { text() }.buttonStyle(Pill.quiet(wide: true))
                 Button(copied ? "Copied" : "Copy") { copy() }.buttonStyle(Pill.quiet(wide: true))
             }
-            Text("We never see your contacts.").font(Look.text(.footnote, .semibold)).foregroundStyle(Look.dim)
         }
         .modifier(Deck())
         .sensoryFeedback(.success, trigger: copied) { _, now in now }

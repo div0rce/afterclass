@@ -91,6 +91,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The "?" key (howto.css) stands at the end of the best's line: a full 44px to the thumb, laid over
+   the space around it, so the card is no taller for it. */
+.sk-head > button {
+  grid-area: best;
+  justify-self: end;
+  margin: -12px -8px -12px 0;
+  color: var(--dim);
+}
+
 /* The ice: every place a freeze can sit. Held is solid, empty is a dashed hole, and one the next
    play will spend blinks, because it goes without asking. */
 .sk-ice {
@@ -104,8 +113,7 @@
   text-decoration: none;
 }
 
-.sk-block,
-.sk-pip {
+.sk-block {
   display: grid;
   place-items: center;
   border: 2px dashed var(--line);
@@ -120,12 +128,7 @@
   min-height: 32px;
 }
 
-.sk-pip {
-  min-width: 32px;
-  min-height: 32px;
-}
-
-:is(.sk-block, .sk-pip):not([data-ice='empty']) {
+.sk-block:not([data-ice='empty']) {
   border: 2px solid var(--ice);
   background: color-mix(in srgb, var(--ice) 20%, var(--deck-2));
   color: var(--ice);
@@ -153,11 +156,6 @@
 
 .sk-ice:hover .sk-block {
   transform: translateY(-1px);
-}
-
-.sk-freezes {
-  display: inline-flex;
-  gap: 8px;
 }
 
 /* Today: one bar cut where each daily pays, and the time left on the campus day. */
@@ -269,6 +267,10 @@
   line-height: 1;
 }
 
+.sk-top-n--wait {
+  visibility: hidden;
+}
+
 /* A phone's bar has no width to spare beside the name: the count is cut into the corner of
    the fire, over its logs and clear of its face. */
 @media (max-width: 559px) {
@@ -288,54 +290,5 @@
     background: var(--night);
     font-size: 11px;
     text-align: center;
-  }
-}
-
-/* ---- Shop: the freeze counter -------------------------------------------------------------------- */
-
-.sk-offer {
-  --ice: #51e9f4;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 12px 16px;
-  box-shadow: inset 0 -5px 0 var(--ice);
-}
-
-.sk-offer-art {
-  display: grid;
-  place-items: center;
-  width: 72px;
-  height: 72px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--ice) 14%, var(--deck-2));
-  color: var(--ice);
-}
-
-.sk-offer-text {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.sk-offer-buy {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.sk-offer > .ac-notice,
-.sk-offer > [role='status'] {
-  grid-column: 1 / -1;
-}
-
-@media (min-width: 860px) {
-  .sk-offer {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-
-  .sk-offer-buy {
-    grid-column: auto;
   }
 }

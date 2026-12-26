@@ -6,6 +6,7 @@ import Link from 'next/link';
 import type { platform } from '@quad/core';
 import { Avatar, Sprite, type SpriteName } from './pixels';
 import { ROOMS, type RoomKey } from './rooms';
+import { Bones, type Shape } from './bones';
 
 export function roomStyle(room: RoomKey): CSSProperties {
   return { '--room': ROOMS[room].color, '--room-ink': ROOMS[room].ink } as CSSProperties;
@@ -17,6 +18,7 @@ export function Room({
   title,
   lede,
   icon,
+  how,
   aside,
   children,
 }: {
@@ -24,6 +26,8 @@ export function Room({
   readonly title?: string;
   readonly lede?: ReactNode;
   readonly icon?: SpriteName;
+  /** The room's how-to (howto.tsx): its "?" key sits in the marquee's corner. */
+  readonly how?: ReactNode;
   /** Sits in the marquee, opposite the title (a balance, a primary action). */
   readonly aside?: ReactNode;
   readonly children: ReactNode;
@@ -34,11 +38,12 @@ export function Room({
       <title>{`${heading} · Afterclass`}</title>
       <header className="ac-marquee">
         <Sprite name={icon ?? ROOMS[room].icon} size="100%" className="ac-marquee-art" />
-        <div className="ac-marquee-text">
+        <div className={how ? 'ac-marquee-text ac-marquee-text--how' : 'ac-marquee-text'}>
           <h1 {...(heading.length > 10 ? { 'data-long': '' } : {})}>{heading}</h1>
           {lede ? <p>{lede}</p> : null}
         </div>
         {aside ? <div className="ac-marquee-aside">{aside}</div> : null}
+        {how ? <div className="ac-marquee-how">{how}</div> : null}
       </header>
       {children}
     </div>
@@ -160,12 +165,15 @@ export function Gate({
   loading,
   error,
   signedOut,
+  bones,
   children,
 }: {
   readonly loading: boolean;
   readonly error?: string;
   /** True when the room needs an account and nobody is signed in. */
   readonly signedOut?: boolean;
+  /** The shapes of a part of a page while it loads (platform/bones.tsx). Without them the whole page's are drawn. */
+  readonly bones?: Shape;
   readonly children: ReactNode;
 }): ReactElement {
   if (signedOut) {
@@ -175,7 +183,7 @@ export function Gate({
       </Empty>
     );
   }
-  if (loading) return <p className="ac-loading" role="status">Loading…</p>;
+  if (loading) return bones ? <Bones of={bones} part /> : <Bones />;
   if (error) return <Notice tone="bad">{error}</Notice>;
   return <>{children}</>;
 }

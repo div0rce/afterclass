@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { BracketRoom } from '@/platform/bracket';
+import { Bones } from '@/platform/bones';
 
 const title = 'The Bracket';
 const description = 'Thirty-two things from your campus. Vote one out of every matchup, a round a day, until one is left.';
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
 // The room reads the campus a visitor's link names from the address, so it renders inside a boundary.
 export default function BracketPage() {
   return (
-    <Suspense fallback={<p className="ac-loading" role="status">Loading…</p>}>
+    <Suspense fallback={<Bones />}>
       <BracketRoom />
     </Suspense>
   );

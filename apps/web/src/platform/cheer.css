@@ -73,8 +73,26 @@
   animation: yay-say 1700ms ease-out both;
 }
 
+/* On Quad's board the name is in Quad's own pixel type, which runs wide: a size down. The display face is not loaded there. */
+.quad-game .yay-name {
+  font: 400 clamp(1.15rem, 5.8vw, 1.9rem) / 1.35 var(--font-pixel), monospace;
+}
+
+/* The words under the ticket count are for a screen reader. Drawn here, not with the shell's own class: Quad has no shell. */
+.yay-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .yay-pay {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 4px 12px;
   border-radius: 999px;
   background: #f7f4ea;

@@ -83,6 +83,28 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe("the feed's Today card and the game behind it", () => {
+  const today = async (p: Player | null, qs = '') => (await call<{ cards: Array<{ daily?: string; result?: { score: number; points: number[] } | null }> }>(world, p, 'GET', `/api/v1/feed${qs}`)).body.cards[0];
+
+  it('never says the five are up on a day with no game', async () => {
+    const ana = await signIn(world, 'ana');
+    expect((await get(ana)).status).toBe('closed');
+    expect((await today(ana))?.daily).toBe('off');
+    expect((await today(null, '?campus=rutgers'))?.daily).toBe('off');
+  });
+
+  it('says they are up when the game can be played, and done with its points after', async () => {
+    await bank();
+    const ana = await signIn(world, 'ana');
+    // The feed is read before anyone has asked for the game: the day is picked for it, and is the same day.
+    expect((await today(ana))?.daily).toBe('open');
+    expect((await today(null, '?campus=rutgers'))?.daily).toBe('open');
+    expect((await get(ana)).status).toBe('ready');
+    const state = await playDay(ana, ['alpha', 'bravo', 'charlie', 'delta', 'echo']);
+    expect(await today(ana)).toMatchObject({ daily: 'done', result: { score: state.result?.score, points: state.result?.answers.map((a) => a.points) } });
+  });
+});
+
 describe('the release flag', () => {
   it('answers 404 on every route and settles nothing while the game is off', async () => {
     await bank();
@@ -106,6 +128,19 @@ describe('the release flag', () => {
 
 describe('the day on the feed', () => {
   const read = async (p: Player | null, q = ''): Promise<feed.FeedCard[]> => (await call<feed.FeedResponse>(world, p, 'GET', `/api/v1/feed${q}`)).body.cards;
+
+  it('never says the five are up on a day the bank cannot fill, and picks no prompts by asking', async () => {
+    const ana = await signIn(world, 'ana');
+    expect((await read(ana))[0]).toMatchObject({ kind: 'today', daily: 'off', result: null });
+    expect((await read(null, '?campus=rutgers'))[0]).toMatchObject({ kind: 'today', daily: 'off' });
+    await bank();
+    expect((await read(ana))[0]).toMatchObject({ kind: 'today', daily: 'open' });
+    expect(await prisma.dailyDay.count()).toBe(0);
+    // The day has the last prompts in the bank: it still has its game once they are picked.
+    expect((await get(ana)).status).toBe('ready');
+    expect(await prisma.dailyDay.count()).toBe(1);
+    expect((await read(ana))[0]).toMatchObject({ kind: 'today', daily: 'open' });
+  });
 
   it('shows your five on the Today card, then the settled day and how the campus split', async () => {
     await bank(2);

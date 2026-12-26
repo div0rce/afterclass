@@ -24,16 +24,19 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'Notification.userId': 'delete',
   'RivalNotice.userId': 'delete',
   'ReleaseAlert.userId': 'delete',
+  'Winback.userId': 'delete',
   'ReleaseNotice.userId': 'delete',
   'TutorialCompletion.userId': 'delete',
   'UserAchievement.userId': 'delete',
   'EquippedItem.userId': 'delete',
   'Streak.userId': 'delete',
   'SponsorCouponCode.userId': 'delete',
+  'SponsorDealUse.userId': 'delete',
   'SponsorShow.userId': 'delete',
   'Decision.userId': 'delete',
   'ExperimentExposure.userId': 'delete',
   'RpsPrediction.userId': 'delete',
+  'BlackoutSide.userId': 'delete',
   'CampusBracketVote.userId': 'delete',
   'ValentineResult.userId': 'delete',
   'ValentineAnswer.userId': 'delete',
@@ -51,6 +54,9 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'QuickPlay.userId': 'delete',
   'QuickMatch.challengerUserId': 'delete',
   'QuickMatch.defenderUserId': 'delete',
+  'DuelRating.userId': 'delete',
+  'DuelMatch.seatA': 'delete',
+  'DuelMatch.seatB': 'delete',
   'MomentTry.userId': 'delete',
   'Moment.ownerUserId': 'delete', // every try at them goes with it
   'RoomStamp.visitorUserId': 'delete',
@@ -60,6 +66,8 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'Room.userId': 'delete', // its placements, saved rooms, stamps and visits go with it
   'QuadPlayerState.userId': 'delete',
   'Sitting.userId': 'delete', // their visits; one still open when they delete is stored after, and the timed pass takes it
+  'PassingPref.userId': 'delete',
+  'PassingCode.userId': 'delete', // nothing another phone heard can name them after this
   // ---- Between them and other players: ended ---------------------------------------------------------
   'RoomFloor.userId': 'delete', // the floors friends' rooms had in their building
   'RoomFloor.friendUserId': 'delete', // and their floor in each friend's
@@ -67,6 +75,8 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'Friendship.addresseeUserId': 'delete',
   'Block.blockerUserId': 'delete',
   'Block.blockedUserId': 'delete',
+  'Pass.lowUserId': 'delete', // who passed them, and whom they passed
+  'Pass.highUserId': 'delete',
   'GuildRequest.userId': 'delete',
   'GuildSeeker.userId': 'delete',
   'GuildMembership.userId': 'delete',
@@ -223,6 +233,7 @@ export function erasure(db: Db) {
           rivalEmailOffAt: now,
           rivalInboxOffAt: now,
           weeklyEmailOffAt: now,
+          offersOffAt: now,
           signupSource: null,
           signupMedium: null,
           signupCampaign: null,
@@ -233,7 +244,9 @@ export function erasure(db: Db) {
           profileColor: null,
           profileCard: null,
           look: null,
+          hall: null,
           plusCheckoutIds: [],
+          plusCheckoutAt: null,
           // identityKey stays for IDENTITY_KEEP_DAYS (forgetIdentities), then goes.
         },
       });

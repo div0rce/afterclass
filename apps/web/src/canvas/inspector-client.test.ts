@@ -49,10 +49,10 @@ describe('colorName', () => {
     expect(colorName('no-such-palette', 1)).toBe('color 1');
   });
 
-  it('labels encoded custom colors', () => {
+  it('calls a mixed color by its closest name', () => {
     const custom = encodeCustomColor('#12ab34');
 
     expect(custom).not.toBeNull();
-    expect(colorName('default', custom ?? -1)).toBe('Custom #12AB34');
+    expect(colorName('default', custom ?? -1)).toBe('Green');
   });
 });

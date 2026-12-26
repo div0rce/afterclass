@@ -53,15 +53,21 @@ model Tenant {
   quickPlays   QuickPlay[]
   sittings     Sitting[]
   moneyEvents  MoneyEvent[]
+  passes Pass[]
+  winbacks     Winback[]
   rooms        Room[]
   quickMatches QuickMatch[]
   moments      Moment[]
   campusBrackets     CampusBracket[]
+  blackoutSides      BlackoutSide[]
+  blackoutResults    BlackoutResult[]
   campusBracketVotes CampusBracketVote[]
   valentineEntries   ValentineEntry[]
   valentineAnswers   ValentineAnswer[]
   valentineRuns      ValentineRun[]
   valentineResults   ValentineResult[]
+  duelRatings        DuelRating[]
+  duelMatches        DuelMatch[]
 }
 
 model User {
@@ -93,6 +99,8 @@ model User {
   rivalEmailOffAt       DateTime?
   rivalInboxOffAt       DateTime?
   weeklyEmailOffAt      DateTime?
+  // Save and win back messages (docs/NOTIFICATIONS.md §15), inbox and email together: null is on.
+  offersOffAt           DateTime?
   onboardedAt           DateTime?
   profileVisibility     String    @default("public") // public | friends | private
   friendRequestPolicy   String    @default("everyone") // everyone | nobody
@@ -133,6 +141,12 @@ model User {
   // The character the player made (docs/CHARACTER.md §2), as one short string of picks. Null: none made
   // yet, and they are drawn as the starting character their id gives.
   look                  String?
+  // The hall the player said they live in (docs/ROOM.md §2b, ADR-0037): an id from the campus's list,
+  // or `none` when they would rather not say. Null: not asked yet. Never a floor, a room or an address.
+  // DC3 private: only the player and their friends are ever sent it, and never for a player under 18.
+  hall                  String?
+  // When that was. Null for one opened before this was kept.
+  plusCheckoutAt        DateTime?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
@@ -148,6 +162,7 @@ model User {
   streak            Streak?
   rivalNotices      RivalNotice[]
   sponsorCoupons    SponsorCouponCode[]
+  dealUses           SponsorDealUse[]
   sponsorShows      SponsorShow[]
   dropClaims        DropClaim[]
   dropHolds         DropHold[]
@@ -160,6 +175,10 @@ model User {
   quickPlays        QuickPlay[]
   sittings          Sitting[]
   moneyEvents       MoneyEvent[]
+  passingPref       PassingPref?
+  passingCodes      PassingCode[]
+  passesLow         Pass[]               @relation("passLow")
+  passesHigh        Pass[]               @relation("passHigh")
   rooms             Room[]
   roomStamps        RoomStamp[]
   roomFloors        RoomFloor[]          @relation("roomFloorOwner")
@@ -171,12 +190,14 @@ model User {
   quickDefences     QuickMatch[]         @relation("quickDefender")
   moments           Moment[]
   momentTries       MomentTry[]
+  blackoutSides      BlackoutSide[]
   campusBracketVotes CampusBracketVote[]
   valentineEntry     ValentineEntry[]
   valentineAnswers   ValentineAnswer[]
   valentineResults   ValentineResult[]   @relation("valentineResultOf")
   valentineMatchOf   ValentineResult[]   @relation("valentineResultPartner")
   releaseAlerts     ReleaseAlert[]
+  winbacks          Winback[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
   inventory         InventoryItem[]
@@ -226,6 +247,9 @@ model User {
   rpsEntries        RpsEntry[]
   rpsSeatsA         RpsMatch[]           @relation("rpsSeatA")
   rpsSeatsB         RpsMatch[]           @relation("rpsSeatB")
+  duelRatings       DuelRating[]
+  duelSeatsA        DuelMatch[]          @relation("duelSeatA")
+  duelSeatsB        DuelMatch[]          @relation("duelSeatB")
   rpsPredictions    RpsPrediction[]
   dailyRuns         DailyRun[]
   dailyVotes        DailyVote[]
@@ -662,14 +686,84 @@ model Sponsor {
   artKind  String? @map("art_kind")
   artColor String? @map("art_color")
   logoUrl  String? @map("logo_url")
+  // How often one player may use its deal: day | week | month | once (docs/SPONSORS.md §9.1). The owner decides.
+  dealEvery        String   @default("week") @map("deal_every")
+  dealEveryPlus    String   @default("any") @map("deal_every_plus") // the same for an Afterclass+ member: any | day | week | month | once
 
   placements SponsorPlacement[]
   invoices   SponsorInvoice[]
   drops      Drop[]
   plan       SponsorPlan?
+  dealUses    SponsorDealUse[]
+  register       SponsorRegister?
+  registerSales  SponsorRegisterSale[]
+  registerReturns SponsorRegisterReturn[]
+  registerMonths SponsorRegisterMonth[]
+  registerTotals SponsorRegisterTotal[]
   moneyEvents MoneyEvent[]
+  proofs     ShopProof[]
+  slotBids   SlotLog[]
 
   @@map("sponsors")
+}
+
+// What a shop is told of one month at one campus ('' for what ran at every campus), written once when the
+// month has settled and never changed (docs/SPONSORS.md §16, ADR-0041). Counts only: nobody is named.
+model ShopProof {
+  sponsorId String   @map("sponsor_id")
+  tenantId  String   @map("tenant_id")
+  month     String // YYYY-MM, in each campus's own time
+  views     Int
+  clicks    Int
+  claimed   Int
+  redeemed  Int
+  visits    Int
+  repeats   Int
+  tapped    Int
+  setAside  Json     @map("set_aside") // reason -> how many were left out
+  at        DateTime
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+
+  @@id([sponsorId, tenantId, month])
+  @@index([month])
+  @@map("shop_proofs")
+}
+
+// What running Afterclass costs a month, in cents, as the operator gave it (docs/SPONSORS.md §17, ADR-0042).
+// A row each time it changes; the newest is in use.
+model ShopCosts {
+  id        String   @id @default(cuid())
+  server    Int
+  services  Int
+  tags      Int
+  help      Int
+  dues      Int
+  feeBps    Int      @map("fee_bps")
+  feeCents  Int      @map("fee_cents")
+  marginBps Int      @map("margin_bps")
+  at        DateTime
+
+  @@index([at])
+  @@map("shop_costs")
+}
+
+// The slot book's log (docs/SPONSORS.md §18, ADR-0043). A row with no shop puts a campus week on sale: `shares`
+// of it, none under `cents`. Every other row is a shop's bid as it then stood. Append-only.
+model SlotLog {
+  seq       BigInt   @id @default(autoincrement())
+  tenantId  String   @map("tenant_id")
+  week      String // the Monday it begins, YYYY-MM-DD
+  sponsorId String?  @map("sponsor_id")
+  shares    Int
+  cents     Int
+  byUserId  String   @map("by_user_id")
+  at        DateTime
+
+  sponsor Sponsor? @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, week, seq])
+  @@map("slot_log")
 }
 
 // A shop's plan (docs/SPONSORS.md §14): it pays by the month or the year to keep its discount code in
@@ -701,6 +795,84 @@ model SponsorPlan {
   @@map("sponsor_plans")
 }
 
+// A shop's own register, connected by its owner (docs/SPONSORS.md §19). The tokens are encrypted
+// (docs/SECURITY.md §17a). `read_to`: finished orders are read up to there.
+model SponsorRegister {
+  sponsorId      String   @id @map("sponsor_id")
+  tenantId       String   @map("tenant_id")
+  kind           String // square
+  merchantId     String   @map("merchant_id")
+  accessToken    String   @map("access_token")
+  refreshToken   String   @map("refresh_token")
+  tokenExpiresAt DateTime @map("token_expires_at")
+  discountIds    String[] @default([]) @map("discount_ids") // every discount named Afterclass it has had
+  state          String   @default("on") // on | lost (the register no longer lets us in)
+  connectedAt    DateTime @map("connected_at")
+  readTo         DateTime @map("read_to")
+  nextReadAt     DateTime @map("next_read_at")
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@index([nextReadAt])
+  @@map("sponsor_registers")
+}
+
+// One finished order that carried the shop's Afterclass discount: its id, campus day and total. No customer.
+model SponsorRegisterSale {
+  sponsorId String   @map("sponsor_id")
+  orderId   String   @map("order_id")
+  tenantId  String   @map("tenant_id")
+  day       DateTime @db.Date
+  cents     Int // after the discount, before tax and tip
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@id([sponsorId, orderId])
+  @@index([day])
+  @@map("sponsor_register_sales")
+}
+
+// `order_id` may name a sale that has not been read yet, or for a moment one that is not ours.
+model SponsorRegisterReturn {
+  sponsorId String @map("sponsor_id")
+  orderId   String @map("order_id") // the sale
+  returnId  String @map("return_id") // the order that took it back
+  cents     Int
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@id([sponsorId, orderId, returnId])
+  @@map("sponsor_register_returns")
+}
+
+// A campus month the register was read for, sales or none.
+model SponsorRegisterMonth {
+  sponsorId String @map("sponsor_id")
+  tenantId  String @map("tenant_id")
+  month     String // YYYY-MM
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@id([sponsorId, tenantId, month])
+  @@map("sponsor_register_months")
+}
+
+// A month's total a shop read off its own register, typed in by staff.
+model SponsorRegisterTotal {
+  sponsorId String   @map("sponsor_id")
+  tenantId  String   @map("tenant_id")
+  month     String // YYYY-MM
+  orders    Int
+  cents     Int
+  byUserId  String   @map("by_user_id")
+  at        DateTime
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@id([sponsorId, tenantId, month])
+  @@map("sponsor_register_totals")
+}
+
 // One labelled line in one slot for one window. Stored status: draft -> approved (by a second staff
 // member, a CHECK holds that) -> ended (pulled early). Live is approved and inside [starts_at, ends_at).
 model SponsorPlacement {
@@ -721,7 +893,8 @@ model SponsorPlacement {
   reviewedByUserId String?   @map("reviewed_by_user_id")
   endedAt          DateTime? @map("ended_at")
   endedByUserId    String?   @map("ended_by_user_id")
-  coupon           String? // the offer players claim a code for (3 to 80 characters); null: none
+  coupon           String? // the offer players take (3 to 80 characters); null: none
+  couponMinCents   Int?      @map("coupon_min_cents") // the least a student spends for the offer; null: no minimum
   weight           Int       @default(1) // feed slot: the shares bought, 1 to 10 (docs/SPONSORS.md §11)
   billing          String    @default("free") // free | invoice | plan. Invoiced: live only once paid_at is set. Plan: live while the shop's plan is paid
   invoiceId        String?   @map("invoice_id")
@@ -737,10 +910,10 @@ model SponsorPlacement {
   @@map("sponsor_placements")
 }
 
-// A coupon code one player claimed for one placement's offer (docs/SPONSORS.md §9). The code is unique
-// everywhere; a player has one per offer. Redeemed once: one conditional update sets redeemed_at,
-// redeem_key and redeemed_by_user_id together, only while redeemed_at is null. Deleted with the
-// account, and COUPON_KEEP_DAYS after its placement's window closes.
+// A deal one player took from one placement's offer (docs/SPONSORS.md §9). A player has one per offer.
+// `code` is our own record of it, unique everywhere and shown to nobody. Each time it is used is a
+// SponsorDealUse. The redeemed_* columns are from when staff marked a code by hand; nothing writes them
+// now. Deleted with the account, and COUPON_KEEP_DAYS after its placement's window closes.
 model SponsorCouponCode {
   id               String    @id @default(cuid())
   code             String    @unique
@@ -755,9 +928,34 @@ model SponsorCouponCode {
   placement SponsorPlacement @relation(fields: [placementId], references: [id], onDelete: Restrict)
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  uses SponsorDealUse[]
+
   @@unique([placementId, userId])
   @@index([userId])
   @@map("sponsor_coupon_codes")
+}
+
+// One time a player used a shop's deal (docs/SPONSORS.md §9.1). The unique index is the limit: one per
+// player, per shop, per period. `period` is the shop's day, week or month at the player's campus
+// (`dealPeriod` in @quad/core). Live on one open screen until active_until. Deleted with its code.
+model SponsorDealUse {
+  id          String   @id @default(cuid())
+  codeId      String   @map("code_id")
+  sponsorId   String   @map("sponsor_id")
+  userId      String   @map("user_id")
+  period      String
+  usedAt      DateTime @map("used_at")
+  activeUntil DateTime @map("active_until")
+  screen      String // the one open screen that may show it, named at random by the page
+
+  code    SponsorCouponCode @relation(fields: [codeId], references: [id], onDelete: Cascade)
+  sponsor Sponsor           @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sponsorId, userId, period])
+  @@index([codeId])
+  @@index([userId])
+  @@map("sponsor_deal_uses")
 }
 
 // One invoice to one shop for one or more of its placements (docs/SPONSORS.md §12). Stripe sends it and
@@ -924,6 +1122,36 @@ model ExperimentExposure {
   @@map("experiment_exposures")
 }
 
+// The judge (ADR-0046): the plan an experiment started under, and each read of it. Append-only: a plan is
+// frozen before its numbers are seen, and a read is never rewritten.
+model ExperimentRun {
+  id        String   @id // the register's: P-01 | O-01 | M-01 | C-01 | W-01
+  planHash  String   @map("plan_hash")
+  plan      Json
+  startedAt DateTime @map("started_at")
+  createdAt DateTime @map("created_at")
+
+  reads ExperimentRead[]
+
+  @@map("experiment_runs")
+}
+
+model ExperimentRead {
+  experiment String
+  due        DateTime // the date it was for, which is what makes a second read of it impossible
+  kind       String // read | check
+  at         DateTime
+  verdict    String // met | not_met | short | stopped | fine
+  because    String
+  winner     String? // the arm everyone gets from here on; null: it goes on
+  numbers    Json
+
+  run ExperimentRun @relation(fields: [experiment], references: [id], onDelete: Restrict)
+
+  @@id([experiment, due])
+  @@map("experiment_reads")
+}
+
 // One rival push or weekly campus email per player per period (docs/NOTIFICATIONS.md §12). The row is
 // written before anything is sent, so a pass that runs twice, or on two servers, sends once.
 model RivalNotice {
@@ -965,6 +1193,26 @@ model ReleaseAlert {
   @@id([gameId, userId])
   @@index([userId])
   @@map("release_alerts")
+}
+
+// One save or win back message a player was due (ADR-0039, docs/NOTIFICATIONS.md §15), written before
+// anything is sent. A player in the held half gets the row and no message: they are the comparison.
+model Winback {
+  kind      String // leaving | unpaid | store_unpaid | ended
+  ref       String // what was lost: the subscription and its end, or the checkout
+  userId    String    @map("user_id")
+  tenantId  String    @map("tenant_id")
+  arm       String // sent | held
+  at        DateTime
+  emailedAt DateTime? @map("emailed_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([kind, ref])
+  @@index([userId, at])
+  @@index([at])
+  @@map("winbacks")
 }
 
 // Append-only ticket ledger (DB triggers reject UPDATE/DELETE). Every balance change is one row, and
@@ -2521,7 +2769,7 @@ model Room {
   entry           String   @default("friends") // friends | campus | nobody
   floorItemId     String?  @map("floor_item_id")
   wallpaperItemId String?  @map("wallpaper_item_id")
-  // The owner put the room up for room of the week (docs/ROOM.md §9b). Off until they say so.
+  // No longer read. It was the owner's switch for room of the week; every room is up for it now (docs/ROOM.md §9b).
   showcase        Boolean  @default(false)
   // When the owner's own third piece went up: the hit bar's "room setup" is counted from it, once.
   setupAt         DateTime? @map("setup_at")
@@ -2561,7 +2809,7 @@ model RoomSnapshot {
 }
 
 // The room of the week on a campus (docs/ROOM.md §9b): one per campus and week, chosen once among
-// the rooms put up for it. `week` is the Monday that begins it, YYYY-MM-DD.
+// the rooms that may be shown. `week` is the Monday that begins it, YYYY-MM-DD.
 model RoomWeek {
   tenantId  String   @map("tenant_id")
   week      String
@@ -2902,4 +3150,131 @@ model ValentineResult {
   @@index([runId])
   @@index([partnerUserId])
   @@map("valentine_results")
+}
+
+// Passing (docs/PASSING.md). A row means the player turned it on; off deletes it and their codes.
+model PassingPref {
+  userId String   @id @map("user_id")
+  onAt   DateTime @map("on_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("passing_prefs")
+}
+
+// The random codes a phone broadcasts, one per player per 15-minute slot. Deleted two days after the slot.
+model PassingCode {
+  code   String   @id
+  userId String   @map("user_id")
+  slot   DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, slot])
+  @@index([slot])
+  @@map("passing_codes")
+}
+
+// Two players of one campus were near each other on a campus day. Stored once for the pair, lower id
+// first. No place and no time; `shown_at` is the three-hour bell it is first shown at.
+model Pass {
+  tenantId   String   @map("tenant_id")
+  lowUserId  String   @map("low_user_id")
+  highUserId String   @map("high_user_id")
+  day        String
+  source     String
+  shownAt    DateTime @map("shown_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  low    User   @relation("passLow", fields: [lowUserId], references: [id], onDelete: Cascade)
+  high   User   @relation("passHigh", fields: [highUserId], references: [id], onDelete: Cascade)
+
+  @@id([lowUserId, highUserId, day])
+  @@index([highUserId, day])
+  @@index([lowUserId, day])
+  @@index([tenantId, day])
+  @@index([day])
+  @@map("passes")
+}
+
+// Blackout (docs/BLACKOUT.md): which part of campus a player lights, picked once per event. An event is
+// its campus and its first campus day. A player with no row is given a side by their id.
+model BlackoutSide {
+  tenantId String   @map("tenant_id")
+  firstDay String   @map("first_day")
+  userId   String   @map("user_id")
+  zone     String
+  at       DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, firstDay, userId])
+  @@index([userId])
+  @@map("blackout_sides")
+}
+
+// The last night of a Blackout, kept once: players on each side and who was brightest. No account in it.
+model BlackoutResult {
+  tenantId  String   @map("tenant_id")
+  firstDay  String   @map("first_day")
+  result    Json
+  settledAt DateTime @map("settled_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, firstDay])
+  @@map("blackout_results")
+}
+
+// Head-to-head games (docs/DUELS.md). A rating is one player's standing in one game. A match is one
+// finished game and the commands it was decided from; a live match is in the API's memory and is
+// written here when it ends. A rating is deleted with its account, a match with either player's.
+model DuelRating {
+  userId         String   @map("user_id")
+  game           String
+  tenantId       String   @map("tenant_id")
+  rating         Int      @default(1000)
+  played         Int      @default(0)
+  won            Int      @default(0)
+  lost           Int      @default(0)
+  // Wins in a row now, against anyone.
+  streak         Int      @default(0)
+  // Results in a row against the computer: 3 is three wins, -2 is two losses.
+  computerStreak Int      @default(0) @map("computer_streak")
+  playedAt       DateTime @map("played_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, game])
+  @@index([tenantId, game, rating])
+  @@map("duel_ratings")
+}
+
+// `seatB` is null and `computerSkill` is set when the computer took the other seat.
+model DuelMatch {
+  id            String   @id @default(cuid())
+  tenantId      String   @map("tenant_id")
+  game          String
+  seatA         String?  @map("seat_a")
+  seatB         String?  @map("seat_b")
+  computerSkill Float?   @map("computer_skill")
+  seed          Int
+  loadouts      Json
+  log           Json
+  winnerSeat    Int?     @map("winner_seat")
+  reason        String
+  lengthMs      Int      @map("length_ms")
+  startedAt     DateTime @map("started_at")
+  finishedAt    DateTime @map("finished_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userA  User?  @relation("duelSeatA", fields: [seatA], references: [id], onDelete: Cascade)
+  userB  User?  @relation("duelSeatB", fields: [seatB], references: [id], onDelete: Cascade)
+
+  @@index([finishedAt])
+  @@index([seatA, finishedAt])
+  @@index([seatB, finishedAt])
+  @@map("duel_matches")
 }

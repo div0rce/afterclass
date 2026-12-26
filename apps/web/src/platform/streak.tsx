@@ -8,13 +8,15 @@ import './streak.css';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import Link from 'next/link';
 import type { platform } from '@quad/core';
-import { api, useApi } from './api';
+import { useApi } from './api';
 import { countdownParts } from './countdown';
+import { How } from './howto';
 import { Sprite, runs } from './pixels';
 import { dueOf, iceLine, iceOf, stopsOf } from './streak-card';
 import { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W, fireStage } from './streak-fire';
 import { Notice, Tickets } from './ui';
 import { SurfaceView } from './surface-view';
+import { Bones } from './bones';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -45,21 +47,9 @@ function UntilMidnight({ endsAt, onEnd, seconds = true }: { readonly endsAt: str
   );
 }
 
-function Freezes({ held, max, due = 0 }: { readonly held: number; readonly max: number; readonly due?: number }): ReactElement {
-  return (
-    <span className="sk-freezes" aria-label={`${held} of ${max} freezes held`}>
-      {Array.from({ length: max }, (_, i) => (
-        <span key={i} className="sk-pip" data-ice={iceOf(i, held, due)} aria-hidden="true">
-          <Sprite name="snow" size={16} />
-        </span>
-      ))}
-    </span>
-  );
-}
-
 /**
- * The freezes as part of the count: blocks of ice stacked beside it, together as tall as the flame. The whole stack is one key to the shop's
- * freeze counter. A freeze the next play will spend is marked, since it goes without asking.
+ * The freezes as part of the count: blocks of ice stacked beside it, together as tall as the flame. The whole stack is one key to the
+ * freeze in the shop. A freeze the next play will spend is marked, since it goes without asking.
  */
 function Ice({ s }: { readonly s: platform.StreakResponse }): ReactElement {
   const due = dueOf(s);
@@ -129,6 +119,8 @@ function Fire({ days, className }: { readonly days: number; readonly className: 
 export function StreakCard(): ReactElement | null {
   const streak = useApi<platform.StreakResponse>('/api/v1/streak');
   const s = streak.data;
+  // Its place is kept while it loads, so the keys under it never move.
+  if (s === undefined) return <Bones of={['card 176']} part />;
   if (!s) return null;
   return (
     <section className="ac-card sk-card" data-today={s.playedToday ? 'done' : 'open'} aria-labelledby="sk-title">
@@ -153,7 +145,8 @@ export function StreakCard(): ReactElement | null {
           {s.best.toLocaleString('en-US')}
         </span>
         <Ice s={s} />
-        {/* How id="streak" goes here: the "?" key that opens the streak tutorial (howto.tsx). */}
+        {/* How a streak, a freeze and the dailies work: opens once by itself, then from this key. */}
+        <How id="streak" data={s} />
       </div>
       {s.comebackDue ? (
         <Notice tone="good">
@@ -195,6 +188,14 @@ export function StreakFlame(): ReactElement | null {
   // when the tab comes back (a sleeping laptop can miss the timer).
   const endsAt = s?.endsAt;
   useEffect(() => (endsAt ? watchDayEnd(endsAt, reload) : undefined), [endsAt, reload]);
+  // Its place in the bar is kept while it loads, so the tickets beside it never slide.
+  if (s === undefined)
+    return (
+      <span className="sk-top" aria-hidden="true">
+        <span className="sk-top-fire" />
+        <span className="sk-top-n sk-top-n--wait">0</span>
+      </span>
+    );
   if (!s) return null;
   return (
     <Link className="sk-top" href="/you" aria-label={`${s.current} day streak${s.playedToday ? '' : ', play today to keep it'}`}>
@@ -203,71 +204,5 @@ export function StreakFlame(): ReactElement | null {
         {s.current.toLocaleString('en-US')}
       </span>
     </Link>
-  );
-}
-
-/** The shop's freeze counter: price, what is held, and a two-step buy with one key per purchase. */
-export function FreezeOffer({ onBought }: { readonly onBought: () => void }): ReactElement | null {
-  const streak = useApi<platform.StreakResponse>('/api/v1/streak');
-  const key = useRef('');
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
-  const s = streak.data;
-  if (!s) return null;
-  const full = s.freezes >= s.maxFreezes;
-
-  async function buy(): Promise<void> {
-    setBusy(true);
-    const res = await api<platform.BuyFreezeResponse>('POST', '/api/v1/streak/freezes', { expectedPrice: s?.freezePrice }, { 'Idempotency-Key': key.current });
-    setBusy(false);
-    setMessage(res.ok && res.data ? { tone: 'good', text: `Bought. You hold ${res.data.freezes} of ${s?.maxFreezes ?? 2}, and have ${res.data.balance.toLocaleString('en-US')} tickets left.` } : { tone: 'bad', text: res.message });
-    // No answer, or a server error, may still have charged: keep the same key so Confirm retries
-    // (and replays) this purchase rather than starting a second one.
-    if (res.ok || (res.status >= 400 && res.status < 500)) setConfirming(false);
-    streak.reload();
-    onBought();
-  }
-
-  return (
-    <div id="freezes" className="ac-card sk-offer">
-      <span className="sk-offer-art" aria-hidden="true">
-        <Sprite name="snow" size={44} />
-      </span>
-      <div className="sk-offer-text">
-        <h3>Streak freeze</h3>
-        <p className="ac-dim ac-small">
-          Covers one missed day, used automatically on your next play. Hold up to {s.maxFreezes}. A long streak earns them too. Tickets only, never money.
-        </p>
-        <Freezes held={s.freezes} max={s.maxFreezes} />
-      </div>
-      <div className="sk-offer-buy">
-        {full ? (
-          <span className="ac-dim ac-small">You hold {s.maxFreezes}, the most.</span>
-        ) : confirming ? (
-          <>
-            <button type="button" className="ac-btn ac-btn--small" onClick={() => void buy()} disabled={busy}>
-              {busy ? 'Buying…' : `Confirm, spend ${s.freezePrice.toLocaleString('en-US')}`}
-            </button>
-            <button type="button" className="ac-btn ac-btn--small ac-btn--quiet" onClick={() => setConfirming(false)} disabled={busy}>
-              Back
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            className="ac-btn ac-btn--small"
-            onClick={() => {
-              key.current = crypto.randomUUID();
-              setMessage(null);
-              setConfirming(true);
-            }}
-          >
-            Buy for <Tickets amount={s.freezePrice} />
-          </button>
-        )}
-      </div>
-      {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
-    </div>
   );
 }

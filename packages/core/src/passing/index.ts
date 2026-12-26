@@ -1,6 +1,7 @@
 // @quad/core — passing (docs/PASSING.md): two players who were near each other get one pass for the day.
 // Pure: the shape of a beacon code, when one is good, what a phone may report, who may pass whom, and
 // when a pass is shown. Nothing here knows a place.
+import type { PlayerCard } from '../platform/index.js';
 
 /**
  * The Bluetooth service every Afterclass phone offers and scans for. A phone in the background is only
@@ -24,9 +25,9 @@ export function codeFrom(bytes: Uint8Array): string {
 }
 
 /** A phone broadcasts one code this long, then the next, so a code cannot be followed across campus. */
-export const ROTATE_MS = 10 * 60 * 1000;
-/** A phone is handed this many codes at once, so it keeps broadcasting with no signal or while asleep. */
-export const CODES_PER_ISSUE = 12;
+export const ROTATE_MS = 15 * 60 * 1000;
+/** A phone is handed a day of codes at once, so it keeps broadcasting while the app is shut or has no signal. */
+export const CODES_PER_ISSUE = 96;
 /** A code heard just after it rotated still counts: clocks differ and a read takes a moment. */
 export const GRACE_MS = 2 * 60 * 1000;
 
@@ -45,6 +46,9 @@ export function codeGoodAt(slot: Date, heardAt: Date): boolean {
   return t >= slot.getTime() - GRACE_MS && t < slot.getTime() + ROTATE_MS + GRACE_MS;
 }
 
+/** A code is kept until every report that could name it is too old to count, then deleted. */
+export const CODE_KEEP_MS = 2 * 24 * 60 * 60 * 1000;
+
 /** One thing a phone heard: a code and when. */
 export interface Heard {
   readonly code: string;
@@ -57,8 +61,8 @@ export const MAX_HEARD = 200;
 export const HEARD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * What the server keeps of a phone's report: well-formed entries, not from the future, not stale, one per
- * code (the earliest), MAX_HEARD at most. Null when the body is not a list at all.
+ * What the server keeps of a phone's report: well-formed entries, none stale or more than GRACE_MS ahead
+ * of the server's clock, one per code (the earliest), MAX_HEARD at most. Null when the body is not a list.
  */
 export function cleanHeard(raw: unknown, now: Date): Heard[] | null {
   if (!Array.isArray(raw)) return null;
@@ -71,8 +75,8 @@ export function cleanHeard(raw: unknown, now: Date): Heard[] | null {
     const t = when.getTime();
     if (Number.isNaN(t) || t > now.getTime() + GRACE_MS || t < now.getTime() - HEARD_MAX_AGE_MS) continue;
     const had = seen.get(code);
-    if (had === undefined || t < had.getTime()) seen.set(code, when);
-    if (seen.size >= MAX_HEARD) break;
+    // Past the cap a new code is left out, but an earlier time for one already kept still counts.
+    if (had === undefined ? seen.size < MAX_HEARD : t < had.getTime()) seen.set(code, when);
   }
   return [...seen].map(([code, at]) => ({ code, at }));
 }
@@ -116,7 +120,43 @@ export function shownAt(heardAt: Date): Date {
   return new Date(Math.ceil((heardAt.getTime() + QUIET_MS) / BELL_MS) * BELL_MS);
 }
 
+/** A pass is kept about a semester, then deleted. */
+export const PASS_KEEP_DAYS = 120;
+/** How far back the list of who passed you reaches: today and yesterday, in campus days. */
+export const PASSED_DAYS = 2;
+
 /** Other ways two players are known to have been together; each makes the same pass as hearing a beacon. */
 export const PASS_SOURCES = ['beacon', 'tag', 'party'] as const;
 export type PassSource = (typeof PASS_SOURCES)[number];
 export const isPassSource = (value: unknown): value is PassSource => (PASS_SOURCES as readonly unknown[]).includes(value);
+
+/** Whether passing is on for the player, and what stands in the way of turning it on. */
+export interface PassingState {
+  readonly on: boolean;
+  /** `age`: the player has not said they are 18 or older. Null: nothing. */
+  readonly needs: 'age' | null;
+}
+
+/** One code a phone broadcasts, from `from` until `until` (ISO times). */
+export interface BeaconCode {
+  readonly code: string;
+  readonly from: string;
+  readonly until: string;
+}
+
+export interface CodesResponse {
+  readonly service: string;
+  readonly characteristic: string;
+  readonly codes: readonly BeaconCode[];
+}
+
+/** Someone the player passed: who, the campus day (YYYY-MM-DD), and on how many days in all. Never where or when. */
+export interface PassedPlayer {
+  readonly player: PlayerCard;
+  readonly day: string;
+  readonly days: number;
+}
+
+export interface PassedResponse {
+  readonly passed: readonly PassedPlayer[];
+}

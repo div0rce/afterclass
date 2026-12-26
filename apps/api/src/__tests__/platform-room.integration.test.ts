@@ -1,6 +1,7 @@
 // The room through the real app and database (docs/ROOM.md): the starter set on first open, placing
 // and moving on the grid, who may come in, stamps and the who-visited list, a loan paid from play,
 // and that a room never crosses a block or a campus.
+import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { art, room, type feed } from '@quad/core';
 import { ROOM_CATALOG, STARTER } from '../platform/catalog-room.js';
@@ -84,6 +85,55 @@ describe('a campus party', () => {
   });
 });
 
+describe('the shop, from inside the room', () => {
+  const forSale = (p: Player | null) => call<room.RoomShopResponse>(world, p, 'GET', '/api/v1/room/shop');
+  const buy = (p: Player, id: string, expectedPrice: number, key: string) => call<{ balance: number }>(world, p, 'POST', `/api/v1/shop/${id}/buy`, { expectedPrice }, { 'idempotency-key': key });
+
+  it('is only for someone signed in', async () => {
+    expect((await forSale(null)).status).toBe(401);
+  });
+
+  it('shows what a room can hold and the player does not have, drawn from every side, at the price the shop charges', async () => {
+    const had = (await mine(ana)).body.items.map((i) => i.id);
+    const shelf = (await forSale(ana)).body.items;
+    expect(shelf.length).toBeGreaterThan(20);
+    expect(shelf.filter((i) => had.includes(i.id))).toEqual([]);
+    for (const piece of shelf) expect(['furniture', 'wall', 'floor', 'wallpaper', 'collectible'], piece.id).toContain(piece.kind);
+    expect(shelf.some((i) => i.id === PIN)).toBe(false); // a pin is scanned on campus, never sold
+    const sold = new Map((await call<{ items: { id: string; price: number | null }[] }>(world, ana, 'GET', '/api/v1/shop')).body.items.map((i) => [i.id, i.price]));
+    for (const piece of shelf) expect(piece.price, piece.id).toBe(sold.get(piece.id));
+    for (const piece of shelf.filter((i) => i.kind === 'furniture')) expect((piece.art as art.PixelArt).turns, piece.id).toHaveLength(3);
+  });
+
+  it('sells what was tried, at the price that was shown, and the piece goes where it was tried', async () => {
+    await mine(ana);
+    const piece = (await forSale(ana)).body.items.find((i) => i.kind === 'furniture' && i.w === 1 && i.h === 1 && i.price > 0)!;
+    // Trying is the page's own: nothing in the shop's list puts a piece in a room.
+    expect((await put(ana, piece.id, { surface: 'floor', x: 3.25, y: 3 })).status).toBe(404);
+    expect((await buy(ana, piece.id, piece.price, 'room-shop-poor')).body).toMatchObject({ error: { details: { reason: 'insufficient', price: piece.price } } });
+    await earn(ana, piece.price + 5, 'room-shop');
+    const before = (await platformRepo.economy.wallet(ana.userId)).balance;
+    expect((await buy(ana, piece.id, piece.price + 1, 'room-shop-stale')).body).toMatchObject({ error: { details: { reason: 'price_changed', price: piece.price } } }); // not what it was shown at
+    const bought = await buy(ana, piece.id, piece.price, 'room-shop-1');
+    expect(bought.status, bought.raw).toBe(201);
+    expect((await buy(ana, piece.id, piece.price, 'room-shop-1')).body.balance).toBe(before - piece.price); // the same purchase, charged once
+    expect((await put(ana, piece.id, { surface: 'floor', x: 3.25, y: 3 })).status).toBe(200);
+    expect(at((await mine(ana)).body, piece.id)).toMatchObject({ x: 3.25, y: 3 });
+    expect((await forSale(ana)).body.items.some((i) => i.id === piece.id)).toBe(false);
+  });
+
+  it('has the party\'s pieces first while the party is on, and says when they leave', async () => {
+    expect((await forSale(ana)).body.items.some((i) => i.id === 'fur_party_cake')).toBe(false);
+    world.clock.now = Date.parse('2027-02-13T01:00:00.000Z');
+    const shelf = (await forSale(ana)).body.items;
+    const cake = shelf.find((i) => i.id === 'fur_party_cake');
+    expect(Date.parse(cake?.until ?? '')).toBeGreaterThan(world.clock.now);
+    const leaving = shelf.map((i) => i.until !== undefined || i.left !== undefined);
+    expect(leaving.lastIndexOf(true)).toBeLessThan(leaving.indexOf(false));
+    expect(shelf.some((i) => i.id === 'fur_party_snowman')).toBe(false); // the favor is given, never sold
+  });
+});
+
 describe('the room kept at the end of the term', () => {
   const keptRoom = (p: Player, term: string) => call<room.RoomView>(world, p, 'GET', `/api/v1/room/kept/${term}`);
 
@@ -159,7 +209,8 @@ describe('the room kept at the end of the term', () => {
 });
 
 describe('room of the week', () => {
-  const showcase = (p: Player, on: unknown) => call(world, p, 'PUT', '/api/v1/room/showcase', { on });
+  const door = (p: Player, entry: room.Entry) => call(world, p, 'PUT', '/api/v1/room/entry', { entry });
+  const week = async (p: Player) => (await mine(p)).body.own?.week;
   const furnish = async (p: Player): Promise<void> => {
     await mine(p);
     for (const id of ['fur_fern', 'fur_beanbag', 'fur_floor_lamp']) {
@@ -168,66 +219,72 @@ describe('room of the week', () => {
     }
   };
 
-  it('is off until the owner turns it on, and is never picked from rooms that are not up for it', async () => {
-    await furnish(ana);
-    const seen = (await mine(ana)).body;
-    expect(seen.own?.showcase).toBe(false);
-    expect(seen.own?.week).toBeUndefined();
+  it('has every furnished room up for it, with nothing to turn on and no switch to turn it off', async () => {
+    await mine(ben); // four pieces standing: too bare to be picked
+    expect(await week(cara)).toBeUndefined();
     expect(await prisma.roomWeek.count()).toBe(0);
-    expect((await showcase(ana, 'yes')).status).toBe(422);
+    await furnish(ana);
+    expect((await mine(ana)).body.own).toMatchObject({ entry: 'friends', weekly: true, week: { card: { handle: 'ana' }, mine: true } });
+    expect((await call(world, ana, 'PUT', '/api/v1/room/showcase', { on: false })).status).toBe(404);
+    expect(await week(ana)).toMatchObject({ mine: true });
   });
 
-  it('picks one furnished room for the week, opens its door to the campus, and shuts it when the owner takes it down', async () => {
+  it('opens the picked room to the campus, stamps and all, with a block or a suspension still shutting it', async () => {
     await furnish(ana);
-    await mine(ben); // up for it, but four pieces standing: too bare to be picked
-    expect((await showcase(ben, true)).status).toBe(200);
-    expect((await mine(cara)).body.own?.week).toBeUndefined();
-    expect((await showcase(ana, true)).status).toBe(200);
-
-    const mineNow = (await mine(ana)).body;
-    expect(mineNow.own).toMatchObject({ showcase: true, week: { card: { handle: 'ana' }, mine: true } });
-    expect((await mine(cara)).body.own?.week).toMatchObject({ card: { handle: 'ana' }, mine: false });
+    expect(await week(cara)).toMatchObject({ card: { handle: 'ana' }, mine: false });
     expect(await prisma.roomWeek.count()).toBe(1);
 
-    // Ana's door says friends only, and Cara is no friend: the week opens it, stamps and all.
+    // Ana's door says friends only, and Cara is no friend: the week opens it.
     const inside = await visit(cara, 'ana');
     expect('closed' in inside.body).toBe(false);
     expect((await stamp(cara, 'ana', 'crown')).status).toBe(201);
-    // A block still shuts it.
+    // It opens that room and no other: Ben's is friends only, as his door says.
+    await mine(ben);
+    expect((await visit(cara, 'ben')).body).toMatchObject({ closed: 'friends' });
+    expect((await stamp(cara, 'ben', 'crown')).status).toBe(403);
     await prisma.block.create({ data: { blockerUserId: ana.userId, blockedUserId: ben.userId } });
     expect((await visit(ben, 'ana')).status).toBe(404);
-    expect((await mine(ben)).body.own?.week).toBeUndefined();
+    expect(await week(ben)).toBeUndefined();
 
-    // An owner suspended at the campus is no longer shown, and a suspended player is never picked.
     await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'suspended' } });
-    expect((await mine(cara)).body.own?.week).toBeUndefined();
+    expect(await week(cara)).toBeUndefined();
     await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'active' } });
-    expect((await mine(cara)).body.own?.week).toMatchObject({ card: { handle: 'ana' } });
-
-    // Taken down: the door is the owner's own setting again, at once.
-    expect((await showcase(ana, false)).status).toBe(200);
-    expect((await visit(cara, 'ana')).body).toMatchObject({ closed: 'friends' });
-    expect((await mine(cara)).body.own?.week).toBeUndefined();
+    expect(await week(cara)).toMatchObject({ card: { handle: 'ana' } });
   });
 
-  it('never picks a player who said they are under 18, and holds one pick for the whole week', async () => {
+  // The owners who are not shown. Each is never picked, and a pick already made shuts at once.
+  const OUT: ReadonlyArray<readonly [string, (p: Player, out: boolean) => Promise<unknown>]> = [
+    ['a door shut to everyone', (p, out) => door(p, out ? 'nobody' : 'friends')],
+    ['a name kept out of the feed', (p, out) => platformRepo.feed.setHidden(p.userId, out)],
+    ['said to be under 18', (p, out) => prisma.user.update({ where: { id: p.userId }, data: { minorSaidAt: out ? new Date(NOW) : null } })],
+  ];
+  it.each(OUT)('leaves out a room with %s, before the pick and after it', async (_why, set) => {
     await furnish(ana);
-    await furnish(ben);
-    await showcase(ana, true);
-    await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'suspended' } });
-    expect((await mine(cara)).body.own?.week).toBeUndefined();
+    await set(ana, true);
+    expect((await mine(ana)).body.own).toMatchObject({ weekly: false });
+    expect(await week(cara)).toBeUndefined();
     expect(await prisma.roomWeek.count()).toBe(0);
-    await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'active' } });
+
+    await set(ana, false);
+    expect(await week(cara)).toMatchObject({ card: { handle: 'ana' } });
+    expect('closed' in (await visit(cara, 'ana')).body).toBe(false);
+
+    await set(ana, true);
+    expect(await week(cara)).toBeUndefined();
+    expect(await week(ana)).toBeUndefined();
+    expect((await visit(cara, 'ana')).body).toMatchObject({ closed: expect.stringMatching(/^(friends|nobody)$/) });
+  });
+
+  it('holds one pick for the whole week, and gives the next week to someone else', async () => {
+    await furnish(ana);
     await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: new Date(NOW) } });
-    expect((await mine(cara)).body.own?.week).toBeUndefined();
-    expect((await showcase(ben, true)).status).toBe(200);
-    expect((await mine(cara)).body.own?.week).toMatchObject({ card: { handle: 'ben' } });
+    await furnish(ben);
+    expect(await week(cara)).toMatchObject({ card: { handle: 'ben' } });
     await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: null } });
     world.clock.now = Date.parse(NOW) + 2 * 24 * 3600_000; // Friday of the same week
-    expect((await mine(cara)).body.own?.week).toMatchObject({ card: { handle: 'ben' } });
-    // Next week it is someone else's turn when there is someone else.
+    expect(await week(cara)).toMatchObject({ card: { handle: 'ben' } });
     world.clock.now = Date.parse(NOW) + 7 * 24 * 3600_000;
-    expect((await mine(cara)).body.own?.week).toMatchObject({ card: { handle: 'ana' } });
+    expect(await week(cara)).toMatchObject({ card: { handle: 'ana' } });
     expect(await prisma.roomWeek.count()).toBe(2);
   });
 });
@@ -244,7 +301,7 @@ describe('opening a room', () => {
     expect(first.body.mine).toBe(true);
     expect(first.body.term).toBe('Spring 2027');
     expect(first.body.layout).toEqual({ loft: false, nook: false });
-    expect(first.body.sky).toEqual({ season: 'winter', light: 'night' });
+    expect(first.body.sky).toMatchObject({ season: 'winter', light: 'night', weather: 'clear' });
     expect(first.body.standing.map((s) => s.itemId).sort()).toEqual(STARTER.place.map((p) => p.itemId).sort());
     expect(first.body.items.map((i) => i.id)).toEqual(expect.arrayContaining([...STARTER.grant]));
     expect(first.body.items.find((i) => i.id === 'fur_fern')).toMatchObject({ how: 'starter', got: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), w: 1, h: 1 });
@@ -351,14 +408,24 @@ describe('placing', () => {
     expect(await counter('placed')).toBe(1); // sliding and turning are not placements
   });
 
-  it('refuses a spot between steps, a turn that is not one, a wall piece off its tile or turned, and a piece a quarter into another or the wall', async () => {
+  it('hangs a wall piece on a quarter of a tile', async () => {
+    expect(at((await mine(ana)).body, 'wal_whiteboard')).toMatchObject({ x: 3, y: 1 });
+    const hung = await put(ana, 'wal_whiteboard', { surface: 'wall', x: 3, y: 0.75 });
+    expect(hung.status, hung.raw).toBe(200);
+    expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 3.5, y: 2 })).status).toBe(200); // half under the window
+    expect(at((await mine(ana)).body, 'wal_whiteboard')).toMatchObject({ surface: 'wall', x: 3.5, y: 2, turn: 0 });
+    expect(await prisma.roomPlacement.findFirst({ where: { userId: ana.userId, itemId: 'wal_whiteboard' }, select: { x: true, y: true, subX: true, subY: true } })).toEqual({ x: 3, y: 2, subX: 2, subY: 0 });
+  });
+
+  it('refuses a spot between steps, a turn that is not one, a wall piece turned, and a piece a quarter into another or the wall', async () => {
     await mine(ana);
     expect((await put(ana, 'fur_fern', { surface: 'floor', x: 3.1, y: 2 })).status).toBe(422);
     expect((await put(ana, 'fur_fern', { surface: 'floor', x: 3, y: 2, turn: 4 })).status).toBe(422);
     expect((await put(ana, 'fur_fern', { surface: 'floor', x: 3, y: 2, turn: '1' })).status).toBe(422);
     expect((await put(ana, 'fur_fern', { surface: 'floor', x: 3, y: 2, turn: 1.5 })).status).toBe(422);
-    expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 0.5, y: 0 })).status).toBe(422); // the wall is whole tiles
-    expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 0, y: 0, turn: 1 })).status).toBe(422); // and nothing on it turns
+    expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 3.1, y: 0 })).status).toBe(422);
+    expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 3.25, y: 0 })).status).toBe(409); // a quarter over the window
+    expect((await put(ana, 'wal_whiteboard', { surface: 'wall', x: 3, y: 0, turn: 1 })).status).toBe(422); // nothing on the wall turns
     expect((await put(ana, 'fur_fern', { surface: 'floor', x: 1.75, y: 0.75 })).status).toBe(409); // a quarter of it on the bed
     expect((await put(ana, 'fur_fern', { surface: 'floor', x: 7.25, y: 0 })).status).toBe(422); // a quarter through the wall
     expect((await put(ana, 'fur_twin_xl', { surface: 'floor', x: 0, y: 4, turn: 1 })).status).toBe(422); // turned, it would run out of the room
@@ -380,6 +447,7 @@ describe('placing', () => {
     const shown = seen.items.find((i) => i.id === 'fur_twin_xl')!.art;
     expect(shown).toEqual(art.oneSide(whole, 1));
     expect(shown).not.toHaveProperty('turns');
+    expect(shown).toHaveProperty('shadow'); // his room is lit too
     // Ben's own room drawn over the one he is visiting is a picture: one side of each piece too.
     await mine(ben);
     const over = ((await visit(ben, 'ana')).body as room.RoomView).building?.home;
@@ -389,9 +457,19 @@ describe('placing', () => {
     const shop = await call<{ items: { id: string; art: art.ItemArt }[] }>(world, ana, 'GET', '/api/v1/shop');
     const sold = shop.body.items.filter((i) => i.id.startsWith('fur_'));
     expect(sold.length).toBeGreaterThan(5);
-    for (const piece of sold) expect(piece.art, piece.id).not.toHaveProperty('turns');
+    // On a shelf it is a drawing and nothing else: no other side, no shadow for a floor, no lamp for a room.
+    for (const piece of sold) for (const extra of ['turns', 'shadow', 'light']) expect(piece.art, piece.id).not.toHaveProperty(extra);
     const locker = await call<{ items: { furniture: { id: string; art: art.ItemArt }[] } }>(world, ana, 'GET', '/api/v1/locker');
-    expect(locker.body.items.furniture.find((i) => i.id === 'fur_twin_xl')?.art).toEqual(art.oneSide(whole));
+    expect(locker.body.items.furniture.find((i) => i.id === 'fur_twin_xl')?.art).toEqual(art.onShelf(whole));
+  });
+
+  it('sends a room gzipped to a browser, which takes that, and says the same thing', async () => {
+    const plain = (await mine(ana)).body;
+    const res = await world.app.inject({ method: 'GET', url: '/api/v1/room', headers: { host: 'afterclass.localhost', cookie: ana.cookie, 'accept-encoding': 'gzip, deflate, br' } });
+    expect(res.headers['content-encoding']).toBe('gzip');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(JSON.parse(gunzipSync(res.rawPayload).toString('utf8'))).toEqual(plain);
+    expect(res.rawPayload.length).toBeLessThan(JSON.stringify(plain).length / 4);
   });
 
   it('refuses a taken tile, a spot off the grid, the wrong surface, the window, and the loft before there is one', async () => {
@@ -677,6 +755,88 @@ describe('visiting', () => {
     const look = (await visit(dana, 'ana')).body as room.RoomView;
     expect(look.closed).toBeUndefined();
     expect(look.building).toBeUndefined();
+  });
+
+  it('draws the building as the hall you say you live in, and takes it only from the campus list', async () => {
+    const pick = (p: Player, hall: unknown) => call<{ hall: string }>(world, p, 'PUT', '/api/v1/room/hall', { hall });
+    const first = (await mine(ana)).body;
+    expect(first.own).toMatchObject({ hall: null, hallSeenBy: 'me' });
+    expect(first.hall).toBeUndefined();
+    const { halls } = (await call<room.HallsResponse>(world, ana, 'GET', '/api/v1/room/halls')).body;
+    expect(halls.map((h) => h.id)).toContain('tinsley');
+    expect((await call(world, null, 'GET', '/api/v1/room/halls')).status).toBe(401);
+    expect((await call(world, null, 'PUT', '/api/v1/room/hall', { hall: 'tinsley' })).status).toBe(401);
+    for (const junk of ['Tinsley Hall', 'nowhere', '', null, 4, ['tinsley'], '__proto__']) expect((await pick(ana, junk)).status, String(junk)).toBe(422);
+    expect((await mine(ana)).body.own?.hall).toBeNull();
+
+    expect((await pick(ana, 'tinsley')).body).toEqual({ hall: 'tinsley' });
+    const lived = (await mine(ana)).body;
+    expect(lived.own?.hall).toBe('tinsley');
+    expect(lived.hall).toEqual(halls.find((h) => h.id === 'tinsley'));
+    // Rather not say: remembered, so it is not asked again, and drawn as the made-up building.
+    expect((await pick(ana, 'none')).status).toBe(200);
+    const quiet = (await mine(ana)).body;
+    expect(quiet.own?.hall).toBe('none');
+    expect(quiet.hall).toBeUndefined();
+  });
+
+  it('shows a hall to a friend of an adult and to nobody else', async () => {
+    const dana = await signIn(world, 'dana');
+    const settle = async (p: Player, hall: string, adult: boolean | null): Promise<void> => {
+      await mine(p);
+      await prisma.user.update({ where: { id: p.userId }, data: { adultAttestedAt: adult ? new Date(NOW) : null, minorSaidAt: adult === false ? new Date(NOW) : null } });
+      expect((await call(world, p, 'PUT', '/api/v1/room/hall', { hall })).status).toBe(200);
+    };
+    const seenBy = async (p: Player | null): Promise<string | undefined> => {
+      const res = await visit(p, 'ana');
+      const id = (res.body as room.RoomView).hall?.id;
+      if (id !== 'tinsley') expect(res.raw).not.toMatch(/tinsley/i);
+      return id;
+    };
+    await settle(ana, 'tinsley', true);
+    await settle(ben, 'pell', true);
+    await mine(cara);
+    await entry(ana, 'campus');
+    await befriend(world, ana, ben);
+    await befriend(world, ana, dana);
+    expect((await mine(ana)).body.own?.hallSeenBy).toBe('friends');
+    expect(await seenBy(ben)).toBe('tinsley');
+    expect(await seenBy(dana)).toBe('tinsley'); // with no hall of their own too
+    // Somebody let in off the campus is not a friend: their own hall, or the made-up one.
+    expect(await seenBy(cara)).toBeUndefined();
+    await settle(cara, 'pell', true);
+    expect(await seenBy(cara)).toBe('pell');
+    // An owner who said they are under 18, or has not said, is kept to themselves. A friend sees their own hall and no difference.
+    for (const adult of [false, null]) {
+      await settle(ana, 'tinsley', adult);
+      expect((await mine(ana)).body.own).toMatchObject({ hall: 'tinsley', hallSeenBy: 'me' });
+      expect((await mine(ana)).body.hall?.id).toBe('tinsley');
+      expect(await seenBy(ben)).toBe('pell');
+      expect(await seenBy(dana)).toBeUndefined();
+    }
+    // Nor is it on the page of a player, in a list of friends, or in the feed.
+    await settle(ana, 'tinsley', true);
+    for (const path of ['/api/v1/players/ana', '/api/v1/friends', '/api/v1/feed/mix', '/api/v1/room']) expect((await call(world, ben, 'GET', path)).raw, path).not.toMatch(/tinsley/i);
+    // Staff looking in are told nothing about it.
+    await settle(dana, 'none', true);
+    await prisma.friendship.deleteMany({});
+    await entry(ana, 'nobody');
+    await promote(dana, 'moderator');
+    expect(await seenBy(dana)).toBeUndefined();
+  });
+
+  it('has the campus sky over it: the real light, and the weather the server holds', async () => {
+    const at = async (iso: string): Promise<room.Sky> => {
+      world.clock.now = Date.parse(iso);
+      return (await mine(ana)).body.sky;
+    };
+    const noon = await at('2027-01-21T17:00:00.000Z');
+    expect(noon).toMatchObject({ season: 'winter', light: 'day', weather: 'clear', white: false });
+    expect(noon.sun).toBeCloseTo(0.5, 1);
+    const late = await at('2027-01-22T04:00:00.000Z');
+    expect(late.light).toBe('night');
+    expect(late.sun).toBeUndefined();
+    expect(late.moon?.phase).toBeCloseTo(0.5, 1); // full that night
   });
 
   it('lets staff look in without leaving a visit, and not sign the wall', async () => {

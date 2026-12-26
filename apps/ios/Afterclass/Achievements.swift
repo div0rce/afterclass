@@ -28,6 +28,16 @@ private struct Medals: Decodable {
 }
 
 struct Achievements: View {
+    /// Where a group's achievements are earned. One not listed leads to the arcade.
+    private static let places: [String: (label: String, path: String)] = [
+        "social": (label: "Friends", path: "/friends"),
+        "invites": (label: "Invite", path: "/invite"),
+        "shop": (label: "Shop", path: "/shop"),
+        "events": (label: "Events", path: "/events"),
+    ]
+
+    @EnvironmentObject private var router: Router
+
     var body: some View {
         ForPlayer(room: "achievements", ask: "/api/v1/achievements", path: "/achievements") { (all: Medals) in
             HStack(spacing: 28) {
@@ -39,7 +49,9 @@ struct Achievements: View {
                 let entries = all.achievements.filter { $0.group == group.id }
                 if !entries.isEmpty {
                     Part(title: group.name) {
+                        let place = Self.places[group.id] ?? ("Play", "/arcade")
                         Text("\(entries.filter { $0.unlockedAt != nil }.count) of \(entries.count)").font(Look.text(.subheadline)).foregroundStyle(Look.dim)
+                        Button(place.label) { router.open(place.path) }.buttonStyle(Pill(small: true)).accessibilityLabel("\(group.name): \(place.label)")
                     } content: {
                         VStack(spacing: 10) { ForEach(entries) { Medal(entry: $0, players: all.players) } }
                     }

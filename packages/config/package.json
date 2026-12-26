@@ -11,6 +11,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./halls": {
+      "types": "./dist/halls/index.d.ts",
+      "default": "./dist/halls/index.js"
+    },
     "./games": {
       "types": "./dist/games.d.ts",
       "default": "./dist/games.js"

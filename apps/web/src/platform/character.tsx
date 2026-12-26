@@ -25,12 +25,12 @@ const kept = new Map<string, Drawn>();
 /** Enough for a full board and a maker's whole tab; then the map starts over. */
 const KEEP = 600;
 
-function drawn(kind: Kind, look: string, over?: Over): Drawn {
-  const key = `${kind}${look}${over ? JSON.stringify(over) : ''}`;
+function drawn(kind: Kind, look: string, over?: Over, pose: character.Pose = 'stand'): Drawn {
+  const key = `${kind}${pose}${look}${over ? JSON.stringify(over) : ''}`;
   const known = kept.get(key);
   if (known) return known;
   const picks = over ? { ...picksOf(look), ...over } : picksOf(look);
-  const picture = kind === 'icon' ? character.icon(picks) : character.figure(picks, kind);
+  const picture = kind === 'icon' ? character.icon(picks) : character.figure(picks, kind, pose);
   const made = { w: picture.w, h: picture.h, paths: character.paths(picture) };
   if (kept.size >= KEEP) kept.clear();
   kept.set(key, made);
@@ -61,26 +61,59 @@ export function Face({ look, over, crop, className }: { readonly look: string; r
   return <Picture of={drawn('icon', look, over)} crop={crop} className={className} />;
 }
 
-/** The whole person, 40 cells wide and 54 tall. */
-export function Whole({ look, over, crop, className }: { readonly look: string; readonly over?: Over; readonly crop?: Crop | undefined; readonly className?: string }): ReactElement {
-  return <Picture of={drawn('big', look, over)} crop={crop} className={className} />;
+/** The whole person, 40 cells wide and 54 tall, standing unless told otherwise. */
+export function Whole({ look, over, pose, crop, className }: { readonly look: string; readonly over?: Over; readonly pose?: character.Pose; readonly crop?: Crop | undefined; readonly className?: string }): ReactElement {
+  return <Picture of={drawn('big', look, over, pose)} crop={crop} className={className} />;
 }
 
-/** How far down the room picture the soles are, in cells: where the floor shadow is centered. */
-const SOLES = 26;
-/** The shadow at a person's feet: rows of [down from the soles, half width]. */
-const SHADOW = [[-2, 3], [-1, 5], [0, 7], [1, 5], [2, 3]] as const;
+/** A question mark, 8 cells by 11, where the face of somebody not known yet would be. */
+const ASK = ['.######.', '########', '##....##', '......##', '.....###', '....###.', '...###..', '...##...', '........', '...##...', '...##...'];
+const NOBODY = { body: '#9194a6', mark: '#f7f4ea', tile: '#d9dae2' } as const;
+
+/** Somebody's outline in grey: the edge stays ink, everything inside it is one color. `down` is how far the mark sits below an icon's. */
+function outline({ w, h, cells }: character.Picture, down = 0): Drawn {
+  const at = (x: number, y: number): string | null => (x < 0 || x >= w || y < 0 ? null : (cells[Math.min(y, h - 1) * w + x] ?? null));
+  const grey = cells.map((cell, i) => {
+    if (!cell) return null;
+    const [x, y] = [i % w, Math.floor(i / w)];
+    const row = ASK[y - 13 - down]?.[x - 16];
+    if (row === '#') return NOBODY.mark;
+    return at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1) ? NOBODY.body : character.INK;
+  });
+  return { w, h, paths: character.paths({ w, h, cells: grey }) };
+}
+
+let nobody: Drawn | null = null;
+let seated: Drawn | null = null;
+
+/** Nobody yet: a grey head and shoulders with a question mark, for a player who has not typed a name. */
+export function Nobody({ className }: { readonly className?: string }): ReactElement {
+  nobody ??= outline(character.icon(picksOf(character.STARTERS[1]!)));
+  return <Picture of={nobody} className={className} />;
+}
+
+/** Nobody, sitting: the same grey person inside another drawing, placed like `Person`. */
+export function NobodySitting({ x, y }: { readonly x: number; readonly y: number }): ReactElement {
+  seated ??= outline(character.figure(picksOf(character.STARTERS[1]!), 'big', 'sit'), 4);
+  return (
+    <g transform={`translate(${x - 20} ${y - 21})`} shapeRendering="crispEdges">
+      <Cells of={seated} />
+    </g>
+  );
+}
+
+/** What to put behind it, in the place of a player's own color. */
+export const NOBODY_TILE: string = NOBODY.tile;
 
 /**
- * The person on the dorm room's own pixels, one cell to one of the room's, with the shadow they stand on
- * (docs/ROOM.md §2). Give it a box 20 by 28 with row 26 on the middle of a tile. The room lights the scene
- * as a whole, so nothing here changes with the hour.
+ * The person on the dorm room's own pixels, one cell to one of the room's (docs/ROOM.md §2). Give it a
+ * box 20 by 28 with row 26, their soles, on the middle of a tile. The room draws their shadow with every
+ * other one and lights the scene as a whole, so nothing here is shaded or changes with the hour.
  */
 export function RoomPerson({ look }: { readonly look: string }): ReactElement {
   const of = drawn('room', look);
   return (
     <svg className="ac-pixels ch-room" viewBox="0 0 20 28" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-      <path d={SHADOW.map(([dy, half]) => `M${10 - half} ${SOLES + dy}h${half * 2}v1h-${half * 2}z`).join('')} fill={character.INK} opacity="0.3" />
       <Cells of={of} />
     </svg>
   );
@@ -95,8 +128,8 @@ export function RoomHead({ look }: { readonly look: string }): ReactElement {
  * A person inside another drawing: the middle of their face at x, y, and `r` about half the width of
  * their head. The rest of them runs down behind whatever stands in front.
  */
-export function Person({ look, x, y, r, over }: { readonly look: string; readonly x: number; readonly y: number; readonly r: number; readonly over?: Over | undefined }): ReactElement {
-  const of = drawn('big', look, over);
+export function Person({ look, x, y, r, over, pose }: { readonly look: string; readonly x: number; readonly y: number; readonly r: number; readonly over?: Over | undefined; readonly pose?: character.Pose }): ReactElement {
+  const of = drawn('big', look, over, pose);
   const cell = r / 12;
   return (
     <g transform={`translate(${x - 20 * cell} ${y - 21 * cell}) scale(${cell})`} shapeRendering="crispEdges">

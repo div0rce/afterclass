@@ -91,7 +91,7 @@ export function currentPolicies(ucompute?: UCompute): PolicyVersionRow[] {
     versionOf('brain', {
       policy: c.BRAIN_POLICY, explorePolicy: c.BRAIN_EXPLORE_POLICY, dials: c.BRAIN_DIALS, guess: c.BRAIN_GUESS, days: c.BRAIN_DAYS, worlds: c.BRAIN_WORLDS, risk: c.BRAIN_RISK, carry: c.BRAIN_CARRY,
       exploration: c.BRAIN_EXPLORATION, restAfter: c.BRAIN_REST_AFTER, restDays: c.BRAIN_REST_DAYS, learnDays: c.BRAIN_LEARN_DAYS,
-      code: code(c.think, c.brainRule, c.oddsOf, c.visitsAhead, c.brainSeed, c.brainArm, c.isPlay, c.logit, c.squash, c.roundCents, c.isOfferAction, feed.drawBeta, feed.gamma, feed.normal, c.seeded, c.fnv1a, brainStore),
+      code: code(c.think, c.brainRule, c.bannedBy, c.oddsOf, c.visitsAhead, c.brainSeed, c.brainArm, c.isPlay, c.logit, c.squash, c.roundCents, c.isOfferAction, feed.drawBeta, feed.gamma, feed.normal, c.seeded, c.fnv1a, brainStore),
     }),
     versionOf('sentinel', {
       experiment: c.SENTINEL_EXPERIMENT, heldPercent: c.SENTINEL_HELD_PERCENT, reports: c.SENTINEL_REPORTS,

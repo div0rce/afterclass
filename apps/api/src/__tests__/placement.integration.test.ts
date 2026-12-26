@@ -201,6 +201,22 @@ describe('placement service', () => {
     expect(r2.ok && r2.result.cooldownMs).toBe(500);
   });
 
+  it('stamps a placement with the time it was made, whatever zone the database is set to', async () => {
+    const s = await seed();
+    const [db] = await prisma.$queryRaw<[{ name: string }]>`SELECT current_database() AS name`;
+    await prisma.$executeRawUnsafe(`ALTER DATABASE "${db.name}" SET timezone TO 'America/New_York'`);
+    const zoned = createPrismaClient({ connectionString: DATABASE_URL }); // the setting reaches new connections only
+    try {
+      const placed = await placePixel(deps(0, undefined, { repo: createPlacementRepository(zoned) }), principal(s), { id: s.tenantId, palette: 'default' }, { x: 0, y: 0, color: 1, idempotencyKey: 'tz1' });
+      expect(placed.ok).toBe(true);
+      const event = await prisma.pixelEvent.findFirstOrThrow({ where: { canvasId: s.canvasId }, select: { createdAt: true } });
+      expect(Math.abs(event.createdAt.getTime() - Date.now())).toBeLessThan(60_000);
+    } finally {
+      await prisma.$executeRawUnsafe(`ALTER DATABASE "${db.name}" RESET timezone`);
+      await zoned.$disconnect();
+    }
+  });
+
   it('uses the rate-counter fast-path for the dynamic cooldown load', async () => {
     const s = await seed();
     const userB = await prisma.user.create({ data: { email: 'rcb@example.edu', publicHandle: 'rcb', status: 'active' } });

@@ -1,7 +1,7 @@
 // apps/web — the way back from every Afterclass screen.
 //
 // Three tabs and You stand at the top: the feed, the arcade, your room, and the page behind your avatar
-// that every other room opens from. Any other screen shows one round key, top left, and that key always
+// that every other room opens from. Any other screen shows one round key, bottom left, and that key always
 // goes somewhere: to the screen you came from when you came from inside Afterclass, and otherwise to the
 // screen it hangs from here (You for its rooms, the arcade for its games, the list for one of its rows).
 // A new screen needs no entry: it hangs from You until it is given another place.
@@ -28,9 +28,11 @@ const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
   // The arcade's own games.
   ['/daily', '/arcade'],
   ['/bracket', '/arcade'],
+  ['/blackout', '/arcade'],
   ['/hunt', '/arcade'],
   ['/rps', '/arcade'],
   ['/valentine', '/arcade'],
+  ['/squirrels', '/arcade'],
   // The Terms are where a player meets the content policy.
   ['/policy', '/terms'],
   // Pages a visitor reaches from outside (a shop's pitch, a link in a mail): the front door is behind them.

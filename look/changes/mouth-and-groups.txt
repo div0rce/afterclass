@@ -1,0 +1,3 @@
+# Noses and glasses sit one row higher (mous, Dec 25: "the mouth spacing and the nose spacing sometimes conflict"), so a face that has one changes by a pixel wherever it is shown: the top bar of every page, a profile, a room, a scoreboard.
+# The maker has keys that move the mouth and bring the eyes closer, its choices are sorted into seven groups instead of 13 tabs, and its way out is at the bottom left on a phone.
+*

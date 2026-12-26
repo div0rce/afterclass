@@ -13,6 +13,7 @@ import { useApi } from './api';
 import { ItemArt } from './pixels';
 import { usePlayer } from './player';
 import { Notice, SignInLink, roomStyle } from './ui';
+import { Bones } from './bones';
 
 // A season's days are the campus's: a hunt that opens Monday at midnight there opens Monday on every
 // phone, whatever clock the phone is on. A zone the browser does not know falls back to its own.
@@ -54,6 +55,13 @@ export function resultLines(result: drops.HuntResult): readonly string[] {
   return lines;
 }
 
+/** Where the season's one key leads. A visitor to a season still to finish gets the sign-in key instead. */
+export function wayOn(season: { readonly state: drops.DropState; readonly bonus: { readonly earned: boolean } }, signedIn: boolean): { readonly label: string; readonly href: string } | null {
+  if (season.bonus.earned) return { label: 'Open locker', href: '/locker' };
+  if (signedIn && season.state === 'live') return { label: 'Your crew', href: '/guilds' };
+  return signedIn || season.state === 'ended' ? { label: 'See what’s on', href: '/arcade' } : null;
+}
+
 function Plinth({ item, found, label, bonus = false }: { readonly item: drops.DropItem | null; readonly found: boolean; readonly label: string; readonly bonus?: boolean }): ReactElement {
   return (
     <li className="hunt-spot" data-found={found} data-bonus={bonus}>
@@ -73,24 +81,6 @@ function Plinth({ item, found, label, bonus = false }: { readonly item: drops.Dr
   );
 }
 
-/** While the answer is on its way: the street with nothing on it yet. */
-function Waiting(): ReactElement {
-  return (
-    <section className="hunt-stage" data-state="loading" aria-busy="true">
-      <p className="ac-loading" role="status">
-        Loading…
-      </p>
-      <ol className="hunt-street" aria-hidden="true">
-        {[0, 1, 2, 3].map((i) => (
-          <li key={i} className="hunt-spot" data-found="false">
-            <div className="hunt-plinth" />
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
 export function SeasonRoom({ hunt }: { readonly hunt: boolean }): ReactElement {
   const { player } = usePlayer();
   // A visitor's link may name a campus (?campus=rutgers); the server decides whether it is one.
@@ -100,6 +90,7 @@ export function SeasonRoom({ hunt }: { readonly hunt: boolean }): ReactElement {
   const data = loaded.data;
   const season = data?.season ?? null;
   const title = hunt ? 'The Hunt' : 'Drops';
+  const way = data && season ? wayOn(season, data.signedIn) : null;
 
   return (
     <div className="ac-room hunt" style={roomStyle(hunt ? 'hunt' : 'drop')}>
@@ -113,7 +104,7 @@ export function SeasonRoom({ hunt }: { readonly hunt: boolean }): ReactElement {
           </button>
         </section>
       ) : !data ? (
-        <Waiting />
+        <Bones />
       ) : !season ? (
         <section className="hunt-stage" data-state="none">
           <ol className="hunt-street">
@@ -147,9 +138,9 @@ export function SeasonRoom({ hunt }: { readonly hunt: boolean }): ReactElement {
               {seasonLine(season, data.signedIn, data.campus, data.zone)}
             </p>
             {!data.signedIn && season.state !== 'ended' ? <SignInLink className="hunt-key" /> : null}
-            {season.bonus.earned ? (
-              <Link className="hunt-key" href="/locker">
-                Open locker
+            {way ? (
+              <Link className="hunt-key" href={way.href}>
+                {way.label}
               </Link>
             ) : null}
           </section>

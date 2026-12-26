@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
 import { valentineStatus } from '@quad/config/games';
-import { announced, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
+import { announced, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openDuels, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
 
 const WEEK1 = '2026-12-01T22:00:00.000Z';
@@ -280,11 +280,24 @@ describe('shelf', () => {
   });
 
   it('puts a second game in early access on the shelf as a game to open, not as its week', () => {
-    // The private test site before launch: Quad and RPS are both open, RPS the later one, so it is on top.
+    // The private test site before launch: Quad and RPS are both open. Quad is Week 1's, so it is on top.
     const e = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol', AFTERCLASS_GAMES_FILE: file({ quad: { enabled: true }, rps: { enabled: true } }) };
     const l = lineup(loadGames(e), at(WEEK1) + DAY, loadWeeks(e));
-    expect(l.featured?.id).toBe('rps');
-    expect(read(shelf(l))).toEqual(['open: quad', 'week 3: bracket', 'week 4: encore', 'week 5: hunt']);
+    expect(l.featured?.id).toBe('quad');
+    expect(read(shelf(l))).toEqual(['open: rps', 'week 3: bracket', 'week 4: encore', 'week 5: hunt']);
+  });
+
+  it('keeps Quad on top until launch however many games are open, then gives each week its own', () => {
+    const open = { quad: { enabled: true }, rps: { enabled: true }, bracket: { enabled: true } };
+    const before = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol', AFTERCLASS_GAMES_FILE: file(open) };
+    expect(lineup(loadGames(before), at('2026-12-15T12:00:00Z'), loadWeeks(before)).featured?.id).toBe('quad');
+    // With Quad switched off, the earliest week's game that is open.
+    const without = { ...before, AFTERCLASS_GAMES_FILE: file({ ...open, quad: { enabled: false } }) };
+    expect(lineup(loadGames(without), at('2026-12-15T12:00:00Z'), loadWeeks(without)).featured?.id).toBe('rps');
+    // Launched, the same three games take their weeks in turn.
+    const after = { ...env, AFTERCLASS_GAMES_FILE: file(open) };
+    const top = (day: string) => lineup(loadGames(after), at(day), loadWeeks(after)).featured?.id;
+    expect([top('2026-12-02T12:00:00Z'), top('2026-12-08T12:00:00Z'), top('2026-12-15T12:00:00Z')]).toEqual(['quad', 'rps', 'bracket']);
   });
 
   it('stands the games already played first, in the order their weeks ran, then the weeks ahead', () => {
@@ -318,6 +331,28 @@ describe('shelf', () => {
     expect(l.coming.map((w) => w.game?.id)).not.toContain('valentine');
     // With no schedule at all it is still announced: the season is the calendar's, not the lineup's.
     expect(read(shelf(lineup(loadGames(env), now, [], announced(now, env))))).toEqual(['soon: valentine']);
+  });
+});
+
+describe('head-to-head games', () => {
+  const on = (games: object) => {
+    const at = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(at, JSON.stringify(games));
+    return { ...env, AFTERCLASS_GAMES_FILE: at };
+  };
+
+  it('are off until an operator turns one on, and only the switch of a duel counts', () => {
+    expect(openDuels(env)).toEqual([]);
+    expect(openDuels(on({ squirrels: { enabled: false }, daily: { enabled: true } }))).toEqual([]);
+    expect(openDuels(on({ squirrels: { enabled: true } })).map((g) => [g.id, g.path])).toEqual([['squirrels', '/squirrels']]);
+  });
+
+  it('stand on the shelf between the games already played and the weeks ahead, and nowhere else in the lineup', () => {
+    const e = on({ rps: { enabled: true }, bracket: { enabled: true }, squirrels: { enabled: true } });
+    const l = lineup(loadGames(e), at('2026-12-15T12:00:00Z'), loadWeeks(e), [], openDuels(e));
+    expect(shelf(l).map((s) => (s.kind === 'week' ? `week ${s.week.week}` : `${s.kind}: ${s.game.id}`))).toEqual(['played: quad', 'played: rps', 'duel: squirrels', 'week 4', 'week 5']);
+    expect(l.featured?.id).toBe('bracket');
+    for (const list of [l.games, l.past]) expect(list.map((g) => g.id)).not.toContain('squirrels');
   });
 });
 

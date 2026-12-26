@@ -1,0 +1,2 @@
+# Furniture and wall pieces are redrawn twice as fine as the room, with shadows, light through the window, lamps and an hour of the day over it all; the same drawings show wherever a piece is sold or kept (asked for Dec 25: "the furniture needs to be more fine", "work on shadows or like ambience and lighting to make everything match")
+/room*

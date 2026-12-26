@@ -3,6 +3,7 @@
 // Achievements: everything you can unlock, how far along you are, and what each one pays. The
 // server decides what is unlocked; a secret arrives here as a blank until it is yours.
 import type { ReactElement } from 'react';
+import Link from 'next/link';
 import type { platform } from '@quad/core';
 import '@/platform/achievements.css';
 import { useApi } from '@/platform/api';
@@ -12,6 +13,15 @@ import { Gate, Room, Section, Tickets } from '@/platform/ui';
 
 // The medal each group wears. A group this page has not met yet gets the star.
 const MEDALS: Readonly<Record<string, SpriteName>> = { quad: 'pad', social: 'heart', invites: 'mail', shop: 'ticket', events: 'flag', platform: 'star' };
+
+// Where a group's achievements are earned. A group this page has not met yet leads to the arcade.
+const PLACES: Readonly<Record<string, { readonly label: string; readonly href: string }>> = {
+  social: { label: 'Friends', href: '/friends' },
+  invites: { label: 'Invite', href: '/invite' },
+  shop: { label: 'Shop', href: '/shop' },
+  events: { label: 'Events', href: '/events' },
+};
+const ARCADE = { label: 'Play', href: '/arcade' };
 
 const count = (n: number): string => n.toLocaleString('en-US');
 
@@ -90,15 +100,16 @@ export default function AchievementsPage(): ReactElement {
       room="achievements"
       lede="Play, make friends and bring people in. Every unlock pays tickets once."
       aside={
-        data ? (
-          <dl className="av-totals">
+        // Its place is kept while it loads, so the title never moves.
+        player !== null && !error ? (
+          <dl className="av-totals" aria-busy={!data}>
             <div>
               <dt>Points</dt>
-              <dd>{count(data.points)}</dd>
+              <dd>{data ? count(data.points) : '–'}</dd>
             </div>
             <div>
               <dt>Unlocked</dt>
-              <dd>{`${data.unlocked} of ${data.total}`}</dd>
+              <dd>{data ? `${data.unlocked} of ${data.total}` : '–'}</dd>
             </div>
           </dl>
         ) : null
@@ -108,8 +119,17 @@ export default function AchievementsPage(): ReactElement {
         {data?.groups.map((group) => {
           const entries = data.achievements.filter((a) => a.group === group.id);
           if (entries.length === 0) return null;
+          const place = PLACES[group.id] ?? ARCADE;
           return (
-            <Section key={group.id} title={group.name} action={<span className="ac-dim ac-small">{`${entries.filter((a) => a.unlockedAt).length} of ${entries.length}`}</span>}>
+            <Section key={group.id} title={group.name} action={
+                <span className="av-go">
+                  <span className="ac-dim ac-small">{`${entries.filter((a) => a.unlockedAt).length} of ${entries.length}`}</span>
+                  <Link className="ac-btn ac-btn--small" href={place.href} aria-label={`${group.name}: ${place.label}`}>
+                    {place.label}
+                  </Link>
+                </span>
+              }
+            >
               <ul className="ac-grid av-grid">
                 {entries.map((entry) => (
                   <Tile key={entry.id} entry={entry} players={data.players} />

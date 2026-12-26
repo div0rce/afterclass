@@ -14,6 +14,7 @@ import { Sprite } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { GuildEmblem, Menu, MenuItem, Toast, guildBanner, inkOn, lit, seg, timeAgo, useAct, useConfirm, useReport, type Act } from '@/platform/social';
 import { Empty, Gate, Notice, PlayerChip, Section } from '@/platform/ui';
+import { Bones } from '@/platform/bones';
 
 const { guildCan } = platform;
 
@@ -98,7 +99,7 @@ function InviteFriends({ guild, act, busy }: { readonly guild: platform.GuildDet
     <details className="ac-fold">
       <summary>Invite a friend{open.length > 0 ? ` (${open.length})` : ''}</summary>
       {friends.data === undefined ? (
-        <p className="ac-hint">Loading…</p>
+        <Bones of={['rows 2 58']} part />
       ) : open.length === 0 ? (
         <p className="ac-hint">
           You can invite players on your friends list, and players looking for a crew. <Link href="/friends">Find more friends</Link>.
@@ -134,7 +135,7 @@ function Recruits({ guild, act, busy }: { readonly guild: platform.GuildDetail; 
     <details className="ac-fold">
       <summary>Looking for a crew{list.length > 0 ? ` (${list.length})` : ''}</summary>
       {loaded.data === undefined ? (
-        <p className="ac-hint">Loading…</p>
+        <Bones of={['rows 2 58']} part />
       ) : loaded.data === null ? (
         <Notice tone="bad">{loaded.error}</Notice>
       ) : list.length === 0 ? (
@@ -347,7 +348,7 @@ export default function GuildPage(): ReactElement {
                 </div>
               </dl>
               <p className="ac-hint">
-                A crew’s week is its top {guild.scoring.top} scorers in {getGame(guild.scoring.gameId)?.name ?? 'the current game'}, up to {guild.scoring.memberCap} points each. A bigger guild
+                A crew’s week is its top {guild.scoring.top} scorers in {getGame(guild.scoring.gameId)?.name ?? 'the current game'}, up to {guild.scoring.memberCap} points each. A bigger crew
                 does not win by being bigger.
               </p>
             </section>

@@ -34,7 +34,7 @@ describe('friends in the iPhone app', () => {
   });
 
   it('says the scores in the site\'s words', () => {
-    const page = read('../app/(platform)/scores/page.tsx');
+    const page = read('./scores.tsx');
     const app = read('../../../ios/Afterclass/Scores.swift');
     const listed = (name: string): string[] => {
       const body = page.slice(page.indexOf(`const ${name}`)).split('};')[0] ?? '';
@@ -42,7 +42,7 @@ describe('friends in the iPhone app', () => {
     };
     const words = ['SCOPES', 'PERIODS', 'NOBODY', 'HOW'].flatMap(listed);
     expect(words).toHaveLength(14);
-    for (const line of [...words, 'Sign in to see this board', 'You are not in a crew yet', 'Add friends to see how you compare', 'You are not on this board yet. ', 'Load more']) {
+    for (const line of [...words, 'Sign in to see this board', 'You are not in a crew yet', 'Add friends to see how you compare', 'You are not on this board yet. ', 'Load more', 'See what unlocks', 'Find a crew', 'Open the arcade']) {
       expect(page, line).toContain(line);
       expect(app, line).toContain(line);
     }
@@ -51,7 +51,7 @@ describe('friends in the iPhone app', () => {
   it('says achievements and invites in the site\'s words', () => {
     const pages: ReadonlyArray<readonly [string, string, readonly string[]]> = [
       ['../app/(platform)/achievements/page.tsx', 'Achievements', ['Points', 'Unlocked', 'Secret', 'Keep playing to find out what this is.', 'A collectible', 'under 1%', ' · held by ']],
-      ['./invite.tsx', 'Invite', ['Lifetime track', 'Friends you brought in', 'Your link', 'Open seat', 'Yet to play', 'joined Afterclass through you', ' is between seasons. Your link starts counting when the next one opens.', 'New to Afterclass', 'Joined you in ', 'Text a friend', ' with me on Afterclass:', 'Come play on Afterclass with me:', 'we never see your contacts']],
+      ['./invite.tsx', 'Invite', ['Lifetime track', 'Friends you brought in', 'Your link', 'Open seat', 'Yet to play', 'joined Afterclass through you', ' is between seasons. Your link counts when the next one opens.', 'New to Afterclass', 'Joined you in ', 'Text a friend', ' with me on Afterclass:', 'Come play on Afterclass with me:', 'Each new player: ']],
     ];
     for (const [page, app, words] of pages) {
       const web = read(page).toLowerCase();
@@ -61,6 +61,16 @@ describe('friends in the iPhone app', () => {
         expect(phone, line).toContain(line.toLowerCase());
       }
     }
+  });
+
+  it('leads from an achievement and an empty board to where the site does', () => {
+    const pairs = (text: string): string[] => [...text.matchAll(/label: ["']([^"']+)["'], (?:href|path): ["']([^"']+)["']/g)].map((m) => `${m[1]} ${m[2]}`).sort();
+    const places = read('../app/(platform)/achievements/page.tsx').match(/const PLACES[\s\S]*?};/)?.[0] ?? '';
+    expect(pairs(places)).toHaveLength(4);
+    expect(pairs(read('../../../ios/Afterclass/Achievements.swift'))).toEqual(pairs(places));
+    const keys = read('./scores.tsx').match(/function firstKey[\s\S]*?\n}/)?.[0] ?? '';
+    // The app has no address for Quad here: its board leads to the arcade, where Quad is.
+    expect(pairs(read('../../../ios/Afterclass/Scores.swift'))).toEqual(pairs(keys).filter((one) => one !== 'Open the arcade /arcade'));
   });
 
   it('gives a group of achievements the site\'s medal', () => {

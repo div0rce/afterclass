@@ -72,6 +72,12 @@ struct Scores: View {
         static let scopes = ["university": "Everyone", "friends": "Friends", "guild": "My crew"]
         static let periods = ["week": "This week", "season": "This season", "all": "All time"]
         static let nobody = ["week": "Nobody has scored this week yet", "season": "Nobody has scored this season yet", "all": "Nobody has scored yet"]
+        /// The key under an empty board: straight to the thing that puts a player on it.
+        static let first: [String: (label: String, path: String)] = [
+            "points": (label: "See what unlocks", path: "/achievements"),
+            "invites": (label: "Invite a friend", path: "/invite"),
+            "guilds": (label: "Find a crew", path: "/guilds"),
+        ]
         /// How to get on each board. One not listed says "Play".
         static let how = [
             "quad.placed": "Place a pixel",
@@ -192,7 +198,8 @@ struct Scores: View {
                     VStack(spacing: 14) {
                         Pixels("trophy", size: 72).foregroundStyle(Look.dim)
                         Text(Words.nobody[period] ?? "").font(Look.display(22)).foregroundStyle(Look.paper)
-                        Text("\(how) to be first.").font(Look.text(.subheadline)).foregroundStyle(Look.dim)
+                        let first = Words.first[board.id] ?? ("Open the arcade", "/arcade")
+                        Button(first.label) { router.open(first.path) }.buttonStyle(Pill())
                     }
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
