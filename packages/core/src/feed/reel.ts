@@ -1,4 +1,4 @@
-// @quad/core — the feed as the iPhone app draws it (docs/FEED.md §12, docs/IOS.md §1e). The site draws
+// @quad/core — the feed as the iPhone app draws it (docs/FEED.md §12, docs/IOS.md §1f). The site draws
 // each card itself from the numbers it carries. The app is sent the card finished: its words
 // (words.ts), which of the site's drawings stands in the scene and what is filled into it, who is
 // named, and what the key opens. A new kind of card is then a case here and nothing in the app.

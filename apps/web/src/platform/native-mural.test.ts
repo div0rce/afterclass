@@ -1,5 +1,5 @@
 // The iPhone app paints Quad's living mural itself (docs/IOS.md §1d), from its own copy of the art and of the
-// raids (apps/ios/Afterclass/MuralArt.swift and Mural.swift). The boards below are painted by the site's code;
+// raids (apps/ios/Afterclass/Rules/MuralArt.swift and Mural.swift). The boards below are painted by the site's code;
 // CI paints each one in Swift and compares every pixel (apps/ios/Checks/main.swift). After changing the mural,
 // bring those two files in line and run `npx vitest run src/platform/native-mural.test.ts -u` in apps/web.
 import { readFileSync } from 'node:fs';
@@ -47,7 +47,7 @@ describe('the mural in the iPhone app', () => {
   });
 
   it('opens as it does on the site: under way, or one finished board for less motion', () => {
-    const swift = file('../../../ios/Afterclass/Mural.swift');
+    const swift = file('../../../ios/Afterclass/Rules/Mural.swift');
     const still = /const STILL = (\d+);/.exec(file('../components/pixel-timelapse.tsx'))?.[1];
     expect(still).toBeDefined();
     expect(swift).toContain(`Mural(seeded(${still}), settled: true)`);

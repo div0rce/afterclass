@@ -1,5 +1,5 @@
 // apps/api — GET /api/v1/arcade: the arcade page as data, for the iPhone app, which draws it in Swift
-// (docs/IOS.md §1a). The website renders the same answer itself: the order, the words and which game can
+// (docs/IOS.md §1e). The website renders the same answer itself: the order, the words and which game can
 // be opened come from one place (`@quad/config/lineup`), so the two never disagree. Public, and about the
 // schedule alone: nothing in it is about who asks.
 import type { FastifyPluginAsync } from 'fastify';
