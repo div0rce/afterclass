@@ -230,6 +230,11 @@ describe('a photo in the iPhone app goes nowhere', () => {
     expect(file('../../../ios/Info.plist')).toContain('The photo stays on your phone.');
     expect(code('Selfie.swift')).toContain('.opacity(phase == .active ? 1 : 0)');
   });
+
+  // iOS draws a slider's track for a dark screen; the first pictures showed the zoom as a lone knob on pink.
+  it('draws the track of the zoom itself', () => {
+    expect(code('Selfie.swift')).toMatch(/Slider\([^\n]+\n\s+\.tint\(Look\.ink\)\n\s*\n?\s*\.background \{ Capsule\(\)\.fill\(Look\.ink/);
+  });
 });
 
 describe('the whole screen', () => {
