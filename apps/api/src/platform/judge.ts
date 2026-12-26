@@ -62,15 +62,17 @@ const share = (k: number, n: number): contracts.Measure | null => {
 };
 const none = (plan: contracts.ExperimentPlan): contracts.ArmReading => ({ players: 0, units: 0, metric: null, guards: Object.fromEntries(plan.guards.map((g) => [g.name, null])) });
 
-/** The numbers for one experiment, as its row in the register says to take them, over every campus. */
-async function take(platform: Deps, plan: contracts.ExperimentPlan, id: contracts.JudgedId, startedAt: Date, confidence = 0.95): Promise<contracts.Reading> {
-  const now = platform.now();
+/**
+ * The numbers for one experiment, as its row in the register says to take them, over every campus. `at`
+ * is the read's own date: nothing after it counts, so a server that was off reads what it would have.
+ */
+async function take(platform: Deps, plan: contracts.ExperimentPlan, id: contracts.JudgedId, startedAt: Date, at: Date, confidence = 0.95): Promise<contracts.Reading> {
   const { repo } = platform;
   const arms = (of: (arm: string) => contracts.ArmReading | undefined, gap: contracts.Measure | null = null): contracts.Reading =>
     ({ test: of(plan.test) ?? none(plan), control: of(plan.control) ?? none(plan), gap });
 
   if (id === 'P-01') {
-    const rows = await repo.experiments.returns({ experiment: contracts.PULSE_EXPERIMENT, since: startedAt, now, tenantId: null, gapMs: contracts.PULSE_RETURN_GAP_MS, windowMs: contracts.PULSE_RETURN_WINDOW_MS });
+    const rows = await repo.experiments.returns({ experiment: contracts.PULSE_EXPERIMENT, since: startedAt, now: at, tenantId: null, gapMs: contracts.PULSE_RETURN_GAP_MS, windowMs: contracts.PULSE_RETURN_WINDOW_MS });
     return arms((arm) => {
       const r = rows.find((x) => x.arm === arm);
       return r && { players: r.zeroPlayers, units: r.zeroPlayers, metric: share(r.zeroReturned, r.zeroPlayers), guards: {} };
@@ -78,7 +80,7 @@ async function take(platform: Deps, plan: contracts.ExperimentPlan, id: contract
   }
   if (id === 'O-01') {
     const rows = await repo.experiments.offerRead({
-      experiment: contracts.OFFERS_EXPERIMENT, since: startedAt, now, tenantId: null,
+      experiment: contracts.OFFERS_EXPERIMENT, since: startedAt, now: at, tenantId: null,
       policies: { bandit: `${contracts.BASELINE_POLICY}+${contracts.offerPolicyName('bandit')}`, rotation: `${contracts.BASELINE_POLICY}+${contracts.offerPolicyName('rotation')}` },
     });
     return arms((arm) => {
@@ -87,42 +89,44 @@ async function take(platform: Deps, plan: contracts.ExperimentPlan, id: contract
     });
   }
   if (id === 'M-01') {
-    const day = (at: Date): string => at.toISOString().slice(0, 10);
+    const day = (when: Date): string => when.toISOString().slice(0, 10);
+    const until = day(new Date(at.getTime() - 2 * DAY_MS));
+    // A day counts for "back the next day" while the visits of the day after it are still stored.
+    const seen = contracts.visitsSince(startedAt, at, platform.now());
+    const backFrom = seen === null ? until : [day(startedAt), day(new Date(seen.getTime() - DAY_MS))].sort()[1] as string;
     const zones = new Map(listTenants().map((t) => [t.id as string, t.timeZone ?? 'UTC']));
-    const rows = await repo.judge.feedArms({ from: day(startedAt), until: day(new Date(now.getTime() - 2 * DAY_MS)), zones });
+    const rows = await repo.judge.feedArms({ from: day(startedAt), until, backFrom, at, zones });
     return arms((arm) => {
       const mine = rows.filter((r) => r.arm === arm);
       const of = (x: (r: (typeof mine)[number]) => number, n: (r: (typeof mine)[number]) => number, what: string) => contracts.measure(mine.map((r) => ({ x: x(r), n: n(r) })), `${id}:${arm}:${what}`, confidence);
       return {
         players: mine.length, units: mine.reduce((sum, r) => sum + r.days, 0), metric: of((r) => r.done, (r) => r.shown, 'done'),
-        guards: { 'back the next day': of((r) => r.back, (r) => r.days, 'back'), 'daily game finished': of((r) => r.finished, (r) => r.days, 'daily') },
+        guards: { 'back the next day': of((r) => r.back, (r) => r.backDays, 'back'), 'daily game finished': of((r) => r.finished, (r) => r.days, 'daily') },
       };
     });
   }
   if (id === 'W-01') {
-    const rows = await repo.winback.halves({ since: startedAt, now });
+    const rows = await repo.winback.halves({ since: startedAt, now: at });
     const paid = (arm: string): contracts.PlayerPart[] => rows.filter((r) => r.arm === arm).map((r) => ({ x: r.cents, n: 1 }));
     return arms((arm) => {
       const mine = rows.filter((r) => r.arm === arm);
       return { players: mine.length, units: mine.length, metric: contracts.measure(paid(arm), `${id}:${arm}:cents`, confidence), guards: { 'back within 14 days': share(mine.filter((r) => r.back).length, mine.length) } };
     }, contracts.gap(paid(plan.test), paid(plan.control), `${id}:gap`, confidence));
   }
-  // The visits of the 28 whole days before the read: sittings are kept 30.
-  const visitsSince = new Date(Math.max(startedAt.getTime(), Math.floor(now.getTime() / DAY_MS) * DAY_MS - contracts.BRAIN_LEARN_DAYS * DAY_MS));
-  const rows = await repo.brain.halves({ since: startedAt, visitsSince });
+  const seen = contracts.visitsSince(startedAt, at, platform.now());
+  const rows = await repo.brain.halves({ since: startedAt, visitsSince: seen ?? at, until: at });
   const half = (arm: string, x: 'cents' | 'visits'): contracts.PlayerPart[] => rows.filter((r) => r.arm === arm).map((r) => ({ x: r[x], n: 1 }));
   return arms((arm) => {
     const players = half(arm, 'cents');
-    return { players: players.length, units: players.length, metric: contracts.measure(players, `${id}:${arm}:cents`, confidence), guards: { 'visit days': contracts.measure(half(arm, 'visits'), `${id}:${arm}:visits`, confidence) } };
+    return { players: players.length, units: players.length, metric: contracts.measure(players, `${id}:${arm}:cents`, confidence), guards: { 'visit days': seen && contracts.measure(half(arm, 'visits'), `${id}:${arm}:visits`, confidence) } };
   }, contracts.gap(half(plan.test, 'cents'), half(plan.control, 'cents'), `${id}:gap`, confidence));
 }
 
 /** The weekly look at C-01: only ever a reason to stop. */
-async function harm(platform: Deps, plan: contracts.ExperimentPlan, startedAt: Date): Promise<{ stop: boolean; because: string; numbers: contracts.Reading }> {
-  const now = platform.now();
-  const numbers = await take(platform, plan, 'C-01', startedAt);
-  const visitsSince = new Date(Math.max(startedAt.getTime(), Math.floor(now.getTime() / DAY_MS) * DAY_MS - contracts.BRAIN_LEARN_DAYS * DAY_MS));
-  const rows = await platform.repo.brain.halves({ since: startedAt, visitsSince });
+async function harm(platform: Deps, plan: contracts.ExperimentPlan, startedAt: Date, at: Date): Promise<{ stop: boolean; because: string; numbers: contracts.Reading }> {
+  const numbers = await take(platform, plan, 'C-01', startedAt, at);
+  const seen = contracts.visitsSince(startedAt, at, platform.now());
+  const rows = seen === null ? [] : await platform.repo.brain.halves({ since: startedAt, visitsSince: seen, until: at });
   const visits = (arm: string): contracts.PlayerPart[] => rows.filter((r) => r.arm === arm).map((r) => ({ x: r.visits, n: 1 }));
   const [test, control] = [visits(plan.test), visits(plan.control)];
   const fewest = Math.min(test.length, control.length);
@@ -174,10 +178,10 @@ export async function runJudge(platform: Deps): Promise<void> {
       const due = contracts.due(plan, run.startedAt, reads.filter((r) => r.experiment === id) as contracts.StoredRead[], now);
       if (due === null) continue;
       if (due.kind === 'check') {
-        const { stop, because, numbers } = await harm(platform, plan, run.startedAt);
+        const { stop, because, numbers } = await harm(platform, plan, run.startedAt, due.at);
         await judge.record({ experiment: id, kind: 'check', due: due.at, at: now, verdict: stop ? 'stopped' : 'fine', because, winner: stop ? plan.control : null, numbers });
       } else {
-        const numbers = await take(platform, plan, id, run.startedAt);
+        const numbers = await take(platform, plan, id, run.startedAt, due.at);
         const { verdict, because } = contracts.judge(plan, numbers);
         const winner = contracts.winnerOf(plan, verdict, due.last);
         await judge.record({ experiment: id, kind: 'read', due: due.at, at: now, verdict, because, winner, numbers });

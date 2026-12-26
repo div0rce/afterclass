@@ -7,18 +7,18 @@
 // a drop open, and its coupon is the ticket the keeper holds out. The way out goes through our counter.
 import './feed-sponsor.css';
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
-import type { feed, platform } from '@quad/core';
+import { feed as words, type feed, type platform } from '@quad/core';
 import { api } from './api';
 import { Card } from './feed-card';
 import { ItemArt } from './pixels';
 import { ShopScene } from './shop-art';
 import { DealKey, dealKey, dealLine } from './shop-deal';
 
+// The words are the server's too (packages/core/src/feed/words.ts): the iPhone app is sent the same ones.
+export const { dropLine } = words;
+
 /** How many letters the backdrop must fit on one line: the name's longest word, never fewer than 4. */
 export const wordSpan = (name: string): number => Math.max(4, ...name.split(/\s+/).map((w) => w.length));
-
-/** Where the shop's drop is waiting, in the fewest words. */
-export const dropLine = (drop: NonNullable<feed.SponsoredCard['drop']>): string => `${drop.item?.name ?? drop.name} is waiting at ${drop.place}`;
 
 /** Tell the server the card was looked at. `keepalive` lets it finish when a tap leaves the page. */
 function seen(id: string): void {

@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { blackout as rules, type feed } from '@quad/core';
 import { TENANTS } from '@quad/config';
-import { SIDE_COLORS, answerFor, hallLine, hallShown, refreshIn, settleAnswer, shareText, shareUrl, sideColor, standing } from './blackout';
+import { answerFor, hallLine, hallShown, refreshIn, settleAnswer, shareText, shareUrl, standing } from './blackout';
+import { SIDE_COLORS, sideColor } from './blackout-sides';
 import { Stored, blackoutLine, blackoutSub } from './feed-stored';
 
 const HALLS = [['busch', 'Busch', 105], ['livi', 'Livingston', 37], ['cac', 'College Ave', 68], ['cook', 'Cook/Douglass', 72]] as const;

@@ -137,6 +137,7 @@ export function makePixelRoutes(placement: PlacementDeps, rateLimit?: PreHandler
         width: canvas.width,
         height: canvas.height,
         palette: request.tenant.palette,
+        ...(request.tenant.theme.primary ? { accent: request.tenant.theme.primary } : {}),
       };
       return reply.send(meta);
     });

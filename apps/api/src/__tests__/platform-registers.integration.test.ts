@@ -1,10 +1,10 @@
 // What a shop's register sold with its Afterclass discount (docs/SPONSORS.md §19), through the real app,
 // database and Square client, against a Square that lives in the test.
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { platform } from '@quad/core';
 import { planTokenHash } from '../platform/sponsor-plans.js';
 import { FakeSquare, type FakeOrder } from './fake-square.js';
-import { PLATFORM_HOST, call, makeWorld, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { PLATFORM_HOST, call, makeWorld, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const NOW = '2027-02-10T18:00:00.000Z';
 const HOUR = 3_600_000;
@@ -26,8 +26,8 @@ const pass = (): Promise<void> => (world.app as unknown as { runRegisters: () =>
 const later = async (ms: number): Promise<void> => { world.clock.now += ms; await pass(); };
 const sale = (id: string, total: number, over: Partial<FakeOrder> = {}): FakeOrder => ({ id, closedAt: iso(0), total, discounts: [US], ...over });
 
-async function start(): Promise<{ state: string; cookie: string }> {
-  const res = await world.app.inject({ method: 'POST', url: `${base}/register`, headers: { host: PLATFORM_HOST, 'content-type': 'application/json' }, payload: '{}' });
+async function start(token = TOKEN): Promise<{ state: string; cookie: string }> {
+  const res = await world.app.inject({ method: 'POST', url: `/api/v1/partners/plan/${token}/register`, headers: { host: PLATFORM_HOST, 'content-type': 'application/json' }, payload: '{}' });
   expect(res.statusCode, res.body).toBe(200);
   const url = new URL(res.json<{ url: string }>().url);
   expect(url.origin + url.pathname).toBe('https://connect.squareupsandbox.com/oauth2/authorize');
@@ -118,9 +118,7 @@ describe('connecting a register', () => {
     const plan = await prisma.sponsorPlan.findFirstOrThrow();
     const second = await prisma.sponsor.create({ data: { name: 'Second Griddle', category: 'food', createdByUserId: dean.userId } });
     await prisma.sponsorPlan.create({ data: { ...plan, id: undefined, sponsorId: second.id, stripeSubscriptionId: 'sub_made_up_2', manageHash: planTokenHash(other) } });
-    const res = await world.app.inject({ method: 'POST', url: `/api/v1/partners/plan/${other}/register`, headers: { host: PLATFORM_HOST, 'content-type': 'application/json' }, payload: '{}' });
-    const cookie = `ac_register=${res.cookies.find((c) => c.name === 'ac_register')?.value}`;
-    const state = new URL(res.json<{ url: string }>().url).searchParams.get('state') ?? '';
+    const { state, cookie } = await start(other);
     expect(await comeBack({ state, code: square.code() }, cookie)).toBe(`/partners/plan/${other}?register=taken`);
     expect(await prisma.sponsorRegister.findMany({ select: { sponsorId: true } })).toEqual([{ sponsorId: shopId }]);
     expect(square.revoked).toHaveLength(0);
@@ -128,9 +126,27 @@ describe('connecting a register', () => {
     square.orders = [sale('o1', 1000)];
     await pass();
     expect((await month())?.sales).toMatchObject({ orders: 1 });
-    // Two at the same moment: the database holds the rule too.
-    const row = await prisma.sponsorRegister.findFirstOrThrow();
-    await expect(prisma.sponsorRegister.create({ data: { ...row, sponsorId: second.id } })).rejects.toThrow();
+    // Two at the same moment: both find the account free before either is kept. One is connected, the other told.
+    await prisma.sponsorRegister.deleteMany();
+    const both = [await start(), await start(other)];
+    const { taken } = platformRepo.registers;
+    const answers: boolean[] = [];
+    let release = (): void => undefined;
+    const asked = new Promise<void>((resolve) => { release = resolve; });
+    const held = vi.spyOn(platformRepo.registers, 'taken').mockImplementation(async (...of) => {
+      const already = await taken(...of);
+      answers.push(already);
+      if (answers.length === both.length) release();
+      await asked;
+      return already;
+    });
+    try {
+      const said = await Promise.all(both.map((s) => comeBack({ state: s.state, code: square.code() }, s.cookie)));
+      expect(answers).toEqual([false, false]);
+      expect(said.map((to) => to.split('=')[1]).sort()).toEqual(['on', 'taken']);
+    } finally {
+      held.mockRestore();
+    }
   });
 
   it('REGISTER-5: the sign-in is dropped by itself once the plan is over', async () => {

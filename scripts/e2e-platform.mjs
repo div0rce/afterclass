@@ -1,7 +1,7 @@
 // Afterclass — the platform site in a real browser (docs/PLATFORM.md, docs/TESTING.md). Two signed-in
 // people, a player on a phone and a staff admin, against a running API and web app:
 //
-//   a first open from the app: one flow, left to right, from a pixel to the first game with nothing between
+//   a first open from the app: one flow, left to right, from the couch to the first game with nothing between
 //   (the scene moving, the code typed, a new face with every letter of the name, the phone step only where
 //   the server can text a code, and the last key working with nothing shared)
 //   sign-in by emailed link on the platform root, and arriving signed in on the Quad host
@@ -48,8 +48,9 @@ import { finishFirstRun } from './e2e-first-run.mjs';
 import { paintedPhoto } from './painted-photo.mjs';
 import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
+import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
-import { HOW_TOS, howTosSeen } from './how-tos.mjs';
+import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const GAME = WEB.replace('://', '://quad.');
@@ -114,6 +115,9 @@ async function shots(page, name) {
     await sleep(300);
     const wide = await page.evaluate(() => document.scrollingElement.scrollWidth - window.innerWidth);
     check(`${name} @${viewport.width}x${viewport.height}: no sideways scroll`, wide <= 1, `${wide}px over`);
+    // First run's frame never scrolls, so nobody could put it back if a browser did.
+    const off = await page.evaluate(() => [...document.querySelectorAll('.st')].map((el) => `${el.scrollLeft},${el.scrollTop} at ${Math.round(el.querySelector('.st-panel').getBoundingClientRect().left)}`).filter((at) => !at.startsWith('0,0 ')));
+    if (off.length) check(`${name} @${viewport.width}x${viewport.height}: the frame of first run stands where it belongs`, false, off.join());
     // A whole page, or just the screen while a dialog is up (the page behind it would only stretch it).
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${size}.png`, fullPage: (await page.locator('dialog[open]').count()) === 0 });
   }
@@ -202,36 +206,114 @@ try {
     const phone = await browser.newContext({ viewport: SIZES.phone });
     await phone.addInitScript(() => {
       window.asked = [];
-      window.webkit = { messageHandlers: { afterclass: { postMessage: (message) => { window.asked.push(message); return Promise.resolve(true); } } } };
+      // Whether sign-in was opened over one of the app's own screens, to go back to.
+      window.over = true;
+      window.webkit = { messageHandlers: { afterclass: { postMessage: (message) => { window.asked.push(message); return Promise.resolve(message.do === 'back' ? window.over : true); } } } };
     });
     const app = await phone.newPage();
     const screen = () => app.evaluate(() => window.asked.filter((m) => m.do === 'bleed').map((m) => m.on).join(' '));
     await go(app, `${WEB}/signin`);
     await showing(app, 'Your seat is open.');
     check('in the app first run asks for the whole screen', (await until(screen, (s) => s === 'true')) === 'true', await screen());
-    await app.getByRole('link', { name: 'Back' }).click();
-    await app.waitForURL((url) => url.pathname !== '/signin');
-    check('and gives it back when it is left', (await until(screen, (s) => s === 'true false')) === 'true false', await screen());
+    const backs = () => app.evaluate(() => window.asked.filter((m) => m.do === 'back').length);
+    await app.getByRole('button', { name: 'Back' }).click();
+    check("back from sign-in opened over the app's own screen is the app's to do, once", (await until(backs, (n) => n > 0)) === 1);
+    await sleep(500);
+    check('and the page stays where it is meanwhile: it never loads the homepage', new URL(app.url()).pathname === '/signin' && (await title(app)) === 'Your seat is open.', app.url());
+    // With no such screen under it, the page before it in the same tab is the one to go back to.
+    await go(app, `${WEB}/friends`);
+    await app.getByRole('link', { name: 'Sign in' }).first().click();
+    await app.waitForURL((url) => url.pathname === '/signin');
+    await app.evaluate(() => (window.over = false));
+    await showing(app, 'Your seat is open.');
+    await app.getByRole('link', { name: 'Terms' }).click();
+    await app.waitForURL((url) => url.pathname === '/terms');
+    check('it gives the whole screen back when it is left, to read the Terms', (await until(screen, (s) => s === 'true false')) === 'true false', await screen());
+    await app.locator('a.ac-back:visible').first().click();
+    check('and has it again after', (await until(screen, (s) => s === 'true false true')) === 'true false true', await screen());
+    await showing(app, 'Your seat is open.');
+    await app.getByRole('button', { name: 'Back' }).click();
+    check('sign-in opened from a page goes back to that page', await app.waitForURL((url) => url.pathname === '/friends').then(() => true, () => false), app.url());
     await phone.close();
   }
   await go(page, APP);
   check('a visitor who opens the app starts on first run', new URL(page.url()).pathname === '/start', page.url());
-  check('its first screen is a pixel to place, not a page to read', await showing(page, 'One pixel is yours.'), await title(page));
+  const OPENING = 'Take your seat';
+  /** The opening: its heading changes with what the screen on the wall shows, so it is known by its key. */
+  const opening = (on) => on.locator('.st-slide:not([inert])').getByRole('button', { name: OPENING }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  /** Every way back there is to see on the screen, and every link out of it. */
+  const ways = (on) => on.evaluate(() => {
+    const seen = (el) => el.checkVisibility({ visibilityProperty: true }) && !el.closest('[inert]');
+    return { back: [...document.querySelectorAll('[aria-label="Back"], .st-back, .ac-back, .quad-back')].filter(seen).length, out: [...document.querySelectorAll('a[href]')].filter(seen).map((a) => a.getAttribute('href')) };
+  });
+  check('its first screen is about Afterclass, with one key and nothing to choose', (await opening(page)) && (await page.locator('.st-panel button, .st-panel a').count()) === 1 && (await text(page.locator('.lg'))).includes('Afterclass'), await text(page.locator('.st-panel')));
+  for (const { width, height, top, bottom } of [{ width: 402, height: 874, top: 62, bottom: 34 }, { width: 375, height: 667, top: 20, bottom: 0 }]) {
+    // It says so in lights too, on the phones there are: the name whole, and clear of the line of steps over it.
+    const held = await browser.newContext({ viewport: { width, height } });
+    const phone = await held.newPage();
+    await (await held.newCDPSession(phone)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top, topMax: top, bottom, bottomMax: bottom, left: 0, leftMax: 0, right: 0, rightMax: 0 } });
+    await go(phone, `${WEB}/start`);
+    await opening(phone);
+    const sign = () => phone.evaluate(() => {
+      const [name, along] = ['.lg-sign:not(.lg-sign--back)', '.st-along'].map((what) => document.querySelector(what));
+      // Where the ink starts, outline and all: the box round a line of text also holds the air its font keeps over it.
+      const { opacity, fontWeight, fontSize, fontFamily } = getComputedStyle(name);
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+      const { d: cell, f: down } = name.getScreenCTM();
+      const outline = parseFloat(getComputedStyle(document.querySelector('.lg-sign--back')).strokeWidth) / 2;
+      const ink = down + cell * (name.getStartPositionOfChar(0).y - pen.measureText(name.textContent).actualBoundingBoxAscent - outline);
+      return `${opacity} ${ink - along.getBoundingClientRect().bottom >= 6}`;
+    });
+    check(`its name hangs over them on a ${width}px phone`, (await until(sign, (s) => s === '1 true')) === '1 true', await sign());
+    const sizes = await phone.evaluate(async () => {
+      const size = (el) => getComputedStyle(el).fontSize;
+      const before = size(document.querySelector('.st-title'));
+      document.querySelector('.st-slide:not([inert]) .st-key').click();
+      for (let i = 0; i < 120; i++) {
+        await new Promise(requestAnimationFrame);
+        const gone = document.querySelector('.st-slide--gone .st-title');
+        if (gone) return [before, size(gone)];
+      }
+      return [before, 'it never left'];
+    });
+    check('and its words keep their size while they slide away', sizes[0] === sizes[1], sizes.join(' then '));
+    await held.close();
+  }
   check('with no bar, no tabs and no way to wander off', (await page.locator('.ac-bar, .ac-tabs').count()) === 0 && (await page.getByText(/look around/i).count()) === 0);
   check('the people in the scene move', await moves(page));
   check('nothing on it is up or down', (await tall(page)) <= 0, `${await tall(page)}px`);
-  await shots(page, 'start-pixel');
-  await page.getByRole('button', { name: 'Gold' }).click();
-  // It lands the way a pixel lands on Quad: it falls, hits, and throws chips of its own color.
-  const flying = () => page.locator('.lg-chip').evaluateAll((chips) => chips.filter((chip) => getComputedStyle(chip).opacity === '1').length);
-  check('the pixel throws chips as it lands', (await until(flying, (n) => n > 5, 2000)) > 5);
-  check('and none of them is left on the board', (await until(flying, (n) => n === 0, 2000)) === 0);
-  check('one tap places it, and the way in comes by itself', await showing(page, 'Your seat is open.'), await title(page));
+  {
+    // The screen on the wall is flipped through what is in the app, and the line below says each.
+    const line = () => text(page.locator('.st-line[data-on]'));
+    const first = await line();
+    const second = await until(line, (l) => l !== first, 12000);
+    check('it says what Afterclass is a line at a time, along with the screen on the wall', second !== first && second !== '', `${first} then ${second}`);
+  }
+  await shots(page, 'start-opening');
+  check('nothing is behind it: no back key and no link', JSON.stringify(await ways(page)) === '{"back":0,"out":[]}', JSON.stringify(await ways(page)));
+  await page.getByRole('button', { name: OPENING }).click();
+  check('one key, and the way in comes next', await showing(page, 'Your seat is open.'), await title(page));
   check('on is from the right', (await cameFrom(page)) === 'right', String(await cameFrom(page)));
+  const wayIn = await ways(page);
+  check('one back key, and only the Terms and the Privacy Policy to read', wayIn.back === 1 && wayIn.out.join() === '/terms,/privacy', JSON.stringify(wayIn));
   await page.getByRole('button', { name: 'Back' }).click();
-  check('back is from the left, with the pixel still there', (await showing(page, 'One pixel is yours.')) && (await cameFrom(page)) === 'left' && (await page.getByRole('button', { name: 'Gold' }).getAttribute('aria-pressed')) === 'true');
-  await page.getByRole('button', { name: 'I have an account' }).click();
+  check('back is one step, from the left', (await opening(page)) && (await cameFrom(page)) === 'left' && new URL(page.url()).pathname === '/start', page.url());
+  await page.getByRole('button', { name: OPENING }).click();
   await showing(page, 'Your seat is open.');
+  await page.goBack();
+  check("the browser's own back is the same step, and not out of it", (await opening(page)) && new URL(page.url()).pathname === '/start', page.url());
+  await page.goForward().catch(() => {});
+  check('and its forward goes nowhere', (await opening(page)) && new URL(page.url()).pathname === '/start', page.url());
+  // The seat itself is a way on, for whoever goes for it.
+  await page.locator('.st-scene').click({ position: { x: 200, y: 200 } });
+  await showing(page, 'Your seat is open.');
+  await page.getByLabel('University email').fill(email);
+  await page.getByRole('link', { name: 'Terms' }).click();
+  await page.waitForURL((url) => url.pathname === '/terms');
+  await page.locator('a.ac-back:visible').first().click();
+  check('the Terms lead back to the step they were read from', (await page.waitForURL((url) => url.pathname === '/start').then(() => true, () => false)) && (await showing(page, 'Your seat is open.')), page.url());
+  check('with the email still in it', (await page.getByLabel('University email').inputValue()) === email);
   await shots(page, 'start-email');
 
   // The email, then the code from it, typed here as the iPhone app does it. No page is loaded on the way.
@@ -300,7 +382,11 @@ try {
     }
     await showing(page, heading);
     seen.push(heading);
-    if (heading !== 'Make it you') check(`${heading}: comes in from the right, with nothing to scroll to`, (await cameFrom(page)) === 'right' && (await tall(page)) <= 0, `${await cameFrom(page)}, ${await tall(page)}px`);
+    if (heading !== 'Make it you') {
+      check(`${heading}: comes in from the right, with nothing to scroll to`, (await cameFrom(page)) === 'right' && (await tall(page)) <= 0, `${await cameFrom(page)}, ${await tall(page)}px`);
+      const leads = await ways(page);
+      check(`${heading}: one back key, and nothing on it leads out`, leads.back === 1 && leads.out.length === 0, JSON.stringify(leads));
+    }
     if (heading === 'Verify your phone') {
       await shots(page, 'start-phone');
       await page.getByLabel('Mobile number').fill(`(201) 555-${String(Date.now() % 10000).padStart(4, '0')}`);
@@ -314,6 +400,23 @@ try {
     } else if (heading === 'Pick your class') {
       check('the person in the seat is the one everybody sees', (await json(playerContext, '/api/v1/account')).card.look === typedWho, typedWho);
       await shots(page, 'start-class');
+      // The tallest panel there is, on phones with little to see: the TV is still under the line of steps.
+      for (const size of [{ width: 390, height: 664 }, { width: 375, height: 667 }]) {
+        await page.setViewportSize(size);
+        const over = () => page.evaluate(() => {
+          const cell = document.querySelector('.lg-camera').getScreenCTM().a;
+          return Math.round(document.querySelector('.lg-camera > svg').getBoundingClientRect().top - 9 * cell - document.querySelector('.st-along li').getBoundingClientRect().bottom);
+        });
+        check(`the TV is clear of the line of steps at ${size.width} by ${size.height}`, (await until(over, (px) => px >= 4)) >= 4, `${await over()}px`);
+      }
+      await page.setViewportSize(SIZES.phone);
+      // One step back is the name, by the key and by the browser alike; from the name there is no way back.
+      for (const [how, back] of [['the key', () => page.getByRole('button', { name: 'Back' }).click()], ["the browser's own", () => page.goBack()]]) {
+        await back();
+        check(`back by ${how} is one step, to the name`, (await showing(page, 'Pick your name')) && (await ways(page)).back === 0 && (await page.locator('#st-handle').inputValue()) === me, await title(page));
+        await page.getByRole('button', { name: 'Continue' }).click();
+        await showing(page, 'Pick your class');
+      }
       const onward = page.locator('.st-step').getByRole('button', { name: 'Continue' });
       await onward.click();
       check('the class step asks for both answers before it moves on', (await until(() => text(page.locator('.st-step .ac-notice')).catch(() => ''), (t) => t !== '')).includes('Pick the year'));
@@ -334,12 +437,6 @@ try {
       // The answer reads "made" and the look apart, so one asked for mid-save can say made and still show the old look.
       const saved = await until(() => json(playerContext, '/api/v1/account'), (a) => a.characterMade === true && a.card.look !== was);
       check('the character made in first run is saved', saved.characterMade === true && saved.card.look !== was, JSON.stringify(saved.card.look));
-    } else if (heading === 'Say what nobody else says.') {
-      // The daily's one rule, tried: the answer everybody gave gets nowhere, another one does.
-      await page.getByRole('button', { name: 'Pepperoni' }).click();
-      check('the answer everybody gave is not it', (await text(page.locator('.st-step [role="status"]'))) === 'Everyone said that. Try another.');
-      await shots(page, 'start-daily');
-      await page.getByRole('button', { name: 'Pineapple' }).click();
     } else if (heading === 'This room is yours.') {
       await shots(page, 'start-room');
       for (const piece of ['Desk', 'Fern', 'Whiteboard']) await page.getByRole('button', { name: piece }).click();
@@ -348,7 +445,7 @@ try {
       break;
     }
   }
-  check('the steps are the ones asked for, in order', seen.join(' > ') === ['Pick your name', 'Pick your class', 'Make it you', ...(phoneStep ? ['Verify your phone'] : []), 'Say what nobody else says.', 'This room is yours.'].join(' > '), seen.join(' > '));
+  check('the steps are the ones asked for, in order', seen.join(' > ') === ['Pick your name', 'Pick your class', 'Make it you', ...(phoneStep ? ['Verify your phone'] : []), 'This room is yours.'].join(' > '), seen.join(' > '));
   check('first run ends by naming the player', last === `You're in, @${me}.`, last);
   check('and shows what finishing paid, from the server', offer.reward > 0 ? (await text(page.locator('.st-paid'))).includes(offer.reward.toLocaleString('en-US')) : (await page.locator('.st-paid').count()) === 0, String(offer.reward));
   await shots(page, 'start-in');
@@ -371,7 +468,15 @@ try {
     check("the arcade is still the website's front door", new URL(visitor.url()).pathname === '/' && (await visitor.locator('.st').count()) === 0, visitor.url());
     await go(visitor, `${WEB}/signin`);
     check('sign-in is the same flow, opened on the email', await showing(visitor, 'Your seat is open.'), await title(visitor));
-    check('with a way back to the arcade', (await visitor.locator('.st-back').getAttribute('href')) === '/');
+    {
+      // Opened from nowhere, there is nothing to go back to but the flow's own first screen.
+      const cold = await web.newPage();
+      cold.setDefaultTimeout(10000);
+      await go(cold, `${WEB}/signin`);
+      await cold.getByRole('button', { name: 'Back' }).click();
+      check('and back from it, opened from nowhere, is the opening and never the homepage', (await opening(cold)) && new URL(cold.url()).pathname === '/signin', cold.url());
+      await cold.close();
+    }
     await visitor.getByLabel('University email').fill(email);
     const asked = logLength();
     await visitor.getByRole('button', { name: 'Email me a code' }).click();
@@ -521,6 +626,43 @@ try {
   // The page notes "seen" when the sheet's close event arrives, a frame after the sheet is off the screen.
   // Whatever comes next (clearing the note, leaving the page) waits for it, or it lands on either side of it.
   const noted = (id) => until(() => page.evaluate((key) => window.localStorage.getItem(key), `ac.how.${id}.1`), (v) => v === '1');
+  /** Turn through the open cards on the smallest phone we fit: what they say, and whatever of one is off its screen or broken. */
+  const turnThrough = async (sheet, { stay = false } = {}) => {
+    const cards = sheet.locator('.fd-card');
+    const total = await cards.count();
+    const lines = [];
+    const cut = [];
+    for (let i = 0; i < total; i += 1) {
+      const card = cards.nth(i);
+      await until(() => card.evaluate((el) => Math.round(el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left)), (x) => x === 0);
+      lines.push(await text(card.locator('.fd-line')), await text(card.locator('.fd-word')));
+      if ((await card.locator('.fd-word').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; })) > 1) cut.push(`${i + 1} the word breaks`);
+      for (const part of ['.fd-line', '.ht-sub', '.fd-key']) {
+        const box = (await card.locator(part).count()) ? await card.locator(part).boundingBox() : null;
+        if (box && (box.x < 0 || box.y < 0 || box.x + box.width > 320 || box.y + box.height > 568)) cut.push(`${i + 1} ${part}`);
+      }
+      if (!stay || i < total - 1) await card.locator('.fd-key').click();
+    }
+    return { total, said: lines.join(' '), cut };
+  };
+  /** A game's own first cards (docs/FRONTEND.md §9b-3): there by themselves the first time a player opens it, and never again. */
+  const introduces = async (p, id) => {
+    const { title, page: path } = HOW_TOS.find((h) => h.id === id);
+    const sheet = p.locator('dialog.ht[open]');
+    await p.setViewportSize({ width: 320, height: 568 });
+    await go(p, `${WEB}${path}`);
+    const opened = await sheet.waitFor({ timeout: 8000 }).then(() => sheet.getAttribute('aria-label'), () => 'nothing');
+    check(`${title}: the first time the game is opened, it says what it is`, opened === title, opened);
+    if (opened !== title) return;
+    const { total, cut } = await turnThrough(sheet);
+    check(`${title}: three cards, all of each on a small phone`, total === 3 && cut.length === 0, `${total} cards ${cut.join(', ')}`);
+    await until(() => p.evaluate((key) => window.localStorage.getItem(key), `ac.how.${id}.1`), (v) => v === '1');
+    await go(p, `${WEB}${path}`);
+    await until(() => p.getByRole('button', { name: title }).isEnabled().catch(() => false), Boolean);
+    check(`${title}: the next time it is the game, with the cards behind the "?"`, (await sheet.count()) === 0 && (await p.getByRole('button', { name: title }).count()) === 1);
+    const hung = await cornerKey(p, title);
+    check(`${title}: the "?" is on the game, clear of the bar and of its words, and nothing covers it`, hung.ok, JSON.stringify(hung));
+  };
   check('with no streak yet, how streaks work waits behind its key', (await askHow.isEnabled()) && (await how.count()) === 0);
   await askHow.click();
   await how.waitFor();
@@ -1009,6 +1151,38 @@ try {
   const bad = await playerContext.request.put(`${WEB}/api/v1/account/character`, { data: { look: `${newLook}z` } });
   check('a character the art has no picture for is refused', bad.status() === 422 && (await savedLook()) === newLook, String(bad.status()));
 
+  // Out during a slow save, in again, and something else picked before the first one is answered.
+  await go(page, `${WEB}/you`);
+  const style = page.getByRole('link', { name: 'Style your character' });
+  await style.click();
+  await page.locator('.ch-maker').waitFor();
+  await makerPart(page, 'extras', 'tile');
+  await page.locator('.ch-option').nth(2).click();
+  let late;
+  const slow = new Promise((resolve) => (late = resolve));
+  await page.route('**/api/v1/account/character', async (route) => (await slow, route.continue()));
+  const lateAnswer = page.waitForResponse('**/api/v1/account/character');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.locator('.ch-lead a').click();
+  await page.waitForURL((url) => url.pathname === '/you');
+  await style.click();
+  await page.locator('.ch-maker').waitFor();
+  await makerPart(page, 'extras', 'tile');
+  const tileNow = () => page.locator('.ch-maker').evaluate((el) => el.style.getPropertyValue('--tile'));
+  const firstTile = await tileNow();
+  await page.locator('.ch-option').nth(6).click();
+  const laterTile = await until(tileNow, (t) => t !== firstTile);
+  late();
+  await lateAnswer;
+  await until(savedLook, (l) => l !== newLook);
+  // The cheer is over well inside this, and with it anything the first save still had to do.
+  await page.waitForTimeout(1500);
+  check('a save answered late moves nobody', new URL(page.url()).pathname === '/character' && (await page.locator('.ch-maker').count()) === 1, page.url());
+  await page.unroute('**/api/v1/account/character');
+  await go(page, `${WEB}/character`);
+  await page.locator('.ch-maker').waitFor();
+  check('and what was changed since is still there', laterTile !== firstTile && (await until(tileNow, (t) => t === laterTile)) === laterTile);
+
   // ---- A character from a photo: read on the page, sent nowhere (docs/CHARACTER.md §4a) -------------------
   await go(page, `${WEB}/character`);
   await page.locator('.ch-maker').waitFor();
@@ -1123,22 +1297,7 @@ try {
     const ask = page.getByRole('button', { name: title });
     await ask.click();
     await how.waitFor();
-    const cards = how.locator('.fd-card');
-    const total = await cards.count();
-    const lines = [];
-    const cut = [];
-    for (let i = 0; i < total; i += 1) {
-      const card = cards.nth(i);
-      await until(() => card.evaluate((el) => Math.round(el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left)), (x) => x === 0);
-      lines.push(await text(card.locator('.fd-line')), await text(card.locator('.fd-word')));
-      for (const part of ['.fd-line', '.ht-sub', '.fd-key']) {
-        const box = (await card.locator(part).count()) ? await card.locator(part).boundingBox() : null;
-        if (part === '.fd-line' && (await card.locator('.fd-word').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; })) > 1) cut.push(`${i + 1} the word breaks`);
-        if (box && (box.x < 0 || box.y < 0 || box.x + box.width > 320 || box.y + box.height > 568)) cut.push(`${i + 1} ${part}`);
-      }
-      await card.locator('.fd-key').click();
-    }
-    const told = lines.join(' ');
+    const { total, said: told, cut } = await turnThrough(how);
     const missing = (await rules[id]()).filter((n) => !told.includes(typeof n === 'number' ? n.toLocaleString('en-US') : n));
     check(`${title}: ${total} cards, the server's numbers, all of it on a small phone`, total >= 4 && missing.length === 0 && cut.length === 0, [...missing.map((n) => `no ${n}`), ...cut].join(', '));
     check(`${title}: the last key closes it, back on the "?"`, (await until(() => how.count(), (n) => n === 0)) === 0 && (await ask.evaluate((el) => el === document.activeElement)));
@@ -1219,8 +1378,11 @@ try {
     const native = readFileSync(new URL('../apps/ios/Afterclass/Native.swift', import.meta.url), 'utf8');
     const mark = /tabsHook = "([^"]+)"/.exec(native)?.[1];
     const cover = /coverHook = "(.+)"\n/.exec(native)?.[1];
-    const links = /func linkHook[\s\S]*?return """\n([\s\S]*?)\n\s*"""/.exec(native)?.[1]?.replace('\\(root)', new URL(WEB).host).replace('\\(list)', "'/arcade','/room','/notifications'");
+    const links = /func linkHook[\s\S]*?return """\n([\s\S]*?)\n\s*"""/.exec(native)?.[1]?.replace('\\(root)', new URL(WEB).host).replace('\\(roots)', "'/u/','/guilds/'").replace('\\(list)', "'/arcade','/room','/notifications'");
     if (!mark || !cover || !links) throw new Error('the marks the app puts on a page were not found in Native.swift');
+    // A value the Swift fills in and this does not would be a script that never runs, and every check below would blame the page.
+    const unfilled = /\\\(\w+\)/.exec(links)?.[0];
+    if (unfilled) throw new Error(`the app fills in ${unfilled} in its link script; fill it in here too`);
     const swift = (name) => new RegExp(`${name} = "(.+)"\\n`).exec(native)?.[1] ?? `throw new Error('${name} is gone')`;
     const app = await browser.newContext({ viewport: { width: 393, height: 852 }, storageState: await playerContext.storageState() });
     // As text, not a function: the page's own rules forbid making code from a string.
@@ -1703,6 +1865,11 @@ try {
   check('a friend is told the hall only when its owner is an adult', seenByFriend === (toldTo === 'friends' ? 'tinsley' : null), `${toldTo}: ${seenByFriend}`);
 
   await dock(page, 'Door').click();
+  const inRow = await page.locator('.rm-strip .rm-slot--named').evaluateAll((keys) => {
+    const out = document.querySelector('.rm-strip [aria-label="Close"]').getBoundingClientRect().left;
+    return keys.map((key) => ({ says: key.textContent.trim(), whole: key.getBoundingClientRect().right <= out && key.scrollWidth <= key.clientWidth }));
+  });
+  check('the three doors and the hall are whole beside the way out', inRow.length === 4 && inRow.every((key) => key.whole), JSON.stringify(inRow));
   check('the owner sees who stopped by', (await page.locator(`.rm-strip a.rm-chip[href="/room/${boss}"]`).count()) === 1);
   check('every room is up for room of the week, with no switch', (await page.getByText(/^(If yours is|Yours is the) room of the week/).count()) === 1 && (await page.getByRole('button', { name: /mine/i }).count()) === 0);
   await shots(page, 'room-door');
@@ -1755,10 +1922,59 @@ try {
   check('Leave is the bottom left key of the room, thumb-sized', exitKey.left <= 24 && exitKey.low <= 48 && exitKey.wide >= 44 && exitKey.tall >= 44, JSON.stringify(exitKey));
   {
     // ---- First run, left halfway: from the way in, and from every step after it -------------------------
-    const typed = await browser.newContext({ viewport: SIZES.phone });
+    // On a touch screen with a keyboard that comes up over the page, as an iPhone's does.
+    const KEYBOARD = 336;
+    const typed = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true });
+    await softKeyboard(typed, KEYBOARD);
     const typedPage = await typed.newPage();
     typedPage.setDefaultTimeout(10000);
+    /**
+     * A step that is typed into, from the tap on its field to the keyboard put away again. `sees` is what has to
+     * stay in view above the keyboard besides the field and the key, all of it.
+     */
+    const typing = async (name, field, sees = []) => {
+      // Some steps open with their field already in hand, the keyboard with it.
+      await typedPage.evaluate(() => document.activeElement.blur());
+      await keyboardIs(typedPage, 0);
+      await sleep(400);
+      const fromHere = await typedPage.locator('.st-panel').boundingBox();
+      await typedPage.evaluate(() => {
+        window.__moved = 0;
+        const panel = document.querySelector('.st-panel');
+        window.__tops = [];
+        const look = () => {
+          window.__tops.push(Math.round(panel.getBoundingClientRect().top));
+          if (window.__tops.length < 60) requestAnimationFrame(look);
+        };
+        look();
+      });
+      await field.tap();
+      await keyboardIs(typedPage, KEYBOARD);
+      await sleep(600);
+      const tops = await typedPage.evaluate(() => window.__tops);
+      check(`${name}: the keyboard moves the screen once, one way, with no jump`, (await typedPage.evaluate(() => window.__moved)) === 0 && tops.every((top, i) => i === 0 || (top <= tops[i - 1] + 1 && top >= tops[i - 1] - 90)), tops.filter((top, i) => top !== tops[i - 1]).join(' '));
+      const floor = 852 - KEYBOARD;
+      const boxes = {};
+      for (const [what, on] of [['the field', field], ['the key', typedPage.locator('.st-slide:not([inert]) .st-key').first()], ...sees]) {
+        const box = await on.boundingBox();
+        boxes[what] = box && [Math.round(box.y), Math.round(box.y + box.height)];
+      }
+      check(`${name}: with the keyboard up, all there is to see and press is above it`, Object.values(boxes).every((box) => box && box[0] >= 0 && box[1] <= floor), `${JSON.stringify(boxes)} above ${floor}`);
+      if (SHOTS) await typedPage.screenshot({ path: `${SHOTS}/start-typing-${name.replaceAll(' ', '-')}.png` });
+      // A finger drawn down puts it away, and the screen is as it was.
+      const finger = await typed.newCDPSession(typedPage);
+      const at = { x: 196, y: Math.round((await typedPage.locator('.st-panel').boundingBox()).y) + 20 };
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+      for (let i = 1; i <= 5; i += 1) await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...at, y: at.y + i * 16 }] });
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await finger.detach();
+      await keyboardIs(typedPage, 0);
+      await sleep(400);
+      const now = await typedPage.locator('.st-panel').boundingBox();
+      check(`${name}: a swipe down puts the keyboard away`, (await typedPage.evaluate(() => document.activeElement === document.body)) && Math.abs(now.y - fromHere.y) <= 1, `${Math.round(fromHere.y)} then ${Math.round(now.y)}`);
+    };
     await go(typedPage, `${WEB}/signin`);
+    await typing('the email', typedPage.getByLabel('University email'));
     await typedPage.getByLabel('University email').fill(`cd${run}@rutgers.edu`);
     const asked = logLength();
     await typedPage.getByRole('button', { name: 'Email me a code' }).click();
@@ -1768,9 +1984,13 @@ try {
     await typedPage.reload();
     check('a reload keeps the code field', await showing(typedPage, 'Check your email.'));
     check('and forgets the address', !(await text(typedPage.locator('.st-panel'))).includes(`cd${run}`) && (await typedPage.getByRole('button', { name: 'Use a different email' }).count()) === 1);
+    await typing('the code', typedPage.getByLabel('Six-digit code from the email'), [['the six boxes', typedPage.locator('.st-boxes')]]);
     // Pasted with a space in the middle, as a mail app copies it.
     await typedPage.getByLabel('Six-digit code from the email').fill(`${digits.slice(0, 3)} ${digits.slice(3)}`);
     check('the typed code signs a new account in, and its name comes next', (await showing(typedPage, 'Pick your name')) && new URL(typedPage.url()).pathname === '/start', typedPage.url());
+    // The name being typed is read in two places, the field and the sticker by the seat, and so is whose it is.
+    await typedPage.locator('#st-handle').fill('nightbus');
+    await typing('the name', typedPage.locator('#st-handle'), [['the name on the sticker', typedPage.locator('.st-tag')], ['the hint', typedPage.locator('#st-name-hint')]]);
     // Left there: an account that walks away from first run is brought back to it from the feed.
     await typedPage.goto(`${WEB}/feed`);
     await typedPage.waitForURL(/\/start/);
@@ -1803,10 +2023,30 @@ try {
     // Until a name is picked the account plays nothing, whatever page asks: the server refuses.
     const early = await typed.request.post(`${WEB}/api/v1/friends/requests`, { data: { handle: me } });
     check('the server refuses a play from an account with no name yet', early.status() === 409 && (await early.json()).error?.details?.reason === 'name_required', `${early.status()}`);
-    // Pick a name, then quit: the app is closed on the class step.
+    // An account back for its name alone is done when it has one. The server says no the first time: the name step
+    // says so, and the same key asks again.
     const quitter = `q${run}`.slice(0, 20);
+    let refusals = 0;
+    await typedPage.route('**/api/v1/account', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const res = await route.fetch();
+      return route.fulfill({ response: res, json: { ...(await res.json()), onboarded: true } });
+    });
+    await typedPage.route('**/api/v1/account/onboarding/complete', (route) => {
+      refusals += 1;
+      if (refusals === 1) return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Not right now. Try again.' } } });
+      return route.fulfill({ json: { onboarded: true, next: '/privacy', granted: 0 } });
+    });
+    await typedPage.goto(`${WEB}/start`);
     await typedPage.locator('#st-handle').fill(quitter);
     await typedPage.getByRole('button', { name: 'Continue' }).click();
+    const refused = await until(() => text(typedPage.locator('.st-step .ac-notice')).catch(() => ''), (t) => t !== '');
+    check('first run that will not end says so on the step it ended on', refused !== '' && (await title(typedPage)) === 'Pick your name', refused);
+    await typedPage.getByRole('button', { name: 'Continue' }).click();
+    check('and the same key tries again', (await typedPage.waitForURL((url) => url.pathname === '/privacy').then(() => true, () => false)) && refusals === 2, `${refusals} tries, ${typedPage.url()}`);
+    await typedPage.unrouteAll({ behavior: 'ignoreErrors' });
+    // Quit: the app is closed on the class step.
+    await typedPage.goto(`${WEB}/start`);
     await typedPage.getByRole('heading', { name: 'Pick your class' }).waitFor();
     await typedPage.close();
     // Opened again, on whatever page: back in first run, on the step they left, and that page is next.
@@ -1840,10 +2080,13 @@ try {
     await again.getByRole('button', { name: 'Back' }).click();
     await showing(again, 'Pick your name');
     await again.getByRole('button', { name: 'Sign out' }).click();
-    check('signing out of first run leaves a visitor at its first screen', (await showing(again, 'One pixel is yours.')) && (await again.evaluate(async () => (await fetch('/api/v1/account')).json())).authenticated === false);
+    check('signing out of first run leaves a visitor at its first screen', (await opening(again)) && (await again.evaluate(async () => (await fetch('/api/v1/account')).json())).authenticated === false);
 
-    await signInQuietly(typed, `del${run}`);
-    const deletion = await typed.newPage();
+    await typed.close();
+
+    const leaver = await browser.newContext({ viewport: SIZES.phone });
+    await signInQuietly(leaver, `del${run}`);
+    const deletion = await leaver.newPage();
 
     // ---- Delete a separate account from Settings: typed username, signed out, gone for good ---------------------
     await go(deletion, `${WEB}/settings`);
@@ -1859,7 +2102,7 @@ try {
     await deletion.waitForURL((u) => new URL(u).pathname !== '/settings');
     const after = await deletion.evaluate(async () => (await (await fetch('/api/v1/account', { credentials: 'include' })).json()).authenticated);
     check('deleting the account signs the player out', after === false);
-    await typed.close();
+    await leaver.close();
 
     // ---- Start over, a private test site's key: absent here, and where the server allows it, back to first run ---
     const fresh = await browser.newContext({ viewport: SIZES.phone });
@@ -1884,7 +2127,7 @@ try {
     await shots(over, 'settings-start-over');
     await over.getByRole('button', { name: 'Wipe it' }).click();
     await over.waitForURL((u) => new URL(u).pathname === '/start');
-    check('starting over opens first run on its first screen', await showing(over, 'One pixel is yours.'), await title(over));
+    check('starting over opens first run on its first screen', await opening(over), await title(over));
     check('signed out, with nothing remembered', await over.evaluate(async () => (await (await fetch('/api/v1/account')).json()).authenticated === false && localStorage.getItem('ac.start.step') === null));
     await fresh.close();
   }
@@ -2130,6 +2373,9 @@ try {
   await go(page, schoolUrl);
   check('and the page shows what the server counted', (await until(tally, (t) => t === String(counted + 1))) === String(counted + 1));
 
+  // Somebody new, who has opened no game yet: each one introduces itself to them, below, where the run has it on.
+  const newcomerContext = await browser.newContext({ viewport: SIZES.phone });
+  const newcomer = await newcomerContext.newPage();
   // ---- The daily game: a visitor plays a whole game before signing in -----------------------------------
   const dailyOpen = (await playerContext.request.get(`${WEB}/api/v1/daily?campus=rutgers`)).status() !== 404;
   if (!dailyOpen) {
@@ -2202,7 +2448,9 @@ try {
     await here.goto(`${WEB}/feed?campus=rutgers`, { waitUntil: 'commit' });
     const boxOf = (sel) => here.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return [r.top, r.height, el.querySelector('.fd-scene').getBoundingClientRect().height].map(Math.round); });
     await here.locator('.fd-card[data-kind="waiting"]').waitFor();
-    const early = await boxOf('.fd-card[data-kind="waiting"]');
+    // The page puts a card of its own in the server's place as it wakes up. One measured in that very moment is off
+    // the page and has no size, so it is measured again.
+    const early = await until(() => boxOf('.fd-card[data-kind="waiting"]'), ([, height]) => height > 0, 1000);
     await here.locator('.fd-card[data-kind="today"]').waitFor();
     const landed = await boxOf('.fd-card[data-kind="today"]');
     check('the feed lands in the card that was waiting: nothing grows or jumps', early.every((v, i) => Math.abs(v - landed[i]) <= 3), `${early} then ${landed}`);
@@ -2240,6 +2488,30 @@ try {
     await box.waitFor({ state: 'detached' });
     check('closing it is the feed again, with the card done and its score', here.url() === from && (await text(here.locator('.fd-card[data-kind="today"] .fd-sub'))).startsWith(`${scored} so far`), await text(here.locator('.fd-card[data-kind="today"]')));
     await hereContext.close();
+
+    // ---- Each game says what it is at its own door, once (docs/FRONTEND.md §9b-3) --------------------------
+    await signInQuietly(newcomerContext, `new${run}`);
+    newcomer.on('pageerror', (err) => errors.push(String(err)));
+    newcomer.setDefaultTimeout(10000);
+    for (const id of ['rps', 'squirrels']) await introduces(newcomer, id);
+    // Today's game, pressed on the feed: its cards come before its clock, and their last key is the start.
+    await go(newcomer, `${WEB}/feed`);
+    const today = newcomer.locator('.fd-card[data-kind="today"] .fd-key');
+    await today.waitFor();
+    const feedAt = newcomer.url();
+    await today.click();
+    const intro = newcomer.locator('dialog.ht[open]');
+    await intro.waitFor();
+    const begunYet = async () => (await json(newcomerContext, '/api/v1/daily')).status;
+    check("a first daily opens on how it works, over the feed, and no clock is running", (await intro.getAttribute('aria-label')) === 'How Daily works' && newcomer.url() === feedAt && (await begunYet()) === 'ready', await begunYet());
+    const five = await turnThrough(intro, { stay: true });
+    const numbers = await json(newcomerContext, '/api/v1/daily');
+    check('its three cards say the numbers the server plays by, all of each on a small phone', five.total === 3 && five.cut.length === 0 && [`${numbers.prompts} prompts`, `${numbers.seconds} seconds`].every((n) => five.said.includes(n)), `${five.said} ${five.cut.join(', ')}`);
+    await intro.getByRole('button', { name: 'Play', exact: true }).click();
+    await newcomer.locator('dialog.daily-here').getByLabel('Prompt 1 of 5').waitFor();
+    check('"Play" on the last card is the start: the first prompt, with the keyboard, on the same screen', (await until(() => newcomer.evaluate(() => document.activeElement?.id), (id) => id === 'daily-answer')) === 'daily-answer' && newcomer.url() === feedAt && (await intro.count()) === 0);
+    await newcomer.goBack();
+    await newcomer.locator('dialog.daily-here').waitFor({ state: 'detached' });
   }
 
   // ---- The installed app: a manifest whose icons answer, and the service worker (docs/FRONTEND.md §9g) ----
@@ -2447,6 +2719,7 @@ try {
         await shots(scan, 'drop-set');
       }
     }
+    await introduces(newcomer, 'hunt');
     await unfurls(await browser.newContext(), `${WEB}/hunt`);
   }
   await scan.close();
@@ -2584,6 +2857,7 @@ try {
     await go(page, `${WEB}/bracket`);
     check('before its first day the page is the field as a tree, with one main heading', (await page.locator('.bk-tree svg').count()) === 1 && (await page.locator('h1').count()) === 1 && (await page.locator('button.bk-slab').count()) === 0);
     await shots(page, 'bracket-soon');
+    await introduces(newcomer, 'bracket');
     // Its first day is next Monday; move it to the campus's today so a round is open. The campus clock's
     // offset is read from what the server said (when the first day starts).
     // ponytail: within an hour of the campus's midnight in a week the clocks change, this picks the wrong day.
@@ -2620,6 +2894,7 @@ try {
     check('Blackout is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"blackout":{"enabled":true}} on the API and the web app');
   } else {
     const before = await blackout.json();
+    if (before.state !== 'over') await introduces(newcomer, 'blackout');
     await go(page, `${WEB}/blackout`);
     await page.locator('.bo-side').first().waitFor();
     check("every side's players on the page are the server's count", JSON.stringify(await page.locator('.bo-count').allTextContents()) === JSON.stringify(before.sides.map((s) => s.players.toLocaleString('en-US'))));

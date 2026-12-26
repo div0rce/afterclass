@@ -22,6 +22,7 @@ struct InboxAnswer: Decodable {
 
 struct Inbox: View {
     @EnvironmentObject private var router: Router
+    @EnvironmentObject private var session: Session
     @State private var items: [InboxAnswer.Entry]?
     @State private var refusal: Refusal?
 
@@ -60,7 +61,9 @@ struct Inbox: View {
             guard answer.unread > 0 else { return }
             // The rows keep their "New" until the next visit; the bell clears now.
             let _: Nothing = try await API.shared.send("POST", "/api/v1/notifications/read")
-            router.browser(router.tab).wake()
+            // The bell over the tab counts from the session. The page under this screen is not asked for here: made for
+            // that, it opened on its own front page and took this screen down with it.
+            await session.refresh()
         } catch let said as Refusal {
             // A list already on screen stays: only an empty screen gives way to the reason.
             if items == nil || said.status == 401 { refusal = said }
@@ -115,16 +118,6 @@ enum When {
         made.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return made
     }()
-
-    /// "Ends in 2 days", from the closing time the server sent.
-    static func endsIn(_ iso: String, now: Date = Date()) -> String? {
-        guard let then = reader.date(from: iso) else { return nil }
-        let left = then.timeIntervalSince(now)
-        let days = Int(left / 86_400)
-        if days >= 1 { return "Ends in \(days) \(days == 1 ? "day" : "days")" }
-        let hours = max(1, Int((left / 3_600).rounded(.up)))
-        return "Ends in \(hours) \(hours == 1 ? "hour" : "hours")"
-    }
 
     /// "Dec 25".
     static func day(_ iso: String) -> String {

@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { vote } from '@quad/core';
 import { api } from './api';
+import { How } from './howto';
 import { usePlayer } from './player';
 import { BracketTree, blankField } from './bracket-art';
 import { Gate, Notice, SignInLink, roomStyle } from './ui';
@@ -306,6 +307,7 @@ export function BracketRoom(): ReactElement {
               </p>
             ) : null}
           </header>
+          {view && player && (view.state === 'soon' || view.state === 'voting') ? <How id="bracket" data={view} corner /> : null}
           {view?.state === 'done' && winner ? (
             <div className="bk-crown">
               <Slab entry={winner} tag="Winner" won />

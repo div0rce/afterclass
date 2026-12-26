@@ -26,6 +26,8 @@ export interface FeedArmRow {
   readonly shown: number;
   readonly done: number;
   readonly days: number;
+  /** Of `days`, the ones whose next day's visits are still stored; `back` is out of these. */
+  readonly backDays: number;
   readonly back: number;
   readonly finished: number;
 }
@@ -59,23 +61,26 @@ export function judge(db: Db) {
   /**
    * M-01, one row per player and arm: cards on screen that were not a random draw, and how many were done;
    * and of their days with one, on how many they were back the next day (any page) and had finished the
-   * daily game. Days are campus days, as the feed stores them; the last two are left out, not being over.
+   * daily game. Days are campus days, as the feed stores them; the caller leaves out the last two, not being
+   * over. Nothing after `at`, the read's own date, counts. `backFrom`: the first day asked whether they came
+   * back, because visits are deleted long before what the feed showed is.
    */
-  async function feedArms(input: { from: string; until: string; zones: ReadonlyMap<string, string> }): Promise<FeedArmRow[]> {
+  async function feedArms(input: { from: string; until: string; backFrom: string; at: Date; zones: ReadonlyMap<string, string> }): Promise<FeedArmRow[]> {
     return db.$queryRaw<FeedArmRow[]>`
       WITH zones AS (SELECT * FROM unnest(${[...input.zones.keys()]}::text[], ${[...input.zones.values()]}::text[]) AS t(id, zone)),
       cards AS (
-        SELECT f.arm, f.user_id, f.tenant_id, f.day, count(*) AS shown, count(f.done_at) AS done
+        SELECT f.arm, f.user_id, f.tenant_id, f.day, count(*) AS shown, count(*) FILTER (WHERE f.done_at <= ${input.at}) AS done
         FROM feed_shows f
         WHERE f.day >= ${input.from} AND f.day < ${input.until} AND f.shown_at IS NOT NULL AND NOT f.random AND ${realPlayer('f.user_id')}
         GROUP BY f.arm, f.user_id, f.tenant_id, f.day
       )
       SELECT c.arm, sum(c.shown)::int AS shown, sum(c.done)::int AS done, count(*)::int AS days,
-        (count(*) FILTER (WHERE
+        (count(*) FILTER (WHERE c.day >= ${input.backFrom}))::int AS "backDays",
+        (count(*) FILTER (WHERE c.day >= ${input.backFrom} AND (
           EXISTS (SELECT 1 FROM feed_shows n WHERE n.user_id = c.user_id AND n.day = (c.day::date + 1)::text AND n.shown_at IS NOT NULL)
           OR EXISTS (SELECT 1 FROM sittings x WHERE x.user_id = c.user_id AND x.started_at >= c.day::date + 1 AND x.started_at < c.day::date + 3 AND (x.started_at AT TIME ZONE 'UTC' AT TIME ZONE coalesce(z.zone, 'UTC'))::date = c.day::date + 1)
-          OR EXISTS (SELECT 1 FROM decisions x WHERE x.user_id = c.user_id AND x.created_at >= c.day::date + 1 AND x.created_at < c.day::date + 3 AND (x.created_at AT TIME ZONE 'UTC' AT TIME ZONE coalesce(z.zone, 'UTC'))::date = c.day::date + 1)))::int AS back,
-        (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM daily_runs r WHERE r.user_id = c.user_id AND r.tenant_id = c.tenant_id AND r.day = c.day::date AND r.finished_at IS NOT NULL)))::int AS finished
+          OR EXISTS (SELECT 1 FROM decisions x WHERE x.user_id = c.user_id AND x.created_at >= c.day::date + 1 AND x.created_at < c.day::date + 3 AND (x.created_at AT TIME ZONE 'UTC' AT TIME ZONE coalesce(z.zone, 'UTC'))::date = c.day::date + 1))))::int AS back,
+        (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM daily_runs r WHERE r.user_id = c.user_id AND r.tenant_id = c.tenant_id AND r.day = c.day::date AND r.finished_at <= ${input.at})))::int AS finished
       FROM cards c LEFT JOIN zones z ON z.id = c.tenant_id GROUP BY c.arm, c.user_id ORDER BY c.arm, c.user_id`;
   }
 

@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement, typ
 import { valentine } from '@quad/core';
 import { api } from './api';
 import { Whole, type Over } from './character';
+import { How } from './howto';
 import { usePlayer } from './player';
 import { useConfirm, useReport } from './social';
 import { SignInLink } from './ui';
@@ -161,10 +162,11 @@ const IDLE: Handlers = { go: () => undefined, pick: () => undefined, next: () =>
 const GLAD: Over = { eyes: 5, mouth: 4 };
 
 /** The stage every state stands on: the name, the heart (with the pair in front of it once there is one), and the ink counter with the one line. */
-function Stage({ done, begun, other, pair, line, small, children, busy = false }: { readonly done?: readonly number[]; readonly begun?: readonly number[]; readonly other?: OtherHalf; readonly pair?: readonly string[]; readonly line: ReactNode; readonly small?: ReactNode; readonly children?: ReactNode; readonly busy?: boolean }): ReactElement {
+function Stage({ done, begun, other, pair, line, small, how, children, busy = false }: { readonly done?: readonly number[]; readonly begun?: readonly number[]; readonly other?: OtherHalf; readonly pair?: readonly string[]; readonly line: ReactNode; readonly small?: ReactNode; readonly how?: ReactNode; readonly children?: ReactNode; readonly busy?: boolean }): ReactElement {
   return (
     <section className="vl-stage" aria-busy={busy}>
       <h1 className="vl-name">Valentine</h1>
+      {how}
       <div className="vl-art">
         <ValentineHeart {...(done ? { done } : {})} {...(begun ? { begun } : {})} {...(other ? { other } : {})} />
         {pair ? (
@@ -477,7 +479,7 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
     const second = play ? 'vl-key vl-key--quiet' : 'vl-key';
     return (
       <>
-        <Stage done={done} begun={begun} line={line} small={note || rest}>
+        <Stage done={done} begun={begun} line={line} small={note || rest} how={<How id="valentine" data={view} corner />}>
           <div className="vl-keys">
             {play}
             {!entry ? (
