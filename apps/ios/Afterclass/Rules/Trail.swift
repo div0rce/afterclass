@@ -10,8 +10,13 @@ struct Page: Hashable {
 
     /// Signing in and setting up are over once they lead somewhere: the way back must not go through them again.
     var passing: Bool {
-        guard let steps = web?.path.split(separator: "/") else { return false }
-        return steps.first == "signin" || steps.first == "start"
+        web.map { Page.passes($0.path) } ?? false
+    }
+
+    /// Signing in and first run: they have a way back of their own, and leaving halfway loses the player's place.
+    static func passes(_ path: String) -> Bool {
+        let first = path.split(separator: "/").first
+        return first == "signin" || first == "start"
     }
 }
 

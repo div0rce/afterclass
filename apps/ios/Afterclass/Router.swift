@@ -72,6 +72,11 @@ final class Router: ObservableObject {
     /// Another tab's front page or a Swift screen: true when it was opened here, so the page that asked stays put.
     private func take(_ url: URL, from asking: MainTab, over: Bool = false) -> Bool {
         guard url.host?.lowercased() == site.root else { return false }
+        // Back out of signing in leads to the site's front door. Over a Swift screen, that is the screen it was opened from.
+        if over, url.path.isEmpty || url.path == "/", trails[asking]?.last?.passing == true {
+            trails[asking]?.removeLast()
+            return true
+        }
         switch MainTab.move(to: url.path, from: asking, over: over, drawn: Drawn.has) {
         case .here:
             guard MainTab.standing(at: url.path) == asking else { return false }

@@ -132,15 +132,26 @@ private struct WebPage: View {
             Look.night.ignoresSafeArea()
             if let browser {
                 WebStand(browser: browser)
-                    .overlay(alignment: .bottomLeading) {
-                        BackKey { if browser.view.canGoBack { browser.view.goBack() } else { dismiss() } }.padding(16)
-                    }
+                    .overlay(alignment: .bottomLeading) { WebBack(browser: browser) { dismiss() } }
             }
         }
         // Again when a Swift screen opened over it is put away.
         .onAppear { if let browser { browser.wake() } else { browser = router.page(url) } }
         .toolbar(.hidden, for: .navigationBar)
-        .background(SwipeBack())
+    }
+}
+
+/// The way back from a page over a Swift front, by key and by swipe. First run and signing in draw their own,
+/// so ours stands aside there, unless the page is lost and so is its key.
+private struct WebBack: View {
+    @ObservedObject var browser: Browser
+    let leave: () -> Void
+
+    var body: some View {
+        if browser.lost || !browser.passing {
+            BackKey { if browser.view.canGoBack { browser.view.goBack() } else { leave() } }.padding(16)
+        }
+        SwipeBack(on: browser.lost || !browser.passing).frame(width: 0, height: 0)
     }
 }
 
@@ -184,10 +195,13 @@ struct Bare: View {
 
 /// iOS turns its own swipe from the left edge off when the navigation bar is hidden. This keeps it.
 struct SwipeBack: UIViewControllerRepresentable {
+    var on = true
     func makeUIViewController(context: Context) -> Holder { Holder() }
-    func updateUIViewController(_ holder: Holder, context: Context) {}
+    func updateUIViewController(_ holder: Holder, context: Context) { holder.on = on }
 
     final class Holder: UIViewController, UIGestureRecognizerDelegate {
+        var on = true
+
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             navigationController?.interactivePopGestureRecognizer?.delegate = self
@@ -195,7 +209,7 @@ struct SwipeBack: UIViewControllerRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-            (navigationController?.viewControllers.count ?? 0) > 1
+            on && (navigationController?.viewControllers.count ?? 0) > 1
         }
     }
 }

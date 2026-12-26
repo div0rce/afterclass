@@ -16,6 +16,8 @@ final class Browser: NSObject, ObservableObject {
     @Published var tabs = true
     /// One of our own pages is up, laid out to the edges of the glass.
     @Published var edge = true
+    /// Signing in or first run is up: one of our pages with its own way back, so ours is put away.
+    var passing: Bool { edge && Page.passes(path) }
     /// The page's own background, so the strips beside the island and the home bar are never another color.
     @Published var tint: UIColor?
 
@@ -62,6 +64,13 @@ final class Browser: NSObject, ObservableObject {
         view.backgroundColor = UIColor(named: "Night")
         view.scrollView.backgroundColor = UIColor(named: "Night")
         view.scrollView.contentInsetAdjustmentBehavior = .never
+        // A swipe down puts the keyboard away on any page. (`keyboardDismissMode` hears only a page that scrolls as a
+        // whole, and first run scrolls inside itself.)
+        let down = UISwipeGestureRecognizer(target: self, action: #selector(putKeyboardAway))
+        down.direction = .down
+        down.cancelsTouchesInView = false
+        down.delegate = self
+        view.addGestureRecognizer(down)
         watch = view.observe(\.url, options: [.new]) { [weak self] web, _ in
             let url = web.url
             Task { @MainActor in self?.moved(to: url) }
@@ -106,9 +115,13 @@ final class Browser: NSObject, ObservableObject {
     /// address is another tab's or a Swift screen's, it opens there and this page steps back.
     private func moved(to url: URL?) {
         path = url?.path ?? "/"
+        // A swipe from the edge must not throw the player out halfway through signing in or first run.
+        view.allowsBackForwardNavigationGestures = !passing
         guard let url, route(url) else { return }
         if view.canGoBack { view.goBack() } else if over == nil { URL(string: "https://\(site.root)\(tab.path)").map(open) }
     }
+
+    @objc private func putKeyboardAway() { view.endEditing(true) }
 
     /// Try again where the player was, or from the start when nothing ever loaded.
     func again() {
@@ -131,6 +144,11 @@ final class Browser: NSObject, ObservableObject {
         if code == NSURLErrorCancelled || code == 102 { return }
         lost = true
     }
+}
+
+extension Browser: UIGestureRecognizerDelegate {
+    /// The page keeps its own scrolling and dragging.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 
 extension Browser: WKNavigationDelegate {

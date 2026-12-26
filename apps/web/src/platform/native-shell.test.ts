@@ -83,6 +83,20 @@ describe('the whole screen (docs/IOS.md §1)', () => {
     expect(metas.map((meta) => meta.content)).toEqual(Array(2).fill('width=device-width, initial-scale=1, viewport-fit=cover'));
   });
 
+  it('first run and signing in show one way back: their own', () => {
+    const screens = shell('Screens.swift');
+    // Every web page over a Swift front gets its key from the one place that asks.
+    expect(screens).toContain('.overlay(alignment: .bottomLeading) { WebBack(browser: browser) { dismiss() } }');
+    expect(screens.split('struct WebBack')[1]?.split('BackKey')[0]).toContain('if browser.lost || !browser.passing');
+    expect(screens).toContain('SwipeBack(on: browser.lost || !browser.passing)');
+    expect(shell('Browser.swift')).toContain('view.allowsBackForwardNavigationGestures = !passing');
+  });
+
+  it('only the web view makes room for the keyboard, and a swipe down puts it away', () => {
+    expect(shell('Shell.swift').split('BrowserView(browser: browser)')[1]?.split('.opacity')[0]).toContain('.ignoresSafeArea(.keyboard)');
+    expect(shell('Browser.swift')).toMatch(/down\.direction = \.down[\s\S]*view\.addGestureRecognizer\(down\)/);
+  });
+
   it('the tab bar goes and comes from one place, and stays while a page is lost', () => {
     const file = shell('Shell.swift');
     expect(file.match(/for: \.tabBar/g)).toHaveLength(2);

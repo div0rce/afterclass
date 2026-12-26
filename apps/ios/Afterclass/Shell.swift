@@ -109,6 +109,8 @@ struct WebStand: View {
             // themselves (`env(safe-area-inset-*)`). A sign-in wall knows nothing of that, so it stays inside.
             BrowserView(browser: browser)
                 .ignoresSafeArea(.container, edges: browser.edge ? .all : [])
+                // The web view makes room for the keyboard itself. SwiftUI making room too moved the page twice.
+                .ignoresSafeArea(.keyboard)
                 .opacity(showing ? 1 : 0)
             if browser.lost {
                 Lost { browser.again() }
