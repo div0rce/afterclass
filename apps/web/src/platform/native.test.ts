@@ -1,7 +1,7 @@
 // What a page asks the iPhone app for, against a stand-in for the shell's bridge.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { push } from '@quad/core';
-import { answerPresses, bleed, feel, inShell, notifyState, pressAnswers, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, turnRemindOff, turnRemindOn } from './native';
+import { answerPresses, bleed, feel, inShell, notifyState, pressAnswers, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, syncRemind, turnRemindOff, turnRemindOn } from './native';
 
 type Message = Record<string, unknown>;
 const stored = new Map<string, string>();
@@ -43,7 +43,7 @@ describe('inside the app', () => {
     expect(await turnRemindOn({ at: finished, nextOpens })).toBe('on');
     expect(remindOn()).toBe(true);
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    expect(seen).toEqual([{ do: 'notify.ask' }, { do: 'remind', at: push.sendAt(finished, zone).getTime(), ...REMINDER }]);
+    expect(seen).toEqual([{ do: 'notify.ask' }, { do: 'remind.keep', on: true }, { do: 'remind', at: push.sendAt(finished, zone).getTime(), ...REMINDER }]);
     expect(REMINDER).toEqual({ title: 'Afterclass', body: "Today's is open.", path: '/daily' });
   });
 
@@ -129,7 +129,28 @@ describe('inside the app', () => {
     await turnRemindOff();
     expect(remindOn()).toBe(false);
     expect(stored.has(REMIND_AT_KEY)).toBe(false);
-    expect(seen).toEqual([{ do: 'remind', at: null }]);
+    expect(seen).toEqual([{ do: 'remind.keep', on: false }, { do: 'remind', at: null }]);
+  });
+
+  it('takes the switch over from the app, which draws the daily game itself', async () => {
+    const at = Date.parse('2027-01-21T19:30:00.000Z');
+    let kept: unknown = { on: true, at };
+    const seen = shell(() => kept);
+    await syncRemind();
+    expect([stored.get(REMIND_KEY), stored.get(REMIND_AT_KEY)]).toEqual(['1', '2027-01-21T19:30:00.000Z']);
+    kept = { on: false, at: null };
+    await syncRemind();
+    expect([...stored.keys()]).toEqual([]);
+    expect(seen).toEqual([{ do: 'remind.state' }, { do: 'remind.state' }]);
+  });
+
+  it('tells an app that has never heard, and only when the reminder is on', async () => {
+    const seen = shell(() => null);
+    await syncRemind();
+    stored.set(REMIND_KEY, '1');
+    await syncRemind();
+    expect(remindOn()).toBe(true);
+    expect(seen).toEqual([{ do: 'remind.state' }, { do: 'remind.state' }, { do: 'remind.keep', on: true }]);
   });
 
   it('a shell that throws or answers nonsense never breaks the page', async () => {

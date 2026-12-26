@@ -80,10 +80,24 @@ enum Native {
         return await permission()
     }
 
+    /// Whether the player wants the reminder on this phone, for the pages and the Swift screens alike. Nil until either has said.
+    static var wanted: Bool? { UserDefaults.standard.object(forKey: "remind") as? Bool }
+    static var reminding: Bool {
+        get { wanted ?? false }
+        set { UserDefaults.standard.set(newValue, forKey: "remind") }
+    }
+
+    /// When the reminder now held is due.
+    static var heldAt: Date? {
+        get { UserDefaults.standard.object(forKey: "remind.at") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: "remind.at") }
+    }
+
     /// Hold one reminder for `at` (replacing any other), or none when `at` is nil or already past.
     static func remind(at: Date?, title: String, body: String, path: String) async -> Bool {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [reminder])
+        heldAt = nil
         guard let at, at.timeIntervalSinceNow > 1, await permission() == "on" else { return false }
         let content = UNMutableNotificationContent()
         content.title = String(title.prefix(80))
@@ -94,6 +108,7 @@ enum Native {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: at.timeIntervalSinceNow, repeats: false)
         do {
             try await center.add(UNNotificationRequest(identifier: reminder, content: content, trigger: trigger))
+            heldAt = at
             return true
         } catch {
             return false
@@ -142,6 +157,15 @@ extension Browser {
             Task { replyHandler(await Native.permission(), nil) }
         case "notify.ask":
             Task { replyHandler(await Native.ask(), nil) }
+        case "remind.state":
+            // Nothing when neither side has ever said: the page then says what it knows (`remind.keep`).
+            guard let on = Native.wanted else { return replyHandler(nil, nil) }
+            var kept: [String: Any] = ["on": on]
+            if let at = Native.heldAt { kept["at"] = at.timeIntervalSince1970 * 1000 }
+            replyHandler(kept, nil)
+        case "remind.keep":
+            Native.reminding = ask["on"] as? Bool ?? false
+            replyHandler(true, nil)
         case "remind":
             // `at` is milliseconds since 1970, as a page's Date gives it; absent or null clears the reminder.
             let at = (ask["at"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }

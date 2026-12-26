@@ -40,23 +40,33 @@ for (const kind of ['frame', 'title', 'banner']) {
   const worn = item.slot && bought.ok() ? await player.request.put(`${WEB}/api/v1/locker/equipped/${item.slot}`, { data: { itemId: item.id } }) : null;
   console.log(`${kind}: ${item.name} ${bought.status()} ${worn?.status() ?? ''}`);
 }
-const session = (await player.cookies()).find((c) => c.name === 'ac_session').value;
+const cookie = async (context) => (await context.cookies()).find((c) => c.name === 'ac_session').value;
+const session = await cookie(player);
+const fresh = await cookie(contexts.new);
+/** Screens with more to show than the one player's: who is on it, and what they do just before the app opens. */
+const states = [
+  { name: 'daily-start', screen: '/daily', as: fresh },
+  // The clock is running: the picture is of the prompt, not of a game that ran out while the app opened.
+  { name: 'daily-play', screen: '/daily', as: fresh, first: () => contexts.new.request.post(`${WEB}/api/v1/daily/start`, { data: {} }), wait: 6000 },
+];
+const all = [...shots.map((screen) => ({ name: screen.slice(1).replaceAll('/', '-'), screen, as: session })), ...states];
 
 /** What the app asked the server so far, by its own name for itself. */
 const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
 const bad = [];
-for (const [i, screen] of shots.entries()) {
+for (const [i, { name, screen, as, first, wait = 9000 }] of all.entries()) {
   try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
   const before = asked();
-  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen);
+  await first?.();
+  simctl('launch', PHONE, BUNDLE, '-rehearse-session', as, '-rehearse-open', screen);
   // The first launch on a fresh phone is slow; a page on the site also has to load.
-  await sleep(i === 0 ? 25000 : 9000);
-  const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${screen.slice(1).replaceAll('/', '-')}.png`);
+  await sleep(i === 0 ? 25000 : wait);
+  const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${name}.png`);
   simctl('io', PHONE, 'screenshot', file);
   if (asked() === before) bad.push(`${screen}: the app never reached the server, so the picture is of its "no signal"`);
   // A crash leaves the home screen: the app has to be still there.
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
-  console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+  console.log(`${name}: ${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
 }
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {

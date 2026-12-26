@@ -23,7 +23,7 @@ Afterclass on an iPhone is a native app moving to Swift one screen at a time. It
 | Camera | `Browser.swift` | Offered to our own pages only (scanning a drop code). iOS asks the player once. |
 | Telling the site | user agent | Every request carries `AfterclassApp/<version>`. Nothing trusts it for a decision; it only hides steps that make no sense in the app: `isNativeShell` in `apps/web/src/platform/app-install.ts` stops the "Add to Home Screen" step ([FRONTEND.md](FRONTEND.md) §9g). |
 
-The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of its own beyond the one pending reminder iOS holds: the session is the site's cookie in the web view's store, and whether the reminder is on is a flag in the site's own storage on the phone (`app:remind`).
+The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of its own beyond the one pending reminder iOS holds: the session is the site's cookie in the web view's store, and whether the reminder is on, with the time it is due, is a flag of the app's own (`Native.wanted`). The site's pages keep a copy (`app:remind`) and take the app's over each time they show the switch (`syncRemind`), so Settings and the daily game never disagree. `PrivacyInfo.xcprivacy` tells Apple about that flag.
 
 ## 1a. Tabs and Swift screens
 
@@ -42,6 +42,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 | `/notifications` | `Inbox.swift` |
 | `/shop` | `Shop.swift` |
 | `/locker` | `Locker.swift` |
+| `/daily` | `Daily.swift`, the crowd in `DailyArt.swift`, and what the phone works out for itself in `Rules/Daily.swift`. While a prompt is up it is the whole screen, with no tab bar and no back key. A visitor gets the way in; a guest game stays on the site |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
 
 Staff and shop-owner pages stay web pages.
@@ -89,4 +90,4 @@ The app has no logic the server relies on. Where a tap goes and which cookie a r
 
 **Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
 
-The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
+`native-daily.test.ts` does it for the daily game: the clock, the tiles, the words and the reminder's hour (`apps/ios/Checks/daily.json`). The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.

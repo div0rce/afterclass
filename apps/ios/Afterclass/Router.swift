@@ -120,10 +120,18 @@ final class Router: ObservableObject {
 
     func isBare(_ tab: MainTab) -> Bool { bared[tab]?.isEmpty == false }
 
-    func bare(_ page: Browser, _ on: Bool) {
-        let id = ObjectIdentifier(page)
-        guard bared[page.tab, default: []].contains(id) != on else { return }
-        if on { bared[page.tab, default: []].insert(id) } else { bared[page.tab]?.remove(id) }
+    func bare(_ page: Browser, _ on: Bool) { bare(page, on: page.tab, on) }
+
+    /// `owner` is whatever stands on `tab` and wants the whole screen: a page, or what a Swift screen keeps its state in.
+    func bare(_ owner: AnyObject, on tab: MainTab, _ on: Bool) {
+        let id = ObjectIdentifier(owner)
+        guard bared[tab, default: []].contains(id) != on else { return }
+        if on { bared[tab, default: []].insert(id) } else { bared[tab]?.remove(id) }
+    }
+
+    /// The Swift screen is gone, whichever tab it stood on.
+    func clear(_ owner: AnyObject) {
+        for tab in MainTab.allCases { bare(owner, on: tab, false) }
     }
 
     /// The Swift screen the player is looking at, or nothing when it is a page of the site.
