@@ -6,7 +6,7 @@
 // The session "none" is a visitor, and `-rehearse-at shelf` scrolls a long page to its part of that name.
 // A second screen, some seconds after the first, and everything that moves slowed down, to film a ride:
 //   … -rehearse-open /feed -rehearse-then /room -rehearse-after 8 -rehearse-pace 10
-// Or from tab to tab, the way a thumb does it on the bar, three seconds on each:
+// Or from tab to tab, the way a thumb does it on the bar, three seconds on each and longer where the bus still waits (`Ride.Stop`):
 //   … -rehearse-open /feed -rehearse-walk arcade,feed,room,feed -rehearse-after 8
 // `-rehearse-deal ask` (or live, lost, elsewhere) puts that screen of a shop's deal up over /you,
 // and `-rehearse-part mouth` goes on to a place inside a screen that no address leads to.
@@ -63,13 +63,18 @@ enum Rehearsal {
         guard then != nil || !walk.isEmpty else { return }
         try? await Task.sleep(for: .seconds(after))
         if let then { router.open(then) }
-        // What each stop came to goes in a file of the app's own, so the walk fails when a tab lost its bar, no bus came or stayed, or the app locked.
+        // What each stop came to goes in a file of the app's own, so the walk fails when a tab lost its bar or never had
+        // anything to show, no bus came or stayed, or the app locked.
         var seen: [String] = []
         for tab in walk {
+            let from = Date()
             router.select(tab)
-            let rides = router.motion.trip != nil
-            try? await Task.sleep(for: .seconds(3))
-            seen.append("\(tab.rawValue) \(barShows ? "bar" : "bare")\(!rides ? "" : router.motion.trip == nil ? " by bus" : " and the bus still there")")
+            var stop = Ride.Stop(tab, rides: router.motion.trip != nil)
+            while stop.look(at: Date().timeIntervalSince(from), gone: router.motion.trip == nil || router.motion.leaving) {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            seen.append(stop.said(bar: barShows))
+            if seen.count == walk.count { seen += Set(walk).filter { !router.motion.came($0) }.map { "\($0.rawValue) never had anything to show" } }
             try? seen.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "walk.txt"), atomically: true, encoding: .utf8)
         }
     }

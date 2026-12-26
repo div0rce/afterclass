@@ -71,7 +71,7 @@ describe('the bus ride in the iPhone app', () => {
     for (const step of ['feed room', 'room feed', 'arcade room', 'room arcade', 'feed arcade', 'arcade feed']) expect(steps, step).toContain(step);
     // Twice in a row: the second visit is the one that locked.
     expect(stops.filter((s) => s === 'room').length).toBeGreaterThan(1);
-    expect(run).toContain('if (came !== meant) bad.push(');
+    expect(run).toContain('if (plain !== meant) bad.push(');
     // Before the hundred pictures, so a run cut short still has it, and nothing that fails in a picture ends the run.
     expect(run.indexOf("'-rehearse-walk'")).toBeGreaterThan(0);
     expect(run.indexOf("'-rehearse-walk'")).toBeLessThan(run.indexOf('of all) {'));
@@ -80,6 +80,8 @@ describe('the bus ride in the iPhone app', () => {
     // One phone awake at a time: the one before is put away as the next is woken.
     expect(run.split('function turn(phone)')[1]?.split('\n}')[0]).toMatch(/simctl\('shutdown', up\);[^]*'bootstatus', phone, '-b'/);
     expect(readFileSync(file('../../../../scripts/ios/pictures.sh'), 'utf8')).not.toContain('simctl bootstatus');
-    expect(swift('Rehearsal')).toContain('router.motion.trip == nil ? " by bus" : " and the bus still there"');
+    // What a stop comes to is `Ride.Stop`, held in apps/ios/Checks/RideChecks.swift. A tab that is still loading at the last look fails too (Dec 26: the arcade).
+    expect(swift('Rehearsal')).toContain('stop.look(at: Date().timeIntervalSince(from), gone: router.motion.trip == nil || router.motion.leaving)');
+    expect(swift('Rehearsal')).toContain('Set(walk).filter { !router.motion.came($0) }');
   });
 });
