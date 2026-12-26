@@ -530,21 +530,6 @@ private struct GameCard: View {
 /// The colors and cuts, picked on the real page. A subscriber keeps one; anyone else is shown the way to
 /// Afterclass+, whose page has the price.
 private struct LookTray: View {
-    /// What is not picked is sent as null, which takes it off.
-    private struct Kept: Encodable {
-        struct Picks: Encodable {
-            let color: String?
-            let card: String?
-            enum Keys: String, CodingKey { case color, card }
-            func encode(to encoder: Encoder) throws {
-                var box = encoder.container(keyedBy: Keys.self)
-                try box.encode(color, forKey: .color)
-                try box.encode(card, forKey: .card)
-            }
-        }
-        let look: Picks
-    }
-
     @Binding var look: ProfileLook
     let own: UInt32
     let plus: Bool
@@ -613,7 +598,8 @@ private struct LookTray: View {
 
     private func save() {
         Task {
-            if await doing.act("look", "PATCH", "/api/v1/account", body: Kept(look: .init(color: look.color, card: look.card))) { await kept() }
+            // What is not picked is taken off.
+            if await doing.act("look", "PATCH", "/api/v1/account", body: Json.box(["look": ["color": Json(look.color), "card": Json(look.card)]])) { await kept() }
         }
     }
 }

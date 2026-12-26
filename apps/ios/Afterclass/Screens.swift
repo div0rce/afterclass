@@ -5,7 +5,7 @@ import SwiftUI
 
 enum Drawn {
     /// Exact paths on the platform root.
-    static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/daily", "/friends", "/scores", "/achievements", "/invite"]
+    static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/daily", "/friends", "/scores", "/achievements", "/invite", "/settings"]
 
     /// Pages with a name at the end of their address, such as a player's "/u/<name>".
     static let named: [String] = ["/u"]
@@ -66,6 +66,7 @@ struct Screens: View {
         case "/scores": Scores(query: page.query)
         case "/achievements": Achievements()
         case "/invite": Invite()
+        case "/settings": SettingsScreen()
         default: if let name = Named.end(of: page.path, under: "/u") { Profile(handle: name) }
         }
     }
