@@ -34,7 +34,7 @@ The same means could do more than that. A server that knows a player's record co
 
 ## 5. Affected Docs / Contracts
 
-New `@quad/core` modules `duel` and `squirrels`. New tables `duel_ratings` and `duel_matches` (migration `20270223090000_duels`, additive). New routes `GET /api/v1/duels/:game` and its socket. New visit action `duel.play`. `API.md`, `WEBSOCKETS.md`, `DATABASE.md`, `FRONTEND.md`, `ANALYTICS.md`, `PRIVACY.md` and `/privacy`.
+New `@quad/core` modules `duel` and `squirrels`. New tables `duel_ratings` and `duel_matches` (migration `20270224090000_duels`, additive). New routes `GET /api/v1/duels/:game` and its socket. New visit action `duel.play`. `API.md`, `WEBSOCKETS.md`, `DATABASE.md`, `FRONTEND.md`, `ANALYTICS.md`, `PRIVACY.md` and `/privacy`.
 
 ## 6. When to Revisit
 
