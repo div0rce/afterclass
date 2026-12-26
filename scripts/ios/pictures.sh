@@ -81,12 +81,16 @@ NODE_EXTRA_CA_CERTS="$WORK/ca.pem" node -e "
 
 # ---- The phone -----------------------------------------------------------------------------------------
 wait "$APP_BUILD" || { grep -E 'error:|warning: unre|FAILED' "$WORK/xcode.log" | sort -u | head -n 60; exit 1; }
-PHONE="$(xcrun simctl list devices available -j | node -e "
+# A common phone for every screen; the smallest and the largest for the room's world, which fills the glass.
+PHONES="$(xcrun simctl list devices available -j | node -e "
   const all = Object.entries(JSON.parse(require('fs').readFileSync(0)).devices).filter(([os]) => os.includes('iOS')).sort(([a], [b]) => b.localeCompare(a, 'en', { numeric: true })).flatMap(([, d]) => d);
-  const pick = all.find((d) => /^iPhone \d+$/.test(d.name)) ?? all.find((d) => d.name.startsWith('iPhone'));
-  console.error('phone: ' + pick.name); console.log(pick.udid);")"
-xcrun simctl bootstatus "$PHONE" -b > "$WORK/boot.log" 2>&1
-xcrun simctl keychain "$PHONE" add-root-cert "$WORK/ca.pem"
-xcrun simctl status_bar "$PHONE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
-xcrun simctl install "$PHONE" "$WORK/app/Build/Products/Debug-iphonesimulator/Afterclass.app"
-PHONE="$PHONE" OUT="$OUT" E2E_URL=http://afterclass.localhost:3133 E2E_API_LOG="$WORK/api.log" EDGE_LOG="$WORK/edge-tls.log" node scripts/ios/pictures.mjs
+  const first = (...names) => names.map((name) => all.find((d) => name.test(d.name))).find(Boolean);
+  const picks = [first(/^iPhone \d+$/, /^iPhone/), first(/^iPhone SE/, /^iPhone.*mini$/, /^iPhone \d+e$/), first(/Pro Max$/, /Plus$/)].filter(Boolean);
+  console.error('phones: ' + picks.map((d) => d.name).join(', ')); console.log(picks.map((d) => d.udid).join(' '));")"
+for phone in $PHONES; do
+  xcrun simctl bootstatus "$phone" -b >> "$WORK/boot.log" 2>&1
+  xcrun simctl keychain "$phone" add-root-cert "$WORK/ca.pem"
+  xcrun simctl status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+  xcrun simctl install "$phone" "$WORK/app/Build/Products/Debug-iphonesimulator/Afterclass.app"
+done
+PHONES="$PHONES" OUT="$OUT" E2E_URL=http://afterclass.localhost:3133 E2E_API_LOG="$WORK/api.log" EDGE_LOG="$WORK/edge-tls.log" node scripts/ios/pictures.mjs

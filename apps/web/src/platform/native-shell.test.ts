@@ -86,7 +86,8 @@ describe('the whole screen (docs/IOS.md §1)', () => {
   it('the tab bar goes and comes from one place, and stays while a page is lost', () => {
     const file = shell('Shell.swift');
     expect(file.match(/for: \.tabBar/g)).toHaveLength(2);
-    expect(file).toContain('.toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)');
+    // What the tab on screen wants, said by every tab: a room loading off screen took the bar from the feed, and coming back locked the app (Dec 25).
+    expect(file).toContain('.toolbar(router.isBare(router.tab) ? .hidden : .visible, for: .tabBar)');
     expect(file).toContain('if browser.lost { return false }');
   });
 });

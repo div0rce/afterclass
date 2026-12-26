@@ -40,7 +40,7 @@ jobs:
 
       - name: Install
         run: |
-          brew install postgresql@17 redis > "$RUNNER_TEMP/brew.log" 2>&1 || { tail -n 30 "$RUNNER_TEMP/brew.log"; exit 1; }
+          brew install postgresql@17 redis ffmpeg > "$RUNNER_TEMP/brew.log" 2>&1 || { tail -n 30 "$RUNNER_TEMP/brew.log"; exit 1; }
           echo "$(brew --prefix postgresql@17)/bin" >> "$GITHUB_PATH"
           pnpm install --frozen-lockfile
           pnpm exec playwright install chromium

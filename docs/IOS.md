@@ -43,6 +43,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 | `/notifications` | `Inbox.swift` |
 | `/shop` | `Shop.swift` |
 | `/locker` | `Locker.swift` |
+| `/room` (the tab's front), `/room/<name>` | `RoomScreen.swift` (§1e) |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift`. A shop's deal ([SPONSORS.md](SPONSORS.md) §9.1) is `Deals.swift`, its words and waits `Deal.swift`, and the shop itself `ShopFront.swift` from `ShopScene.json` |
 | `/character` | `Maker.swift`, `Selfie.swift` for the photo; their rules in `Rules/MakerRules.swift`, `Rules/SelfieRead.swift` and `Rules/PhotoPixels.swift` (§1c) |
 
@@ -56,7 +57,7 @@ To add a screen:
 4. Every state: on the way, empty, refused, signed out.
 5. Its path in `Drawn.paths` and one case in `Screens`, both in `Screens.swift`, and a row above. Open other pages with `router.open("/path")`, never by address. The only thing the shell stores itself is passing's file of codes, deleted when passing is turned off.
 
-**A tab's front page in Swift** is a view in `Fronts` and a rule in `Front.face`, both in `Screens.swift`: `.swift` when it shows, `.web` while the site's page should (the feed for a visitor or an account still in first run), `.wait` until the session is read. A page not drawn in Swift yet opens over whatever Swift is up, with the way back to it. `router.open` also takes a whole address on one of our hosts, for a game. The front goes back to its top when `router.tops[tab]` changes and asks the server again when `router.wakes[tab]` does.
+**A tab's front page in Swift** is a view in `Fronts` and a rule in `Front.face`, both in `Screens.swift`: `.swift` when it shows, `.web` while the site's page should (the feed for a visitor or an account still in first run), `.wait` until the session is read. A page not drawn in Swift yet opens over whatever Swift is up, with the way back to it. `router.open` also takes a whole address on one of our hosts, for a game. The front goes back to its top when `router.tops[tab]` changes and asks the server again when `router.wakes[tab]` does. It says `router.arrived(tab)` when it has something to show (§1f). A screen that fills the glass is named in `MainTab.whole`: the tab bar steps aside for it, so it carries its own way out (`router.before` is the tab the player came from).
 
 ## 1b. A player's character
 
@@ -70,6 +71,50 @@ The app draws characters itself, so a list of faces needs no pictures from the s
 - **The photo.** The camera is iOS's own; "Choose one" is the system's picker, which hands over the one photo and asks for no access to the library. The photo is held in memory while it is fitted, never written or sent, dropped once it is read, and covered while the app is put away, so it is not in the picture iOS keeps of the screen. `Selfie.swift` and `SelfieRead.swift` may not name anything that sends, saves or finds faces, and `native-maker.test.ts` fails if they do.
 - **The clock and the tab bar step aside**: the backdrop is any of the player's colors, and white numbers cannot be read on most of them. A Swift screen that fills the glass is named in `MainTab.whole`, because iOS leaves the bar standing when the screen itself asks for it to go.
 - **A look made with something newer** than the installed app says so instead of opening, so an old app never saves over it.
+
+## 1d. The world round a room
+
+The hall a player lives in, its block and the campus's sky ([ROOM.md](ROOM.md) §2b) are drawn by the app too. A hall is never described twice: the app draws the same data the API sends the site (`Hall.swift`).
+
+| File | What it is |
+| --- | --- |
+| `World.swift` | The drawing, a port of `apps/web/src/platform/world/draw.ts`, in the same squares of 256 cells. No views, so it runs off the main thread and in the checks |
+| `Sky.swift` | The sky the server worked out, where the sun, moon and squares go, and the shape of the moon |
+| `World.json` | The made-up hall, and what the clouds, stars, sun, moon and falling weather are made of, written from `world/plain.ts` and `world/sky.ts` |
+| `Backdrop.swift` | `Backdrop`, behind a room: the sky, the ground and the hall, wherever the room is dragged or pinched to (`BackdropView` for a room that moves its own layers). `Falling`, in front of it: rain, snow, petals or leaves. Neither can be tapped, and less motion holds both still |
+| `Halls.swift` | `HallPicker`: every hall by part of campus, and "Rather not say" |
+
+The two drawings are held together by finished pictures: `native-world.test.ts` writes `World.json` and `apps/ios/Checks/world.json` from the site's own code (every hall round a room and as its small picture, and every season, hour and weather), and the checks (§4) draw each one in Swift and compare every cell. After changing a hall, the sky or a color, `npx vitest run src/platform/native-world.test.ts -u` in `apps/web`; after changing how anything is drawn, `World.swift` too. A kind of wall, ground or weather newer than the installed app is drawn as the plainest one.
+
+## 1e. The room
+
+The room ([ROOM.md](ROOM.md)) in Swift: the player's own on the Room tab, anybody else's at `/room/<name>`, from any link. It does what the page does, by the same rules; ROOM.md says what those are and this section only where they live here.
+
+| File | What it is |
+| --- | --- |
+| `Rules/RoomRules.swift`, `RoomPlace.swift` | The grid, what stands where, and where that is on the screen |
+| `Rules/RoomPaint.swift`, `RoomFixed.swift`, `RoomOutside.swift`, `RoomSheet.swift` | The picture: the room and its light, the window and the board, friends' floors below and the floors between seen through |
+| `Rules/RoomAnswer.swift` | What the server says about a room, and the lines and rows made of it |
+| `Rules/RoomCamera.swift`, `RoomHand.swift` | The view and the fingers: a finger on the piece in hand moves the piece, any other moves the view |
+| `Rules/RoomPlay.swift`, `RoomStay.swift` | What each key does and asks the server, and whose room is up |
+| `RoomBoard.swift` | The room on the glass: the world (§1d), the floors, the room, what a slid piece shows, and every piece named for VoiceOver |
+| `RoomKeys.swift` | What floats over it: the bar, the rows, the arrow keys, tickets |
+| `RoomScreen.swift` | The whole screen, its shut doors, the wait and the way out |
+
+- **Going to a friend's** happens in place: the room that is up stays until the other one is read, then the view travels from floor to floor. The last tap wins, and with no signal the player stays where they are and is told so.
+- **Fingers.** A tap picks a piece, a hold picks it up, a drag on the piece in hand slides it along the quarter steps with a tick for each, and letting go puts it down. A flick runs on and an edge gives, as anywhere on the phone. With Reduce Motion the view goes straight there.
+- **A room is painted off the main thread**, in numbers, one picture at a time, the newest asked for first. Judge its speed on a release build: a debug one paints many times slower.
+- **Held to the page.** `native-room.test.ts` writes `apps/ios/Checks/room.json` from the site's own code: made-up rooms and every answer the page works out from them. The checks (§4) work each one out in Swift and compare, play an evening of decorating against a made-up server (`RoomEvening.swift`) and put fingers down where a phone would (`RoomHandling.swift`). `room-paint.json` keeps the finished pictures of the rooms by number, so a changed cell fails: after a meant change of the drawing, run the checks once with `ROOM_PAINT=write`. After changing a rule on the site, `npx vitest run src/platform/native-room.test.ts -u` in `apps/web`, then the rule here.
+
+## 1f. Moving between tabs
+
+`Motion.swift` moves the app the way the site moves ([FRONTEND.md](FRONTEND.md) §9c-2). A tab comes in a few points from the side it sits on, and the screen before it stays until it has drawn itself, so no empty one shows between them. The way to a player's room and back is the red campus bus: it pulls up over the whole screen, the tab bar too, while the room loads underneath, and drives off past the player when the room has something to show. `Router.show` starts both, and `Router.before` is the tab the player came from. With Reduce Motion on, for a visitor, or on a campus with no buses listed, there is no ride.
+
+- **A tab's front page in Swift calls `router.arrived(tab)`** once its first picture is up, and also when it has only a shut door or a refusal to show. A tab drawn by the site does it by itself. A tab that never says so is let go after five seconds.
+- **The tab bar is one answer for every tab** (`router.isBare(router.tab)`), given for the tab on screen. Left to answer for itself, a room that finished loading off screen took the bar away from the feed, and coming back to it locked the app.
+- The rules (which way, which sky, which route, where the sign's lamps land) are `Ride.swift`, the sky over campus from its real sunrise and sunset, as the room's own is. Its numbers and the campuses' routes are `Ride.json`, and `apps/ios/Checks/ride.json` holds it to the site's own answers over a year; `native-ride.test.ts` writes both: after changing the ride, `npx vitest run src/platform/native-ride.test.ts -u` in `apps/web`.
+- The drawings are the site's own phone drawings, in `Ride/`. `node scripts/ride-art.mjs` writes both copies.
+- A Swift screen opened over a tab keeps iOS's own push and swipe back.
 
 ## 2. Building it
 
@@ -94,11 +139,11 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). The character maker's rules and its photo reader are `MakerRules.swift` and `SelfieRead.swift` (§1c). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation (`PhotoPixels.swift` needs Core Graphics, so it and its check are empty off a Mac), and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). The character maker's rules and its photo reader are `MakerRules.swift` and `SelfieRead.swift` (§1c). A room is `Room*.swift` (§1e), its hall and sky `Hall.swift`, `Sky.swift` and `World.swift` (§1d), and the bus ride's numbers are `Ride.swift` (§1f). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation (`PhotoPixels.swift` needs Core Graphics, so it and its check are empty off a Mac), and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
 
-`swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
+`swiftc -O apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
-**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs, every path in `Drawn.paths` and the four screens of a shop's deal. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. It also opens the maker on a few parts and on each step of the photo (`INSIDE` in `scripts/ios/pictures.mjs`), places no address leads to. A debug build takes the player, the screen and that place on its launch line (`Rehearsal.swift`); a release has none of it.
+**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs, every path in `Drawn.paths` and the four screens of a shop's deal; the maker on a few parts and on each step of the photo (`INSIDE` in `scripts/ios/pictures.mjs`), places no address leads to; the room with its rows open, a piece in hand, from across the street and at a friend's; then, on the smallest and the largest phone, the world round a room under four made-up skies, the halls to pick from, and the room again. It films the bus to the room ten times slower than it is, and then a walk from tab to tab at the speed a player sees, to the room and back from the feed and from the arcade: `Rehearsal.swift` writes down at each stop whether the tab bar is on the glass, and the run fails when a stop is missing or wrong, because no single picture shows a tab bar that comes and goes or an app that has locked. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it also fails when the app does not start or falls over. A debug build takes the player, the screen and that place on its launch line (`Rehearsal.swift`); a release has none of it.
 
 The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. `native-deals.test.tsx` does the same for a shop's deal: every line of its four screens as the site renders them, its clock and its waits (`apps/ios/Checks/deals.json`), and the site's drawing of a shop taken apart for the app (`ShopScene.json`). The first Xcode test target is the Messages card's (§5). What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
 

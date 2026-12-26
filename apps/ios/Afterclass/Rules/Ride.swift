@@ -36,7 +36,12 @@ enum Ride {
             struct Home: Decodable {
                 let zone, weekday, weekend: String
             }
+            struct Place: Decodable {
+                let lat, lon: Double
+            }
             let timeZone: String?
+            /// Where it is, for its real sunrise and sunset.
+            let place: Place?
             let weekday, weekend: String
             let homes: [Home]
         }
@@ -101,21 +106,27 @@ enum Ride {
         }
     }
 
-    /// The sky over campus now. Sunrise and sunset share one drawing.
-    static func sky(at now: Date, in zone: TimeZone) -> Sky {
-        let clock = read(now, zone)
-        let month = clock.month ?? 1, hour = clock.hour ?? 12
-        // Evening comes early in winter and late in summer.
-        let dusk = month == 12 || month <= 2 ? 16 : month <= 5 ? 18 : month <= 8 ? 19 : 17
-        if hour >= 7 && hour < dusk { return .day }
-        return (hour >= 5 && hour < 7) || (hour >= dusk && hour < dusk + 2) ? .dusk : .night
+    /// The sky over campus now, by the sun: the same as in a room's window. Sunrise and sunset share one drawing.
+    static func sky(at now: Date, over place: Art.Campus.Place?) -> Sky {
+        // A campus that does not say where it is gets the site's own stand-in.
+        let lat = rad(place?.lat ?? 40), lon = place?.lon ?? 0
+        // Days since noon on 1 January 2000, in Greenwich.
+        let days = now.timeIntervalSince1970 / 86_400 - 10_957.5
+        let g = rad(357.528 + 0.9856003 * days)
+        let along = rad(280.46 + 0.9856474 * days + 1.915 * sin(g) + 0.02 * sin(2 * g))
+        let tilt = rad(23.439 - 0.0000004 * days)
+        let north = asin(sin(tilt) * sin(along))
+        let year = deg(atan2(sin(along) * cos(tilt), cos(along)))
+        // How far the sun is past its highest point, and how far it stands up on each side of it. The air bends its light a little over the edge.
+        let past = abs(turn(turn(280.46062 + 360.98564737 * days + lon) - turn(year) + 180) - 180)
+        let half = deg(acos(max(-1, min(1, (sin(rad(-0.833)) - sin(lat) * sin(north)) / (cos(lat) * cos(north))))))
+        let toEdge = half - past
+        return toEdge > 11.25 ? .day : toEdge < -7.5 ? .night : .dusk
     }
 
-    private static func read(_ now: Date, _ zone: TimeZone) -> DateComponents {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        return calendar.dateComponents([.month, .hour, .weekday], from: now)
-    }
+    private static func rad(_ degrees: Double) -> Double { degrees * .pi / 180 }
+    private static func deg(_ radians: Double) -> Double { radians * 180 / .pi }
+    private static func turn(_ degrees: Double) -> Double { (degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) }
 }
 
 extension Ride.Art.Campus {

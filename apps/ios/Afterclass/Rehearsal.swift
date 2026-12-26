@@ -7,6 +7,10 @@
 //   … -rehearse-open /feed -rehearse-walk arcade,feed,room,feed -rehearse-after 8
 // `-rehearse-deal ask` (or live, lost, elsewhere) puts that screen of a shop's deal up over /you,
 // and `-rehearse-part mouth` goes on to a place inside a screen that no address leads to.
+// Or on the world round a room, under a sky of the caller's own choosing:
+//   … -rehearse-world '{"hall":"<id>","sky":{"season":"winter","light":"night"},"back":false}'
+// Or with something open in the room (`RoomScreen`): pieces, paint, door, hold (a piece picked up), back (across the street)
+//   … -rehearse-open /room -rehearse-room pieces
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -21,6 +25,11 @@ enum Rehearsal {
     private static var after: Double { UserDefaults.standard.double(forKey: "rehearse-after") }
     /// A place inside the character maker: a group, a part of one, or a step of the photo (`photo`, `fit`, `pick`).
     static var part: String? { UserDefaults.standard.string(forKey: "rehearse-part") }
+    /// What is open in the room, or the piece in hand (`RoomScreen`).
+    static var room: String? { UserDefaults.standard.string(forKey: "rehearse-room") }
+    static var world: WorldStage.Shot? {
+        UserDefaults.standard.string(forKey: "rehearse-world").flatMap { try? JSONDecoder().decode(WorldStage.Shot.self, from: Data($0.utf8)) }
+    }
     private static var session: String? { UserDefaults.standard.string(forKey: "rehearse-session") }
 
     @MainActor
@@ -29,12 +38,13 @@ enum Rehearsal {
         guard then != nil || !walk.isEmpty else { return }
         try? await Task.sleep(for: .seconds(after))
         if let then { router.open(then) }
-        // What each stop came to goes in a file of the app's own, so the walk fails when a tab lost its bar or the app locked.
+        // What each stop came to goes in a file of the app's own, so the walk fails when a tab lost its bar, no bus came or stayed, or the app locked.
         var seen: [String] = []
         for tab in walk {
             router.select(tab)
+            let rides = router.motion.trip != nil
             try? await Task.sleep(for: .seconds(3))
-            seen.append("\(tab.rawValue) \(barShows ? "bar" : "bare")")
+            seen.append("\(tab.rawValue) \(barShows ? "bar" : "bare")\(!rides ? "" : router.motion.trip == nil ? " by bus" : " and the bus still there")")
             try? seen.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "walk.txt"), atomically: true, encoding: .utf8)
         }
     }
@@ -64,7 +74,75 @@ struct Rehearsed<App: View>: View {
     @State private var ready = false
 
     var body: some View {
-        if ready { app() } else { Look.night.ignoresSafeArea().task { await Rehearsal.signIn(); ready = true } }
+        if ready {
+            if let shot = Rehearsal.world { WorldStage(shot: shot) } else { app() }
+        } else {
+            Look.night.ignoresSafeArea().task { await Rehearsal.signIn(); ready = true }
+        }
+    }
+}
+
+/// A hall under a given sky, with an empty room in it; or, with no hall named, the halls to pick from.
+struct WorldStage: View {
+    struct Shot: Decodable {
+        let hall: String?
+        let sky: Sky
+        /// From across the street, the whole hall in view.
+        let back: Bool?
+    }
+
+    let shot: Shot
+    @State private var halls: [Hall] = []
+
+    private struct Answer: Decodable { let halls: [Hall] }
+
+    var body: some View {
+        if let id = shot.hall {
+            GeometryReader { space in
+                if let look = halls.first(where: { $0.id == id })?.look { stage(look, space.size) }
+            }
+            .ignoresSafeArea()
+            .background(Look.night)
+            .task { halls = (try? await API.shared.get("/api/v1/room/halls") as Answer)?.halls ?? [] }
+        } else {
+            ScrollView {
+                HallPicker(own: Hall.none, seenBy: "friends", season: shot.sky.season, busy: false) { _ in }.padding(16)
+            }
+            .background(Look.night)
+        }
+    }
+
+    private func stage(_ look: HallLook, _ size: CGSize) -> some View {
+        let depth = 80, under = 3
+        var scale = size.width / 216
+        var corner = CGPoint(x: 84 * scale, y: size.height * 0.4)
+        if shot.back == true {
+            let box = World.bounds(look, depth: depth, under: under)
+            scale = min(size.width / (box.x1 - box.x0 + 40), size.height * 0.6 / (box.y1 - box.y0))
+            corner = CGPoint(x: size.width / 2 - (box.x0 + box.x1) / 2 * scale, y: size.height * 0.55 - (box.y0 + box.y1) / 2 * scale)
+        }
+        return ZStack {
+            Backdrop(look: look, depth: depth, under: under, sky: shot.sky, corner: corner, scale: scale)
+            room(depth, corner, scale)
+            Falling(sky: shot.sky)
+        }
+    }
+
+    /// A floor and two walls, so it shows whether the hall and the room meet.
+    private func room(_ depth: Int, _ corner: CGPoint, _ scale: CGFloat) -> some View {
+        func side(_ points: [(Double, Double, Double)], _ color: UInt32) -> some View {
+            Path { path in
+                path.addLines(points.map { x, y, z in CGPoint(x: corner.x + (x - y) * scale, y: corner.y + ((x + y) / 2 - z) * scale) })
+                path.closeSubpath()
+            }
+            .fill(Color(hex: color))
+        }
+        let long = Double(World.long), deep = Double(depth), high = Double(HallLook.storey)
+        return ZStack {
+            side([(0, 0, 0), (long, 0, 0), (long, 0, high), (0, 0, high)], 0xD9CDB8)
+            side([(0, 0, 0), (0, deep, 0), (0, deep, high), (0, 0, high)], 0xBFB19B)
+            side([(0, 0, 0), (long, 0, 0), (long, deep, 0), (0, deep, 0)], 0x9A6B43)
+        }
     }
 }
 #endif

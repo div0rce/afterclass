@@ -55,7 +55,7 @@ export const rideShape = (width: number, height: number): RideShape => (width <=
 // Five lamps by seven to a letter, set on the bus's own sign box: each lamp is a corner of the drawing's
 // space put through the drawing's camera, so the route leans with the nose of the bus.
 
-const LETTERS: Readonly<Record<string, string>> = {
+export const LETTERS: Readonly<Record<string, string>> = {
   A: '01110 10001 10001 11111 10001 10001 10001',
   B: '11110 10001 10001 11110 10001 10001 11110',
   C: '01111 10000 10000 10000 10000 10000 01111',
@@ -97,6 +97,7 @@ const LETTERS: Readonly<Record<string, string>> = {
 /** Whether the bus can show this sign: every letter of it has lamps. */
 export const canShow = (sign: string): boolean => [...sign].every((c) => c in LETTERS);
 
+// The iPhone app lights its bus with these same numbers (native-ride.test.ts writes them out for it).
 const EYE = [2.66, 3.5, 1.3] as const;
 const FORWARD = [-0.7795192942832173, -0.6135105556858654, 0.12631099675885465] as const;
 const RIGHT = [-0.6184640248334864, 0.7858131139060769, 0] as const;
@@ -112,6 +113,7 @@ const TOP = 2.848;
 const LAMP_H = 0.047;
 const LAMP_W = 0.082;
 const ROW_W = 2.1;
+export const SIGN = { eye: EYE, forward: FORWARD, right: RIGHT, up: UP, top: TOP, lampH: LAMP_H, lampW: LAMP_W, rowW: ROW_W } as const;
 
 /** The point the street runs to, in the drawing of a bus driving right: motion.css brings the bus out of it. */
 export function farRoad(shape: RideShape): readonly [number, number] {

@@ -2,15 +2,16 @@
 // (scripts/ios/pictures.sh starts everything this needs). A screen drawn in Swift is named "swift-…",
 // one that is still the site's page "web-…", from the app's own list (apps/ios/Afterclass/Screens.swift),
 // so neither is ever taken for the other.
-import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { seed } from '../look/seed.mjs';
 
-const { PHONE, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
+const { PHONES, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
+const [PHONE, SMALL, LARGE] = PHONES.split(' ');
 const BUNDLE = 'lol.afterclass.app';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { stdio: ['ignore', 'pipe', 'inherit'] }).toString();
@@ -31,7 +32,7 @@ const { Client } = createRequire(new URL('../../packages/db/package.json', impor
 const db = new Client({ connectionString: DATABASE_URL });
 await db.connect();
 const browser = await chromium.launch();
-const { contexts, failed } = await seed({ browser, web: WEB, apiLog: E2E_API_LOG, db, tenant: 'ten_rutgers', viewport: { width: 390, height: 844 } });
+const { contexts, made, failed } = await seed({ browser, web: WEB, apiLog: E2E_API_LOG, db, tenant: 'ten_rutgers', viewport: { width: 390, height: 844 } });
 for (const line of failed) console.log(`seed: ${line}`);
 
 const player = contexts.active;
@@ -46,28 +47,96 @@ for (const kind of ['frame', 'title', 'banner']) {
 }
 const session = (await player.cookies()).find((c) => c.name === 'ac_session').value;
 
+const friend = made['/room/[handle]']?.[0];
+/** The room as it is lived in: something open in it, a view from across the street, and a friend's on their own floor. */
+const ROOMS = {
+  'room-pieces': ['/room', 'pieces'], 'room-paint': ['/room', 'paint'], 'room-door': ['/room', 'door'], 'room-hold': ['/room', 'hold'], 'room-back': ['/room', 'back'],
+  ...(friend ? { 'room-friend': [`/room/${friend}`] } : {}),
+};
+
 /** What the app asked the server so far, by its own name for itself. */
 const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
-const bad = [];
-for (const [i, { screen, name, more }] of shots.entries()) {
-  try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
+const bad = friend ? [] : ['no friend with a room was made'];
+const stop = (phone) => { try { simctl('terminate', phone, BUNDLE); } catch { /* not running yet */ } };
+// A crash leaves the home screen: the app has to be still there.
+const gone = (phone) => !simctl('spawn', phone, 'launchctl', 'list').includes(BUNDLE);
+/** Starts the app with these words on its launch line and photographs what it shows after `wait`. */
+async function shoot(phone, name, wait, ...words) {
+  stop(phone);
   const before = asked();
-  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen, ...more);
-  // The first launch on a fresh phone is slow; a page on the site also has to load.
-  await sleep(i === 0 ? 25000 : 9000);
+  simctl('launch', phone, BUNDLE, '-rehearse-session', session, ...words);
+  await sleep(wait);
   const file = path.join(OUT, `${name}.png`);
-  simctl('io', PHONE, 'screenshot', file);
+  simctl('io', phone, 'screenshot', file);
   if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
-  // A crash leaves the home screen: the app has to be still there.
-  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
+  if (gone(phone)) bad.push(`${name}: the app is gone`);
   console.log(`${name} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
 }
+for (const [i, { screen, name, more }] of shots.entries()) {
+  // The first launch on a fresh phone is slow; a page on the site also has to load.
+  await shoot(PHONE, name, i === 0 ? 25000 : 9000, '-rehearse-open', screen, ...more);
+}
+/** One of the rooms above, on a phone of that size. */
+async function room(name, phone, wait, size = '') {
+  const [screen, open] = ROOMS[name] ?? [];
+  if (screen) await shoot(phone, `swift-${name}${size}`, wait, '-rehearse-open', screen, ...(open ? ['-rehearse-room', open] : []));
+}
+for (const name of Object.keys(ROOMS)) await room(name, PHONE, 9000);
+// The world round a room, under skies of our own choosing (WorldStage in Rehearsal.swift), and the halls to
+// pick from, on the smallest and the largest phone.
+const WORLDS = {
+  'day': { hall: 'tinsley', sky: { season: 'fall', light: 'day', weather: 'clear', sun: 0.4 } },
+  'night': { hall: 'honors-college', sky: { season: 'spring', light: 'night', weather: 'clear', moon: { at: 0.6, phase: 0.35 } } },
+  'snow': { hall: 'tinsley', sky: { season: 'winter', light: 'dusk', weather: 'snow', white: true, sun: 0.95 } },
+  'back': { hall: 'honors-college', back: true, sky: { season: 'summer', light: 'dawn', weather: 'cloud', sun: 0.1 } },
+  'halls': { sky: { season: 'fall', light: 'day' } },
+};
+for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
+  if (!phone) { bad.push(`no ${size} phone on this Mac`); continue; }
+  let first = true;
+  for (const [name, shot] of Object.entries(WORLDS)) {
+    // A debug build takes about a sixth of a second for each square of ground.
+    await shoot(phone, `swift-world-${name}-${size}`, first ? 25000 : 12000, '-rehearse-world', JSON.stringify(shot));
+    first = false;
+  }
+  for (const name of ['room-pieces', 'room-hold', 'room-friend']) await room(name, phone, 12000, `-${size}`);
+}
+// The bus to the room, ten times slower than it is, so each part of it can be looked at (docs/IOS.md §1f).
+stop(PHONE);
+simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-then', '/room', '-rehearse-after', '9', '-rehearse-pace', '10');
+// `launch` returns after the app has been up for a while, so the pictures start at once to catch the bus coming in.
+const started = Date.now();
+for (let i = 0; Date.now() - started < 22000; i++) simctl('io', PHONE, 'screenshot', path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`));
+if (gone(PHONE)) bad.push('the ride to the room: the app is gone');
+// From tab to tab at the speed a player sees, filmed whole, since a jump between two frames shows in no single
+// picture: to the room and back from the feed and from the arcade.
+const WALK = ['arcade', 'feed', 'arcade', 'room', 'feed', 'room', 'arcade', 'room', 'feed'];
+stop(PHONE);
+const film = path.join(OUT, 'walk.mov');
+const camera = spawn('xcrun', ['simctl', 'io', PHONE, 'recordVideo', '--codec', 'h264', '--force', film], { stdio: 'ignore' });
+await sleep(3000);
+simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-walk', WALK.join(','), '-rehearse-after', '9');
+await sleep(42000);
+const cut = new Promise((resolve) => { camera.once('exit', resolve); });
+camera.kill('SIGINT');
+await cut;
+// Every tab was reached, each with its bar and only the room without, and the bus came for the room and left again: a
+// locked app stops writing (Dec 25: the second visit to the room).
+const walked = path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'walk.txt');
+const came = existsSync(walked) ? readFileSync(walked, 'utf8') : '';
+const meant = WALK.map((tab, i) => `${tab} ${tab === 'room' ? 'bare' : 'bar'}${tab === 'room' || WALK[i - 1] === 'room' ? ' by bus' : ''}`).join('\n');
+console.log(`walk: ${came.replaceAll('\n', ', ')}`);
+if (came !== meant) bad.push(`from tab to tab: meant ${meant.replaceAll('\n', ', ')}; came to ${came.replaceAll('\n', ', ') || 'nothing'}`);
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {
+  const put = (file, small) => console.log(`::group::${file}\n${readFileSync(small).toString('base64').replace(/.{1,4000}/g, `PICTURE ${file} $&\n`)}::endgroup::`);
+  const small = path.join(tmpdir(), 'walk.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', film, '-vf', 'fps=30,scale=390:-2', '-an', '-crf', '30', small]);
+  put('walk.mov', small);
   for (const file of readdirSync(OUT).filter((name) => name.endsWith('.png')).sort()) {
     const small = path.join(tmpdir(), file.replace('.png', '.jpg'));
     execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '1400', path.join(OUT, file), '--out', small], { stdio: 'ignore' });
-    console.log(`::group::${file}\n${readFileSync(small).toString('base64').replace(/.{1,4000}/g, `PICTURE ${file} $&\n`)}::endgroup::`);
+    put(file, small);
   }
 }
 await browser.close();
