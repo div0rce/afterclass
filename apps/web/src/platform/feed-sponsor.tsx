@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement } fr
 import { feed as words, type feed, type platform } from '@quad/core';
 import { api } from './api';
 import { Card } from './feed-card';
+import { readerZone } from './feed-stored';
 import { ItemArt } from './pixels';
 import { ShopScene } from './shop-art';
 
@@ -116,7 +117,7 @@ export function Sponsored({ card }: { readonly card: feed.SponsoredCard }): Reac
         Sponsored · Presented by <strong>{card.sponsor}</strong>
       </p>
       <h2 className="fd-line">{card.text}</h2>
-      {code ? <p className="fd-sub">{codeLine(code)}</p> : card.drop ? <p className="fd-sub">{dropLine(card.drop)}</p> : null}
+      {code ? <p className="fd-sub">{codeLine(code, readerZone())}</p> : card.drop ? <p className="fd-sub">{dropLine(card.drop)}</p> : null}
       {note ? (
         <p className="fd-sub" role="status">
           {note}

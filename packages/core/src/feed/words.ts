@@ -20,7 +20,7 @@ const some = (v: number, one: string, many: string): string => `${n(v)} ${v === 
 /** A page on a game's own host, from any address there. */
 export const onGame = (url: string, path: string): string => url.replace(/^(https?:\/\/[^/?#]+).*$/, '$1') + path;
 /** "Dec 18". */
-const monthDay = (iso: string, zone?: string): string => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(zone ? { timeZone: zone } : {}) });
+const monthDay = (iso: string, zone: string): string => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: zone });
 
 // ---- The news, today and the settled day ----
 
@@ -222,16 +222,15 @@ export function resultLine(card: Pick<ResultCard, 'players' | 'placements'>): st
   return `${some(card.players, 'player', 'players')} placed ${some(card.placements, 'pixel', 'pixels')}`;
 }
 
-/** "Sat, Jan 23, 7 PM", in the reader's own clock. */
-export function eventWhen(startsAt: string, zone?: string): string {
-  return new Date(startsAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...(zone ? { timeZone: zone } : {}) }).replace(':00', '');
+/** "Sat, Jan 23, 7 PM", on the clock of the zone it is asked for. */
+export function eventWhen(startsAt: string, zone: string): string {
+  return new Date(startsAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone }).replace(':00', '');
 }
 
 /** The month and day on the calendar page. */
-export function eventPage(startsAt: string, zone?: string): { readonly month: string; readonly day: string } {
+export function eventPage(startsAt: string, zone: string): { readonly month: string; readonly day: string } {
   const at = new Date(startsAt);
-  const opts = zone ? { timeZone: zone } : {};
-  return { month: at.toLocaleString('en-US', { month: 'short', ...opts }).toUpperCase(), day: at.toLocaleString('en-US', { day: 'numeric', ...opts }) };
+  return { month: at.toLocaleString('en-US', { month: 'short', timeZone: zone }).toUpperCase(), day: at.toLocaleString('en-US', { day: 'numeric', timeZone: zone }) };
 }
 
 /** "Night Owls are #2 of 7 crews this week". */
@@ -369,7 +368,7 @@ export function backedLine(split: readonly SaidRow[], mine: string | null): stri
 // ---- A sponsored card ----
 
 /** "Show it at the counter by Jan 30", or that it has been used. */
-export function codeLine(code: Pick<PlayerCoupon, 'redeemBy' | 'redeemedAt'>, zone?: string): string {
+export function codeLine(code: Pick<PlayerCoupon, 'redeemBy' | 'redeemedAt'>, zone: string): string {
   return code.redeemedAt ? 'This code has been used.' : `Show it at the counter by ${monthDay(code.redeemBy, zone)}`;
 }
 

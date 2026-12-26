@@ -12,6 +12,9 @@ import { MomentArt, momentRoom } from './feed-moment';
 import { GuildEmblem } from './social';
 
 // The words are the server's too (packages/core/src/feed/words.ts): the iPhone app is sent the same ones.
+/** The reader's own time zone: the rules in core are told whose clock to use, never left to find one. */
+export const readerZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 export const { territoryLine, territorySub, sharedLine, stampedLine, stampedSub, bracketLine, bracketSub, wrappedLine, wrappedSub, roomWeekLine, huntLine, huntSub, resultLine, eventWhen, eventPage, standingLine, standingShort, archiveHref, dayWord } = words;
 
 const n = (v: number): string => v.toLocaleString('en-US');
@@ -227,9 +230,9 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
   }
   if (card.kind === 'event') {
     return (
-      <Card room="events" kind="event" scene={<EventScene {...eventPage(card.startsAt)} />}>
+      <Card room="events" kind="event" scene={<EventScene {...eventPage(card.startsAt, readerZone())} />}>
         <h2 className="fd-line">{card.title}</h2>
-        <p className="fd-sub">{eventWhen(card.startsAt)}</p>
+        <p className="fd-sub">{eventWhen(card.startsAt, readerZone())}</p>
         <Link className="fd-key" href={`/events/${encodeURIComponent(card.slug)}`}>
           {card.open ? 'Sign up' : 'See it'}
         </Link>

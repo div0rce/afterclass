@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { feed as words, moments, type feed, type platform } from '@quad/core';
 import { api } from './api';
 import { BoardScene, DoorScene, DropScene, EventScene, PixelScene, QuietScene } from './feed-art';
-import { eventPage, eventWhen } from './feed-stored';
+import { eventPage, eventWhen, readerZone } from './feed-stored';
 import { CALL_WORD, CallScene, callLine, callOutcome } from './feed-call';
 import { Card, NIGHT } from './feed-card';
 import { feel } from './feed-juice';
@@ -333,9 +333,9 @@ export function mixCard(card: feed.MixCard, { quadUrl, saidLine, renderNews, onL
   }
   if (card.kind === 'event') {
     return (
-      <Slot key={card.id} card={card} room="events" scene={<EventScene {...eventPage(card.event.startsAt)} />} onLess={onLess} tag={tag}>
+      <Slot key={card.id} card={card} room="events" scene={<EventScene {...eventPage(card.event.startsAt, readerZone())} />} onLess={onLess} tag={tag}>
         <h2 className="fd-line">{card.event.title}</h2>
-        <p className="fd-sub">{eventWhen(card.event.startsAt)}</p>
+        <p className="fd-sub">{eventWhen(card.event.startsAt, readerZone())}</p>
         <Link className="fd-key" href={`/events/${encodeURIComponent(card.event.slug)}`} data-done>
           {card.event.open ? 'Sign up' : 'See it'}
         </Link>
