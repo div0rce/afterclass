@@ -131,9 +131,13 @@ final class Router: ObservableObject {
     func isBare(_ tab: MainTab) -> Bool { MainTab.bare(tab, top: trails[tab]?.last, drawn: drawn(tab), asked: bared[tab] ?? []) }
 
     func bare(_ page: Browser, _ on: Bool) {
-        let mark = Page.mark(page.over)
-        guard bared[page.tab, default: []].contains(mark) != on else { return }
-        if on { bared[page.tab, default: []].insert(mark) } else { bared[page.tab]?.remove(mark) }
+        bare(Page.mark(page.over), on: page.tab, on)
+    }
+
+    /// A Swift screen says it by its own path, for as long as it wants the whole glass.
+    func bare(_ mark: String, on tab: MainTab, _ on: Bool) {
+        guard bared[tab, default: []].contains(mark) != on else { return }
+        if on { bared[tab, default: []].insert(mark) } else { bared[tab]?.remove(mark) }
     }
 
     /// The Swift screen the player is looking at, or nothing when it is a page of the site.

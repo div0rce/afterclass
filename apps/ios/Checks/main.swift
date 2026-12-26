@@ -53,6 +53,7 @@ check("and gets what it asked for", bare(.feed, event, asked: [Page.mark(event.w
 check("a page put away leaves the front page as it was", !bare(.feed, nil, asked: [Page.mark(event.web)]))
 check("a Swift screen that fills the glass has none", bare(.feed, shop, asked: []))
 check("another one has it, over a page that did not want it", !bare(.room, you, asked: [Page.mark(nil)]))
+check("and one that wants it only while it is played", bare(.feed, you, asked: ["/you"]))
 check("a front page in Swift answers for itself", bare(.room, nil, drawn: true, asked: []) && !bare(.feed, nil, drawn: true, asked: [Page.mark(nil)]))
 check("the front door is no tab", MainTab.standing(at: "/") == nil)
 
