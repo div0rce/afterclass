@@ -1,6 +1,6 @@
 // The page and the iPhone shell agree on the bridge: what a page sends, the Swift answers. The two are
 // built apart, so a name changed on one side alone would fail silently on a phone; here it fails.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
@@ -108,6 +108,17 @@ describe('signing in never leaves the app (docs/IOS.md §1)', () => {
 
   it('CI runs the shell\'s own rules, not only its compiler', () => {
     expect(read('../../../../.github/workflows/ci.yml')).toContain('apps/ios/Checks/*.swift');
+  });
+});
+
+describe('the app\'s files', () => {
+  // Swift refuses to build an app with two files of one name, whatever folders they are in.
+  it('have a name each', () => {
+    const names = readdirSync(fileURLToPath(new URL('../../../ios/Afterclass', import.meta.url)), { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.swift'))
+      .map((path) => path.split('/').at(-1));
+    expect(names.length).toBeGreaterThan(20);
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   });
 });
 

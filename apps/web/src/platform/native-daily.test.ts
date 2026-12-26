@@ -1,7 +1,7 @@
 // Today's game in the iPhone app (apps/ios/Afterclass/Daily.swift, docs/IOS.md §1a) against the site's: the
 // clock, the tiles, the words under an answer and the reminder's hour are worked out here for many cases and
 // written for the Swift checks to repeat (apps/ios/Checks/DailyChecks.swift). After changing one of them, run
-// `npx vitest run src/platform/native-daily.test.ts -u` in apps/web and bring Rules/Daily.swift in line.
+// `npx vitest run src/platform/native-daily.test.ts -u` in apps/web and bring Rules/DailyRules.swift in line.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -11,7 +11,7 @@ import { REMINDER, REMIND_BLOCKED, REMIND_LINE, remindTime } from './native';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const swift = read('../../../ios/Afterclass/Daily.swift');
-const rules = read('../../../ios/Afterclass/Rules/Daily.swift');
+const rules = read('../../../ios/Afterclass/Rules/DailyRules.swift');
 const page = read('./daily.tsx');
 
 const DEADLINE = '2026-12-25T18:00:10.250Z';
