@@ -77,6 +77,9 @@ describe('the bus ride in the iPhone app', () => {
     expect(run.indexOf("'-rehearse-walk'")).toBeLessThan(run.indexOf('of all) {'));
     expect(run).toMatch(/const shoot = \([^\n]*=> part\(name, async/);
     expect(run.split('async function part(')[1]?.split('\n}')[0]).toMatch(/try \{ await take\(\); \} catch \(error\) \{[^]*bad\.push\(/);
+    // One phone awake at a time: the one before is put away as the next is woken.
+    expect(run.split('function turn(phone)')[1]?.split('\n}')[0]).toMatch(/simctl\('shutdown', up\);[^]*'bootstatus', phone, '-b'/);
+    expect(readFileSync(file('../../../../scripts/ios/pictures.sh'), 'utf8')).not.toContain('simctl bootstatus');
     expect(swift('Rehearsal')).toContain('router.motion.trip == nil ? " by bus" : " and the bus still there"');
   });
 });

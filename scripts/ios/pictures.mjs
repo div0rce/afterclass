@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { PEOPLE, seed } from '../look/seed.mjs';
 
-const { PHONES, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
+const { PHONES, APP, CA, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const [PHONE, SMALL, LARGE] = PHONES.split(' ');
 const BUNDLE = 'lol.afterclass.app';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -103,6 +103,29 @@ async function part(name, take) {
     bad.push(`${name}: ${why.split('\n')[0].slice(0, 200)}`);
   }
 }
+/** Why something went wrong, in the phone's own words. */
+function why() {
+  try {
+    const words = simctl('spawn', up, 'log', 'show', '--last', '5m', '--style', 'compact', '--predicate', 'process == "Afterclass" AND (messageType == error OR messageType == fault)');
+    console.error(words.split('\n').slice(0, 40).map((line) => line.slice(0, 400)).join('\n'));
+  } catch { console.error('the phone had nothing to say'); }
+}
+let up;
+/** This phone's turn. The one before it is put away first: beside the site and its database, GitHub's Mac has little room for one phone. */
+function turn(phone) {
+  if (up) {
+    if (bad.length > 0) why();
+    simctl('shutdown', up);
+  }
+  up = phone;
+  for (const words of [
+    ['bootstatus', phone, '-b'],
+    ['keychain', phone, 'add-root-cert', CA],
+    ['status_bar', phone, 'override', '--time', '9:41', '--batteryState', 'charged', '--batteryLevel', '100', '--cellularBars', '4', '--wifiBars', '3'],
+    ['install', phone, APP],
+  ]) execFileSync('xcrun', ['simctl', ...words], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 600_000 });
+}
+turn(PHONE);
 /** Starts the app as this player with these words on its launch line and photographs what it shows after `wait`. `first`: what the player does just before. */
 const shoot = (phone, name, wait, { as = session, first }, ...words) => part(name, async () => {
   stop(phone);
@@ -176,24 +199,6 @@ async function room(name, phone, wait, size = '') {
   if (screen) await shoot(phone, `swift-${name}${size}`, wait, {}, '-rehearse-open', screen, ...(open ? ['-rehearse-room', open] : []));
 }
 for (const name of Object.keys(ROOMS)) await room(name, PHONE, 9000);
-// The world round a room, under skies of our own choosing (WorldStage in Rehearsal.swift), and the halls to
-// pick from, on the smallest and the largest phone.
-const WORLDS = {
-  'day': { hall: 'tinsley', sky: { season: 'fall', light: 'day', weather: 'clear', sun: 0.4 } },
-  'night': { hall: 'honors-college', sky: { season: 'spring', light: 'night', weather: 'clear', moon: { at: 0.6, phase: 0.35 } } },
-  'snow': { hall: 'tinsley', sky: { season: 'winter', light: 'dusk', weather: 'snow', white: true, sun: 0.95 } },
-  'back': { hall: 'honors-college', back: true, sky: { season: 'summer', light: 'dawn', weather: 'cloud', sun: 0.1 } },
-  'halls': { sky: { season: 'fall', light: 'day' } },
-};
-for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
-  if (!phone) { bad.push(`no ${size} phone on this Mac`); continue; }
-  let first = true;
-  for (const [name, shot] of Object.entries(WORLDS)) {
-    await shoot(phone, `swift-world-${name}-${size}`, first ? 25000 : 6000, {}, '-rehearse-world', JSON.stringify(shot));
-    first = false;
-  }
-  for (const name of ['room-pieces', 'room-hold', 'room-friend']) await room(name, phone, 9000, `-${size}`);
-}
 // One of the seed's shops moves to the arcade's slot, so its ticket has a deal to take. After the pictures above, which show our own line there.
 const { rowCount: moved } = await db.query("UPDATE sponsor_placements SET slot = 'game', event_slug = NULL WHERE sponsor_id IN (SELECT id FROM sponsors WHERE name = 'Look Burgers')");
 if (!moved) bad.push('arcade-offer: the seed made no deal to show');
@@ -242,14 +247,31 @@ if (fronts.includes('/feed')) {
   }
   console.log(`${takes.length} cards of the feed`);
 }
+// The world round a room, under skies of our own choosing (WorldStage in Rehearsal.swift), and the halls to
+// pick from, on the smallest and the largest phone.
+const WORLDS = {
+  'day': { hall: 'tinsley', sky: { season: 'fall', light: 'day', weather: 'clear', sun: 0.4 } },
+  'night': { hall: 'honors-college', sky: { season: 'spring', light: 'night', weather: 'clear', moon: { at: 0.6, phase: 0.35 } } },
+  'snow': { hall: 'tinsley', sky: { season: 'winter', light: 'dusk', weather: 'snow', white: true, sun: 0.95 } },
+  'back': { hall: 'honors-college', back: true, sky: { season: 'summer', light: 'dawn', weather: 'cloud', sun: 0.1 } },
+  'halls': { sky: { season: 'fall', light: 'day' } },
+};
+for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
+  await part(`the ${size} phone`, async () => {
+    if (!phone) throw new Error('there is none on this Mac');
+    turn(phone);
+    let first = true;
+    for (const [name, shot] of Object.entries(WORLDS)) {
+      await shoot(phone, `swift-world-${name}-${size}`, first ? 25000 : 6000, {}, '-rehearse-world', JSON.stringify(shot));
+      first = false;
+    }
+    for (const name of ['room-pieces', 'room-hold', 'room-friend']) await room(name, phone, 9000, `-${size}`);
+  });
+}
 await browser.close();
 await db.end();
 if (bad.length > 0) {
-  // Why, in the phone's own words.
-  const words = simctl('spawn', PHONE, 'log', 'show', '--last', '5m', '--style', 'compact', '--predicate', 'process == "Afterclass" AND (messageType == error OR messageType == fault)');
-  console.error(words.split('\n').slice(0, 40).map((line) => line.slice(0, 400)).join('\n'));
-}
-if (bad.length > 0) {
+  why();
   console.error(bad.join('\n'));
   process.exit(1);
 }

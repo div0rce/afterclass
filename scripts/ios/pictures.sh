@@ -89,10 +89,5 @@ PHONES="$(xcrun simctl list devices available -j | node -e "
   const first = (...names) => names.map((name) => all.find((d) => name.test(d.name))).find(Boolean);
   const picks = [first(/^iPhone \d+$/, /^iPhone/), first(/^iPhone SE/, /^iPhone.*mini$/, /^iPhone \d+e$/), first(/Pro Max$/, /Plus$/)].filter(Boolean);
   console.error('phones: ' + picks.map((d) => d.name).join(', ')); console.log(picks.map((d) => d.udid).join(' '));")"
-for phone in $PHONES; do
-  xcrun simctl bootstatus "$phone" -b >> "$WORK/boot.log" 2>&1
-  xcrun simctl keychain "$phone" add-root-cert "$WORK/ca.pem"
-  xcrun simctl status_bar "$phone" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
-  xcrun simctl install "$phone" "$WORK/app/Build/Products/Debug-iphonesimulator/Afterclass.app"
-done
-PHONES="$PHONES" OUT="$OUT" E2E_URL=http://afterclass.localhost:3133 E2E_API_LOG="$WORK/api.log" EDGE_LOG="$WORK/edge-tls.log" node scripts/ios/pictures.mjs
+APP="$WORK/app/Build/Products/Debug-iphonesimulator/Afterclass.app" CA="$WORK/ca.pem" \
+  PHONES="$PHONES" OUT="$OUT" E2E_URL=http://afterclass.localhost:3133 E2E_API_LOG="$WORK/api.log" EDGE_LOG="$WORK/edge-tls.log" node scripts/ios/pictures.mjs

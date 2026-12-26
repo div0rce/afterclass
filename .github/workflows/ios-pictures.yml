@@ -23,8 +23,8 @@ jobs:
     name: iPhone app pictures
     # The Xcode and iOS a phone gets today: iOS draws the same bar differently for an app built with an older one.
     runs-on: xcode-27
-    # About 130 pictures at a dozen seconds each, after ten minutes of building.
-    timeout-minutes: 60
+    # About 130 pictures after ten minutes of building. A picture takes 13 seconds, and 28 on average on a day the Mac stalls (Dec 26).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
