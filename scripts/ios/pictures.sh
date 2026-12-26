@@ -43,7 +43,7 @@ export QUAD_TENANT_HOSTS=rutgers=quad.afterclass.localhost AFTERCLASS_PLATFORM_H
 export API_PROXY_ORIGIN=http://127.0.0.1:3131 AFTERCLASS_GAMES_FILE="$ROOT/scripts/e2e-games.json" PUSH_DEV_LOG=1
 pnpm exec turbo run build --filter=api --filter=web > "$WORK/site-build.log" 2>&1 || { tail -n 40 "$WORK/site-build.log"; exit 1; }
 psql "$PG/postgres" -v ON_ERROR_STOP=1 -q -c 'DROP DATABASE IF EXISTS ios_pictures WITH (FORCE)' -c 'CREATE DATABASE ios_pictures'
-redis-cli -n 13 flushdb > /dev/null
+redis-cli -u "$REDIS_URL" flushdb > /dev/null
 pnpm --filter @quad/db run db:migrate:deploy > "$WORK/migrate.log" 2>&1 || { tail -n 40 "$WORK/migrate.log"; exit 1; }
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "INSERT INTO \"Tenant\"(id,slug,\"publicTitle\",status,\"updatedAt\") VALUES ('ten_rutgers','rutgers','Rutgers Quad','active',now()) ON CONFLICT (id) DO NOTHING;"
 

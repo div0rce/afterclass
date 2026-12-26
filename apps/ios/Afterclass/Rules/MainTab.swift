@@ -30,10 +30,11 @@ enum MainTab: String, CaseIterable, Identifiable {
         case screen
     }
 
-    /// `drawn` says whether a path has a screen in Swift (`Drawn.has`).
-    static func move(to path: String, from here: MainTab, drawn: (String) -> Bool) -> Move {
+    /// `drawn` says whether a path has a screen in Swift (`Drawn.has`). `over`: something standing on the tab
+    /// asked, not its front page, so a link to that front page puts away what is over it.
+    static func move(to path: String, from here: MainTab, over: Bool = false, drawn: (String) -> Bool) -> Move {
         if drawn(trimmed(path)) { return .screen }
-        if let owner = standing(at: path), owner != here { return .tab(owner) }
+        if let owner = standing(at: path), owner != here || over { return .tab(owner) }
         return .here
     }
 

@@ -34,6 +34,8 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 
 **One session.** A Swift screen asks the same API with the web view's own cookies, read for each request and stored nowhere else (`API.swift`, `Jar.swift`), only over https and only from the platform root. A redirect is not followed. When the player changes, every other page starts over, the one under a Swift screen included (`Session.swift`, `Router.turnover`). A page looks again when the last Swift screen over it is put away.
 
+**The way back.** A Swift screen already on the tab's trail is gone back to, never opened a second time, and a sign-in or setup page that has led somewhere is taken off the trail, so back never runs through it again (`Rules/Trail.swift`).
+
 **Counted like the site.** Which Swift screen is in front, and for how long, goes to the same two counts the site's pages send ([ANALYTICS.md](ANALYTICS.md) §13.1, §13.9). `Shell.swift` watches it for every screen (`Views.swift`, `Rules/Showing.swift`), under the ids in `Rules/Surfaces.swift`, written from the site's list by `native-shell.test.ts`. A card that counts its own showing calls `Views.count`.
 
 | Drawn in Swift | File |

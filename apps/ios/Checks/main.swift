@@ -31,9 +31,18 @@ let drawn: (String) -> Bool = { $0 == "/notifications" }
 check("a link to the room from the feed is the room's tab", MainTab.move(to: "/room", from: .feed, drawn: drawn) == .tab(.room))
 check("with a slash at the end too", MainTab.move(to: "/arcade/", from: .feed, drawn: drawn) == .tab(.arcade))
 check("a tab's own front page stays on it", MainTab.move(to: "/feed", from: .feed, drawn: drawn) == .here)
+check("but a page over it goes back to it", MainTab.move(to: "/arcade", from: .arcade, over: true, drawn: drawn) == .tab(.arcade))
+check("and to nothing else", MainTab.move(to: "/events", from: .arcade, over: true, drawn: drawn) == .here)
 check("a page further in opens where it was tapped", MainTab.move(to: "/room/visit", from: .feed, drawn: drawn) == .here)
 check("a look-alike path is no tab", MainTab.move(to: "/roommates", from: .feed, drawn: drawn) == .here)
 check("a path drawn in Swift opens in Swift", MainTab.move(to: "/notifications", from: .room, drawn: drawn) == .screen)
+let you = Page(path: "/you"), shop = Page(path: "/shop")
+func site(_ path: String) -> Page { Page(path: path, web: URL(string: "https://example.test\(path)")) }
+check("a Swift screen opens over what is up", [you, site("/events")].showing(shop) == [you, site("/events"), shop])
+check("signing in from a screen leads back to it, with no sign-in left behind it", [you, site("/signin")].showing(you) == [you])
+check("and so when it leads to another screen", [you, site("/signin/confirm"), site("/start")].showing(shop) == [you, shop])
+check("a page that only looks like sign-in stays", [site("/signing")].showing(shop) == [site("/signing"), shop])
+check("the same screen asked for something else shows that", [you, shop].showing(Page(path: "/you", query: "a=1")) == [Page(path: "/you", query: "a=1")])
 check("the front door is no tab", MainTab.standing(at: "/") == nil)
 
 // The bar steps aside for a page that asks for the whole glass, and for a Swift screen that fills it.
