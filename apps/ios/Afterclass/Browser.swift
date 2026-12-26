@@ -55,7 +55,7 @@ final class Browser: NSObject, ObservableObject {
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
-        view.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Native.channel)
+        view.configuration.userContentController.addScriptMessageHandler(Ear(self), contentWorld: .page, name: Native.channel)
         view.allowsBackForwardNavigationGestures = true
         view.allowsLinkPreview = false
         view.isOpaque = false

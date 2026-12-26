@@ -31,6 +31,8 @@ let drawn: (String) -> Bool = { $0 == "/notifications" }
 check("a link to the room from the feed is the room's tab", MainTab.move(to: "/room", from: .feed, drawn: drawn) == .tab(.room))
 check("with a slash at the end too", MainTab.move(to: "/arcade/", from: .feed, drawn: drawn) == .tab(.arcade))
 check("a tab's own front page stays on it", MainTab.move(to: "/feed", from: .feed, drawn: drawn) == .here)
+check("but a page over it goes back to it", MainTab.move(to: "/arcade", from: .arcade, over: true, drawn: drawn) == .tab(.arcade))
+check("and to nothing else", MainTab.move(to: "/events", from: .arcade, over: true, drawn: drawn) == .here)
 check("a page further in opens where it was tapped", MainTab.move(to: "/room/visit", from: .feed, drawn: drawn) == .here)
 check("a look-alike path is no tab", MainTab.move(to: "/roommates", from: .feed, drawn: drawn) == .here)
 check("a path drawn in Swift opens in Swift", MainTab.move(to: "/notifications", from: .room, drawn: drawn) == .screen)
