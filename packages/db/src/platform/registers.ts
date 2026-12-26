@@ -2,7 +2,7 @@
 // (docs/SPONSORS.md §19). Tokens arrive here already encrypted; nothing here can read one.
 import type { platform as contracts } from '@quad/core';
 import { Prisma } from '../generated/prisma/client.js';
-import type { Db } from './shared.js';
+import { isUniqueViolation, type Db } from './shared.js';
 import { audit } from './staff.js';
 
 export interface RegisterRow {
@@ -51,14 +51,19 @@ export function registers(db: Db) {
   /**
    * Keep a shop's sign-in at its register, in place of the one it had. The same account again goes on
    * reading where it stopped, so a gap while it was signed out is filled; another account starts now.
+   * False when another shop connected that account in the same moment.
    */
-  async function connect(input: { sponsorId: string; tenantId: string; kind: contracts.RegisterKind; merchantId: string; accessToken: string; refreshToken: string; tokenExpiresAt: Date; now: Date }): Promise<void> {
+  async function connect(input: { sponsorId: string; tenantId: string; kind: contracts.RegisterKind; merchantId: string; accessToken: string; refreshToken: string; tokenExpiresAt: Date; now: Date }): Promise<boolean> {
     const { sponsorId, now, ...at } = input;
-    await db.$transaction(async (tx) => {
+    const saved = db.$transaction(async (tx) => {
       const same = await tx.sponsorRegister.updateMany({ where: { sponsorId, kind: at.kind, merchantId: at.merchantId }, data: { ...at, state: 'on', nextReadAt: now } });
       if (same.count > 0) return;
       const fresh = { ...at, discountIds: [], state: 'on', connectedAt: now, readTo: now, nextReadAt: now };
       await tx.sponsorRegister.upsert({ where: { sponsorId }, create: { sponsorId, ...fresh }, update: fresh });
+    });
+    return saved.then(() => true, (err: unknown) => {
+      if (isUniqueViolation(err)) return false;
+      throw err;
     });
   }
 
