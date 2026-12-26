@@ -34,6 +34,12 @@ struct ArcadeFront: View {
                 .scrollIndicators(.hidden)
                 .ignoresSafeArea(edges: .top)
                 .onChange(of: router.tops[.arcade]) { withAnimation(still ? nil : .snappy) { reader.scrollTo(Self.top, anchor: .top) } }
+                #if DEBUG
+                .task {
+                    guard let at = Rehearsal.at, (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+                    reader.scrollTo(at, anchor: .top)
+                }
+                #endif
             }
             .overlay(alignment: .top) { Dusk(clock: clock).ignoresSafeArea(edges: .top) }
         }
@@ -113,9 +119,10 @@ struct ArcadeFront: View {
             .padding(.horizontal, 16)
             .padding(.top, 34)
             .padding(.bottom, 18)
+            .id("shelf")
         shelf(page.shelf.filter { Drawing.has("cover.\($0.cover)") })
         if let rivalry = floor.rivalry, rivalry.campuses.count > 1 { Standing(rivalry: rivalry).padding(.top, 40) }
-        Asked { go("/schools") }.padding(.top, 40)
+        Asked { go("/schools") }.padding(.top, 40).id("foot")
     }
 
     @ViewBuilder

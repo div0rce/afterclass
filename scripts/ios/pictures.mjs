@@ -62,6 +62,18 @@ for (const [i, screen] of shots.entries()) {
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
   console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
 }
+// The arcade is longer than the glass, and a visitor meets it too.
+for (const [name, ...args] of [
+  ['arcade-shelf', session, '-rehearse-at', 'shelf'],
+  ['arcade-foot', session, '-rehearse-at', 'foot'],
+  ['arcade-visitor', 'none'],
+]) {
+  simctl('terminate', PHONE, BUNDLE);
+  simctl('launch', PHONE, BUNDLE, '-rehearse-open', '/arcade', '-rehearse-session', ...args);
+  await sleep(9000);
+  simctl('io', PHONE, 'screenshot', path.join(OUT, `swift-${name}.png`));
+  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
+}
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {
   for (const file of readdirSync(OUT).filter((name) => name.endsWith('.png')).sort()) {
