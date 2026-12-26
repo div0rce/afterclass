@@ -54,6 +54,8 @@ struct Lounge: View {
     var cheer = 0
     /// How much of its top is under the phone's own clock.
     var clock: CGFloat = 0
+    /// The panel under it stands where it belongs. Until then there is no telling what there is room for on the wall.
+    var settled = true
     /// The player is in: their phone is out too, nobody stops laughing, and paper falls.
     var party = false
 
@@ -74,14 +76,14 @@ struct Lounge: View {
             let tall = CGFloat(LoungeRules.sky + LoungeRules.foot) * cell
             let face = (x: grid.x + CGFloat(rules.yours) * cell, y: grid.y + CGFloat(rules.book.faceY) * cell)
             let clear = space.size.height - clock
-            world(grid, signed: LoungeRules.shows(.name, cell: cell, height: clear), lit: LoungeRules.shows(.lights, cell: cell, height: clear))
+            world(grid, signed: settled && LoungeRules.shows(.name, cell: cell, height: clear), lit: settled && !near && LoungeRules.shows(.lights, cell: cell, height: clear))
                 .frame(width: space.size.width, height: tall, alignment: .topLeading)
                 // It moves as one thing. Without this each drawing in it finds its own way to where it is going, and one
                 // that is new on a beat is there before the rest.
                 .geometryGroup()
                 // The face in the seat comes to the middle, and the friends stay at its shoulders.
                 .scaleEffect(near ? (space.size.width <= 380 ? 1.6 : 5.0 / 3) : 1, anchor: UnitPoint(x: face.x / max(space.size.width, 1), y: face.y / tall))
-                .offset(x: near ? -CGFloat(rules.yours) * cell : 0, y: near ? 4 * cell : 0)
+                .offset(x: near ? -CGFloat(rules.yours) * cell : 0, y: near ? 4 * cell : typing ? 0 : LoungeRules.lowered(cell: cell, height: clear))
                 .animation(calm ? nil : .timingCurve(0.3, 0.9, 0.3, 1, duration: 0.42), value: near)
                 .offset(y: typing ? CGFloat(LoungeRules.sunk) * cell : 0)
                 .frame(width: space.size.width, height: space.size.height, alignment: .bottom)
@@ -134,12 +136,12 @@ struct Lounge: View {
             Placed(name: "room", grid: grid)
             // Close up, and over a tall panel, they would hang across how far along you are.
             Placed(name: beat % 2 == 1 ? "lights.odd" : "lights.even", grid: grid)
-                .opacity(near || !lit ? 0 : 1)
-                .animation(calm ? nil : .linear(duration: 0.2), value: near || !lit)
-            if signed {
+                .modifier(Hanging(up: lit, calm: calm))
+            ZStack(alignment: .topLeading) {
                 Word("AFTERCLASS", size: 13, spacing: 0.02, color: 0x0B0D1C, edge: 2).at(0, -11, grid)
                 Word("AFTERCLASS", size: 13, spacing: 0.02, color: 0xFFD635).at(0, -12, grid)
             }
+            .modifier(Hanging(up: signed, calm: calm))
             Wall(channel: channel, now: now, beat: beat, you: you, cell: grid.cell, calm: calm)
                 .offset(x: grid.x + CGFloat(LoungeRules.screen.x) * grid.cell, y: grid.y + CGFloat(LoungeRules.screen.y) * grid.cell)
             if let word = label(now) { Word(word.uppercased(), size: 7, spacing: 0.06, color: 0xF7F4EA).at(0, 85, grid) }
@@ -215,6 +217,19 @@ private extension Lounge {
                 Cells(image: Lounging.image(name), cell: grid.cell)
                     .offset(x: grid.x + CGFloat(drawing.x + dx) * grid.cell, y: grid.y + CGFloat(drawing.y + dy) * grid.cell)
             }
+        }
+    }
+
+    /// What is hung on the wall, there or not. It goes at once and comes back a moment later: while the panel changes
+    /// there can be room for it that is gone again before anybody has looked.
+    struct Hanging: ViewModifier {
+        let up: Bool
+        let calm: Bool
+
+        func body(content: Content) -> some View {
+            content
+                .opacity(up ? 1 : 0)
+                .animation(calm ? nil : up ? .linear(duration: 0.2).delay(0.15) : .linear(duration: 0.1), value: up)
         }
     }
 

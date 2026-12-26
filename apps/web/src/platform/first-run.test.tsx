@@ -158,20 +158,28 @@ describe('the friends on the couch', () => {
 
   it('have nothing half shown over them: the name and the lights are clear of the line of steps, or not there', () => {
     // By size of cell: how high a scene has to be, under the phone's clock, for each to be up. Cells over the bottom
-    // of the scene are 330 less the wall's 130, less how far the floor is sunk.
+    // of the scene are 330 less the wall's 130, less how far the floor is sunk, which is 15 cells further when room
+    // is short.
     const css = readFileSync(new URL('./lounge.css', import.meta.url), 'utf8');
     const from = (cell: number, floor: number, cells: number): number => (330 - 130 - floor + cells) * cell + 28;
     const [NAME, LIGHTS] = [24, 3];
+    const down = 61 - 46;
     const shown = [...css.matchAll(/@container \((max|min)-height: (\d+)px\) \{\s*\.lg-(sign|string) \{\s*opacity: ([01])/g)].map(([, end, px, what, on]) => {
       expect(on).toBe(end === 'min' ? '1' : '0');
       return [what, Number(px) + (end === 'max' ? 1 : 0)] as const;
     });
-    const wanted = [[3, 46], [8 / 3, 46], [4, 24], [5, 24]].map(([cell, floor]) => [Math.ceil(from(cell!, floor!, NAME)), Math.ceil(from(cell!, floor!, LIGHTS))]);
+    const wanted = [[3, 46], [2.5, 46], [8 / 3, 46], [4, 24], [5, 24]].map(([cell, floor]) => [Math.ceil(from(cell!, floor! + down, NAME)), Math.ceil(from(cell!, floor! + down, LIGHTS))]);
     expect(shown.filter(([what]) => what === 'sign').map(([, px]) => px)).toEqual(wanted.map(([name]) => name));
     expect(shown.filter(([what]) => what === 'string').map(([, px]) => px)).toEqual(wanted.map(([, lights]) => lights));
+    // It goes down by just what the name is short of, and never while it is down for a keyboard or close up.
+    expect(css).toContain(`--lg-low: clamp(0px, (${330 - 130 + NAME} - var(--lg-floor)) * var(--lg-c) + 28px - 100cqh, ${down} * var(--lg-c));`);
+    expect(css).toMatch(/\.lg-world \{[^}]*bottom: calc\(var\(--lg-floor\) \* -1 \* var\(--lg-c\) - var\(--lg-low\)\);/);
+    expect(css).toMatch(/\.st\[data-keyboard\] \.lg \{\s*--lg-floor: 61;/);
+    expect(css).toMatch(/\.st\[data-keyboard\] \.lg-world,\s*\.lg\[data-near\] \.lg-world \{\s*--lg-low: 0px;/);
     // Asked of what is left under the clock, not of the whole scene.
     expect(css).toMatch(/\.lg \{[^}]*box-sizing: border-box;[^}]*padding-top: env\(safe-area-inset-top\);[^}]*container-type: size;/);
     expect(readFileSync(new URL('../../../ios/Afterclass/Rules/LoungeRules.swift', import.meta.url), 'utf8')).toContain(`case name = ${330 - 130 - 46 + NAME}, lights = ${330 - 130 - 46 + LIGHTS}`);
+    expect(readFileSync(new URL('../../../ios/Afterclass/Rules/LoungeRules.swift', import.meta.url), 'utf8')).toContain(`static let sunk = ${down}\n`);
   });
 
   it('hold a phone that is drawn as one', () => {

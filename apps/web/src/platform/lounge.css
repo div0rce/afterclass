@@ -17,9 +17,13 @@
 }
 
 .lg-world {
+  /* The name over the lights needs 224 cells of wall over the floor and 28px for the line of steps. Where there is
+     less, the couch goes down to make room for it, as far as it goes for a keyboard and no further. */
+  --lg-low: clamp(0px, (224 - var(--lg-floor)) * var(--lg-c) + 28px - 100cqh, 15 * var(--lg-c));
+
   position: absolute;
   left: 50%;
-  bottom: calc(var(--lg-floor) * -1 * var(--lg-c));
+  bottom: calc(var(--lg-floor) * -1 * var(--lg-c) - var(--lg-low));
   width: calc(400 * var(--lg-c));
   height: calc(330 * var(--lg-c));
   max-width: none;
@@ -38,7 +42,13 @@
 
 /* Half the scene is under the keyboard: the couch goes down to the edge of what is left, and their faces with it. */
 .st[data-keyboard] .lg {
-  --lg-floor: 60;
+  --lg-floor: 61;
+}
+
+/* It is down already, or gone up to somebody's face. */
+.st[data-keyboard] .lg-world,
+.lg[data-near] .lg-world {
+  --lg-low: 0px;
 }
 
 /* Close up they would hang over how far along you are. */
@@ -99,15 +109,16 @@
 }
 
 /* What is up on the wall shows only while all of it is clear of the line of steps, which comes 18px down with
-   10px of air under it. The top of the name is 178 cells over the bottom of the scene, ink and all, and the top of
-   the lights 157. A half shown bulb, or a letter touching the line, reads as a mistake (first-run.test.tsx). */
-@container (max-height: 561px) {
+   10px of air under it. With the couch down, the top of the name is 163 cells over the bottom of the scene, ink and
+   all, and the top of the lights 142. A half shown bulb, or a letter touching the line, reads as a mistake
+   (first-run.test.tsx). */
+@container (max-height: 516px) {
   .lg-sign {
     opacity: 0;
   }
 }
 
-@container (max-height: 498px) {
+@container (max-height: 453px) {
   .lg-string {
     opacity: 0;
   }
@@ -119,13 +130,13 @@
     --lg-near: 1.6;
   }
 
-  @container (min-height: 503px) {
+  @container (min-height: 436px) {
     .lg-sign {
       opacity: 1;
     }
   }
 
-  @container (min-height: 447px) {
+  @container (min-height: 383px) {
     .lg-string {
       opacity: 1;
     }
@@ -137,6 +148,18 @@
   .lg {
     --lg-c: 2.6667px;
   }
+
+  @container (max-height: 462px) {
+    .lg-sign {
+      opacity: 0;
+    }
+  }
+
+  @container (max-height: 406px) {
+    .lg-string {
+      opacity: 0;
+    }
+  }
 }
 
 @media (min-width: 860px) {
@@ -146,13 +169,13 @@
     --lg-near: 1.5;
   }
 
-  @container (max-height: 827px) {
+  @container (max-height: 767px) {
     .lg-sign {
       opacity: 0;
     }
   }
 
-  @container (max-height: 743px) {
+  @container (max-height: 683px) {
     .lg-string {
       opacity: 0;
     }
@@ -165,13 +188,13 @@
     --lg-near: 1.4;
   }
 
-  @container (max-height: 1027px) {
+  @container (max-height: 952px) {
     .lg-sign {
       opacity: 0;
     }
   }
 
-  @container (max-height: 922px) {
+  @container (max-height: 847px) {
     .lg-string {
       opacity: 0;
     }

@@ -247,6 +247,20 @@ try {
     return { back: [...document.querySelectorAll('[aria-label="Back"], .st-back, .ac-back, .quad-back')].filter(seen).length, out: [...document.querySelectorAll('a[href]')].filter(seen).map((a) => a.getAttribute('href')) };
   });
   check('its first screen is about Afterclass, with one key and nothing to choose', (await opening(page)) && (await page.locator('.st-panel button, .st-panel a').count()) === 1 && (await text(page.locator('.lg'))).includes('Afterclass'), await text(page.locator('.st-panel')));
+  for (const { width, height, top, bottom } of [{ width: 402, height: 874, top: 62, bottom: 34 }, { width: 375, height: 667, top: 20, bottom: 0 }]) {
+    // It says so in lights too, on the phones there are: the name whole, and clear of the line of steps over it.
+    const held = await browser.newContext({ viewport: { width, height } });
+    const phone = await held.newPage();
+    await (await held.newCDPSession(phone)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top, topMax: top, bottom, bottomMax: bottom, left: 0, leftMax: 0, right: 0, rightMax: 0 } });
+    await go(phone, `${WEB}/start`);
+    await opening(phone);
+    const sign = () => phone.evaluate(() => {
+      const [name, along] = ['.lg-sign:not(.lg-sign--back)', '.st-along'].map((what) => document.querySelector(what));
+      return `${getComputedStyle(name).opacity} ${name.getBoundingClientRect().top - along.getBoundingClientRect().bottom >= 6}`;
+    });
+    check(`its name hangs over them on a ${width}px phone`, (await until(sign, (s) => s === '1 true')) === '1 true', await sign());
+    await held.close();
+  }
   check('with no bar, no tabs and no way to wander off', (await page.locator('.ac-bar, .ac-tabs').count()) === 0 && (await page.getByText(/look around/i).count()) === 0);
   check('the people in the scene move', await moves(page));
   check('nothing on it is up or down', (await tall(page)) <= 0, `${await tall(page)}px`);

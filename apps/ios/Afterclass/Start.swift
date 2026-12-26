@@ -32,7 +32,13 @@ struct Start: View {
     /// How much of the glass the keyboard has. Room is made for it here and not by SwiftUI, so that the panel, the
     /// scene and who is in it all move by one clock.
     @State private var keyboard: CGFloat = 0
-    private static let ride = Animation.timingCurve(0.3, 0.9, 0.3, 1, duration: 0.28)
+    /// The step that is up takes the keyboard by itself, and it is not there yet. Room is made for it from the step's
+    /// first frame, as much as the last one took: iOS starts it well before it says how tall it is on a slow phone.
+    @State private var coming = false
+    /// What the phone last said of its keyboard, whatever was done about it.
+    @State private var heard: CGFloat = 0
+    /// The spring iOS moves its keyboard by.
+    private static let ride = Animation.spring(response: 0.344, dampingFraction: 1)
 
     init(router: Router) {
         session = router.session
@@ -42,23 +48,28 @@ struct Start: View {
     var body: some View {
         GeometryReader { space in
             let safe = space.safeAreaInsets
-            let under = max(0, keyboard - safe.bottom)
+            let up = typing || coming
+            let room = coming && !typing ? KeyRoom.expected(KeyRoom.last, glass: space.size.height + safe.top + safe.bottom, foot: safe.bottom) : keyboard
+            let under = max(0, room - safe.bottom)
             let seen = space.size.height + safe.top - under
-            let fit = Fit(wide: space.size.width, small: glass > 0 && glass <= 700, typing: typing)
+            let fit = Fit(wide: space.size.width, small: glass > 0 && glass <= 700, typing: up)
             VStack(spacing: 0) {
                 scene(fit, clock: safe.top)
                 panel(fit, most: seen - 96)
             }
             .padding(.bottom, under)
-            // The screen on their wall goes up behind the clock, and one of its shows is white.
+            // The screen on their wall goes up behind the clock, and one of its shows is white. It fades into the wall
+            // there: cut straight across it would look broken.
             .overlay(alignment: .top) {
-                Color(hex: 0x3A2F9E).frame(height: safe.top).offset(y: -safe.top).opacity(typing ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+                let wall = Color(hex: 0x3A2F9E)
+                LinearGradient(stops: [.init(color: wall, location: 0), .init(color: wall, location: 0.6), .init(color: wall.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: safe.top + 14).offset(y: -safe.top).opacity(up ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
             }
             // With a keyboard up it would be drawn across their faces.
-            .overlay(alignment: .top) { if let along = flow.along { Along(at: along.at, of: along.of, calm: calm).opacity(typing ? 0 : 1) } }
+            .overlay(alignment: .top) { if let along = flow.along { Along(at: along.at, of: along.of, calm: calm).opacity(up ? 0 : 1) } }
             .accessibilityHidden(shown == .look)
             // A finger drawn down puts the keyboard away.
-            .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { if typing, $0.translation.height > 36 { Self.settle() } })
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { if up, $0.translation.height > 36 { Self.settle() } })
         }
         .ignoresSafeArea(.keyboard)
         .background { Look.night.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { glass = $0 }.ignoresSafeArea() }
@@ -70,6 +81,7 @@ struct Start: View {
             guard let screen = note.object as? UIScreen, let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             made(room: max(0, screen.bounds.height - frame.minY))
         }
+        .task(id: coming) { await giveUp() }
         .task(id: flow.stuck) { await flow.unstick() }
         .task { await flow.arrive() }
         .task { await flow.tune() }
@@ -77,12 +89,23 @@ struct Start: View {
 
     /// The keyboard is on its way to standing this tall.
     private func made(room: CGFloat) {
+        heard = room
+        // Between two fields it can be sent away and called back in one breath.
+        if coming, room == 0 { return }
         // The bar that stands in for a keyboard while a real one is plugged in is no reason to change the scene.
-        let up = room > 120
+        let up = KeyRoom.whole(room)
         // One that settles a little lower once it is up is not followed down: the panel would drop after it, and what
         // is under the panel is the panel's own color.
-        if up, typing, room < keyboard, keyboard - room < 24 { return }
-        withAnimation(calm ? nil : Self.ride) { (typing, keyboard) = (up, room) }
+        if up, typing, room < keyboard, keyboard - room < 24 { return coming = false }
+        if up { KeyRoom.last = Double(room) }
+        withAnimation(calm ? nil : Self.ride) { (typing, keyboard, coming) = (up, room, false) }
+    }
+
+    /// A keyboard that room was made for and that never came: there is a real one plugged in, or the player was quicker
+    /// than it and put it away. A second is long for a keyboard and short for a step standing too high.
+    private func giveUp() async {
+        guard coming, (try? await Task.sleep(for: .seconds(1))) != nil, coming else { return }
+        withAnimation(calm ? nil : Self.ride) { (typing, keyboard, coming) = (KeyRoom.whole(heard), heard, false) }
     }
 
     /// Puts the keyboard away, whichever field it is up for.
@@ -94,11 +117,16 @@ struct Start: View {
 
     private func turn(to next: Screen) {
         guard next != shown else { return }
+        // The code's field takes the keyboard by itself: there is nothing else to do there.
+        let keys = next == .code
         // Out of waiting there is nothing to slide away from.
-        if shown == .wait || calm { shown = next } else {
+        if shown == .wait || calm { (shown, coming) = (next, keys) } else {
             onward = next.rawValue > shown.rawValue
             // What is leaving has to hear which way before it goes.
-            Task { withAnimation(.timingCurve(0.2, 0.9, 0.25, 1, duration: 0.28)) { shown = flow.screen } }
+            Task {
+                withAnimation(Self.ride) { coming = keys }
+                withAnimation(.timingCurve(0.2, 0.9, 0.25, 1, duration: 0.28)) { shown = flow.screen }
+            }
         }
         AccessibilityNotification.ScreenChanged().post()
     }
@@ -113,7 +141,7 @@ struct Start: View {
     // MARK: The lounge
 
     private func scene(_ fit: Fit, clock: CGFloat) -> some View {
-        Lounge(tempo: tempo, channel: flow.channel, seat: flow.seat, near: flow.screen == .name, typing: typing, cheer: flow.cheer, clock: clock, party: flow.screen == .done)
+        Lounge(tempo: tempo, channel: flow.channel, seat: flow.seat, near: flow.screen == .name, typing: fit.typing, cheer: flow.cheer, clock: clock, settled: shown != .wait, party: flow.screen == .done)
             .ignoresSafeArea(.container, edges: .top)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
