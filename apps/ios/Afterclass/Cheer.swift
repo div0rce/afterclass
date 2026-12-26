@@ -117,6 +117,7 @@ struct Flash: View {
                     }
                 }
                 .offset(y: 14 * (1 - pose.words))
+                .compositingGroup()
                 .opacity(pose.words)
             }
             .foregroundStyle(Look.paper)
@@ -124,6 +125,8 @@ struct Flash: View {
         }
         .frame(width: glass.width, height: glass.height)
         .clipped()
+        // Fades as one picture. Piece by piece, the medal's shadow showed through the medal.
+        .compositingGroup()
         .opacity(pose.shows)
     }
 }

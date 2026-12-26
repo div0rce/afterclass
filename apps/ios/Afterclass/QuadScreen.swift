@@ -521,6 +521,7 @@ private struct QuadGhost: View {
                 Lines(cells: Self.cells).stroke(Look.night, lineWidth: 1)
             }
             .frame(width: side, height: side)
+            .compositingGroup()
             .opacity(calm ? 1 : Self.breath[step])
         }
         .offset(x: at.x, y: at.y)
