@@ -23,12 +23,13 @@ struct Shell: View {
         }
         .tint(Color(hex: room(router.tab).color))
         .sensoryFeedback(.selection, trigger: router.tab)
+        .overlay { RideOver(motion: router.motion) }
         .background(Counted(views: views, router: router, session: router.session, awake: phase == .active))
         .modifier(PassingCarried())
         .environmentObject(router)
         .environmentObject(router.session)
         #if DEBUG
-        .task { if let path = Rehearsal.open { router.open(path) } }
+        .task { await Rehearsal.play(on: router) }
         #endif
     }
 
@@ -59,14 +60,21 @@ private struct Stand: View {
     @EnvironmentObject private var session: Session
 
     var body: some View {
+        stand.modifier(TabStep(tab: tab, motion: router.motion))
+    }
+
+    @ViewBuilder
+    private var stand: some View {
         if router.opened.contains(tab) {
             NavigationStack(path: Binding(get: { router.trails[tab] ?? [] }, set: { router.trails[tab] = $0 })) {
                 front
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationDestination(for: Page.self) { Screens(page: $0) }
             }
-            // Said once, for whatever stands on this tab: said inside the stack, iOS leaves the bar standing over a page that wants the whole screen.
-            .toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)
+            // Said once, outside the stack: said inside it, iOS leaves the bar standing over a page that wants the whole screen.
+            // And every tab says what the one on screen wants. Left to answer for itself, a room that finished loading
+            // off screen took the bar away from the feed, and coming back to it locked the app.
+            .toolbar(router.isBare(router.tab) ? .hidden : .visible, for: .tabBar)
             // Solid enough to read over a page: iOS clears it when it sees no list of its own underneath.
             .toolbarBackground(.visible, for: .tabBar)
         } else {
@@ -110,6 +118,8 @@ struct WebStand: View {
             // themselves (`env(safe-area-inset-*)`). A sign-in wall knows nothing of that, so it stays inside.
             BrowserView(browser: browser)
                 .ignoresSafeArea(.container, edges: browser.edge ? .all : [])
+                // The web view makes room for the keyboard itself. SwiftUI making room too moved the page twice.
+                .ignoresSafeArea(.keyboard)
                 .opacity(showing ? 1 : 0)
             if browser.lost {
                 Lost { browser.again() }
@@ -126,9 +136,13 @@ struct WebStand: View {
                     .padding(.bottom, 24)
             }
         }
+        // Never taken back when the page goes off screen: a tab that asked for its bar again behind the player's back
+        // came up with it, dropped it a moment later, and the page jumped.
         .onAppear { router.bare(browser, bare) }
-        .onDisappear { router.bare(browser, false) }
         .onChange(of: bare) { _, now in router.bare(browser, now) }
+        .onChange(of: browser.ready || browser.lost, initial: true) { _, there in
+            if there { router.arrived(browser.tab) }
+        }
         .onChange(of: phase) { _, now in
             // Asks only whether a link is there; reading it waits for the tap.
             if now == .active { copiedLink = UIPasteboard.general.hasURLs }

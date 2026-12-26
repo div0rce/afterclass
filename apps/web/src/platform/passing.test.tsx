@@ -60,6 +60,14 @@ describe('the iPhone\'s screen', () => {
     expect(readFileSync(fileURLToPath(new URL('./passing.tsx', import.meta.url)), 'utf8')).not.toContain("'POST'");
   });
 
+  it('can be turned off in Settings, in the same words, only while it is on', () => {
+    const [app, site] = [ios('Afterclass/Settings.swift'), readFileSync(fileURLToPath(new URL('./passing.tsx', import.meta.url)), 'utf8')];
+    for (const text of [app, site]) expect(text).toContain('Players you walk past see your name and character a few hours later.');
+    expect(app).toContain('if passing { Part(title: "Passing")');
+    expect(app).toContain('PassingLine.shared.turnOff(');
+    expect(app).not.toContain('PassingLine.shared.turnOn(');
+  });
+
   it('carries codes while the app is open and picks up again when iOS starts it', () => {
     expect(ios('Afterclass/Shell.swift')).toContain('.modifier(PassingCarried())');
     expect(ios('Afterclass/AfterclassApp.swift')).toContain('Passing.shared.resume()');

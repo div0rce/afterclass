@@ -24,7 +24,7 @@ Afterclass on an iPhone is a native app moving to Swift one screen at a time. It
 | Passing | `Passing.swift`, `PassingLine.swift` | Offers and looks for one Bluetooth service, in the background too, keeps the codes it heard and sends them to the server while the app is open ([PASSING.md](PASSING.md) §9). Off until the player turns it on, which is when iOS asks about Bluetooth. It asks for no location. |
 | Telling the site | user agent | Every request carries `AfterclassApp/<version>`. Nothing trusts it for a decision; it only hides steps that make no sense in the app: `isNativeShell` in `apps/web/src/platform/app-install.ts` stops the "Add to Home Screen" step ([FRONTEND.md](FRONTEND.md) §9g). |
 
-The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site's cookie in the web view's store, and whether the reminder is on is a flag in the site's own storage on the phone (`app:remind`). The only things the shell keeps itself are the one pending reminder iOS holds, a character that is not saved yet (§1c), and, while passing is on, its file of codes (deleted when it is turned off) or a note that a "turn off" has still to reach the server.
+The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site's cookie in the web view's store. What the app keeps itself is the one pending reminder iOS holds, whether it is on and when it is due (a flag of the app's own, `Native.wanted`), a character that is not saved yet (§1c), and, while passing is on, its file of codes (deleted when it is turned off) or a note that a "turn off" has still to reach the server. The site's pages keep a copy of the reminder's flag (`app:remind`) and take the app's over each time they show the switch (`syncRemind`), so Settings and the daily game never disagree. `PrivacyInfo.xcprivacy` tells Apple about that flag.
 
 ## 1a. Tabs and Swift screens
 
@@ -34,7 +34,9 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 
 **One session.** A Swift screen asks the same API with the web view's own cookies, read for each request and stored nowhere else (`API.swift`, `Jar.swift`), only over https and only from the platform root. A redirect is not followed. When the player changes, every other page starts over, the one under a Swift screen included (`Session.swift`, `Router.turnover`). A page looks again when the last Swift screen over it is put away.
 
-**The way back.** A Swift screen already on the tab's trail is gone back to, never opened a second time, and a sign-in or setup page that has led somewhere is taken off the trail, so back never runs through it again (`Rules/Trail.swift`).
+**The way back.** A Swift screen already on the tab's trail is gone back to, never opened a second time, and a sign-in or setup page that has led somewhere is taken off the trail, so back never runs through it again (`Rules/Trail.swift`). While signing in or first run is up, the page's own back key is the only one: the app's key and its edge swipes stand aside (`Page.passes`), and backing out leads to the Swift screen it was opened from: the first screen of signing in asks the app with `{ do: 'back' }`, which answers `true` when it went back and `false` when there is no such screen under it, and the site's front door does the same.
+
+**The keyboard.** The web view makes room for it and SwiftUI does not, so a page is moved once and reads what is left from `visualViewport`. A swipe down puts it away on any page.
 
 **Counted like the site.** Which Swift screen is in front, and for how long, goes to the same two counts the site's pages send ([ANALYTICS.md](ANALYTICS.md) §13.1, §13.9). `Shell.swift` watches it for every screen (`Views.swift`, `Rules/Showing.swift`), under the ids in `Rules/Surfaces.swift`, written from the site's list by `native-shell.test.ts`. A card that counts its own showing calls `Views.count`.
 
@@ -43,6 +45,13 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 | `/notifications` | `Inbox.swift` |
 | `/shop` | `Shop.swift` |
 | `/locker` | `Locker.swift` |
+| `/daily` | `Daily.swift`, the crowd in `DailyArt.swift`, and what the phone works out for itself in `Rules/DailyRules.swift`. While a prompt is up it is the whole screen, with no tab bar and no back key. A visitor gets the way in; a guest game stays on the site |
+| `/friends` | `Friends.swift`; a player on a row, the keys of a friendship and the word on what happened are in `People.swift` |
+| `/scores` | `Scores.swift`; `board`, `scope` and `period` in the address pick the view, as on the site |
+| `/achievements`, `/invite` | `Achievements.swift`, `Invite.swift`, both on `ForPlayer.swift`: one answer from the server to a signed-in player, with the way in, the wait and the refusal done once. A screen that only reads starts from it |
+| `/u/<name>` | `Profile.swift`, with the report sheet. A page with a name at the end of its address goes in `Drawn.named` instead of `Drawn.paths` |
+| `/guilds`, `/guilds/<name>` | `Crews.swift`, with the sheet a crew is started and changed in, and `CrewPage.swift`. The emblem parts are `Rules/CrewLooks.swift`, written from core; the rules and the log's words are `Rules/CrewRules.swift` |
+| `/settings` | `Settings.swift`, with its phone part in `Texts.swift`. The words agreed to before a text are `Rules/TextWords.swift`, written from core |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift`. A shop's deal ([SPONSORS.md](SPONSORS.md) §9.1) is `Deals.swift`, its words and waits `Deal.swift`, and the shop itself `ShopFront.swift` from `ShopScene.json` |
 | `/character` | `Maker.swift`, `Selfie.swift` for the photo; their rules in `Rules/MakerRules.swift`, `Rules/SelfieRead.swift` and `Rules/PhotoPixels.swift` (§1c) |
 | `/passing` | `PassingRoom.swift`; the hallway's art is `Corridor.swift`, written from the site's |
@@ -72,11 +81,22 @@ The app draws characters itself, so a list of faces needs no pictures from the s
 - **The clock and the tab bar step aside**: the backdrop is any of the player's colors, and white numbers cannot be read on most of them. A Swift screen that fills the glass is named in `MainTab.whole`, because iOS leaves the bar standing when the screen itself asks for it to go.
 - **A look made with something newer** than the installed app says so instead of opening, so an old app never saves over it.
 
+## 1d. Moving between tabs
+
+`Motion.swift` moves the app the way the site moves ([FRONTEND.md](FRONTEND.md) §9c-2). A tab comes in a few points from the side it sits on. The way to a player's room and back is the red campus bus: it pulls up over the whole screen, the tab bar too, while the room loads underneath, and drives off past the player when the room has something to show. `Router.show` starts both, and `Router.before` is the tab the player came from. With Reduce Motion on, for a visitor, or on a campus with no buses listed, there is no ride.
+
+- **The screen before stays until the next one has drawn.** A page of the site paints nothing for its first few frames, so a picture of the tab just left, without the see-through bar, stands over it for 0.3 seconds at most, and goes as the new one slides in. No tab ever shows empty, and no strip of the old one shows beside it.
+- **The tab bar belongs to the tab on screen.** iOS listens to every tab's wish for the bar, the ones off screen too, so each of them says what the one on screen wants (`Router.isBare(router.tab)`). Asking otherwise let a room that finished loading late take the bar from the feed, and locked the app on the second visit to the room.
+- **A tab's front page in Swift calls `router.arrived(tab)`** once its first picture is up, and also when it has only a refusal to show. A tab drawn by the site does it by itself. A tab that never says so is let go after five seconds.
+- The rules (which way, which sky, which route, where the sign's lamps land) are `Ride.swift`. Its numbers and the campuses' routes are `Ride.json`, and `apps/ios/Checks/ride.json` holds it to the site's own answers over a year; `native-ride.test.ts` writes both: after changing the ride, `npx vitest run src/platform/native-ride.test.ts -u` in `apps/web`.
+- The drawings are the site's own phone drawings, in `Ride/`. `node scripts/ride-art.mjs` writes both copies.
+- A Swift screen opened over a tab keeps iOS's own push and swipe back.
+
 ## 2. Building it
 
 1. Copy `apps/ios/Config/Local.example.xcconfig` to `Local.xcconfig` (ignored by git) and set `DEVELOPMENT_TEAM`. A free personal team also needs its own `AFTERCLASS_BUNDLE_ID`.
 2. Open `apps/ios/Afterclass.xcodeproj`, pick the phone, Run. Or from a shell:
-   `xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -destination 'generic/platform=iOS' -allowProvisioningUpdates build`
+   `xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -configuration Release -destination 'generic/platform=iOS' -allowProvisioningUpdates build`
 3. A build signed by a free personal team stops opening after 7 days and has no push; rebuild to renew.
 
 ## 3. Before the App Store
@@ -99,9 +119,9 @@ The app has no logic the server relies on. Where a tap goes and which cookie a r
 
 `swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
-**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs, every path in `Drawn.paths` and the four screens of a shop's deal. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. It also opens the maker on a few parts and on each step of the photo (`INSIDE` in `scripts/ios/pictures.mjs`), places no address leads to. A debug build takes the player, the screen and that place on its launch line (`Rehearsal.swift`); a release has none of it.
+**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs, every path in `Drawn.paths`, the four screens of a shop's deal and the bus ride, slowed down. It films a walk through the tabs and fails when a stop has the wrong bar or the app locks on the way. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. It also opens the maker on a few parts and on each step of the photo (`INSIDE` in `scripts/ios/pictures.mjs`), places no address leads to. A debug build takes the player, the screen and that place on its launch line (`Rehearsal.swift`); a release has none of it.
 
-The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. `native-deals.test.tsx` does the same for a shop's deal: every line of its four screens as the site renders them, its clock and its waits (`apps/ios/Checks/deals.json`), and the site's drawing of a shop taken apart for the app (`ShopScene.json`). The first Xcode test target is the Messages card's (§5). What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
+`native-social.test.ts` does it for friends. `native-daily.test.ts` does it for the daily game: the clock, the tiles, the words and the reminder's hour (`apps/ios/Checks/daily.json`). The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. `native-deals.test.tsx` does the same for a shop's deal: every line of its four screens as the site renders them, its clock and its waits (`apps/ios/Checks/deals.json`), and the site's drawing of a shop taken apart for the app (`ShopScene.json`). The first Xcode test target is the Messages card's (§5). What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
 
 ## 5. The Messages card (`apps/ios/Messages`)
 

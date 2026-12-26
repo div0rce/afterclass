@@ -116,6 +116,6 @@ Only the iPhone app can listen, so passing is asked for there and nowhere else. 
 
 "Turn off passing" is under all of it while it is on. Before the first pass the picture shows the player and one other, to say what a pass is; once it is on, only people they passed.
 
-**In a browser** the page says what passing is, shows who you passed and turns it off; it never turns it on. Settings has the same key, only while it is on.
+**In a browser** the page says what passing is, shows who you passed and turns it off; it never turns it on. Settings has the same key, only while it is on, on the site and in the app.
 
 **Phone and server** (`PassingLine.swift`, decided by `PassingPlan`): when the app opens, comes back or changes player, and every five minutes while it is open, it sends what the phone heard and, once an hour, fetches a day of codes. The phone goes quiet and forgets everything when the player signs out, when passing is off at the server (turned off in a browser), and when another player signs in, so one player's report is never sent as another's. Turning it off works with no signal: the phone stops at once and tells the server when it can. A player who never turned it on costs no request.

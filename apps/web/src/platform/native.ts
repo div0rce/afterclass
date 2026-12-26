@@ -118,6 +118,19 @@ const write = (key: string, value: string | null): void => {
   }
 };
 
+/**
+ * The app draws the daily game itself, so its own copy of the switch is the one that counts: this page
+ * takes it over. An app that has never been told is told what this page knows.
+ */
+export async function syncRemind(): Promise<void> {
+  if (!bridge()) return;
+  const kept = (await ask({ do: 'remind.state' })) as { readonly on?: unknown; readonly at?: unknown } | null;
+  if (typeof kept?.on === 'boolean') {
+    write(REMIND_KEY, kept.on ? '1' : null);
+    write(REMIND_AT_KEY, typeof kept.at === 'number' ? new Date(kept.at).toISOString() : null);
+  } else if (remindOn()) await ask({ do: 'remind.keep', on: true });
+}
+
 /** The player has the reminder on, on this phone. */
 export const remindOn = (): boolean => read(REMIND_KEY) === '1';
 
@@ -152,6 +165,7 @@ export async function turnRemindOn(finished: { readonly at: Date; readonly nextO
   const state = await notifyAsk();
   if (state !== 'on') return state;
   write(REMIND_KEY, '1');
+  await ask({ do: 'remind.keep', on: true });
   if (finished) await remindAfter(finished.at, finished.nextOpens);
   return state;
 }
@@ -160,6 +174,7 @@ export async function turnRemindOn(finished: { readonly at: Date; readonly nextO
 export async function turnRemindOff(): Promise<void> {
   write(REMIND_KEY, null);
   write(REMIND_AT_KEY, null);
+  await ask({ do: 'remind.keep', on: false });
   await ask({ do: 'remind', at: null });
 }
 

@@ -166,6 +166,11 @@ struct PassingRoom: View {
         } catch {}
     }
 
+    /// Turned off and the server did not answer: the phone is quiet already, and the server hears of it the next time the app reaches it.
+    static func stopped(_ said: Refusal) -> String {
+        said.status != 0 ? said.message : "This phone has stopped. The rest turns off when you're back online."
+    }
+
     private func turn(on: Bool) async {
         guard !busy, let handle = player?.card?.handle else { return }
         busy = true
@@ -174,8 +179,7 @@ struct PassingRoom: View {
         do {
             if on { try await PassingLine.shared.turnOn(handle) } else { try await PassingLine.shared.turnOff(handle) }
         } catch let said as Refusal {
-            // The phone is quiet already; the server hears of it the next time the app reaches it.
-            problem = on || said.status != 0 ? said.message : "This phone has stopped. The rest turns off when you're back online."
+            problem = on ? said.message : Self.stopped(said)
         } catch {}
         await load()
     }

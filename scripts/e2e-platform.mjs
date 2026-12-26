@@ -1219,8 +1219,11 @@ try {
     const native = readFileSync(new URL('../apps/ios/Afterclass/Native.swift', import.meta.url), 'utf8');
     const mark = /tabsHook = "([^"]+)"/.exec(native)?.[1];
     const cover = /coverHook = "(.+)"\n/.exec(native)?.[1];
-    const links = /func linkHook[\s\S]*?return """\n([\s\S]*?)\n\s*"""/.exec(native)?.[1]?.replace('\\(root)', new URL(WEB).host).replace('\\(list)', "'/arcade','/room','/notifications'");
+    const links = /func linkHook[\s\S]*?return """\n([\s\S]*?)\n\s*"""/.exec(native)?.[1]?.replace('\\(root)', new URL(WEB).host).replace('\\(roots)', "'/u/','/guilds/'").replace('\\(list)', "'/arcade','/room','/notifications'");
     if (!mark || !cover || !links) throw new Error('the marks the app puts on a page were not found in Native.swift');
+    // A value the Swift fills in and this does not would be a script that never runs, and every check below would blame the page.
+    const unfilled = /\\\(\w+\)/.exec(links)?.[0];
+    if (unfilled) throw new Error(`the app fills in ${unfilled} in its link script; fill it in here too`);
     const swift = (name) => new RegExp(`${name} = "(.+)"\\n`).exec(native)?.[1] ?? `throw new Error('${name} is gone')`;
     const app = await browser.newContext({ viewport: { width: 393, height: 852 }, storageState: await playerContext.storageState() });
     // As text, not a function: the page's own rules forbid making code from a string.

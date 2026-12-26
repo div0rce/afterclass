@@ -1,6 +1,6 @@
 // The page and the iPhone shell agree on the bridge: what a page sends, the Swift answers. The two are
 // built apart, so a name changed on one side alone would fail silently on a phone; here it fails.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
@@ -83,11 +83,47 @@ describe('the whole screen (docs/IOS.md §1)', () => {
     expect(metas.map((meta) => meta.content)).toEqual(Array(2).fill('width=device-width, initial-scale=1, viewport-fit=cover'));
   });
 
+  it('first run and signing in show one way back: their own', () => {
+    const screens = shell('Screens.swift');
+    // Every web page over a Swift front gets its key from the one place that asks.
+    expect(screens).toContain('.overlay(alignment: .bottomLeading) { WebBack(browser: browser) { dismiss() } }');
+    expect(screens.split('struct WebBack')[1]?.split('BackKey')[0]).toContain('if browser.lost || !browser.passing');
+    expect(screens).toContain('SwipeBack(on: browser.lost || !browser.passing)');
+    expect(shell('Browser.swift')).toContain('view.allowsBackForwardNavigationGestures = !passing');
+  });
+
+  it('only the web view makes room for the keyboard, and a swipe down puts it away', () => {
+    expect(shell('Shell.swift').split('BrowserView(browser: browser)')[1]?.split('.opacity')[0]).toContain('.ignoresSafeArea(.keyboard)');
+    expect(shell('Browser.swift')).toMatch(/down\.direction = \.down[\s\S]*view\.addGestureRecognizer\(down\)/);
+  });
+
   it('the tab bar goes and comes from one place, and stays while a page is lost', () => {
     const file = shell('Shell.swift');
     expect(file.match(/for: \.tabBar/g)).toHaveLength(2);
-    expect(file).toContain('.toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)');
+    // Every tab says what the one on screen wants: left to answer for itself, a room that finished loading off
+    // screen took the bar from the feed, and the second visit to it locked the app (Dec 25).
+    expect(file).toContain('.toolbar(router.isBare(router.tab) ? .hidden : .visible, for: .tabBar)');
+    expect(file).not.toContain('router.isBare(tab)');
     expect(file).toContain('if browser.lost { return false }');
+  });
+
+  it('a tab keeps its answer about the bar while another one is up, so nothing jumps on the way back', () => {
+    // On the phone of Dec 25 Room asked for the bar as it left the screen, came back with it and then dropped it.
+    expect(shell('Shell.swift')).not.toMatch(/onDisappear[^\n]*bare/);
+    expect(shell('Router.swift')).toContain('MainTab.bare(tab, top: trails[tab]?.last');
+    // And the room is laid out without the bar from its first frame, not from when its script has started.
+    expect(shell('Browser.swift')).toMatch(/didCommit[\s\S]*?bleed = [^\n]*== \.room/);
+  });
+
+  it('the screen before stays until the next tab has drawn itself, and no longer than a moment', () => {
+    expect(shell('Router.swift')).toMatch(/if !drawn\(next\) \{ await browser\(next\)\.painted\(\) \}\s+motion\.drawn\(next\)/);
+    expect(shell('Motion.swift')).toContain('.sleep(for: .seconds(Ride.patience * Self.pace))');
+    // The bar is see-through: a picture of it held behind itself lights it up.
+    expect(shell('Motion.swift').split('func keep(over')[1]).toContain('guard let last = Self.front()');
+    // It goes as the new page slides in, or a strip of the old one shows beside it.
+    expect(shell('Motion.swift').split('func drawn(')[1]?.split('func arrived')[0]).toMatch(/hold = nil\s+if [^\n]*steps\[tab\]\?\.count \+= 1/);
+    expect(shell('Motion.swift').split('func front()')[1]?.split('func picture')[0]).toContain('selectedViewController?.view.snapshotView');
+    expect(Number(/static let patience = ([\d.]+)/.exec(shell('Rules/Ride.swift'))?.[1])).toBeLessThanOrEqual(0.3);
   });
 });
 
@@ -108,6 +144,17 @@ describe('signing in never leaves the app (docs/IOS.md §1)', () => {
 
   it('CI runs the shell\'s own rules, not only its compiler', () => {
     expect(read('../../../../.github/workflows/ci.yml')).toContain('apps/ios/Checks/*.swift');
+  });
+});
+
+describe('the app\'s files', () => {
+  // Swift refuses to build an app with two files of one name, whatever folders they are in.
+  it('have a name each', () => {
+    const names = readdirSync(fileURLToPath(new URL('../../../ios/Afterclass', import.meta.url)), { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.swift'))
+      .map((path) => path.split('/').at(-1));
+    expect(names.length).toBeGreaterThan(20);
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   });
 });
 
@@ -183,6 +230,13 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
     const router = shell('Router.swift');
     expect(router).toContain('if oldValue[tab]?.isEmpty == false, trails[tab]?.isEmpty != false { wake(tab) }');
     expect(router).toContain('where key != tab || trails[key]?.isEmpty == false { browser.stale = true }');
+  });
+
+  it('the first screen of signing in goes back to the Swift screen it was opened over', () => {
+    const bridge = /case "back":[\s\S]*?(?=\n {8}case )/.exec(shell('Native.swift'))?.[0] ?? '';
+    expect(bridge).toContain('replyHandler(leave(), nil)');
+    expect(shell('Browser.swift')).toContain('var leave: () -> Bool = { false }');
+    expect(shell('Router.swift')).toContain('made.leave = { [weak self] in self?.backOut(of: here) ?? false }');
   });
 
   it('an answer for the last player is dropped, and a page put away is let go', () => {
