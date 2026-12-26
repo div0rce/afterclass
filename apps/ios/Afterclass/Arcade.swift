@@ -81,7 +81,7 @@ struct ArcadeFront: View {
         if let game = page.top {
             // On Quad's own stage the character stands right there; anywhere else they have a band of their own.
             let onStage: Note? = game.cover == "quad" ? note.flatMap { $0.kind == .play || $0.kind == .territory ? $0 : nil } : nil
-            Stage(game: game, height: art, playing: playing == game.key, note: onStage, look: account?.card?.look) { follow(page.quad) }
+            OnStage(game: game, height: art, playing: playing == game.key, note: onStage, look: account?.card?.look) { follow(page.quad) }
                 .onGeometryChange(for: Bool.self, of: Seen.enough) { mark(game.key, $0) }
             Panel(game: game, live: floor.live, skew: floor.skew, places: onStage, now: floor.now, play: go) { follow($0.address(on: page.quad ?? "")) }
             if onStage == nil { band(note, page) }
@@ -230,7 +230,7 @@ enum Seen {
 // MARK: - The stage
 
 /// This week's art, from the top of the glass down to the panel. Pulled down it grows; scrolled up it hangs back.
-private struct Stage: View {
+private struct OnStage: View {
     let game: Arcade.Cover
     let height: CGFloat
     let playing: Bool
