@@ -339,13 +339,3 @@
 .drop-code {
   margin: 0;
 }
-
-.drop-code strong {
-  display: block;
-}
-
-.drop-code strong {
-  font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: 1.5rem;
-  letter-spacing: 0.04em;
-}

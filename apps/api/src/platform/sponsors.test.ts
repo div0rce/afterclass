@@ -70,20 +70,13 @@ describe('links and images', () => {
   });
 });
 
-describe('coupon codes', () => {
+describe('our record of a deal taken', () => {
   it('draws XXXXX-XXXXX from the readable alphabet, every letter reachable', () => {
     let i = 0;
     expect(p.couponCode((n) => i++ % n)).toBe('ABCDE-FGHJK');
     expect(p.couponCode((n) => n - 1)).toBe('99999-99999');
     expect(new Set(p.COUPON_ALPHABET).size).toBe(30);
     expect(p.COUPON_ALPHABET).not.toMatch(/[01ILOU]/);
-  });
-
-  it('reads a code however it was typed, and refuses what cannot be one', () => {
-    expect(p.readCouponCode(' abcde 23456 ')).toBe('ABCDE-23456');
-    expect(p.readCouponCode('ABCDE23456')).toBe('ABCDE-23456');
-    expect(p.readCouponCode('abc-de-234-56')).toBe('ABCDE-23456');
-    for (const bad of ['ABCDE-2345', 'ABCDE-234560', 'OBCDE-23456', 'ABCDE-23451', 7, null, 'x'.repeat(41)]) expect(p.readCouponCode(bad)).toBeNull();
   });
 
   it('stays redeemable 14 days past the window', () => {
@@ -98,7 +91,7 @@ describe('the monthly report', () => {
       { month: '2026-12', sponsor: { id: 's2', name: '=HYPERLINK("x")' }, views: 0, clicks: 0, claimed: 0, redeemed: 0, visits: 0, repeats: 0 },
     ]);
     expect(csv.split('\r\n')).toEqual([
-      'month,sponsor_id,sponsor,views,clicks,codes_claimed,codes_redeemed,drop_visits,drop_repeat_visits',
+      'month,sponsor_id,sponsor,views,clicks,deals_taken,deals_activated,drop_visits,drop_repeat_visits',
       '2027-01,s1,"Hansel, n ""Griddle""",3,1,2,1,9,4',
       `2026-12,s2,"'=HYPERLINK(""x"")",0,0,0,0,0,0`,
       '',
@@ -232,5 +225,75 @@ describe('a shop\'s look', () => {
     expect(odd.logo).toBeNull();
     expect(p.isShopColor('#ff7a1')).toBe(false);
     expect(p.isShopArtKind('boba')).toBe(true);
+  });
+});
+
+describe("how often a shop's deal can be used", () => {
+  const now = new Date('2027-01-06T17:00:00.000Z'); // Wednesday noon in New Brunswick
+  const use = (over: Partial<p.DealUse> = {}): p.DealUse => ({ codeId: 'c', sponsorId: 's', period: 'week:2027-01-04', activeUntil: new Date(now.getTime() - 1), ...over });
+  const deal = { codeId: 'c', sponsorId: 's', period: 'week:2027-01-04', live: true, useBy: new Date('2027-02-14T00:00:00.000Z') };
+
+  it('is one period at a time: the day, the week from Monday, the month, or the one offer', () => {
+    expect(p.DEAL_EVERY.map((e) => p.dealPeriod(e, '2027-01-10', 'p1', now))).toEqual(['day:2027-01-10', 'week:2027-01-04', 'month:2027-01', 'once:p1']);
+    expect(p.dealPeriod('week', '2027-01-11', 'p1', now)).toBe('week:2027-01-11');
+    expect(p.dealPeriod('week', '2027-01-01', 'p1', now)).toBe('week:2026-12-28');
+  });
+
+  it('comes back on the first day of the next one', () => {
+    expect(p.DEAL_EVERY.map((e) => p.dealAgain(e, '2027-01-10'))).toEqual(['2027-01-11', '2027-01-11', '2027-02-01', null]);
+    expect(p.dealAgain('month', '2027-12-31')).toBe('2028-01-01');
+    expect(p.dealAgain('month', '2027-02-28')).toBe('2027-03-01');
+  });
+
+  it('is ready, active, used, then ready again next period', () => {
+    expect(p.dealState(deal, [], now)).toBe('ready');
+    expect(p.dealState(deal, [use({ activeUntil: new Date(now.getTime() + 1) })], now)).toBe('active');
+    expect(p.dealState(deal, [use({ activeUntil: now })], now)).toBe('used');
+    expect(p.dealState(deal, [use({ period: 'week:2026-12-28' })], now)).toBe('ready');
+    // A screen opened before midnight on Sunday stays up into Monday.
+    expect(p.dealState(deal, [use({ period: 'week:2026-12-28', activeUntil: new Date(now.getTime() + 1) })], now)).toBe('active');
+  });
+
+  it("is one limit for the shop, whichever of its offers was used, and nobody else's", () => {
+    expect(p.dealState({ ...deal, codeId: 'other' }, [use()], now)).toBe('used');
+    expect(p.dealState({ ...deal, codeId: 'other' }, [use({ activeUntil: new Date(now.getTime() + 1) })], now)).toBe('used');
+    expect(p.dealState(deal, [use({ codeId: 'x', sponsorId: 'another shop' })], now)).toBe('ready');
+  });
+
+  it('once the offer is over, is still good for a player who took it and never used it, until its day', () => {
+    const over = { ...deal, live: false };
+    expect(p.dealState(over, [], now)).toBe('ready');
+    expect(p.dealState({ ...over, useBy: new Date(now.getTime() - 1) }, [], now)).toBe('over');
+    expect(p.dealState(over, [use({ period: 'week:2026-12-28' })], now)).toBe('over');
+    expect(p.dealState(over, [use()], now)).toBe('over');
+  });
+
+  it('has no limit for a member unless the owner set one, and never gives a member less than everyone', () => {
+    expect(p.dealEveryFor(true, 'week', 'any')).toBe('any');
+    expect(p.dealEveryFor(false, 'week', 'any')).toBe('week');
+    expect(p.dealEveryFor(true, 'week', 'day')).toBe('day');
+    expect(p.dealEveryFor(true, 'day', 'month')).toBe('day');
+    expect(p.dealPeriod('any', '2027-01-10', 'p1', now)).not.toBe(p.dealPeriod('any', '2027-01-10', 'p1', new Date(now.getTime() + 1)));
+    expect(p.dealAgain('any', '2027-01-10')).toBeNull();
+  });
+
+  it('takes a rule it knows, and a screen named at random', () => {
+    expect(['day', 'week', 'month', 'once'].every(p.isDealEvery)).toBe(true);
+    expect([undefined, 'always', '', 7].some(p.isDealEvery)).toBe(false);
+    expect(p.isScreenId('a1'.repeat(16))).toBe(true);
+    expect(['short', 'x'.repeat(65), 'has a space here ok', null].some(p.isScreenId)).toBe(false);
+  });
+});
+
+describe('the least a student spends for a deal', () => {
+  it('is whole cents from $1 to $500', () => {
+    expect([100, 1800, 1250, 50_000].every(p.isDealMinimum)).toBe(true);
+    expect([99, 50_001, 0, -1, 18.5, '1800', null, Number.NaN].some(p.isDealMinimum)).toBe(false);
+  });
+
+  it('is written beside the offer wherever the offer is', () => {
+    expect(p.dealText('20% off', 1800)).toBe('20% off, $18 or more');
+    expect(p.dealText('20% off', 1250)).toBe('20% off, $12.50 or more');
+    expect(p.dealText('20% off', null)).toBe('20% off');
   });
 });

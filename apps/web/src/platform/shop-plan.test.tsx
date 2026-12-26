@@ -14,7 +14,7 @@ const page = (over: Partial<platform.ShopPlanResponse>, justPaid = false): strin
 describe("a shop's plan page", () => {
   it('says on, the renewal date and the price, with cancel and the card one tap away, and no pause', () => {
     const html = page({});
-    expect(html).toContain('Your code is on');
+    expect(html).toContain('Your deal is on');
     expect(html).toContain('Renews Mar 12, 2027 at $49 a month.');
     for (const key of ['Cancel', 'Card and receipts']) expect(html).toContain(key);
     expect(html).not.toContain('Pause');
@@ -27,9 +27,9 @@ describe("a shop's plan page", () => {
 
   it('shows a plan that is not paid as off, with one way to pay and no way to pause', () => {
     const html = page({ status: 'pending', live: false, amountCents: null, currency: null, periodEnd: null, liveUntil: null });
-    expect(html).toContain('Your code is off');
+    expect(html).toContain('Your deal is off');
     expect(html).toContain('Pay on Stripe');
-    // Its shutter is down while the code is off.
+    // Its shutter is down while the deal is off.
     expect(html).toContain('data-shut');
     expect(html).not.toContain('Pause');
     expect(page({ status: 'pending', live: false }, true)).toContain('Waiting for Stripe');
@@ -37,7 +37,7 @@ describe("a shop's plan page", () => {
   });
 
   it('never says paid or on because the shop came back from Stripe', () => {
-    expect(page({ status: 'pending', live: false }, true)).toContain('Your code is off');
+    expect(page({ status: 'pending', live: false }, true)).toContain('Your deal is off');
   });
 
   it('tells a paused, a cancelled, a late and an ended plan apart', () => {
@@ -48,11 +48,11 @@ describe("a shop's plan page", () => {
     expect(planLine({ ...base, ...paused, live: false })).toContain('Off. No charge until Jun 10, 2027');
     const ending = { cancelAtPeriodEnd: true };
     expect(planFace({ ...base, ...ending })).toBe('ending');
-    expect(page(ending)).toContain('Keep my code on');
+    expect(page(ending)).toContain('Keep my deal on');
     expect(page(ending)).toContain('you are not charged again');
     // Paused and then cancelled: the end shows, with the way back.
     expect(planFace({ ...base, ...paused, ...ending })).toBe('ending');
-    expect(page({ ...paused, ...ending })).toContain('Keep my code on');
+    expect(page({ ...paused, ...ending })).toContain('Keep my deal on');
     expect(page({ ...paused, ...ending })).not.toContain('Start again now');
     expect(page({ status: 'past_due' })).toContain('Fix your card');
     expect(planFace({ ...base, status: 'past_due', live: false })).toBe('late');

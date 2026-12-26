@@ -414,6 +414,27 @@ export const FLOWS = [
       await shoot('Blackout card');
     },
   })),
+  {
+    // A shop's deal: what it asks before it starts, and the cashier's screen (docs/SPONSORS.md §9.1). Nothing is
+    // used here: the first is closed again, and the second was started by the seed.
+    path: '/you',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const deals = page.locator('.ac-coupons');
+      await deals.waitFor({ timeout: 10000 });
+      const activate = deals.getByRole('button', { name: 'Activate' });
+      if ((await activate.count()) === 0) return; // a commit from before a deal could be activated
+      await activate.click();
+      await page.locator('.shc[open] .shc-how').waitFor({ timeout: 5000 });
+      await settle(page);
+      await shoot('a deal, before it starts');
+      await page.getByRole('button', { name: 'Not yet' }).click();
+      await deals.getByRole('button', { name: 'Show it' }).click();
+      await page.locator('.shc[open] .shc-clock').waitFor({ timeout: 5000 });
+      await settle(page);
+      await shoot('a deal, for the cashier');
+    },
+  },
   // The room behind its keys (docs/ROOM.md §12). Nothing here is saved: a piece is picked, not moved.
   {
     path: '/room',

@@ -1,7 +1,7 @@
 'use client';
 
 // apps/web — a shop's own page for its plan (docs/SPONSORS.md §14). The address is the key: there is
-// no account. One stage says whether the code is on, until when and what it renews at; under it sit
+// no account. One stage says whether the deal is on, until when and what it renews at; under it sit
 // the one thing to do next, then cancel and the card. Every state and every date comes from the
 // API, which stores them only as Stripe has them. Coming back from Stripe's page marks nothing.
 import './shop-plan.css';
@@ -41,7 +41,7 @@ export function planLine(p: platform.ShopPlanResponse, face: PlanFace = planFace
   const price = planPrice(p);
   switch (face) {
     case 'pending':
-      return 'Not paid yet. Your code turns on when the payment goes through.';
+      return 'Not paid yet. Your deal turns on when the payment goes through.';
     case 'on':
       return `Renews ${day(p.periodEnd)}${price ? ` at ${price}` : ''}.`;
     case 'paused':
@@ -49,7 +49,7 @@ export function planLine(p: platform.ShopPlanResponse, face: PlanFace = planFace
     case 'ending':
       return p.live ? `On until ${day(p.liveUntil)}. Then it ends and you are not charged again.` : 'Ended.';
     case 'late':
-      return p.live ? 'Your card did not go through. Fix it to keep your code on.' : 'Off: the last payment did not go through.';
+      return p.live ? 'Your card did not go through. Fix it to keep your deal on.' : 'Off: the last payment did not go through.';
     case 'off':
       return 'Ended. You are not being charged.';
   }
@@ -95,7 +95,7 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
           </span>
         </div>
         <p className="ac-sr">{plan.shop}</p>
-        <h1 className="spl-state">Your code is {lit ? 'on' : 'off'}</h1>
+        <h1 className="spl-state">Your deal is {lit ? 'on' : 'off'}</h1>
         <p className="spl-line">{face === 'pending' && justPaid ? 'Waiting for Stripe to confirm the payment. This takes a few seconds.' : planLine(plan, face)}</p>
         {face === 'pending' && !justPaid ? (
           <button type="button" className="ac-btn ac-btn--wide spl-key" disabled={busy} onClick={() => void go('pay')}>
@@ -114,7 +114,7 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
         ) : null}
         {face === 'ending' && plan.status === 'active' ? (
           <button type="button" className="ac-btn ac-btn--wide spl-key" disabled={busy} onClick={() => void change('keep')}>
-            Keep my code on
+            Keep my deal on
           </button>
         ) : null}
         {note ? (
@@ -129,7 +129,7 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
           {face !== 'ending' ? (
             asking === 'cancel' ? (
               <div className="spl-ask">
-                <p>{face !== 'late' && plan.live && plan.liveUntil ? `Your code stays on until ${day(plan.liveUntil)}, then your plan ends. You are not charged again.` : 'Your plan ends now and your code goes off. You are not charged again.'}</p>
+                <p>{face !== 'late' && plan.live && plan.liveUntil ? `Your deal stays on until ${day(plan.liveUntil)}, then your plan ends. You are not charged again.` : 'Your plan ends now and your deal goes off. You are not charged again.'}</p>
                 <button type="button" className="ac-btn ac-btn--wide ac-btn--bad" disabled={busy} onClick={() => void change('cancel')}>
                   Cancel my plan
                 </button>
