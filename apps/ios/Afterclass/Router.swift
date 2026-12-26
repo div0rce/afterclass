@@ -84,7 +84,7 @@ final class Router: ObservableObject {
             if session.who != .nobody { Task { await session.refresh() } }
             return false
         case .screen:
-            trails[asking] = (trails[asking] ?? []).showing(Page(path: MainTab.trimmed(url.path), query: url.query))
+            trails[asking] = (trails[asking] ?? []).showing(Page(path: MainTab.trimmed(url.path), query: url.query, spot: url.fragment))
             return true
         case .tab(let owner) where drawn(owner):
             come(to: owner, with: url)

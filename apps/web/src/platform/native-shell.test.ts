@@ -9,7 +9,7 @@ import { platform } from '@quad/core';
 import { SPRITES } from './pixels';
 import { ROOMS, TABS } from './rooms';
 import { REASONS } from './social';
-import { HOW, KINDS, KIND_LABEL, LEDGER, NOT_WORN, RARITY, SHELF_LABEL, SHELVES, lineTitle } from './wardrobe';
+import { HOW, KINDS, KIND_LABEL, LEDGER, NOT_WORN, RARITY, lineTitle } from './wardrobe';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const shell = (file: string): string => read(`../../../ios/Afterclass/${file}`);
@@ -245,10 +245,6 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
       '    /// The kinds in the order shelves show them.',
       '    static let kindOrder: [Named] = [',
       ...named(KINDS.map((kind) => [kind.value, kind.label])),
-      '    ]',
-      '',
-      '    static let shelves: [Named] = [',
-      ...named(SHELVES.map((shelf) => [shelf, SHELF_LABEL[shelf]])),
       '    ]',
       '',
       '    /// How a thing in the locker was come by.',

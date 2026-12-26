@@ -55,7 +55,7 @@ struct Screens: View {
     private var drawn: some View {
         switch page.path {
         case "/notifications": Inbox()
-        case "/shop": Shop()
+        case "/shop": Shop(spot: page.spot)
         case "/locker": Locker()
         case "/you": You()
         default: EmptyView()
@@ -174,7 +174,7 @@ struct Bare: View {
 }
 
 /// iOS turns its own swipe from the left edge off when the navigation bar is hidden. This keeps it.
-private struct SwipeBack: UIViewControllerRepresentable {
+struct SwipeBack: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Holder { Holder() }
     func updateUIViewController(_ holder: Holder, context: Context) {}
 
