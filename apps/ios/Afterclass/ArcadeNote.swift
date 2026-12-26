@@ -203,12 +203,14 @@ private struct Sticker: View {
     let over: [Field: Int]
     /// One cell of the drawing at this size.
     private static let edge: CGFloat = 3
-    private static let around: [CGSize] = (0 ..< 9).map { CGSize(width: CGFloat($0 % 3 - 1) * edge, height: CGFloat($0 / 3 - 1) * edge) }
+    private static let around: [CGSize] = [-edge, 0, edge].flatMap { (x: CGFloat) -> [CGSize] in
+        [CGSize(width: x, height: -edge), CGSize(width: x, height: 0), CGSize(width: x, height: edge)]
+    }
 
     var body: some View {
         let picture = Image(uiImage: Cast.image(Cast.person(look, over), .big, key: Cast.key(look, over))).interpolation(.none).resizable()
         ZStack {
-            ForEach(Self.around.indices, id: \.self) { picture.renderingMode(.template).foregroundStyle(.white).offset(Self.around[$0]) }
+            ForEach(Self.around.indices, id: \.self) { n in picture.renderingMode(.template).foregroundStyle(.white).offset(Self.around[n]) }
             picture
         }
         .accessibilityHidden(true)
