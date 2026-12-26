@@ -26,23 +26,45 @@ export interface ComingWeek {
   readonly rerun: boolean;
 }
 
-/** A seasonal game that is announced and cannot be played yet: a cover with one line, no day and no link. */
-export type SoonGame = Pick<ScheduledGame, 'id' | 'name' | 'tagline'>;
+/**
+ * A seasonal game on the shelf. Announced, it is a cover with one line, no day and no link. Once an
+ * operator has switched it on and its season has opened, it carries the way into its room and a line
+ * that says where the season stands.
+ */
+export interface SoonGame extends Pick<ScheduledGame, 'id' | 'name' | 'tagline'> {
+  /** Where it is played. Left out while it is only announced. */
+  readonly href?: string;
+  /** The line over the tagline. Left out while it is only announced: the shelf says "Coming soon". */
+  readonly when?: string;
+}
 
 /**
  * Whether Valentine is announced at `now`: from December until the fourteenth of February, on the
- * launch campus's clock. Its room is not built yet, so it is announced and never more; once the
- * fourteenth has come without it, nothing says it is coming.
+ * launch campus's clock. Switched off it is announced and never more, on the calendar's own days
+ * whatever days an operator has pinned; once the fourteenth has come without it, nothing says it is
+ * coming.
  */
 export function valentineAnnounced(now: number, env: Record<string, string | undefined> = process.env): boolean {
-  const { phase } = valentineStatus(now, env);
+  const status = valentineStatus(now, env);
+  const phase = status.enabled ? status.phase : valentineStatus(now, {}).phase;
   return phase === 'soon' || phase === 'open';
 }
 
-/** The seasonal games the arcade announces at `now`. */
+/** What the shelf says over Valentine's cover while its room can be walked into. */
+const VALENTINE_WHEN: Readonly<Partial<Record<valentine.Phase, string>>> = { open: 'Out now', matching: 'Matches soon', revealed: 'Matches are out' };
+
+/**
+ * The seasonal games on the arcade's shelf at `now`. Valentine, switched on, is a way into its room
+ * from the day its games open until its season ends; before that, and while it is switched off, it
+ * is only announced.
+ */
 export function announced(now: number, env: Record<string, string | undefined> = process.env): readonly SoonGame[] {
   const game = getGame(valentine.VALENTINE_GAME);
-  return game && valentineAnnounced(now, env) ? [game] : [];
+  if (!game) return [];
+  const { enabled, phase } = valentineStatus(now, env);
+  const when = enabled ? VALENTINE_WHEN[phase] : undefined;
+  if (when) return [{ id: game.id, name: game.name, tagline: game.tagline, href: '/valentine', when }];
+  return valentineAnnounced(now, env) ? [{ id: game.id, name: game.name, tagline: game.tagline }] : [];
 }
 
 /** How many weeks ahead the arcade lists. */
@@ -58,7 +80,7 @@ export interface Lineup {
   readonly coming: readonly ComingWeek[];
   /** Games whose week is over, the latest first, without the featured one. */
   readonly past: readonly ScheduledGame[];
-  /** Seasonal games that are announced and not open (`announced`). Never featured, next, coming or past. */
+  /** Seasonal games, announced or open in a room of their own (`announced`). Never featured, next, coming or past. */
   readonly soon: readonly SoonGame[];
 }
 
@@ -97,7 +119,7 @@ export type ShelfEntry =
   | { readonly kind: 'open'; readonly game: ScheduledGame }
   /** A week still to come. */
   | { readonly kind: 'week'; readonly week: ComingWeek }
-  /** A seasonal game that is announced and not open. */
+  /** A seasonal game: announced, or open in a room of its own. */
   | { readonly kind: 'soon'; readonly game: SoonGame };
 
 /**

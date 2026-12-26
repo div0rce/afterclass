@@ -23,6 +23,7 @@
 //   the web app manifest, its icons and the service worker; push offered after a first result, on in one
 //   tap and off in one tap in Settings (when PUSH_DEV_LOG=1 puts push on for the run)
 //   the campus bracket: staff write a field and put it on, a player votes and sees the split (when it is on)
+//   Valentine from the arcade's cover to a match, on dates it sets itself (scripts/e2e-valentine.mjs)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -37,6 +38,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { finishFirstRun } from './e2e-first-run.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
+import { walkValentine } from './e2e-valentine.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const GAME = WEB.replace('://', '://quad.');
@@ -1766,6 +1768,9 @@ try {
     // Leave no bracket on: a later run starts its own.
     await sql('DELETE FROM campus_brackets WHERE id = $1', [soon.id]);
   }
+
+  // ---- Valentine, from the cover on the arcade to a match ----------------------------------------------
+  await walkValentine({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, json, signInQuietly, staff, errors });
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.
