@@ -2,23 +2,12 @@
 // same order as the site's /you, without captions. A visitor gets the same doors and a way in.
 import SwiftUI
 
-struct Coupon: Decodable, Identifiable {
-    let code: String
-    let sponsor: String
-    let offer: String
-    let redeemBy: String
-    let redeemedAt: String?
-    var id: String { code }
-}
-
 struct You: View {
-    private struct Coupons: Decodable { let coupons: [Coupon] }
-
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var session: Session
     @Environment(\.scenePhase) private var phase
     @State private var streak: Streak?
-    @State private var coupons: [Coupon] = []
+    @StateObject private var deals = Deals()
     @State private var refusal: Refusal?
     @State private var leaving = false
     @State private var error: String?
@@ -48,7 +37,7 @@ struct You: View {
                 } else {
                     waiting(168)
                 }
-                if !coupons.isEmpty { codes }
+                if !deals.list.isEmpty { DealList(deals: deals) }
             } else if session.who == .unknown, let refusal {
                 Notice(text: refusal.message, tone: .bad)
             }
@@ -57,6 +46,7 @@ struct You: View {
             legal
         }
         .task(id: session.who == .nobody) { await load() }
+        .fullScreenCover(item: $deals.open) { deal in DealCover(deal: deal, handle: handle, deals: deals) }
         // Back from another app, maybe past midnight.
         .onChange(of: phase) { _, now in
             if now == .active { Task { await load() } }
@@ -64,6 +54,8 @@ struct You: View {
     }
 
     // MARK: Who
+
+    private var handle: String { if case .player(let account) = session.who { account.card?.handle ?? "" } else { "" } }
 
     private var visitor: some View {
         HStack(spacing: 16) {
@@ -84,29 +76,6 @@ struct You: View {
     /// The shape of a part while it is on the way.
     private func waiting(_ height: CGFloat) -> some View {
         RoundedRectangle(cornerRadius: 18).fill(Look.deck).frame(height: height).accessibilityHidden(true)
-    }
-
-    // MARK: Codes from shops
-
-    private var codes: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Your coupon codes").font(Look.text(.subheadline, .heavy)).foregroundStyle(Look.dim).accessibilityAddTraits(.isHeader)
-            ForEach(coupons) { coupon in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(coupon.code)
-                        .font(.system(.title3, design: .monospaced).weight(.heavy))
-                        .foregroundStyle(coupon.redeemedAt == nil ? Look.ticket : Look.dim)
-                        .textSelection(.enabled)
-                    Text("\(coupon.sponsor): \(coupon.offer)").font(Look.text()).foregroundStyle(Look.paper)
-                    Text(coupon.redeemedAt.map { "Used \(When.day($0))" } ?? "Show it by \(When.day(coupon.redeemBy))")
-                        .font(Look.text(.footnote)).foregroundStyle(Look.dim)
-                }
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Look.deck, in: RoundedRectangle(cornerRadius: 18))
     }
 
     // MARK: Every other room
@@ -206,13 +175,17 @@ struct You: View {
     private func load() async {
         // Nobody is playing: the doors need no answer.
         guard session.who != .nobody else {
-            (streak, coupons, refusal) = (nil, [], nil)
+            (streak, refusal) = (nil, nil)
+            deals.clear()
             return
         }
         async let who: Void = session.refresh()
-        async let shops: Void = readCoupons()
+        async let shops = deals.load()
         await readStreak()
         _ = await (who, shops)
+        #if DEBUG
+        if let mode = Rehearsal.deal { deals.rehearse(mode) }
+        #endif
     }
 
     private func readStreak() async {
@@ -224,11 +197,6 @@ struct You: View {
             // A card already on screen stays; signed out is the header's to say.
             if streak == nil, said.status != 401 { refusal = said }
         } catch {}
-    }
-
-    private func readCoupons() async {
-        guard let answer: Coupons = try? await API.shared.get("/api/v1/coupons") else { return }
-        coupons = answer.coupons
     }
 
     private func signOut() async {

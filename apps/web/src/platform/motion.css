@@ -1,9 +1,10 @@
-/* apps/web — the bus ride to a player's room and back (platform/motion.tsx). The night crosses the
-   screen behind a pixel bus and leaves the same way; the next screen loads underneath. Everything
-   here is prefixed mo-. The ride is drawn driving right; a ride to the left is the same picture
-   mirrored, with the sign turned back so it still reads. */
+/* apps/web — the bus ride to a player's room and back (platform/motion.tsx, platform/ride-scene.tsx). The
+   street comes in from behind the bus, the bus pulls up out of the distance, and both leave the way it
+   faces; the next screen loads underneath. Everything here is prefixed mo-. Only transforms move. */
 
 .mo-ride {
+  --mo-way: 1;
+
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -13,79 +14,85 @@
 }
 
 .mo-ride[data-side='left'] {
+  --mo-way: -1;
+}
+
+/* The drawing, from its middle: one drawn pixel to one CSS pixel on a phone, two past it, and never less
+   than the screen. Under it stands the color of its sky, for the frame before the drawing is there. */
+.mo-stage {
+  position: absolute;
+  inset: 0;
+  background: #090d2b;
+  will-change: transform;
+  animation: mo-cross calc(var(--mo-in) * 0.36) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.mo-ride[data-sky='day'] .mo-stage {
+  background: #3fa4ee;
+}
+
+.mo-ride[data-sky='dusk'] .mo-stage {
+  background: #3a3f8f;
+}
+
+.mo-ride[data-phase='out'] .mo-stage {
+  animation: mo-leave var(--mo-out) cubic-bezier(0.6, 0, 0.9, 0.4) both;
+}
+
+.mo-street,
+.mo-bus {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 440px;
+  max-width: none;
+  height: 956px;
+  margin: -478px 0 0 -220px;
+  image-rendering: pixelated;
+}
+
+.mo-stage[data-shape='wide'] > * {
+  --mo-w: max(1920px, 100vw, 160vh);
+
+  width: var(--mo-w);
+  height: calc(var(--mo-w) * 0.625);
+  margin: calc(var(--mo-w) * -0.3125) 0 0 calc(var(--mo-w) / -2);
+}
+
+/* The street is drawn once, for a bus driving right. */
+.mo-ride[data-side='left'] .mo-street {
   transform: scaleX(-1);
 }
 
-.mo-night {
+/* The bus grows out of the very point the road runs to, so it keeps to its lane, then drives on past. */
+.mo-bus {
+  transform-origin: calc(50% - var(--mo-way) * 70.3%) 55.2%;
+  will-change: transform;
+  animation: mo-arrive var(--mo-in) cubic-bezier(0.25, 0.6, 0.3, 1) both;
+}
+
+.mo-ride[data-phase='out'] .mo-bus {
+  animation: mo-drive var(--mo-out) cubic-bezier(0.5, 0, 0.9, 0.5) both;
+}
+
+.mo-bus > img,
+.mo-sign {
   position: absolute;
   inset: 0;
-  background: linear-gradient(#0b0e24 0 62%, #141a40 62% 100%);
-  will-change: transform;
-  animation: mo-cross var(--mo-in, 240ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.mo-ride[data-phase='out'] > .mo-night {
-  animation: mo-leave var(--mo-out, 260ms) cubic-bezier(0.6, 0, 0.9, 0.3) both;
-}
-
-/* The road: a kerb and lane marks that run under the wheels while the bus is held up. */
-.mo-road {
-  position: absolute;
-  inset: calc(62% - 3px) 0 auto 0;
-  height: 6px;
-  background: #2a3070;
-}
-
-.mo-road::after {
-  content: '';
-  position: absolute;
-  inset: 34px -64px auto 0;
-  height: 6px;
-  background: repeating-linear-gradient(90deg, #ffd635 0 28px, transparent 28px 64px);
-  animation: mo-lane 260ms linear infinite;
-}
-
-/* The bus leads: its nose is at the front edge of the night, so it is the first thing in and the
-   first thing out. */
-.mo-bus {
-  position: absolute;
-  right: 5%;
-  bottom: calc(38% - 6px);
-  width: min(58vw, 300px);
-  aspect-ratio: 44 / 20;
-  animation: mo-idle 180ms steps(2) infinite;
-}
-
-.mo-bus > svg {
   display: block;
   width: 100%;
+  max-width: none;
   height: 100%;
 }
 
-/* The sign over the windscreen, lit amber like the real ones. */
-.mo-sign {
-  position: absolute;
-  top: 0;
-  right: 5%;
-  transform: translateY(-78%);
-  min-width: 34%;
-  padding: 0.18em 0.5em;
-  border: 3px solid #0b0d1c;
-  background: #1a1408;
-  color: #ffb000;
-  font: 800 clamp(0.95rem, 4.6vw, 1.5rem) / 1 var(--font-text), system-ui, sans-serif;
-  letter-spacing: 0.06em;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.mo-ride[data-side='left'] .mo-sign {
-  transform: translateY(-78%) scaleX(-1);
+/* The wide drawing looks at the same street through a wider lens. */
+.mo-stage[data-shape='wide'] .mo-bus {
+  transform-origin: calc(50% - var(--mo-way) * 35.5%) 59.1%;
 }
 
 @keyframes mo-cross {
   from {
-    transform: translateX(-100%);
+    transform: translateX(calc(var(--mo-way) * -100%));
   }
 
   to {
@@ -99,18 +106,30 @@
   }
 
   to {
-    transform: translateX(104%);
+    transform: translateX(calc(var(--mo-way) * 104%));
   }
 }
 
-@keyframes mo-lane {
+@keyframes mo-arrive {
+  from {
+    transform: scale(0.3);
+  }
+
+  78% {
+    transform: scale(1.012);
+  }
+
   to {
-    transform: translateX(-64px);
+    transform: none;
   }
 }
 
-@keyframes mo-idle {
-  50% {
-    translate: 0 -2px;
+@keyframes mo-drive {
+  from {
+    transform: none;
+  }
+
+  to {
+    transform: scale(1.5);
   }
 }

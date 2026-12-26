@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 final class Router: ObservableObject {
     @Published private(set) var tab: MainTab = .feed
+    /// The tab before this one: where leaving the room goes.
+    private(set) var before: MainTab?
     /// The tabs the player has been to. The others load nothing until they are.
     @Published private(set) var opened: Set<MainTab> = [.feed]
     @Published var trails: [MainTab: [Page]] = [:] {
@@ -19,11 +21,12 @@ final class Router: ObservableObject {
     @Published private(set) var wakes: [MainTab: Int] = [:]
     @Published private(set) var asked: [MainTab: URL] = [:]
 
-    /// Pages on screen without the tab bar. By page and not by tab: one coming up is heard before the one under it goes.
-    @Published private var bared: [MainTab: Set<ObjectIdentifier>] = [:]
+    /// Pages that want no tab bar over them, on screen or not (`MainTab.bare` asks the one on top).
+    @Published private var bared: [MainTab: Set<String>] = [:]
 
     let site: Site
     let session: Session
+    let motion = Motion()
     private var browsers: [MainTab: Browser] = [:]
     private var reminders: Reminders?
 
@@ -108,22 +111,37 @@ final class Router: ObservableObject {
         asked[tab] = url.query != nil || url.fragment != nil ? url : nil
     }
 
+    /// A tab's front says it has something to show, so the bus that brought the player drives off (`Motion.swift`).
+    func arrived(_ tab: MainTab) { motion.arrived(tab) }
+
     private func show(_ next: MainTab) {
+        if next != tab {
+            before = tab
+            motion.go(from: tab, to: next, campus: session.campus)
+        }
         opened.insert(next)
         tab = next
         wake(next)
+        Task {
+            if !drawn(next) { await browser(next).painted() }
+            motion.drawn(next)
+        }
     }
 
     private func wake(_ tab: MainTab) {
         if drawn(tab) { wakes[tab, default: 0] += 1 } else { browser(tab).wake() }
     }
 
-    func isBare(_ tab: MainTab) -> Bool { bared[tab]?.isEmpty == false }
+    func isBare(_ tab: MainTab) -> Bool { MainTab.bare(tab, top: trails[tab]?.last, drawn: drawn(tab), asked: bared[tab] ?? []) }
 
     func bare(_ page: Browser, _ on: Bool) {
-        let id = ObjectIdentifier(page)
-        guard bared[page.tab, default: []].contains(id) != on else { return }
-        if on { bared[page.tab, default: []].insert(id) } else { bared[page.tab]?.remove(id) }
+        bare(Page.mark(page.over), on: page.tab, on)
+    }
+
+    /// A Swift screen says it by its own path, for as long as it wants the whole glass.
+    func bare(_ mark: String, on tab: MainTab, _ on: Bool) {
+        guard bared[tab, default: []].contains(mark) != on else { return }
+        if on { bared[tab, default: []].insert(mark) } else { bared[tab]?.remove(mark) }
     }
 
     /// The Swift screen the player is looking at, or nothing when it is a page of the site.

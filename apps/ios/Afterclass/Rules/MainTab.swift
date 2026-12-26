@@ -37,4 +37,15 @@ enum MainTab: String, CaseIterable, Identifiable {
         if let owner = standing(at: path), owner != here || over { return .tab(owner) }
         return .here
     }
+
+    /// Swift screens that fill the glass, so the bar steps aside for them.
+    static let whole: Set<String> = ["/character"]
+
+    /// Whether a tab stands without the bar. Only what is on top of it is asked: the last step of its trail, or its
+    /// front page. `drawn` is a front page in Swift; `asked` holds what wants no bar over it just now: pages of the
+    /// site by `Page.mark`, Swift screens by path (a game being played). A tab keeps its answer while another one is up, so the bar never has to change after it is back.
+    static func bare(_ tab: MainTab, top: Page?, drawn: Bool, asked: Set<String>, fills: (String) -> Bool = whole.contains) -> Bool {
+        if let top { return top.web == nil ? fills(top.path) || asked.contains(top.path) : asked.contains(Page.mark(top.web)) }
+        return drawn ? fills(tab.path) || asked.contains(tab.path) : asked.contains(Page.mark(nil))
+    }
 }

@@ -45,11 +45,17 @@ async function main(): Promise<void> {
   if (runRivals) every(60_000, 'rivals', runRivals);
   const runPlusSweep = app.runPlusSweep;
   if (runPlusSweep) every(60_000, 'plus-bans', runPlusSweep);
+  // Shops' registers: its own timer, so a register that is slow to answer holds up nothing else.
+  const runRegisters = app.runRegisters;
+  if (runRegisters) every(60_000, 'registers', runRegisters);
   const runPairingSweep = app.runPairingSweep;
   if (runPairingSweep) every(60_000, 'duo-queue', runPairingSweep);
   // Release alerts when a game in the weekly lineup comes out (docs/NOTIFICATIONS.md §13).
   const runReleaseAlerts = app.runReleaseAlerts;
   if (runReleaseAlerts) every(60_000, 'releases', runReleaseAlerts);
+  // Save and win back (docs/NOTIFICATIONS.md §15).
+  const runWinback = app.runWinback;
+  if (runWinback) every(60_000, 'winback', runWinback);
   // RPS deadlines (docs/RPS.md §3): a missed commit or reveal counts at its deadline whenever this runs;
   // the pass only makes sure a stalled match moves on without waiting for the next move. Nothing to do
   // (one early return, no query) while RPS is not released.
@@ -67,6 +73,9 @@ async function main(): Promise<void> {
   // after it ends (docs/VALENTINE.md §5). Late is harmless: both read stored rows whenever this runs.
   const runValentine = app.runValentine;
   if (runValentine) every(60_000, 'valentine', runValentine);
+  // Head-to-head games keep a finished match for a month (docs/DUELS.md §7). One early return while none is on.
+  const runDuels = app.runDuels;
+  if (runDuels) every(3_600_000, 'duels', runDuels);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

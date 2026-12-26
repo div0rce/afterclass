@@ -2,7 +2,7 @@
 
 // apps/web — start a character from a photo (docs/CHARACTER.md §4a). Three screens: a yes, the photo behind
 // an oval, and a few people to pick from. The photo is opened, read (selfie-read.ts) and thrown away right
-// here in the page: this file sends nothing and stores nothing, and selfie.test.tsx holds it to that.
+// here in the page: this file sends nothing and stores nothing, and selfie.test.ts holds it to that.
 import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
 import { Face, tileOf } from './character';
 import { Sprite } from './pixels';

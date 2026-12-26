@@ -61,6 +61,14 @@ describe('a moment card before it is played', () => {
     expect(count(out, 'class="fd-a-blink"')).toBe(9);
   });
 
+  it('a Squirrels win leads into the game, with the fries that were left on the plate', () => {
+    const win = card({ game: 'squirrels', facts: { score: 14 }, play: { computer: true } });
+    const out = html(win);
+    expect(out).toContain('@ana beat the computer with 14 fries left. Win with more.');
+    expect(out).toContain('Play Squirrels');
+    expect(plateOf(win)).toBe('14');
+  });
+
   it('keeps the number and the poster word clear of the rail of keys down the right of a card', () => {
     // The rail covers a scene from about x 320 of 400; the plate of a card with a number is drawn left of the player.
     for (const c of [DAILY, QUICK, RPS, QUAD]) {
@@ -125,9 +133,11 @@ describe('what a moment asks for', () => {
 
   it('leads to its own game, and nowhere for a game this page does not know', () => {
     expect(momentHref('daily', null)).toBe('/daily');
+    expect(momentHref('squirrels', null)).toBe('/squirrels');
     expect(momentHref('quad', null)).toBeNull();
     expect(momentHref('later', QUAD_URL)).toBeNull();
     expect(momentRoom('daily')).toBe('daily');
+    expect(momentRoom('squirrels')).toBe('squirrels');
     expect(momentRoom('later')).toBe('games');
     expect(MIX_ROOM.moment).toBe('games');
   });

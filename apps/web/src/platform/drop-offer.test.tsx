@@ -15,7 +15,7 @@ describe("a shop's offer under a drop", () => {
     expect(html).toContain('data-kind="pancakes"');
     expect(html).toContain('fill="#e5484d"');
     expect(html).not.toContain('<image');
-    expect(html).toContain('Get my code');
+    expect(html).toContain('Get this deal');
   });
 
   it("shows the shop's logo once it has one, from Afterclass's own files", () => {

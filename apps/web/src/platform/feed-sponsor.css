@@ -80,10 +80,8 @@
   text-align: center;
 }
 
-/* Claimed: the ticket grows to hold the whole code on one line. */
+/* Taken: the ticket turns to paper and stands straight. */
 .fsp-ticket[data-claimed] {
-  width: max-content;
-  max-width: calc(100% - 32px);
   background: var(--paper);
   rotate: 0deg;
 }
@@ -93,11 +91,4 @@
   font-weight: 700;
   line-height: 1.2;
   overflow-wrap: anywhere;
-}
-
-.fsp-code {
-  font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: 1.125rem;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
 }

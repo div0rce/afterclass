@@ -108,7 +108,7 @@ function busy(photo: Pixels, zone: Zone): number {
 }
 
 /** Hair styles by how far down the hair comes and whether it curls, the likeliest first. Names, so a longer list never moves them. */
-const STYLES = {
+export const STYLES = {
   none: ['Bald', 'Buzz', 'Receding', 'Sides only'],
   short: ['Crop', 'Side part', 'Quiff', 'Messy', 'Pixie', 'Curtains'],
   shortCurls: ['Curly top', 'Short afro', 'Curls', 'Twists', 'Short locs', 'Cornrows'],
@@ -117,6 +117,9 @@ const STYLES = {
   long: ['Long', 'Long waves', 'Long with a fringe', 'To one side', 'Low ponytail', 'Half up'],
   longCurls: ['Long curls', 'Long waves', 'Box braids', 'Long locs', 'Afro', 'Half up'],
 } as const;
+
+/** What cloth all round a face is offered as. */
+export const WRAPS = ['Hijab', 'Long hijab', 'Head wrap'] as const;
 
 const place = (field: character.Field, name: string): number => Math.max(0, character.OPTIONS[field].indexOf(name));
 /** How many people a photo gives to pick from. */
@@ -197,6 +200,6 @@ export function people(reading: Reading, look: string): readonly string[] {
   const styles = STYLES[reading.hair].map((name): character.Picks => ({ ...base, hair: place('hair', name) }));
   if (reading.wrapped === null) return styles.map(character.encode);
   // Long dark hair can read as cloth and cloth as hair, so both are offered, cloth first.
-  const covered = ['Hijab', 'Long hijab', 'Head wrap'].map((name): character.Picks => ({ ...base, hat: place('hat', name), hatColor: reading.wrapped! }));
+  const covered = WRAPS.map((name): character.Picks => ({ ...base, hat: place('hat', name), hatColor: reading.wrapped! }));
   return [...covered, ...styles].slice(0, OFFERED).map(character.encode);
 }

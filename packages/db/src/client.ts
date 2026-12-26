@@ -11,9 +11,13 @@ export interface CreatePrismaClientOptions {
   readonly connectionString: string;
 }
 
-/** Create a PrismaClient backed by the Postgres driver adapter. */
+/**
+ * Create a PrismaClient backed by the Postgres driver adapter. Every session runs in UTC: the time columns
+ * carry no zone and are read as UTC, so a time the database fills in itself (a column default, now()) must
+ * be UTC too, whatever zone the server was installed with. A connection string with its own `options` wins.
+ */
 export function createPrismaClient(options: CreatePrismaClientOptions): PrismaClient {
-  const adapter = new PrismaPg({ connectionString: options.connectionString });
+  const adapter = new PrismaPg({ connectionString: options.connectionString, options: '-c TimeZone=UTC' });
   return new PrismaClient({ adapter });
 }
 

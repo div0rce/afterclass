@@ -111,7 +111,7 @@ export function rivalCopy(f: RivalFacts, until: string): { subject: string; line
 
 // ---- Unsubscribe tokens: `<user id>.<kind>.<signature>`, signed with the platform's hash secret ----
 
-const KINDS: readonly contracts.MailKind[] = ['rival', 'weekly', 'release'];
+const KINDS: readonly contracts.MailKind[] = ['rival', 'weekly', 'release', 'offer'];
 const sign = (secret: string, userId: string, kind: string): string => createHmac('sha256', secret).update(`mail-unsubscribe:${userId}:${kind}`).digest('hex');
 
 export function unsubscribeToken(secret: string, userId: string, kind: contracts.MailKind): string {
@@ -131,7 +131,7 @@ export function readUnsubscribeToken(secret: string, token: unknown): { userId: 
 }
 
 /** What each unsubscribe link turns off. Release alerts are one opt-in, so their link withdraws it. */
-const STOP: Readonly<Record<contracts.MailKind, AccountPatch>> = { rival: { mail: { rivalEmail: false } }, weekly: { mail: { weeklyEmail: false } }, release: { releaseEmail: false } };
+const STOP: Readonly<Record<contracts.MailKind, AccountPatch>> = { rival: { mail: { rivalEmail: false } }, weekly: { mail: { weeklyEmail: false } }, release: { releaseEmail: false }, offer: { mail: { offers: false } } };
 
 // ---- The passes ----
 

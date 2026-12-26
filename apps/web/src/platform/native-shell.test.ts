@@ -86,8 +86,24 @@ describe('the whole screen (docs/IOS.md §1)', () => {
   it('the tab bar goes and comes from one place, and stays while a page is lost', () => {
     const file = shell('Shell.swift');
     expect(file.match(/for: \.tabBar/g)).toHaveLength(2);
-    expect(file).toContain('.toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)');
+    expect(file).toContain('.toolbar(router.isBare(router.tab) ? .hidden : .visible, for: .tabBar)');
     expect(file).toContain('if browser.lost { return false }');
+  });
+
+  it('the screen before stays until the next tab has drawn, so no empty one shows between them', () => {
+    expect(shell('Router.swift')).toMatch(/await browser\(next\)\.painted\(\) \}\s+motion\.drawn\(next\)/);
+    expect(shell('Motion.swift')).toMatch(/Still\(view: hold\.last\)/);
+    // Nothing fades in from nothing.
+    expect(shell('Motion.swift')).not.toContain('.opacity(');
+  });
+
+  it('a tab keeps its answer about the bar while another one is up, so nothing jumps on the way back', () => {
+    // On the phone of Dec 25 a room that finished loading off screen took the bar from the feed, and the next visit to
+    // the room asked for the bar and dropped it over and over until the app locked (scripts/ios/pictures.mjs walks it).
+    expect(shell('Shell.swift')).not.toMatch(/onDisappear[^\n]*bare/);
+    expect(shell('Router.swift')).toContain('MainTab.bare(tab, top: trails[tab]?.last');
+    // And the room is laid out without the bar from its first frame, not from when its script has started.
+    expect(shell('Browser.swift')).toMatch(/didCommit[\s\S]*?bleed = [^\n]*== \.room/);
   });
 });
 

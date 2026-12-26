@@ -8,12 +8,15 @@ import type { Texts } from './texts/service.js';
 import type { Push } from './push/service.js';
 import type { WeatherSource } from './weather.js';
 import type { UCompute } from '../services/ucompute.js';
+import type { Registers } from './registers.js';
 
 export type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 
 /** Afterclass+ through Stripe (docs/PAYMENTS.md). Absent: subscriptions are not open (503). */
 export interface Payments {
   readonly stripe: StripeClient;
+  /** The key is one of Stripe's test keys: nobody pays real money, and the money board says so. */
+  readonly test?: boolean;
   /** The monthly price, `STRIPE_PRICE_PLUS_MONTHLY`. */
   readonly priceId: string;
   /** The webhook endpoint's signing secret, `STRIPE_WEBHOOK_SECRET`. */
@@ -62,6 +65,8 @@ export interface Platform {
   /** A private test site (platform/test-site.ts): accounts are told they can start over. Absent everywhere else. */
   readonly testSite?: true;
   readonly payments?: Payments;
+  /** Shops' own registers (docs/SPONSORS.md §19). Absent: no shop can connect one. */
+  readonly registers?: Registers;
   /** The local UCompute sidecar (docs/UCOMPUTE.md). Absent: names are checked by the rules alone. */
   readonly ucompute?: UCompute;
   /** The weather over a campus, for the sky round a room (docs/ROOM.md §2b). */

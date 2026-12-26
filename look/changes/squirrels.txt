@@ -1,0 +1,6 @@
+# Squirrels, the first 1v1 game: its cover is on the arcade's shelf as "1v1", and it has a page (asked for Dec 24).
+# The privacy page says what a match keeps.
+/
+/arcade
+/squirrels
+/privacy

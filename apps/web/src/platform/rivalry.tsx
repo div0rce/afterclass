@@ -82,6 +82,7 @@ const WHAT: Readonly<Record<platform.MailKind, string>> = {
   rival: 'rival emails (who passed you, what was painted over)',
   weekly: 'the weekly campus standing email',
   release: 'new-game emails or notifications',
+  offer: 'emails or notifications about a membership or a checkout',
 };
 
 /**

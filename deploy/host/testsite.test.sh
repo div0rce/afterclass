@@ -272,6 +272,13 @@ is "and the demo says why" "$(grep -c 'did not go in: stopped because only' "$T/
 is "with no log of sign-ins left" "$(ls "$S/run" | grep -c 'demo' || true)" 0
 rm "$T/avail" "$T/hang" "$S/run/stepped-aside"
 
+# A new tree brings its own scripts along; one from before the update step leaves the step in place.
+tree() { mkdir -p "$S/app.in/deploy/host"; : > "$S/app.in/package.json"; cp "$here"/testsite.sh "$S/app.in/deploy/host/"; }
+tree; echo 'echo new' > "$S/app.in/deploy/host/testsite-before-update.sh"; run take abc
+is "take puts the update step beside the script" "$rc $(cat "$S/bin/testsite-before-update.sh")" "0 echo new"
+tree; run take def
+is "and a tree without it does not take it away" "$rc $(cat "$S/bin/testsite-before-update.sh")" "0 echo new"
+
 run destroy
 is "destroy asks to be sure" "$rc" 1
 is "and has deleted nothing" "$(ls "$S/test.env" | wc -l)" 1

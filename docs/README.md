@@ -9,6 +9,7 @@ What Afterclass is, what it will not do, and the plan.
 - [PRODUCT.md](PRODUCT.md): Product Specification
 - [PRINCIPLES.md](PRINCIPLES.md): Product Principles
 - [NON_GOALS.md](NON_GOALS.md): Non-Goals
+- [HOOKS.md](HOOKS.md): Hooks: What Afterclass Uses, and What It Never Will
 - [ROADMAP.md](ROADMAP.md): Product Roadmap
 - [MILESTONES.md](MILESTONES.md): Milestones (Implementation Plan)
 - [LAUNCH_PLAN.md](LAUNCH_PLAN.md): Launch Plan
@@ -47,6 +48,8 @@ The games and the player-facing systems around them.
 - [BLACKOUT.md](BLACKOUT.md): Blackout (launch week's event: dark halls, lit by whoever shows up that day)
 - [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, then one match; the pairing engine, what a match sees, and when it is deleted)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
+- [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
+- [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
@@ -146,4 +149,13 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0035-playable-moments.md](adr/0035-playable-moments.md): ADR-0035: Playable Moments: What a Finished Game Leaves for the Next Player
 - [0036-valentine-opt-in-and-deleted.md](adr/0036-valentine-opt-in-and-deleted.md): ADR-0036: Valentine Matches Only Those Who Join, Shows a Match What They Chose, and Is Deleted
 - [0037-the-hall-a-player-lives-in.md](adr/0037-the-hall-a-player-lives-in.md): ADR-0037: The Hall a Player Lives In
+- [0038-the-leak-finder.md](adr/0038-the-leak-finder.md): ADR-0038: The Leak Finder: Money That Nearly Came In, Ranked in Cents
+- [0039-save-and-win-back.md](adr/0039-save-and-win-back.md): ADR-0039: Save and Win Back: One Message, Half Held, Read in Cents
+- [0040-the-money-board.md](adr/0040-the-money-board.md): ADR-0040: The Money Board: Facts With Their Kind, and Answers That Cite Them
+- [0041-the-shops-month.md](adr/0041-the-shops-month.md): ADR-0041: The Shop's Month: Counted, Cleaned, Written Once
+- [0042-the-shop-price-floor.md](adr/0042-the-shop-price-floor.md): ADR-0042: The Shop Price Floor: Real Bills, Nothing Assumed
+- [0043-the-slot-book.md](adr/0043-the-slot-book.md): ADR-0043: The Slot Book: Extra Feed Shares to the Best Bids
+- [0044-the-list-of-hooks.md](adr/0044-the-list-of-hooks.md): ADR-0044: The List of Hooks, and the Check Behind It
 - [0045-the-brain.md](adr/0045-the-brain.md): ADR-0045: The Brain: Every Homepage Move Scored in Cents over Thirty Days
+- [0047-head-to-head-games.md](adr/0047-head-to-head-games.md): ADR-0047: Head-to-Head Games: a Computer That Matches You and Says So, and No Fixed Results
+- [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves

@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { FeedRoom } from '@/platform/feed';
 import { lineup, loadGames } from '@/platform/games';
 import { schemeFor, siteOrigins } from '@/platform/routes';
+import { Bones } from '@/platform/bones';
 
 const title = 'Feed';
 const description = 'What your campus did since you last looked: who finished today, who got knocked out, who found a drop.';
@@ -32,7 +33,7 @@ export default async function FeedPage() {
   const on = games.featured?.playable ? games.featured : null;
   const week = on ? { id: on.id, name: on.name, tagline: on.tagline, url: on.url, endsAt: on.status === 'live' && on.run ? on.run.endsAt : on.endsAt } : null;
   return (
-    <Suspense fallback={<p className="ac-loading" role="status">Loading…</p>}>
+    <Suspense fallback={<Bones />}>
       <FeedRoom quadUrl={quad?.url ?? null} week={week} />
     </Suspense>
   );

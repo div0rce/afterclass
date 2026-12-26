@@ -11,6 +11,7 @@ import './scores.css';
 import { api, useApi } from './api';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
+import { Bones } from './bones';
 import { Empty, Gate, Notice, Pills, PlayerChip, Room, Section, SignInLink } from './ui';
 
 const SCOPES: Readonly<Record<platform.ScoreScope, string>> = { university: 'Everyone', friends: 'Friends', guild: 'My crew' };
@@ -218,7 +219,7 @@ function Board({ quadUrl }: { readonly quadUrl: string | null }): ReactElement {
             Join one to see how you rank inside it.
           </Empty>
         ) : (
-          <Gate loading={first.data === undefined} error={first.error}>
+          <Gate loading={first.data === undefined} error={first.error} bones={['rows 6 58']}>
             <p className="ac-dim ac-small" role="status">
               {`${PERIODS[period]} · ${count(first.data?.total ?? 0)} ranked · counted in ${unit}`}
             </p>
@@ -270,7 +271,7 @@ export function ScoresRoom({ quadUrl }: { /** Where Quad is played, when it is o
   return (
     <Room room="scores" lede="Real numbers from real play. One board per game, never mixed.">
       {/* useSearchParams needs a boundary so the rest of the room can be sent ahead of it. */}
-      <Suspense fallback={<p className="ac-loading" role="status">Loading…</p>}>
+      <Suspense fallback={<Bones />}>
         <Board quadUrl={quadUrl} />
       </Suspense>
     </Room>
