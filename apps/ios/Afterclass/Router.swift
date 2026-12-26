@@ -3,16 +3,6 @@
 // reminder's.
 import SwiftUI
 
-/// One step on a tab's trail: the path of a Swift screen, with whatever came after the "?", or a page of
-/// the site opened over a front drawn in Swift.
-struct Page: Hashable {
-    let path: String
-    var query: String?
-    var web: URL?
-    /// The game's host, for a board: two campuses' boards are two pages.
-    var host: String?
-}
-
 @MainActor
 final class Router: ObservableObject {
     @Published private(set) var tab: MainTab = .feed
@@ -56,7 +46,7 @@ final class Router: ObservableObject {
     func page(_ url: URL) -> Browser {
         let here = tab
         let made = Browser(site: site, tab: here, over: url)
-        made.route = { [weak self] url in self?.take(url, from: here) ?? false }
+        made.route = { [weak self] url in self?.take(url, from: here, over: true) ?? false }
         return made
     }
 
@@ -72,7 +62,7 @@ final class Router: ObservableObject {
     func open(_ address: String) {
         let whole = address.hasPrefix("/") && !address.hasPrefix("//") ? "https://\(site.root)\(address)" : address
         guard let url = URL(string: whole), site.owns(url) else { return }
-        if take(url, from: tab) { return }
+        if take(url, from: tab, over: trails[tab]?.isEmpty == false) { return }
         // Over whatever Swift is up, so the way back leads to it: a screen on the trail, or the tab's own front.
         if drawn(tab) || trails[tab]?.isEmpty == false { return trails[tab, default: []].append(Page(path: url.path, query: url.query, web: url)) }
         // A page not drawn in Swift yet: this tab's web page shows it.
@@ -80,14 +70,14 @@ final class Router: ObservableObject {
     }
 
     /// Another tab's front page or a Swift screen: true when it was opened here, so the page that asked stays put.
-    private func take(_ url: URL, from asking: MainTab) -> Bool {
+    private func take(_ url: URL, from asking: MainTab, over: Bool = false) -> Bool {
         // A board stands on a game's own host, so it is asked about before the root's paths are.
         if let host = site.board(url) {
-            stand(Page(path: "/canvas", query: url.query, host: host), on: asking)
+            trails[asking] = (trails[asking] ?? []).showing(Page(path: "/canvas", query: url.query, host: host))
             return true
         }
         guard url.host?.lowercased() == site.root else { return false }
-        switch MainTab.move(to: url.path, from: asking, drawn: Drawn.has) {
+        switch MainTab.move(to: url.path, from: asking, over: over, drawn: Drawn.has) {
         case .here:
             guard MainTab.standing(at: url.path) == asking else { return false }
             // A page over a Swift front that leads back to the front.
@@ -99,7 +89,7 @@ final class Router: ObservableObject {
             if session.who != .nobody { Task { await session.refresh() } }
             return false
         case .screen:
-            trails[asking, default: []].append(Page(path: MainTab.trimmed(url.path), query: url.query))
+            trails[asking] = (trails[asking] ?? []).showing(Page(path: MainTab.trimmed(url.path), query: url.query))
             return true
         case .tab(let owner) where drawn(owner):
             come(to: owner, with: url)
@@ -115,13 +105,6 @@ final class Router: ObservableObject {
             show(owner)
             return true
         }
-    }
-
-    /// A board already on the trail is gone back to, so a way out and back (signing in, the archive) never stacks two.
-    private func stand(_ page: Page, on tab: MainTab) {
-        let trail = trails[tab] ?? []
-        guard let at = trail.firstIndex(where: { $0.path == page.path && $0.host == page.host }) else { return trails[tab] = trail + [page] }
-        trails[tab] = page.query == nil ? Array(trail[...at]) : trail[..<at] + [page]
     }
 
     /// Back to a tab's Swift front, with the address when it says more than "this tab".
@@ -140,7 +123,8 @@ final class Router: ObservableObject {
         if drawn(tab) { wakes[tab, default: 0] += 1 } else { browser(tab).wake() }
     }
 
-    func isBare(_ tab: MainTab) -> Bool { bared[tab]?.isEmpty == false }
+    /// The tab bar steps aside for what stands on this tab: a page that asked for the whole screen, or a board.
+    func isBare(_ tab: MainTab) -> Bool { bared[tab]?.isEmpty == false || trails[tab]?.last?.whole == true }
 
     func bare(_ page: Browser, _ on: Bool) {
         let id = ObjectIdentifier(page)

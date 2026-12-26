@@ -135,6 +135,10 @@ func quadChecks() {
     let ours = Site(root: "afterclass.lol", gates: [])
     all("an address opens the board the site would open", site.boards) { q in URL(string: q.url).map(ours.board) == .some(q.host) }
     check("no other site has a board, nor one without https", ["https://example.com/canvas", "https://notafterclass.lol/canvas", "http://quad.afterclass.lol/canvas"].allSatisfy { ours.board(URL(string: $0)!) == nil })
+    let (board, other) = (Page(path: "/canvas", host: "quad.afterclass.lol"), Page(path: "/canvas", host: "elsewhere.afterclass.lol"))
+    let signin = Page(path: "/signin", web: URL(string: "https://afterclass.lol/signin")!)
+    check("a board already up is gone back to, and another campus's is another", [board, signin].showing(board) == [board] && [board].showing(other) == [board, other])
+    check("a board takes the tab bar's place, and nothing else does", board.whole && !signin.whole && !Page(path: "/you").whole)
     all("a link points at the same part of the board", site.jumps) { Quad.jump(String($0.search.dropFirst()), width: 40, height: 30) == $0.block }
     all("the plate says the same about who is here", site.lives) { q in
         guard let now = Quad.date(q.now), let zone = TimeZone(identifier: q.zone) else { return false }

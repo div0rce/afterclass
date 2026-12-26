@@ -85,7 +85,6 @@ struct QuadScreen: View {
         .background(Look.night.ignoresSafeArea())
         .ignoresSafeArea(.keyboard)
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
         .background(SwipeBack())
         // A phone in a pocket holds no line; it comes back to a board that is read again.
         .task(id: phase == .background) { if phase != .background { await live.run() } }
@@ -107,7 +106,7 @@ struct QuadScreen: View {
         .onReceive(sight.$stage) { arrive($0) }
         .onDisappear { sound.rest() }
         #if DEBUG
-        .task(id: live.board == nil) { rehearse() }
+        .task(id: live.board == nil) { await rehearse() }
         #endif
         .sheet(isPresented: $learning) { if let game = live.game { QuadHow(game: game) } }
         .fullScreenCover(isPresented: $practising, onDismiss: { Task { await session.refresh() } }) { // it pays once
@@ -435,7 +434,7 @@ struct QuadScreen: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + due / 1000) { Native.feel("thud") }
                     // The color stays in hand for the next one; the pixel is let go, so a stray press can't spend another charge on it.
                     (armed, picked) = (nil, nil)
-                    await session.refresh() // a pixel pays tickets
+                    Task { await session.refresh() } // a pixel pays tickets; the next one doesn't wait for the count
                 case .used(let used):
                     armed = nil
                     sound.play(.earn)
@@ -463,8 +462,9 @@ struct QuadScreen: View {
 
     #if DEBUG
     /// Goes on to what a picture is taken of (scripts/ios/pictures.mjs, which then looks for the pixel it placed).
-    private func rehearse() {
+    private func rehearse() async {
         guard let part = Rehearsal.part, live.board != nil else { return }
+        try? await Task.sleep(for: .seconds(1)) // the board has to have its place first
         if part == "practice" { return practising = true }
         (picked, color) = (part == "place" ? Quad.Cell(x: 12, y: 8) : Quad.Cell(x: 20, y: 17), 5)
         switch part {

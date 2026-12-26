@@ -365,6 +365,9 @@ describe('Quad in the iPhone app', () => {
     const router = app('Router.swift');
     expect(router.indexOf('site.board(url)')).toBeGreaterThan(0);
     expect(router.indexOf('site.board(url)')).toBeLessThan(router.indexOf('guard url.host?.lowercased() == site.root'));
+    // It has the whole glass: said in the shell, since iOS leaves the tab bar standing when a screen on the trail asks for it.
+    expect(router).toMatch(/func isBare\(_ tab: MainTab\) -> Bool \{[^}]*trails\[tab\]\?\.last\?\.whole == true \}/);
+    expect(app('Shell.swift')).toContain('.toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)');
     // And the pictures of the app show it (scripts/ios/pictures.mjs).
     expect(read('../../../../scripts/ios/pictures.mjs')).toContain("drawn.push('/canvas')");
   });
@@ -390,6 +393,10 @@ describe('Quad in the iPhone app', () => {
     expect(said.length).toBeGreaterThan(12);
     const says = /static func says\([\s\S]*?\n    \}\n/.exec(app('Rules/QuadRules.swift'))![0];
     expect(said.filter((text) => !says.includes(`"${text}`))).toEqual([]);
+  });
+
+  it('a pixel that landed frees the key at once: counting the tickets it paid is nobody\'s wait', () => {
+    expect(app('QuadScreen.swift')).toContain('Task { await session.refresh() } // a pixel pays tickets');
   });
 
   it('the live line goes only to our own hosts, as the player, and never on to another', () => {

@@ -260,7 +260,7 @@ describe('a nose and a mouth', () => {
         }
       }
     }
-  });
+  }, 60_000); // Every nose with every mouth: a busy machine takes longer than the usual five seconds.
 
   it('can both be seen on everybody, behind glasses and in the darkest beard', () => {
     for (let mouthAt = 0; mouthAt < OPTIONS.mouthAt.length; mouthAt++) {

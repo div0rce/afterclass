@@ -34,6 +34,8 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 
 **One session.** A Swift screen asks the same API with the web view's own cookies, read for each request and stored nowhere else (`API.swift`, `Jar.swift`), only over https and only from the platform root, or for a board from the game's own host (§1c). A redirect is not followed. When the player changes, every other page starts over, the one under a Swift screen included (`Session.swift`, `Router.turnover`). A page looks again when the last Swift screen over it is put away.
 
+**The way back.** A Swift screen already on the tab's trail is gone back to, never opened a second time, and a sign-in or setup page that has led somewhere is taken off the trail, so back never runs through it again (`Rules/Trail.swift`).
+
 **Counted like the site.** Which Swift screen is in front, and for how long, goes to the same two counts the site's pages send ([ANALYTICS.md](ANALYTICS.md) §13.1, §13.9). `Shell.swift` watches it for every screen (`Views.swift`, `Rules/Showing.swift`), under the ids in `Rules/Surfaces.swift`, written from the site's list by `native-shell.test.ts`. A card that counts its own showing calls `Views.count`.
 
 | Drawn in Swift | File |
@@ -66,7 +68,7 @@ Quad's board is Swift too. Any address that ends at a board on the site opens it
 
 | Part | File | Rule |
 | --- | --- | --- |
-| The screen | `QuadScreen.swift` | The site's phone layout ([FRONTEND.md](FRONTEND.md)): the board to the edges of the glass, the plate with the game's menu top left, tickets and the player top right, back bottom left, the view key bottom right, the tray under the thumb. |
+| The screen | `QuadScreen.swift` | The site's phone layout ([FRONTEND.md](FRONTEND.md)): the board to the edges of the glass with the tab bar out of the way (`Page.whole`), the plate with the game's menu top left, tickets and the player top right, back bottom left, the view key bottom right, the tray under the thumb. |
 | The board | `QuadBoard.swift` | One picture with one pixel a cell, enlarged without smoothing and only by whole pixels of the glass, so cells stay sharp and equally wide. iOS's own pinch, drag and bounce; the view key glides on the site's own curve, at 120 frames a second where the phone has them; Reduce Motion skips the glide and the fall. |
 | The tray and the tag | `QuadTray.swift`, `QuadTag.swift` | Two rows of the palette, the mixer in their place, the one key and the power-ups held; over a picked pixel its place, its color's everyday name and who painted it. |
 | The line | `QuadLive.swift`, `API.socket` | The live line opens before the board is read, and every change goes through one numbered ledger (`Quad.Ledger`), so none is lost, doubled or painted out of order ([REALTIME.md](REALTIME.md)). A gap has the board read again. The line is asked for a sign of life every 15 seconds and tried again later and later, half a minute at most. It goes out like any request (§1a): our own hosts, the web view's cookies, no redirect; the server takes it by its `Origin`. |
