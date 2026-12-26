@@ -360,6 +360,8 @@ private struct Fit: View {
                 Pixels("minus", size: 16)
                 Slider(value: Binding(get: { fit.scale / fit.widest }, set: { fit = fit.zoomed(to: $0 * fit.widest) }), in: 1 ... PhotoFit.closest)
                     .tint(Look.ink)
+                    // iOS draws the track for a dark screen, which cannot be seen on a light backdrop.
+                    .background { Capsule().fill(Look.ink.opacity(0.25)).frame(height: 6) }
                     .accessibilityLabel("Zoom")
                 Pixels("plus", size: 16)
             }
