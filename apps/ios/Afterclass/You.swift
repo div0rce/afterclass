@@ -417,9 +417,9 @@ struct StreakCard: View {
             .accessibilityHidden(true)
     }
 
-    /// Every place a freeze can sit, stacked no taller than the fire. The whole stack is one key to the shop.
+    /// Every place a freeze can sit, stacked no taller than the fire. The whole stack is one key to the freeze in the shop.
     private var freezes: some View {
-        Button { router.open("/shop") } label: {
+        Button { router.open("/shop#freezes") } label: {
             VStack(spacing: 8) {
                 ForEach(Array(streak.ice.enumerated()), id: \.offset) { _, ice in
                     Block(ice: ice, color: Self.ice, frost: Self.frost)

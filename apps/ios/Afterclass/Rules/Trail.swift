@@ -7,6 +7,8 @@ struct Page: Hashable {
     let path: String
     var query: String?
     var web: URL?
+    /// What follows "#": the part of the screen the address names.
+    var spot: String?
 
     /// Signing in and setting up are over once they lead somewhere: the way back must not go through them again.
     var passing: Bool {

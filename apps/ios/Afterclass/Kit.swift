@@ -103,11 +103,6 @@ struct Tickets: View {
     }
 }
 
-extension Int {
-    /// "1,250", as the site writes it.
-    var said: String { formatted(.number.locale(Locale(identifier: "en_US"))) }
-}
-
 /// A line that reports what just happened, read out by VoiceOver.
 struct Notice: View {
     enum Tone { case info, good, bad }
@@ -188,12 +183,5 @@ struct Choices: View {
         }
         .padding(.horizontal, -16)
         .sensoryFeedback(.selection, trigger: value)
-    }
-}
-
-extension String {
-    /// Safe as one step of an address.
-    var escaped: String {
-        addingPercentEncoding(withAllowedCharacters: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? self
     }
 }

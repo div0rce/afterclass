@@ -20,8 +20,10 @@ const drawn = [.../static let paths: \[String\] = \[([^\]]*)\]/.exec(screens)[1]
 /** Tabs whose front has a view in Swift (`Front.face`): anything but a plain `.web`. */
 const fronts = ['feed', 'arcade', 'room'].filter((tab) => !new RegExp(`case \\.${tab}: \\.web\\n`).test(screens)).map((tab) => `/${tab}`);
 drawn.push(...fronts);
+/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the shop's aisles, and what its tray holds. */
+const INSIDE = { '/shop': ['room', 'frames', 'banners', 'titles', 'tray', 'sure', 'wear', 'freeze'] };
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */
-const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])];
+const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])].flatMap((screen) => [{ screen }, ...(INSIDE[screen] ?? []).map((part) => ({ screen, part }))]);
 
 const { Client } = createRequire(new URL('../../packages/db/package.json', import.meta.url))('pg');
 const db = new Client({ connectionString: DATABASE_URL });
@@ -45,18 +47,18 @@ const session = (await player.cookies()).find((c) => c.name === 'ac_session').va
 /** What the app asked the server so far, by its own name for itself. */
 const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
 const bad = [];
-for (const [i, screen] of shots.entries()) {
+for (const [i, { screen, part }] of shots.entries()) {
   try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
   const before = asked();
-  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen);
+  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen, ...(part ? ['-rehearse-part', part] : []));
   // The first launch on a fresh phone is slow; a page on the site also has to load.
   await sleep(i === 0 ? 25000 : 9000);
-  const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${screen.slice(1).replaceAll('/', '-')}.png`);
+  const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${[screen.slice(1).replaceAll('/', '-'), ...(part ? [part] : [])].join('-')}.png`);
   simctl('io', PHONE, 'screenshot', file);
-  if (asked() === before) bad.push(`${screen}: the app never reached the server, so the picture is of its "no signal"`);
+  if (asked() === before) bad.push(`${screen} ${part ?? ''}: the app never reached the server, so the picture is of its "no signal"`);
   // A crash leaves the home screen: the app has to be still there.
-  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
-  console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen} ${part ?? ''}: the app is gone`);
+  console.log(`${screen} ${part ?? ''} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
 }
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {
