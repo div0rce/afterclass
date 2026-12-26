@@ -31,6 +31,14 @@ extension [Page] {
         }
         return trail + [screen]
     }
+
+    /// The trail once the player backs out of signing in or setting up: what it was opened over. Nothing when neither is on top.
+    var backedOut: [Page]? {
+        guard last?.passing == true else { return nil }
+        var trail = self
+        while trail.last?.passing == true { trail.removeLast() }
+        return trail
+    }
 }
 
 enum Named {

@@ -152,6 +152,9 @@ extension Browser {
             // Only ever another tab or a Swift screen; anything else stays the page's own business.
             let url = (ask["url"] as? String).flatMap(URL.init(string:))
             replyHandler(url.map { site.owns($0) && route($0) } ?? false, nil)
+        case "back":
+            // The first screen of signing in has nowhere to go back to by itself.
+            replyHandler(leave(), nil)
         case "feel":
             Native.feel(ask["kind"] as? String ?? "")
             replyHandler(true, nil)

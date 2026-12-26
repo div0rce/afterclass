@@ -47,6 +47,7 @@ final class Router: ObservableObject {
         let here = tab
         let made = Browser(site: site, tab: here, over: url)
         made.route = { [weak self] url in self?.take(url, from: here, over: true) ?? false }
+        made.leave = { [weak self] in self?.backOut(of: here) ?? false }
         return made
     }
 
@@ -73,10 +74,7 @@ final class Router: ObservableObject {
     private func take(_ url: URL, from asking: MainTab, over: Bool = false) -> Bool {
         guard url.host?.lowercased() == site.root else { return false }
         // Back out of signing in leads to the site's front door. Over a Swift screen, that is the screen it was opened from.
-        if over, url.path.isEmpty || url.path == "/", trails[asking]?.last?.passing == true {
-            trails[asking]?.removeLast()
-            return true
-        }
+        if over, url.path.isEmpty || url.path == "/", backOut(of: asking) { return true }
         switch MainTab.move(to: url.path, from: asking, over: over, drawn: Drawn.has) {
         case .here:
             guard MainTab.standing(at: url.path) == asking else { return false }
@@ -105,6 +103,13 @@ final class Router: ObservableObject {
             show(owner)
             return true
         }
+    }
+
+    /// Out of signing in, back to what it was opened over: false when it stands over nothing of the app's.
+    private func backOut(of tab: MainTab) -> Bool {
+        guard let left = trails[tab]?.backedOut else { return false }
+        trails[tab] = left
+        return true
     }
 
     /// Back to a tab's Swift front, with the address when it says more than "this tab".

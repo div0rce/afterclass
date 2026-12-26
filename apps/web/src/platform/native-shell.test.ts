@@ -210,6 +210,13 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
     expect(router).toContain('where key != tab || trails[key]?.isEmpty == false { browser.stale = true }');
   });
 
+  it('the first screen of signing in goes back to the Swift screen it was opened over', () => {
+    const bridge = /case "back":[\s\S]*?(?=\n {8}case )/.exec(shell('Native.swift'))?.[0] ?? '';
+    expect(bridge).toContain('replyHandler(leave(), nil)');
+    expect(shell('Browser.swift')).toContain('var leave: () -> Bool = { false }');
+    expect(shell('Router.swift')).toContain('made.leave = { [weak self] in self?.backOut(of: here) ?? false }');
+  });
+
   it('an answer for the last player is dropped, and a page put away is let go', () => {
     expect(shell('Session.swift')).toContain('asked == turn else { return }');
     expect(shell('Browser.swift')).toContain('addScriptMessageHandler(Ear(self)');

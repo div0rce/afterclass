@@ -27,6 +27,8 @@ final class Browser: NSObject, ObservableObject {
     let view: WKWebView
     /// Offers an address to the app first (`Router.take`): true when it was opened on another tab or in Swift.
     var route: (URL) -> Bool = { _ in false }
+    /// Backs out of signing in (`Router.backOut`): false for a tab's own page, which has its own history to go back in.
+    var leave: () -> Bool = { false }
     /// What this page shows was the last player's: it starts over when its tab is next up.
     var stale = false
     private var watch: NSKeyValueObservation?
