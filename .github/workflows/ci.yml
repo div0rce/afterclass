@@ -443,7 +443,7 @@ jobs:
 
       - name: Where a tap goes and what a request carries (the shell's rules and characters, run without a phone)
         run: |
-          swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak}.swift apps/ios/Checks/main.swift -o "$RUNNER_TEMP/shell-checks"
+          swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak,MakerRules,SelfieRead}.swift apps/ios/Checks/main.swift apps/ios/Checks/making.swift -o "$RUNNER_TEMP/shell-checks"
           "$RUNNER_TEMP/shell-checks"
 
       - name: Pick a simulator

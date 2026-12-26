@@ -5,7 +5,7 @@ import SwiftUI
 
 enum Drawn {
     /// Exact paths on the platform root.
-    static let paths: [String] = ["/notifications", "/shop", "/locker", "/you"]
+    static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/character"]
 
     static func has(_ path: String) -> Bool { paths.contains(path) }
 }
@@ -58,6 +58,7 @@ struct Screens: View {
         case "/shop": Shop()
         case "/locker": Locker()
         case "/you": You()
+        case "/character": CharacterScreen()
         default: EmptyView()
         }
     }
@@ -172,7 +173,7 @@ struct Bare: View {
 }
 
 /// iOS turns its own swipe from the left edge off when the navigation bar is hidden. This keeps it.
-private struct SwipeBack: UIViewControllerRepresentable {
+struct SwipeBack: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Holder { Holder() }
     func updateUIViewController(_ holder: Holder, context: Context) {}
 

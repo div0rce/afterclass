@@ -1,5 +1,5 @@
 // The shell's rules about where a tap goes and which cookie goes with a request, run without a phone (docs/IOS.md §4):
-//   swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak}.swift apps/ios/Checks/main.swift -o /tmp/shell-checks && /tmp/shell-checks
+//   swiftc apps/ios/Afterclass/{Site,MainTab,Jar,Figure,Fire,Streak,MakerRules,SelfieRead}.swift apps/ios/Checks/main.swift apps/ios/Checks/making.swift -o /tmp/shell-checks && /tmp/shell-checks
 // Run it from the root of the repository: it reads the character art and the site's pictures from there.
 import Foundation
 
@@ -134,6 +134,9 @@ check("the clock counts whole minutes", Streak.left(until: noon.addingTimeInterv
 check("and stops at nothing", Streak.left(until: noon, now: noon.addingTimeInterval(90)) == Streak.Left(hours: 0, minutes: 0))
 check("the clock reads as on the site", Streak.Left(hours: 4, minutes: 5).short == "4h 05m")
 check("the end of the day is read as the server sends it", card.cases[0].answer.ends != nil)
+
+// The maker offers what the site's offers, and reads a photo as the site does (making.swift).
+making(art)
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)
