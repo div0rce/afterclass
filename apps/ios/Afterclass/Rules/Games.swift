@@ -12,4 +12,8 @@ enum Games {
         "hunt": "THE HUNT",
         "valentine": "VALENTINE",
     ]
+    /// The campuses a visitor can look at.
+    static let campuses: [(slug: String, title: String)] = [
+        ("rutgers", "Rutgers Quad"),
+    ]
 }

@@ -1,10 +1,10 @@
-// Friends in the iPhone app (apps/ios/Afterclass/Friends.swift, docs/IOS.md §1a) against the site's: the games'
+// Friends and scores in the iPhone app (apps/ios/Afterclass/Friends.swift and Scores.swift, docs/IOS.md §1a) against the site's: the games'
 // names are written for it from the registry, a day has the site's words, and so has the screen. After changing
 // one, run `npx vitest run src/platform/native-social.test.ts -u` in apps/web.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { GAMES, currentGame } from '@quad/config';
+import { GAMES, currentGame, listTenants } from '@quad/config';
 import { dayLabel } from './social';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
@@ -14,7 +14,8 @@ const site = read('../app/(platform)/friends/page.tsx') + read('./social.tsx');
 describe('friends in the iPhone app', () => {
   it('knows the games by the site\'s names', async () => {
     const names = GAMES.map((g) => `        ${JSON.stringify(g.id)}: ${JSON.stringify(g.name)},`).join('\n');
-    const file = `// Written from the site's game registry by apps/web/src/platform/native-social.test.ts. Do not edit: change it there,\n// then run that test with \`-u\`.\n\nenum Games {\n    /// The game friends are invited to.\n    static let current = ${JSON.stringify(currentGame().id)}\n    static let names: [String: String] = [\n${names}\n    ]\n}\n`;
+    const campuses = listTenants().filter((t) => t.status === 'active').map((t) => `        (${JSON.stringify(t.slug)}, ${JSON.stringify(t.publicTitle)}),`).join('\n');
+    const file = `// Written from the site's game registry by apps/web/src/platform/native-social.test.ts. Do not edit: change it there,\n// then run that test with \`-u\`.\n\nenum Games {\n    /// The game friends are invited to.\n    static let current = ${JSON.stringify(currentGame().id)}\n    static let names: [String: String] = [\n${names}\n    ]\n    /// The campuses a visitor can look at.\n    static let campuses: [(slug: String, title: String)] = [\n${campuses}\n    ]\n}\n`;
     await expect(file).toMatchFileSnapshot('../../../ios/Afterclass/Rules/Games.swift');
   });
 
@@ -28,6 +29,21 @@ describe('friends in the iPhone app', () => {
     for (const words of ['You both leave each other’s friends list. They are not told.', 'You stop being friends, and neither of you can find, add or invite the other. They are not told. You can unblock them here later.', 'Find a player by username', 'Wants to be friends (', 'Waiting on them (', 'Nobody here yet', 'Get your invite link', 'Request cancelled.', ' are friends.']) {
       expect(site, words).toContain(words);
       expect(swift, words).toContain(words);
+    }
+  });
+
+  it('says the scores in the site\'s words', () => {
+    const page = read('../app/(platform)/scores/page.tsx');
+    const app = read('../../../ios/Afterclass/Scores.swift');
+    const listed = (name: string): string[] => {
+      const body = page.slice(page.indexOf(`const ${name}`)).split('};')[0] ?? '';
+      return [...body.slice(body.indexOf('{')).matchAll(/: '([^']+)'/g)].map((m) => m[1] ?? '');
+    };
+    const words = ['SCOPES', 'PERIODS', 'NOBODY', 'HOW'].flatMap(listed);
+    expect(words).toHaveLength(14);
+    for (const line of [...words, 'Sign in to see this board', 'You are not in a crew yet', 'Add friends to see how you compare', 'You are not on this board yet. ', 'Load more']) {
+      expect(page, line).toContain(line);
+      expect(app, line).toContain(line);
     }
   });
 });
