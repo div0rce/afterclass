@@ -156,6 +156,24 @@ describe('the friends on the couch', () => {
     expect(readFileSync(new URL('../../../ios/Afterclass/Lounge.swift', import.meta.url), 'utf8')).toContain(`i == 2 ? ${HA_AT} : -${HA_AT}`);
   });
 
+  it('have nothing half shown over them: the name and the lights are clear of the line of steps, or not there', () => {
+    // By size of cell: how high a scene has to be, under the phone's clock, for each to be up. Cells over the bottom
+    // of the scene are 330 less the wall's 130, less how far the floor is sunk.
+    const css = readFileSync(new URL('./lounge.css', import.meta.url), 'utf8');
+    const from = (cell: number, floor: number, cells: number): number => (330 - 130 - floor + cells) * cell + 28;
+    const [NAME, LIGHTS] = [24, 3];
+    const shown = [...css.matchAll(/@container \((max|min)-height: (\d+)px\) \{\s*\.lg-(sign|string) \{\s*opacity: ([01])/g)].map(([, end, px, what, on]) => {
+      expect(on).toBe(end === 'min' ? '1' : '0');
+      return [what, Number(px) + (end === 'max' ? 1 : 0)] as const;
+    });
+    const wanted = [[3, 46], [8 / 3, 46], [4, 24], [5, 24]].map(([cell, floor]) => [Math.ceil(from(cell!, floor!, NAME)), Math.ceil(from(cell!, floor!, LIGHTS))]);
+    expect(shown.filter(([what]) => what === 'sign').map(([, px]) => px)).toEqual(wanted.map(([name]) => name));
+    expect(shown.filter(([what]) => what === 'string').map(([, px]) => px)).toEqual(wanted.map(([, lights]) => lights));
+    // Asked of what is left under the clock, not of the whole scene.
+    expect(css).toMatch(/\.lg \{[^}]*box-sizing: border-box;[^}]*padding-top: env\(safe-area-inset-top\);[^}]*container-type: size;/);
+    expect(readFileSync(new URL('../../../ios/Afterclass/Rules/LoungeRules.swift', import.meta.url), 'utf8')).toContain(`case name = ${330 - 130 - 46 + NAME}, lights = ${330 - 130 - 46 + LIGHTS}`);
+  });
+
   it('hold a phone that is drawn as one', () => {
     const [sitting, playing] = (['sit', 'play'] as const).map((pose) => renderToStaticMarkup(<Whole look={LOOK} pose={pose} />));
     expect(playing).not.toBe(sitting);

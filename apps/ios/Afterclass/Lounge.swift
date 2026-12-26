@@ -52,6 +52,8 @@ struct Lounge: View {
     var typing = false
     /// Each new number gets a laugh out of everybody.
     var cheer = 0
+    /// How much of its top is under the phone's own clock.
+    var clock: CGFloat = 0
     /// The player is in: their phone is out too, nobody stops laughing, and paper falls.
     var party = false
 
@@ -71,14 +73,17 @@ struct Lounge: View {
             let grid = Spot(cell: cell, x: (space.size.width / 2 * scale).rounded() / scale, y: CGFloat(LoungeRules.sky) * cell)
             let tall = CGFloat(LoungeRules.sky + LoungeRules.foot) * cell
             let face = (x: grid.x + CGFloat(rules.yours) * cell, y: grid.y + CGFloat(rules.book.faceY) * cell)
-            world(grid, signed: LoungeRules.signed(width: space.size.width, height: space.size.height))
+            let clear = space.size.height - clock
+            world(grid, signed: LoungeRules.shows(.name, cell: cell, height: clear), lit: LoungeRules.shows(.lights, cell: cell, height: clear))
                 .frame(width: space.size.width, height: tall, alignment: .topLeading)
+                // It moves as one thing. Without this each drawing in it finds its own way to where it is going, and one
+                // that is new on a beat is there before the rest.
+                .geometryGroup()
                 // The face in the seat comes to the middle, and the friends stay at its shoulders.
                 .scaleEffect(near ? (space.size.width <= 380 ? 1.6 : 5.0 / 3) : 1, anchor: UnitPoint(x: face.x / max(space.size.width, 1), y: face.y / tall))
                 .offset(x: near ? -CGFloat(rules.yours) * cell : 0, y: near ? 4 * cell : 0)
                 .animation(calm ? nil : .timingCurve(0.3, 0.9, 0.3, 1, duration: 0.42), value: near)
                 .offset(y: typing ? CGFloat(LoungeRules.sunk) * cell : 0)
-                .animation(calm ? nil : .timingCurve(0.3, 0.9, 0.3, 1, duration: 0.26), value: typing)
                 .frame(width: space.size.width, height: space.size.height, alignment: .bottom)
         }
         .background(Color(hex: 0x3A2F9E))
@@ -118,7 +123,7 @@ struct Lounge: View {
     private var you: String? { if case .taken(let look) = seat { look } else { nil } }
 
     @ViewBuilder
-    private func world(_ grid: Spot, signed: Bool) -> some View {
+    private func world(_ grid: Spot, signed: Bool, lit: Bool) -> some View {
         let happy = party || cheered.map { beat - $0 < LoungeRules.cheer } == true
         let acts = rules.acts(beat, happy: happy)
         let places = rules.places
@@ -127,10 +132,10 @@ struct Lounge: View {
 
         ZStack(alignment: .topLeading) {
             Placed(name: "room", grid: grid)
-            // Close up they would hang over how far along you are.
+            // Close up, and over a tall panel, they would hang across how far along you are.
             Placed(name: beat % 2 == 1 ? "lights.odd" : "lights.even", grid: grid)
-                .opacity(near ? 0 : 1)
-                .animation(calm ? nil : .linear(duration: 0.2), value: near)
+                .opacity(near || !lit ? 0 : 1)
+                .animation(calm ? nil : .linear(duration: 0.2), value: near || !lit)
             if signed {
                 Word("AFTERCLASS", size: 13, spacing: 0.02, color: 0x0B0D1C, edge: 2).at(0, -11, grid)
                 Word("AFTERCLASS", size: 13, spacing: 0.02, color: 0xFFD635).at(0, -12, grid)

@@ -10,6 +10,9 @@
 
   position: absolute;
   inset: 0;
+  box-sizing: border-box;
+  /* Nothing in here is moved by it. The sizes asked about below are of what is left under the phone's clock. */
+  padding-top: env(safe-area-inset-top);
   container-type: size;
 }
 
@@ -95,9 +98,17 @@
   font-size: 42px;
 }
 
-/* The name is up there only when all of it is in view, clear of the line of steps over it. */
-@container (max-height: 614px) {
+/* What is up on the wall shows only while all of it is clear of the line of steps, which comes 18px down with
+   10px of air under it. The top of the name is 178 cells over the bottom of the scene, ink and all, and the top of
+   the lights 157. A half shown bulb, or a letter touching the line, reads as a mistake (first-run.test.tsx). */
+@container (max-height: 561px) {
   .lg-sign {
+    opacity: 0;
+  }
+}
+
+@container (max-height: 498px) {
+  .lg-string {
     opacity: 0;
   }
 }
@@ -108,8 +119,14 @@
     --lg-near: 1.6;
   }
 
-  @container (min-height: 480px) {
+  @container (min-height: 503px) {
     .lg-sign {
+      opacity: 1;
+    }
+  }
+
+  @container (min-height: 447px) {
+    .lg-string {
       opacity: 1;
     }
   }
@@ -129,8 +146,14 @@
     --lg-near: 1.5;
   }
 
-  @container (max-height: 830px) {
+  @container (max-height: 827px) {
     .lg-sign {
+      opacity: 0;
+    }
+  }
+
+  @container (max-height: 743px) {
+    .lg-string {
       opacity: 0;
     }
   }
@@ -142,8 +165,14 @@
     --lg-near: 1.4;
   }
 
-  @container (max-height: 1030px) {
+  @container (max-height: 1027px) {
     .lg-sign {
+      opacity: 0;
+    }
+  }
+
+  @container (max-height: 922px) {
+    .lg-string {
       opacity: 0;
     }
   }
