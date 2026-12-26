@@ -249,30 +249,18 @@ a.ac-whatnext-band:active .ac-whatnext-pixel {
   }
 }
 
-/* Between a phone and that, the name needs the room its picture takes to stay on one line. */
-@container whatnext (min-width: 400px) and (max-width: 439.98px) {
+/* A phone: an offer's name is one long word, and it needs the room its picture takes. */
+@container whatnext (max-width: 439.98px) {
   .ac-whatnext--offer .ac-sprite {
     display: none;
   }
 }
 
-/* A phone: an offer's name is one long word, so its bubble gives it all the room it has. */
-@container whatnext (max-width: 399.98px) {
-  .ac-whatnext--offer .ac-whatnext-say {
-    gap: 7px;
-    padding-inline: 9px 10px;
-  }
-}
-
-/* A small phone: the name needs the room its picture takes. */
+/* A small phone. */
 @container whatnext (max-width: 350px) {
   .ac-whatnext-say {
     gap: 8px;
     padding: 8px;
-  }
-
-  .ac-whatnext--offer .ac-sprite {
-    display: none;
   }
 }
 
