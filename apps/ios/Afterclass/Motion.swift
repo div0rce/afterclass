@@ -107,6 +107,9 @@ final class Motion: ObservableObject {
         leave()
     }
 
+    /// Whether a tab has had something to show since the app started.
+    func came(_ tab: MainTab) -> Bool { there.contains(tab) }
+
     private func leave(anyway: Bool = false) {
         guard let trip, !leaving, anyway || (pulledUp && there.contains(trip.to)) else { return }
         leaving = true

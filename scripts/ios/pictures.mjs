@@ -3,7 +3,7 @@
 // one that is still the site's page "web-…", from the app's own list (apps/ios/Afterclass/Screens.swift),
 // so neither is ever taken for the other.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -170,24 +170,29 @@ await shoot(PHONE, 'first', 25000, {}, '-rehearse-open', '/room');
 await part('from tab to tab', async () => {
   stop(PHONE);
   const stops = ['arcade', 'feed', 'arcade', 'room', 'feed', 'room', 'arcade', 'room', 'feed'];
+  const walked = path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'walk.txt');
+  rmSync(walked, { force: true });
+  const came = () => (existsSync(walked) ? readFileSync(walked, 'utf8').split('\n') : []);
   const film = path.join(OUT, 'walk.mov');
   const camera = spawn('xcrun', ['simctl', 'io', PHONE, 'recordVideo', '--codec', 'h264', '--force', film], { stdio: 'ignore' });
   const done = new Promise((resolve) => { camera.once('exit', resolve); });
   try {
     await sleep(3000);
     simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-walk', stops.join(','), '-rehearse-after', '9');
-    await sleep(42000);
+    // Nine seconds to the first stop, and five at most at each (`Ride.Stop`). An app that locks writes no more.
+    for (const end = Date.now() + 60_000; Date.now() < end && came().length < stops.length; ) await sleep(500);
+    await sleep(1000);
   } finally {
     camera.kill('SIGINT');
     await done;
   }
-  // Every tab was reached, each with its bar and only the room without, and the bus came for the room, both ways, and
-  // left again: a locked app stops writing (Dec 25: the second visit to the room).
-  const walked = path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'walk.txt');
-  const came = existsSync(walked) ? readFileSync(walked, 'utf8') : '';
-  const meant = stops.map((tab, i) => `${tab} ${tab === 'room' ? 'bare' : 'bar'}${tab === 'room' || stops[i - 1] === 'room' ? ' by bus' : ''}`).join('\n');
-  console.log(`walk: ${came.replaceAll('\n', ', ')}`);
-  if (came !== meant) bad.push(`from tab to tab: meant ${meant.replaceAll('\n', ', ')}; came to ${came.replaceAll('\n', ', ') || 'nothing'}`);
+  // Every tab was reached and had something to show, each with its bar and only the room without, and the bus came for the
+  // room, both ways, and left again: a locked app stops writing (Dec 25: the second visit to the room). What is in brackets
+  // was measured, how long the bus waited and the app stood still, and is there to be read.
+  const meant = stops.map((tab, i) => `${tab} ${tab === 'room' ? 'bare' : 'bar'}${tab === 'room' || stops[i - 1] === 'room' ? ' by bus' : ''}`).join(', ');
+  console.log(`walk: ${came().join(', ')}`);
+  const plain = came().map((line) => line.replace(/ \(.*\)$/, '')).join(', ');
+  if (plain !== meant) bad.push(`from tab to tab: meant ${meant}; came to ${plain || 'nothing'}`);
   if (process.env.IOS_PICTURES_IN_LOG) {
     const small = path.join(tmpdir(), 'walk.mp4');
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', film, '-vf', 'fps=30,scale=390:-2', '-an', '-crf', '30', small]);

@@ -138,3 +138,41 @@ extension Ride.Art.Campus {
         return day == 1 || day == 7 ? home?.weekend ?? weekend : home?.weekday ?? weekday
     }
 }
+
+extension Ride {
+    /// One stop of the filmed walk from tab to tab (`Rehearsal`). The app looks at itself many times a second, and
+    /// this says how long to go on looking and what the stop came to.
+    struct Stop {
+        /// How long a thumb stays on a tab. While the bus waits for one it is longer, since the Mac that films is slow,
+        /// but it ends before the bus gives up: by then the tab must have said by itself that it was there.
+        static let stay = 3.0
+        static let most = Ride.giveUp - 0.3
+
+        let tab: MainTab
+        let rides: Bool
+        /// When the bus drove off, in seconds from the tap.
+        private(set) var left: Double?
+        /// The longest the app went without an answer.
+        private(set) var stuck = 0.0
+        private var last = 0.0
+
+        init(_ tab: MainTab, rides: Bool) { (self.tab, self.rides) = (tab, rides) }
+
+        /// False once the stop is over. `gone`: no bus is waiting for the tab.
+        mutating func look(at seconds: Double, gone: Bool) -> Bool {
+            stuck = max(stuck, seconds - last)
+            last = seconds
+            if rides, gone, left == nil, seconds < Self.most { left = seconds }
+            if rides, left == nil { return seconds < Self.most }
+            // It is seen without the bus too, as a player sees it.
+            return seconds < max(Self.stay, (left ?? 0) + 0.5)
+        }
+
+        /// In brackets what was measured, which nothing is held to.
+        func said(bar: Bool) -> String {
+            let bus = !rides ? "" : left == nil ? " and the bus still there" : " by bus"
+            let times = (left.map { [String(format: "bus left at %.1f s", $0)] } ?? []) + [String(format: "stuck for %.1f s", stuck)]
+            return "\(tab.rawValue) \(bar ? "bar" : "bare")\(bus) (\(times.joined(separator: ", ")))"
+        }
+    }
+}

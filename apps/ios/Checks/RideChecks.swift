@@ -50,6 +50,23 @@ func rideChecks() {
     }
     check("the bus takes as long as on the site", Ride.pullUp == rides.pullUp && Ride.driveOff == rides.driveOff && Ride.giveUp == rides.giveUp)
     check("the bus to the room drives right, and back left", Ride.side(from: .feed, to: .room) == .right && Ride.side(from: .arcade, to: .room) == .right && Ride.side(from: .room, to: .feed) == .left)
+    // The filmed walk: a look every tenth of a second, at a tab the bus leaves for after so long.
+    func stop(rides: Bool = true, leaves: Double, skips: ClosedRange<Double>? = nil) -> (said: String, took: Double) {
+        var stop = Ride.Stop(.room, rides: rides)
+        var ticks = 0
+        while true {
+            let now = Double(ticks) / 10
+            if skips?.contains(now) != true, !stop.look(at: now, gone: now >= leaves) { return (stop.said(bar: false), now) }
+            ticks += 1
+        }
+    }
+    let quick = stop(leaves: 0.7), slow = stop(leaves: 4.5), late = stop(leaves: Ride.giveUp), none = stop(rides: false, leaves: 0)
+    check("a stop where the bus leaves soon is three seconds long", quick == ("room bare by bus (bus left at 0.7 s, stuck for 0.1 s)", 3))
+    check("a slow tab is waited for, and then seen without the bus", slow == ("room bare by bus (bus left at 4.5 s, stuck for 0.1 s)", 5))
+    check("a tab the bus gives up on has not been reached", late.said == "room bare and the bus still there (stuck for 0.1 s)" && late.took < Ride.giveUp)
+    check("a stop with no ride says so", none == ("room bare (stuck for 0.1 s)", 3))
+    let froze = stop(leaves: Ride.giveUp, skips: 4 ... 5.5)
+    check("an app that stands still past the moment the bus gives up does not pass", froze.said == "room bare and the bus still there (stuck for 1.7 s)")
     for sky in [Ride.Sky.day, .dusk, .night] {
         for name in [Ride.street(sky), Ride.bus(sky, .left), Ride.bus(sky, .right)] {
             check("\(name) is in the app", FileManager.default.fileExists(atPath: "apps/ios/Afterclass/Ride/\(name).png"))
