@@ -143,6 +143,23 @@ describe('O-01', () => {
     expect(await readsOf('O-01')).toHaveLength(1);
   });
 
+  it('taken two weeks late, counts nothing from after its date', async () => {
+    const rotation = await crowd(40);
+    await offers('bandit', await crowd(40), 10, 3, 20);
+    await offers('rotation', rotation, 10, 1, 20);
+    // While the server was off: rotation has ten good days, and new players come who are not of these 56 days.
+    const versions = [await policyId('next-baseline')];
+    const policy = `${platform.BASELINE_POLICY}+${platform.offerPolicyName('rotation')}`;
+    await prisma.decision.createMany({ data: rotation.flatMap((userId) => Array.from({ length: 10 }, (_, d) => ({
+      tenantId: TENANT_ID, userId, surface: 'home', policy, policyVersions: versions, action: 'plus_offer', candidates: [], createdAt: on(57 + d), outcome: 'acted', outcomeAt: on(57 + d, HOUR),
+    }))) });
+    await prisma.experimentExposure.createMany({ data: (await crowd(5)).map((userId) => ({ experiment: platform.OFFERS_EXPERIMENT, tenantId: TENANT_ID, userId, arm: 'rotation', zeroCharges: false, createdAt: on(58) })) });
+    await look(on(70));
+    const [read] = await readsOf('O-01');
+    expect(read).toMatchObject({ due: on(56), at: on(70), verdict: 'met', winner: 'bandit' });
+    expect((read?.numbers as unknown as platform.Reading).control).toMatchObject({ players: 40, units: 400, metric: { value: 0.1 } });
+  });
+
   it('gives everyone rotation when fewer bandit players came back on day 7, whatever it sold', async () => {
     await offers('bandit', await crowd(40), 10, 5, 19);
     await offers('rotation', await crowd(40), 10, 1, 20);
@@ -229,10 +246,41 @@ describe('M-01', () => {
     expect((await readsOf('M-01'))[0]).toMatchObject({ verdict: 'not_met', because: 'back the next day fell', winner: 'start' });
   });
 
+  it('at its second read does not take a visit that was deleted for one that never happened', async () => {
+    const begin = new Date('2027-03-01T00:00:00Z');
+    const dayAt = (n: number, hour: number): Date => new Date(begin.getTime() + n * DAY + hour * HOUR);
+    const versions = [await policyId('next-baseline')];
+    // Every other day in the first two weeks and the last two, and back the day after each time.
+    const days = [1, 3, 5, 7, 41, 43, 45, 47];
+    const cards = async (arm: feed.LearnArm, done: number): Promise<string[]> => {
+      const ids = await crowd(120);
+      await prisma.feedShow.createMany({ data: ids.flatMap((userId) => days.flatMap((n) => Array.from({ length: 5 }, (_, slot) => {
+        const at = dayAt(n, 16);
+        return { tenantId: TENANT_ID, userId, day: at.toISOString().slice(0, 10), slot, kind: 'board', item: `b${slot}`, random: false, arm, situation: 'day-new', servedAt: at, shownAt: at, doneAt: slot < done ? at : null };
+      }))) });
+      return ids;
+    };
+    const [learned, start] = [await cards('learned', 3), await cards('start', 1)];
+    // The learned half comes back to its room, which only a visit says; the other to the homepage, whose decisions are kept 90 days.
+    await prisma.sitting.createMany({ data: learned.flatMap((userId) => days.map((n) => ({ tenantId: TENANT_ID, userId, startedAt: dayAt(n + 1, 16), endedAt: dayAt(n + 1, 17), firstSurface: 'room', lastSurface: 'room' }))) });
+    await prisma.decision.createMany({ data: start.flatMap((userId) => days.map((n) => ({ tenantId: TENANT_ID, userId, surface: 'home', policy: 'baseline-1', policyVersions: versions, action: 'none', candidates: [], createdAt: dayAt(n + 1, 16) }))) });
+    await started('M-01', begin);
+    await platformRepo.judge.record({ experiment: 'M-01', kind: 'read', due: dayAt(14, 0), at: dayAt(14, 0), verdict: 'short', because: 'test', winner: null, numbers: {} });
+
+    await platformRepo.sittings.sweep(new Date(dayAt(56, 0).getTime() - platform.SITTING_KEEP_DAYS * DAY));
+    expect(await prisma.sitting.count()).toBe(120 * 4);
+    await look(dayAt(56, 0), { feed: { learnFrom: 20270301 } });
+    const read = (await readsOf('M-01'))[1];
+    expect(read).toMatchObject({ verdict: 'met', winner: 'learned' });
+    // The cards of all eight days, and the return after the four whose visits are still stored.
+    const back = { n: 480, value: 1 };
+    expect(read?.numbers).toMatchObject({ test: { units: 960, metric: { value: 0.6 }, guards: { 'back the next day': back } }, control: { units: 960, metric: { value: 0.2 }, guards: { 'back the next day': back } } });
+  });
+
   it('counts a visit late in the evening on the campus day, not the UTC one', async () => {
     const [id] = await crowd(1) as [string];
     await shows('start', [id], 1, false); // March 1 and 3
-    const row = async () => (await platformRepo.judge.feedArms({ from: FROM, until: '2027-03-02', zones: new Map([[TENANT_ID, 'America/New_York']]) }))[0];
+    const row = async () => (await platformRepo.judge.feedArms({ from: FROM, until: '2027-03-02', backFrom: FROM, at: on(30), zones: new Map([[TENANT_ID, 'America/New_York']]) }))[0];
     // 9 PM on March 1 in New Brunswick is March 2 in UTC: the same day here, so not a return.
     await prisma.sitting.create({ data: { tenantId: TENANT_ID, userId: id, startedAt: new Date('2027-03-02T02:00:00Z'), endedAt: new Date('2027-03-02T02:05:00Z'), firstSurface: 'feed', lastSurface: 'feed' } });
     expect(await row()).toMatchObject({ days: 1, back: 0 });
@@ -257,6 +305,26 @@ describe('C-01', () => {
     const numbers = read?.numbers as unknown as platform.Reading;
     expect(numbers.gap?.value).toBeCloseTo((60 * 499) / 310, 6);
     expect(numbers.gap?.low).toBeGreaterThan(0);
+  });
+
+  it('taken late, counts no payment, visit or player from after its date', async () => {
+    const [brain, rules] = [await crowd(310), await crowd(310)];
+    await half('brain', brain, 90, 499, 10);
+    await half('rules', rules, 30, 499, 10);
+    // While the server was off, the rules half pays more and visits more.
+    await prisma.moneyEvent.createMany({ data: rules.map((userId) => ({ id: `late_${userId}`, source: 'plus', kind: 'paid', ref: `late_${userId}`, amountCents: 999, currency: 'usd', at: on(57), tenantId: TENANT_ID, userId, decisionAction: null, postedAt: on(57) })) });
+    await visit(rules, 3, 57);
+    await look(on(60));
+    const read = (await readsOf('C-01')).find((r) => r.kind === 'read');
+    expect(read).toMatchObject({ due: on(56), at: on(60), verdict: 'met', winner: 'brain' });
+    expect((read?.numbers as unknown as platform.Reading).gap?.value).toBeCloseTo((60 * 499) / 310, 6);
+  });
+
+  it('taken so late that no visit is left, says it is short: a guard nobody could measure did not hold', async () => {
+    await half('brain', await crowd(310), 90, 499, 10);
+    await half('rules', await crowd(310), 30, 499, 10);
+    await look(on(88));
+    expect((await readsOf('C-01')).find((r) => r.kind === 'read')).toMatchObject({ due: on(56), verdict: 'short', winner: null, because: 'too few players in brain to read "visit days"' });
   });
 
   it('stops at a weekly look, for good, when its half is leaving; a week of good news decides nothing', async () => {
