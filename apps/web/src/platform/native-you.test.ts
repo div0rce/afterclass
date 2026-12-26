@@ -139,8 +139,9 @@ describe('the You page in the iPhone app (docs/IOS.md §1a)', () => {
       expect(card, words).toContain(words);
       expect(you, words).toContain(words);
     }
-    expect(read('./sponsor-line.tsx')).toContain('Your coupon codes');
-    expect(you).toContain('Your coupon codes');
+    // The deals from shops have a test of their own (native-deals.test.tsx).
+    expect(page).toContain('MyCoupons');
+    expect(you).toContain('DealList(');
   });
 
   it('prints no sentence about the streak: where it stands is only heard', () => {

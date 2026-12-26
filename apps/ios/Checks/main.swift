@@ -89,6 +89,7 @@ check("nor another version's", Figure(look: "2" + someone.dropFirst(), art: art)
 check("the stand-in for an unknown look is a character", Figure(look: art.fallback, art: art) != nil)
 
 streakChecks()
+dealChecks()
 showingChecks()
 
 print(failed == 0 ? "all hold" : "\(failed) failed")

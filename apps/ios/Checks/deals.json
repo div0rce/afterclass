@@ -1,0 +1,901 @@
+{
+ "heading": "Your deals",
+ "handle": "night_owl",
+ "left": 1744200,
+ "times": {
+  "checkMs": 10000,
+  "lostMs": 30000,
+  "asks": 30,
+  "minutes": 30
+ },
+ "cases": [
+  {
+   "name": "good any",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "any",
+    "state": "ready",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "20% off, $18 or more",
+   "line": "As often as you like.",
+   "key": "Activate",
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "As often as you like, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "good day",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "day",
+    "state": "ready",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "20% off, $18 or more",
+   "line": "Once a day.",
+   "key": "Activate",
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "Once a day, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "good week",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "week",
+    "state": "ready",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "20% off, $18 or more",
+   "line": "Once a week.",
+   "key": "Activate",
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "Once a week, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "good month",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "month",
+    "state": "ready",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "20% off, $18 or more",
+   "line": "Once a month.",
+   "key": "Activate",
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "Once a month, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "good once",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "once",
+    "state": "ready",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "20% off, $18 or more",
+   "line": "Good once, by Jan 30.",
+   "key": "Activate",
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "Once, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "that is running",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "week",
+    "state": "active",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 1744200,
+    "againOn": null
+   },
+   "text": "20% off, $18 or more",
+   "line": "On now.",
+   "key": "Show it",
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "Once a week, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "used until a new week",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "week",
+    "state": "used",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": "2027-01-11"
+   },
+   "text": "20% off, $18 or more",
+   "line": "Used. Yours again Monday, Jan 11.",
+   "key": null,
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "Once a week, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "used until a new year",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "week",
+    "state": "used",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": "2027-01-01"
+   },
+   "text": "20% off, $18 or more",
+   "line": "Used. Yours again Friday, Jan 1.",
+   "key": null,
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "Once a week, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "used for good",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "once",
+    "state": "used",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "20% off, $18 or more",
+   "line": "Used.",
+   "key": null,
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "Once, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "that is over",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "week",
+    "state": "over",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "20% off, $18 or more",
+   "line": "Over.",
+   "key": null,
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "Once a week, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "with cents in its minimum",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1250,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "week",
+    "state": "ready",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "20% off, $12.50 or more",
+   "line": "Once a week.",
+   "key": "Activate",
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$12.50 or more",
+     "at Look Burgers",
+     "Once a week, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$12.50 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "with a few cents in it",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": 1005,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "week",
+    "state": "ready",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "20% off, $10.05 or more",
+   "line": "Once a week.",
+   "key": "Activate",
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "$10.05 or more",
+     "at Look Burgers",
+     "Once a week, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "$10.05 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "with no minimum",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "20% off",
+    "minCents": null,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "week",
+    "state": "ready",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "20% off",
+   "line": "Once a week.",
+   "key": "Activate",
+   "long": false,
+   "said": {
+    "ask": [
+     "20% off",
+     "at Look Burgers",
+     "Once a week, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "20% off",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "with a long offer",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "Free topping on any large drink",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "week",
+    "state": "ready",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "Free topping on any large drink, $18 or more",
+   "line": "Once a week.",
+   "key": "Activate",
+   "long": true,
+   "said": {
+    "ask": [
+     "Free topping on any large drink",
+     "$18 or more",
+     "at Look Burgers",
+     "Once a week, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "Free topping on any large drink",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  },
+  {
+   "name": "just short of long",
+   "deal": {
+    "id": "deal_1",
+    "sponsor": "Look Burgers",
+    "offer": "xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "minCents": 1800,
+    "look": {
+     "kind": "burger",
+     "color": "#e5484d",
+     "logo": null
+    },
+    "every": "week",
+    "state": "ready",
+    "claimedAt": "2027-01-05T17:00:00.000Z",
+    "redeemBy": "2027-01-30T17:00:00.000Z",
+    "activeMs": 0,
+    "againOn": null
+   },
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxx, $18 or more",
+   "line": "Once a week.",
+   "key": "Activate",
+   "long": false,
+   "said": {
+    "ask": [
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "$18 or more",
+     "at Look Burgers",
+     "Once a week, for 30 minutes. Start it when you pay.",
+     "Activate",
+     "Not yet"
+    ],
+    "live": [
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "$18 or more",
+     "at Look Burgers",
+     "@night_owl",
+     "29:05",
+     "Close"
+    ],
+    "lost": [
+     "No signal",
+     "Your deal comes back when it does.",
+     "Close"
+    ],
+    "elsewhere": [
+     "Open on another screen",
+     "Show it here",
+     "Close"
+    ]
+   }
+  }
+ ],
+ "clocks": [
+  {
+   "ms": -5,
+   "says": "0:00"
+  },
+  {
+   "ms": 0,
+   "says": "0:00"
+  },
+  {
+   "ms": 1,
+   "says": "0:01"
+  },
+  {
+   "ms": 999,
+   "says": "0:01"
+  },
+  {
+   "ms": 1000,
+   "says": "0:01"
+  },
+  {
+   "ms": 1001,
+   "says": "0:02"
+  },
+  {
+   "ms": 59000,
+   "says": "0:59"
+  },
+  {
+   "ms": 59001,
+   "says": "1:00"
+  },
+  {
+   "ms": 60000,
+   "says": "1:00"
+  },
+  {
+   "ms": 545000,
+   "says": "9:05"
+  },
+  {
+   "ms": 1799999,
+   "says": "30:00"
+  },
+  {
+   "ms": 1800000,
+   "says": "30:00"
+  }
+ ],
+ "signs": [
+  {
+   "name": "Look Boba",
+   "lines": [
+    "Look Boba"
+   ]
+  },
+  {
+   "name": "Fourteen chars",
+   "lines": [
+    "Fourteen chars"
+   ]
+  },
+  {
+   "name": "Fifteen charact",
+   "lines": [
+    "Fifteen",
+    "charact"
+   ]
+  },
+  {
+   "name": "Averyverylongname",
+   "lines": [
+    "Averyverylongname"
+   ]
+  },
+  {
+   "name": "The Corner Slice House",
+   "lines": [
+    "The Corner",
+    "Slice House"
+   ]
+  },
+  {
+   "name": "  Two   spaces  in it now ",
+   "lines": [
+    "Two spaces",
+    "in it now"
+   ]
+  },
+  {
+   "name": "A Bakery On The Avenue",
+   "lines": [
+    "A Bakery On",
+    "The Avenue"
+   ]
+  }
+ ],
+ "kinds": [
+  "shop",
+  "pancakes",
+  "pizza",
+  "sandwich",
+  "burger",
+  "tacos",
+  "bagel",
+  "coffee",
+  "boba",
+  "icecream"
+ ]
+}

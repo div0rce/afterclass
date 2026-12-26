@@ -1,6 +1,7 @@
 // Only in a debug build: start the app as a given player on a given screen, so the simulator can be
 // photographed (scripts/ios/pictures.sh, docs/IOS.md §4). The two come in on the launch line:
 //   simctl launch booted <bundle id> -rehearse-session <cookie> -rehearse-open /shop
+// `-rehearse-deal ask` (or live, lost, elsewhere) puts that screen of a shop's deal up over /you.
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -8,6 +9,7 @@ import WebKit
 
 enum Rehearsal {
     static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
+    static var deal: DealScreen.Mode? { UserDefaults.standard.string(forKey: "rehearse-deal").flatMap { DealScreen.Mode(rawValue: $0) } }
     private static var session: String? { UserDefaults.standard.string(forKey: "rehearse-session") }
 
     /// Puts the player's session where a sign-in would have.
