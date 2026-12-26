@@ -518,13 +518,14 @@ enum Report {
         let targetType: String
         let target: String
         let reason: String
+        let note: String?
     }
 
     static let item: [Art.Named] = Art.reasons.filter { $0.key != "name" }
 
     @MainActor
-    static func send(_ type: String, _ target: String, _ reason: String) async throws {
-        let _: Nothing = try await API.shared.send("POST", "/api/v1/reports/content", body: Command(targetType: type, target: target, reason: reason))
+    static func send(_ type: String, _ target: String, _ reason: String, note: String = "") async throws {
+        let _: Nothing = try await API.shared.send("POST", "/api/v1/reports/content", body: Command(targetType: type, target: target, reason: reason, note: note.isEmpty ? nil : note))
     }
 }
 

@@ -7,7 +7,10 @@ enum Drawn {
     /// Exact paths on the platform root.
     static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/daily", "/friends", "/scores", "/achievements", "/invite"]
 
-    static func has(_ path: String) -> Bool { paths.contains(path) }
+    /// Pages with a name at the end of their address, such as a player's "/u/<name>".
+    static let named: [String] = ["/u"]
+
+    static func has(_ path: String) -> Bool { paths.contains(path) || named.contains { Named.end(of: path, under: $0) != nil } }
 }
 
 /// A tab whose front page is drawn in Swift. To draw one: its view in `Fronts`, and here when it shows.
@@ -63,7 +66,7 @@ struct Screens: View {
         case "/scores": Scores(query: page.query)
         case "/achievements": Achievements()
         case "/invite": Invite()
-        default: EmptyView()
+        default: if let name = Named.end(of: page.path, under: "/u") { Profile(handle: name) }
         }
     }
 }

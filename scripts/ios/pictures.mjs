@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { seed } from '../look/seed.mjs';
+import { PEOPLE, seed } from '../look/seed.mjs';
 
 const { PHONE, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const BUNDLE = 'lol.afterclass.app';
@@ -17,9 +17,12 @@ const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { stdio: 
 
 const screens = readFileSync(new URL('../../apps/ios/Afterclass/Screens.swift', import.meta.url), 'utf8');
 const drawn = [.../static let paths: \[String\] = \[([^\]]*)\]/.exec(screens)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+/** Pages with a name at the end (`Drawn.named`): "/u/<name>". */
+const named = [.../static let named: \[String\] = \[([^\]]*)\]/.exec(screens)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 /** Tabs whose front has a view in Swift (`Front.face`): anything but a plain `.web`. */
 const fronts = ['feed', 'arcade', 'room'].filter((tab) => !new RegExp(`case \\.${tab}: \\.web\\n`).test(screens)).map((tab) => `/${tab}`);
 drawn.push(...fronts);
+const inSwift = (screen) => drawn.includes(screen) || named.includes(path.posix.dirname(screen));
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */
 const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])];
 
@@ -45,6 +48,8 @@ const session = await cookie(player);
 const fresh = await cookie(contexts.new);
 /** Screens with more to show than the one player's: who is on it, and what they do just before the app opens. */
 const states = [
+  { name: 'u-self', screen: `/u/${PEOPLE.active}`, as: session },
+  { name: 'u-pal', screen: `/u/${PEOPLE.pal}`, as: session },
   { name: 'daily-start', screen: '/daily', as: fresh },
   // The clock is running: the picture is of the prompt, not of a game that ran out while the app opened.
   { name: 'daily-play', screen: '/daily', as: fresh, first: () => contexts.new.request.post(`${WEB}/api/v1/daily/start`, { data: {} }), wait: 6000 },
@@ -61,7 +66,7 @@ for (const [i, { name, screen, as, first, wait = 9000 }] of all.entries()) {
   simctl('launch', PHONE, BUNDLE, '-rehearse-session', as, '-rehearse-open', screen);
   // The first launch on a fresh phone is slow; a page on the site also has to load.
   await sleep(i === 0 ? 25000 : wait);
-  const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${name}.png`);
+  const file = path.join(OUT, `${inSwift(screen) ? 'swift' : 'web'}-${name}.png`);
   simctl('io', PHONE, 'screenshot', file);
   if (asked() === before) bad.push(`${screen}: the app never reached the server, so the picture is of its "no signal"`);
   // A crash leaves the home screen: the app has to be still there.

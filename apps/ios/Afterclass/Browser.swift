@@ -50,7 +50,7 @@ final class Browser: NSObject, ObservableObject {
         config.userContentController.addUserScript(WKUserScript(source: Native.coverHook, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         // The tab bar is ours, so the site puts its own away, and a link to another tab or a Swift screen asks here first.
         config.userContentController.addUserScript(WKUserScript(source: Native.tabsHook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        config.userContentController.addUserScript(WKUserScript(source: Native.linkHook(root: site.root, own: over == nil ? tab.path : "", others: MainTab.allCases.map(\.path) + Drawn.paths), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.addUserScript(WKUserScript(source: Native.linkHook(root: site.root, own: over == nil ? tab.path : "", others: MainTab.allCases.map(\.path) + Drawn.paths, named: Drawn.named), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
         view.navigationDelegate = self

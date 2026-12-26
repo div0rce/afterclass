@@ -31,8 +31,8 @@ final class Doing: ObservableObject {
     }
 
     @discardableResult
-    func act(_ key: String, _ method: String, _ path: String, done: String? = nil) async -> Bool {
-        await act(key, method, path) { (_: Nothing) in done }
+    func act(_ key: String, _ method: String, _ path: String, body: (any Encodable)? = nil, done: String? = nil) async -> Bool {
+        await act(key, method, path, body: body) { (_: Nothing) in done }
     }
 }
 

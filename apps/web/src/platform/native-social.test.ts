@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { GAMES, currentGame, listTenants } from '@quad/config';
-import { dayLabel } from './social';
+import { dayLabel, monthOf } from './social';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const swift = read('../../../ios/Afterclass/Friends.swift') + read('../../../ios/Afterclass/People.swift');
@@ -22,7 +22,8 @@ describe('friends in the iPhone app', () => {
   it('says a day as the site does', async () => {
     const now = '2026-12-26T00:30:00.000Z';
     const days = ['2026-12-27', '2026-12-26', '2026-12-25', '2026-12-24', '2026-11-28', '2026-03-05', '2026-02-20', '2025-12-31'].map((day) => ({ day, label: dayLabel(day, Date.parse(now)) }));
-    await expect(`${JSON.stringify({ now, days }, null, 1)}\n`).toMatchFileSnapshot('../../../ios/Checks/days.json');
+    const months = ['2026-11-20', '2025-01-01T00:00:00.000Z'].map((day) => ({ day, label: monthOf(day) }));
+    await expect(`${JSON.stringify({ now, days, months }, null, 1)}\n`).toMatchFileSnapshot('../../../ios/Checks/days.json');
   });
 
   it('says the site\'s words', () => {

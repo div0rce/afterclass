@@ -35,15 +35,17 @@ enum Native {
 
     /// A plain tap on a link to another tab, or to a path with a Swift screen, is handed over whole: the
     /// page does not start going there first. `own` is the tab the page stands on.
-    static func linkHook(root: String, own: String, others: [String]) -> String {
+    static func linkHook(root: String, own: String, others: [String], named: [String]) -> String {
         let list = others.filter { $0 != own }.map { "'\($0)'" }.joined(separator: ",")
+        let roots = named.map { "'\($0)/'" }.joined(separator: ",")
         return """
         window.addEventListener('click', function (e) {
           if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
           var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
           if (!a || a.hasAttribute('download')) return;
           var u = new URL(a.href, location.href);
-          if (u.host !== '\(root)' || [\(list)].indexOf(u.pathname) < 0) return;
+          var named = [\(roots)].some(function (r) { var end = u.pathname.slice(r.length); return u.pathname.indexOf(r) === 0 && end && end.indexOf('/') < 0; });
+          if (u.host !== '\(root)' || !named && [\(list)].indexOf(u.pathname) < 0) return;
           e.preventDefault();
           e.stopImmediatePropagation();
           window.webkit.messageHandlers.afterclass.postMessage({ do: 'open', url: u.href });

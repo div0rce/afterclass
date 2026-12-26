@@ -43,6 +43,8 @@ check("signing in from a screen leads back to it, with no sign-in left behind it
 check("and so when it leads to another screen", [you, site("/signin/confirm"), site("/start")].showing(shop) == [you, shop])
 check("a page that only looks like sign-in stays", [site("/signing")].showing(shop) == [site("/signing"), shop])
 check("the same screen asked for something else shows that", [you, shop].showing(Page(path: "/you", query: "a=1")) == [Page(path: "/you", query: "a=1")])
+check("a player's page has their name", Named.end(of: "/u/ada", under: "/u") == "ada")
+check("the list of players, or anything deeper, is none", Named.end(of: "/u", under: "/u") == nil && Named.end(of: "/u/", under: "/u") == nil && Named.end(of: "/u/ada/x", under: "/u") == nil && Named.end(of: "/user/ada", under: "/u") == nil)
 check("the front door is no tab", MainTab.standing(at: "/") == nil)
 
 // Which cookie goes with a request: the session everywhere under the root, nothing to anyone else.

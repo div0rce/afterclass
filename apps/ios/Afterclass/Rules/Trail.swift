@@ -27,3 +27,12 @@ extension [Page] {
         return trail + [screen]
     }
 }
+
+enum Named {
+    /// The one part after `root` in a path: "ada" in "/u/ada". Nothing for the root itself or anything deeper.
+    static func end(of path: String, under root: String) -> String? {
+        guard path.hasPrefix(root + "/") else { return nil }
+        let end = path.dropFirst(root.count + 1)
+        return end.isEmpty || end.contains("/") ? nil : String(end)
+    }
+}

@@ -8,6 +8,13 @@ enum Days {
         return made
     }()
 
+    /// "Nov 2026", from a day or a moment.
+    static func month(_ day: String) -> String {
+        let parts = day.prefix(10).split(separator: "-")
+        guard parts.count == 3, let name = Daily.label(String(day.prefix(10))).split(separator: " ").first else { return day }
+        return "\(name) \(parts[0])"
+    }
+
     /// "today", "yesterday", "Nov 28", or with its year when that is long ago.
     static func label(_ day: String, now: Date) -> String {
         let parts = day.prefix(10).split(separator: "-").compactMap { Int($0) }

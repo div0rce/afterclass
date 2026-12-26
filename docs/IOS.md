@@ -46,6 +46,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 | `/friends` | `Friends.swift`; a player on a row, the keys of a friendship and the word on what happened are in `People.swift` |
 | `/scores` | `Scores.swift`; `board`, `scope` and `period` in the address pick the view, as on the site |
 | `/achievements`, `/invite` | `Achievements.swift`, `Invite.swift`, both on `ForPlayer.swift`: one answer from the server to a signed-in player, with the way in, the wait and the refusal done once. A screen that only reads starts from it |
+| `/u/<name>` | `Profile.swift`, with the report sheet. A page with a name at the end of its address goes in `Drawn.named` instead of `Drawn.paths` |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
 
 Staff and shop-owner pages stay web pages.
@@ -68,7 +69,7 @@ The app draws characters itself, so a list of faces needs no pictures from the s
 
 1. Copy `apps/ios/Config/Local.example.xcconfig` to `Local.xcconfig` (ignored by git) and set `DEVELOPMENT_TEAM`. A free personal team also needs its own `AFTERCLASS_BUNDLE_ID`.
 2. Open `apps/ios/Afterclass.xcodeproj`, pick the phone, Run. Or from a shell:
-   `xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -destination 'generic/platform=iOS' -allowProvisioningUpdates build`
+   `xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -configuration Release -destination 'generic/platform=iOS' -allowProvisioningUpdates build`
 3. A build signed by a free personal team stops opening after 7 days and has no push; rebuild to renew.
 
 ## 3. Before the App Store
