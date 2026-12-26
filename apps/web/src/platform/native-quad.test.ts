@@ -460,7 +460,7 @@ describe('Quad in the iPhone app', () => {
     expect(socket).toContain('URL(string: "wss://\\(host)\\(path)")');
     expect(socket).toContain('forHTTPHeaderField: "Origin"');
     // The session is a cookie for https alone, so it is asked for by that form of the address.
-    expect(socket).toContain('Jar.header(await cookies.allCookies(), for: url)');
+    expect(socket).toContain('try await cookies(for: url)');
     expect(api.match(/= URLSession\(configuration: config, delegate: Straight\(\), delegateQueue: nil\)/g)).toHaveLength(2);
     expect(api).toContain('completionHandler(nil)');
   });

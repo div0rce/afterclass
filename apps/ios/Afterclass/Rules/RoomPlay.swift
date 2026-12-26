@@ -115,6 +115,8 @@ extension Room {
         @ObservationIgnored private var acting = false
         @ObservationIgnored private var sending: Task<Void, Never>?
         @ObservationIgnored private var doing: Task<Void, Never>?
+        /// The room on its way for a visit to its tab (`again`).
+        @ObservationIgnored private var coming: Task<Void, Never>?
         /// Counts the answers, and the times the room was asked for.
         private var reading = 0
         @ObservationIgnored private var asked = 0
@@ -177,11 +179,19 @@ extension Room {
             } catch {}
         }
 
-        /// The room and its shop again: its tab is up again, and the shop may have sold something meanwhile.
+        /// The room and its shop again: its tab is up again, and the shop may have sold something meanwhile. Leaving the tab
+        /// does not take the question back, so on a slow line the next visit finds the answer, and then asks for a newer one.
         func again() async {
-            let stocked = shelf != nil
-            await load()
-            if stocked, home?.mine == true { await stock() }
+            await coming?.value
+            guard !Task.isCancelled else { return }
+            let task = Task {
+                let stocked = shelf != nil
+                await load()
+                if stocked, home?.mine == true { await stock() }
+            }
+            coming = task
+            await task.value
+            if coming == task { coming = nil }
         }
 
         /// Look out of the window: only the sky is taken, so nothing in hand moves.

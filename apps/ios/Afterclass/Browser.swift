@@ -35,6 +35,8 @@ final class Browser: NSObject, ObservableObject {
     var landed: () -> Void = {}
     /// What this page shows was the last player's: it starts over when its tab is next up.
     var stale = false
+    /// A page that waits to load.
+    private var opening: Task<Void, Never>?
     private var watch: NSKeyValueObservation?
     private var shade: NSKeyValueObservation?
     private var saved: [ObjectIdentifier: URL] = [:]
@@ -92,7 +94,13 @@ final class Browser: NSObject, ObservableObject {
     func open(_ url: URL) {
         lost = false
         stale = false
-        view.load(URLRequest(url: url))
+        opening?.cancel()
+        guard Keeper.shared.storing else { return _ = view.load(URLRequest(url: url)) }
+        // Signed in or out in Swift a moment ago: the page loads once the web view knows, so it is never the last player's.
+        opening = Task { [weak self] in
+            await Keeper.shared.stored()
+            if !Task.isCancelled { _ = self?.view.load(URLRequest(url: url)) }
+        }
     }
 
     /// The tab's front page, or its top when it is already there.

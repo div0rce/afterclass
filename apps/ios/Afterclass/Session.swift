@@ -2,7 +2,6 @@
 // session changes in either place (docs/IOS.md §1a).
 import Combine
 import Foundation
-import WebKit
 
 /// GET /api/v1/account, the parts a Swift screen shows. A screen that needs more adds the field here.
 struct Account: Decodable, Equatable {
@@ -41,7 +40,7 @@ struct Account: Decodable, Equatable {
 }
 
 @MainActor
-final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
+final class Session: ObservableObject {
     enum Who: Equatable {
         case unknown
         case nobody
@@ -65,20 +64,17 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
     private static let mark = "ac.start.finished"
     /// A site behind a sign-in wall that has not let the app through yet.
     private var walled = !Site.current.gates.isEmpty
-    private let store = WKWebsiteDataStore.default().httpCookieStore
+    private let cookies = Keeper.shared
     private var held: String?
     private var looked = false
     /// Goes up with every sign-in and sign-out: an answer asked for before one is the last player's, and is dropped.
     private var turn = 0
 
-    override init() {
-        super.init()
-        store.add(self)
-        Task { await look() }
-    }
-
-    func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
-        Task { await look() }
+    init() {
+        cookies.changed = { [weak self] in self?.look() }
+        look()
+        // Never told who holds the phone, the app is as good as out of reach, and says so instead of waiting on.
+        Task { if (try? await cookies.all()) == nil { unreached = who == .unknown } }
     }
 
     /// Ask the server again. A failed request keeps what we knew: only a real answer changes who is playing.
@@ -127,14 +123,16 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
         UserDefaults.standard.set(now, forKey: Self.mark)
     }
 
-    private func look() async {
-        let now = await store.allCookies().first { $0.name == "ac_session" }?.value
+    /// Whose session it is, as soon as the cookies are known: before the answer that changed it is handed on.
+    private func look() {
+        guard let all = cookies.known else { return }
+        let now = all.first { $0.name == "ac_session" }?.value
         if looked && now == held { return }
         let first = !looked
         looked = true
         held = now
         turn += 1
         if !first { changed() }
-        if now == nil && !walled { who = .nobody } else { await refresh() }
+        if now == nil && !walled { who = .nobody } else { Task { await refresh() } }
     }
 }

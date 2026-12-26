@@ -35,6 +35,8 @@ private final class Server: RoomLine {
     private func pass(_ request: String) async throws {
         if let start = holding.first(where: request.hasPrefix) { await withCheckedContinuation { held[start, default: []].append($0) } }
         if let start = refuse.keys.first(where: request.hasPrefix), let no = refuse.removeValue(forKey: start) { throw no }
+        // As the app's own line does.
+        try Task.checkCancellation()
     }
 
     private func answer<Answer: Decodable>(_ body: Any) throws -> Answer {
@@ -374,6 +376,7 @@ func evening(_ told: [String: Any]) async {
         check("and one that was given up on does not open", mine.term == nil && mine.opening == nil)
 
         await visiting(server)
+        await comingAndGoing(server)
     }
 
     // Two answers out of order, and something the shop was asked to show.
@@ -395,6 +398,27 @@ func evening(_ told: [String: Any]) async {
         await sent.load()
         check("and is then in hand", sent.offered?.item.id == "fridge" && sent.inHand == "fridge" && server.asked.isEmpty)
     }
+}
+
+/// The tab of the player's own room, come to and left again while the server takes its time.
+@MainActor
+private func comingAndGoing(_ server: Server) async {
+    let from = server.readings
+    server.hold("GET /api/v1/room")
+    let play = Room.Play(line: server)
+    let first = Task { await play.again() }
+    await settle()
+    first.cancel()
+    let second = Task { await play.again() }
+    await settle()
+    let before = server.readings - from
+    server.release("GET /api/v1/room")
+    await first.value
+    check("a room left before it came is there on the next visit", play.view != nil)
+    await second.value
+    check("which then asks for it as it is now", before == 1 && server.readings - from == 2)
+    await play.again()
+    check("and so does every visit after", server.readings - from == 3)
 }
 
 /// From one room to another without leaving the screen.
