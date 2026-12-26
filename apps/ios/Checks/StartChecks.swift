@@ -109,8 +109,8 @@ func startChecks(_ art: CharacterArt) {
     check("\(site.boards.count) boards come out as the site draws them", site.boards.count == 12 && off.isEmpty)
     check("and so does the snow", site.snow.count == 3 && site.snow.allSatisfy { sum(LoungeRules.snow($0.beat)) == $0.print })
     check("and so does the paper", site.confetti.allSatisfy { one in
-        let bare = Picture(w: 150, h: 284, cells: Array(repeating: nil, count: 150 * 284))
-        let full = LoungeRules.confetti(one.beat).reduce(bare) { $0.with(Picture(w: $1.w, h: $1.h, cells: Array(repeating: $1.color, count: $1.w * $1.h)), x: $1.x + 75, y: $1.y + 130) }
+        let bare = Picture(w: 200, h: 284, cells: Array(repeating: nil, count: 200 * 284))
+        let full = LoungeRules.confetti(one.beat).reduce(bare) { $0.with(Picture(w: $1.w, h: $1.h, cells: Array(repeating: $1.color, count: $1.w * $1.h)), x: $1.x + 100, y: $1.y + 130) }
         return sum(full) == one.print
     })
     let needed = ["room", "lights.even", "lights.odd", "arrow", "nobody", "sign.even", "sign.odd", "daily", "score", "dorm"] + book.pieces.map(\.key)
@@ -118,7 +118,7 @@ func startChecks(_ art: CharacterArt) {
         guard let picture = book.drawing(name)?.picture else { return false }
         return picture.w > 0 && picture.cells.count == picture.w * picture.h && picture.cells.contains { $0 != nil }
     })
-    check("the room is as wide as any iPhone", (book.drawing("room")?.picture.w ?? 0) * 3 >= 440)
+    check("the room is as wide as any iPhone", (book.drawing("room")?.picture.w ?? 0) * 3 >= 440 && Double(book.drawing("room")?.picture.w ?? 0) * 2 >= 393)
     check("three friends on every beat, all of them drawable", book.friends.count == 3 && book.friends.allSatisfy { Figure(look: $0, art: art) != nil }
         && (book.script + book.party).allSatisfy { $0.acts.count == 3 })
     let everybody = (book.script + book.party).flatMap(\.acts) + (0 ..< 24).flatMap { [lounge.you($0, happy: false, party: false), lounge.you($0, happy: true, party: false), lounge.you($0, happy: true, party: true)] }
@@ -139,6 +139,13 @@ func startChecks(_ art: CharacterArt) {
     check("the name is up on the first screen of every iPhone", [(375.0, 667.0, 20.0, 2.0, 210.0), (375, 812, 50, 3, 260), (390, 844, 47, 3, 260), (393, 852, 59, 3, 260), (402, 874, 62, 3, 260), (440, 956, 62, 3, 260)].allSatisfy { wide, tall, clock, scale, panel in
         LoungeRules.shows(.name, cell: LoungeRules.cell(across: wide, scale: scale), height: tall - clock - panel)
     })
+    // As much of the scene as there is over the tallest step's panel ("Pick your class"), the SE's last.
+    check("the TV is clear of the line of steps too, with whole pixels to a cell", [(3.0, 3.0, 363.0), (3, 3, 450), (8.0 / 3, 3, 341), (2.5, 2, 280)].allSatisfy { cell, scale, height in
+        let far = LoungeRules.far(cell: cell, scale: scale, height: height)
+        let pixels = cell * scale * far
+        return abs(pixels - pixels.rounded()) < 0.001 && far <= 1 && Double(LoungeRules.tv) * cell * far + LoungeRules.line <= height
+            && (far == 1 || Double(LoungeRules.tv) * (pixels + 1) / scale + LoungeRules.line > height)
+    } && LoungeRules.far(cell: 3, scale: 3, height: 100) == 2.0 / 3)
     check("a cell is whole pixels on every iPhone", [(320.0, 2.0), (375, 2), (375, 3), (390, 3), (402, 3), (440, 3)].allSatisfy { width, scale in
         let pixels = LoungeRules.cell(across: width, scale: scale) * scale
         return abs(pixels - pixels.rounded()) < 0.001

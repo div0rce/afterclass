@@ -223,6 +223,20 @@ struct LoungeRules {
         min(max(0, Double(Hung.name.rawValue) * cell + steps - height), Double(sunk) * cell)
     }
 
+    /// How many cells the TV's frame comes over the edge of the panel with the couch down, and how far down it has to stay
+    /// for the line of steps to be clear of it.
+    static let tv = 126
+    static let line = 26.0
+
+    /// How far back the camera goes over a panel so tall that the TV would be in the way of the line of steps: a whole
+    /// pixel of the screen to a cell at a time, and not under two points.
+    static func far(cell: Double, scale: Double, height: Double) -> Double {
+        let whole = (cell * scale).rounded()
+        var pixels = whole
+        while pixels - 1 >= 2 * scale, height < Double(tv) * pixels / scale + line { pixels -= 1 }
+        return pixels / whole
+    }
+
     /// Whether it shows: only while all of it is clear of the line of steps over it, with the couch down as far as it goes.
     static func shows(_ hung: Hung, cell: Double, height: Double) -> Bool { height >= Double(hung.rawValue - sunk) * cell + steps }
 }

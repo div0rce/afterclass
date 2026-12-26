@@ -65,8 +65,8 @@ struct Start: View {
                 LinearGradient(stops: [.init(color: wall, location: 0), .init(color: wall, location: 0.6), .init(color: wall.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
                     .frame(height: safe.top + 14).offset(y: -safe.top).opacity(up ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
             }
-            // With a keyboard up it would be drawn across their faces.
-            .overlay(alignment: .top) { if let along = flow.along { Along(at: along.at, of: along.of, calm: calm).opacity(up ? 0 : 1) } }
+            // With a keyboard up it would be drawn across their faces, and up close across the TV.
+            .overlay(alignment: .top) { if let along = flow.along { Along(at: along.at, of: along.of, shows: !up && flow.screen != .name, calm: calm) } }
             .accessibilityHidden(shown == .look)
             // A finger drawn down puts the keyboard away.
             .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { if up, $0.translation.height > 36 { Self.settle() } })
@@ -152,7 +152,7 @@ struct Start: View {
                 flow.sit()
             }
             .overlay(alignment: .bottom) {
-                if let tag = flow.tag { Sticker(name: tag, wide: fit.wide, calm: calm).padding(.bottom, 12) }
+                if let tag = flow.tag { Sticker(name: tag, wide: fit.wide, small: fit.small && flow.screen == .year, calm: calm).padding(.bottom, fit.small && flow.screen == .year ? 4 : 12) }
             }
     }
 
@@ -250,6 +250,8 @@ private extension Start {
     struct Along: View {
         let at: Int
         let of: Int
+        /// It is still said when it is not drawn.
+        let shows: Bool
         let calm: Bool
 
         var body: some View {
@@ -264,6 +266,7 @@ private extension Start {
                     }
                 }
             }
+            .opacity(shows ? 1 : 0)
             .padding(.top, 10)
             .padding(.horizontal, 12)
             .accessibilityElement(children: .ignore)
@@ -277,21 +280,23 @@ private extension Start {
         }
     }
 
-    /// The name on a sticker by the seat. The longer it is the smaller it is set.
+    /// The name on a sticker by the seat. The longer it is the smaller it is set, and smaller again where the camera is
+    /// so far back that it would be over their faces.
     struct Sticker: View {
         let name: String
         let wide: CGFloat
+        let small: Bool
         let calm: Bool
         @State private var stuck = false
 
         var body: some View {
             Text("@\(name)")
-                .font(.custom("DelaGothicOne-Regular", fixedSize: min(20.8, max(11.2, 1.18 * wide / CGFloat(max(name.count, 12))))))
+                .font(.custom("DelaGothicOne-Regular", fixedSize: min(small ? 13.6 : 20.8, max(11.2, (small ? 0.8 : 1.18) * wide / CGFloat(max(name.count, 12))))))
                 .foregroundStyle(Look.ink)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 14)
-                .padding(.top, 7)
-                .padding(.bottom, 9)
+                .padding(.horizontal, small ? 10 : 14)
+                .padding(.top, small ? 3 : 7)
+                .padding(.bottom, small ? 5 : 9)
                 .background(Look.paper, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Look.ink, lineWidth: 3))
                 .rotationEffect(.degrees(-2))

@@ -76,14 +76,20 @@ struct Lounge: View {
             let tall = CGFloat(LoungeRules.sky + LoungeRules.foot) * cell
             let face = (x: grid.x + CGFloat(rules.yours) * cell, y: grid.y + CGFloat(rules.book.faceY) * cell)
             let clear = space.size.height - clock
+            let far = near || typing ? 1 : LoungeRules.far(cell: cell, scale: scale, height: clear)
+            let edge = CGFloat(LoungeRules.foot - LoungeRules.sunk - rules.book.faceY)
             world(grid, signed: settled && LoungeRules.shows(.name, cell: cell, height: clear), lit: settled && !near && LoungeRules.shows(.lights, cell: cell, height: clear))
                 .frame(width: space.size.width, height: tall, alignment: .topLeading)
                 // It moves as one thing. Without this each drawing in it finds its own way to where it is going, and one
                 // that is new on a beat is there before the rest.
                 .geometryGroup()
-                // The face in the seat comes to the middle, and the friends stay at its shoulders.
-                .scaleEffect(near ? (space.size.width <= 380 ? 1.6 : 5.0 / 3) : 1, anchor: UnitPoint(x: face.x / max(space.size.width, 1), y: face.y / tall))
-                .offset(x: near ? -CGFloat(rules.yours) * cell : 0, y: near ? 4 * cell : typing ? 0 : LoungeRules.lowered(cell: cell, height: clear))
+                // The face in the seat comes to the middle, and the friends stay at its shoulders. Going back, the couch
+                // stays on the edge of the panel.
+                .scaleEffect(near ? (space.size.width <= 380 ? 1.6 : 5.0 / 3) : far, anchor: UnitPoint(x: face.x / max(space.size.width, 1), y: face.y / tall))
+                .offset(
+                    x: -CGFloat(rules.yours) * cell * (near ? 1 : 1 - far),
+                    y: near ? 4 * cell : typing ? 0 : LoungeRules.lowered(cell: cell, height: clear) + edge * cell * (1 - far)
+                )
                 .animation(calm ? nil : .timingCurve(0.3, 0.9, 0.3, 1, duration: 0.42), value: near)
                 .offset(y: typing ? CGFloat(LoungeRules.sunk) * cell : 0)
                 .frame(width: space.size.width, height: space.size.height, alignment: .bottom)
