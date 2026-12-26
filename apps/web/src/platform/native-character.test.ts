@@ -45,6 +45,9 @@ function print(picture: character.Picture): number {
   return h;
 }
 
+/** What a person does besides standing, in the order `Checks/main.swift` reads them. */
+const POSES: readonly character.Pose[] = ['sit', 'play', 'laugh', 'cheer'];
+
 /** Every option of every pick at least once, on more than one person, and a crowd made by chance. */
 function people(): readonly string[] {
   const looks = new Set<string>(character.STARTERS);
@@ -82,7 +85,7 @@ describe('a character in the iPhone app', () => {
   it('is held to the site\'s own pictures', async () => {
     const pictures = people().map((look) => {
       const picks = character.parse(look)!;
-      return { look, icon: print(character.icon(picks)), big: print(character.figure(picks, 'big')), room: print(character.figure(picks, 'room')) };
+      return { look, icon: print(character.icon(picks)), big: print(character.figure(picks, 'big')), room: print(character.figure(picks, 'room')), poses: POSES.map((pose) => print(character.figure(picks, 'big', pose))) };
     });
     expect(pictures.length).toBeGreaterThan(1000);
     await expect(lines({ pictures })).toMatchFileSnapshot('../../../ios/Checks/characters.json');

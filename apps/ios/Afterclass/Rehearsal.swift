@@ -35,13 +35,13 @@ enum Rehearsal {
     }
     static var plays: Bool { UserDefaults.standard.bool(forKey: "rehearse-play") }
     static var deal: DealScreen.Mode? { UserDefaults.standard.string(forKey: "rehearse-deal").flatMap { DealScreen.Mode(rawValue: $0) } }
-    private static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
+    static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
     private static var then: String? { UserDefaults.standard.string(forKey: "rehearse-then") }
     private static var walk: [MainTab] { (UserDefaults.standard.string(forKey: "rehearse-walk") ?? "").split(separator: ",").compactMap { MainTab(rawValue: String($0)) } }
     private static var after: Double { UserDefaults.standard.double(forKey: "rehearse-after") }
     /// A place inside the screen: a group of the character maker, a part of one or a step of its photo (`photo`, `fit`, `pick`),
     /// on Quad's board `load`, `practice`, `cheer`, `pick`, `mix` or `place`, on the arcade `deal`, the shop's deal in the slot, taken,
-    /// and in the shop an aisle or something on its tray (`tray`, `sure`, `wear`, `freeze`).
+    /// in the shop an aisle or something on its tray (`tray`, `sure`, `wear`, `freeze`), and at `/start` a screen of first run.
     static var part: String? { UserDefaults.standard.string(forKey: "rehearse-part") }
     /// What is open in the room, or the piece in hand (`RoomScreen`).
     static var room: String? { UserDefaults.standard.string(forKey: "rehearse-room") }

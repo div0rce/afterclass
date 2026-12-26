@@ -139,12 +139,6 @@ final class Browser: NSObject, ObservableObject {
         open(view.url ?? over ?? site.start)
     }
 
-    /// A sign-in link copied from the mail app: open it here so the session lands in the app.
-    func openCopiedLink() {
-        guard let url = UIPasteboard.general.url, site.owns(url) else { return }
-        open(url)
-    }
-
     private func leave(_ url: URL) {
         UIApplication.shared.open(url)
     }

@@ -107,17 +107,17 @@ describe('the whole screen (docs/IOS.md §1)', () => {
     expect(file).toContain('if browser.lost { return false }');
   });
 
-  it('opens on the mark, standing still and without the bar, until the first page is on the glass', () => {
+  it('opens on the mark, standing still, with a bar that never comes and goes, until the first page is on the glass', () => {
     const file = shell('Shell.swift');
     expect(file).toContain('case .wait: Opening()');
     expect(file).toMatch(/else if !browser\.drawn \{\s+Opening\(\)/);
     expect(file.split('struct Opening')[1]?.split('struct Mark')[0]).toContain('.ignoresSafeArea()');
-    expect(shell('Router.swift').split('func isBare')[1]?.split('MainTab.bare')[0]).toContain('face(tab) == .wait { return true }');
+    expect(file.split('private var bare: Bool')[1]).toMatch(/^ \{\s+if browser\.lost \{ return false \}\s+return browser\.ready && /);
   });
 
   it('never stays on the mark when the session cannot be read: the page comes up, and the session is asked for again', () => {
-    expect(shell('Session.swift')).toContain('guard let account else { return missed = who == .unknown }');
-    expect(shell('Screens.swift')).toContain('case .unknown: missed ? .web : .wait');
+    expect(shell('Session.swift')).toContain('if asked == turn { unreached = who == .unknown }');
+    expect(shell('Screens.swift')).toContain('case .unknown: unreached ? .web : .wait');
     expect(shell('Browser.swift').split('didFinish navigation')[1]?.split('didFail')[0]).toContain('landed()');
     expect(shell('Router.swift')).toMatch(/made\.landed = [\s\S]{0,200}session\.who == \.unknown \{ Task \{ await session\.refresh\(\) \} \}/);
   });

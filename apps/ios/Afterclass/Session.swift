@@ -13,22 +13,24 @@ struct Account: Decodable, Equatable {
     var role: String?
     /// False until they make their own character; the site then asks them to.
     var characterMade: Bool?
-    /// Past setup: they picked a name and said what the site needs to know.
+    /// False while first run is still ahead of them.
     var onboarded: Bool?
+    var phoneVerified: Bool?
     var details: Details?
+    var consents: Consents?
 
     struct Details: Decodable, Equatable {
-        /// "adult", "minor", or nothing while the player has not said.
-        var age: String?
+        let graduationYear: Int?
+        /// "adult" or "minor", or nothing while it is not answered.
+        let age: String?
     }
+
+    struct Consents: Decodable, Equatable { let releaseEmail: Bool }
 
     /// They said they are under 18. Never asked is not an answer.
     var minor: Bool { details?.age == "minor" }
-    /// Setup is behind them and the name is their own, not the one an account begins with.
-    var settled: Bool {
-        guard onboarded == true, let handle = card?.handle else { return false }
-        return handle.range(of: "^user_[0-9a-f]{6,10}$", options: .regularExpression) == nil
-    }
+    /// Through first run, with a name of their own.
+    var finished: Bool { !Setup.unfinished(onboarded: onboarded ?? true, handle: card?.handle ?? "") }
 
     var university: University?
 
@@ -46,16 +48,23 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
         case player(Account)
     }
 
-    @Published private(set) var who: Who = .unknown
-    /// Somebody may be playing, and the server could not be asked who: no signal, or a wall in front of the site.
-    @Published private(set) var missed = false
+    @Published private(set) var who: Who = .unknown { didSet { settled() } }
+    /// Nobody knows who is playing, and the server could not be asked.
+    @Published private(set) var unreached = false { didSet { settled() } }
+    /// Somebody has been through first run on this phone. Kept between openings, so the tabs are up at once.
+    private(set) var finished = UserDefaults.standard.bool(forKey: Session.mark)
     /// The player's campus, by slug.
     var campus: String? {
         if case .player(let account) = who { account.university?.slug } else { nil }
     }
     /// Somebody else, or nobody, is playing now.
     var changed: () -> Void = {}
+    /// An answer is in, or there was none: what the app opens on may be another thing now (`door`).
+    var settled: () -> Void = {}
 
+    private static let mark = "ac.start.finished"
+    /// A site behind a sign-in wall that has not let the app through yet.
+    private var walled = !Site.current.gates.isEmpty
     private let store = WKWebsiteDataStore.default().httpCookieStore
     private var held: String?
     private var looked = false
@@ -75,11 +84,47 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
     /// Ask the server again. A failed request keeps what we knew: only a real answer changes who is playing.
     func refresh() async {
         let asked = turn
-        let account: Account? = try? await API.shared.get("/api/v1/account")
+        guard let account: Account = try? await API.shared.get("/api/v1/account") else {
+            if asked == turn { unreached = who == .unknown }
+            return
+        }
+        walled = false
         guard asked == turn else { return }
-        guard let account else { return missed = who == .unknown }
-        missed = false
         who = account.authenticated ? .player(account) : .nobody
+        unreached = false
+        if account.authenticated, account.finished { remember(true) }
+    }
+
+    /// One of our own pages is up, so whatever wall stood in front of the site is behind us.
+    func arrived() {
+        if walled { Task { await refresh() } }
+    }
+
+    /// What the app opens on for whoever is playing (`Setup.door`).
+    var door: Setup.Door {
+        let someone: Setup.Who = switch who {
+        case .unknown: .unknown
+        case .nobody: .nobody
+        case .player(let account): .player(finished: account.finished)
+        }
+        return Setup.door(someone, finished: finished, walled: walled, unreached: unreached)
+    }
+
+    /// The server has just ended this player's first run: known here without asking it again.
+    func finish() {
+        guard case .player(var account) = who else { return }
+        account.onboarded = true
+        who = .player(account)
+        remember(true)
+    }
+
+    /// First run is asked for by name (an account wiped on a test site ends there): it opens at its beginning.
+    func forget() { remember(false) }
+
+    private func remember(_ now: Bool) {
+        guard finished != now else { return }
+        finished = now
+        UserDefaults.standard.set(now, forKey: Self.mark)
     }
 
     private func look() async {
@@ -90,6 +135,6 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
         held = now
         turn += 1
         if !first { changed() }
-        if now == nil { who = .nobody } else { await refresh() }
+        if now == nil && !walled { who = .nobody } else { await refresh() }
     }
 }

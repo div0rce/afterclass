@@ -5,6 +5,13 @@ import SwiftUI
 
 @MainActor
 final class Router: ObservableObject {
+    /// What the app stands in: first run, the tabs, or neither yet. First run stays up until it is done (`begin`).
+    @Published private(set) var door: Setup.Door
+    /// Goes up when first run is to open at its beginning, whoever has been through it on this phone.
+    @Published private(set) var openings = 0
+    /// An address asked for while the tabs were not up. It opens when they are.
+    private(set) var wanted: String?
+
     @Published private(set) var tab: MainTab = .feed
     /// The tab before this one: where leaving the room goes.
     private(set) var before: MainTab?
@@ -33,14 +40,16 @@ final class Router: ObservableObject {
     init(site: Site = .current) {
         self.site = site
         session = Session()
+        door = session.door
         session.changed = { [weak self] in self?.turnover() }
+        session.settled = { [weak self] in self.map { $0.stand(at: $0.session.door) } }
         reminders = Reminders { [weak self] path in self?.open(path) }
     }
 
     func browser(_ tab: MainTab) -> Browser {
         if let known = browsers[tab] { return known }
         let made = Browser(site: site, tab: tab)
-        made.route = { [weak self] url in self?.take(url, from: tab) ?? false }
+        made.route = { [weak self, weak made] url in self?.take(url, from: tab, on: made) ?? false }
         made.landed = { [weak self] in
             // A page came through, so the server can be asked again who is playing.
             if let session = self?.session, session.who == .unknown { Task { await session.refresh() } }
@@ -53,12 +62,12 @@ final class Router: ObservableObject {
     func page(_ url: URL) -> Browser {
         let here = tab
         let made = Browser(site: site, tab: here, over: url)
-        made.route = { [weak self] url in self?.take(url, from: here, over: true) ?? false }
+        made.route = { [weak self, weak made] url in self?.take(url, from: here, over: true, on: made) ?? false }
         made.leave = { [weak self] in self?.backOut(of: here) ?? false }
         return made
     }
 
-    private func face(_ tab: MainTab) -> Front.Face { Front.face(tab, session.who, missed: session.missed) }
+    private func face(_ tab: MainTab) -> Front.Face { Front.face(tab, session.who, unreached: session.unreached) }
     private func drawn(_ tab: MainTab) -> Bool { face(tab) != .web }
 
     /// A tap on the bar. On the tab already up it goes back to that tab's front page.
@@ -67,8 +76,65 @@ final class Router: ObservableObject {
         if trails[next]?.isEmpty == false { trails[next] = [] } else if drawn(next) { tops[next, default: 0] += 1 } else { browser(next).home() }
     }
 
+    /// Who is playing became known, or changed.
+    private func stand(at settled: Setup.Door) {
+        var next = settled
+        #if DEBUG
+        // A photograph of first run, whoever is playing.
+        if Rehearsal.open == Setup.path { next = session.who == .unknown ? .wait : .start }
+        #endif
+        guard door != .start, door != next else { return }
+        door = next
+        guard next == .app, let address = wanted else { return }
+        wanted = nil
+        open(address)
+    }
+
+    /// First run is over, or a player who had been through it is back in: to the tabs, with every page read again, and
+    /// on to the address the server named.
+    func begin(at next: String) {
+        wanted = nil
+        trails = [:]
+        asked = [:]
+        browsers.values.forEach { $0.stale = true }
+        door = .app
+        show(.feed)
+        if next != MainTab.feed.path { open(next) }
+    }
+
+    /// The site sent its page to first run or to sign-in. Both are Swift, so the page stays where it was, and who is
+    /// playing decides what comes up.
+    private func turned(_ page: Browser, to url: URL) {
+        let next = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "next" }?.value
+        let start = MainTab.trimmed(url.path) == Setup.path
+        Task {
+            await session.refresh()
+            if session.door == .start {
+                wanted = next
+                if start, session.who == .nobody { startOver() }
+            } else if let next {
+                // In already, so there was nothing to do there.
+                open(next)
+            } else if !page.ready {
+                page.home()
+            }
+        }
+    }
+
+    /// First run from its beginning, whoever has been through it on this phone.
+    private func startOver() {
+        session.forget()
+        openings += 1
+    }
+
     /// Open a path on our own root, or a whole address on one of our hosts (a game), from a Swift screen or a reminder.
     func open(_ address: String) {
+        guard door == .app else {
+            if let next = Setup.after(address) { wanted = next }
+            // Asked for by name, by nobody in particular (an account that was just deleted): from its beginning.
+            if MainTab.trimmed(address) == Setup.path, session.who == .nobody { startOver() }
+            return
+        }
         let whole = address.hasPrefix("/") && !address.hasPrefix("//") ? "https://\(site.root)\(address)" : address
         guard let url = URL(string: whole), site.owns(url) else { return }
         if take(url, from: tab, over: trails[tab]?.isEmpty == false) { return }
@@ -79,13 +145,17 @@ final class Router: ObservableObject {
     }
 
     /// Another tab's front page or a Swift screen: true when it was opened here, so the page that asked stays put.
-    private func take(_ url: URL, from asking: MainTab, over: Bool = false) -> Bool {
+    private func take(_ url: URL, from asking: MainTab, over: Bool = false, on page: Browser? = nil) -> Bool {
         // A board stands on a game's own host, so it is asked about before the root's paths are.
         if let host = site.board(url) {
             trails[asking] = (trails[asking] ?? []).showing(Page(path: "/canvas", query: url.query, host: host))
             return true
         }
         guard url.host?.lowercased() == site.root else { return false }
+        if Setup.leads(to: MainTab.trimmed(url.path)) {
+            turned(page ?? browser(asking), to: url)
+            return true
+        }
         // Back out of signing in leads to the site's front door. Over a Swift screen, that is the screen it was opened from.
         if over, url.path.isEmpty || url.path == "/", backOut(of: asking) { return true }
         switch MainTab.move(to: url.path, from: asking, over: over, drawn: Drawn.has) {
@@ -153,9 +223,7 @@ final class Router: ObservableObject {
     }
 
     func isBare(_ tab: MainTab) -> Bool {
-        // The mark alone, as the app opens: the bar comes once, with the page, and never goes away again under it.
-        if trails[tab]?.isEmpty != false, face(tab) == .wait { return true }
-        return MainTab.bare(tab, top: trails[tab]?.last, drawn: drawn(tab), asked: bared[tab] ?? [])
+        MainTab.bare(tab, top: trails[tab]?.last, drawn: drawn(tab), asked: bared[tab] ?? [])
     }
 
     func bare(_ page: Browser, _ on: Bool) {
@@ -174,7 +242,10 @@ final class Router: ObservableObject {
     }
 
     /// The Swift screen the player is looking at, or nothing when it is a page of the site.
-    var front: String? { front(of: tab) }
+    var front: String? {
+        guard door == .app else { return door == .start ? Setup.path : nil }
+        return front(of: tab)
+    }
 
     private func front(of tab: MainTab) -> String? {
         if let top = trails[tab]?.last { return top.web == nil ? top.path : nil }

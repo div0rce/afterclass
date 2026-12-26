@@ -1,19 +1,22 @@
 'use client';
 
-// apps/web — first run (docs/FRONTEND.md §9b): one flow, left to right, from the first open to the first
-// game. You finish a picture on Quad, sign in to the seat that is kept for you, say who you are, and try the
-// daily and your room with one tap each. Signing in is a step of it, so /signin and /start draw the same
-// screens; /signin only opens on the email. Everything happens in one lounge (lounge.tsx) that stays on
-// screen the whole way; first.tsx slides the steps under it.
+// apps/web — first run (docs/FRONTEND.md §9b): one flow, left to right, from the first open into the app. You
+// see what Afterclass is on the lounge's own screen, sign in to the seat that is kept for you, say who you are
+// and put something in your room. No game is explained here: each does that itself the first time it is opened.
+// Signing in is a step, so /signin and /start draw the same screens; /signin only opens on the email.
+// Everything happens in one lounge (lounge.tsx) that stays on screen the whole way; first.tsx slides the steps
+// under it.
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { character, platform } from '@quad/core';
 import { afterSignIn, signOut } from '@/auth/auth-client';
 import { api, useApi } from './api';
 import { Bones, First, Keys, type View } from './first';
+import { leaveFor, useWasOn } from './first-back';
 import { feel } from './feed-juice';
-import { PIECE_KEYS, PieceArt, TOPPING_NAMES, ToppingArt, pieceName, quad, type Piece, type Topping } from './lounge-art';
-import { THEIRS } from './lounge';
+import { PIECE_KEYS, PieceArt, pieceName, type Piece } from './lounge-art';
+import { showAt, showsFor, useBeat, type Show } from './lounge';
 import { Maker } from './maker';
+import { backInApp } from './native';
 import { Sprite } from './pixels';
 import { usePlayer, type Player } from './player';
 import { stepAt, stepsFor, unfinished, type Step } from './setup';
@@ -21,6 +24,7 @@ import { shareLink } from './share';
 import { CodeStep, EmailStep, markPending, usePending } from './sign-in';
 import { Texts } from './texts';
 import { Notice, Tickets } from './ui';
+import { hasBefore, type Trail } from './ways-back';
 
 const SHAPE = /^[a-zA-Z0-9_-]{3,24}$/;
 
@@ -44,6 +48,12 @@ function remember(step: Step | null): void {
   }
 }
 
+/** The email as far as it was typed, for whoever stops to read the Terms. Kept by this page alone: a reload forgets it. */
+let typedEmail = '';
+const keepEmail = (value: string): void => {
+  typedEmail = value;
+};
+
 /** Where Afterclass opens, for whoever came from nowhere in particular. */
 const HOME = '/feed';
 
@@ -64,12 +74,21 @@ async function out(): Promise<void> {
   window.location.assign('/start');
 }
 
-/** On to where first run was headed. The API checked this destination; it may be a game's own site. */
-function leave(done: platform.CompleteOnboardingResponse): void {
-  window.location.assign(done.next);
+/**
+ * Back from sign-in, opened by its own door: to the screen it was opened from, in the iPhone app or on the
+ * site. Answers false when it was opened from nowhere, and nothing has moved.
+ */
+async function backToWhereTheyWere(): Promise<boolean> {
+  if (await backInApp()) return true;
+  if (!hasBefore((window as { navigation?: Trail }).navigation)) return false;
+  window.history.back();
+  return true;
 }
 
-/** How long everybody cheers for what you did before the next step comes by itself. */
+/** On to where first run was headed. The API checked this destination; it may be a game's own site. */
+const leave = (done: platform.CompleteOnboardingResponse): void => void leaveFor(done.next);
+
+/** How long everybody laughs along with what you did before the next step comes by itself. */
 const CHEER_MS = 1500;
 
 /** Runs something once, a moment from now; asking again starts the moment over, and leaving forgets it. */
@@ -97,44 +116,55 @@ function useAvailability(wanted: string, mine: string): 'free' | 'taken' | null 
   return seen?.name === wanted ? (seen.taken ? 'taken' : 'free') : null;
 }
 
-/* ---- One pixel -------------------------------------------------------------------------------------------- */
+/* ---- The opening -------------------------------------------------------------------------------------------- */
 
-const PAINTS = ['Red', 'Gold', 'Green', 'Sky', 'Violet', 'Pink'] as const;
+/** What Afterclass is: a line for each thing the screen on the wall is showing, set in two rows. */
+export const LINES: Readonly<Record<Show, readonly [string, string]>> = {
+  sign: ['Class', 'is out.'],
+  quad: ['A new game', 'every week.'],
+  daily: ['One to play', 'every day.'],
+  room: ['And a room', 'that’s yours.'],
+};
 
-/** The whole game in one tap: a picture everybody is making, and the pixel that is missing is yours. */
-function PixelStep({ mine, onPaint, onDone }: { readonly mine: string | null; readonly onPaint: (color: string) => void; readonly onDone: () => void }): ReactElement {
-  const soon = useSoon();
+/** The line that goes with what is on. Whoever is not shown it move is told all of it at once (start.css). */
+function Line({ shows }: { readonly shows: readonly Show[] }): ReactElement {
+  const { show } = showAt(useBeat(), shows);
+  return (
+    <span className="st-lines">
+      <span className="st-whole">{shows.map((s) => LINES[s].join(' ')).join(' ')}</span>
+      {shows.map((s) => (
+        <span key={s} className="st-line" aria-hidden="true" {...(s === show ? { 'data-on': '' } : {})}>
+          <span>{LINES[s][0]}</span>
+          <span>{LINES[s][1]}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** One way on, for somebody new and for somebody coming back: the email after it knows which. */
+function WelcomeStep({ onDone }: { readonly onDone: () => void }): ReactElement {
   return (
     <div className="st-step">
-      <div className="st-paints" role="group" aria-label="Pick a color for your pixel">
-        {PAINTS.map((name) => (
-          <button
-            key={name}
-            type="button"
-            className="st-paint"
-            style={{ background: quad(name) }}
-            aria-label={name}
-            aria-pressed={mine === quad(name)}
-            onClick={() => {
-              feel('mark');
-              onPaint(quad(name));
-              soon(onDone);
-            }}
-          />
-        ))}
-      </div>
-      <p className="st-fine">
-        <button type="button" className="st-link" onClick={onDone}>
-          I have an account
+      <Keys>
+        <button type="button" className="st-key" onClick={onDone}>
+          Take your seat
         </button>
-      </p>
+      </Keys>
+      <p className="st-fine">Been here before? Same way in.</p>
     </div>
   );
 }
 
 /* ---- Who you are ------------------------------------------------------------------------------------------ */
 
-function NameStep({ player, draft, onDraft, onDone }: { readonly player: Player; readonly draft: string; readonly onDraft: (value: string) => void; readonly onDone: () => void }): ReactElement {
+/** What a step has to say when it is the last one and first run would not end: the same key asks again. */
+interface Ending {
+  readonly leaving: boolean;
+  readonly failed: string;
+}
+
+export function NameStep({ player, draft, leaving, failed, onDraft, onDone }: Ending & { readonly player: Player; readonly draft: string; readonly onDraft: (value: string) => void; readonly onDone: () => void }): ReactElement {
   const { refresh } = usePlayer();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -157,6 +187,7 @@ function NameStep({ player, draft, onDraft, onDone }: { readonly player: Player;
         return;
       }
       await refresh();
+      setBusy(false);
     }
     onDone();
   }
@@ -195,16 +226,16 @@ function NameStep({ player, draft, onDraft, onDone }: { readonly player: Player;
         />
         {tone === 'good' ? <Sprite name="check" size={22} /> : null}
       </div>
-      {problem ? (
-        <Notice tone="bad">{problem}</Notice>
+      {problem || failed ? (
+        <Notice tone="bad">{problem || failed}</Notice>
       ) : (
         <span id="st-name-hint" className={tone ? `st-hint st-hint--${tone}` : 'st-hint'} aria-live="polite">
           {hint}
         </span>
       )}
       <Keys>
-        <button type="submit" className="st-key" disabled={busy}>
-          {busy ? 'Saving…' : 'Continue'}
+        <button type="submit" className="st-key" disabled={busy || leaving}>
+          {busy || leaving ? 'Saving…' : 'Continue'}
         </button>
       </Keys>
       <p className="st-fine">
@@ -234,7 +265,7 @@ function Pennant({ year }: { readonly year: number }): ReactElement {
  * Graduation year and the age answer (docs/PROFILES.md "Details"): two taps, saved together. The
  * server will not end first run without both, so there is no Skip here.
  */
-function ClassStep({ player, years, onBack, onDone }: { readonly player: Player; readonly years: readonly number[]; readonly onBack: () => void; readonly onDone: () => void }): ReactElement {
+function ClassStep({ player, years, onDone }: { readonly player: Player; readonly years: readonly number[]; readonly onDone: () => void }): ReactElement {
   const { refresh } = usePlayer();
   const [year, setYear] = useState<number | null>(player.details.graduationYear);
   const [adult, setAdult] = useState<boolean | null>(player.details.age === null ? null : player.details.age === 'adult');
@@ -289,7 +320,7 @@ function ClassStep({ player, years, onBack, onDone }: { readonly player: Player;
         ))}
       </fieldset>
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
-      <Keys back={onBack}>
+      <Keys>
         <button type="submit" className="st-key" disabled={busy}>
           {busy ? 'Saving…' : 'Continue'}
         </button>
@@ -321,16 +352,17 @@ function LookStep({ player, onDone }: { readonly player: Player; readonly onDone
  * The same phone form as settings. It has forms of its own, so this step is not one. There is no
  * way past it but a verified number: the server refuses to end first run without one.
  */
-function PhoneStep({ onBack, onDone }: { readonly onBack: (() => void) | undefined; readonly onDone: () => void }): ReactElement {
+export function PhoneStep({ leaving, failed, onDone }: Ending & { readonly onDone: () => void }): ReactElement {
   const { player } = usePlayer();
   return (
     <div className="st-step">
       <p className="st-hint">One account per player. No texts unless you switch them on.</p>
       <Texts bare />
-      <Keys back={onBack}>
+      {failed ? <Notice tone="bad">{failed}</Notice> : null}
+      <Keys>
         {player?.phoneVerified ? (
-          <button type="button" className="st-key" onClick={onDone}>
-            Continue
+          <button type="button" className="st-key" disabled={leaving} onClick={onDone}>
+            {leaving ? 'One moment…' : 'Continue'}
           </button>
         ) : null}
       </Keys>
@@ -338,52 +370,12 @@ function PhoneStep({ onBack, onDone }: { readonly onBack: (() => void) | undefin
   );
 }
 
-/* ---- Two games, one tap each -------------------------------------------------------------------------------- */
-
-const TOPPINGS = Object.keys(TOPPING_NAMES) as readonly Topping[];
-
-/** The daily's one rule, tried: everybody on the couch has given the same answer. */
-function DailyStep({ yours, onAnswer, onBack, onDone }: { readonly yours: Topping | null; readonly onAnswer: (kind: Topping) => void; readonly onBack: () => void; readonly onDone: () => void }): ReactElement {
-  const soon = useSoon();
-  return (
-    <div className="st-step">
-      <div className="st-picks" role="group" aria-label="Name a pizza topping. Your friends all say pepperoni.">
-        {TOPPINGS.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            className="st-pick"
-            aria-label={TOPPING_NAMES[kind]}
-            aria-pressed={yours === kind}
-            onClick={() => {
-              feel(kind === THEIRS ? 'wrong' : 'right');
-              onAnswer(kind);
-              if (kind !== THEIRS) soon(onDone);
-            }}
-          >
-            <ToppingArt kind={kind} />
-          </button>
-        ))}
-      </div>
-      <p className="st-hint" role="status">
-        {yours === null ? 'The Daily: five questions, every day.' : yours === THEIRS ? 'Everyone said that. Try another.' : 'Nobody else said that!'}
-      </p>
-      <Keys back={onBack}>
-        <button type="button" className="st-key st-key--quiet" onClick={onDone}>
-          {yours !== null && yours !== THEIRS ? 'Next' : 'Skip'}
-        </button>
-      </Keys>
-    </div>
-  );
-}
+/* ---- Your room ------------------------------------------------------------------------------------------------ */
 
 /** Your room, tried: tap a piece and it drops in. They are the ones a new room is given. */
-function RoomStep({ pieces, busy, problem, onPlace, onBack, onDone }: {
+export function RoomStep({ pieces, leaving, failed, onPlace, onDone }: Ending & {
   readonly pieces: readonly Piece[];
-  readonly busy: boolean;
-  readonly problem: string;
   readonly onPlace: (pieces: readonly Piece[]) => void;
-  readonly onBack: () => void;
   readonly onDone: () => void;
 }): ReactElement {
   const soon = useSoon();
@@ -409,10 +401,10 @@ function RoomStep({ pieces, busy, problem, onPlace, onBack, onDone }: {
           </button>
         ))}
       </div>
-      {problem ? <Notice tone="bad">{problem}</Notice> : <p className="st-hint">These are yours. So is the bed.</p>}
-      <Keys back={onBack}>
-        <button type="button" className={pieces.length ? 'st-key' : 'st-key st-key--quiet'} disabled={busy} onClick={onDone}>
-          {busy ? 'One moment…' : pieces.length ? 'Done' : 'Skip'}
+      {failed ? <Notice tone="bad">{failed}</Notice> : <p className="st-hint">These are yours. So is the bed.</p>}
+      <Keys>
+        <button type="button" className={pieces.length ? 'st-key' : 'st-key st-key--quiet'} disabled={leaving} onClick={onDone}>
+          {leaving ? 'One moment…' : pieces.length ? 'Done' : 'Skip'}
         </button>
       </Keys>
     </div>
@@ -483,11 +475,11 @@ export interface StartProps {
   readonly placeholder?: string;
   /** The request carried a sign-in cookie, so there may be an account to wait for before anything is drawn. */
   readonly known?: boolean;
-  /** Whether the daily is on. Nobody is taught a game they cannot open. */
+  /** Whether the daily is on. The screen on the wall shows nothing that cannot be opened. */
   readonly daily?: boolean;
 }
 
-const WAIT: View = { screen: 'wait', title: '', body: <Bones />, lounge: { channel: { on: 'boards' }, seat: 'open' } };
+const WAIT: View = { screen: 'wait', title: '', body: <Bones />, lounge: { channel: { on: 'sign' }, seat: 'open' } };
 
 export function Start({ next, door = false, placeholder = 'you@school.edu', known = false, daily = true }: StartProps): ReactElement {
   const { player, refresh } = usePlayer();
@@ -498,10 +490,13 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
 
   // Before there is an account.
   const pending = usePending();
-  const [mine, setMine] = useState<string | null>(null);
-  const boards = { on: 'boards', mine } as const;
-  const [asked, setAsked] = useState(door);
-  const [email, setEmail] = useState('');
+  const channel = { on: 'shows', shows: showsFor(daily) } as const;
+  // On the email: they went on to it (or back to the opening), or came in by its door, or came back to it
+  // from reading the Terms.
+  const [asked, setAsked] = useState<boolean | null>(null);
+  const wasAsked = useWasOn('email');
+  const [email, setEmail] = useState(() => typedEmail);
+  useEffect(() => keepEmail(email), [email]);
   const [sentTo, setSentTo] = useState('');
   const waiting = sentTo !== '' || pending;
   // The code was right: the code step stays up, busy, until everything the next one needs is here.
@@ -512,8 +507,7 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
   const [at, setAt] = useState<string | null>(null);
   // The steps an account that comes back already through first run is asked, or null for a new one. Decided
   // once, so a step does not vanish under the player the moment it is answered.
-  const [back, setBack] = useState<readonly Step[] | null | undefined>(undefined);
-  const [topping, setTopping] = useState<Topping | null>(null);
+  const [missing, setMissing] = useState<readonly Step[] | null | undefined>(undefined);
   const [pieces, setPieces] = useState<readonly Piece[]>([]);
   const [cheer, setCheer] = useState(0);
   const [leaving, setLeaving] = useState(false);
@@ -524,16 +518,16 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
 
   const ready = player ? offer.data !== undefined && texts.data !== undefined : false;
   const named = player ? !platform.isPlaceholderHandle(player.card.handle) : false;
-  if (player && ready && back === undefined) setBack(player.onboarded ? stepsFor({ onboarded: true, named }, { phone, daily }) : null);
-  const steps = back ?? stepsFor({ onboarded: false, named }, { phone, daily });
+  if (player && ready && missing === undefined) setMissing(player.onboarded ? stepsFor({ onboarded: true, named }, { phone }) : null);
+  const steps = missing ?? stepsFor({ onboarded: false, named }, { phone });
 
   // Someone who has been through first run and is missing nothing has no business here: send them on. The
   // last screen, once it is showing, leaves by its own key.
-  const settled = player !== null && player !== undefined && !done && !entered && !unfinished({ onboarded: player.onboarded, handle: player.card.handle }) && (door || back?.length === 0);
+  const settled = player !== null && player !== undefined && !done && !entered && !unfinished({ onboarded: player.onboarded, handle: player.card.handle }) && (door || missing?.length === 0);
   useEffect(() => {
     if (!settled) return;
     markPending(false); // signed in some other way (the link): the code this tab waited for is spent
-    if (door) window.location.replace(afterSignIn({ onboarded: true, next }, '/'));
+    if (door) void leaveFor(afterSignIn({ onboarded: true, next }, '/'));
     else void complete(next).then((ended) => (typeof ended === 'string' ? setProblem(ended) : leave(ended)));
   }, [settled, door, next]);
 
@@ -548,7 +542,7 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
   /** The code was right. A player goes on to where they were headed; a new account carries on from here. */
   async function signedIn(answer: platform.ConfirmSignInResponse): Promise<void> {
     if (answer.onboarded) {
-      window.location.replace(afterSignIn(answer, next ?? HOME));
+      void leaveFor(afterSignIn(answer, next ?? HOME));
       return;
     }
     setEntered(true);
@@ -564,33 +558,30 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         screen: 'code',
         title: 'Check your email.',
         along: along(1),
-        lounge: { channel: boards, seat: 'nobody' },
-        body: (
-          <CodeStep
-            sentTo={sentTo}
-            next={next}
-            onBack={() => {
-              setSentTo('');
-              setAsked(true);
-              markPending(false);
-            }}
-            onIn={(answer) => void signedIn(answer)}
-          />
-        ),
+        lounge: { channel, seat: 'nobody' },
+        back: () => {
+          setSentTo('');
+          if (!door) setAsked(true);
+          markPending(false);
+        },
+        body: <CodeStep sentTo={sentTo} next={next} onIn={(answer) => void signedIn(answer)} />,
       };
     }
-    if (asked) {
+    if (asked ?? (door || wasAsked)) {
       return {
         screen: 'email',
         title: 'Your seat is open.',
         along: along(1),
-        lounge: { channel: boards, seat: 'open' },
+        lounge: { channel, seat: 'open' },
+        back: () => {
+          if (door && asked === null) void backToWhereTheyWere().then((gone) => (gone ? undefined : setAsked(false)));
+          else setAsked(false);
+        },
         body: (
           <EmailStep
             email={email}
             placeholder={placeholder}
             next={next}
-            back={door ? '/' : () => setAsked(false)}
             onEmail={setEmail}
             onSent={() => {
               setSentTo(email.trim());
@@ -600,21 +591,17 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         ),
       };
     }
+    const sit = (): void => {
+      feel('tap');
+      setAsked(true);
+    };
     return {
-      screen: 'pixel',
-      title: 'One pixel is yours.',
+      screen: 'welcome',
+      title: <Line shows={channel.shows} />,
       along: along(0),
-      lounge: { channel: { on: 'pixel', mine }, seat: 'open' },
-      body: (
-        <PixelStep
-          mine={mine}
-          onPaint={(color) => {
-            setMine(color);
-            setCheer((n) => n + 1);
-          }}
-          onDone={() => setAsked(true)}
-        />
-      ),
+      lounge: { channel, seat: 'open' },
+      onScene: sit,
+      body: <WelcomeStep onDone={sit} />,
     };
   }
 
@@ -638,7 +625,7 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         setLeaving(false);
         if (typeof ended === 'string') setProblem(ended);
         // An account that came back for what it was missing had its welcome the first time: straight on.
-        else if (back) leave(ended);
+        else if (missing) leave(ended);
         else setDone(ended);
       });
     };
@@ -648,9 +635,10 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
       else finish();
     };
     const before = steps[index - 1];
-    const onBack = before ? () => go(before) : undefined;
+    const back = before ? () => go(before) : undefined;
+    const end = { leaving, failed: problem };
     // An account back for one thing has no way to go: no line of steps for it.
-    const along = back && back.length < 2 ? undefined : { at: (back ? 0 : 2) + index, of: (back ? 0 : 2) + steps.length };
+    const along = missing && missing.length < 2 ? undefined : { at: (missing ? 0 : 2) + index, of: (missing ? 0 : 2) + steps.length };
     const card = who.card;
     const seat = { look: card.look };
 
@@ -658,11 +646,11 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
       return {
         screen: 'in',
         title: `You're in, @${card.handle}.`,
-        lounge: { channel: boards, seat, party: true },
+        lounge: { channel: { on: 'sign' }, seat, party: true },
         body: <InStep player={who} granted={done.granted} onGo={() => leave(done)} />,
       };
     }
-    if (step === 'look') return { screen: 'look', title: '', body: null, lounge: { channel: boards, seat }, over: <LookStep player={who} onDone={onward} /> };
+    if (step === 'look') return { screen: 'look', title: '', back, body: null, lounge: { channel, seat }, over: <LookStep player={who} onDone={onward} /> };
     if (step === 'name') {
       const typed = draft ?? (named ? card.handle : '');
       return {
@@ -670,9 +658,10 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         title: 'Pick your name',
         along,
         // Their own character when they have made one; until then a name has a face of its own.
-        lounge: { channel: boards, near: true, seat: typed === '' ? 'nobody' : { look: who.characterMade ? card.look : character.called(typed) } },
+        lounge: { channel, near: true, seat: typed === '' ? 'nobody' : { look: who.characterMade ? card.look : character.called(typed) } },
         tag: typed || undefined,
-        body: <NameStep player={who} draft={typed} onDraft={setDraft} onDone={onward} />,
+        back,
+        body: <NameStep player={who} draft={typed} {...end} onDraft={setDraft} onDone={onward} />,
       };
     }
     if (step === 'class') {
@@ -680,48 +669,29 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         screen: 'class',
         title: 'Pick your class',
         along,
-        lounge: { channel: boards, seat },
+        lounge: { channel, seat },
         tag: card.handle,
-        body: <ClassStep player={who} years={offer.data?.years.length ? offer.data.years : platform.graduationYears(new Date())} onBack={onBack ?? (() => go('name'))} onDone={onward} />,
+        body: <ClassStep player={who} years={offer.data?.years.length ? offer.data.years : platform.graduationYears(new Date())} onDone={onward} />,
+        back,
       };
     }
     if (step === 'phone') {
-      return { screen: 'phone', title: 'Verify your phone', along, lounge: { channel: boards, seat }, body: <PhoneStep onBack={onBack} onDone={onward} /> };
-    }
-    if (step === 'daily') {
-      return {
-        screen: 'daily',
-        title: 'Say what nobody else says.',
-        along,
-        lounge: { channel: { on: 'daily', yours: topping }, seat },
-        body: (
-          <DailyStep
-            yours={topping}
-            onAnswer={(kind) => {
-              setTopping(kind);
-              if (kind !== THEIRS) setCheer((n) => n + 1);
-            }}
-            onBack={onBack ?? (() => go('name'))}
-            onDone={onward}
-          />
-        ),
-      };
+      return { screen: 'phone', title: 'Verify your phone', along, lounge: { channel, seat }, back, body: <PhoneStep {...end} onDone={onward} /> };
     }
     return {
       screen: 'room',
       title: 'This room is yours.',
       along,
       lounge: { channel: { on: 'room', look: card.look, pieces }, seat },
+      back,
       body: (
         <RoomStep
           pieces={pieces}
-          busy={leaving}
-          problem={problem}
+          {...end}
           onPlace={(now) => {
             setPieces(now);
             if (now.length === PIECE_KEYS.length) setCheer((n) => n + 1);
           }}
-          onBack={onBack ?? (() => go('name'))}
           onDone={finish}
         />
       ),
@@ -747,7 +717,7 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         ),
       };
     }
-    if (!ready || back === undefined) return entered ? visitor() : WAIT;
+    if (!ready || missing === undefined) return entered ? visitor() : WAIT;
     return account(player);
   }
 

@@ -29,23 +29,21 @@ export function setupAddress(here: string): string {
 }
 
 /**
- * A new account's steps, in order, after the pixel and the sign-in that every first run opens with.
+ * A new account's steps, in order, after the opening and the sign-in that every first run begins with.
  * `name` and `class` are required, and so is `phone` where texts can be sent (the server will not finish
- * first run without them). `daily` and `room` are one tap of practice each, and `look`, `daily` and `room`
- * can be skipped.
+ * first run without them). `look` and `room` can be skipped.
  */
-export const STEPS = ['name', 'class', 'look', 'phone', 'daily', 'room'] as const;
+export const STEPS = ['name', 'class', 'look', 'phone', 'room'] as const;
 export type Step = (typeof STEPS)[number];
 
 /**
  * The steps this account is asked. A new account gets them all, less the phone when no code can be
- * texted (or a number is verified already) and less the daily where that game is off. An account
- * that finished first run before a name was asked for comes back for what it is missing and nothing
+ * texted (or a number is verified already). An account that finished first run before a name was asked for comes back for what it is missing and nothing
  * else: its name, and its phone where one is owed. None left means it has no business in first run.
  */
-export function stepsFor(account: { readonly onboarded: boolean; readonly named: boolean }, offer: { readonly phone: boolean; readonly daily: boolean }): readonly Step[] {
+export function stepsFor(account: { readonly onboarded: boolean; readonly named: boolean }, offer: { readonly phone: boolean }): readonly Step[] {
   if (account.onboarded) return STEPS.filter((s) => (s === 'name' && !account.named) || (s === 'phone' && offer.phone));
-  return STEPS.filter((s) => (s !== 'phone' || offer.phone) && (s !== 'daily' || offer.daily));
+  return STEPS.filter((s) => s !== 'phone' || offer.phone);
 }
 
 /**
@@ -64,8 +62,8 @@ export function stepAt(
   if (!has.named && steps.includes('name')) return 'name';
   const afterName = steps[steps.indexOf('name') + 1] ?? first;
   // A tab left on the phone step comes back with the number verified and that step gone: go on from it.
-  // So does one left on the friends step, which first run used to end with.
-  const past = at === 'phone' || at === 'friends' ? steps.find((s) => STEPS.indexOf(s) > STEPS.indexOf('phone')) : undefined;
+  // So does one left on the friends step or the daily's, which first run used to have after it.
+  const past = at === 'phone' || at === 'friends' || at === 'daily' ? steps.find((s) => STEPS.indexOf(s) > STEPS.indexOf('phone')) : undefined;
   const resumed = steps.find((s) => s === at) ?? past ?? afterName;
   const verified = steps.includes('phone') && !has.phoneVerified && steps.indexOf(resumed) > steps.indexOf('phone') ? 'phone' : resumed;
   return steps.includes('class') && !has.answered && steps.indexOf(verified) > steps.indexOf('class') ? 'class' : verified;
