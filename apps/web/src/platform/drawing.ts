@@ -20,19 +20,26 @@ export interface Key {
   /** How much of a line is drawn, from 0 to 1, and how far its dashes have run. */
   readonly drawn?: number;
   readonly run?: number;
+  /** How the time from here to the next key is spent, when that is not how the move spends the rest. */
+  readonly ease?: Ease;
 }
+type Ease = 'io' | 'o' | 'i' | 'step';
 
 /** One move: the keys, and how the time between two of them is spent. */
 export interface Act {
   readonly ms: number;
   readonly wait?: number;
-  readonly ease?: 'io' | 'o' | 'step';
+  readonly ease?: Ease;
+  /** A curve of its own in place of `ease`: the two points of a `cubic-bezier`, which may go past the end and come back. */
+  readonly bend?: readonly [number, number, number, number];
   /** `ever` goes on while the drawing is on screen, `back` returns the way it came; without them it plays when asked. */
   readonly ever?: 1;
   readonly back?: 1;
   readonly times?: number;
   /** Asked to stop, it goes back the way it came instead of resting where it ended. */
   readonly held?: 1;
+  /** It comes on: off stage until it is asked. Where nothing moves it simply stands there. */
+  readonly enters?: 1;
   /** The point it turns and grows around. */
   readonly around?: readonly [number, number];
   readonly keys: readonly Key[];
@@ -72,7 +79,12 @@ export const MOVES: Readonly<Record<string, Move>> = {
   'ac-st-winner': { ms: 700, ease: 'o', keys: [{ t: 0 }, { t: 0.45, go: [0, -16] }, { t: 0.7 }, { t: 0.85, go: [0, -5] }, { t: 1 }] },
   'ac-st-walk': { ms: 1500, keys: [{ t: 0 }, { t: 1, run: -66 }] },
   'ac-st-tag': { ms: 750, ease: 'io', times: 2, keys: [{ t: 0 }, { t: 0.5, go: [0, -9] }, { t: 1 }] },
+  'ht-a-rise': { ms: 520, bend: [0.2, 1.1, 0.3, 1.15], enters: 1, keys: [{ t: 0, go: [0, 120], alpha: 0 }, { t: 1 }] },
+  'ht-a-pop': { ms: 380, bend: [0.2, 1.5, 0.4, 1], enters: 1, pivot: 'foot', keys: [{ t: 0, grow: 0.3, alpha: 0 }, { t: 1 }] },
+  'ht-a-drop': { ms: 560, ease: 'i', enters: 1, keys: [{ t: 0, go: [0, -160], alpha: 0 }, { t: 0.6, ease: 'o' }, { t: 0.78, go: [0, -14], ease: 'i' }, { t: 1 }] },
 };
+/** A scene's parts come on one after another: a part's beat (`enter` in first-art.tsx) and the pause before the first. */
+export const BEAT = { ms: 110, first: 120 } as const;
 
 /** A line, a filled shape or both. A color is `#rrggbb`, or a name the card fills in: `room`, `far`, `$shop`. */
 export interface ShapeMark {
@@ -116,6 +128,7 @@ export interface WhoMark {
   readonly who: string;
   readonly at: Matrix;
   readonly r: number;
+  /** Picks of their look for this drawing alone, and `play` with their phone out. */
   readonly over?: Readonly<Record<string, number>>;
 }
 /** A place for another drawing. */
@@ -344,6 +357,10 @@ export interface Options {
   readonly paint?: (attrs: Readonly<Record<string, string>>) => string | undefined;
   /** A drawing the card puts there instead of what is drawn. */
   readonly place?: (attrs: Readonly<Record<string, string>>, first: Readonly<Record<string, string>>) => string | undefined;
+  /** Its parts come on one after another when it is asked. Without this they stand there from the start. */
+  readonly enters?: true;
+  /** Words the card fills in, by what is drawn in their place. */
+  readonly say?: Readonly<Record<string, string>>;
   /** With these, words become shapes, for faces the phone does not carry. */
   readonly letters?: Letters;
 }
@@ -393,11 +410,12 @@ export function drawing(markup: string, options: Options = {}): Drawn {
     const m = times(outer, transform(a['transform']));
     const style = styled(over, a);
     const cell = node.tag === 'rect' && options.cell?.(a) === true;
-    const name = cell ? undefined : (a['class'] ?? '').split(' ').find((c) => MOVES[c]);
+    const name = cell ? undefined : (a['class'] ?? '').split(' ').find((c) => MOVES[c] && (options.enters || !MOVES[c].enters));
     let moving = moved;
     if (name) {
       const { keys, pivot, ...move } = MOVES[name] as Move;
-      const wait = Number(/--d:(\d+)ms/.exec(a['style'] ?? '')?.[1] ?? 0);
+      const beat = /--ht-beat:(\d+)/.exec(a['style'] ?? '')?.[1];
+      const wait = beat === undefined ? Number(/--d:(\d+)ms/.exec(a['style'] ?? '')?.[1] ?? 0) : Number(beat) * BEAT.ms + BEAT.first;
       const k = grown(m);
       if ((m[1] !== 0 || m[2] !== 0) && keys.some((key) => key.tall !== undefined)) throw new Error(`${name} squashes along a tilt`);
       const act = {
@@ -451,7 +469,7 @@ export function drawing(markup: string, options: Options = {}): Drawn {
       const middle = a['text-anchor'] === 'middle';
       if (!options.letters) {
         if (!(a['class'] ?? '').includes('fd-art-num')) throw new Error(`words in a face the phone does not carry: ${node.text}`);
-        return put({ text: node.text, at: settle(times(m, [1, 0, 0, 1, x, y])), size, ...(middle ? { middle: 1 as const } : {}), fill: style.fill }, moving);
+        return put({ text: options.say?.[node.text] ?? node.text, at: settle(times(m, [1, 0, 0, 1, x, y])), size, ...(middle ? { middle: 1 as const } : {}), fill: style.fill }, moving);
       }
       const face = (a['class'] ?? '').split(' ').map((c) => FACES[c]).find(Boolean);
       const word = options.letters[`${face ?? ''}:${node.text}`];
@@ -488,13 +506,18 @@ export function drawing(markup: string, options: Options = {}): Drawn {
   if (tags.length > 0) throw new Error(`no tag drawn for ${tags.join(', ')}`);
 
   const ratio = svg.attrs['preserveAspectRatio'] ?? 'xMidYMid meet';
+  /** Everything a move carries, what moves again inside it too: it turns and grows about the whole of that. */
+  const carried = (act: Act): Mark[] => parts.flatMap(({ moving, marks }) => (moving?.acts.includes(act) ? marks : []));
   const side = (axis: 'x' | 'Y'): number => ({ Min: 0, Mid: 0.5, Max: 1 })[new RegExp(`${axis}(Min|Mid|Max)`).exec(ratio)?.[1] ?? 'Mid'] as number;
   return {
     w, h,
     fit: ratio.endsWith('slice') ? 'fill' : 'whole',
     hold: [side('x'), side('Y')],
     parts: parts.map(({ moving, cells: only, marks }) => ({
-      ...(moving ? { acts: moving.acts.map(({ pivot, ...act }) => (typeof pivot === 'string' ? { ...act, around: pivotOf(marks, pivot) } : act)) } : {}),
+      ...(moving ? { acts: moving.acts.map((whole) => {
+        const { pivot, ...act } = whole;
+        return typeof pivot === 'string' ? { ...act, around: pivotOf(carried(whole), pivot) } : act;
+      }) } : {}),
       ...(only ? { cells: 1 as const } : {}),
       marks,
     })),
@@ -516,6 +539,9 @@ function pivotOf(marks: readonly Mark[], at: 'foot' | 'middle'): readonly [numbe
       // Whatever goes there is about as big as a stamp.
       xs.push(mark.at[4]);
       ys.push(mark.at[5] + (at === 'foot' ? 34 : 0));
+    } else if ('text' in mark) {
+      xs.push(mark.at[4]);
+      ys.push(mark.at[5]);
     }
   }
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];

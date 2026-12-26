@@ -7,14 +7,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { platform, room } from '@quad/core';
+import { daily, platform, room } from '@quad/core';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 import { COVERS, ENCORE, LATER } from './covers';
 import { DailyBandScene } from './daily-art';
-import { MOVES, TAG, drawing, type Drawn, type Key, type Letters, type Options } from './drawing';
+import { BEAT, MOVES, TAG, drawing, type Drawn, type Key, type Letters, type Options } from './drawing';
 import * as art from './feed-art';
 import { CabinetScene } from './first-art';
+import { MidnightScene, PromptsScene, RareScene } from './game-scenes';
 import letters from './letters.json';
 import { ShopScene } from './shop-art';
 
@@ -22,7 +23,10 @@ vi.mock('./character', async (real) => ({
   ...(await real<typeof import('./character')>()),
   tileOf: () => '$tile',
   // Who it is, where and how big: the app draws the person.
-  Person: ({ look, x, y, r, over }: { look: string; x: number; y: number; r: number; over?: object }) => <g data-who={look} data-x={x} data-y={y} data-r={r} {...(over ? { 'data-over': JSON.stringify(over) } : {})} />,
+  Person: ({ look, x, y, r, over, pose }: { look: string; x: number; y: number; r: number; over?: object; pose?: string }) => {
+    const worn = { ...over, ...(pose === 'play' ? { play: 1 } : {}) };
+    return <g data-who={look} data-x={x} data-y={y} data-r={r} {...(Object.keys(worn).length > 0 ? { 'data-over': JSON.stringify(worn) } : {})} />;
+  },
 }));
 vi.mock('./player', async (real) => ({ ...(await real<typeof import('./player')>()), usePlayer: () => ({ player: { card: who('me') } }) }));
 
@@ -87,6 +91,10 @@ const SOURCES: Readonly<Record<string, Source>> = {
   'wrapped.long': { art: <art.WrappedScene n="$number" /> },
   event: { art: <art.EventScene month="$month" day="$day" /> },
   note: { art: <art.NoteScene /> },
+  // What today's game shows of itself the first time it is opened.
+  'how.daily.prompts': { art: <PromptsScene prompts={daily.PROMPTS_PER_DAY} seconds={slot('$seconds')} />, enters: true },
+  'how.daily.rare': { art: <RareScene least={daily.MIN_POINTS} most={daily.MAX_POINTS} />, enters: true },
+  'how.daily.once': { art: <MidnightScene tickets={30} />, enters: true, say: { '+30': '$tickets' } },
   ...Object.fromEntries(MOODS.map((mood) => [`moment.${mood}`, { art: <art.MomentScene owner={who('p0')} plate="1" mood={mood} />, tags: ['plate'] }])),
   turf: { art: <art.TurfScene owner={who('p0')} part="" held={1} />, tags: ['held'], cell: (a) => a['width'] === '20' && a['rx'] === '4', unlit: '#1e2456' },
   ...Object.fromEntries(platform.SHOP_ART_KINDS.map((kind) => [`shop.${kind}`, { art: <ShopScene look={{ kind, color: '$shop', logo: null }} name="" /> }])),
@@ -105,7 +113,7 @@ const BACK = '#ff7a1a';
 /** A drawing back as SVG, at rest and without its words. `tagged` hangs its tags, at their narrowest. */
 function svg({ w, h, parts }: Drawn, tagged = false): string {
   const marks = parts.flatMap(({ acts = [], marks: all }) => {
-    const alpha = acts.reduce((n, act) => n * ((act.keys[0]?.alpha ?? 1)), 1);
+    const alpha = acts.reduce((n, act) => n * (act.enters ? 1 : (act.keys[0]?.alpha ?? 1)), 1);
     return all.flatMap((m, i) => {
       if ('tag' in m && tagged) {
         const sheet = (x: number, y: number, look: string): string => `<rect x="${x - m.min / 2}" y="${y - 26}" width="${m.min}" height="52" rx="12" ${look}/>`;
@@ -124,7 +132,7 @@ function site(name: string, { w, h }: Drawn): string {
   const own = /<svg.*<\/svg>/s.exec(markup(name))?.[0] ?? '';
   const [open = ''] = /^<svg[^>]*>/.exec(own) ?? [];
   const [x = 0, y = 0] = (/viewBox="([^"]*)"/.exec(open)?.[1] ?? '').split(' ').map(Number);
-  const hidden = Object.entries(MOVES).filter(([, move]) => move.keys[0]?.alpha === 0).map(([c]) => c);
+  const hidden = Object.entries(MOVES).filter(([, move]) => move.keys[0]?.alpha === 0 && !move.enters).map(([c]) => c);
   const body = own.slice(open.length)
     .replace(/<text.*?<\/text>/gs, '')
     .replace(/var\(--room\)/g, PAINT['room'] as string).replace(/var\(--fd-far[^)]*\)+/g, PAINT['far'] as string)
@@ -183,11 +191,13 @@ describe('the site\'s drawings in the iPhone app', () => {
 });
 
 describe('what moves', () => {
-  const css = ['feed.css', 'platform.css'].map((file) => readFileSync(fileURLToPath(new URL(`./${file}`, import.meta.url)), 'utf8')).join('\n');
+  const css = ['feed.css', 'platform.css', 'howto.css'].map((file) => readFileSync(fileURLToPath(new URL(`./${file}`, import.meta.url)), 'utf8')).join('\n');
 
+  const ease = (said: string): Key['ease'] => (said.includes('steps(') ? 'step' : said.includes('ease-in-out') ? 'io' : said.includes('ease-out') ? 'o' : said.includes('ease-in') ? 'i' : undefined);
   const key = (body: string): Omit<Key, 't'> => {
-    const go = /translate(?:\((-?[\d.]+)(?:px)?, ?(-?[\d.]+)(?:px)?\)|X\((-?[\d.]+)px\)|Y\((-?[\d.]+)(?:px)?\))/.exec(body);
-    const [x, y] = go ? [Number(go[1] ?? go[3] ?? 0), Number(go[2] ?? go[4] ?? 0)] : [0, 0];
+    const go = /translate(?:\((-?[\d.]+)(?:px)?, ?(-?[\d.]+)(?:px)?\)|X\((-?[\d.]+)px\)|Y\((-?[\d.]+)(?:px)?\)|: (-?[\d.]+)(?:px)? (-?[\d.]+)(?:px)?;)/.exec(body);
+    const [x, y] = go ? [Number(go[1] ?? go[3] ?? go[5] ?? 0), Number(go[2] ?? go[4] ?? go[6] ?? 0)] : [0, 0];
+    const next = ease(/animation-timing-function: ([^;]+)/.exec(body)?.[1] ?? '');
     const turn = /rotate\((-?[\d.]+)deg\)/.exec(body)?.[1];
     const [, grow, tall] = /scale(?:\(|: )([\d.]+)(?:, ?([\d.]+))?/.exec(body) ?? [];
     const alpha = /opacity: ([\d.]+)/.exec(body)?.[1];
@@ -199,13 +209,14 @@ describe('what moves', () => {
       ...(tall ? { tall: Number(tall) } : {}),
       ...(alpha && Number(alpha) !== 1 ? { alpha: Number(alpha) } : {}),
       ...(offset === '1' ? { drawn: 0 } : offset && offset !== '0' ? { run: Number(offset) } : {}),
+      ...(next ? { ease: next } : {}),
     };
   };
 
   it.each(Object.keys(MOVES))('%s moves as its sheet says', (name) => {
     const move = MOVES[name] as (typeof MOVES)[string];
-    // Its rule: alone for the feed, under `data-play` on the arcade.
-    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, on = '']) => on.split(',').some((s) => new RegExp(`(^|\\[data-play\\] )\\.${name}$`).test(s.trim().replace(/^.*\*\/\s*/s, '')) && !s.includes(':hover')));
+    // Its rule: alone for the feed, under `data-play` on the arcade, under `data-on` on a how-to.
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, on = '']) => on.split(',').some((s) => new RegExp(`(^|\\[data-(?:play|on)\\] )\\.${name}$`).test(s.trim().replace(/^.*\*\/\s*/s, '')) && !s.includes(':hover')));
     const body = rules.map((r) => r[2]).join('\n');
     const said = /animation: ([\w-]+) ([\d.]+)(m?s)(.*);/.exec(body);
     if (said) {
@@ -214,7 +225,8 @@ describe('what moves', () => {
       expect(rest.includes('infinite')).toBe(move.ever === 1);
       expect(rest.includes('alternate')).toBe(move.back === 1);
       expect(/ (\d+) both/.exec(rest)?.[1] ?? '1').toBe(String(move.times ?? 1));
-      expect(rest.includes('steps(') ? 'step' : rest.includes('ease-in-out') ? 'io' : rest.includes('ease-out') ? 'o' : 'linear').toBe(move.ease ?? 'linear');
+      expect(ease(rest)).toBe(move.ease);
+      expect(/cubic-bezier\(([^)]*)\)/.exec(rest)?.[1]?.split(', ').map(Number)).toEqual(move.bend);
       const block = new RegExp(`@keyframes ${frames} \\{((?:[^{}]*\\{[^{}]*\\})*)`).exec(css)?.[1] ?? '';
       const keys = [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, at = '', what = '']) => at.split(',').map((t) => ({ t: { from: 0, to: 1 }[t.trim()] ?? parseFloat(t) / 100, ...key(what) })));
       for (const t of [0, 1]) if (!keys.some((k) => k.t === t)) keys.push({ t });
@@ -226,6 +238,15 @@ describe('what moves', () => {
       expect(on).not.toBe('');
       expect([{ t: 0, ...(off ? { alpha: 0 } : {}) }, { t: 1, ...key(on) }]).toEqual(move.keys);
     }
+  });
+
+  it('a scene\'s parts come on at the beats its sheet gives them', () => {
+    expect(/animation-delay: calc\(var\(--ht-beat, 0\) \* (\d+)ms \+ (\d+)ms\)/.exec(css)?.slice(1).map(Number)).toEqual([BEAT.ms, BEAT.first]);
+    // The five tiles of today's game, one after another, each growing out of its own foot and all of them inside the tray.
+    const tiles = (made['how.daily.prompts'] as Drawn).parts.filter((p) => p.acts?.length === 2 && p.acts.every((act) => act.enters && act.ms === 380));
+    expect(tiles.map((p) => p.acts?.[1]?.wait)).toEqual([6, 8, 10, 12, 14].map((beat) => beat * BEAT.ms + BEAT.first));
+    expect(new Set(tiles.map((p) => String(p.acts?.[0]?.around))).size).toBe(1);
+    expect(new Set(tiles.map((p) => String(p.acts?.[1]?.around))).size).toBe(5);
   });
 
   it('nothing is put in its place by the very attribute its move replaces', () => {

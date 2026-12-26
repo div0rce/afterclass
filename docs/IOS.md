@@ -24,7 +24,7 @@ Afterclass on an iPhone is a native app moving to Swift one screen at a time. Fi
 | Passing | `Passing.swift`, `PassingLine.swift` | Offers and looks for one Bluetooth service, in the background too, keeps the codes it heard and sends them to the server while the app is open ([PASSING.md](PASSING.md) §9). Off until the player turns it on, which is when iOS asks about Bluetooth. It asks for no location. |
 | Telling the site | user agent | Every request carries `AfterclassApp/<version>`. Nothing trusts it for a decision; it only hides steps that make no sense in the app: `isNativeShell` in `apps/web/src/platform/app-install.ts` stops the "Add to Home Screen" step ([FRONTEND.md](FRONTEND.md) §9g). |
 
-The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site's cookie in the web view's store. What the app keeps itself is the one pending reminder iOS holds, whether it is on and when it is due (a flag of the app's own, `Native.wanted`), where a player is in first run and that somebody has finished it here (§1l), how much of the glass its keyboard took (§1l), a character that is not saved yet (§1c), and, while passing is on, its file of codes (deleted when it is turned off) or a note that a "turn off" has still to reach the server. The site's pages keep a copy of the reminder's flag (`app:remind`) and take the app's over each time they show the switch (`syncRemind`), so Settings and the daily game never disagree. `PrivacyInfo.xcprivacy` tells Apple about that flag.
+The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site's cookie in the web view's store. What the app keeps itself is the one pending reminder iOS holds, whether it is on and when it is due (a flag of the app's own, `Native.wanted`), where a player is in first run and that somebody has finished it here (§1l), how much of the glass its keyboard took (§1l), which games have introduced themselves here (§1m), a character that is not saved yet (§1c), and, while passing is on, its file of codes (deleted when it is turned off) or a note that a "turn off" has still to reach the server. The site's pages keep a copy of the reminder's flag (`app:remind`) and take the app's over each time they show the switch (`syncRemind`), so Settings and the daily game never disagree. `PrivacyInfo.xcprivacy` tells Apple about that flag.
 
 ## 1a. Tabs and Swift screens
 
@@ -46,7 +46,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 | `/shop` | `Shop.swift`, and the tray a thing comes up on in `ShopTray.swift`; what stands on which shelf is `Rules/Store.swift`, the steps of buying `Rules/Till.swift`, and the aisles (`Rules/Aisles.swift`) are written from the site's. "Try it in your room" opens `/room?try=<item>`. The page's streak how-to (the "?" on the freeze) is not in the app yet |
 | `/locker` | `Locker.swift` |
 | `/room` (the tab's front), `/room/<name>` | `RoomScreen.swift` (§1g) |
-| `/daily` | `Daily.swift`, the crowd in `DailyArt.swift`, and what the phone works out for itself in `Rules/DailyRules.swift`. While a prompt is up it is the whole screen, with no tab bar and no back key. A visitor gets the way in; a guest game stays on the site |
+| `/daily` | `Daily.swift`, the crowd in `DailyArt.swift`, and what the phone works out for itself in `Rules/DailyRules.swift`. While a prompt is up it is the whole screen, with no tab bar and no back key. A visitor gets the way in; a guest game stays on the site. The first time, it opens on its three cards (`DailyIntro.swift`, §1m) |
 | `/friends` | `Friends.swift`; a player on a row, the keys of a friendship and the word on what happened are in `People.swift` |
 | `/scores` | `Scores.swift`; `board`, `scope` and `period` in the address pick the view, as on the site |
 | `/achievements`, `/invite` | `Achievements.swift`, `Invite.swift`, both on `ForPlayer.swift`: one answer from the server to a signed-in player, with the way in, the wait and the refusal done once. A screen that only reads starts from it |
@@ -201,6 +201,14 @@ The one flow of [FRONTEND.md](FRONTEND.md) §9b in Swift: the same screens in th
 - **A sign-in wall** in front of a test site is something only a web view can pass, so there the tabs come up first, and first run takes their place once a page of ours has loaded.
 - **What this phone keeps** until first run ends: the step, and when a code was asked for (for as long as it can work). Never an address or a name.
 - **The rules** (which steps, where to come back to, what a refusal says, what the TV shows, who does what on which beat) are `Rules/Setup.swift` and `Rules/LoungeRules.swift`. `native-start.test.tsx` writes the scene (`Lounge.json`) and the site's answers (`apps/ios/Checks/start.json`), and the checks (§4) work each one out in Swift and compare. It also fails when a line in the three Start files is not said on the site. After changing the lounge, a step or a word: `npx vitest run src/platform/native-start.test.tsx -u` in `apps/web`, and the Swift too when it is a rule or a word.
+
+## 1m. A game's own first cards
+
+What [FRONTEND.md](FRONTEND.md) §9b-3 is on the site, for a game the app draws itself: today's game so far, and Quad has its practice round (§1e). `DailyIntro.swift` puts the cards over the game the first time a player opens it with no game started that day, and behind the "?" beside its line after that. No clock runs under them: "Play" on the last card starts the game, and closing them early leaves the player at its start.
+
+- **Words**: `HowCard.daily` in `Rules/HowRules.swift`, made from the numbers the server sent. `native-how.test.ts` writes what the site says for a few of them (`apps/ios/Checks/how.json`), and the checks (§4) compare.
+- **Pictures**: `how.daily.*` in `Drawings.json` (§1h), written with how their parts come in, one after another. That plays once, when the card is first the one in front; with less motion asked for the picture is whole from the start.
+- **Seen** is a mark on this phone (`ac.how.daily.1`), taken off when somebody new finishes first run on it (`How.startOver`).
 
 ## 2. Building it
 

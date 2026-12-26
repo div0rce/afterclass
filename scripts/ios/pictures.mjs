@@ -93,6 +93,8 @@ const states = [
   ...(made['/guilds/[slug]'] ?? []).map((slug) => ({ name: 'guilds-own', screen: `/guilds/${slug}`, as: session })),
   // Without a crew: the way to start one, and the switch that lets crews find you.
   { name: 'guilds-none', screen: '/guilds', as: fresh },
+  // The game's own cards, one by one, then the door they lead to.
+  ...[1, 2, 3].map((card) => ({ name: `daily-how-${card}`, screen: '/daily', as: fresh, more: ['-rehearse-part', `how.${card}`] })),
   { name: 'daily-start', screen: '/daily', as: fresh },
   // The clock is running: the picture is of the prompt, not of a game that ran out while the app opened.
   { name: 'daily-play', screen: '/daily', as: fresh, first: () => contexts.new.request.post(`${WEB}/api/v1/daily/start`, { data: {} }), wait: 6000 },

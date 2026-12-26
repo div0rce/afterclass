@@ -92,6 +92,8 @@ struct DailyRoom: View {
     @StateObject private var game = DailyGame()
     /// Grows when the page is pulled, so yesterday is asked for again too.
     @State private var pulls = 0
+    /// The game's own cards are up (DailyIntro.swift).
+    @State private var how = false
 
     private var account: Account? { if case .player(let account) = session.who { account } else { nil } }
 
@@ -121,6 +123,7 @@ struct DailyRoom: View {
                 Task { await session.refresh() }
             }
         }
+        .modifier(DailyIntro(up: $how, game: game, look: account?.card?.look))
         .onDisappear { router.clear("/daily") }
     }
 
@@ -147,7 +150,7 @@ struct DailyRoom: View {
             case .closed:
                 DailyStart(scene: .quiet, line: "No game today. Back tomorrow.") { arcade }
             case .ready, .playing:
-                DailyStart(scene: .crowd, line: "Say what nobody else says.") {
+                DailyStart(scene: .crowd, line: "Say what nobody else says.", how: { how = true }) {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 20) { facts(state) }
                         VStack(alignment: .leading, spacing: 6) { facts(state) }
@@ -264,6 +267,8 @@ private struct DailyStage<Top: View, Front: View>: View {
 private struct DailyStart<Front: View>: View {
     let scene: DailyScene.Kind
     let line: String
+    /// Brings the game's own cards back up.
+    var how: (() -> Void)?
     @ViewBuilder let front: Front
 
     var body: some View {
@@ -282,7 +287,13 @@ private struct DailyStart<Front: View>: View {
                 DailyScene(kind: scene).aspectRatio(1.05, contentMode: .fit)
             }
         } front: {
-            Text(line).font(Look.text(.title2, .heavy)).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 8) {
+                Text(line).font(Look.text(.title2, .heavy)).fixedSize(horizontal: false, vertical: true)
+                if let how {
+                    Spacer(minLength: 0)
+                    HowKey(title: "How Daily works", action: how).padding(.vertical, -8).padding(.trailing, -8)
+                }
+            }
             front
         }
     }

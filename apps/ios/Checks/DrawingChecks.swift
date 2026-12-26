@@ -51,6 +51,13 @@ func drawingChecks() {
     let cap = sketches["cover.button"]!.parts.first { $0.length == 140 }!
     check("a held move stays, and goes back when told to", cap.at(.infinity).move.ty == 12 && cap.at(0, asked: false).move.ty == 12 && cap.at(140, asked: false).move.ty == 0 && cap.rest.move.ty == 0)
     check("a line is whole at rest and drawn on when played", sketches["cover.hitman"]!.parts.contains { $0.rest.drawn == 1 && $0.at(0).drawn == 0 && $0.at(.infinity).drawn == 1 })
+    // A how-to's parts come on: off stage until their beat, a little past their place, then in it. At rest they simply stand there.
+    let first = sketches["how.daily.prompts"]!.parts.first { $0.enters }!
+    let past = first.at(120 + 520 * 0.4).move.ty
+    check("a part that comes on waits below, goes past its place and settles", first.at(0).alpha == 0 && first.at(0).move.ty == 120 && past < -1 && past > -30 && abs(first.at(120 + 520 + 1800 * 2).move.ty) < 6.01 && first.at(.infinity).alpha == 1)
+    check("and is there from the start where nothing moves", sketches.values.allSatisfy { $0.parts.allSatisfy { !$0.enters || ($0.rest.alpha == 1 && $0.rest.move.isIdentity) } })
+    let falls = sketches["how.daily.once"]!.parts.first { $0.enters }!
+    check("one that drops lands, hops once and lies still", falls.at(230 + 560 * 0.6).move.ty == 0 && abs(falls.at(230 + 560 * 0.78).move.ty + 14) < 0.01 && falls.at(230 + 560).move.ty == 0)
     let head = sketches["cover.squirrels"]!.parts.first { $0.length == 900 }!
     let bite = head.at(153).move
     check("the squirrel's head squashes down on its foot as it chews", abs(bite.a - 1.03) < 0.001 && abs(bite.d - 0.95) < 0.001 && head.at(297).move.d == 1 && head.at(.infinity).move.isIdentity)

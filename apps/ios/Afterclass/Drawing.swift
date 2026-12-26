@@ -6,7 +6,8 @@ import UIKit
 
 struct Drawing: View {
     let name: String
-    /// A cover's or a stage's move: turned on it plays once and rests, turned off it goes back.
+    /// A cover's or a stage's move: turned on it plays once and rests, turned off it goes back. What comes on
+    /// (a how-to's scene) waits off stage for it.
     var playing = false
     /// Moves that go on by themselves (a scene's) go on only while this holds: the card is the one up.
     var live = true
@@ -26,7 +27,7 @@ struct Drawing: View {
                 let laid = sketch.laid(on: frame.size)
                 ZStack {
                     ForEach(Array(Layer.of(sketch, fill).enumerated()), id: \.offset) { at, layer in
-                        Moving(name: name, at: at, layer: layer, fill: fill, laid: laid, asked: playing && !still, live: live && !still)
+                        Moving(name: name, at: at, layer: layer, fill: fill, laid: laid, asked: playing && !still, live: live && !still, still: still)
                     }
                 }
                 .frame(width: frame.size.width, height: frame.size.height)
@@ -90,6 +91,8 @@ private struct Moving: View {
     let laid: CGAffineTransform
     let asked: Bool
     let live: Bool
+    /// Nothing moves on this phone: what would come on is there already.
+    let still: Bool
     /// When its move, or the way back, began. Nil while it rests.
     @State private var since: Date?
     /// It played and rests where that left it.
@@ -97,16 +100,21 @@ private struct Moving: View {
 
     var body: some View {
         if let part = layer.moves {
-            TimelineView(.animation(minimumInterval: nil, paused: since == nil)) { time in
+            TimelineView(.animation(minimumInterval: nil, paused: since == nil || (part.enters && !live))) { time in
                 let pose = pose(part, time.date)
                 // A line that draws itself or runs is painted for each frame of its move. All else is carried.
                 sheet(Pose(drawn: pose.drawn, run: pose.run))
                     .transformEffect(laid.inverted().concatenating(pose.move).concatenating(laid))
                     .opacity(pose.alpha)
             }
-            .task(id: part.loops ? live : asked) {
+            .task(id: part.loops && !part.enters ? live : asked) {
+                // Somebody who comes on and then breathes does both by one clock, from the moment they are asked.
                 if part.loops {
-                    since = live ? .now : nil
+                    since = (part.enters ? asked : live) ? .now : nil
+                    return
+                }
+                if part.enters, !asked {
+                    (since, done) = (nil, false)
                     return
                 }
                 guard asked || done || since != nil else { return }
@@ -122,7 +130,7 @@ private struct Moving: View {
     }
 
     private func pose(_ part: Sketch.Part, _ now: Date) -> Pose {
-        guard let since else { return done ? part.at(.infinity) : part.rest }
+        guard let since else { return done ? part.at(.infinity) : part.enters && !still ? part.at(0) : part.rest }
         return part.at(max(0, now.timeIntervalSince(since) * 1000), asked: part.loops || asked)
     }
 
