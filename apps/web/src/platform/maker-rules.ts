@@ -235,3 +235,8 @@ export function keep(handle: string, look: string | null): void {
     /* nothing to keep it in */
   }
 }
+
+/** `look` is on the server, so it need not be kept. Something changed since it was sent still is. */
+export function settle(handle: string, look: string): void {
+  if (draft(handle) === look) keep(handle, null);
+}
