@@ -435,6 +435,27 @@ export const FLOWS = [
       await shoot('a deal, for the cashier');
     },
   },
+  {
+    // A shop's deal: what it asks before it starts, and the cashier's screen (docs/SPONSORS.md §9.1). Nothing is
+    // used here: the first is closed again, and the second was started by the seed.
+    path: '/you',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const deals = page.locator('.ac-coupons');
+      await deals.waitFor({ timeout: 10000 });
+      const activate = deals.getByRole('button', { name: 'Activate' });
+      if ((await activate.count()) === 0) return; // a commit from before a deal could be activated
+      await activate.click();
+      await page.locator('.shc[open] .shc-how').waitFor({ timeout: 5000 });
+      await settle(page);
+      await shoot('a deal, before it starts');
+      await page.getByRole('button', { name: 'Not yet' }).click();
+      await deals.getByRole('button', { name: 'Show it' }).click();
+      await page.locator('.shc[open] .shc-clock').waitFor({ timeout: 5000 });
+      await settle(page);
+      await shoot('a deal, for the cashier');
+    },
+  },
   // The room behind its keys (docs/ROOM.md §12). Nothing here is saved: a piece is picked, not moved.
   {
     path: '/room',
@@ -501,6 +522,19 @@ export const FLOWS = [
       await page.locator('.sq-canvas, .sq-top, .sq-dock, .sq-count').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
       await settle(page);
       await shoot('a lost practice match');
+    },
+  },
+  // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
+  {
+    path: '/partners/deal',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const food = page.getByLabel('Food cost', { exact: true });
+      if (!(await food.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a calculator
+      await food.fill('60');
+      await page.getByLabel('Percent off', { exact: true }).fill('30');
+      await settle(page);
+      await shoot('too steep');
     },
   },
 ];

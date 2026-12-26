@@ -278,6 +278,9 @@ export function Partners(): ReactElement {
       <a className="ac-btn ac-btn--wide pt-cta" href={MAILTO}>
         Email {PARTNER_CONTACT}
       </a>
+      <Link className="pt-kitlink" href="/partners/deal">
+        Find your deal
+      </Link>
       <KitLink />
     </div>
   );

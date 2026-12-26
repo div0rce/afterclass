@@ -798,6 +798,7 @@
       "covers": {
         "surfaces": [
           "partners",
+          "partners.deal",
           "partners.media-kit",
           "partners.plan",
           "desk.sponsors",

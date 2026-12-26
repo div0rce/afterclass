@@ -1,0 +1,3 @@
+# The partners page links to a new page, the deal calculator, asked for on Dec 25.
+/partners
+/partners/deal
