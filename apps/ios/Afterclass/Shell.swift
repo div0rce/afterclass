@@ -70,8 +70,10 @@ private struct Stand: View {
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationDestination(for: Page.self) { Screens(page: $0) }
             }
-            // Said once, for whatever stands on this tab: said inside the stack, iOS leaves the bar standing over a page that wants the whole screen.
-            .toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)
+            // Said once, outside the stack: said inside it, iOS leaves the bar standing over a page that wants the whole screen.
+            // And every tab says what the one on screen wants. Left to answer for itself, a room that finished loading
+            // off screen took the bar away from the feed, and coming back to it locked the app.
+            .toolbar(router.isBare(router.tab) ? .hidden : .visible, for: .tabBar)
             // Solid enough to read over a page: iOS clears it when it sees no list of its own underneath.
             .toolbarBackground(.visible, for: .tabBar)
         } else {
@@ -136,11 +138,6 @@ struct WebStand: View {
         // Never taken back when the page goes off screen: a tab that asked for its bar again behind the player's back
         // came up with it, dropped it a moment later, and the page jumped.
         .onAppear { router.bare(browser, bare) }
-        #if DEBUG
-        .onDisappear {
-            if Rehearsal.still { router.bare(browser, false) }
-        }
-        #endif
         .onChange(of: bare) { _, now in router.bare(browser, now) }
         .onChange(of: browser.ready || browser.lost, initial: true) { _, there in
             if there { router.arrived(browser.tab) }
