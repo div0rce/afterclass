@@ -1,10 +1,10 @@
 // @quad/core — a shop's monthly proof (ADR-0041, docs/SPONSORS.md §16): what a shop is told came of being
-// in the game, once the visits and codes nobody honest made are taken out. The rules are FIRST's
+// in the game, once the visits and deals nobody honest made are taken out. The rules are FIRST's
 // (div0rce/first, `first-integrity`): plain rules anyone can read, evidence that is missing is never
 // evidence of cheating, and how good a number looks never argues a flagged one back in. Pure.
 
-/** Something one account did at a shop: claimed its drop, claimed its code, or had a code marked used. */
-export const PROOF_ACTS = ['visit', 'code', 'used'] as const;
+/** Something one account did at a shop: claimed its drop, took its deal, or activated that deal (as often as the shop allows). */
+export const PROOF_ACTS = ['visit', 'took', 'activated'] as const;
 export type ProofActKind = (typeof PROOF_ACTS)[number];
 
 export interface ProofAct {
@@ -49,6 +49,9 @@ export const FARM_MS = 30 * 60_000;
 
 const byTime = (a: ProofAct, b: ProofAct): number => a.at.getTime() - b.at.getTime() || (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0) || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0);
 
+/** One account's deal from one offer: taken once, activated any number of times. */
+const dealOf = (a: ProofAct): string => `${a.ref}|${a.userId}`;
+
 /**
  * Why each act is set aside, by its place in `acts`; an act with no entry counts. It is read over every
  * shop at once, because one account at two counters only shows across shops. The answer does not depend
@@ -85,13 +88,17 @@ export function setAside(acts: readonly ProofAct[]): Map<ProofAct, SetAside> {
       if (mine.some((b) => b.sponsorId !== a.sponsorId && Math.abs(a.at.getTime() - b.at.getTime()) < TWO_PLACES_MS && (b.tapped || byTime(b, a) < 0))) mark(a, 'two_places');
     }
   }
-  for (const ring of groups((a) => (a.kind === 'used' || a.inviterId === null || a.played ? null : `${a.kind}|${a.ref}|${a.inviterId}`))) {
+  // Accounts, not acts: two friends who each use a deal twice are two.
+  for (const ring of groups((a) => (a.inviterId === null || a.played ? null : `${a.kind}|${a.ref}|${a.inviterId}`))) {
     for (let from = 0; from + FARM_MIN <= ring.length; from += 1) {
       const start = (ring[from] as ProofAct).at.getTime();
       const wave = ring.slice(from).filter((a) => a.at.getTime() - start <= FARM_MS);
-      if (wave.length >= FARM_MIN) for (const a of wave) mark(a, 'farm');
+      if (new Set(wave.map((a) => a.userId)).size >= FARM_MIN) for (const a of wave) mark(a, 'farm');
     }
   }
+  // A deal taken by a farm is not a customer's whenever it is activated: nobody at the shop confirms one.
+  const farmed = new Set(ordered.filter((a) => a.kind === 'took' && out.get(a) === 'farm').map(dealOf));
+  for (const a of ordered) if (a.kind === 'activated' && farmed.has(dealOf(a))) mark(a, 'farm');
   return out;
 }
 
@@ -126,14 +133,18 @@ export function monthProof(counts: readonly ProofCounts[], acts: readonly ProofA
     const off = own.filter((a) => aside.has(a));
     const less = (n: number, kind: ProofActKind, repeat = false): number => Math.max(0, n - off.filter((a) => a.kind === kind && (!repeat || a.repeat)).length);
     const why: Partial<Record<SetAside, number>> = {};
+    // A deal taken and activated five times is one deal set aside, not six, also when it was taken in another month.
+    const deals = new Set<string>();
     for (const reason of SET_ASIDE) {
-      // A code that was claimed and used is one code set aside, not two.
-      const n = off.filter((a) => a.kind !== 'used' && aside.get(a) === reason).length;
+      const acts = off.filter((a) => aside.get(a) === reason);
+      const fresh = new Set(acts.filter((a) => a.kind !== 'visit').map(dealOf).filter((d) => !deals.has(d)));
+      for (const d of fresh) deals.add(d);
+      const n = acts.filter((a) => a.kind === 'visit').length + fresh.size;
       if (n > 0) why[reason] = n;
     }
     const visits = less(c.visits, 'visit');
     return {
-      ...c, claimed: less(c.claimed, 'code'), redeemed: less(c.redeemed, 'used'), visits, repeats: Math.min(visits, less(c.repeats, 'visit', true)),
+      ...c, claimed: less(c.claimed, 'took'), redeemed: less(c.redeemed, 'activated'), visits, repeats: Math.min(visits, less(c.repeats, 'visit', true)),
       tapped: Math.min(visits, own.filter((a) => a.kind === 'visit' && a.tapped && !aside.has(a)).length), setAside: why,
     };
   });
@@ -141,7 +152,7 @@ export function monthProof(counts: readonly ProofCounts[], acts: readonly ProofA
 
 /** How many days into the next month a month is settled: late counts are in, and who only came once is known. */
 export const PROOF_SETTLE_DAYS = 4;
-/** How many past months the pass looks back for. Codes are kept longer than this, so each can still be read. */
+/** How many past months the pass looks back for. Deals are kept longer than this, so each can still be read. */
 export const PROOF_BACK_MONTHS = 3;
 
 /** The months (YYYY-MM) that are over and settled at `now`, oldest first, going back PROOF_BACK_MONTHS. */
@@ -186,8 +197,9 @@ const many = (n: number, one: string, more: string): string => `${n.toLocaleStri
 /** The month in words, for staff to send as it is. Only counts on record: no dollars, because nobody measures the sale. */
 export function proofSays(shop: string, p: Omit<ProofNumbers, 'sponsorId' | 'tenantId'> & { readonly month: string }): string {
   const got: string[] = [];
-  if (p.redeemed > 0) got.push(`${many(p.redeemed, 'code was', 'codes were')} used at your counter`);
-  if (p.claimed > 0) got.push(`${many(p.claimed, 'student', 'students')} took your code`);
+  // "Activated", never "used" or "sold": nobody at the counter confirms it (SPONSORS.md §9.1).
+  if (p.redeemed > 0) got.push(`your deal was activated ${many(p.redeemed, 'time', 'times')}`);
+  if (p.claimed > 0) got.push(`${many(p.claimed, 'student', 'students')} took your deal`);
   if (p.visits > 0) got.push(`${many(p.visits, 'visit', 'visits')} to scan your item${p.repeats > 0 ? `, ${p.repeats.toLocaleString('en-US')} by someone who had been before` : ''}`);
   if (p.views > 0) got.push(`${many(p.views, 'time', 'times')} your card was shown${p.clicks > 0 ? ` and ${p.clicks.toLocaleString('en-US')} tapped` : ''}`);
   const off = Object.values(p.setAside).reduce((n, v) => n + v, 0);

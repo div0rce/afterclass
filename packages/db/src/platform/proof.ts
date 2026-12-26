@@ -60,11 +60,12 @@ export function proof(db: Db): ProofRepository {
         FROM drop_claims c JOIN drops d ON d.id = c.drop_id
         WHERE d.sponsor_id IS NOT NULL AND c.claimed_at >= ${from} AND c.claimed_at < ${to}
         UNION ALL
-        SELECT 'code', p.sponsor_id, coalesce(p.tenant_id, ''), p.id, k.user_id, k.tenant_id, k.claimed_at, false, false
+        SELECT 'took', p.sponsor_id, coalesce(p.tenant_id, ''), p.id, k.user_id, k.tenant_id, k.claimed_at, false, false
         FROM sponsor_coupon_codes k JOIN sponsor_placements p ON p.id = k.placement_id WHERE k.claimed_at >= ${from} AND k.claimed_at < ${to}
         UNION ALL
-        SELECT 'used', p.sponsor_id, coalesce(p.tenant_id, ''), p.id, k.user_id, k.tenant_id, k.redeemed_at, false, false
-        FROM sponsor_coupon_codes k JOIN sponsor_placements p ON p.id = k.placement_id WHERE k.redeemed_at >= ${from} AND k.redeemed_at < ${to}
+        SELECT 'activated', p.sponsor_id, coalesce(p.tenant_id, ''), p.id, k.user_id, k.tenant_id, u.used_at, false, false
+        FROM sponsor_deal_uses u JOIN sponsor_coupon_codes k ON k.id = u.code_id JOIN sponsor_placements p ON p.id = k.placement_id
+        WHERE u.used_at >= ${from} AND u.used_at < ${to}
       )
       SELECT a.kind, a.sponsor_id AS "sponsorId", a.tenant_id AS "tenantId", a.ref, a.user_id AS "userId", a.campus, a.at, a.tapped, a.repeat,
         EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = a.user_id AND m.role IN ('moderator', 'admin', 'operator')) AS staff,

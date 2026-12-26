@@ -36,12 +36,14 @@ describe("a shop's plan page", () => {
     expect(page({ status: 'pending', live: false }, true)).not.toContain('Pay on Stripe');
   });
 
-  it('shows the last month as counted, a zero for codes used included, and nothing before one is written', () => {
+  it('shows the last month as counted, a zero for deals activated included, and nothing before one is written', () => {
     expect(page({})).not.toContain('spl-month');
     const html = page({ proof: { month: '2027-02', views: 1204, claimed: 1, redeemed: 0, visits: 0 } });
     expect(html).toContain('February');
-    expect(html).toContain('<b>0</b> codes used');
-    expect(html).toContain('<b>1</b> code taken');
+    expect(html).toContain('<b>0</b> deals activated');
+    expect(html).toContain('<b>1</b> deal taken');
+    // The shop's page has no code, and an activation is not proof of a sale (SPONSORS.md §9.1).
+    expect(html).not.toMatch(/code|used|sold|sale/i);
     expect(html).toContain('<b>1,204</b> views');
     expect(html).not.toContain('scan');
   });

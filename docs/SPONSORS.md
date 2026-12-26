@@ -269,14 +269,15 @@ Once a month is over and has settled (four days, `PROOF_SETTLE_DAYS`), the timed
 | --- | --- |
 | Staff accounts | The account is a moderator, an admin or the operator at any campus |
 | Banned accounts | Banned at any campus |
-| A second account of the same person | Two accounts of one mailbox at the same drop or offer: the first counts |
+| A second account of the same person | Two accounts of one mailbox at the same drop or offer: the first counts, however often either activates the deal |
 | Two shops in the same minute | One account scans printed codes at two shops under 60 seconds apart: the first counts. A tap on a tag or a rotating code is made at the counter and is never the one left out |
-| Accounts made only to scan | Four or more accounts invited by one player claim the same thing within 30 minutes, and none of them ever plays more than an hour before or after |
+| Accounts made only to scan | Four or more accounts invited by one player claim the same thing within 30 minutes, and none of them ever plays more than an hour before or after. A deal they took is left out whenever it is activated |
 
 - **Missing is not guilty.** An account with no known mailbox, inviter or play is counted. A person who signed up at the counter, scanned once and never came back is a visit.
 - **Counts are only lowered.** What was left out is taken off the counter. An account deleted since still visited, so the count is never rebuilt from the claims that are left.
+- **Each activation is one.** A student who activates the deal in two weeks is counted twice under activated and once under taken. It is read from `sponsor_deal_uses`, and it is called activated here too: nobody at the counter confirms it (§9.1). A deal left out is one in the reasons, however often it was activated.
 - **What it cannot see.** A photo of a printed code sent to a friend looks like a visit. The desk shows how many visits were taps, which cannot be made from a photo. Views and taps on a card are day counts with no account on them (§4), so nothing is left out of those.
-- **Who sees what.** The shop's own page (§14) shows its last written month: codes used (a zero included), and codes taken, scans and views when there were any. The Sponsors desk (`GET /api/v1/staff/sponsor-proof`) shows the same months in words to send, with what was left out and why. Neither names a player. No dollars are given: nobody measures what a customer spent.
+- **Who sees what.** The shop's own page (§14) shows its last written month: deals activated (a zero included), and deals taken, scans and views when there were any. The Sponsors desk (`GET /api/v1/staff/sponsor-proof`) shows the same months in words to send, with what was left out and why. Neither names a player. No dollars are given: nobody measures what a customer spent.
 - **Money is not billed from it.** A shop pays for its plan or its invoice (§12, §14), whatever the count. The counters report (§10) stays as it was, for staff.
 - The same three facts (staff, banned, a second account) keep an account out of what the brain learns from (`honestPlayer`, ADR-0045).
 

@@ -12,7 +12,7 @@ The rules come from FIRST (div0rce/first, `first-integrity`): plain rules a pers
 
 1. **Five rules** (`SPONSORS.md` §16) decide what is left out of a month. Each act has one reason. They are read over every shop at once, because one account at two counters only shows across shops.
 2. **Taken off, never rebuilt.** The month is the counters less what was left out.
-3. **Written once.** Codes are deleted 104 days after their placement and accounts come and go, so the same month read later would give another number. The month is written when it settles and is then what the shop was told.
+3. **Written once.** Deals taken are deleted 104 days after their placement and accounts come and go, so the same month read later would give another number. The month is written when it settles and is then what the shop was told.
 4. **The shop sees counts, staff see reasons.** The shop's page has no reasons on it and nobody is named anywhere.
 5. **The machine learns from the same people.** The brain leaves out staff, banned accounts and second accounts.
 
