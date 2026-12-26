@@ -277,10 +277,10 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     const hash = createHash('sha256').update(SHOP_TOKEN).digest('hex');
     await db.query(
       `INSERT INTO sponsor_plans (id, sponsor_id, tenant_id, interval, status, stripe_subscription_id, amount_cents, currency, started_at, period_end, live_until, manage_hash, created_at, created_by_user_id, updated_at)
-       SELECT 'look_plan', $1, $2, 'month', 'active', 'sub_look', 4900, 'usd', now(), $3::timestamp, $3::timestamp, $4, now(), created_by_user_id, now() FROM sponsors WHERE id = $1`,
+       SELECT 'look_plan', $1, $2, 'month', 'active', 'sub_look_bagels', 4900, 'usd', now(), $3::timestamp, $3::timestamp, $4, now(), created_by_user_id, now() FROM sponsors WHERE id = $1`,
       [shop.id, tenant, day(30), hash],
     );
-    made['/partners/plan/[token]'] = [SHOP_TOKEN];
+    (made['/partners/plan/[token]'] ??= []).push(SHOP_TOKEN);
     const offer = await send(staff, 'post', '/api/v1/staff/sponsor-placements', { sponsorId: shop.id, slot: 'game', text: 'Open early.', link: 'https://shop.example.com', coupon: '20% off', couponMinCents: 1200, startsAt: day(-1), endsAt: day(30) });
     await db.query("INSERT INTO daily_counters (day, tenant_id, metric, key, n) VALUES ((now() AT TIME ZONE 'America/New_York')::date, $1, 'coupon_redeem', $2, 41)", [tenant, offer.id]);
     // Never read: its next look at Square is years away, and there is no Square set up here.
