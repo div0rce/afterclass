@@ -76,7 +76,7 @@ Every part is drawn once, as shapes, in `scripts/character/parts.mjs`. The build
 - **It cannot be got wrong.** Undo goes back a step at a time, up to 60. Shuffle makes a whole person. What has not been saved is kept in the browser until it is, so a closed tab costs nothing.
 - **When headwear covers the hair** Hair says so and keeps the color, with a key to Headwear.
 - **The way out** is a cross at the bottom left on a phone, standing on the sheet's corner, because that is where every way back is (`FRONTEND.md` §9c), and at the top left on a wide screen. First run puts its Skip there. The photo's screens have theirs in the same corner.
-- **Save** is the only write: `PUT /api/v1/account/character` with the look. The page shows Done instead when there is nothing to save.
+- **Save** is the only write: `PUT /api/v1/account/character` with the look. The page shows Done instead when there is nothing to save. The way out works while a save is on its way: the answer then moves nobody, and takes away nothing that was changed since.
 - The person blinks, hops when something changes and cheers when saved. With reduced motion they stand still.
 - **In the iPhone app** it is the same maker drawn in Swift ([IOS.md](IOS.md) §1c). What it offers is written from this one, and its rules are held to this one's answers.
 
