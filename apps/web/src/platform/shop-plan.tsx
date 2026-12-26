@@ -10,7 +10,7 @@ import { useParams } from 'next/navigation';
 import { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { ShopScene } from './shop-art';
-import { ShopSales } from './shop-sales';
+import { ShopSales, registerSaid } from './shop-sales';
 import { roomStyle } from './ui';
 import { Bones } from './bones';
 
@@ -229,7 +229,7 @@ export function ShopPlanRoom(): ReactElement {
     if (!came) return;
     window.history.replaceState(null, '', window.location.pathname);
     if (came === 'on') return;
-    const first = window.setTimeout(() => setSaid(came === 'no' ? 'Not connected. You can do it any time.' : 'That did not go through. Try connecting again.'), 0);
+    const first = window.setTimeout(() => setSaid(registerSaid(came)), 0);
     return () => window.clearTimeout(first);
   }, []);
 

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
-import { ShopSales, registerAsk } from './shop-sales';
+import { ShopSales, registerAsk, registerSaid } from './shop-sales';
 
 const nothing = (): void => undefined;
 const sold = (orders: number, cents: number): platform.RegisterSales => ({ orders, cents, source: 'register' });
@@ -42,6 +42,12 @@ describe("a shop's two numbers", () => {
     expect(page(month, 'no_discount')).toContain('make a discount named Afterclass');
     expect(registerAsk({ kind: 'square', state: 'on' })).toEqual({ say: '', key: null });
     for (const state of ['on', 'lost', 'no_discount'] as const) expect(page(month, state)).toContain('>Disconnect Square</button>');
+  });
+
+  it('says why it did not connect: their own no, an account another shop has, or anything else', () => {
+    expect(registerSaid('no')).toBe('Not connected. You can do it any time.');
+    expect(registerSaid('taken')).toContain('already counts for another shop');
+    expect(registerSaid('failed')).toContain('Try connecting again');
   });
 
   it('draws nothing without a month', () => {

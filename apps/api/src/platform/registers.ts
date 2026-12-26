@@ -78,7 +78,7 @@ export async function shopMonths(platform: Platform, plan: PlanRow, now: Date): 
 /** Sign out at the register and forget the sign-in. Forgetting always happens: without the tokens nothing can be read. */
 async function drop(platform: Platform, row: RegisterRow): Promise<void> {
   const { registers, repo } = platform;
-  if (registers && registers.reader.kind === row.kind && row.state === 'on' && !(await repo.registers.shared(row))) {
+  if (registers && registers.reader.kind === row.kind && row.state === 'on') {
     try {
       await registers.reader.revoke(decryptSecret(registers.ring, row.accessToken));
     } catch (err) {
@@ -183,13 +183,15 @@ export function makeRegisterRoutes(platform: Platform, deps: RegisterRouteDeps):
       const asked = typeof query['state'] === 'string' ? query['state'] : '';
       const plan = state && same(state, asked) && contracts.isPlanToken(token) ? await deps.planOf(token) : null;
       if (!plan) return reply.redirect('/partners', 303);
-      const to = (said: 'on' | 'no' | 'failed'): FastifyReply => reply.redirect(`/partners/plan/${token}?register=${said}`, 303);
+      const to = (said: 'on' | 'no' | 'failed' | 'taken'): FastifyReply => reply.redirect(`/partners/plan/${token}?register=${said}`, 303);
       const code = typeof query['code'] === 'string' ? query['code'] : '';
       if (!code) return to(query['error'] === 'access_denied' ? 'no' : 'failed');
       if (!platform.registers || plan.status === 'pending' || plan.status === 'ended') return to('failed');
       const { reader, ring } = platform.registers;
       try {
         const { merchantId, ...tokens } = await reader.exchange(code);
+        // Not ended at the register: that would sign the other shop out too. These tokens are kept nowhere.
+        if (await repo.registers.taken(reader.kind, merchantId, plan.sponsor.id)) return to('taken');
         const had = await repo.registers.get(plan.sponsor.id);
         // Another account in its place: the old one is signed out first.
         if (had && had.merchantId !== merchantId) await drop(platform, had);
