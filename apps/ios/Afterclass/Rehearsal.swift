@@ -70,7 +70,7 @@ enum Rehearsal {
             let from = Date()
             router.select(tab)
             var stop = Ride.Stop(tab, rides: router.motion.trip != nil)
-            while stop.look(at: Date().timeIntervalSince(from), gone: router.motion.trip == nil || router.motion.leaving) {
+            while stop.look(at: Date().timeIntervalSince(from), gone: router.motion.trip == nil || router.motion.leaving, over: router.motion.trip != nil) {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             seen.append(stop.said(bar: barShows))
