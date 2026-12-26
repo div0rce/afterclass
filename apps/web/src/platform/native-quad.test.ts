@@ -2,6 +2,8 @@
 // notes from here, and a list of the site's own answers to hold its rules to: CI asks the same questions in Swift
 // (apps/ios/Checks/QuadChecks.swift). After changing one of Quad's rules, words or colors, run
 // `npx vitest run src/platform/native-quad.test.ts -u` in apps/web, then bring QuadRules.swift in line.
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { gameplay, type domain, type dto, type platform, type ws } from '@quad/core';
@@ -241,6 +243,23 @@ const used: gameplay.PowerupResponse = { used: 'shield', shield: { id: 's1', ...
 const meta: dto.CanvasMetaResponse = { id: 'c1' as domain.CanvasId, term: 'Fall 2026', status: 'active', width: 40, height: 30, palette: 'default', accent: '#CC0033' };
 const history: dto.PixelHistoryListResponse = { data: [{ color: 5 as domain.ColorIndex, seq: 12 as domain.PerCanvasSequence, owner: { handle: 'nightowl' as domain.PublicHandle }, placedAt: '2026-12-25T20:00:00.000Z' }, { color: 6 as domain.ColorIndex, seq: 14 as domain.PerCanvasSequence, placedAt: '2026-12-25T21:00:00.000Z' }], page: { nextCursor: null } };
 
+const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+const app = (file: string): string => read(`../../../ios/Afterclass/${file}`);
+
+/** The board's glide as the site's sheet times it, worked out the way a browser does. */
+const GLIDE = /\.quad-glide > \* \{[^}]*transition-duration: (\d+)ms;\s*transition-timing-function: cubic-bezier\(([^)]+)\)/.exec(read('../canvas/game.css'));
+const glides = (): object[] => {
+  const [x1, y1, x2, y2] = GLIDE![2]!.split(',').map(Number) as [number, number, number, number];
+  const along = (s: number, a: number, b: number): number => 3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s * s * b + s ** 3;
+  return Array.from({ length: 23 }, (_, i) => {
+    const t = (i - 1) / 20;
+    if (t <= 0 || t >= 1) return { t, eased: t <= 0 ? 0 : 1 };
+    let s = t;
+    for (let turn = 0; turn < 60; turn += 1) s -= (along(s, x1, x2) - t) / (3 * (1 - s) ** 2 * x1 + 6 * (1 - s) * s * (x2 - x1) + 3 * s * s * (1 - x2));
+    return { t, eased: along(s, y1, y2) };
+  });
+};
+
 const lines = (value: object): string => `{\n${Object.entries(value).map(([key, part]) => `${JSON.stringify(key)}:${Array.isArray(part) ? `[\n${part.map((p) => JSON.stringify(p)).join(',\n')}\n]` : JSON.stringify(part)}`).join(',\n')}\n}\n`;
 const hex = (color: string): string => `0x${color.slice(1).toUpperCase()}`;
 const words = (list: Readonly<Record<string, string>>): string[] => Object.entries(list).map(([key, text]) => `        ${JSON.stringify(key)}: ${JSON.stringify(text)},`);
@@ -316,6 +335,7 @@ describe('Quad in the iPhone app', () => {
       names: names(),
       mixes: mixes(),
       landings: landings(),
+      glides: glides(),
       fits: fits(),
       spots: spots(),
       games: games(),
@@ -336,5 +356,56 @@ describe('Quad in the iPhone app', () => {
     expect(new Set(steps().map((s) => (s as { step: string }).step)).size).toBe(9);
     expect(new Set(GAMES.flatMap((g) => g.events.map((e) => e.kind))).size).toBe(Object.keys(gameplay.EVENT_NAMES).length);
     await expect(lines(all)).toMatchFileSnapshot('../../../ios/Checks/quad.json');
+  });
+
+  it('the board opens in Swift from an address the site has', () => {
+    expect(app('Screens.swift')).toContain('case "/canvas": if let host = page.host { QuadScreen(host: host, query: page.query) }');
+    expect(existsSync(fileURLToPath(new URL('../app/canvas/page.tsx', import.meta.url)))).toBe(true);
+    // Before the root's own paths are looked at: a board stands on a game's host.
+    const router = app('Router.swift');
+    expect(router.indexOf('site.board(url)')).toBeGreaterThan(0);
+    expect(router.indexOf('site.board(url)')).toBeLessThan(router.indexOf('guard url.host?.lowercased() == site.root'));
+    // And the pictures of the app show it (scripts/ios/pictures.mjs).
+    expect(read('../../../../scripts/ios/pictures.mjs')).toContain("drawn.push('/canvas')");
+  });
+
+  it('the pixel lettering is in the app, under the name it is asked for by', () => {
+    const name = /static func pixel\([^)]*\)[^{]*\{[^}]*\.custom\("([^"]+)"/.exec(app('Look.swift') + app('QuadTray.swift') + app('QuadTag.swift') + app('QuadLessons.swift') + app('QuadScreen.swift'))?.[1];
+    const face = readFileSync(fileURLToPath(new URL('../../../ios/Afterclass/Fonts/PressStart2P-Latin.ttf', import.meta.url)));
+    expect(name).toBeTruthy();
+    expect(face.includes(Buffer.from(name!, 'latin1')) || face.includes(Buffer.from(name!, 'utf16le').swap16())).toBe(true);
+    expect(read('../../../ios/Info.plist')).toContain('<string>PressStart2P-Latin.ttf</string>');
+  });
+
+  it('the board glides for as long as the site\'s does', () => {
+    expect(app('QuadBoard.swift')).toContain(`static let glide = ${Number(GLIDE![1]) / 1000}`);
+    expect(app('QuadBoard.swift')).toContain(`Animation.timingCurve(${GLIDE![2]}, duration: QuadStage.glide)`);
+    // Without this line in it iOS holds an app's own drawing to 60 frames a second, on a phone that has 120.
+    expect(read('../../../ios/Info.plist')).toMatch(/<key>CADisableMinimumFrameDurationOnPhone<\/key>\s*<true\/>/);
+  });
+
+  it('the one key says the same words', () => {
+    const key = /const placeLabel = \{([\s\S]*?)\}\[state\];/.exec(read('../canvas/canvas-view.tsx'))![1]!;
+    const said = [...key.matchAll(/'([^']+)'|`([^`$]*)[^`]*`/g)].map((m) => (m[1] ?? m[2])!).filter((text) => /^[A-Z]/.test(text));
+    expect(said.length).toBeGreaterThan(12);
+    const says = /static func says\([\s\S]*?\n    \}\n/.exec(app('Rules/QuadRules.swift'))![0];
+    expect(said.filter((text) => !says.includes(`"${text}`))).toEqual([]);
+  });
+
+  it('the live line goes only to our own hosts, as the player, and never on to another', () => {
+    const api = app('API.swift');
+    const socket = /func socket\([\s\S]*?\n    \}\n/.exec(api)![0];
+    expect(socket).toContain('site.owns(url)');
+    expect(socket).toContain('URL(string: "wss://\\(host)\\(path)")');
+    expect(socket).toContain('forHTTPHeaderField: "Origin"');
+    // The session is a cookie for https alone, so it is asked for by that form of the address.
+    expect(socket).toContain('Jar.header(await cookies.allCookies(), for: url)');
+    expect(api.match(/= URLSession\(configuration: config, delegate: Straight\(\), delegateQueue: nil\)/g)).toHaveLength(2);
+    expect(api).toContain('completionHandler(nil)');
+  });
+
+  it('nothing a picture is taken with is in a release', () => {
+    const screen = app('QuadScreen.swift');
+    expect(screen.replace(/#if DEBUG[\s\S]*?#endif/g, '')).not.toMatch(/rehears/i);
   });
 });

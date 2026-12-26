@@ -1,6 +1,7 @@
 // Only in a debug build: start the app as a given player on a given screen, so the simulator can be
 // photographed (scripts/ios/pictures.sh, docs/IOS.md §4). The two come in on the launch line:
 //   simctl launch booted <bundle id> -rehearse-session <cookie> -rehearse-open /shop
+// and `-rehearse-part mix` goes on to a place no address leads to.
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -8,6 +9,8 @@ import WebKit
 
 enum Rehearsal {
     static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
+    /// A place inside the screen: on Quad's board a pixel picked, the mixer, a pixel placed, the practice round.
+    static var part: String? { UserDefaults.standard.string(forKey: "rehearse-part") }
     private static var session: String? { UserDefaults.standard.string(forKey: "rehearse-session") }
 
     /// Puts the player's session where a sign-in would have.

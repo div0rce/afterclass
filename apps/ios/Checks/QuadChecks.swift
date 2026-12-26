@@ -21,6 +21,7 @@ private struct Answers: Decodable {
         }
         let ms: Double, dropped: Bool, frame: Frame?
     }
+    struct Glide: Decodable { let t: Double, eased: Double }
     struct Fit: Decodable { let w: Double, h: Double, cols: Int, rows: Int, pads: Quad.Pads, cell: Double, crisp: Double, closest: Double, left: Double, top: Double }
     struct Spot: Decodable { let w: Double, h: Double, pads: Quad.Pads, middle: Double, top: Double, height: Double, spot: Quad.Spot? }
     struct Asked: Decodable {
@@ -49,7 +50,7 @@ private struct Answers: Decodable {
     }
     struct Live: Decodable { let live: Quad.Live, now: String, zone: String, text: String? }
 
-    let countdown: [Countdown], names: [Name], mixes: [Mixed], landings: [Landing], fits: [Fit], spots: [Spot], games: [Asked], steps: [Step], said: [Said], statuses: [Status], wire: [Wire], boards: [Board], jumps: [Jump], practices: [Practice], lives: [Live]
+    let countdown: [Countdown], names: [Name], mixes: [Mixed], landings: [Landing], glides: [Glide], fits: [Fit], spots: [Spot], games: [Asked], steps: [Step], said: [Said], statuses: [Status], wire: [Wire], boards: [Board], jumps: [Jump], practices: [Practice], lives: [Live]
     let placed: Quad.Placed, used: Quad.Used, meta: Quad.Meta, history: Quad.Story
 }
 
@@ -79,6 +80,7 @@ func quadChecks() {
         guard let frame = q.frame, near(got.grow, frame.drop?.grow), near(got.lift, frame.drop?.lift ?? 0), got.flash == frame.flash, near(got.ring?.out, frame.ring?.out), near(got.ring?.thick, frame.ring?.thick), got.chips.count == frame.chips.count else { return false }
         return zip(got.chips, frame.chips).allSatisfy { near($0.x, $1.x) && near($0.y, $1.y) && near($0.size, $1.size) && $0.tone.rawValue == $1.tone }
     }
+    all("and the board glides on the site's curve", site.glides) { abs(Quad.eased($0.t) - $0.eased) < 1e-5 }
     all("the board fits a phone the same way", site.fits) { q in
         let cell = Quad.fit(width: q.w - 24, height: q.h - 24, cols: q.cols, rows: q.rows, pads: q.pads), crisp = Quad.crisp(cell, scale: 3)
         return near(cell, q.cell) && near(crisp, q.crisp) && near(Quad.closest(crisp), q.closest) && near(Quad.rest(q.w, Double(q.cols) * crisp, trail: q.pads.right), q.left) && near(Quad.rest(q.h, Double(q.rows) * crisp, lead: q.pads.top, trail: q.pads.bottom), q.top)
@@ -152,9 +154,7 @@ func quadChecks() {
     check("each lesson is over when its own thing is done", Quad.Practice.done("place", .placed(cells: 1, free: false, earned: false), burst: false) && !Quad.Practice.done("powerup", .placed(cells: 1, free: false, earned: false), burst: false) && Quad.Practice.done("powerup", .placed(cells: 9, free: false, earned: false), burst: true) && !Quad.Practice.done("event", .placed(cells: 1, free: false, earned: false), burst: false) && Quad.Practice.done("event", .placed(cells: 1, free: true, earned: false), burst: false) && !Quad.Practice.done("place", .refused(wait: 9), burst: false))
     check("and there is one for each of the four", QuadArt.practice.map(\.id) == ["place", "battery", "powerup", "event"])
 
-    // What only the app has: the glide's curve, the sounds as waves, the key's words, a color over another.
-    let curve = stride(from: -0.1, through: 1.1, by: 0.05).map(Quad.eased)
-    check("a glide starts at once, slows down and ends where it should", curve.first == 0 && curve.last == 1 && zip(curve, curve.dropFirst()).allSatisfy { $0 <= $1 } && Quad.eased(0.25) > 0.6 && abs(Quad.eased(0.5) - 0.92958) < 0.0001)
+    // What only the app has: the sounds as waves, the key's words, a color over another.
     let wave = Quad.wave([[100, 0, 0.1], [200, 0.1, 0.1]], after: 0.13, rate: 1000)
     check("a sound waits for its pixel, then fades", wave.count == 330 && wave.prefix(130).allSatisfy { $0 == 0 } && abs(wave[130] - 0.05) < 1e-6 && wave.allSatisfy { abs($0) <= 0.0501 } && abs(wave[229]) < 0.001 && abs(wave[230]) > 0.04)
     let shut = Quad.Shield(id: "s", x: 0, y: 0, w: 2, h: 2, endsAt: 65000)

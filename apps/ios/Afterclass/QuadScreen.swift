@@ -106,6 +106,9 @@ struct QuadScreen: View {
         .onChange(of: live.meta?.id) { _, _ in picked = nil }
         .onReceive(sight.$stage) { arrive($0) }
         .onDisappear { sound.rest() }
+        #if DEBUG
+        .task(id: live.board == nil) { rehearse() }
+        #endif
         .sheet(isPresented: $learning) { if let game = live.game { QuadHow(game: game) } }
         .fullScreenCover(isPresented: $practising, onDismiss: { Task { await session.refresh() } }) { // it pays once
             QuadLessons(live: live, sound: sound, palette: palette, accent: accent, signedIn: handle != nil)
@@ -457,6 +460,21 @@ struct QuadScreen: View {
         if refusal.status == 0 { return say(refusal.message) }
         say(refusal.details.reason.flatMap { QuadArt.refusals[$0] } ?? Quad.refused(refusal.status, cooling: refusal.code == "COOLDOWN_ACTIVE", message: refusal.message))
     }
+
+    #if DEBUG
+    /// Goes on to what a picture is taken of (scripts/ios/pictures.mjs, which then looks for the pixel it placed).
+    private func rehearse() {
+        guard let part = Rehearsal.part, live.board != nil else { return }
+        if part == "practice" { return practising = true }
+        (picked, color) = (part == "place" ? Quad.Cell(x: 12, y: 8) : Quad.Cell(x: 20, y: 17), 5)
+        switch part {
+        case "pick": sight.closer(around: picked)
+        case "mix": openMixer()
+        case "place": play()
+        default: break
+        }
+    }
+    #endif
 
     private func report(_ cell: Quad.Cell) {
         let words = reason.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -32,7 +32,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 
 **A link goes where it belongs** (`MainTab.move`, `Router.swift`): another tab's front page brings that tab forward, a path drawn in Swift opens in Swift, and anything else carries on in the page. That holds for a tap on a page, an address a page's script moves to, and a reminder.
 
-**One session.** A Swift screen asks the same API with the web view's own cookies, read for each request and stored nowhere else (`API.swift`, `Jar.swift`), only over https and only from the platform root. A redirect is not followed. When the player changes, every other page starts over, the one under a Swift screen included (`Session.swift`, `Router.turnover`). A page looks again when the last Swift screen over it is put away.
+**One session.** A Swift screen asks the same API with the web view's own cookies, read for each request and stored nowhere else (`API.swift`, `Jar.swift`), only over https and only from the platform root, or for a board from the game's own host (§1c). A redirect is not followed. When the player changes, every other page starts over, the one under a Swift screen included (`Session.swift`, `Router.turnover`). A page looks again when the last Swift screen over it is put away.
 
 **Counted like the site.** Which Swift screen is in front, and for how long, goes to the same two counts the site's pages send ([ANALYTICS.md](ANALYTICS.md) §13.1, §13.9). `Shell.swift` watches it for every screen (`Views.swift`, `Rules/Showing.swift`), under the ids in `Rules/Surfaces.swift`, written from the site's list by `native-shell.test.ts`. A card that counts its own showing calls `Views.count`.
 
@@ -42,6 +42,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 | `/shop` | `Shop.swift` |
 | `/locker` | `Locker.swift` |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
+| `/canvas` on a game's host | `QuadScreen.swift` (§1c) |
 
 Staff and shop-owner pages stay web pages.
 
@@ -58,6 +59,23 @@ To add a screen:
 ## 1b. A player's character
 
 The app draws characters itself, so a list of faces needs no pictures from the server. The art, the colors and the order of the picks are `Character.json`; how the parts go together is `Figure.swift`, a port of `packages/core/src/character/draw.ts`. The two are held together by about a thousand finished pictures: `native-character.test.ts` writes `Character.json` and `apps/ios/Checks/characters.json` from the site's own code, and the checks (§4) draw each person in Swift and compare every cell. After changing a character's art, `npx vitest run src/platform/native-character.test.ts -u` in `apps/web`; after changing how it is put together, `Figure.swift` too. A look newer than the installed app is drawn as a starting character.
+
+## 1c. Quad
+
+Quad's board is Swift too. Any address that ends at a board on the site opens it: `/canvas` on a game's host, the root's `/canvas`, Quad's front door (`Site.board`, asked before the root's own paths). The screen talks to the host it was opened on, so another campus's board is another page and no campus is named in the app. The archive and its replay stay the site's pages.
+
+| Part | File | Rule |
+| --- | --- | --- |
+| The screen | `QuadScreen.swift` | The site's phone layout ([FRONTEND.md](FRONTEND.md)): the board to the edges of the glass, the plate with the game's menu top left, tickets and the player top right, back bottom left, the view key bottom right, the tray under the thumb. |
+| The board | `QuadBoard.swift` | One picture with one pixel a cell, enlarged without smoothing and only by whole pixels of the glass, so cells stay sharp and equally wide. iOS's own pinch, drag and bounce; the view key glides on the site's own curve, at 120 frames a second where the phone has them; Reduce Motion skips the glide and the fall. |
+| The tray and the tag | `QuadTray.swift`, `QuadTag.swift` | Two rows of the palette, the mixer in their place, the one key and the power-ups held; over a picked pixel its place, its color's everyday name and who painted it. |
+| The line | `QuadLive.swift`, `API.socket` | The live line opens before the board is read, and every change goes through one numbered ledger (`Quad.Ledger`), so none is lost, doubled or painted out of order ([REALTIME.md](REALTIME.md)). A gap has the board read again. The line is asked for a sign of life every 15 seconds and tried again later and later, half a minute at most. It goes out like any request (§1a): our own hosts, the web view's cookies, no redirect; the server takes it by its `Origin`. |
+| A placement | `QuadLive.send` | One press is one command under one `Idempotency-Key`, kept until the server answers, so a lost answer never costs a second charge. The pixel shows when the server says so. |
+| The rules | `Rules/QuadRules.swift` | What the battery, the key, the events and the refusals say. Only words and drawing: the server decides. |
+| The practice round | `QuadLessons.swift`, `Rules/QuadPractice.swift` | The four lessons on ten by ten squares that live on the phone, offered once to a player who has not done them, and always in the menu. Its tickets are paid by the server, once. |
+| Sound | `QuadSound.swift` | The site's notes made as waves on the phone. It obeys the silent switch, never stops the player's music, and its switch is in the menu. |
+
+`native-quad.test.ts` holds it to the site: it writes the palette, the words, the art and the notes (`Rules/QuadArt.swift`) and a long list of the site's own answers (`apps/ios/Checks/quad.json`), and the checks (§4) ask Swift the same questions. After changing any of Quad's rules, words or colors, `npx vitest run src/platform/native-quad.test.ts -u` in `apps/web`, then bring `QuadRules.swift` in line until the checks hold. The pixel lettering is Press Start 2P (SIL Open Font License), the site's own.
 
 ## 2. Building it
 
@@ -86,9 +104,9 @@ The app has no logic the server relies on. Where a tap goes and which cookie a r
 
 `swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
-**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
+**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs, every path in `Drawn.paths` and Quad's board: as it opens, its practice round, a pixel picked, the mixer, and a pixel placed, which has to reach the database. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player, the screen and a place inside it on its launch line (`Rehearsal.swift`); a release has none of it.
 
-The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. The first Xcode test target is the Messages card's (§5). What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
+The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-quad.test.ts` does it for Quad (§1c), and `native-you.test.ts` for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. The first Xcode test target is the Messages card's (§5). What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
 
 ## 5. The Messages card (`apps/ios/Messages`)
 
