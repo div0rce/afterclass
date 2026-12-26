@@ -14,6 +14,14 @@ import { PEOPLE, seed } from '../look/seed.mjs';
 const { PHONES, APP, CA, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const [PHONE, SMALL, LARGE] = PHONES.split(' ');
 const BUNDLE = 'lol.afterclass.app';
+/** A run for a few pictures: their names with commas between, such as `swift-passing,swift-notifications`. Nothing named is all of them. */
+const only = new Set((process.env.IOS_PICTURES_ONLY ?? '').split(',').map((name) => name.trim()).filter(Boolean));
+const missed = new Set(only);
+const wanted = (name) => {
+  missed.delete(name);
+  // The first launch on a fresh phone is slow, so it is always made.
+  return only.size === 0 || only.has(name) || name === 'first';
+};
 /** How long a screen has before its picture, in milliseconds. */
 const SCREEN = 9000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -107,6 +115,7 @@ const stop = (phone) => { try { simctl('terminate', phone, BUNDLE); } catch { /*
 const gone = (phone) => !simctl('spawn', phone, 'launchctl', 'list').includes(BUNDLE);
 /** Does one part of the run. What goes wrong in it is written down, and the rest still happens. */
 async function part(name, take) {
+  if (!wanted(name)) return;
   try { await take(); } catch (error) {
     // The phone's own words where it had any: the message of a command is the command, with the player's session on it.
     const why = error.code === 'ETIMEDOUT' ? 'the simulator stopped answering' : String(error.stderr ?? '').trim() || (error.status ? `it ended with ${error.status}` : error.message);
@@ -207,8 +216,10 @@ await part('the ride to the room', async () => {
   if (gone(PHONE)) bad.push('the ride to the room: the app is gone');
 });
 for (const { name, screen, as, more = [], first, wait = SCREEN } of all) {
+  const file = `${inSwift(screen) ? 'swift' : 'web'}-${name}`;
+  if (!wanted(file)) continue;
   const views = asked(SLOT);
-  await shoot(PHONE, `${inSwift(screen) ? 'swift' : 'web'}-${name}`, wait, { as, first }, '-rehearse-open', screen, ...more);
+  await shoot(PHONE, file, wait, { as, first }, '-rehearse-open', screen, ...more);
   if (screen === '/arcade' && asked(SLOT) - views !== 1) bad.push(`/arcade: came up once and asked for the slot ${asked(SLOT) - views} times`);
   // The whole way there and back: the app's own key, the session, the server's rules, the board.
   if (name === 'canvas-place' && (await db.query("SELECT 1 FROM pixels WHERE canvas_id = 'look_now' AND x = 12 AND y = 8")).rowCount !== 1) bad.push('the pixel the app placed never reached the board');
@@ -290,6 +301,7 @@ for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
 }
 await browser.close();
 await db.end();
+for (const name of missed) bad.push(`${name}: there is no such picture`);
 if (bad.length > 0) {
   why();
   console.error(bad.join('\n'));

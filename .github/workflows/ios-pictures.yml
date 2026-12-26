@@ -10,6 +10,10 @@ on:
       - 'scripts/ios/**'
       - '.github/workflows/ios-pictures.yml'
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only these pictures, by name with commas between (swift-passing,swift-notifications). Empty: all of them.'
+        default: ''
 
 permissions:
   contents: read
@@ -62,6 +66,7 @@ jobs:
       - name: Photograph the app
         env:
           IOS_PICTURES_IN_LOG: "1"
+          IOS_PICTURES_ONLY: ${{ inputs.only }}
         run: bash scripts/ios/pictures.sh ios-pictures
 
       - name: Keep the pictures
