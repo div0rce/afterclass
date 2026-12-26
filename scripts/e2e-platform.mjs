@@ -1989,8 +1989,8 @@ try {
   await flash.waitFor({ timeout: 5000 }).catch(() => {});
   const said = (await flash.count()) === 1 ? await flash.innerText() : '';
   check('an unlock flashes over the screen with its name and what it paid', said.includes(`Night Owl ${run}`) && /achievement unlocked/i.test(said) && said.includes('+25'), said);
-  const felt = (await page.evaluate(() => window.asked)).filter((m) => m.do === 'feel' && m.kind === 'win').length;
-  check('the iPhone app is asked for one win it can be felt by', felt === 1, String(felt));
+  const wins = (await page.evaluate(() => window.asked)).filter((m) => m.do === 'feel' && m.kind === 'win').length;
+  check('the iPhone app is asked for one win it can be felt by', wins === 1, String(wins));
   await page.evaluate(() => delete window.webkit);
   check('the flash takes no tap: the page under it still answers', (await flash.count()) === 0 || (await flash.evaluate((el) => getComputedStyle(el).pointerEvents)) === 'none');
   if (SHOTS && (await flash.count()) === 1) {

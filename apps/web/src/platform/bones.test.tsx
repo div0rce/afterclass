@@ -17,7 +17,7 @@ const routes = files(path.join(SRC, 'app'))
   .map((f) => `/${path.relative(path.join(SRC, 'app'), path.dirname(f)).split(path.sep).filter((p) => p && !/^\(.*\)$/.test(p)).join('/')}`);
 
 /** Pages with nothing to wait for, or that draw their own waiting screen (the room's floor, the arcade's covers, Quad's board). */
-const OWN = ['/', '/arcade', '/canvas', '/room', '/room/[handle]', '/wrapped', '/you', '/partners', '/partners/media-kit', '/policy', '/privacy', '/terms', '/signin', '/signin/confirm', '/unsubscribe', '/valentine', '/schools/confirm', '/schools/unsubscribe', '/archives/[term]', '/archives/[term]/replay'];
+const OWN = ['/', '/arcade', '/canvas', '/room', '/room/[handle]', '/wrapped', '/you', '/partners', '/partners/deal', '/partners/media-kit', '/policy', '/privacy', '/terms', '/signin', '/signin/confirm', '/unsubscribe', '/valentine', '/schools/confirm', '/schools/unsubscribe', '/archives/[term]', '/archives/[term]/replay'];
 
 describe('the shapes of a page that is loading', () => {
   it('every page has its own, or is known to need none', () => {
