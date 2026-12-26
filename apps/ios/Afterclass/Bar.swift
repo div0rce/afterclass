@@ -56,19 +56,19 @@ struct BarEnd: View {
             }
             .accessibilityLabel("\(tickets.said) tickets. Open the shop")
         }
-        if let (whose, streak) = streak, whose == handle {
-            Button { router.open("/you") } label: {
-                HStack(spacing: 5) {
-                    FireView(days: streak.current).frame(width: 21, height: 24)
-                    Text(streak.current.said).monospacedDigit().foregroundStyle(Look.paper)
-                }
-                .padding(.leading, 8)
-                .padding(.trailing, 11)
-                .frame(height: 40)
-                .background(Look.deck, in: RoundedRectangle(cornerRadius: 12))
+        // Its place is kept while it is asked for, so the tickets beside it stay where they are.
+        let run = streak.flatMap { $0.handle == handle ? $0.streak : nil }
+        Button { router.open("/you") } label: {
+            HStack(spacing: 5) {
+                ZStack { if let run { FireView(days: run.current) } }.frame(width: 21, height: 24)
+                Text((run?.current ?? 0).said).monospacedDigit().foregroundStyle(Look.paper).opacity(run == nil ? 0 : 1)
             }
-            .accessibilityLabel("\(streak.current) day streak\(streak.playedToday ? "" : ", play today to keep it")")
+            .padding(.leading, 8)
+            .padding(.trailing, 11)
+            .frame(height: 40)
+            .background(Look.deck, in: RoundedRectangle(cornerRadius: 12))
         }
+        .accessibilityLabel(run.map { "\($0.current) day streak\($0.playedToday ? "" : ", play today to keep it")" } ?? "Your streak")
         let unread = account.unread ?? 0
         Button { router.open("/notifications") } label: {
             square { Pixels("bell", size: 20) }
