@@ -45,7 +45,7 @@ describe('today\'s game in the iPhone app', () => {
   });
 
   it('says the site\'s words', () => {
-    for (const words of ['Say what nobody else says.', 'Not open on this campus yet.', 'No game today. Back tomorrow.', 'That one came in after the clock. It counts as no answer.', 'Next prompt', 'Lock in', 'What the campus said', 'Standings', 'Nobody landed an answer on the list.', 'Nobody is on this board yet.', 'None of your friends played that day.', 'Nobody in your crew played that day.']) {
+    for (const words of ['Say what nobody else says.', 'Not open on this campus yet.', 'No game today. Back tomorrow.', 'Open the arcade', 'That one came in after the clock. It counts as no answer.', 'Next prompt', 'Lock in', 'What the campus said', 'Standings', 'Nobody landed an answer on the list.', 'Nobody is on this board yet.', 'None of your friends played that day.', 'Nobody in your crew played that day.']) {
       expect(page, words).toContain(words);
       expect(swift, words).toContain(words);
     }

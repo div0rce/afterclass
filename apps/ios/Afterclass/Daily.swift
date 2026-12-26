@@ -139,13 +139,13 @@ struct DailyRoom: View {
                 Button("Sign in") { router.open("/signin?next=/daily") }.buttonStyle(DailyKey(big: true)).frame(maxWidth: .infinity, alignment: .trailing)
             }
         } else if game.missing {
-            DailyStart(scene: .quiet, line: "Not open on this campus yet.") {}
+            DailyStart(scene: .quiet, line: "Not open on this campus yet.") { arcade }
         } else if let state = game.state {
             switch state.status {
             case .done:
                 if let result = state.result { DailyDone(state: state, result: result, campus: account?.university?.slug ?? "") }
             case .closed:
-                DailyStart(scene: .quiet, line: "No game today. Back tomorrow.") {}
+                DailyStart(scene: .quiet, line: "No game today. Back tomorrow.") { arcade }
             case .ready, .playing:
                 DailyStart(scene: .crowd, line: "Say what nobody else says.") {
                     ViewThatFits(in: .horizontal) {
@@ -164,8 +164,13 @@ struct DailyRoom: View {
                 Button("Again") { Task { await game.load() } }.buttonStyle(DailyKey())
             }
         } else {
-            DailyStart(scene: .quiet, line: " ") {}
+            DailyStart(scene: .crowd, line: " ") {}
         }
+    }
+
+    /// No game here today, and something else to play.
+    private var arcade: some View {
+        Button("Open the arcade") { router.open("/arcade") }.buttonStyle(DailyKey()).frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     @ViewBuilder

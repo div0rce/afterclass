@@ -100,8 +100,28 @@ describe('the whole screen (docs/IOS.md §1)', () => {
   it('the tab bar goes and comes from one place, and stays while a page is lost', () => {
     const file = shell('Shell.swift');
     expect(file.match(/for: \.tabBar/g)).toHaveLength(2);
-    expect(file).toContain('.toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)');
+    // Every tab says what the one on screen wants: left to answer for itself, a room that finished loading off
+    // screen took the bar from the feed, and the second visit to it locked the app (Dec 25).
+    expect(file).toContain('.toolbar(router.isBare(router.tab) ? .hidden : .visible, for: .tabBar)');
+    expect(file).not.toContain('router.isBare(tab)');
     expect(file).toContain('if browser.lost { return false }');
+  });
+
+  it('a tab keeps its answer about the bar while another one is up, so nothing jumps on the way back', () => {
+    // On the phone of Dec 25 Room asked for the bar as it left the screen, came back with it and then dropped it.
+    expect(shell('Shell.swift')).not.toMatch(/onDisappear[^\n]*bare/);
+    expect(shell('Router.swift')).toContain('MainTab.bare(tab, top: trails[tab]?.last');
+    // And the room is laid out without the bar from its first frame, not from when its script has started.
+    expect(shell('Browser.swift')).toMatch(/didCommit[\s\S]*?bleed = [^\n]*== \.room/);
+  });
+
+  it('the screen before stays until the next tab has drawn itself, and no longer than a moment', () => {
+    expect(shell('Router.swift')).toMatch(/if !drawn\(next\) \{ await browser\(next\)\.painted\(\) \}\s+motion\.drawn\(next\)/);
+    expect(shell('Motion.swift')).toContain('.sleep(for: .seconds(Ride.patience * Self.pace))');
+    // The bar is see-through: a picture of it held behind itself lights it up.
+    expect(shell('Motion.swift').split('func keep(over')[1]).toContain('guard let last = Self.front()');
+    expect(shell('Motion.swift').split('func front()')[1]?.split('func picture')[0]).toContain('selectedViewController?.view.snapshotView');
+    expect(Number(/static let patience = ([\d.]+)/.exec(shell('Rules/Ride.swift'))?.[1])).toBeLessThanOrEqual(0.3);
   });
 });
 

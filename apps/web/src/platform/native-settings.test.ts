@@ -32,7 +32,12 @@ describe('Settings in the iPhone app', () => {
   });
 
   it('has every choice the site has', () => {
-    for (const key of platform.MAIL_SWITCHES) expect(app).toContain(`key: "${key}"`);
+    for (const key of platform.MAIL_SWITCHES) {
+      expect(app).toContain(`key: "${key}"`);
+      const words = new RegExp(`key: '${key}',\\s+label: '([^']+)'`).exec(site)?.[1];
+      expect(words, key).toBeTruthy();
+      expect(app).toContain(`label: "${words}"`);
+    }
     const choices = [...site.matchAll(/value: '(\w+)', label: '([^']+)', detail: '([^']+)'/g)];
     expect(choices).toHaveLength(9);
     for (const [, value, label] of choices) {

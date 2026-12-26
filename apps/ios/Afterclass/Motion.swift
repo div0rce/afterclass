@@ -1,4 +1,4 @@
-// How the app moves between its tabs (docs/IOS.md §1c), the same as the site (motion.tsx): a tab comes in
+// How the app moves between its tabs (docs/IOS.md §1d), the same as the site (motion.tsx): a tab comes in
 // a few points from the side it sits on, and the way to a player's room and back is a ride on the red
 // campus bus. Nothing waits on the ride: the tab it goes to loads underneath. A player who asked iOS
 // for less motion gets none of it. A Swift screen opened over a tab keeps iOS's own push and swipe back.
@@ -76,7 +76,7 @@ final class Motion: ObservableObject {
             return
         }
         let now = Date()
-        let made = Trip(side: side, sky: Ride.sky(at: now, in: campus.clock), sign: campus.sign(at: now), to: to, last: Self.glass())
+        let made = Trip(side: side, sky: Ride.sky(at: now, over: campus.place), sign: campus.sign(at: now), to: to, last: Self.glass())
         pulledUp = false
         leaving = false
         trip = made
@@ -85,7 +85,7 @@ final class Motion: ObservableObject {
     }
 
     private func keep(over tab: MainTab) {
-        guard let last = Self.glass() else { return }
+        guard let last = Self.front() else { return }
         let made = Hold(tab: tab, last: last)
         hold = made
         // Whatever the page does, a tap is answered by now.
@@ -133,6 +133,19 @@ final class Motion: ObservableObject {
         return windows.first?.snapshotView(afterScreenUpdates: false)
     }
 
+    /// The tab on screen without the bar under it. The bar is live and see-through, so a picture of it kept
+    /// behind itself would light it up for a moment.
+    private static func front() -> UIView? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+        var next = windows.first?.rootViewController.map { [$0] } ?? []
+        while !next.isEmpty {
+            let one = next.removeFirst()
+            if let tabs = one as? UITabBarController { return tabs.selectedViewController?.view.snapshotView(afterScreenUpdates: false) }
+            next += one.children
+        }
+        return nil
+    }
+
     func picture(_ name: String) -> UIImage {
         if let kept = pictures[name] { return kept }
         let read = UIImage(named: name) ?? UIImage()
@@ -143,7 +156,7 @@ final class Motion: ObservableObject {
     /// The three pictures the next ride needs, read ahead so the bus is there on the tap.
     func ready(campus: String?) async {
         guard let campus = campus.flatMap({ art?.campuses[$0] }) else { return }
-        let sky = Ride.sky(at: Date(), in: campus.clock)
+        let sky = Ride.sky(at: Date(), over: campus.place)
         for name in [Ride.street(sky), Ride.bus(sky, .left), Ride.bus(sky, .right)] where pictures[name] == nil {
             if let read = await UIImage(named: name)?.byPreparingForDisplay() { pictures[name] = read }
         }

@@ -29,5 +29,6 @@ enum Looks {
         "bracket": 0xFFD635,
         "hunt": 0x0FA697,
         "valentine": 0xFF8FB1,
+        "squirrels": 0x5CB646,
     ]
 }

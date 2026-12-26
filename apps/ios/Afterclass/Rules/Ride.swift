@@ -36,7 +36,11 @@ enum Ride {
             struct Home: Decodable {
                 let zone, weekday, weekend: String
             }
+            struct Place: Decodable {
+                let lat, lon: Double
+            }
             let timeZone: String?
+            let place: Place
             let weekday, weekend: String
             let homes: [Home]
         }
@@ -101,20 +105,23 @@ enum Ride {
         }
     }
 
-    /// The sky over campus now. Sunrise and sunset share one drawing.
-    static func sky(at now: Date, in zone: TimeZone) -> Sky {
-        let clock = read(now, zone)
-        let month = clock.month ?? 1, hour = clock.hour ?? 12
-        // Evening comes early in winter and late in summer.
-        let dusk = month == 12 || month <= 2 ? 16 : month <= 5 ? 18 : month <= 8 ? 19 : 17
-        if hour >= 7 && hour < dusk { return .day }
-        return (hour >= 5 && hour < 7) || (hour >= dusk && hour < dusk + 2) ? .dusk : .night
-    }
-
-    private static func read(_ now: Date, _ zone: TimeZone) -> DateComponents {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        return calendar.dateComponents([.month, .hour, .weekday], from: now)
+    /// The sky over campus now, by where the sun stands there (packages/core/src/room/sky.ts). Sunrise and sunset share one drawing.
+    static func sky(at now: Date, over place: Art.Campus.Place) -> Sky {
+        func rad(_ degrees: Double) -> Double { degrees * .pi / 180 }
+        func deg(_ radians: Double) -> Double { radians * 180 / .pi }
+        func turn(_ degrees: Double) -> Double { (degrees.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) }
+        // Since noon on 1 January 2000, in Greenwich.
+        let days = now.timeIntervalSince1970 / 86_400 - 10_957.5
+        let g = rad(357.528 + 0.9856003 * days)
+        let along = rad(turn(280.46 + 0.9856474 * days + 1.915 * sin(g) + 0.02 * sin(2 * g)))
+        let tilt = rad(23.439 - 0.0000004 * days)
+        let north = asin(sin(tilt) * sin(along))
+        let east = turn(deg(atan2(sin(along) * cos(tilt), cos(along))))
+        // How far the sun is past its highest point, and how far it is up on each side of it. The air lifts it a little at the edge.
+        let hour = turn(turn(280.46062 + 360.98564737 * days + place.lon) - east + 180) - 180
+        let edge = (sin(rad(-0.833)) - sin(rad(place.lat)) * sin(north)) / (cos(rad(place.lat)) * cos(north))
+        let left = deg(acos(max(-1, min(1, edge)))) - abs(hour)
+        return left > 11.25 ? .day : left < -7.5 ? .night : .dusk
     }
 }
 

@@ -6,7 +6,7 @@ struct DailyScene: View {
     enum Kind {
         /// Two rows of the same answer, and you.
         case crowd
-        /// The same without you: no game today.
+        /// No game today: the whole crowd is asleep, and so is the one who always has something to say.
         case quiet
         /// The campus waiting under a prompt, and you among them, your speech bubble the answer box above.
         case waiting
@@ -19,13 +19,15 @@ struct DailyScene: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still || kind == .quiet)) { clock in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { clock in
             let beat = still ? 0 : clock.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4
             Canvas { canvas, size in draw(&canvas, size, beat) }
         }
         .accessibilityHidden(true)
     }
 
+    private static let back = [40, 132, 224, 316, 408, 500, 592]
+    private static let front = [-8, 104, 216, 440, 552]
     private static let field = Color(hex: 0x7CF29A)
     private static let far = Color(hex: 0x2F8F55)
     private static let pink = Color(hex: 0xFF4D8F)
@@ -43,10 +45,51 @@ struct DailyScene: View {
             let scale = max(size.width / 600, size.height / 300)
             canvas.translateBy(x: (size.width - 600 * scale) / 2, y: size.height - 300 * scale)
             canvas.scaleBy(x: scale, y: scale)
-            for x in [40, 132, 224, 316, 408, 500, 592] { one(canvas, CGFloat(x), 196, 30, Self.far, look: x < 328 ? 1 : -1, says: true) }
-            for x in [-8, 104, 216, 440, 552] { one(canvas, CGFloat(x), 268, 42, Look.ink, look: x < 328 ? 1 : -1, says: true) }
-            if kind == .quiet { one(canvas, 328, 268, 42, Look.ink, look: 0, says: true) } else { odd(canvas, 328, 248, 44, beat, says: true) }
+            if kind == .quiet { return asleep(canvas, beat) }
+            for x in Self.back { one(canvas, CGFloat(x), 196, 30, Self.far, look: x < 328 ? 1 : -1, says: true) }
+            for x in Self.front { one(canvas, CGFloat(x), 268, 42, Look.ink, look: x < 328 ? 1 : -1, says: true) }
+            odd(canvas, 328, 248, 44, beat, says: true)
         }
+    }
+
+    private func asleep(_ canvas: GraphicsContext, _ beat: Double) {
+        for x in Self.back { dozing(canvas, CGFloat(x), 196, 30, Self.far) }
+        for x in Self.front { dozing(canvas, CGFloat(x), 268, 42, Look.ink) }
+        let ink = GraphicsContext.Shading.color(Look.ink)
+        var you = canvas
+        you.translateBy(x: 328, y: 248)
+        you.fill(ball(0, 0, 44), with: .color(Self.pink))
+        you.stroke(ball(0, 0, 44), with: ink, lineWidth: 4)
+        let coat = lines([(-44, 0), (-44, 352), (44, 352), (44, 0)])
+        you.fill(coat, with: .color(Self.pink))
+        you.stroke(coat, with: ink, lineWidth: 4)
+        you.stroke(lines([(-42, 0), (42, 0)]), with: .color(Self.pink), lineWidth: 6)
+        for x in [-16, 16] as [CGFloat] { you.stroke(lid(x, -4, 10, 12), with: ink, style: StrokeStyle(lineWidth: 5.5, lineCap: .round)) }
+        you.fill(ball(0, 20, 6), with: ink)
+        // Each letter fades and comes back a little after the one under it.
+        for (i, z) in ([(372, 176, 18), (394, 132, 26), (424, 74, 36)] as [(CGFloat, CGFloat, CGFloat)]).enumerated() {
+            var letter = canvas
+            letter.opacity = still ? 1 : 0.625 + 0.375 * cos(2 * .pi * (beat - Double(i) / 6))
+            letter.stroke(lines([(z.0, z.1), (z.0 + z.2, z.1), (z.0, z.1 + z.2), (z.0 + z.2, z.1 + z.2)]), with: ink, style: StrokeStyle(lineWidth: z.2 * 0.24, lineCap: .round, lineJoin: .round))
+        }
+    }
+
+    /// One of the crowd with nothing to answer: the same head, eyes shut.
+    private func dozing(_ sheet: GraphicsContext, _ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ fill: Color) {
+        var canvas = sheet
+        canvas.translateBy(x: x, y: y)
+        var body = ball(0, 0, r)
+        body.addRect(CGRect(x: -r, y: 0, width: 2 * r, height: 8 * r))
+        canvas.fill(body, with: .color(fill))
+        for side in [-r * 0.36, r * 0.36] { canvas.stroke(lid(side, -r * 0.08, r * 0.22, r * 0.24), with: .color(Self.field), style: StrokeStyle(lineWidth: r * 0.13, lineCap: .round)) }
+    }
+
+    /// A shut eye: a curve from one side of `x` to the other that hangs down.
+    private func lid(_ x: CGFloat, _ y: CGFloat, _ half: CGFloat, _ hang: CGFloat) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: x - half, y: y))
+        path.addQuadCurve(to: CGPoint(x: x + half, y: y), control: CGPoint(x: x, y: y + hang))
+        return path
     }
 
     private func ball(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)) }

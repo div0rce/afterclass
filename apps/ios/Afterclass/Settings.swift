@@ -176,6 +176,7 @@ private struct SettingsList: View {
         (key: "rivalEmail", label: "Email me when someone passes me or paints over my pixels", detail: "One email a day at most, only on a day it happened.", on: "Rival emails are on.", off: "No more rival emails."),
         (key: "rivalInbox", label: "Show the same in my notifications", detail: "", on: "Rival notifications are on.", off: "No more rival notifications."),
         (key: "weeklyEmail", label: "Email me the weekly campus standing", detail: "Sent after a week you played.", on: "The weekly email is on.", off: "No more weekly emails."),
+        (key: "offers", label: "Tell me when my Afterclass+ is ending or I left a checkout", detail: "One notification and one email a month at most. Card problems are always emailed.", on: "Membership and checkout messages are on.", off: "No more membership and checkout messages."),
     ]
 
     @ViewBuilder

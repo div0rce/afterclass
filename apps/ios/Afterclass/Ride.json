@@ -366,6 +366,11 @@
  "campuses": {
   "rutgers": {
    "timeZone": "America/New_York",
+   "place": {
+    "lat": 40.5,
+    "lon": -74.45,
+    "station": "KSMQ"
+   },
    "weekday": "LX",
    "weekend": "WKND 1",
    "homes": [
