@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { valentine } from '@quad/core';
 import PolicyPage from './policy/page';
 
 // The legal pages name Afterclass and its own address, never a person or a personal inbox.
@@ -30,6 +31,35 @@ describe('the privacy policy on how the homepage card is chosen (ADR-0023)', () 
       expect(text).not.toMatch(/depends on whether it has something about your own play to show first;/);
     }
     expect(cardItem(page).replace(/^\s*<li>|<\/li>$/g, '').trim()).toBe(cardItem(doc).replace(/^- /, '').trim());
+  });
+});
+
+describe('the privacy policy on Valentine (ADR-0036)', () => {
+  const page = readFileSync(new URL('privacy/page.tsx', import.meta.url), 'utf8');
+  const doc = readFileSync(new URL('../../../../../docs/PRIVACY.md', import.meta.url), 'utf8');
+  const line = (text: string, has: string): string => text.split('\n').find((l) => l.includes(has)) ?? '';
+
+  it('says the same on the page as in the doc: what is collected, why, and exactly what a match sees', () => {
+    const row = /^\| \*\*Valentine\*\*: (.*) \|$/.exec(line(doc, '| **Valentine**'))?.[1]?.split(' | ') ?? [];
+    expect(row).toHaveLength(3);
+    expect(line(page, "['Valentine: ")).toBe(`  ['Valentine: ${row.join("', '")}'],`);
+    // Who someone is into is collected only if they join, and shown to nobody.
+    expect(row[0]).toMatch(/Only if you join: your gender, who you are into/);
+    expect(row[1]).toMatch(/never the feed, an ad or an offer/);
+    expect(row[2]).toMatch(/Who you are into is shown to nobody/);
+    // What a match does see is all there, and the number is the code's own.
+    expect(valentine.BOTH_MAX).toBe(3);
+    expect(row[2]).toMatch(/your username and character, the contact you chose, how many cards you answered the same and up to three picks you both made/);
+    expect(valentine.SPLIT_MIN).toBe(10);
+    expect(row[2]).toMatch(/once ten players have answered it/);
+  });
+
+  it('says when it is deleted, on the page and in the doc alike, and names it among what a deleted account loses', () => {
+    const kept = line(doc, '- **Valentine (').replace(/^- \*\*(.*?)\*\* /, '<li><strong>$1</strong> ');
+    expect(line(page, '<li><strong>Valentine (').trim()).toBe(`${kept}</li>`);
+    expect(kept).toMatch(/deleted for everyone\. Leaving Valentine deletes yours at once/);
+    // The one list item of what deleting an account deletes, however its lines are wrapped.
+    for (const text of [page, doc]) expect(text.slice(text.indexOf('Delete your account')).replace(/\s+/g, ' ')).toMatch(/deletes your email address,[^;]* everything you gave to Valentine,[^;]*;/);
   });
 });
 

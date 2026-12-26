@@ -95,6 +95,7 @@ struct Screen<Head: View, Content: View>: View {
         }
         .refreshable { await reload() }
         .background(Look.night.ignoresSafeArea())
+        .overlay(alignment: .top) { Shade(color: Look.night) }
         .overlay(alignment: .bottomLeading) {
             BackKey { dismiss() }.padding(16)
         }

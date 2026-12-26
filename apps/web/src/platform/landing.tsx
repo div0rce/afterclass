@@ -92,6 +92,60 @@ function ShelfCover({ game, now }: { readonly game: platform.ArcadeCover; readon
   );
 }
 
+<<<<<<< HEAD
+=======
+/** A game already out: one whose week is over, or a second game open beside the one on top. */
+function OpenGame({ game, played }: { readonly game: ScheduledGame; readonly played: boolean }) {
+  const when = !game.playable ? 'Ended' : played ? 'Still open' : isEarlyAccess(game) ? 'Early access' : 'Out now';
+  return (
+    <ShelfCover name={game.name} tagline={game.tagline} when={when} color={gameColor(game.id)} Art={COVERS[game.id]?.Art} href={game.playable ? game.url : undefined} />
+  );
+}
+
+/** A week ahead: its game's cover, and the day it opens (its week number before launch is set). */
+function Week({ week, isNext, now }: { readonly week: ComingWeek; readonly isNext: boolean; readonly now: number }) {
+  const { game } = week;
+  const name = game ? game.name : 'ENCORE';
+  return (
+    <ShelfCover
+      name={name}
+      tagline={game ? (week.rerun ? `${game.name} is back.` : game.tagline) : 'One of these comes back.'}
+      when={week.startsAt ? <time dateTime={week.startsAt}>{formatRelease(week.startsAt)}</time> : `Week ${week.week}`}
+      color={gameColor(game?.id)}
+      Art={(game ? COVERS[game.id] : ENCORE)?.Art}
+    >
+      {isNext && week.startsAt ? (
+        <p className="ac-next">
+          <Countdown target={week.startsAt} serverNow={now} label={`${name} is out in`} />
+        </p>
+      ) : null}
+    </ShelfCover>
+  );
+}
+
+/** A seasonal game: its cover and its line. No day and no link until it can be played; then the way into its room. */
+function Soon({ game }: { readonly game: SoonGame }) {
+  return <ShelfCover name={game.name} tagline={game.tagline} when={game.when ?? 'Coming soon'} color={gameColor(game.id)} Art={COVERS[game.id]?.Art} href={game.href} />;
+}
+
+/** A game for later: its cover and its line. No day, no countdown, no link: nothing is promised. */
+function Later({ game }: { readonly game: LaterGame }) {
+  return <ShelfCover name={game.name} tagline={game.tagline} when="Later" color={{ '--game': game.color, '--game-ink': game.ink ?? '#fff' } as CSSProperties} Art={game.Art} />;
+}
+
+/** The most covers the shelf holds once the games for later are counted in. */
+const SHELF_FULL = 8;
+
+/**
+ * How many of the games for later the shelf shows beside `season` covers of its own: enough to fill it
+ * to eight, and one fewer when that would leave an odd count, so the shelf is always two full rows.
+ */
+export function laterCount(season: number, available: number): number {
+  const room = Math.min(available, Math.max(0, SHELF_FULL - season));
+  return room > 0 && (season + room) % 2 === 1 ? room - 1 : room;
+}
+
+>>>>>>> origin/claude/project-thread-5n32du
 export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineup; readonly now: number; /** The daily game is on: it is today's game, in its own band. */ readonly daily?: boolean }) {
   // The page as the server words it, the same answer the iPhone app draws (GET /api/v1/arcade).
   const { top, shelf } = arcade(lineup, now, daily);
