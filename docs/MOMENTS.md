@@ -78,7 +78,7 @@ The canvas is split in nine. A player with the most cells in a ninth, six at lea
 
 ### 5.5 Squirrels: `beat`
 
-Winning a match leaves the fries that were left on the winner's tray, for seven days or until that player wins again: the newest win replaces the one before it. The card says when the win was against the computer (ADR-0037) and never names a student who lost. A match has no shared subject the way today's five have, so a try is decided by the reader's next match, against anyone, that began after they took it: a win with more fries left beats it, the same number is level, and anything else misses. A try keeps its own 24 hours, so the owner winning again does not cost a reader the match they are in. The computer plays each player at about their own level, so the same number of fries is about as hard for everyone.
+Winning a match leaves the fries that were left on the winner's tray, for seven days or until that player wins again: the newest win replaces the one before it. The card says when the win was against the computer (ADR-0047) and never names a student who lost. A match has no shared subject the way today's five have, so a try is decided by the reader's next match, against anyone, that began after they took it: a win with more fries left beats it, the same number is level, and anything else misses. A try keeps its own 24 hours, so the owner winning again does not cost a reader the match they are in. The computer plays each player at about their own level, so the same number of fries is about as hard for everyone.
 
 A win because the other side left is not a win to beat, and decides nothing. Leaving a match is a loss like any other.
 

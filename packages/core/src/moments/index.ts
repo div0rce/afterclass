@@ -212,7 +212,7 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
     turf: { base: (c) => `@${c.owner.handle} holds the ${PART_WORDS[String(c.play['part'])] ?? 'middle'} of Quad with ${many(c.facts.held ?? 0, 'pixel', 'pixels')}.`, key: 'Take a pixel', poster: 'Turf' },
   },
   squirrels: {
-    // The computer is always called the computer (ADR-0037). A student who lost is never on the card.
+    // The computer is always called the computer (ADR-0047). A student who lost is never on the card.
     beat: { base: (c) => `@${c.owner.handle} ${c.play['computer'] === true ? 'beat the computer' : 'won'} with ${many(c.facts.score ?? 0, 'fry', 'fries')} left. Win with more.`, key: 'Play Squirrels', poster: 'Fries' },
   },
 };
