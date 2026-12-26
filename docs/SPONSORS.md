@@ -270,10 +270,11 @@ Once a month is over and has settled (four days, `PROOF_SETTLE_DAYS`), the timed
 | --- | --- |
 | Staff accounts | The account is a moderator, an admin or the operator at any campus |
 | Banned accounts | Banned at any campus |
-| A second account of the same person | Two accounts of one mailbox at the same drop or offer: the first counts, however often either activates the deal |
+| A second account of the same person | Two accounts of one mailbox at the same drop or offer: the first counts, however often either activates the deal, also when the first came in an earlier month |
 | Two shops in the same minute | One account scans printed codes at two shops under 60 seconds apart: the first counts. A tap on a tag or a rotating code is made at the counter and is never the one left out |
-| Accounts made only to scan | Four or more accounts invited by one player claim the same thing within 30 minutes, and none of them ever plays more than an hour before or after. A deal they took is left out whenever it is activated, also in a later month: the month reads back to when each offer it saw activated was taken |
+| Accounts made only to scan | Four or more accounts invited by one player claim the same thing within 30 minutes, and none of them ever plays more than an hour before or after. A deal they took is left out whenever it is activated, also in a later month |
 
+- **A month is read with what came before it.** Every earlier act still stored at the drops and offers the month saw is judged with it and never counted, so a farm or a second account does not become a customer on the first of the month.
 - **Missing is not guilty.** An account with no known mailbox, inviter or play is counted. A person who signed up at the counter, scanned once and never came back is a visit.
 - **Counts are only lowered.** What was left out is taken off the counter. An account deleted since still visited, so the count is never rebuilt from the claims that are left.
 - **Each activation is one.** A student who activates the deal in two weeks is counted twice under activated and once under taken. It is read from `sponsor_deal_uses`, and it is called activated here too: nobody at the counter confirms it (§9.1). A deal left out is one in the reasons, however often it was activated.

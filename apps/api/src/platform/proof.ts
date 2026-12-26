@@ -28,8 +28,8 @@ export async function writeProofs(platform: Pick<Platform, 'repo' | 'now'>): Pro
     const to = new Date(Date.parse(`${contracts.monthEnd(month)}T00:00:00Z`) + DAY_MS);
     const read = await proof.acts(from, to);
     const inMonth = (a: (typeof read)[number]): boolean => campusDay(a.at, a.campus).startsWith(month);
-    // Who took a deal in another month still says whether this month's activations are a farm's.
-    const others = read.filter((a) => a.kind === 'took' && !inMonth(a));
+    // What an account did in another month still says whether it is a farm's, or somebody's second one.
+    const others = read.filter((a) => !inMonth(a));
     await proof.save(month, contracts.monthProof(counts, read.filter(inMonth), others), now);
   }
 }

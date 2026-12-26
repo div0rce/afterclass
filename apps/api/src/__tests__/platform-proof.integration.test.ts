@@ -163,6 +163,27 @@ describe('the month a shop is told', () => {
     expect(warned).toEqual([]);
   });
 
+  it('knows a second account by a first that came in an earlier month, at a drop and at a deal', async () => {
+    const pizza = await shop();
+    const [code, placement] = [await drop(pizza), await offer(pizza)];
+    const twin = await signIn(world, 'anatwo');
+    await prisma.user.updateMany({ where: { id: { in: [ana.userId, twin.userId] } }, data: { identityKey: 'one-mailbox' } });
+    await scan(ana, code);
+    await activate(ana, await take(ana, placement));
+    // In March only the second account comes, and one honest student.
+    for (const [day, p] of [['03', twin], ['04', ben]] as const) {
+      go(`2027-03-${day}T17:00:00Z`);
+      await scan(p, code);
+      await activate(p, await take(p, placement));
+    }
+    go('2027-04-04T12:00:00Z');
+    await pass();
+    expect(await rows()).toEqual([
+      expect.objectContaining({ month: '2027-02', visits: 1, claimed: 1, redeemed: 1, setAside: {} }),
+      expect.objectContaining({ month: '2027-03', visits: 1, claimed: 1, redeemed: 1, setAside: { twin: 2 } }),
+    ]);
+  });
+
   it('files a visit under the campus day, so 11 PM on the last of the month is that month’s', async () => {
     const pizza = await shop();
     const code = await drop(pizza);

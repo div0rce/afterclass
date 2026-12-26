@@ -17,7 +17,7 @@ export interface ProofRepository {
   /** Whether a month is already written. */
   written(month: string): Promise<boolean>;
   counts(month: string): Promise<platform.ProofCounts[]>;
-  /** Every shop's acts from `from` up to `to`, and every earlier taking of an offer activated in that time. */
+  /** Every shop's acts from `from` up to `to`, and every earlier act at the drops and offers seen in that time. */
   acts(from: Date, to: Date): Promise<ProofActRow[]>;
   /** Write a month, all shops in one statement. A row already there stays as it was. */
   save(month: string, rows: readonly platform.ProofNumbers[], at: Date): Promise<void>;
@@ -58,16 +58,14 @@ export function proof(db: Db): ProofRepository {
             WHERE o.user_id = c.user_id AND od.sponsor_id = d.sponsor_id AND o.drop_id <> c.drop_id
               AND (o.claimed_at < c.claimed_at OR (o.claimed_at = c.claimed_at AND o.drop_id < c.drop_id))) AS repeat
         FROM drop_claims c JOIN drops d ON d.id = c.drop_id
-        WHERE d.sponsor_id IS NOT NULL AND c.claimed_at >= ${from} AND c.claimed_at < ${to}
+        WHERE d.sponsor_id IS NOT NULL AND c.claimed_at < ${to}
         UNION ALL
         SELECT 'took', p.sponsor_id, coalesce(p.tenant_id, ''), p.id, k.user_id, k.tenant_id, k.claimed_at, false, false
-        FROM sponsor_coupon_codes k JOIN sponsor_placements p ON p.id = k.placement_id
-        WHERE k.claimed_at < ${to} AND (k.claimed_at >= ${from} OR k.placement_id IN (
-          SELECT uk.placement_id FROM sponsor_deal_uses uu JOIN sponsor_coupon_codes uk ON uk.id = uu.code_id WHERE uu.used_at >= ${from} AND uu.used_at < ${to}))
+        FROM sponsor_coupon_codes k JOIN sponsor_placements p ON p.id = k.placement_id WHERE k.claimed_at < ${to}
         UNION ALL
         SELECT 'activated', p.sponsor_id, coalesce(p.tenant_id, ''), p.id, k.user_id, k.tenant_id, u.used_at, false, false
         FROM sponsor_deal_uses u JOIN sponsor_coupon_codes k ON k.id = u.code_id JOIN sponsor_placements p ON p.id = k.placement_id
-        WHERE u.used_at >= ${from} AND u.used_at < ${to}
+        WHERE u.used_at < ${to}
       )
       SELECT a.kind, a.sponsor_id AS "sponsorId", a.tenant_id AS "tenantId", a.ref, a.user_id AS "userId", a.campus, a.at, a.tapped, a.repeat,
         EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = a.user_id AND m.role IN ('moderator', 'admin', 'operator')) AS staff,
@@ -76,7 +74,7 @@ export function proof(db: Db): ProofRepository {
         (SELECT r.referrer_user_id FROM platform_referrals r WHERE r.referred_user_id = a.user_id) AS "inviterId",
         EXISTS (SELECT 1 FROM active_days y WHERE y.user_id = a.user_id AND (y.last_at > a.at + interval '1 hour' OR y.first_at < a.at - interval '1 hour')) AS played
       FROM act a JOIN "User" u ON u.id = a.user_id
-      WHERE ${realPlayer('a.user_id')}
+      WHERE a.ref IN (SELECT ref FROM act WHERE at >= ${from}) AND ${realPlayer('a.user_id')}
       ORDER BY a.at, a.user_id, a.ref, a.kind`;
   }
 

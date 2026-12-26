@@ -123,7 +123,8 @@ export interface ProofNumbers extends ProofCounts {
 
 /**
  * The month's proof for every shop that has a count. `acts` are the month's, every shop's. `others` are
- * acts of other months that say who took a deal seen in this one: judged with the rest, never counted. A count can
+ * acts of other months at the same drops and offers (a farm that took its deals then, a person whose first
+ * account came then): judged with the rest, never counted. A count can
  * be more than the acts behind it (an account deleted since takes its rows with it, and it did visit);
  * so what was set aside is taken off the count, and the count is never rebuilt from the acts.
  */

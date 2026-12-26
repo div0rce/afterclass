@@ -10,7 +10,7 @@ The rules come from FIRST (div0rce/first, `first-integrity`): plain rules a pers
 
 ## 2. Decision
 
-1. **Five rules** (`SPONSORS.md` §16) decide what is left out of a month. Each act has one reason. They are read over every shop at once, because one account at two counters only shows across shops, and with the earlier takings of every deal activated in the month, because a farm shows when it takes a deal and not when it activates it. Those are judged and never counted.
+1. **Five rules** (`SPONSORS.md` §16) decide what is left out of a month. Each act has one reason. They are read over every shop at once, because one account at two counters only shows across shops, and with every earlier act at the month's drops and offers, because a farm shows when it takes a deal and not when it activates it, and a second account may come months after the first. Those are judged and never counted.
 2. **Taken off, never rebuilt.** The month is the counters less what was left out.
 3. **Written once.** Deals taken are deleted 104 days after their placement and accounts come and go, so the same month read later would give another number. The month is written when it settles and is then what the shop was told.
 4. **The shop sees counts, staff see reasons.** The shop's page has no reasons on it and nobody is named anywhere.
