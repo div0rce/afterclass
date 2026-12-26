@@ -185,6 +185,12 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
     expect(router).toContain('where key != tab || trails[key]?.isEmpty == false { browser.stale = true }');
   });
 
+  it('an answer for the last player is dropped, and a page put away is let go', () => {
+    expect(shell('Session.swift')).toContain('asked == turn else { return }');
+    expect(shell('Browser.swift')).toContain('addScriptMessageHandler(Ear(self)');
+    expect(shell('Native.swift')).toContain('private weak var browser: Browser?');
+  });
+
   it('a ticket line says what it was, and never its internal key', () => {
     expect(lineTitle({ kind: 'shop.purchase', memo: 'Neon Frame' })).toBe('Bought Neon Frame');
     expect(lineTitle({ kind: 'shop.refund', memo: 'Neon Frame' })).toBe('Refund: Neon Frame');

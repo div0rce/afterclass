@@ -3,14 +3,6 @@
 // reminder's.
 import SwiftUI
 
-/// One step on a tab's trail: the path of a Swift screen, with whatever came after the "?", or a page of
-/// the site opened over a front drawn in Swift.
-struct Page: Hashable {
-    let path: String
-    var query: String?
-    var web: URL?
-}
-
 @MainActor
 final class Router: ObservableObject {
     @Published private(set) var tab: MainTab = .feed
@@ -57,7 +49,7 @@ final class Router: ObservableObject {
     func page(_ url: URL) -> Browser {
         let here = tab
         let made = Browser(site: site, tab: here, over: url)
-        made.route = { [weak self] url in self?.take(url, from: here) ?? false }
+        made.route = { [weak self] url in self?.take(url, from: here, over: true) ?? false }
         return made
     }
 
@@ -73,7 +65,7 @@ final class Router: ObservableObject {
     func open(_ address: String) {
         let whole = address.hasPrefix("/") && !address.hasPrefix("//") ? "https://\(site.root)\(address)" : address
         guard let url = URL(string: whole), site.owns(url) else { return }
-        if take(url, from: tab) { return }
+        if take(url, from: tab, over: trails[tab]?.isEmpty == false) { return }
         // Over whatever Swift is up, so the way back leads to it: a screen on the trail, or the tab's own front.
         if drawn(tab) || trails[tab]?.isEmpty == false { return trails[tab, default: []].append(Page(path: url.path, query: url.query, web: url)) }
         // A page not drawn in Swift yet: this tab's web page shows it.
@@ -81,9 +73,9 @@ final class Router: ObservableObject {
     }
 
     /// Another tab's front page or a Swift screen: true when it was opened here, so the page that asked stays put.
-    private func take(_ url: URL, from asking: MainTab) -> Bool {
+    private func take(_ url: URL, from asking: MainTab, over: Bool = false) -> Bool {
         guard url.host?.lowercased() == site.root else { return false }
-        switch MainTab.move(to: url.path, from: asking, drawn: Drawn.has) {
+        switch MainTab.move(to: url.path, from: asking, over: over, drawn: Drawn.has) {
         case .here:
             guard MainTab.standing(at: url.path) == asking else { return false }
             // A page over a Swift front that leads back to the front.
@@ -95,7 +87,7 @@ final class Router: ObservableObject {
             if session.who != .nobody { Task { await session.refresh() } }
             return false
         case .screen:
-            trails[asking, default: []].append(Page(path: MainTab.trimmed(url.path), query: url.query))
+            trails[asking] = (trails[asking] ?? []).showing(Page(path: MainTab.trimmed(url.path), query: url.query))
             return true
         case .tab(let owner) where drawn(owner):
             come(to: owner, with: url)
