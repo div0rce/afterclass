@@ -73,7 +73,8 @@ async function main(): Promise<void> {
   // after it ends (docs/VALENTINE.md §5). Late is harmless: both read stored rows whenever this runs.
   const runValentine = app.runValentine;
   if (runValentine) every(60_000, 'valentine', runValentine);
-  // Head-to-head games keep a finished match for a month (docs/DUELS.md §7). One early return while none is on.
+  // Head-to-head games keep a finished match for a month (docs/DUELS.md §7).
+  // It runs while they are off too: what was played before is still held to that month.
   const runDuels = app.runDuels;
   if (runDuels) every(3_600_000, 'duels', runDuels);
 

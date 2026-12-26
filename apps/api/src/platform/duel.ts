@@ -21,10 +21,11 @@
 // game on and a campus offers it, both routes answer that it is closed.
 import { randomInt, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import { duel, moments, squirrels, type platform as contracts } from '@quad/core';
+import { duel, moments, squirrels, type domain, type platform as contracts } from '@quad/core';
 import { campusOffers, getTenantById } from '@quad/config';
 import { duelGameEnabled } from '@quad/config/games';
 import { boundedSend } from '@quad/realtime';
+import { presentedSession } from '../auth/cookies.js';
 import { originAllowed } from '../plugins/csrf.js';
 import type { Platform } from './platform.js';
 import { fail, noStore, param, requireAccount, toCard } from './http.js';
@@ -61,6 +62,8 @@ export interface DuelPlayer {
   readonly userId: string;
   readonly tenantId: string;
   readonly game: string;
+  /** Whether this player may start a match now. A page stays open for hours, and a sign-in, a membership or the game may end meanwhile. */
+  readonly mayPlay: () => Promise<boolean>;
   readonly send: (message: duel.ServerMsg) => void;
   /** Close the page's socket. */
   readonly drop: () => void;
@@ -144,7 +147,7 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
   };
 
   function hello(m: Match, seat: duel.Seat): void {
-    m.seats[seat].player?.send({ t: 'match', id: m.id, seat, seed: m.seed, loadouts: m.loadouts, sides: [side(m, 0), side(m, 1)], startsAt: m.startsAt, log: m.log });
+    m.seats[seat].player?.send({ t: 'match', id: m.id, seat, seed: m.seed, loadouts: m.loadouts, sides: [side(m, 0), side(m, 1)], startsAt: m.startsAt, now: clock(), log: m.log });
   }
 
   function begin(a: Waiter, b: Waiter | null): void {
@@ -270,18 +273,26 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
     }
   }
 
-  /** Put a player in the queue, or straight into a match against the computer. */
-  async function queue(player: DuelPlayer, rawLoadout: unknown, computer: boolean): Promise<void> {
+  /**
+   * Put a player in the queue, or straight into a match against the computer. `wanted` turns false
+   * when they cancel, or ask again, while this one is still being read.
+   */
+  async function queue(player: DuelPlayer, rawLoadout: unknown, computer: boolean, wanted: () => boolean): Promise<void> {
     const k = key(player.game, player.userId);
     const rules = DUEL_RULES[player.game] as Rules;
-    const [standing, cards, synthetic, blocked] = await Promise.all([
+    const [mayPlay, standing, cards, synthetic, blocked] = await Promise.all([
+      player.mayPlay(),
       repo.duels.standing(player.userId, player.game),
       repo.accounts.cards([player.userId]),
       repo.accounts.isSynthetic(player.userId),
       repo.social.blockedWith(player.userId),
     ]);
-    // The page may have gone, been replaced or been matched while those were read.
-    if (pages.get(k) !== player || playing.has(k)) return;
+    // The page may have gone, been replaced, been matched or changed its mind while those were read.
+    if (pages.get(k) !== player || playing.has(k) || !wanted()) return;
+    if (!mayPlay) {
+      player.send({ t: 'error', code: 'closed' });
+      return player.drop();
+    }
     if (matches.size >= MAX_LIVE) return player.send({ t: 'error', code: 'busy' });
     const row = cards.get(player.userId);
     const since = clock();
@@ -333,6 +344,8 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
 
     let windowAt = clock();
     let count = 0;
+    /** The newest request for a match. Cancelling is newer than any. */
+    let asked = 0;
     const message = (raw: string): void => {
       if (pages.get(k) !== player) return;
       const now = clock();
@@ -349,16 +362,20 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
       if (!msg) return player.send({ t: 'error', code: 'bad' });
       if (msg.t === 'ping') return player.send({ t: 'pong', c: msg.c, s: now });
       if (msg.t === 'cmd') return command(player, msg.n, msg.at, msg.c);
+      const live = playing.get(k);
       if (msg.t === 'leave') {
+        // Too late when the match has begun: the page has been told of it, and somebody is in the other seat.
+        if (live) return;
+        asked += 1;
         waiting.delete(k);
         return player.send({ t: 'idle' });
       }
-      const live = playing.get(k);
       if (live) return hello(live, live.seats[0].userId === player.userId ? 0 : 1);
       if (waiting.has(k)) return;
-      void queue(player, msg.loadout, msg.computer === true).catch((err: unknown) => {
+      const ask = (asked += 1);
+      void queue(player, msg.loadout, msg.computer === true, () => ask === asked).catch((err: unknown) => {
         platform.warn('a duel queue read failed', err);
-        player.send({ t: 'error', code: 'busy' });
+        if (ask === asked) player.send({ t: 'error', code: 'busy' });
       });
     };
     const closed = (): void => {
@@ -381,9 +398,8 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
     return { open: duelOpen(game, tenantId), color: getTenantById(tenantId as Parameters<typeof getTenantById>[0])?.theme.primary ?? null, rating: s.rating, tier: duel.tierOf(s.rating).id, next: next ? { tier: next.tier.id, away: next.away } : null, played: s.played, won: s.won, lost: s.lost, streak: s.streak };
   }
 
-  /** The timed pass: finished matches past `KEEP_DAYS` are deleted. */
+  /** The timed pass: finished matches past `KEEP_DAYS` are deleted, whether or not their game is still on. */
   async function sweep(): Promise<void> {
-    if (!Object.keys(DUEL_RULES).some((game) => duelGameEnabled(game))) return;
     await repo.duels.sweep(new Date(clock() - KEEP_DAYS * 86_400_000));
   }
 
@@ -392,7 +408,8 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
 
 export type Duels = ReturnType<typeof createDuels>;
 
-export function makeDuelRoutes(platform: Platform, duels: Duels): FastifyPluginAsync {
+/** `accountOf`: the account a session stands for at this moment, or null once it has ended or its player was banned. */
+export function makeDuelRoutes(platform: Platform, duels: Duels, accountOf: (sessionId: string | undefined) => Promise<domain.Account | null>): FastifyPluginAsync {
   const reads = { preHandler: platform.limit('duel-read', 120, 60) };
   const sockets = { preHandler: platform.limit('duel-socket', 30, 60) };
 
@@ -422,6 +439,7 @@ export function makeDuelRoutes(platform: Platform, duels: Duels): FastifyPluginA
     app.get('/api/v1/duels/:game/ws', { ...sockets, websocket: true }, (socket, request) => {
       const game = param(request, 'game');
       const account = request.account;
+      const session = presentedSession(request)?.id;
       const fetchSite = request.headers['sec-fetch-site'];
       const raw = boundedSend(socket, MAX_BUFFERED_BYTES, () => undefined);
       const send = (message: duel.ServerMsg): void => {
@@ -436,6 +454,7 @@ export function makeDuelRoutes(platform: Platform, duels: Duels): FastifyPluginA
       }
       const page = duels.connect({
         userId: account.userId, tenantId: account.tenantId, game, send,
+        mayPlay: async () => duelOpen(game, account.tenantId) && (await accountOf(session))?.userId === account.userId,
         drop: () => {
           try {
             socket.close();
