@@ -140,7 +140,6 @@ struct Maker<Lead: View>: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .statusBarHidden()
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
         .background(SwipeBack())
         .sensoryFeedback(.selection, trigger: look)
         .sensoryFeedback(.selection, trigger: part?.field)

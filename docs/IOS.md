@@ -66,7 +66,7 @@ The app draws characters itself, so a list of faces needs no pictures from the s
 
 - **What is not saved stays on this phone**, as it stays in the browser on the site: one look in the app's own settings, gone when it is saved or taken back.
 - **The photo.** The camera is iOS's own; "Choose one" is the system's picker, which hands over the one photo and asks for no access to the library. The photo is held in memory while it is fitted, never written or sent, dropped once it is read, and covered while the app is put away, so it is not in the picture iOS keeps of the screen. `Selfie.swift` and `SelfieRead.swift` may not name anything that sends, saves or finds faces, and `native-maker.test.ts` fails if they do.
-- **The clock steps aside** here, as the tab bar does: the backdrop is any of the player's colors, and white numbers cannot be read on most of them.
+- **The clock and the tab bar step aside**: the backdrop is any of the player's colors, and white numbers cannot be read on most of them. A Swift screen that fills the glass is named in `MainTab.whole`, because iOS leaves the bar standing when the screen itself asks for it to go.
 - **A look made with something newer** than the installed app says so instead of opening, so an old app never saves over it.
 
 ## 2. Building it
