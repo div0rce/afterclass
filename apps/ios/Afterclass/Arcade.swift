@@ -99,7 +99,7 @@ struct ArcadeFront: View {
             // On Quad's own stage the character stands right there; anywhere else they have a band of their own.
             let onStage: Note? = game.cover == "quad" ? note.flatMap { $0.kind == .play || $0.kind == .territory ? $0 : nil } : nil
             OnStage(game: game, height: art, playing: playing == game.key, note: onStage, look: account?.card?.look) { follow(page.quad) }
-                .onGeometryChange(for: Bool.self, of: Seen.enough) { mark(game.key, $0) }
+                .onGeometryChange(for: Bool.self, of: Glimpsed.enough) { mark(game.key, $0) }
             Panel(game: game, live: floor.live, skew: floor.skew, places: onStage, now: floor.now, play: go) { follow($0.address(on: page.quad ?? "")) }
             if onStage == nil { band(note, page) }
             Group {
@@ -161,7 +161,7 @@ struct ArcadeFront: View {
                 GridRow {
                     ForEach(games[at ..< min(at + 2, games.count)]) { game in
                         ShelfCover(game: game, playing: playing == game.key, skew: floor.skew, play: go)
-                            .onGeometryChange(for: Bool.self, of: Seen.enough) { mark(game.key, $0) }
+                            .onGeometryChange(for: Bool.self, of: Glimpsed.enough) { mark(game.key, $0) }
                             .zIndex(playing == game.key ? 1 : 0)
                     }
                     if at + 1 == games.count { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
@@ -241,7 +241,7 @@ struct ArcadeFront: View {
 }
 
 /// Six tenths of a piece on screen is enough to give it a turn.
-enum Seen {
+enum Glimpsed {
     @Sendable static func enough(_ frame: GeometryProxy) -> Bool {
         guard frame.size.height > 0, let glass = frame.bounds(of: .scrollView) else { return false }
         return glass.intersection(CGRect(origin: .zero, size: frame.size)).height >= frame.size.height * 0.6

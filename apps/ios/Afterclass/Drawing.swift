@@ -153,7 +153,7 @@ private struct Sheet: View, Equatable {
             context.withCGContext { cg in
                 cg.translateBy(x: Self.spare, y: Self.spare)
                 cg.concatenate(laid)
-                let painter = Painter(fill: fill, context: cg)
+                let painter = SketchPainter(fill: fill, context: cg)
                 for part in layer.parts { painter.paint(part, pose: pose, lit: layer.lit) }
             }
         }

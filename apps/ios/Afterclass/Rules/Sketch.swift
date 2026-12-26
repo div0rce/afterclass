@@ -207,7 +207,7 @@ struct Fill {
 }
 
 /// Paints marks onto a board that is already laid out, with y pointing down.
-struct Painter {
+struct SketchPainter {
     /// The display face, for words and tags.
     static let face = "DelaGothicOne-Regular"
     let fill: Fill
