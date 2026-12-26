@@ -149,12 +149,16 @@ function hash(text: string): number {
 }
 
 /**
- * The character of a player who has not made one: always the same for the same player, and a different tile
- * or top color from the next player given the same face.
+ * The character a name gets, for a player who has not made one (docs/CHARACTER.md §1). The same for the same
+ * name, whatever its capitals. Each letter moves on by at least one starting person and by less than a full
+ * turn, so a name one letter longer is always somebody else: first run's person changes with every key.
  */
-export function starter(seed: string): string {
-  const h = hash(seed);
-  const picks = parse(STARTERS[h % STARTERS.length]!)!;
+export function called(name: string): string {
+  const text = name.toLowerCase();
+  let at = 0;
+  for (let i = 1; i <= text.length; i++) at = (at + 1 + (hash(text.slice(0, i)) % (STARTERS.length - 1))) % STARTERS.length;
+  const h = hash(text);
+  const picks = parse(STARTERS[at]!)!;
   return encode({ ...picks, tile: (h >>> 8) % TILES.length, topColor: (picks.topColor + ((h >>> 16) % 3)) % CLOTH.length });
 }
 

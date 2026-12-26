@@ -17,6 +17,7 @@ export function Room({
   title,
   lede,
   icon,
+  how,
   aside,
   children,
 }: {
@@ -24,6 +25,8 @@ export function Room({
   readonly title?: string;
   readonly lede?: ReactNode;
   readonly icon?: SpriteName;
+  /** The room's how-to (howto.tsx): its "?" key sits in the marquee's corner. */
+  readonly how?: ReactNode;
   /** Sits in the marquee, opposite the title (a balance, a primary action). */
   readonly aside?: ReactNode;
   readonly children: ReactNode;
@@ -34,11 +37,12 @@ export function Room({
       <title>{`${heading} · Afterclass`}</title>
       <header className="ac-marquee">
         <Sprite name={icon ?? ROOMS[room].icon} size="100%" className="ac-marquee-art" />
-        <div className="ac-marquee-text">
+        <div className={how ? 'ac-marquee-text ac-marquee-text--how' : 'ac-marquee-text'}>
           <h1 {...(heading.length > 10 ? { 'data-long': '' } : {})}>{heading}</h1>
           {lede ? <p>{lede}</p> : null}
         </div>
         {aside ? <div className="ac-marquee-aside">{aside}</div> : null}
+        {how ? <div className="ac-marquee-how">{how}</div> : null}
       </header>
       {children}
     </div>

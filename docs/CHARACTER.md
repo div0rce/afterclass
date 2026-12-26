@@ -14,7 +14,7 @@ Code:
 
 ## 1. Who has one
 
-Everyone, from their first second. A player who has not made one is given one of 18 starting people, chosen by their account id, so it is the same person on every page and every device and never changes by itself. Nothing is written for them: `User.look` stays null until they save, and `AccountResponse.characterMade` says which it is. That flag and the look beside it come from one read, so an answer given during a save never mixes the old and the new.
+Everyone, from their first second. A player who has not made one is given one of 18 starting people, chosen by their name (`character.called`; capitals do not matter), so it is the same person on every page and every device. Each letter moves on to somebody else, which is what first run shows while the name is typed (`FRONTEND.md` §9b), and a new name later brings a new person until the player makes their own. Nothing is written for them: `User.look` stays null until they save, and `AccountResponse.characterMade` says which it is. That flag and the look beside it come from one read, so an answer given during a save never mixes the old and the new.
 
 The first run offers the maker as a step with a Skip (`FRONTEND.md` §9b). After that it is one tap from the You page.
 
@@ -50,6 +50,7 @@ Every part is drawn once, as shapes, in `scripts/character/parts.mjs`. The build
 - **A nose and a mouth never touch**, with any glasses, whichever two are picked and wherever the mouth is moved: there is always a row of skin between them. When the mouth goes up, the nose, its rings and a mustache go up with it. A lip ring, a mole by the lip and dimples go where the mouth goes. A mouth that is only a line is drawn light on a dark beard, so it can be seen.
 - The ink is one cell wide and one color, `#0b0d1c`, the room's.
 - A face is the top 40 rows of the big picture. In a room the person stands on the middle of the tile, lit from the upper left; the room draws their shadow (`ROOM.md` §2c).
+- The big picture has five **poses**: `stand`, `sit`, `play` (a game controller in both hands), `laugh` and `cheer`, given as `pose` to `character.figure`, `Whole` and `Person`. The head stays in the same columns in all of them. Whoever sits has the seat's top edge at row 46 (`character.SEAT`) and their soles at row 53, tall or short, so one couch fits everybody; a player in a wheelchair keeps their own chair. The room picture only stands.
 - To change a drawing: edit `parts.mjs`, run `node scripts/build-character-art.mjs`, commit both. A unit test fails when the built file is not what the drawings make.
 - To add an option: put it at the end of its list, in the drawing and in the test's copy of the lists.
 
@@ -112,7 +113,7 @@ The look (§2), and nothing else. A look says what a player chose to look like, 
 
 ## 8. Tests
 
-- `apps/api/src/platform/character-rules.test.ts`: the lists only grow, every option draws differently, a look survives the round trip, one saved before a pick was added still reads, no nose touches a mouth, the art is what the drawings make.
+- `apps/api/src/platform/character-rules.test.ts`: the lists only grow, every option draws differently, a look survives the round trip, one saved before a pick was added still reads, no nose touches a mouth, the poses share one seat and keep the face where it was, the art is what the drawings make.
 - `apps/api/src/__tests__/platform-character.integration.test.ts`: everyone has one, only a real one is saved, others see it, the icons are away and still owned.
 - `apps/api/src/platform/account.test.ts`: your own account answers with one look, also while a save lands.
 - `apps/web/src/platform/maker.test.tsx`: every pick has one place in the maker, every option can be told apart in its picture, the keys that move the mouth and the eyes, undo, the unsaved copy.

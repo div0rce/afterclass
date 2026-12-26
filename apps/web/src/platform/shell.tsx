@@ -21,6 +21,8 @@ import { parentOf, wayBack, type Trail } from './ways-back';
 
 /** Pages that are one job with no detours: no rooms, no tabs. */
 const FOCUSED = ['/signin', '/start', '/character'];
+/** First run and signing in fill the screen with a scene of their own (first.tsx): no bar over it either. */
+const BARE = ['/signin', '/start'];
 // The feed is one card to a screen and scrolls inside itself: nothing sits below it, so the page
 // itself has nowhere to scroll to.
 const REEL = ['/feed', '/shop'];
@@ -168,11 +170,12 @@ export function TopBar({ focused = false, home = false }: { readonly focused?: b
 // lays out its own wide shelf, so it skips the room column.
 function Frame({ children, home }: { readonly children: ReactNode; readonly home: boolean }): ReactElement {
   const pathname = usePathname();
-  const focused = FOCUSED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const under = (p: string): boolean => pathname === p || pathname.startsWith(`${p}/`);
+  const focused = FOCUSED.some(under);
   useShellTabs(!focused);
   return (
     <>
-      <TopBar focused={focused} home={home} />
+      {BARE.some(under) ? null : <TopBar focused={focused} home={home} />}
       {home ? children : <main className="ac-page">{children}</main>}
       {focused || REEL.includes(pathname) ? null : <SiteFoot />}
       {focused ? null : <TabBar />}

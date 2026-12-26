@@ -37,8 +37,8 @@ export interface AccountRow {
   readonly hall: string | null;
 }
 
-/** The character a player is drawn as: the one they made, or the starting one their id gives. */
-const drawnLook = (u: { id: string; look: string | null }): string => (character.isLook(u.look) ? u.look : character.starter(u.id));
+/** The character a player is drawn as: the one they made, or the starting one their name gives. */
+const drawnLook = (look: string | null, handle: string): string => (character.isLook(look) ? look : character.called(handle));
 
 /**
  * What an account last said about its age. "Under 18" wins while it is set: a later checkout box
@@ -81,7 +81,7 @@ export interface CardRow {
   readonly userId: string;
   readonly handle: string;
   readonly displayName: string | null;
-  /** Their character: the one they made, or the starting one their id gives. Always a valid look. */
+  /** Their character: the one they made, or the starting one their name gives. Always a valid look. */
   readonly look: string;
   readonly frame: unknown;
   readonly banner: unknown;
@@ -150,7 +150,7 @@ export function accounts(db: Db) {
       instagram: u.instagramHandle,
       profileColor: u.profileColor,
       profileCard: u.profileCard,
-      look: drawnLook(u),
+      look: drawnLook(u.look, u.publicHandle),
       characterMade: character.isLook(u.look),
       hall: u.hall,
     };
@@ -257,7 +257,7 @@ export function accounts(db: Db) {
         userId: u.id,
         handle: u.publicHandle,
         displayName: u.displayName,
-        look: drawnLook(u),
+        look: drawnLook(u.look, u.publicHandle),
         frame: bySlot.get(`${u.id}:frame`) ?? null,
         banner: bySlot.get(`${u.id}:banner`) ?? null,
         title: typeof titleArt?.text === 'string' ? titleArt.text : null,

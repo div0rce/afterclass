@@ -28,6 +28,7 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 import { paintedPhoto } from './painted-photo.mjs';
 import { pictures } from './pictures.mjs';
@@ -355,6 +356,7 @@ async function fromLog(from, pattern) {
 /** A signed-in browser. With `named`, first run is already behind them. */
 async function signIn(browser, handle, named) {
   const context = await browser.newContext({ viewport: SIZES.phone });
+  await howTosSeen(context);
   const from = readFileSync(API_LOG, 'utf8').length;
   await postSignIn(context, `${WEB}/api/v1/auth/verify/request`, { email: `${handle}@rutgers.edu` }, { what: 'sign-in request', expected: 202 });
   const token = await fromLog(from, /\(token ([^)\s]+)\)/g);
@@ -402,8 +404,8 @@ async function fits(page, name, also = [], sizes = SIZES) {
  * No screen is a dead end (docs/FRONTEND.md "The way back"). On a phone every page either is a place
  * the player is standing on (its tab, or You, is lit) or carries one round key in its bottom
  * left corner that is a real link to another page. The room covers the tabs, so its key is the first one of its own
- * bar, in the bottom left corner. A one-job page (sign-in, first run) has no tabs and keeps the
- * name as its way out. With `press`, the key is pressed too and has to leave the page.
+ * bar, in the bottom left corner. A one-job page has no tabs and keeps the name as its way out; sign-in and
+ * first run have a frame of their own. With `press`, the key is pressed too and has to leave the page.
  */
 async function wayBack(page, name, press) {
   const found = await page.evaluate(() => {
@@ -422,10 +424,19 @@ async function wayBack(page, name, press) {
       lit: first('.ac-tabs a[aria-current="page"], .ac-bar a.ac-me[aria-current="page"]'),
       tabs: first('.ac-tabs'),
       name: first('.ac-bar a.ac-bar-mark'),
+      first: first('.st'),
+      back: first('.st-back'),
       path: location.pathname,
     };
   });
   if (found.lit) return;
+  if (found.first) {
+    // First run and sign-in are one screen at a time with no bar: the way back is the round key at the
+    // thumb, and a first screen has nothing behind it.
+    check(`${name}: first run has no bar and no tabs over it`, !found.tabs && !found.name);
+    if (found.path === '/signin') check(`${name}: the back key is thumb-sized, in the bottom left corner`, Boolean(found.back?.href) && found.back.width >= 44 && found.back.height >= 44 && found.back.left < 96 && found.back.top > found.first.height / 2, JSON.stringify(found.back));
+    return;
+  }
   if (!found.key) {
     check(`${name} has a way back`, !found.tabs && Boolean(found.name), 'no back key, no lit tab, and no name to go home by');
     return;
@@ -571,80 +582,103 @@ try {
     check('the arcade was walked with another game on top', seen || !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to the file the API and the web app read, a copy of scripts/e2e-games.json');
   }
 
-  // ---- First run, step by step, as a new account sees it ---------------------------------------------
+  // ---- The how-to behind the streak card's "?" key: every card of it fits --------------------------------
+  if (!ONLY || ONLY.includes('/you')) {
+    const page = await player.newPage();
+    await open(page, `${WEB}/you`);
+    await page.getByRole('button', { name: 'How streaks work' }).click();
+    const sheet = page.locator('dialog.ht[open]');
+    await sheet.waitFor();
+    const words = await sheet.locator('.fd-card .fd-word').allTextContents();
+    for (let i = 0; i < words.length; i += 1) {
+      await sheet.locator('.ht-row').evaluate((el, n) => el.scrollTo({ left: n * el.clientWidth }), i);
+      // The card's scene plays as it arrives: measured once it has.
+      await sleep(250);
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+      await fits(page, `/you: how streaks work, ${words[i]}`);
+    }
+    check('every card of how streaks work was walked', words.length === 5, words.join(' > '));
+    await page.close();
+  }
+
+  // ---- First run, screen by screen: a visitor up to the code, then a new account to the end ------------
   if (!ONLY || ONLY.includes('/start')) {
+    /** Every screen of first run is one screen: at every size, nothing on it is up or down. */
+    const screen = async (on, name) => {
+      await on.locator('.st-slide--gone').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+      await on.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+      await fits(on, `/start: ${name}`);
+      const was = on.viewportSize();
+      for (const viewport of Object.values(SIZES)) {
+        await on.setViewportSize(viewport);
+        await sleep(200);
+        const over = await on.locator('.st-panel').evaluate((el) => el.scrollHeight - el.clientHeight);
+        check(`/start: ${name}: nothing to scroll to @${viewport.width}x${viewport.height}`, over <= 0, `${over}px`);
+      }
+      if (was) await on.setViewportSize(was);
+    };
+    const visitor = await guest.newPage();
+    await open(visitor, `${WEB}/start`);
+    await visitor.getByRole('heading', { name: 'One pixel is yours.' }).waitFor();
+    await screen(visitor, 'the pixel');
+    await visitor.getByRole('button', { name: 'I have an account' }).click();
+    await visitor.getByRole('heading', { name: 'Your seat is open.' }).waitFor();
+    await screen(visitor, 'the email');
+    await visitor.getByLabel('University email').fill('not an address');
+    await visitor.getByRole('button', { name: 'Email me a code' }).click();
+    await visitor.locator('.st-step .ac-notice').waitFor();
+    await screen(visitor, 'the email (not one)');
+    // The longest address there is to show, whole.
+    await visitor.getByLabel('University email').fill(`${'w'.repeat(48)}${run}@rutgers.edu`);
+    await visitor.getByRole('button', { name: 'Email me a code' }).click();
+    await visitor.getByRole('heading', { name: 'Check your email.' }).waitFor();
+    await screen(visitor, 'the code');
+    await visitor.getByLabel('Six-digit code from the email').fill('000000');
+    await visitor.locator('.st-step .ac-notice').waitFor();
+    await screen(visitor, 'the code (wrong)');
+    await visitor.close();
+
     const fresh = await signIn(browser, `new${run}`.slice(0, 20), false);
     const page = await fresh.newPage();
     const brokenPictures = pictures(page);
-    /** The tour is a reel: every card of it is a screen to fit. Returns the cards' poster words. */
-    const tour = async (on, who) => {
-      await open(on, `${WEB}/start`);
-      await on.locator('.fd-card').first().waitFor();
-      const stops = await on.locator('.fd-card .fd-word').allTextContents();
-      for (let i = 0; i < stops.length; i += 1) {
-        await on.locator('.fd').evaluate((el, n) => el.scrollTo({ top: el.querySelectorAll('.fd-card')[n].offsetTop }), i);
-        // The card's scene plays as it arrives: measured once it has.
-        await sleep(250);
-        await on.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-        await fits(on, `/start: the tour, ${stops[i]} (${who})`);
-      }
-      return stops;
-    };
-    // A visitor's tour ends on the way in.
-    const visitor = await guest.newPage();
-    const shown = await tour(visitor, 'signed out');
-    check("a visitor's tour was walked to the way in", shown.length === 8 && shown.at(-1) === 'Join', shown.join(' > '));
-    await visitor.close();
-    // A browser that has not seen the tour gets it first, ending where the account picks its name.
-    const stops = await tour(page, 'new account');
-    check("a new account's tour was walked", stops.length === 7, stops.join(' > '));
-    await page.getByRole('button', { name: 'Pick your name' }).click();
-    await page.locator('.st-progress').waitFor();
-    await fits(page, '/start: Pick your name (empty)');
-    // The longest name allowed, and one that is taken: the two widest states of the card and the hint.
+    await open(page, `${WEB}/start`);
+    await page.getByRole('heading', { name: 'Pick your name' }).waitFor();
+    await screen(page, 'Pick your name (empty)');
+    // The longest name allowed, and one that is taken: the two widest states of the sticker and the hint.
     await page.locator('#st-handle').fill('W'.repeat(24));
     await sleep(700);
-    await fits(page, '/start: Pick your name (24 characters)');
+    await screen(page, 'Pick your name (24 characters)');
     await page.locator('#st-handle').fill(me);
-    await page.locator('#st-name-hint').filter({ hasText: 'taken' }).waitFor({ timeout: 8000 });
-    await fits(page, '/start: Pick your name (taken)');
+    await page.locator('#st-name-hint').filter({ hasText: 'Taken' }).waitFor({ timeout: 8000 });
+    await screen(page, 'Pick your name (taken)');
     await page.locator('#st-handle').fill(`new${run}`.slice(0, 20));
-    await page.locator('#st-name-hint').filter({ hasText: 'is free' }).waitFor({ timeout: 8000 });
+    await page.locator('#st-name-hint').filter({ hasText: "It's yours." }).waitFor({ timeout: 8000 });
     await page.getByRole('button', { name: 'Continue' }).click();
     const seen = ['Pick your name'];
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 7; i += 1) {
       const heading = await page
-        .locator('.st-head h1, .ch-title h1') // the character maker fills the screen, so its heading is its own
-        .filter({ hasNotText: new RegExp(`^(${seen.join('|').replace(/\?/g, '\\?')})$`) })
+        .locator('.st-slide:not([inert]) .st-title, .ch-title h1') // the character maker fills the screen, so its heading is its own
+        .filter({ hasNotText: new RegExp(`^(${seen.join('|')})$`) })
         .first()
         .textContent({ timeout: 8000 })
         .catch(() => null);
       if (!heading) break;
-      seen.push(heading.trim());
-      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-      await fits(page, `/start: ${heading.trim()}`);
+      const here = heading.trim();
+      seen.push(here.startsWith("You're in") ? 'the last screen' : here);
+      if (seen.at(-1) !== 'Make it you') await screen(page, seen.at(-1));
       // The phone step cannot be skipped and needs a texted code; the platform suite walks past it.
-      if (heading.trim() === 'Verify your phone') break;
-      if (heading.trim() === 'Bring friends?') {
-        // The last screen of first run: the player in their seat.
-        await page.locator('.st-step').getByRole('button', { name: 'Done' }).click();
-        await page.locator('.st-tour-end').waitFor();
-        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-        await fits(page, '/start: the last screen');
-        seen.push('the last screen');
-        break;
-      }
-      if (heading.trim() === 'Pick your class') {
-        await page.locator('.st-class-go').click();
+      if (here === 'Verify your phone' || seen.at(-1) === 'the last screen') break;
+      if (here === 'Pick your class') {
+        await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
         await page.locator('.st-step .ac-notice').waitFor();
-        await fits(page, '/start: Pick your class (nothing picked)');
+        await screen(page, 'Pick your class (nothing picked)');
         await page.locator('.st-later').click();
-        await fits(page, '/start: Pick your class (every year)');
+        await screen(page, 'Pick your class (every year)');
         await page.locator('.st-year').last().click();
         await page.locator('.st-age-key').last().click();
-        await fits(page, '/start: Pick your class (answered)');
+        await screen(page, 'Pick your class (answered)');
       }
-      if (heading.trim() === 'Make it you') {
+      if (here === 'Make it you') {
         // Every part of every group of the character maker, on a phone held sideways too.
         const sizes = { ...SIZES, sideways: { width: 844, height: 390 } };
         const word = async (tab) => ((await tab.textContent()) ?? '').trim();
@@ -687,7 +721,11 @@ try {
         await fits(page, '/start: Who is closest?', [auditWayOut], sizes);
         await page.locator('.ch-selfie').getByRole('button', { name: 'Close' }).click();
       }
-      await page.locator('.st-step, .ch-lead').getByRole('button', { name: /Skip|Continue/ }).first().click();
+      if (here === 'Say what nobody else says.') {
+        await page.getByRole('button', { name: 'Pepperoni' }).click();
+        await screen(page, 'the daily (the answer everybody gave)');
+      }
+      await page.locator('.st-slide:not([inert]) .st-step, .ch-lead').getByRole('button', { name: /Skip|Continue/ }).first().click();
     }
     check('first run was walked to its last screen', seen.at(-1) === 'the last screen' || seen.at(-1) === 'Verify your phone', seen.join(' > '));
     const startPictures = await brokenPictures();

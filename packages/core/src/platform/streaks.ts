@@ -216,10 +216,15 @@ export interface StreakResponse {
   readonly freezes: number;
   readonly maxFreezes: number;
   readonly freezePrice: number;
+  /** A freeze is earned each time the streak reaches a multiple of this many days. */
+  readonly freezeEvery: number;
   readonly playedToday: boolean;
   readonly freezesNeeded: number;
   readonly comebackDue: boolean;
   readonly comebackTickets: number;
+  /** A first play this many days or more after the last one is a comeback, paid at most once in `comebackCooldownDays`. */
+  readonly comebackAfterDays: number;
+  readonly comebackCooldownDays: number;
   /** Today's campus date and the instant it ends: dailies expire then, and an unplayed day is missed. */
   readonly day: string;
   readonly endsAt: string;

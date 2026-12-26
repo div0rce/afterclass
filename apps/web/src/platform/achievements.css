@@ -145,3 +145,10 @@
 .av-progress progress::-moz-progress-bar {
   background: var(--room);
 }
+
+/* How many of a group are done, and the way to where they are earned. */
+.av-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}

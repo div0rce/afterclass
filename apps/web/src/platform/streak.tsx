@@ -10,6 +10,7 @@ import Link from 'next/link';
 import type { platform } from '@quad/core';
 import { useApi } from './api';
 import { countdownParts } from './countdown';
+import { How } from './howto';
 import { Sprite, runs } from './pixels';
 import { dueOf, iceLine, iceOf, stopsOf } from './streak-card';
 import { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W, fireStage } from './streak-fire';
@@ -141,7 +142,8 @@ export function StreakCard(): ReactElement | null {
           {s.best.toLocaleString('en-US')}
         </span>
         <Ice s={s} />
-        {/* How id="streak" goes here: the "?" key that opens the streak tutorial (howto.tsx). */}
+        {/* How a streak, a freeze and the dailies work: opens once by itself, then from this key. */}
+        <How id="streak" data={s} />
       </div>
       {s.comebackDue ? (
         <Notice tone="good">
