@@ -1,5 +1,6 @@
 // What our own pages may ask the phone for, and nothing else: the print sheet, a tap you can feel,
-// one reminder on this phone, and the whole screen for a page that draws its own edges. A page asks with
+// one reminder on this phone, whether the tab bar shows, and a link that belongs to another tab or to a
+// Swift screen. A page asks with
 //   window.webkit.messageHandlers.afterclass.postMessage({ do: "...", ... })
 // and gets a promise back (apps/web/src/platform/native.ts is the only caller). A message from any
 // frame that is not the top page of one of our hosts is refused. Nothing here decides anything the
@@ -17,8 +18,38 @@ enum Native {
     static let printHook = "window.print = function () { window.webkit.messageHandlers.afterclass.postMessage({ do: 'print' }); };"
 
     /// Pages lay out to the screen's edges only when told the viewport covers them; the insets they
-    /// read are zero unless the page is also shown edge to edge (`bleed`).
-    static let coverHook = "(function () { var m = document.querySelector('meta[name=viewport]'); if (m && m.content.indexOf('viewport-fit') < 0) m.content += ', viewport-fit=cover'; })();"
+    /// read then keep it clear of the clock, the home bar and the tab bar. The site's own script adds a
+    /// second such line once it starts, and the last one counts: every one is told, as it arrives.
+    static let coverHook = "(function () { function cover() { document.querySelectorAll('meta[name=viewport]').forEach(function (m) { if (m.content.indexOf('viewport-fit') < 0) m.content += ', viewport-fit=cover'; }); } cover(); new MutationObserver(cover).observe(document.head, { childList: true }); })();"
+
+    /// How the app names itself on every request, a page's or a Swift screen's.
+    static let agent = "AfterclassApp/\((Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0")"
+
+    /// The page's tab is up again: it asks for what may have changed on another tab or a Swift screen.
+    static let wakeHook = "window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('afterclass:wake'))"
+    /// A second tap on the tab that is up.
+    static let topHook = "window.dispatchEvent(new Event('afterclass:top'))"
+
+    /// Marks the document before it draws, so the site's own tab bar never shows (rooms.css, `data-shell`).
+    static let tabsHook = "document.documentElement.setAttribute('data-shell', 'tabs');"
+
+    /// A plain tap on a link to another tab, or to a path with a Swift screen, is handed over whole: the
+    /// page does not start going there first. `own` is the tab the page stands on.
+    static func linkHook(root: String, own: String, others: [String]) -> String {
+        let list = others.filter { $0 != own }.map { "'\($0)'" }.joined(separator: ",")
+        return """
+        window.addEventListener('click', function (e) {
+          if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+          if (!a || a.hasAttribute('download')) return;
+          var u = new URL(a.href, location.href);
+          if (u.host !== '\(root)' || [\(list)].indexOf(u.pathname) < 0) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          window.webkit.messageHandlers.afterclass.postMessage({ do: 'open', url: u.href });
+        }, true);
+        """
+    }
 
     /// The feel for each name a page may send. An unknown name does nothing.
     @MainActor
@@ -70,7 +101,19 @@ enum Native {
     }
 }
 
-extension Browser: WKScriptMessageHandlerWithReply {
+/// Hears the pages for a browser without keeping it: a web view holds on to what it reports to, and a page opened
+/// over a Swift screen has to go when it is put away.
+final class Ear: NSObject, WKScriptMessageHandlerWithReply {
+    private weak var browser: Browser?
+    init(_ browser: Browser) { self.browser = browser }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard let browser else { return replyHandler(nil, "gone") }
+        browser.userContentController(controller, didReceive: message, replyHandler: replyHandler)
+    }
+}
+
+extension Browser {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         // Only the top page of one of our own hosts may ask.
         let from = message.frameInfo.securityOrigin
@@ -85,6 +128,13 @@ extension Browser: WKScriptMessageHandlerWithReply {
         case "bleed":
             bleed = ask["on"] as? Bool ?? false
             replyHandler(true, nil)
+        case "tabs":
+            tabs = ask["on"] as? Bool ?? true
+            replyHandler(true, nil)
+        case "open":
+            // Only ever another tab or a Swift screen; anything else stays the page's own business.
+            let url = (ask["url"] as? String).flatMap(URL.init(string:))
+            replyHandler(url.map { site.owns($0) && route($0) } ?? false, nil)
         case "feel":
             Native.feel(ask["kind"] as? String ?? "")
             replyHandler(true, nil)

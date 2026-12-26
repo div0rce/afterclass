@@ -7,8 +7,16 @@ import SwiftUI
 struct AfterclassApp: App {
     var body: some Scene {
         WindowGroup {
-            Shell()
-                .preferredColorScheme(.dark)
+            whole.preferredColorScheme(.dark)
         }
+    }
+
+    @ViewBuilder
+    private var whole: some View {
+        #if DEBUG
+        Rehearsed { Shell() }
+        #else
+        Shell()
+        #endif
     }
 }

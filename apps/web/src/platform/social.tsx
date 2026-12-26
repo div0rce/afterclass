@@ -3,7 +3,7 @@
 // apps/web — what the social rooms share: saying when something happened, doing something about a
 // player or a guild, a row's menu, a confirmation, and a guild's emblem.
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import { api, type ApiResult } from './api';
 import { Pixels, Sprite, patternStyle } from './pixels';
 import { Notice } from './ui';
@@ -31,10 +31,7 @@ export function dayLabel(day: string, now: number = Date.now()): string {
 }
 
 /** 1st, 2nd, 3rd, 11th. */
-export function ordinal(n: number): string {
-  const tail = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
-  return `${n}${tail}`;
-}
+export const ordinal = platform.ordinal;
 
 export interface Said {
   readonly tone: 'good' | 'bad';
@@ -256,6 +253,16 @@ export function useConfirm(): { readonly ask: (question: Question) => void; read
   return { ask: setQuestion, dialog };
 }
 
+/** What can be wrong, in the order it is offered. */
+export const REASONS: ReadonlyArray<readonly [platform.ReportReason, string]> = [
+  ['name', 'Their name'],
+  ['abuse', 'Harassment or hate'],
+  ['impersonation', 'Pretending to be someone else'],
+  ['spam', 'Spam'],
+  ['copyright', "Uses someone else's work"],
+  ['other', 'Something else'],
+];
+
 /** Report a player or a guild to the moderators. */
 export function useReport(): { readonly report: (targetType: platform.ReportTarget, target: string, label: string) => void; readonly dialog: ReactElement } {
   const [target, setTarget] = useState<{ type: platform.ReportTarget; id: string; label: string } | null>(null);
@@ -273,15 +280,8 @@ export function useReport(): { readonly report: (targetType: platform.ReportTarg
     const res = await api('POST', '/api/v1/reports/content', command);
     setState(res.ok ? 'sent' : res.message);
   }
-  const reasons: ReadonlyArray<readonly [platform.ReportReason, string]> = [
-    // A shop item has a name too, but its drawing is what gets reported; only people and guilds offer it.
-    ...(target?.type === 'item' ? [] : [['name', 'Their name'] as const]),
-    ['abuse', 'Harassment or hate'],
-    ['impersonation', 'Pretending to be someone else'],
-    ['spam', 'Spam'],
-    ['copyright', "Uses someone else's work"],
-    ['other', 'Something else'],
-  ];
+  // A shop item has a name too, but its drawing is what gets reported; only people and guilds offer it.
+  const reasons = target?.type === 'item' ? REASONS.filter(([value]) => value !== 'name') : REASONS;
   const dialog = (
     <dialog
       ref={ref}

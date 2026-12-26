@@ -272,7 +272,7 @@ The pages send such an account back to first run (`FRONTEND.md` §9b); this rule
 | PUT | `/api/v1/guilds/{slug}/members/{username}/role` | `{role}` (owner only) | — | 403, 404, 422 |
 | POST | `/api/v1/guilds/{slug}/transfer` | `{handle}` (owner only) | — | 403, 404 |
 | POST | `/api/v1/reports/content` | `ReportContentCommand` (a player, a guild or a shop item) | 202 | 404, 422, 429 |
-| GET | `/api/v1/notifications` | — | `NotificationsResponse` | — |
+| GET | `/api/v1/notifications` | — | `NotificationsResponse`; each entry carries its `line` (words, room, where it leads: `inboxLine` in `@quad/core`), so every client reads the same | — |
 | POST | `/api/v1/notifications/read` | `{ids?}` (all when omitted) | — | — |
 | GET | `/api/v1/staff/reports` | — (moderators) | report queue, each with Sentinel's suggestion and its policy version | 403 |
 | POST | `/api/v1/staff/reports/{id}` | resolution (moderators) | — | 403, 404 |

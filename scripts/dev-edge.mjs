@@ -6,7 +6,12 @@
 //   node scripts/dev-edge.mjs                      # :8088 -> api :3001, web :3002
 //   open http://afterclass.localhost:8088          # the platform
 //   open http://quad.afterclass.localhost:8088     # Quad (needs QUAD_TENANT_HOSTS, see docs/DEVELOPMENT.md)
+//
+// The iPhone app speaks https only. With EDGE_CERT and EDGE_KEY (files) this port answers in https:
+// scripts/ios/pictures.sh makes a throwaway pair the simulator is told to trust.
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 
 const PORT = Number(process.env.EDGE_PORT ?? 8088);
@@ -15,7 +20,11 @@ const WEB = new URL(process.env.EDGE_WEB ?? 'http://127.0.0.1:3002');
 
 const upstreamFor = (url = '/') => (url === '/api' || url.startsWith('/api/') ? API : WEB);
 
-const server = http.createServer((req, res) => {
+const TLS = process.env.EDGE_CERT && process.env.EDGE_KEY ? { cert: readFileSync(process.env.EDGE_CERT), key: readFileSync(process.env.EDGE_KEY) } : null;
+const PROTO = TLS ? 'https' : 'http';
+
+const answer = (req, res) => {
+  if (process.env.EDGE_VERBOSE) process.stdout.write(`${req.method} ${req.url?.split('?')[0]} ${req.headers['user-agent'] ?? ''}\n`);
   const upstream = upstreamFor(req.url);
   const proxied = http.request(
     {
@@ -23,7 +32,7 @@ const server = http.createServer((req, res) => {
       port: upstream.port,
       method: req.method,
       path: req.url,
-      headers: { ...req.headers, 'x-forwarded-proto': 'http', 'x-forwarded-for': req.socket.remoteAddress ?? '' },
+      headers: { ...req.headers, 'x-forwarded-proto': PROTO, 'x-forwarded-for': req.socket.remoteAddress ?? '' },
     },
     (up) => {
       res.writeHead(up.statusCode ?? 502, up.headers);
@@ -35,7 +44,8 @@ const server = http.createServer((req, res) => {
     res.end('upstream unavailable');
   });
   req.pipe(proxied);
-});
+};
+const server = TLS ? https.createServer(TLS, answer) : http.createServer(answer);
 
 // WebSocket (and Next dev HMR) upgrades: replay the handshake to the upstream and splice the sockets.
 server.on('upgrade', (req, socket, head) => {
@@ -57,5 +67,5 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  process.stdout.write(`edge on http://127.0.0.1:${PORT}  (api ${API.host}, web ${WEB.host})\n`);
+  process.stdout.write(`edge on ${PROTO}://127.0.0.1:${PORT}  (api ${API.host}, web ${WEB.host})\n`);
 });

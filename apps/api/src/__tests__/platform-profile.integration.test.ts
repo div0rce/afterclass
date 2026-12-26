@@ -186,7 +186,7 @@ describe('the inbox', () => {
     const got = (await inbox(ben)).body;
     expect(got.unread).toBe(1);
     expect(got.items).toHaveLength(1);
-    expect(got.items[0]).toMatchObject({ type: 'friend.request', read: false, data: { handle: 'ana' } });
+    expect(got.items[0]).toMatchObject({ type: 'friend.request', read: false, data: { handle: 'ana' }, line: { room: 'friends', text: '@ana wants to be friends', href: '/friends', action: 'Accept' } });
     expect((await call<platform.AccountResponse>(world, ben, 'GET', '/api/v1/account')).body).toMatchObject({ unread: 1 });
     // Nothing in a notification identifies anyone beyond their public name.
     expect((await inbox(ben)).raw).not.toContain('@rutgers.edu');

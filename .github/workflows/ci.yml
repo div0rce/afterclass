@@ -436,9 +436,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Where a tap may go (the shell's rules, run without a phone)
+      - name: Where a tap goes and what a request carries (the shell's rules and characters, run without a phone)
         run: |
-          swiftc apps/ios/Afterclass/Site.swift apps/ios/Checks/main.swift -o "$RUNNER_TEMP/shell-checks"
+          swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o "$RUNNER_TEMP/shell-checks"
           "$RUNNER_TEMP/shell-checks"
 
       - name: Build for the simulator, unsigned

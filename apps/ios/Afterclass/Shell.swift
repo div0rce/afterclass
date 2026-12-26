@@ -1,30 +1,123 @@
-// What the player sees: the night field, the page on top of it, and two things a page cannot draw
-// for itself: the "no signal" screen and the key that opens a copied sign-in link.
+// What the player sees: a real tab bar, and on each tab the site's page or a screen drawn in Swift. The
+// two things a page cannot draw for itself live here too: the "no signal" screen and the key that opens
+// a copied sign-in link.
 import SwiftUI
 import UIKit
 
 struct Shell: View {
-    @StateObject private var browser = Browser()
+    @StateObject private var router = Router()
+    @Environment(\.scenePhase) private var phase
+    @State private var views = Views()
+
+    var body: some View {
+        // Through `select`, so a second tap on the tab that is up goes back to its front page.
+        TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
+            ForEach(MainTab.allCases) { tab in
+                Stand(tab: tab)
+                    .tabItem {
+                        Image(uiImage: Self.icons[tab] ?? UIImage())
+                        Text(room(tab).label)
+                    }
+                    .tag(tab)
+            }
+        }
+        .tint(Color(hex: room(router.tab).color))
+        .sensoryFeedback(.selection, trigger: router.tab)
+        .background(Counted(views: views, router: router, session: router.session, awake: phase == .active))
+        .environmentObject(router)
+        .environmentObject(router.session)
+        #if DEBUG
+        .task { if let path = Rehearsal.open { router.open(path) } }
+        #endif
+    }
+
+    private static let icons = Dictionary(uniqueKeysWithValues: MainTab.allCases.map { ($0, Pixels.image(room($0).icon)) })
+    /// The site calls the arcade's room "games".
+    private static func room(_ tab: MainTab) -> Art.Room { Art.rooms[tab == .arcade ? "games" : tab.rawValue]! }
+    private func room(_ tab: MainTab) -> Art.Room { Self.room(tab) }
+}
+
+/// Says which Swift screen is in front, whenever that changes. It draws nothing.
+private struct Counted: View {
+    let views: Views
+    @ObservedObject var router: Router
+    @ObservedObject var session: Session
+    let awake: Bool
+
+    var body: some View {
+        Color.clear
+            .onChange(of: router.front, initial: true) { views.turn(to: router.front, awake: awake) }
+            .onChange(of: awake) { views.turn(to: router.front, awake: awake) }
+    }
+}
+
+/// One tab: its front page, drawn by the site or in Swift (`Front`), and the trail of screens over it.
+private struct Stand: View {
+    let tab: MainTab
+    @EnvironmentObject private var router: Router
+    @EnvironmentObject private var session: Session
+
+    var body: some View {
+        if router.opened.contains(tab) {
+            NavigationStack(path: Binding(get: { router.trails[tab] ?? [] }, set: { router.trails[tab] = $0 })) {
+                front
+                    .toolbar(.hidden, for: .navigationBar)
+                    .navigationDestination(for: Page.self) { Screens(page: $0) }
+            }
+            // Said once, for whatever stands on this tab: said inside the stack, iOS leaves the bar standing over a page that wants the whole screen.
+            .toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)
+            // Solid enough to read over a page: iOS clears it when it sees no list of its own underneath.
+            .toolbarBackground(.visible, for: .tabBar)
+        } else {
+            Look.night.ignoresSafeArea()
+        }
+    }
+
+    @ViewBuilder
+    private var front: some View {
+        switch Front.face(tab, session.who) {
+        case .web: WebStand(browser: router.browser(tab))
+        case .swift: Fronts(tab: tab)
+        case .wait: ZStack { Look.night.ignoresSafeArea(); Mark() }
+        }
+    }
+}
+
+/// One tab's page of the site.
+struct WebStand: View {
+    @ObservedObject var browser: Browser
+    @EnvironmentObject private var router: Router
     @Environment(\.scenePhase) private var phase
     @State private var copiedLink = false
 
+    private var showing: Bool { browser.ready && !browser.lost }
+    /// The tab bar steps aside for a page that wants the whole screen or has no bar. While a page is on its way or
+    /// lost the bar stays, so there is always somewhere to go; only the app's very first page comes up without it.
+    private var bare: Bool {
+        if browser.lost { return false }
+        return browser.ready ? !browser.tabs || browser.bleed : browser.tab == .feed
+    }
+
     var body: some View {
         ZStack {
-            // Behind everything, in the page's own color once it has one: the strips beside the island
-            // and the home bar always match the page.
-            Color("Night").ignoresSafeArea()
-            if browser.ready && !browser.lost, let tint = browser.tint {
+            // Behind everything, in the page's own color once it has one.
+            Look.night.ignoresSafeArea()
+            if showing, let tint = browser.tint {
                 Color(uiColor: tint).ignoresSafeArea()
             }
-            // Inside the safe area, unless the page asked for the whole screen and pads itself (`bleed`).
+            // Our pages run to the edges of the glass and keep clear of the clock, the island and the tab bar
+            // themselves (`env(safe-area-inset-*)`). A sign-in wall knows nothing of that, so it stays inside.
             BrowserView(browser: browser)
-                .ignoresSafeArea(.container, edges: browser.bleed ? .all : [])
-                .opacity(browser.ready && !browser.lost ? 1 : 0)
+                .ignoresSafeArea(.container, edges: browser.edge ? .all : [])
+                .opacity(showing ? 1 : 0)
             if browser.lost {
                 Lost { browser.again() }
             } else if !browser.ready {
                 Mark().accessibilityLabel("Afterclass")
             }
+        }
+        .overlay(alignment: .top) {
+            if showing && browser.edge && !browser.bleed { Shade(color: browser.tint.map(Color.init(uiColor:)) ?? Look.night) }
         }
         .overlay(alignment: .bottom) {
             if copiedLink && !browser.lost && browser.path.hasPrefix("/signin") {
@@ -32,10 +125,27 @@ struct Shell: View {
                     .padding(.bottom, 24)
             }
         }
+        .onAppear { router.bare(browser, bare) }
+        .onDisappear { router.bare(browser, false) }
+        .onChange(of: bare) { _, now in router.bare(browser, now) }
         .onChange(of: phase) { _, now in
             // Asks only whether a link is there; reading it waits for the tap.
             if now == .active { copiedLink = UIPasteboard.general.hasURLs }
         }
+    }
+}
+
+/// Behind the clock, so what scrolls under it never fights it.
+struct Shade: View {
+    let color: Color
+    var body: some View {
+        GeometryReader { room in
+            LinearGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0.85), location: 0.7), .init(color: color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: room.safeAreaInsets.top)
+                .offset(y: -room.safeAreaInsets.top)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
