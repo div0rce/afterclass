@@ -1,6 +1,6 @@
 // The link-preview images and icons, rendered for real: each route answers a PNG of the size it
 // declares, on each kind of host. OG_PREVIEW_DIR=<folder> also writes every PNG there to look at.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { dto } from '@quad/core';
@@ -190,6 +190,17 @@ describe('a page that sets its own openGraph', () => {
     const { metadata } = await import('@/app/(platform)/schools/page');
     expect(metadata.openGraph?.images).toBe('/opengraph-image');
     expect(metadata.twitter?.images).toBe('/twitter-image');
+  });
+});
+
+describe('a page with a card of its own', () => {
+  // `shared()` replaces the front door's tags whole, picture included. Without a picture beside it the link is a gray box.
+  it('has the pictures beside it', () => {
+    const app = new URL('../app', import.meta.url).pathname;
+    const own = readdirSync(app, { recursive: true, encoding: 'utf8' }).filter((f) => /(^|\/)(page|layout)\.tsx$/.test(f) && /\bshared\(/.test(readFileSync(join(app, f), 'utf8')));
+    expect(own.length).toBeGreaterThan(4);
+    const bare = own.filter((f) => !['opengraph-image.tsx', 'twitter-image.tsx'].every((image) => existsSync(join(app, f, '..', image))));
+    expect(bare).toEqual([]);
   });
 });
 
