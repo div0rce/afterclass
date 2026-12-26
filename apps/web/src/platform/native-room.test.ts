@@ -1,7 +1,7 @@
 // The iPhone app keeps, reads and draws a room by itself (docs/IOS.md §1d). This works the same things out
 // with the page's own functions and writes them to Checks/room.json: where pieces may stand and land, what
 // is in front of what, every window there can be, where the view rests, and what the page says about a
-// room. CI replays every one of them in Swift (apps/ios/Checks/Room). After changing a rule of the room or
+// room. CI replays every one of them in Swift (apps/ios/Checks/RoomReplay.swift). After changing a rule of the room or
 // its drawing, run `npx vitest run src/platform/native-room.test.ts -u` in apps/web.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -260,9 +260,9 @@ const lines = (value: object): string => `{\n${Object.entries(value).map(([key, 
 
 describe('the room in the iPhone app', () => {
   it('is replayed in CI, not only compiled', () => {
-    const ci = read('.github/workflows/ci.yml');
-    expect(ci).toMatch(/swiftc -O apps\/ios\/Afterclass\/\{[^}]*\bRoomPlay\b[^}]*\}\.swift apps\/ios\/Checks\/Room\/\*\.swift -o "\$RUNNER_TEMP\/room-checks"/);
-    expect(ci).toContain('"$RUNNER_TEMP/room-checks"');
+    expect(read('.github/workflows/ci.yml')).toContain('swiftc -O apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o "$RUNNER_TEMP/shell-checks"');
+    expect(read('apps/ios/Checks/main.swift')).toMatch(/^await roomChecks\(\)$/m);
+    expect(read('apps/ios/Checks/RoomReplay.swift')).toContain('RoomTold.read("apps/ios/Checks/room.json")');
   });
 
   it('is held to the page’s own rules, places, windows, views and words', async () => {
@@ -292,6 +292,6 @@ describe('the room in the iPhone app', () => {
     };
     // Every room holds the same pieces: they are written once, and the checks put them back.
     const told = lines(checks).replaceAll(`"items":${JSON.stringify(PIECES)}`, '"items":"pieces"');
-    await expect(told).toMatchFileSnapshot('../../../ios/Checks/Room/room.json');
+    await expect(told).toMatchFileSnapshot('../../../ios/Checks/room.json');
   });
 });

@@ -285,9 +285,9 @@ extension Room {
         var asksHall: Bool { view?.own.map { $0.hall == nil } == true && !firstVisit && row == nil && shown == nil && stamp == nil }
 
         /// The room to paint. `sliding` is where a finger holds the picked piece now.
-        func scene(person: Cells?, sliding: (at: Dot, fits: Bool)? = nil) -> Scene? {
+        func scene(person: Cells?, icons: [String: [String]], sliding: (at: Dot, fits: Bool)? = nil) -> Scene? {
             guard let view else { return nil }
-            var scene = view.scene(person: person, ink: Room.inks)
+            var scene = view.scene(person: person, icons: icons)
             if let slider, let sliding, let i = scene.standing.firstIndex(where: { $0.itemId == slider.itemId }) {
                 scene.standing[i].x = sliding.at.x
                 scene.standing[i].y = sliding.at.y
@@ -575,7 +575,7 @@ extension Room {
         }
 
         func turn() {
-            guard let view, let shown, shown.piece(1) != nil else { return }
+            guard let view, let shown, slider != nil, shown.piece(1) != nil else { return }
             guard let next = Room.turning(view.layout, view.standing, shown) else { return noRoom("No room to turn it here.") }
             feel("tap")
             put(shown.id, next.spot)
@@ -583,7 +583,7 @@ extension Room {
         }
 
         func lift() {
-            guard let view, let shown, let from = view.standing(shown.id) else { return }
+            guard let view, let shown, let from = slider else { return }
             guard let spot = Room.lifting(view.layout, view.standing, shown) else { return noRoom(from.surface == .loft ? "No room down there." : "No room up there.") }
             feel("tap")
             put(shown.id, spot)
@@ -606,7 +606,7 @@ extension Room {
 
         /// A piece chosen from the row lands in the room at once, picked, by the tile that was tapped.
         func choose(_ item: Item) {
-            guard let mine = placed else { return }
+            guard let mine = placed, mine.mine else { return }
             let spot = Room.landing(mine.layout, mine.standing, item, by: target)
             reset()
             trying = nil
@@ -618,7 +618,7 @@ extension Room {
 
         /// The same for something in the shop, except that it is only tried: a paint goes on while its row stays open.
         func tryOut(_ item: Item) {
-            guard let mine = placed else { return }
+            guard let mine = placed, mine.mine else { return }
             feel("tap")
             if item.paint != nil {
                 note = ""

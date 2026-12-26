@@ -166,6 +166,17 @@ extension Room {
 
         // MARK: Shadows and light
 
+        /// What is only seen through: most of its color gone, a little brighter, and three parts in ten of it left.
+        mutating func fade() {
+            for i in dots.indices where dots[i] != 0 {
+                let ink = dots[i], a = Double(ink >> 24)
+                let (r, g, b) = (Double(ink >> 16 & 0xFF), Double(ink >> 8 & 0xFF), Double(ink & 0xFF))
+                let grey = (0.213 * r + 0.715 * g + 0.072 * b) * 0.65
+                func part(_ of: Double) -> UInt32 { UInt32((min(a, (of * 0.35 + grey) * 1.2) * 0.3).rounded()) }
+                dots[i] = UInt32((a * 0.3).rounded()) << 24 | part(r) << 16 | part(g) << 8 | part(b)
+            }
+        }
+
         /// Shapes laid down as one, so where two cross it is no darker.
         struct Shadow {
             fileprivate var on: [Bool]

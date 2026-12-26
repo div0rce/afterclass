@@ -421,14 +421,15 @@ extension Room.Home {
     /// The window, as the painter reads it.
     var outlook: Room.Outlook { Room.Outlook(sky) }
 
-    /// The room as a scene to paint. `person` is the owner's own drawing.
-    func scene(person: Room.Cells?, ink: [String: UInt32]) -> Room.Scene {
+    /// The room as a scene to paint. `person` is the owner's own drawing, and `icons` are the site's.
+    func scene(person: Room.Cells?, icons: [String: [String]]) -> Room.Scene {
         var scene = Room.Scene(layout: layout, floor: floor, wallpaper: wallpaper, outlook: outlook, standing: standing)
         scene.art = Dictionary(items.compactMap { item in item.drawing.map { (item.id, $0) } }) { $1 }
         scene.person = person
         let wall = Room.stamps(stamps.count, loft: layout.loft)
-        scene.stamps = stamps.prefix(wall.shown).map { Room.Scene.Stamp(icon: $0.stamp, color: ink[$0.stamp] ?? Room.paper) }
+        scene.stamps = stamps.prefix(wall.shown).map { Room.Scene.Stamp(icon: icons[$0.stamp] ?? [], color: Room.inks[$0.stamp] ?? Room.paper) }
         scene.more = wall.more
+        scene.plus = icons["plus"] ?? []
         return scene
     }
 }

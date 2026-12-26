@@ -8,7 +8,8 @@ extension Room {
     /// Everything a picture of a room is made of. Two that are equal look the same, so nothing is painted twice.
     struct Scene: Hashable {
         struct Stamp: Hashable {
-            let icon: String
+            /// The icon, a row of marks at a time.
+            let icon: [String]
             let color: UInt32
             var picked = false
         }
@@ -25,6 +26,8 @@ extension Room {
         /// The stamps the short wall has room for, and how many more there are.
         var stamps: [Stamp] = []
         var more = 0
+        /// The icon that counts the rest.
+        var plus: [String] = []
         /// A picture of a room over another (your own above a friend's): it brings no light and no shadow.
         var still = false
         /// The light is on: the hour is off, so what is being placed or painted shows its own colors.
@@ -124,10 +127,16 @@ extension Room {
         let world = World(scene.layout)
         var sheet = Sheet(from: Dot(x: -world.ox, y: -world.oy), w: world.w, h: world.h, scale: scale)
         let long = cols * tile, short = world.depth * tile, up = Dot(x: 0, y: -wallH)
+        // A room that is only seen through is a line round each side, with a little of its paint.
+        let much = scene.still ? 0.28 : 1
+        func line(_ plane: Plane, _ width: Double, _ height: Double) {
+            if scene.still { sheet.lay(plane, w: width, h: height) { u, v in u < 1 || v < 1 || u >= width - 1 || v >= height - 1 ? Ink(paper) : .none } }
+        }
         func wall(_ plane: Plane, _ width: Double, _ light: Double) {
-            let paper = scene.wallpaper
+            let hung = scene.wallpaper
+            line(plane, width, wallH)
             sheet.lay(plane, w: width, h: wallH) { u, v in
-                Ink(dim(paper.map { color($0, u / pattern, v / pattern, width / pattern, wallH / pattern) } ?? 0x33408C, light))
+                Ink(dim(hung.map { color($0, u / pattern, v / pattern, width / pattern, wallH / pattern) } ?? 0x33408C, light), much)
             }
             if scene.still { return }
             sheet.lay(plane, y: wallH - 5, w: width, h: 5) { _, v in
@@ -139,37 +148,39 @@ extension Room {
             sheet.lay(plane, x: 3, w: 5, h: wallH) { _, _ in Ink(night, 0.12) }
         }
         wall(.short(up), short, 0.86)
-        for (i, stamp) in (scene.stamps + (scene.more > 0 ? [Scene.Stamp(icon: "plus", color: paper)] : [])).enumerated() {
+        for (i, stamp) in (scene.stamps + (scene.more > 0 ? [Scene.Stamp(icon: scene.plus, color: paper)] : [])).enumerated() {
             stick(stamp, i, scene.layout, on: &sheet)
         }
         wall(.long(up), long, 1)
 
         let floor = scene.floor
+        line(.floor(Dot(x: 0, y: 0)), long, short)
         sheet.lay(.floor(Dot(x: 0, y: 0)), w: long, h: short) { u, v in
-            Ink(floor.map { color($0, u / pattern, v / pattern, long / pattern, short / pattern) } ?? boards(u / pattern, v / pattern))
+            Ink(floor.map { color($0, u / pattern, v / pattern, long / pattern, short / pattern) } ?? boards(u / pattern, v / pattern), much)
         }
+        edge(.long(project(0, world.depth)), long, slab, 0x3A2A4A, much, on: &sheet)
+        edge(.short(project(cols, 0)), short, slab, 0x241A33, much, on: &sheet)
+        if scene.still { return sheet }
         // A line to a tile, and the floor a little darker along both walls.
         sheet.lay(.floor(Dot(x: 0, y: 0)), w: long, h: short) { u, v in u.truncatingRemainder(dividingBy: 16) < 0.5 ? Ink(night, 0.1) : .none }
         sheet.lay(.floor(Dot(x: 0, y: 0)), w: long, h: short) { u, v in v.truncatingRemainder(dividingBy: 16) < 0.5 ? Ink(night, 0.1) : .none }
         sheet.lay(.floor(Dot(x: 0, y: 0)), w: long, h: 4) { _, v in Ink(night, v < 2 ? 0.24 : 0.12) }
         sheet.lay(.floor(Dot(x: 0, y: 0)), w: 4, h: short) { u, _ in Ink(night, u < 2 ? 0.24 : 0.12) }
-        if !scene.still, let beam = beam(scene.outlook) {
+        if let beam = beam(scene.outlook) {
             let plane = Plane.floor(Dot(x: 0, y: 0))
             for pane in panes(world.depth) { sheet.fill(pane.map { plane.on($0.x * tile, $0.y * tile) }, beam) }
         }
-        edge(.long(project(0, world.depth)), long, slab, 0x3A2A4A, on: &sheet)
-        edge(.short(project(cols, 0)), short, slab, 0x241A33, on: &sheet)
         return sheet
     }
 
     /// The front edge of a slab, with an ink line round it.
-    private static func edge(_ plane: Plane, _ w: Double, _ h: Double, _ color: UInt32, on sheet: inout Sheet) {
-        sheet.lay(plane, w: w, h: h) { u, v in Ink(u < 1 || v < 1 || u >= w - 1 || v >= h - 1 ? night : color) }
+    private static func edge(_ plane: Plane, _ w: Double, _ h: Double, _ color: UInt32, _ much: Double = 1, on sheet: inout Sheet) {
+        sheet.lay(plane, w: w, h: h) { u, v in Ink(u < 1 || v < 1 || u >= w - 1 || v >= h - 1 ? night : color, much) }
     }
 
     /// A friend's stamp on the short wall, stuck on a little crooked.
     private static func stick(_ stamp: Scene.Stamp, _ n: Int, _ layout: Layout, on sheet: inout Sheet) {
-        let box = stampBox(n, layout), rows = Art.sprites[stamp.icon].map { $0.map { Array($0.utf8) } } ?? []
+        let box = stampBox(n, layout), rows = stamp.icon.map { Array($0.utf8) }
         let turn = (n % 2 == 1 ? 5.0 : -6) * .pi / 180
         let around = 3.0
         sheet.lay(.short(Dot(x: 0, y: -wallH)), x: box.x - around, y: box.y - around, w: box.w + around * 2, h: box.h + around * 2) { u, v in
@@ -322,6 +333,7 @@ extension Room {
                 for i in falling.indices { falling[i].tint(whole, tint, glows) }
             }
         }
+        if still { sheet.fade() }
         return Painting(sheet: sheet, falling: falling)
     }
 

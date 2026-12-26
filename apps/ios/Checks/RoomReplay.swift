@@ -20,7 +20,7 @@ extension Room.Dot: Decodable {
     }
 }
 
-struct Told: Decodable {
+struct RoomTold: Decodable {
     struct Sides: Decodable { let w, h: Double }
     struct Corner: Decodable { let x, y, w, h: Double }
     struct Sizes: Decodable {
@@ -162,13 +162,13 @@ struct Told: Decodable {
     let changes: Changes
 
     /// The pieces are written once: every room that holds them all says so, and gets them back here.
-    static func read(_ path: String) -> Told {
+    static func read(_ path: String) -> (told: RoomTold, raw: [String: Any]) {
         do {
             var text = try String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8)
-            let raw = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
-            let pieces = String(decoding: try JSONSerialization.data(withJSONObject: raw?["pieces"] ?? []), as: UTF8.self)
+            let raw = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] ?? [:]
+            let pieces = String(decoding: try JSONSerialization.data(withJSONObject: raw["pieces"] ?? []), as: UTF8.self)
             text = text.replacingOccurrences(of: "\"items\":\"pieces\"", with: "\"items\":\(pieces)")
-            return try JSONDecoder().decode(Told.self, from: Data(text.utf8))
+            return (try JSONDecoder().decode(RoomTold.self, from: Data(text.utf8)), raw)
         } catch {
             print("FAIL  \(path) can't be read: \(error)")
             exit(1)
@@ -199,14 +199,22 @@ private func ink(_ text: String) -> Room.Ink? {
 private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-6 }
 private func near(_ a: Room.Camera, _ b: Room.Camera) -> Bool { near(a.k, b.k) && near(a.x, b.x) && near(a.y, b.y) }
 
-func replay(_ told: Told) {
+@MainActor
+func roomChecks() async {
+    let (told, raw) = RoomTold.read("apps/ios/Checks/room.json")
+    replay(told)
+    handling(told)
+    await evening(raw)
+}
+
+private func replay(_ told: RoomTold) {
     let sizes = told.sizes
-    func same(_ area: Room.Area, _ corner: Told.Corner) -> Bool { area == Room.Area(x: corner.x, y: corner.y, w: corner.w, h: corner.h) }
+    func same(_ area: Room.Area, _ corner: RoomTold.Corner) -> Bool { area == Room.Area(x: corner.x, y: corner.y, w: corner.w, h: corner.h) }
     check("the room has the site's measures", sizes.cols == Room.cols && sizes.wall == Room.wallRows && sizes.tile == Room.tile && sizes.steps == Room.steps && sizes.slots == Room.boardSlots && sizes.floors == Room.floors
         && sizes.rows == Room.Layout().floorRows && same(Room.window, sizes.window) && same(Room.board, sizes.board) && same(Room.loft, sizes.loft))
 
     let pieces = Dictionary(uniqueKeysWithValues: told.pieces.map { ($0.id, $0) })
-    func all(_ what: String, _ ok: (Told.Furnished) -> Bool) {
+    func all(_ what: String, _ ok: (RoomTold.Furnished) -> Bool) {
         let off = told.rooms.filter { !ok($0) }
         check("in \(told.rooms.count) furnished rooms \(what)", told.rooms.count >= 100 && off.isEmpty)
         for room in off.prefix(3) { print("      \(room.item) at \(room.want) with \(room.standing.map { "\($0.itemId) \($0.surface) \($0.x),\($0.y) \($0.turn)" })") }
@@ -311,5 +319,5 @@ func replay(_ told: Told) {
     })
     check("a full room says so in the site's words", Room.full == changes.crowded)
     let sent = changes.queue.made.reduce(into: [Room.Move]()) { $0 = Room.lineUp($0, Room.Move(id: $1.id, spot: $1.spot)) }
-    check("a slide still being adjusted is one request, and the rest keep their order", sent.map { Told.Changes.Put(id: $0.id, spot: $0.spot) } == changes.queue.sent)
+    check("a slide still being adjusted is one request, and the rest keep their order", sent.map { RoomTold.Changes.Put(id: $0.id, spot: $0.spot) } == changes.queue.sent)
 }
