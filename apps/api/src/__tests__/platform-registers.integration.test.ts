@@ -117,7 +117,52 @@ describe('connecting a register', () => {
     await prisma.sponsorPlan.updateMany({ data: { status: 'ended', endedAt: new Date(world.clock.now) } });
     await pass();
     expect(await prisma.sponsorRegister.count()).toBe(1);
-    await later(61 * DAY);
+    // Paid through day 60: everything up to then is still read, a day at a time, and then it is let go.
+    for (let i = 0; i < 61; i++) await later(DAY);
+    expect(square.revoked).toHaveLength(0);
+    await pass();
+    expect(await prisma.sponsorRegister.count()).toBe(0);
+    expect(square.revoked).toHaveLength(1);
+  });
+
+  /** The plan is over an hour from now, and the register was read up to now. */
+  async function endsInAnHour(): Promise<void> {
+    await connect();
+    const end = new Date(world.clock.now + HOUR);
+    await prisma.sponsorPlan.updateMany({ data: { status: 'ended', endedAt: new Date(world.clock.now), liveUntil: end } });
+  }
+
+  it('REGISTER-16: the last minutes of a plan are counted before the sign-in goes, and nothing after them', async () => {
+    await endsInAnHour();
+    square.orders = [
+      sale('last', 1000, { closedAt: iso(55 * 60_000) }), sale('late', 1100, { closedAt: iso(58 * 60_000), updatedAt: iso(80 * 60_000) }),
+      sale('after', 9000, { closedAt: iso(61 * 60_000) }),
+    ];
+    await later(3 * HOUR);
+    await pass();
+    expect(await prisma.sponsorRegister.count()).toBe(0);
+    expect((await month())?.sales).toEqual({ orders: 2, cents: 2100, source: 'register' });
+  });
+
+  it('REGISTER-17: that last read is tried again while Square is down, for a week and no longer', async () => {
+    await endsInAnHour();
+    square.orders = [sale('last', 1000, { closedAt: iso(55 * 60_000) })];
+    square.down = 503;
+    await later(3 * HOUR);
+    await later(DAY);
+    expect(await prisma.sponsorRegister.count()).toBe(1);
+    square.down = null;
+    await later(HOUR);
+    await pass();
+    expect(await prisma.sponsorRegister.count()).toBe(0);
+    expect((await month())?.sales).toMatchObject({ orders: 1, cents: 1000 });
+
+    await fresh();
+    await endsInAnHour();
+    square.down = 503;
+    await later(3 * HOUR);
+    expect(await prisma.sponsorRegister.count()).toBe(1);
+    await later(7 * DAY);
     expect(await prisma.sponsorRegister.count()).toBe(0);
   });
 });
@@ -165,6 +210,22 @@ describe('counting its sales', () => {
     await later(HOUR);
     await later(16 * 60_000);
     expect((await month())?.sales).toEqual({ orders: 1, cents: 1500, source: 'register' });
+    expect((await prisma.sponsorRegisterReturn.findMany({ select: { returnId: true }, orderBy: { returnId: 'asc' } })).map((r) => r.returnId)).toEqual(['r1', 'r2']);
+  });
+
+  it('REGISTER-18: catching up, a return read days before its order still comes off', async () => {
+    await connect();
+    const at = (days: number): string => iso(days * DAY);
+    square.orders = [
+      // The order was touched again after its return, so Square lists it days later.
+      sale('o1', 2000, { closedAt: at(0.5), updatedAt: at(4.5) }),
+      { id: 'r1', closedAt: at(1.5), total: 0, returns: { from: 'o1', total: 500 } },
+      { id: 'r2', closedAt: at(1.5), total: 0, returns: { from: 'someone_elses', total: 900 } },
+    ];
+    world.clock.now += 5 * DAY;
+    for (let i = 0; i < 5; i++) await pass();
+    expect((await month())?.sales).toEqual({ orders: 1, cents: 1500, source: 'register' });
+    expect(await prisma.sponsorRegisterReturn.count()).toBe(1);
   });
 
   it('REGISTER-9: without a discount named Afterclass the page says so, and it is picked up once made, or made again', async () => {
@@ -266,5 +327,22 @@ describe('the two numbers', () => {
     expect((await month())?.sales).toEqual({ orders: 1, cents: 1000, source: 'register' });
     expect((await total(dean, { month: '2027-02', orders: 99, cents: 99_000 })).status).toBe(409);
     expect((await total(dean, { month: '2027-01', orders: 4, cents: 4000 })).status).toBe(200);
+  });
+
+  it('REGISTER-19: a month the register was read for and sold nothing in is a nought, not the total typed in before', async () => {
+    expect((await total(dean, { month: '2027-02', orders: 3, cents: 3000 })).status).toBe(200);
+    square.discounts = [];
+    await connect();
+    // Without the discount nothing was counted, so the typed-in total stands.
+    expect((await month())?.sales).toEqual({ orders: 3, cents: 3000, source: 'shop' });
+    square.discounts = [{ id: US, name: 'Afterclass' }];
+    await later(16 * 60_000);
+    const nought = { orders: 0, cents: 0, source: 'register' };
+    expect((await month())?.sales).toEqual(nought);
+    expect(await report()).toEqual([expect.objectContaining({ month: '2027-02', sales: nought })]);
+    // Still so once it is disconnected, and a new total is refused rather than quietly dropped.
+    await call(world, null, 'POST', `${base}/register/disconnect`, {});
+    expect((await month())?.sales).toEqual(nought);
+    expect((await total(dean, { month: '2027-02', orders: 4, cents: 4000 })).status).toBe(409);
   });
 });

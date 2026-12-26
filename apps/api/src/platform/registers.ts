@@ -28,6 +28,8 @@ export const REGISTER_OVERLAP_MS = 60 * MINUTE;
 const WINDOW_MS = DAY;
 /** Square's access lasts 30 days. It is renewed once a week is gone, so three failed weeks lose nothing. */
 const RENEW_BELOW_MS = 23 * DAY;
+/** How long the last sales of a plan that is over are tried for while the register does not answer. */
+const GIVE_UP_MS = 7 * DAY;
 const PER_PASS = 20;
 const COOKIE = 'ac_register';
 const COOKIE_PATH = '/api/v1/partners/register';
@@ -86,6 +88,16 @@ async function drop(platform: Platform, row: RegisterRow): Promise<void> {
   await repo.registers.disconnect(row.sponsorId);
 }
 
+/**
+ * How far a shop's register is read: to now, or, once its plan is over, an hour past its end, when an
+ * order closed in the last minutes has shown up too.
+ */
+const readUntil = (row: RegisterRow, now: Date): Date => (row.endsAt ? new Date(Math.min(now.getTime(), row.endsAt.getTime() + REGISTER_OVERLAP_MS)) : now);
+
+/** Whether a register whose plan is over has nothing more to tell, or no way to tell it. */
+const finished = (row: RegisterRow, endsAt: Date, now: Date): boolean =>
+  row.state === 'lost' || row.readTo.getTime() >= endsAt.getTime() + REGISTER_OVERLAP_MS || now.getTime() >= endsAt.getTime() + GIVE_UP_MS;
+
 /** One read of one shop's register. */
 async function read(platform: Platform, { reader, ring }: Registers, start: RegisterRow): Promise<void> {
   const { registers } = platform.repo;
@@ -100,21 +112,24 @@ async function read(platform: Platform, { reader, ring }: Registers, start: Regi
   const token = decryptSecret(ring, row.accessToken);
   // Each discount it ever had counts, so one made again under the same name loses no sale.
   const discountIds = [...new Set([...row.discountIds, ...(await reader.discountIds(token))])];
-  const to = new Date(Math.min(now.getTime(), row.readTo.getTime() + WINDOW_MS));
+  const until = readUntil(row, now);
+  const to = new Date(Math.min(until.getTime(), row.readTo.getTime() + WINDOW_MS));
   const orders = discountIds.length === 0 ? [] : await reader.orders(token, new Date(row.readTo.getTime() - REGISTER_OVERLAP_MS), to);
   const ours = new Set(discountIds);
   // Two orders with one id in one read would be one row twice in one statement: the later one stands.
-  const sales = new Map(orders.filter((o) => o.closedAt >= row.connectedAt && o.discountIds.some((d) => ours.has(d))).map((o) => [o.id, { orderId: o.id, day: contracts.localDay(o.closedAt, campusZone(row.tenantId)), cents: o.cents }]));
+  const sales = new Map(orders.filter((o) => o.closedAt >= row.connectedAt && (!row.endsAt || o.closedAt < row.endsAt) && o.discountIds.some((d) => ours.has(d))).map((o) => [o.id, { orderId: o.id, day: contracts.localDay(o.closedAt, campusZone(row.tenantId)), cents: o.cents }]));
   const returns = new Map(orders.flatMap((o) => o.returns.map((r) => [`${r.orderId} ${o.id}`, { orderId: r.orderId, returnId: o.id, cents: r.cents }] as const)));
-  const behind = to.getTime() < now.getTime();
-  await registers.record(row, { discountIds, sales: [...sales.values()], returns: [...returns.values()], readTo: to, nextReadAt: behind ? now : new Date(now.getTime() + REGISTER_READ_EVERY_MS) });
+  const behind = to.getTime() < until.getTime();
+  const last = row.endsAt && row.endsAt < to ? row.endsAt : to;
+  const months = [...new Set([row.readTo < last ? row.readTo : last, last].map((at) => campusMonth(at, row.tenantId)))];
+  await registers.record(row, { discountIds, sales: [...sales.values()], returns: [...returns.values()], readTo: to, nextReadAt: behind ? now : new Date(now.getTime() + REGISTER_READ_EVERY_MS), months, caughtUp: !behind });
 }
 
-/** The listener's timed pass: read every register that is due, and forget those of shops whose plan is over. */
+/** The listener's timed pass: read every register that is due, and forget those of shops whose plan is over once its last sales are in. */
 export async function readRegisters(platform: Platform): Promise<void> {
   const { repo, registers } = platform;
   const now = platform.now();
-  for (const row of await repo.registers.over(now)) await drop(platform, row);
+  for (const row of await repo.registers.over(now)) if (!registers || !row.endsAt || finished(row, row.endsAt, now)) await drop(platform, row);
   if (!registers) return;
   for (const row of await repo.registers.due(now, PER_PASS)) {
     try {
@@ -211,6 +226,7 @@ export function makeRegisterRoutes(platform: Platform, deps: RegisterRouteDeps):
       const sponsorId = param(request, 'id');
       const row = await repo.registers.get(sponsorId);
       if (row && month >= campusMonth(row.connectedAt, row.tenantId)) return fail(reply, request, 409, 'CONFLICT', `This shop's ${contracts.REGISTER_LABEL[row.kind]} is connected and counts that month itself.`);
+      if (await repo.registers.counted(sponsorId, month)) return fail(reply, request, 409, 'CONFLICT', "This shop's own register counted that month.");
       if (!(await repo.registers.setTotal({ sponsorId, tenantId: account.tenantId, month, ...total, byUserId: account.userId, now }))) return fail(reply, request, 404, 'NOT_FOUND', 'No shop by that id.');
       return reply.send({ month, ...total });
     });
