@@ -44,7 +44,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 | `/shop` | `Shop.swift` |
 | `/locker` | `Locker.swift` |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
-| `/character` | `Maker.swift`, `Selfie.swift` for the photo; their rules in `Rules/MakerRules.swift` and `Rules/SelfieRead.swift` (§1c) |
+| `/character` | `Maker.swift`, `Selfie.swift` for the photo; their rules in `Rules/MakerRules.swift`, `Rules/SelfieRead.swift` and `Rules/PhotoPixels.swift` (§1c) |
 
 Staff and shop-owner pages stay web pages.
 
@@ -64,7 +64,7 @@ The app draws characters itself, so a list of faces needs no pictures from the s
 
 ## 1c. The character maker
 
-`/character` is the maker of [CHARACTER.md](CHARACTER.md) §4 in Swift: the same seven groups, parts, options, names, colors, keys and steps. What it offers is `Maker.json`; what depends on the person (what headwear covers, which color a part comes in, a shuffle, Undo) is `MakerRules.swift`, a port of `maker-rules.ts`. `SelfieRead.swift` is the photo reader and the oval (§4a there), a port of `selfie-read.ts` and `selfie-fit.ts`. `native-maker.test.ts` writes `Maker.json` and the site's answers (`apps/ios/Checks/maker.json`), and the checks (§4) work each one out in Swift and compare: what is offered to a couple of hundred people, every row of colors, 200 shuffles on the same dice, the people offered for some sixty painted photos, and fingers on a photo. After changing what the maker offers or how a photo is read, `npx vitest run src/platform/native-maker.test.ts -u` in `apps/web`; after changing a rule, the Swift too.
+`/character` is the maker of [CHARACTER.md](CHARACTER.md) §4 in Swift: the same seven groups, parts, options, names, colors, keys and steps. What it offers is `Maker.json`; what depends on the person (what headwear covers, which color a part comes in, a shuffle, Undo) is `MakerRules.swift`, a port of `maker-rules.ts`. `SelfieRead.swift` is the photo reader and the oval (§4a there), a port of `selfie-read.ts` and `selfie-fit.ts`; `PhotoPixels.swift` hands it the part of the photo in the oval, and `PhotoChecks.swift` reads a four-colored picture to see that it is the right part, the right way up. `native-maker.test.ts` writes `Maker.json` and the site's answers (`apps/ios/Checks/maker.json`), and the checks (§4) work each one out in Swift and compare: what is offered to a couple of hundred people, every row of colors, 200 shuffles on the same dice, the people offered for some sixty painted photos, and fingers on a photo. After changing what the maker offers or how a photo is read, `npx vitest run src/platform/native-maker.test.ts -u` in `apps/web`; after changing a rule, the Swift too.
 
 - **What is not saved stays on this phone**, as it stays in the browser on the site: one look in the app's own settings, gone when it is saved or taken back.
 - **The photo.** The camera is iOS's own; "Choose one" is the system's picker, which hands over the one photo and asks for no access to the library. The photo is held in memory while it is fitted, never written or sent, dropped once it is read, and covered while the app is put away, so it is not in the picture iOS keeps of the screen. `Selfie.swift` and `SelfieRead.swift` may not name anything that sends, saves or finds faces, and `native-maker.test.ts` fails if they do.
@@ -94,7 +94,7 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). The character maker's rules and its photo reader are `MakerRules.swift` and `SelfieRead.swift` (§1c). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation, and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). The character maker's rules and its photo reader are `MakerRules.swift` and `SelfieRead.swift` (§1c). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation (`PhotoPixels.swift` needs Core Graphics, so it and its check are empty off a Mac), and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
 
 `swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
 

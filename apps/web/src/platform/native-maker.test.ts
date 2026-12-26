@@ -210,7 +210,7 @@ describe('a photo in the iPhone app goes nowhere', () => {
   const WAYS_OUT = /\b(URLSession|URLRequest|NWConnection|API|Router|Session|WebKit|WK\w+|UserDefaults|AppStorage|SceneStorage|FileManager|FileHandle|NSTemporaryDirectory|URL\(fileURLWithPath|write|NSCache|CoreData|SwiftData|PHPhotoLibrary|PHAsset\w*|UIImageWriteToSavedPhotosAlbum|UIPasteboard|UIActivityViewController|ShareLink|pngData|jpegData|heicData|CGImageDestination\w*|print|debugPrint|dump|NSLog|os_log|Logger|signpost)\b/;
   const FACES = /\b(Vision|VN\w+|CIDetector|CoreImage|CoreML|MLModel|ARKit|ARFace\w*|AVCaptureMetadataOutput|faceBounds)\b/;
 
-  it.each(['Selfie.swift', 'Rules/SelfieRead.swift'])('%s names nothing that sends it, saves it or finds a face', (name) => {
+  it.each(['Selfie.swift', 'Rules/SelfieRead.swift', 'Rules/PhotoPixels.swift'])('%s names nothing that sends it, saves it or finds a face', (name) => {
     expect(code(name)).not.toMatch(WAYS_OUT);
     expect(code(name)).not.toMatch(FACES);
   });
@@ -218,6 +218,7 @@ describe('a photo in the iPhone app goes nowhere', () => {
   it('brings in only what it needs', () => {
     const imports = (name: string): readonly string[] => [...swift(name).matchAll(/^import (\w+)$/gm)].map((m) => m[1]!);
     expect(imports('Rules/SelfieRead.swift')).toEqual(['Foundation']);
+    expect(imports('Rules/PhotoPixels.swift')).toEqual(['CoreGraphics']);
     expect(imports('Selfie.swift')).toEqual(['AVFoundation', 'ImageIO', 'PhotosUI', 'SwiftUI', 'UIKit']);
   });
 
@@ -229,6 +230,20 @@ describe('a photo in the iPhone app goes nowhere', () => {
   it('is asked for in words that say so, and is not in the picture iOS keeps of the screen', () => {
     expect(file('../../../ios/Info.plist')).toContain('The photo stays on your phone.');
     expect(code('Selfie.swift')).toContain('.opacity(phase == .active ? 1 : 0)');
+  });
+
+  // It was read once, so a player back from Settings was still told the camera was off.
+  it('asks about the camera again when the player comes back', () => {
+    expect(code('Selfie.swift')).toMatch(/onChange\(of: phase\) \{ _, now in if now == \.active \{ refused = Self\.said\(no: AVCaptureDevice\.authorizationStatus\(for: \.video\)\) \} \}/);
+  });
+
+  // Core Graphics draws from the bottom up. Which part of a photo is read, and which way up, is worked out on
+  // GitHub's Mac (apps/ios/Checks/PhotoChecks.swift); this holds that check and the screen to the one function.
+  it('reads the part in the oval through the function the checks run', () => {
+    expect(code('Selfie.swift')).toContain('fit.pixels(of: image)');
+    expect(code('Selfie.swift')).not.toContain('CGContext(');
+    expect(file('../../../ios/Checks/PhotoChecks.swift')).toContain('fit.pixels(of: photo)');
+    expect(file('../../../ios/Checks/main.swift')).toMatch(/^photoChecks\(\)$/m);
   });
 
   // iOS draws a slider's track for a dark screen; the first pictures showed the zoom as a lone knob on pink.

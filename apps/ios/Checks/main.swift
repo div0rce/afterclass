@@ -106,6 +106,7 @@ check("the stand-in for an unknown look is a character", Figure(look: art.fallba
 streakChecks()
 showingChecks()
 makerChecks(art)
+photoChecks()
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

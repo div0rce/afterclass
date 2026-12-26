@@ -61,7 +61,7 @@ struct Selfie: View {
     }
 
     private func use(_ fit: PhotoFit) {
-        if let photo, let pixels = Self.pixels(of: photo, fit) {
+        if let image = photo?.cgImage, let pixels = fit.pixels(of: image) {
             offered = SelfieReading(pixels, art: Cast.art).people(like: who, Making.rules)
         }
         photo = nil
@@ -80,29 +80,6 @@ struct Selfie: View {
             Button("Another photo") { self.offered = nil }
                 .buttonStyle(Knob(word: true, face: Look.paper, ink: Look.ink))
         }
-    }
-
-    // MARK: The photo itself
-
-    /// What the oval frames, as plain numbers: four bytes to a pixel, red first, from the top left.
-    private static func pixels(of photo: UIImage, _ fit: PhotoFit) -> [UInt8]? {
-        let (width, height) = (PhotoFrame.width, PhotoFrame.height)
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = bytes.withUnsafeMutableBytes { memory in
-            guard let image = photo.cgImage,
-                  let space = CGColorSpace(name: CGColorSpace.sRGB),
-                  let pen = CGContext(
-                      data: memory.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                  )
-            else { return false }
-            pen.interpolationQuality = .medium
-            // Core Graphics counts up from the bottom.
-            let tall = fit.height * fit.scale
-            pen.draw(image, in: CGRect(x: fit.x, y: Double(height) - fit.y - tall, width: fit.width * fit.scale, height: tall))
-            return true
-        }
-        return drawn ? bytes : nil
     }
 
     #if DEBUG
@@ -158,6 +135,7 @@ private struct Ask: View {
     let onPhoto: (UIImage?) -> Void
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
     @State private var item: PhotosPickerItem?
     @State private var shooting = false
     /// A photo that is still in iCloud takes a moment.
@@ -205,6 +183,8 @@ private struct Ask: View {
             }
             .disabled(opening)
         }
+        // Back from Settings, where the camera may be on now.
+        .onChange(of: phase) { _, now in if now == .active { refused = Self.said(no: AVCaptureDevice.authorizationStatus(for: .video)) } }
         .onChange(of: item) { _, chosen in
             guard let chosen else { return }
             opening = true
