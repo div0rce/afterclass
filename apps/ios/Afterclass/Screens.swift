@@ -69,7 +69,7 @@ struct Screens: View {
     private var drawn: some View {
         switch page.path {
         case "/notifications": Inbox()
-        case "/shop": Shop()
+        case "/shop": Shop(spot: page.spot)
         case "/locker": Locker()
         case "/you": You()
         case "/character": CharacterScreen()

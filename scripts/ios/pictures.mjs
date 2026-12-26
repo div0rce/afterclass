@@ -38,8 +38,8 @@ drawn.push(...fronts);
 // Quad's board stands on a game's host, so it is not among the root's paths; the root hands /canvas on to it. A pixel is placed there, so it is last.
 drawn.push('/canvas');
 const inSwift = (screen) => drawn.includes(screen) || named.includes(path.posix.dirname(screen));
-/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets and each step of its photo, and Quad's board on its way, in play and cheering. */
-const INSIDE = { '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'], '/canvas': ['load', 'practice', 'cheer', 'pick', 'mix', 'place'] };
+/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets and each step of its photo, the shop's aisles and what its tray holds, and Quad's board on its way, in play and cheering. */
+const INSIDE = { '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'], '/shop': ['room', 'frames', 'banners', 'titles', 'tray', 'sure', 'wear', 'freeze'], '/canvas': ['load', 'practice', 'cheer', 'pick', 'mix', 'place'] };
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */
 const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])].flatMap((screen) => {
   const name = screen.slice(1).replaceAll('/', '-');

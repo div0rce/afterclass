@@ -129,17 +129,6 @@ enum Art {
         Named(key: "wallpaper", label: "Wallpaper"),
     ]
 
-    static let shelves: [Named] = [
-        Named(key: "all", label: "Everything"),
-        Named(key: "new", label: "New"),
-        Named(key: "limited", label: "Limited"),
-        Named(key: "profile", label: "Profile"),
-        Named(key: "game", label: "Game skins"),
-        Named(key: "guild", label: "Crew"),
-        Named(key: "collectibles", label: "Collectibles"),
-        Named(key: "community", label: "Made by students"),
-    ]
-
     /// How a thing in the locker was come by.
     static let how: [String: String] = [
         "purchase": "Bought",

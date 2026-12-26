@@ -9,6 +9,8 @@ struct Page: Hashable {
     var web: URL?
     /// The game's host, for a board: two campuses' boards are two screens.
     var host: String?
+    /// What follows "#": the part of the screen the address names.
+    var spot: String?
 
     /// How a page of the site is told from the others on its tab: by the address it was opened for, the front page by none.
     static func mark(_ web: URL?) -> String { web?.absoluteString ?? "" }

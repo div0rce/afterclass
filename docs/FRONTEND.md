@@ -394,7 +394,7 @@ A place, not a page of cards: the screen between the top bar and the tab bar is 
 - **What is bought leads on**: something worn is put on from the tray; something for a room goes to `/room?try=<item>` in hand (`ROOM.md` §5a), and can be tried there before it is bought.
 - **States.** Opening: the awning and dark keys. Not reached: a card on the awning's wall with what happened and Try again. A visitor sees every aisle and price; the key on the tray is Sign in.
 
-Tested by `shopfront.test.tsx` and the shop's steps in `scripts/e2e-platform.mjs`; photographed aisle by aisle by `scripts/look/flows.mjs`.
+Tested by `shopfront.test.tsx` and the shop's steps in `scripts/e2e-platform.mjs`; photographed aisle by aisle by `scripts/look/flows.mjs`. The iPhone app draws the same shop in Swift ([IOS.md](IOS.md) §1a), held to this one by `native-shop.test.ts`: after changing an aisle, a tag or a size, run it with `-u`.
 
 ### 9e. Live line
 
