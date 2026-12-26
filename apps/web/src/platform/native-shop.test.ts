@@ -154,15 +154,15 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
     expect(shop).toMatch(/if !leaving\.isEmpty \|\| \(player != nil && freeze != nil\) \{\s*Boards\(/);
   });
 
-  it('shares no type name between two files of the app, which only a Mac would notice', () => {
-    const root = fileURLToPath(new URL('../../../ios/Afterclass', import.meta.url));
+  // The app is one build and the checks are another: the rules with their own files (docs/IOS.md §4).
+  it.each([{ part: 'the app', roots: ['../../../ios/Afterclass'] }, { part: 'the checks', roots: ['../../../ios/Afterclass/Rules', '../../../ios/Checks'] }])('shares no type name between two files of $part, which only a Mac would notice', ({ roots }) => {
     const seen = new Map<string, { file: string; hidden: boolean }[]>();
-    for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.swift'))) {
-      for (const m of readFileSync(`${root}/${file}`, 'utf8').matchAll(/^(?:@\w+(?:\([^)]*\))? )*(private |fileprivate )?(?:final )?(?:struct|class|enum|protocol|actor) (\w+)/gm)) {
+    for (const file of roots.flatMap((at) => { const root = fileURLToPath(new URL(at, import.meta.url)); return readdirSync(root, { recursive: true, encoding: 'utf8' }).map((name) => `${root}/${name}`); }).filter((name) => name.endsWith('.swift'))) {
+      for (const m of readFileSync(file, 'utf8').matchAll(/^(?:@\w+(?:\([^)]*\))? )*(private |fileprivate )?(?:final )?(?:struct|class|enum|protocol|actor) (\w+)/gm)) {
         seen.set(m[2] ?? '', [...(seen.get(m[2] ?? '') ?? []), { file, hidden: m[1] !== undefined }]);
       }
     }
     expect(seen.size).toBeGreaterThan(50);
-    expect([...seen].filter(([, at]) => at.length > 1 && at.some((one) => !one.hidden)).map(([name, at]) => `${name}: ${at.map((one) => one.file).join(', ')}`)).toEqual([]);
+    expect([...seen].filter(([, at]) => at.length > 1 && at.some((one) => !one.hidden)).map(([name, at]) => `${name}: ${at.map((one) => one.file.split('/ios/')[1]).join(', ')}`)).toEqual([]);
   });
 });

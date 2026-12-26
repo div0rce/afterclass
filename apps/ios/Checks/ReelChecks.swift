@@ -2,13 +2,6 @@
 // apps/web/src/platform/native-reel.test.tsx from what the server sends and what the site counts with.
 import Foundation
 
-/// The parts of `Item.swift` a card carries. The app's own are drawn, and need a phone.
-struct Card: Decodable, Hashable {
-    let handle: String
-    var look: String?
-}
-struct ItemArt: Decodable, Hashable { let type: String }
-
 private struct Sent: Decodable {
     struct Site: Decodable {
         struct Run: Decodable {
