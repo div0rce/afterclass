@@ -479,6 +479,9 @@ export function Confetti({ beat }: { readonly beat: number }): ReactElement {
   );
 }
 
+/** How far from the middle a laugh is spelled out: beside whoever laughs at that end of the couch, and whole on the narrowest phone. */
+export const HA_AT = 53;
+
 /** A laugh, spelled out beside whoever is laughing. */
 export function Ha({ x, y, tilt }: { readonly x: number; readonly y: number; readonly tilt: number }): ReactElement {
   return (

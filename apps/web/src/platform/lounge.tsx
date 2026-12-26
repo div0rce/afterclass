@@ -9,7 +9,7 @@ import './lounge.css';
 import { useState, useSyncExternalStore, type ReactElement } from 'react';
 import { character } from '@quad/core';
 import { NobodySitting, Person, picksOf, type Over } from './character';
-import { Arrow, Board, Confetti, DailyScreen, DormScreen, FACE_Y, Ha, PICTURES, PIECE_KEYS, SEATS, SignScreen, Snow, Stage, WORLD, YOURS, pixelsOf, type Piece } from './lounge-art';
+import { Arrow, Board, Confetti, DailyScreen, DormScreen, FACE_Y, HA_AT, Ha, PICTURES, PIECE_KEYS, SEATS, SignScreen, Snow, Stage, WORLD, YOURS, pixelsOf, type Piece } from './lounge-art';
 
 /** How long a beat lasts, and the one a still picture shows. */
 const BEAT_MS = 380;
@@ -226,7 +226,7 @@ export function Lounge({ channel, seat, near = false, cheer = 0, party = false }
                 {you ? <Person look={you} x={YOURS} y={FACE_Y} r={12} pose={yours.pose} over={yours.over} /> : <NobodySitting x={YOURS} y={FACE_Y} />}
               </g>
             )}
-            {near ? null : acts.map((act, i) => (act.ha ? <Ha key={i} x={i === 2 ? 57 : -57} y={FACE_Y - 22 - (beat % 2) * 2} tilt={i === 2 ? 12 : -12} /> : null))}
+            {near ? null : acts.map((act, i) => (act.ha ? <Ha key={i} x={i === 2 ? HA_AT : -HA_AT} y={FACE_Y - 22 - (beat % 2) * 2} tilt={i === 2 ? 12 : -12} /> : null))}
             {party ? <Confetti beat={beat} /> : null}
           </Stage>
         </g>

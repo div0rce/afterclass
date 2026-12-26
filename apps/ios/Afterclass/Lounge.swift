@@ -146,7 +146,7 @@ struct Lounge: View {
                 ForEach(acts.indices, id: \.self) { i in
                     if acts[i].ha {
                         // Beside whoever is laughing at an end of the couch.
-                        Word("HA", size: 9, color: 0xFFFFFF, edge: 1.5, tilt: i == 2 ? 12 : -12).at(i == 2 ? 57 : -57, face - 22 - beat % 2 * 2, grid)
+                        Word("HA", size: 9, color: 0xFFFFFF, edge: 1.5, tilt: i == 2 ? 12 : -12).at(i == 2 ? 53 : -53, face - 22 - beat % 2 * 2, grid)
                     }
                 }
             }
