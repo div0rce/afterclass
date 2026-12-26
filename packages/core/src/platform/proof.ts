@@ -122,12 +122,13 @@ export interface ProofNumbers extends ProofCounts {
 }
 
 /**
- * The month's proof for every shop that has a count. `acts` are the month's, every shop's. A count can
+ * The month's proof for every shop that has a count. `acts` are the month's, every shop's. `others` are
+ * acts of other months that say who took a deal seen in this one: judged with the rest, never counted. A count can
  * be more than the acts behind it (an account deleted since takes its rows with it, and it did visit);
  * so what was set aside is taken off the count, and the count is never rebuilt from the acts.
  */
-export function monthProof(counts: readonly ProofCounts[], acts: readonly ProofAct[]): ProofNumbers[] {
-  const aside = setAside(acts);
+export function monthProof(counts: readonly ProofCounts[], acts: readonly ProofAct[], others: readonly ProofAct[] = []): ProofNumbers[] {
+  const aside = setAside([...acts, ...others]);
   return counts.map((c) => {
     const own = acts.filter((a) => a.sponsorId === c.sponsorId && a.tenantId === c.tenantId);
     const off = own.filter((a) => aside.has(a));

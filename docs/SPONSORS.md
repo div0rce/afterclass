@@ -272,7 +272,7 @@ Once a month is over and has settled (four days, `PROOF_SETTLE_DAYS`), the timed
 | Banned accounts | Banned at any campus |
 | A second account of the same person | Two accounts of one mailbox at the same drop or offer: the first counts, however often either activates the deal |
 | Two shops in the same minute | One account scans printed codes at two shops under 60 seconds apart: the first counts. A tap on a tag or a rotating code is made at the counter and is never the one left out |
-| Accounts made only to scan | Four or more accounts invited by one player claim the same thing within 30 minutes, and none of them ever plays more than an hour before or after. A deal they took is left out whenever it is activated |
+| Accounts made only to scan | Four or more accounts invited by one player claim the same thing within 30 minutes, and none of them ever plays more than an hour before or after. A deal they took is left out whenever it is activated, also in a later month: the month reads back to when each offer it saw activated was taken |
 
 - **Missing is not guilty.** An account with no known mailbox, inviter or play is counted. A person who signed up at the counter, scanned once and never came back is a visit.
 - **Counts are only lowered.** What was left out is taken off the counter. An account deleted since still visited, so the count is never rebuilt from the claims that are left.

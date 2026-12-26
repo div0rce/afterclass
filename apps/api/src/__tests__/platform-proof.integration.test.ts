@@ -136,6 +136,33 @@ describe('the month a shop is told', () => {
     ]);
   });
 
+  it('knows a ring by the evening it took the deal, also in the month after when it is activated on separate days', async () => {
+    const pizza = await shop();
+    const placement = await offer(pizza);
+    const ring: Array<readonly [Player, string]> = [];
+    // The first two on the last night of February at the campus, the other two after midnight. One wave.
+    for (const [i, when] of ['2027-03-01T04:50:00Z', '2027-03-01T04:55:00Z', '2027-03-01T05:05:00Z', '2027-03-01T05:10:00Z'].entries()) {
+      go(when);
+      const p = await signIn(world, `ring${i}`);
+      await prisma.platformReferral.deleteMany({ where: { referredUserId: p.userId } });
+      await prisma.platformReferral.create({ data: { referrerUserId: ben.userId, referredUserId: p.userId } });
+      ring.push([p, await take(p, placement)]);
+    }
+    go('2027-02-27T17:00:00Z');
+    const honest = await take(ana, placement);
+    for (const [i, [p, deal]] of ([...ring, [ana, honest]] as const).entries()) {
+      go(`2027-03-0${i + 3}T17:00:00Z`);
+      await activate(p, deal);
+    }
+    go('2027-04-04T12:00:00Z');
+    await pass();
+    expect(await rows()).toEqual([
+      expect.objectContaining({ month: '2027-02', claimed: 1, redeemed: 0, setAside: { farm: 2 } }),
+      expect.objectContaining({ month: '2027-03', claimed: 0, redeemed: 1, setAside: { farm: 4 } }),
+    ]);
+    expect(warned).toEqual([]);
+  });
+
   it('files a visit under the campus day, so 11 PM on the last of the month is that month’s', async () => {
     const pizza = await shop();
     const code = await drop(pizza);

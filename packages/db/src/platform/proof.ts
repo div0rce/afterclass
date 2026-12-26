@@ -17,7 +17,7 @@ export interface ProofRepository {
   /** Whether a month is already written. */
   written(month: string): Promise<boolean>;
   counts(month: string): Promise<platform.ProofCounts[]>;
-  /** Every shop's acts from `from` up to `to`. */
+  /** Every shop's acts from `from` up to `to`, and every earlier taking of an offer activated in that time. */
   acts(from: Date, to: Date): Promise<ProofActRow[]>;
   /** Write a month, all shops in one statement. A row already there stays as it was. */
   save(month: string, rows: readonly platform.ProofNumbers[], at: Date): Promise<void>;
@@ -61,7 +61,9 @@ export function proof(db: Db): ProofRepository {
         WHERE d.sponsor_id IS NOT NULL AND c.claimed_at >= ${from} AND c.claimed_at < ${to}
         UNION ALL
         SELECT 'took', p.sponsor_id, coalesce(p.tenant_id, ''), p.id, k.user_id, k.tenant_id, k.claimed_at, false, false
-        FROM sponsor_coupon_codes k JOIN sponsor_placements p ON p.id = k.placement_id WHERE k.claimed_at >= ${from} AND k.claimed_at < ${to}
+        FROM sponsor_coupon_codes k JOIN sponsor_placements p ON p.id = k.placement_id
+        WHERE k.claimed_at < ${to} AND (k.claimed_at >= ${from} OR k.placement_id IN (
+          SELECT uk.placement_id FROM sponsor_deal_uses uu JOIN sponsor_coupon_codes uk ON uk.id = uu.code_id WHERE uu.used_at >= ${from} AND uu.used_at < ${to}))
         UNION ALL
         SELECT 'activated', p.sponsor_id, coalesce(p.tenant_id, ''), p.id, k.user_id, k.tenant_id, u.used_at, false, false
         FROM sponsor_deal_uses u JOIN sponsor_coupon_codes k ON k.id = u.code_id JOIN sponsor_placements p ON p.id = k.placement_id
