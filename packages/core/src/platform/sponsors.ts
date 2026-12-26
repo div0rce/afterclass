@@ -3,6 +3,7 @@
 // otherwise a house line that promotes Afterclass's own things. Pure: the API hands in the clock.
 import { weekOf } from '../room/index.js';
 import { addDays } from './streaks.js';
+import type { ShopProof } from './proof.js';
 
 /** Where a line can appear. `game`: the weekly game card on the homepage. `event`: one event's page. */
 export const SPONSOR_SLOTS = ['game', 'event'] as const;
@@ -405,6 +406,8 @@ export interface ShopPlanResponse {
   readonly cancelAtPeriodEnd: boolean;
   readonly pausedUntil: string | null;
   readonly terms: readonly string[];
+  /** What the shop's last settled month came to (§16). Null until one is written. */
+  readonly proof: ShopProof | null;
 }
 
 /** POST /api/v1/partners/plan/:token/pay and …/portal: a Stripe page to go to. */

@@ -1,0 +1,3 @@
+# The staff desk gets a Money board room, with its own door (the commercial intelligence build, asked for Dec 24). Staff only.
+/admin
+/admin/board

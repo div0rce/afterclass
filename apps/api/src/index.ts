@@ -50,6 +50,9 @@ async function main(): Promise<void> {
   // Release alerts when a game in the weekly lineup comes out (docs/NOTIFICATIONS.md §13).
   const runReleaseAlerts = app.runReleaseAlerts;
   if (runReleaseAlerts) every(60_000, 'releases', runReleaseAlerts);
+  // Save and win back (docs/NOTIFICATIONS.md §15).
+  const runWinback = app.runWinback;
+  if (runWinback) every(60_000, 'winback', runWinback);
   // RPS deadlines (docs/RPS.md §3): a missed commit or reveal counts at its deadline whenever this runs;
   // the pass only makes sure a stalled match moves on without waiting for the next move. Nothing to do
   // (one early return, no query) while RPS is not released.

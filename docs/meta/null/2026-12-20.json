@@ -1734,6 +1734,178 @@
       "baseline": "The fixed scores of ADR-0021 with O-01's offers: they choose for every player while the brain watches, and for a random half once it is live."
     },
     {
+      "id": "the-judge",
+      "kind": "integration",
+      "decision": "build",
+      "because": "Four experiments change what players see, and each waited for a person to remember its date, take its numbers and change the code. The judge stores the plan before the numbers exist, reads it once on its date and gives everyone the winning arm; a new way that is not clearly better, or that sends players away, loses.",
+      "evidence": [
+        {
+          "file": "docs/adr/0046-the-judge.md",
+          "has": "One read per date"
+        },
+        {
+          "file": "apps/api/src/platform/judge-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-judge.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeJudgeRoutes"
+        ]
+      },
+      "deployed": null,
+      "experiments": [],
+      "baseline": "Reads taken by hand from the Growth page on the date in EXPERIMENTS.md, with half the players on the losing arm until someone looked."
+    },
+    {
+      "id": "the-list-of-hooks",
+      "kind": "feature",
+      "decision": "build",
+      "because": "Three things now pick what a player sees by what it earned, and what is never built was held by review alone. One typed list says what each hook is, the bans run over it on every pull request, and the brain asks again as it picks. It costs no table, route or page, and writing it found one gap: players who said they are under 18 were still offered things they cannot buy.",
+      "evidence": [
+        {
+          "file": "docs/HOOKS.md",
+          "has": "The brain asks again as it picks."
+        },
+        {
+          "file": "apps/api/src/platform/hooks-rules.test.ts"
+        }
+      ],
+      "covers": {},
+      "deployed": null,
+      "experiments": [],
+      "baseline": "ADR-0015 read by a reviewer."
+    },
+    {
+      "id": "the-slot-book",
+      "kind": "integration",
+      "decision": "build",
+      "because": "With more shops than room, a fixed price turns down whoever asked last. The owner asked for the matching rule of Quant Systems Lab to decide it. It is two pure functions checked against that engine, one small table and a section on a page that exists, and it stays shut until eight shops pay on a campus. The decision record says when to take it out again.",
+      "evidence": [
+        {
+          "file": "docs/adr/0043-the-slot-book.md",
+          "has": "remove it."
+        },
+        {
+          "file": "apps/api/src/platform/slot-book-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-slots.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeSlotRoutes"
+        ],
+        "repos": [
+          "quant-systems-lab"
+        ]
+      },
+      "deployed": null,
+      "experiments": [],
+      "baseline": "Shares set by hand, first come first served."
+    },
+    {
+      "id": "the-shop-price-floor",
+      "kind": "feature",
+      "decision": "build",
+      "because": "Nobody had worked out what a shop's plan has to cost for the bills to be paid. The operator types five costs and the desk answers with a floor and the number of shops that covers it. It costs one small table and a section on a page that exists, and it changes no price by itself.",
+      "evidence": [
+        {
+          "file": "docs/adr/0042-the-shop-price-floor.md",
+          "has": "It informs."
+        },
+        {
+          "file": "apps/api/src/platform/floor-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeFloorRoutes"
+        ]
+      },
+      "deployed": null,
+      "experiments": [],
+      "baseline": "A price picked from what other places charge."
+    },
+    {
+      "id": "the-shops-month",
+      "kind": "feature",
+      "decision": "build",
+      "because": "A shop pays for what it can see it got, and the day counters count an admin testing the sticker the same as a customer. Five plain rules take those out, and the month is written once so a shop is never told two numbers for it. It costs one small table and no page: the shop's own page and the Sponsors desk show it.",
+      "evidence": [
+        {
+          "file": "docs/adr/0041-the-shops-month.md",
+          "has": "Taken off, never rebuilt"
+        },
+        {
+          "file": "apps/api/src/platform/proof-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-proof.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeProofRoutes"
+        ]
+      },
+      "deployed": null,
+      "experiments": [],
+      "baseline": "The counters report, sent to a shop as it is."
+    },
+    {
+      "id": "the-money-board",
+      "kind": "integration",
+      "decision": "build",
+      "because": "The ledger, the leak finder, the brain and the judge each answered in JSON nobody opens, with counts and forecasts side by side. One page draws their facts with the kind of number each is, and a question about them is answered only by citing them. It stores nothing and costs one staff page.",
+      "evidence": [
+        {
+          "file": "docs/adr/0040-the-money-board.md",
+          "has": "Counted and guessed never share a line"
+        },
+        {
+          "file": "apps/api/src/platform/board-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-board.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeBoardRoutes"
+        ]
+      },
+      "deployed": null,
+      "experiments": [],
+      "baseline": "Five staff reads opened by hand, four of them with no page."
+    },
+    {
+      "id": "save-and-win-back",
+      "kind": "feature",
+      "decision": "build",
+      "because": "Members about to stop and checkouts left open were counted and told nothing. One message with the true date and price is the smallest thing that could win some back, and half of the players due one get none, so it stops itself if it earns nothing.",
+      "evidence": [
+        {
+          "file": "docs/adr/0039-save-and-win-back.md",
+          "has": "Half get nothing"
+        },
+        {
+          "file": "apps/api/src/platform/winback.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-winback.integration.test.ts"
+        }
+      ],
+      "deployed": null,
+      "experiments": [
+        "W-01"
+      ],
+      "baseline": "No message: the held half."
+    },
+    {
       "id": "valentine",
       "kind": "feature",
       "decision": "test",

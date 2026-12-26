@@ -47,11 +47,11 @@ export const planView = (p: PlanRow, createdBy: string, now: Date): contracts.St
   cancelAtPeriodEnd: p.cancelAtPeriodEnd, pausedUntil: p.pausedUntil?.toISOString() ?? null, createdBy,
 });
 
-const shopView = (p: PlanRow, now: Date): contracts.ShopPlanResponse => ({
+const shopView = (p: PlanRow, now: Date, proof: contracts.ShopProof | null): contracts.ShopPlanResponse => ({
   shop: p.sponsor.name, look: contracts.shopLook(p.sponsor.name, p.sponsor), interval: p.interval, status: p.status, live: contracts.planLive(p, now),
   amountCents: p.amountCents, currency: p.currency, periodEnd: p.periodEnd?.toISOString() ?? null, liveUntil: p.liveUntil?.toISOString() ?? null,
   cancelAtPeriodEnd: p.cancelAtPeriodEnd, pausedUntil: p.pausedUntil?.toISOString() ?? null,
-  terms: contracts.PLAN_TERMS[p.interval],
+  terms: contracts.PLAN_TERMS[p.interval], proof,
 });
 
 let priced: { at: number; of: Payments; prices: contracts.PlanPricesResponse } | null = null;
@@ -166,7 +166,7 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
     }
     const after = (await repo.sponsors.getPlan(plan.id)) ?? plan;
     noStore(reply);
-    return reply.send(done ? await done(after, now) : shopView(after, now));
+    return reply.send(done ? await done(after, now) : shopView(after, now, await repo.proof.latest(after.sponsor.id)));
   };
 
   return async (app) => {
@@ -304,7 +304,7 @@ export function makeSponsorPlanRoutes(platform: Platform): FastifyPluginAsync {
       const found = await shopPlan(request, reply);
       if (!found) return reply;
       noStore(reply);
-      return reply.send(shopView(found.plan, platform.now()));
+      return reply.send(shopView(found.plan, platform.now(), await repo.proof.latest(found.plan.sponsor.id)));
     });
 
     app.post('/api/v1/partners/plan/:token/pay', shopAct, async (request, reply) => {

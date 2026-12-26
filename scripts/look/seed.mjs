@@ -6,6 +6,7 @@
 // A feature adds its own state here, in a `step`, in the pull request that adds its pages. A step that
 // fails is written down and the run goes on: this file is run against the base of a pull request too,
 // and the base may not have the feature yet.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 export const PEOPLE = { fresh: 'looknew', active: 'lookactive', pal: 'lookpal', staff: 'lookstaff' };
@@ -222,6 +223,50 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
       await db.query("UPDATE sponsor_deal_uses SET active_until = now() + interval '3 hours'");
     }
   });
+
+  await step('save and win back lines', async () => {
+    const kinds = [{ kind: 'leaving', day: 'Wednesday, March 3' }, { kind: 'ended', day: 'Wednesday, March 3' }, { kind: 'unpaid' }, { kind: 'store_unpaid', name: 'the starter pack' }];
+    for (const [i, data] of kinds.entries()) {
+      const { rowCount } = await db.query("INSERT INTO notifications(id, user_id, type, data) SELECT $1, id, 'offer.back', $2 FROM \"User\" WHERE \"publicHandle\" = $3 ON CONFLICT DO NOTHING", [`lookw${i}`, JSON.stringify(data), PEOPLE.active]);
+      if (rowCount !== 1) throw new Error('no such player');
+    }
+  });
+
+  // The staff Money board: two payments, one after an offer, and a card the brain thought about.
+  await step('money board', async () => {
+    const move = (action, today, later) => ({ action, dropped: null, today, later, spread: 0, score: today + later });
+    const thought = { policy: 'brain-1', action: 'plus_offer', situation: 'quiet', explored: false, choices: 2, moves: [move('plus_offer', 2.4, 6.1), move('none', 0, 7.2)], arm: 'brain', live: false };
+    const who = 'FROM "User" WHERE "publicHandle" = $1 ON CONFLICT DO NOTHING';
+    for (const [id, hours, action] of [['lookm1', 26, null], ['lookm2', 2, 'plus_offer']]) {
+      await db.query(`INSERT INTO money_events(id, source, kind, ref, amount_cents, currency, at, tenant_id, user_id, decision_action, posted_at) SELECT $2, 'plus', 'paid', $2, 499, 'usd', now() - make_interval(hours => $3), $4, id, $5, now() ${who}`, [PEOPLE.pal, id, hours, tenant, action]);
+    }
+    const { rowCount } = await db.query(`INSERT INTO decisions(id, tenant_id, user_id, surface, policy, action, candidates, created_at, outcome, outcome_at) SELECT 'lookd1', $2, id, 'home', 'baseline-1', 'plus_offer', '[]', now() - interval '3 hours', 'acted', now() - interval '2 hours' ${who}`, [PEOPLE.pal, tenant]);
+    if (rowCount !== 1) throw new Error('no such player');
+    // The commit compared with may not keep thoughts yet; the decision itself is on its Growth page too.
+    if ((await db.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'decisions' AND column_name = 'thought'")).rowCount) {
+      await db.query("UPDATE decisions SET thought = $1 WHERE id = 'lookd1'", [JSON.stringify(thought)]);
+    }
+  });
+
+  // A shop on a plan, with a settled month behind it: its own page, and what the Sponsors desk says it was told.
+  await step('a shop on a plan', async () => {
+    const token = 'look-check-shop-'.padEnd(43, 'x');
+    const at = '2026-01-02T12:00:00Z';
+    await db.query("INSERT INTO sponsors(id, name, category, created_by_user_id, art_kind, art_color) VALUES ('looks1', 'Look Pizza', 'food', 'look', 'pizza', '#e5484d')");
+    await db.query("INSERT INTO sponsor_plans(id, sponsor_id, tenant_id, interval, status, stripe_subscription_id, amount_cents, currency, period_end, live_until, manage_hash, created_at, created_by_user_id, started_at, updated_at) VALUES ('lookp1', 'looks1', $1, 'month', 'active', 'sub_look', 4900, 'usd', '2099-03-12T15:00:00Z', '2099-03-12T15:00:00Z', $2, $3, 'look', $3, $3)", [tenant, createHash('sha256').update(token).digest('hex'), at]);
+    // The commit compared with may not have the table yet.
+    if ((await db.query("SELECT to_regclass('shop_proofs') AS t")).rows[0].t) {
+      await db.query("INSERT INTO shop_proofs(sponsor_id, tenant_id, month, views, clicks, claimed, redeemed, visits, repeats, tapped, set_aside, at) VALUES ('looks1', $1, to_char(now() - interval '40 days', 'YYYY-MM'), 1204, 61, 38, 9, 31, 4, 22, '{\"staff\": 2}', now())", [tenant]);
+    }
+    // Costs made up for the picture: they are nobody's bills.
+    if ((await db.query("SELECT to_regclass('shop_costs') AS t")).rows[0].t) {
+      await db.query("INSERT INTO shop_costs(id, server, services, tags, help, dues, fee_bps, fee_cents, margin_bps, at) VALUES ('lookc1', 4000, 2000, 3000, 0, 1000, 290, 30, 2000, $1)", [at]);
+    }
+    made['/partners/plan/[token]'] = [token];
+  });
+
+  // The staff pages are photographed as the operator, who sees everything an admin does and the parts kept from them.
+  await step('the operator', () => db.query(`UPDATE "Membership" m SET role = 'operator' FROM "User" u WHERE u.id = m."userId" AND u.email = $1 AND m."tenantId" = $2`, [`${PEOPLE.staff}@rutgers.edu`, tenant]));
 
   await pal.close();
   return { contexts: { new: fresh, active, staff }, failed, made, signUp: (handle) => signIn(handle, false) };

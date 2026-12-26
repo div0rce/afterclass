@@ -60,7 +60,7 @@ True counts, aggregate only, in the growth day counters (`daily_counters`, `ANAL
 - A click outside the placement's window (a page left open) goes home, uncounted. A draft's link is `404`.
 - The redirect sends `Referrer-Policy: no-referrer`; the link carries `rel="sponsored noopener noreferrer"`. The sponsor learns nothing about the player or the page.
 - 300 views and 60 clicks an hour per address (`slot-views`, `slot-clicks`); past that, it is a script.
-- Staff see each placement's total views, clicks, deals taken and deals activated, and each house line's views and clicks, in the Sponsors room. A sponsor may be told its totals (§10).
+- Staff see each placement's total views, clicks, deals taken and deals activated, and each house line's views and clicks, in the Sponsors room. A sponsor is told its settled months (§16).
 - A view is the line arriving in the browser, not a guarantee it was looked at; a blocked script is none.
 
 ## 5. Sponsorships are not ads
@@ -174,7 +174,7 @@ One key, **Activate**, and nothing for the shop to do or install.
 
 ## 10. The monthly sponsor report
 
-`GET /api/v1/staff/sponsor-report` (admins; `?months=1..36`, default 12) and the **Monthly report** in the Sponsors room, with a **Download CSV** link (`&format=csv`, the same rows). One row per sponsor per month: shown, tapped, deals taken, deals activated, drop visits and repeat visits (§13). This is what a shop is told.
+`GET /api/v1/staff/sponsor-report` (admins; `?months=1..36`, default 12) and the **Monthly report** in the Sponsors room, with a **Download CSV** link (`&format=csv`, the same rows). One row per sponsor per month: shown, tapped, deals taken, deals activated, drop visits and repeat visits (§13). It is every count as it was made. What a shop is told is this less what was not a customer (§16).
 
 - Built from `daily_counters` and nothing else: the six metrics above, joined to the placement or the drop (the key) and its sponsor, summed by the month of each counter's day. Since that day is already the campus day (§4), the month is the campus's month.
 - Integer sums, ordered newest month first, then sponsor name, then sponsor id, so the same data gives the same rows every time. A month with nothing counted for a sponsor has no row.
@@ -216,7 +216,7 @@ What is stored: `sponsor_invoices` (the shop, the amount, the memo, days to pay,
 
 ## 13. What a shop is told
 
-Real counts only, from the monthly report (§10): **shown** (`sponsor_view`), **tapped** (`sponsor_click`), **deals taken and activated** (§9; an activation is not proof of a sale), and, for a shop with drops, **visits** and **repeat visits**.
+Real counts only, from the settled month (§16): **shown** (`sponsor_view`), **tapped** (`sponsor_click`), **deals taken and activated** (§9; an activation is not proof of a sale), and, for a shop with drops, **visits** and **repeat visits**.
 
 - A drop may name the shop whose counter it sits on (`drops.sponsor_id`, set when the drop is made, or taken from its placement). A drop cannot be claimed without scanning the sticker in the shop, so a claim is a visit.
 - **Visit:** one for each player and drop, counted when the claim is first made. **Repeat visit:** a visit by a player who had already claimed another drop of the same shop.
@@ -260,3 +260,52 @@ An admin sets these on the Sponsors desk (`POST /api/v1/staff/sponsors/{id}/look
 On the shop's plan page the shop is open while its deal is on and has its shutter down while it is off.
 
 - **`SPONSOR-INV-11`** A shop's drawing loads nothing from outside Afterclass, and a shop's logo is shown only from a file of ours.
+
+## 16. The month a shop is told
+
+Once a month is over and has settled (four days, `PROOF_SETTLE_DAYS`), the timed pass writes one row per shop and campus in `shop_proofs`: the month's counters (§4) less the acts that were not a customer's (ADR-0041). That row is what the shop is told, and it never changes.
+
+| Left out | When |
+| --- | --- |
+| Staff accounts | The account is a moderator, an admin or the operator at any campus |
+| Banned accounts | Banned at any campus |
+| A second account of the same person | Two accounts of one mailbox at the same drop or offer: the first counts |
+| Two shops in the same minute | One account scans printed codes at two shops under 60 seconds apart: the first counts. A tap on a tag or a rotating code is made at the counter and is never the one left out |
+| Accounts made only to scan | Four or more accounts invited by one player claim the same thing within 30 minutes, and none of them ever plays more than an hour before or after |
+
+- **Missing is not guilty.** An account with no known mailbox, inviter or play is counted. A person who signed up at the counter, scanned once and never came back is a visit.
+- **Counts are only lowered.** What was left out is taken off the counter. An account deleted since still visited, so the count is never rebuilt from the claims that are left.
+- **What it cannot see.** A photo of a printed code sent to a friend looks like a visit. The desk shows how many visits were taps, which cannot be made from a photo. Views and taps on a card are day counts with no account on them (§4), so nothing is left out of those.
+- **Who sees what.** The shop's own page (§14) shows its last written month: codes used (a zero included), and codes taken, scans and views when there were any. The Sponsors desk (`GET /api/v1/staff/sponsor-proof`) shows the same months in words to send, with what was left out and why. Neither names a player. No dollars are given: nobody measures what a customer spent.
+- **Money is not billed from it.** A shop pays for its plan or its invoice (§12, §14), whatever the count. The counters report (§10) stays as it was, for staff.
+- The same three facts (staff, banned, a second account) keep an account out of what the brain learns from (`honestPlayer`, ADR-0045).
+
+- **`SPONSOR-INV-12`** A month a shop is told is written once, is never more than was counted, and names nobody; a fact that is missing never leaves anyone out. Tested (`proof-rules.test.ts` with a planted set of 60 fakes among 240 honest acts, `platform-proof.integration.test.ts`).
+
+## 17. The least a plan can cost
+
+The operator gives what running Afterclass costs a month, from real bills, on the Sponsors desk (ADR-0042): server, power and internet; domain, email and other services; tags, stickers and printing; paid help; taxes, insurance and legal. With them go Stripe's part of a payment and how much to keep over cost. The desk then shows the least a plan can cost.
+
+- **The sum.** For so many shops: the month's costs plus what to keep, shared between them, plus Stripe's part. A year carries twelve months of costs, because the server runs in the summer when nobody is on campus.
+- **Nothing is assumed.** A box left blank is refused by name. With no costs given there is no floor, only a line that says so. Nothing is typed in for the operator, Stripe's part included: it is read off a real payment or Stripe's pricing page.
+- **Shops carry all of it.** Money from Afterclass+ and the store is not taken off the costs, so the floor is on the high side while those bring anything in.
+- **Beside the price.** Each price read from Stripe (§14) says how many shops cover the costs at it, and whether it is under the floor with the shops paying now. While no shop pays it says only the first.
+- **It decides nothing.** No price is changed and no sale is stopped. A price under the floor can be right while the first shops are being won; what it may not be is a surprise.
+- **Who sees it.** The operator only. The staff log says the costs changed and not what they are.
+
+- **`SPONSOR-INV-13`** The floor is the least that covers the costs given, to the cent; it is never shown when a cost is missing, and only the operator sees it. Tested (`floor-rules.test.ts`, `platform-sponsor-plans.integration.test.ts`, `desk-sponsors.test.tsx`).
+
+## 18. The slot book
+
+A campus week has only so many sponsored cards in it (§11). While few shops pay there is room for all of them. From eight paying shops (`SLOT_BOOK_SHOPS`) the Sponsors desk can sell extra feed shares for the next week to the shops that bid the most for them (ADR-0043).
+
+- **A week.** An admin puts next week on sale once: how many shares, and the least one can go for. Bids are written down until the week begins on the campus clock, Monday at midnight.
+- **Who gets them.** The best bid first; between equal bids, the one that was there first. The last shop filled may get fewer than it asked for. A bid under the least is refused.
+- **What it pays.** Its own bid, for the shares it got and no others. A shop is told both before it bids.
+- **Changing a bid.** Fewer shares at the same price keeps the shop's place. Any other change goes to the back of the line at its price. No shares takes it back.
+- **What a share is.** The same share as in §11: a part of the draw for each sponsored slot, beside every other share on the campus. It adds no card to anyone's feed, and one shop is still shown to one player at most twice a day.
+- **The record.** `slot_log` holds the sale and every bid in order and cannot be changed, so who won and what they owe can be worked out again at any time. Nothing else is stored.
+- **What it does not do.** It shows no card and bills nobody. A winner's placement is made as any other, with that many shares, a second admin's approval, and an invoice for what the book says it pays (§2, §12).
+- **What a shop is told of the others.** Staff see every bid. A shop may be told the least that would win now, never whose bid it is, and never that there is a bid when there is none.
+
+- **`SPONSOR-INV-14`** A week's shares go by price and then by time, never past what was on sale, each at its own bid. Tested against 200 weeks run through Quant Systems Lab's C++ order book (`slot-book-rules.test.ts`) and end to end (`platform-slots.integration.test.ts`).

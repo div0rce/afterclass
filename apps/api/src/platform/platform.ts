@@ -14,6 +14,8 @@ export type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promi
 /** Afterclass+ through Stripe (docs/PAYMENTS.md). Absent: subscriptions are not open (503). */
 export interface Payments {
   readonly stripe: StripeClient;
+  /** The key is one of Stripe's test keys: nobody pays real money, and the money board says so. */
+  readonly test?: boolean;
   /** The monthly price, `STRIPE_PRICE_PLUS_MONTHLY`. */
   readonly priceId: string;
   /** The webhook endpoint's signing secret, `STRIPE_WEBHOOK_SECRET`. */

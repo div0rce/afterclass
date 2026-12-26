@@ -23,6 +23,7 @@ import { dailyOpen } from './daily.js';
 import { sponsorDay, sponsoredFor } from './feed-sponsor.js';
 import { body, fail, intParam, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildSummaries } from './guilds.js';
+import { feedArm } from './judge.js';
 import { quickPerDay } from './quick.js';
 import { rank } from './ranking.js';
 import { BOARDS } from './scores.js';
@@ -249,7 +250,7 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
       ]);
       const joined = profile?.joinedAt ?? now;
       const situation = rules.situationOf(hourIn(now, zone), (now.getTime() - joined.getTime()) / DAY_MS);
-      const arm = rules.learnArm(userId, day, learnFromDay(platform.rewards.feed.learnFrom));
+      const arm = await feedArm(platform, userId, day, learnFromDay(platform.rewards.feed.learnFrom));
 
       const today = new Map<number, FeedShowRow>(history.filter((h) => h.day === day).map((h) => [h.slot, h]));
       const slots = [...today.keys()];

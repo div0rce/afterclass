@@ -90,12 +90,14 @@ export interface MailSwitches {
   readonly rivalInbox: boolean;
   /** The weekly campus standing email. */
   readonly weeklyEmail: boolean;
+  /** The one message when a membership is ending or a checkout was left, in the inbox and by email. */
+  readonly offers: boolean;
 }
 
-export const MAIL_SWITCHES = ['rivalEmail', 'rivalInbox', 'weeklyEmail'] as const;
+export const MAIL_SWITCHES = ['rivalEmail', 'rivalInbox', 'weeklyEmail', 'offers'] as const;
 
 /** The kinds of email an unsubscribe link can stop. */
-export type MailKind = 'rival' | 'weekly' | 'release';
+export type MailKind = 'rival' | 'weekly' | 'release' | 'offer';
 
 /** One campus in this week's standing. */
 export interface CampusStanding {
@@ -1300,5 +1302,12 @@ export * from './decisions.js';
 export * from './pulse.js';
 export * from './offers.js';
 export * from './brain.js';
+export * from './judge.js';
+export * from './leaks.js';
+export * from './board.js';
+export * from './winback.js';
+export * from './proof.js';
+export * from './floor.js';
+export * from './hooks.js';
 export * from './bracket.js';
 export * from './sentinel.js';

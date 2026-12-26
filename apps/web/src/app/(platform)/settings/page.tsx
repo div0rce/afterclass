@@ -161,6 +161,13 @@ const MAIL: ReadonlyArray<{ readonly key: keyof platform.MailSwitches; readonly 
     on: 'The weekly email is on.',
     off: 'No more weekly emails.',
   },
+  {
+    key: 'offers',
+    label: 'Tell me when my Afterclass+ is ending or I left a checkout',
+    detail: 'One notification and one email a month at most. Card problems are always emailed.',
+    on: 'Membership and checkout messages are on.',
+    off: 'No more membership and checkout messages.',
+  },
 ];
 
 function Messages({ player }: { readonly player: Player }): ReactElement {

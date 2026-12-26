@@ -19,7 +19,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { howTosSeen } from '../how-tos.mjs';
-import { addresses, pages, partsFor, uncovered } from '../pages.mjs';
+import { addresses, countsFirst, pages, partsFor, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
@@ -273,6 +273,12 @@ try {
     }
     for (const next of lines.filter((l) => l.after === state.name)) await walk(next);
   };
+  // Pages that count what players do are taken before anyone walks: beside the walk, their numbers
+  // depend on who got to the homepage first.
+  const staffLine = lines.find((l) => l.name === 'staff');
+  const { counts, rest } = countsFirst(staffLine.urls);
+  await walk({ ...staffLine, urls: counts });
+  staffLine.urls = rest;
   await Promise.all(lines.filter((l) => !l.after).map(walk));
 
   // ---- Journeys with screens no address reaches: first run, a game in play, a menu open -------------

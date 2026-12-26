@@ -55,6 +55,33 @@ export function planLine(p: platform.ShopPlanResponse, face: PlanFace = planFace
   }
 }
 
+/**
+ * The shop's last month (docs/SPONSORS.md §16). Codes used is always there, a zero included: it is what
+ * the plan is for. The rest show when there is something to count.
+ */
+export function ShopMonth({ proof }: { readonly proof: platform.ShopProof }): ReactElement {
+  const rows: Array<readonly [string, number, string]> = [
+    ['used', proof.redeemed, proof.redeemed === 1 ? 'code used' : 'codes used'],
+    ['claimed', proof.claimed, proof.claimed === 1 ? 'code taken' : 'codes taken'],
+    ['visits', proof.visits, proof.visits === 1 ? 'scan' : 'scans'],
+    ['views', proof.views, proof.views === 1 ? 'view' : 'views'],
+  ];
+  return (
+    <section className="spl-month" aria-label={`Your ${platform.monthName(proof.month)}`}>
+      <h2 className="spl-month-name">{platform.monthName(proof.month)}</h2>
+      <ul>
+        {rows
+          .filter(([key, n]) => key === 'used' || n > 0)
+          .map(([key, n, label]) => (
+            <li key={key}>
+              <b>{n.toLocaleString('en-US')}</b> {label}
+            </li>
+          ))}
+      </ul>
+    </section>
+  );
+}
+
 type Go = platform.PlanGoResponse;
 
 export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: platform.ShopPlanResponse; readonly token: string; readonly justPaid: boolean; readonly onChange: (next: platform.ShopPlanResponse | null) => void }): ReactElement {
@@ -123,6 +150,8 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
           </p>
         ) : null}
       </section>
+
+      {plan.proof ? <ShopMonth proof={plan.proof} /> : null}
 
       {running ? (
         <section className="spl-desk" aria-label="Manage your plan">

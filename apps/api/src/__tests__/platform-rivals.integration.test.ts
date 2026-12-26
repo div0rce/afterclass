@@ -173,7 +173,7 @@ describe('rival pushes', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: 'unsubscribed', kind: 'rival' });
     const account = await call<Extract<platform.AccountResponse, { authenticated: true }>>(world, ana, 'GET', '/api/v1/account');
-    expect(account.body.mail).toEqual({ rivalEmail: false, rivalInbox: true, weeklyEmail: true });
+    expect(account.body.mail).toEqual({ rivalEmail: false, rivalInbox: true, weeklyEmail: true, offers: true });
     // The same post sent as multipart (RFC 8058 allows it), and a mail app that opens the address instead.
     const multipart = await world.app.inject({
       method: 'POST', url: `${url.pathname}${url.search}`,

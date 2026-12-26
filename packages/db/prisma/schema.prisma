@@ -54,6 +54,7 @@ model Tenant {
   sittings     Sitting[]
   moneyEvents  MoneyEvent[]
   passes Pass[]
+  winbacks     Winback[]
   rooms        Room[]
   quickMatches QuickMatch[]
   moments      Moment[]
@@ -98,6 +99,8 @@ model User {
   rivalEmailOffAt       DateTime?
   rivalInboxOffAt       DateTime?
   weeklyEmailOffAt      DateTime?
+  // Save and win back messages (docs/NOTIFICATIONS.md §15), inbox and email together: null is on.
+  offersOffAt           DateTime?
   onboardedAt           DateTime?
   profileVisibility     String    @default("public") // public | friends | private
   friendRequestPolicy   String    @default("everyone") // everyone | nobody
@@ -142,6 +145,8 @@ model User {
   // or `none` when they would rather not say. Null: not asked yet. Never a floor, a room or an address.
   // DC3 private: only the player and their friends are ever sent it, and never for a player under 18.
   hall                  String?
+  // When that was. Null for one opened before this was kept.
+  plusCheckoutAt        DateTime?
 
   memberships          Membership[]
   pixelEvents          PixelEvent[]
@@ -192,6 +197,7 @@ model User {
   valentineResults   ValentineResult[]   @relation("valentineResultOf")
   valentineMatchOf   ValentineResult[]   @relation("valentineResultPartner")
   releaseAlerts     ReleaseAlert[]
+  winbacks          Winback[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
   inventory         InventoryItem[]
@@ -690,8 +696,69 @@ model Sponsor {
   plan       SponsorPlan?
   dealUses    SponsorDealUse[]
   moneyEvents MoneyEvent[]
+  proofs     ShopProof[]
+  slotBids   SlotLog[]
 
   @@map("sponsors")
+}
+
+// What a shop is told of one month at one campus ('' for what ran at every campus), written once when the
+// month has settled and never changed (docs/SPONSORS.md §16, ADR-0041). Counts only: nobody is named.
+model ShopProof {
+  sponsorId String   @map("sponsor_id")
+  tenantId  String   @map("tenant_id")
+  month     String // YYYY-MM, in each campus's own time
+  views     Int
+  clicks    Int
+  claimed   Int
+  redeemed  Int
+  visits    Int
+  repeats   Int
+  tapped    Int
+  setAside  Json     @map("set_aside") // reason -> how many were left out
+  at        DateTime
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+
+  @@id([sponsorId, tenantId, month])
+  @@index([month])
+  @@map("shop_proofs")
+}
+
+// What running Afterclass costs a month, in cents, as the operator gave it (docs/SPONSORS.md §17, ADR-0042).
+// A row each time it changes; the newest is in use.
+model ShopCosts {
+  id        String   @id @default(cuid())
+  server    Int
+  services  Int
+  tags      Int
+  help      Int
+  dues      Int
+  feeBps    Int      @map("fee_bps")
+  feeCents  Int      @map("fee_cents")
+  marginBps Int      @map("margin_bps")
+  at        DateTime
+
+  @@index([at])
+  @@map("shop_costs")
+}
+
+// The slot book's log (docs/SPONSORS.md §18, ADR-0043). A row with no shop puts a campus week on sale: `shares`
+// of it, none under `cents`. Every other row is a shop's bid as it then stood. Append-only.
+model SlotLog {
+  seq       BigInt   @id @default(autoincrement())
+  tenantId  String   @map("tenant_id")
+  week      String // the Monday it begins, YYYY-MM-DD
+  sponsorId String?  @map("sponsor_id")
+  shares    Int
+  cents     Int
+  byUserId  String   @map("by_user_id")
+  at        DateTime
+
+  sponsor Sponsor? @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, week, seq])
+  @@map("slot_log")
 }
 
 // A shop's plan (docs/SPONSORS.md §14): it pays by the month or the year to keep its discount code in
@@ -972,6 +1039,36 @@ model ExperimentExposure {
   @@map("experiment_exposures")
 }
 
+// The judge (ADR-0046): the plan an experiment started under, and each read of it. Append-only: a plan is
+// frozen before its numbers are seen, and a read is never rewritten.
+model ExperimentRun {
+  id        String   @id // the register's: P-01 | O-01 | M-01 | C-01 | W-01
+  planHash  String   @map("plan_hash")
+  plan      Json
+  startedAt DateTime @map("started_at")
+  createdAt DateTime @map("created_at")
+
+  reads ExperimentRead[]
+
+  @@map("experiment_runs")
+}
+
+model ExperimentRead {
+  experiment String
+  due        DateTime // the date it was for, which is what makes a second read of it impossible
+  kind       String // read | check
+  at         DateTime
+  verdict    String // met | not_met | short | stopped | fine
+  because    String
+  winner     String? // the arm everyone gets from here on; null: it goes on
+  numbers    Json
+
+  run ExperimentRun @relation(fields: [experiment], references: [id], onDelete: Restrict)
+
+  @@id([experiment, due])
+  @@map("experiment_reads")
+}
+
 // One rival push or weekly campus email per player per period (docs/NOTIFICATIONS.md §12). The row is
 // written before anything is sent, so a pass that runs twice, or on two servers, sends once.
 model RivalNotice {
@@ -1013,6 +1110,26 @@ model ReleaseAlert {
   @@id([gameId, userId])
   @@index([userId])
   @@map("release_alerts")
+}
+
+// One save or win back message a player was due (ADR-0039, docs/NOTIFICATIONS.md §15), written before
+// anything is sent. A player in the held half gets the row and no message: they are the comparison.
+model Winback {
+  kind      String // leaving | unpaid | store_unpaid | ended
+  ref       String // what was lost: the subscription and its end, or the checkout
+  userId    String    @map("user_id")
+  tenantId  String    @map("tenant_id")
+  arm       String // sent | held
+  at        DateTime
+  emailedAt DateTime? @map("emailed_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([kind, ref])
+  @@index([userId, at])
+  @@index([at])
+  @@map("winbacks")
 }
 
 // Append-only ticket ledger (DB triggers reject UPDATE/DELETE). Every balance change is one row, and

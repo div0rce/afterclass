@@ -70,6 +70,8 @@ import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
 import { createSittings, makeSittingsRoutes, sittingSignalOf, type Sittings } from './platform/sittings.js';
 import { makeBrainRoutes } from './platform/brain.js';
+import { createJudgePass, makeJudgeRoutes } from './platform/judge.js';
+import { makeBoardRoutes } from './platform/board.js';
 import { createMoneyPass, makeMoneyRoutes } from './platform/money.js';
 import { makeFeedRoutes } from './platform/feed.js';
 import { makeFeedMixRoutes, sweepFeed } from './platform/feed-mix.js';
@@ -80,10 +82,14 @@ import { createMoments } from './platform/moments-feed.js';
 import { MOMENT_GAMES } from './platform/moments-games.js';
 import { makeWrappedRoutes } from './platform/wrapped.js';
 import { runReleaseAlerts } from './platform/releases.js';
+import { createWinbackPass } from './platform/winback.js';
 import { makeRivalRoutes, runRivals } from './platform/rivals.js';
 import { makeInviteRoutes } from './platform/invites.js';
 import { makeAmbassadorRoutes } from './platform/ambassadors.js';
 import { makeSponsorRoutes, purgeCoupons } from './platform/sponsors.js';
+import { createProofPass, makeProofRoutes } from './platform/proof.js';
+import { makeFloorRoutes } from './platform/floor.js';
+import { makeSlotRoutes } from './platform/slots.js';
 import { makeSponsorPlanRoutes } from './platform/sponsor-plans.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { makeNameFirst } from './platform/name-first.js';
@@ -384,6 +390,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeRoomRoutes(platform));
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
     await app.register(makeMoneyRoutes(platform));
+    await app.register(makeBoardRoutes(platform));
+    await app.register(makeJudgeRoutes(platform));
     const moments = createMoments(platform, MOMENT_GAMES);
     await app.register(makeBrainRoutes(platform));
     await app.register(makeFeedRoutes(platform, dailyGame, moments));
@@ -392,6 +400,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeFeedNoteRoutes(platform));
     await app.register(makeTimelapseRoutes(platform));
     await app.register(makeFeedSponsorRoutes(platform));
+    await app.register(makeProofRoutes(platform));
+    await app.register(makeFloorRoutes(platform));
+    await app.register(makeSlotRoutes(platform));
     await app.register(makeQuickRoutes(platform));
     await app.register(makePassingRoutes(platform));
     const sweepPassing = createPassingSweep(platform);
@@ -402,6 +413,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // homepage-card decisions past their 24-hour window (ADR-0021).
     const events = platform;
     const postMoney = createMoneyPass(events);
+    const writeProof = createProofPass(events);
+    const readExperiments = createJudgePass(events);
     app.decorate('runEvents', async () => {
       await runEvents(events);
       await closeGuildWeeks(events);
@@ -416,6 +429,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepPassing();
       await sittings?.sweep();
       await postMoney();
+      await writeProof();
+      // Last: it reads what the steps above closed and posted.
+      await readExperiments();
     });
     // Rival pushes and the weekly campus email: their own timer, so a long mail pass never holds up events.
     app.decorate('runRivals', () => runRivals(events));
@@ -426,6 +442,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     app.decorate('runPairingSweep', () => runPairingSweep(events));
     // One alert per player per new game, to those who asked (docs/NOTIFICATIONS.md §13).
     app.decorate('runReleaseAlerts', () => runReleaseAlerts(events));
+    // One message when a membership is ending or a checkout was left (docs/NOTIFICATIONS.md §15).
+    app.decorate('runWinback', createWinbackPass(events));
     await app.register(makeRivalRoutes(platform));
     await app.register(makeWorkshopRoutes(platform));
     await app.register(makeMarketRoutes(platform));

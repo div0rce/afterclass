@@ -44,9 +44,13 @@ export async function reset(): Promise<void> {
   await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_suggestions" DISABLE TRIGGER USER');
+  await prisma.$executeRawUnsafe('ALTER TABLE "experiment_reads" DISABLE TRIGGER USER');
+  await prisma.$executeRawUnsafe('ALTER TABLE "experiment_runs" DISABLE TRIGGER USER');
   try {
     // Every platform table hangs off User or Tenant, so CASCADE clears them all. Schools, the text stop list, the growth counters, the rival pass markers, sponsors, handled Stripe events and early store reversals stand alone.
     await prisma.$executeRawUnsafe('TRUNCATE TABLE "pixels","pixel_events","Canvas","Membership","User","Tenant","schools","text_stops","text_webhook_events","daily_counters","rival_runs","sponsors","stripe_events","catalogue_reversals" CASCADE');
+    // The judge's plans and reads stand alone and refuse every delete but this one. So do the operator's costs.
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "experiment_reads","experiment_runs","shop_costs"');
     // Money gates stand alone too: back to what the M6 migration seeds, so every test starts with the live surfaces open.
     await prisma.$executeRawUnsafe('DELETE FROM "money_gates"');
     await prisma.$executeRawUnsafe(`INSERT INTO "money_gates" ("surface", "state", "evidence_kind", "reason", "approved_at") SELECT s, 'approved', 'pre-gate launch', 'live before M6', now() FROM unnest(ARRAY['plus', 'store', 'market', 'sponsors']) AS s`);
@@ -54,6 +58,8 @@ export async function reset(): Promise<void> {
     await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" ENABLE TRIGGER USER');
     await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" ENABLE TRIGGER USER');
     await prisma.$executeRawUnsafe('ALTER TABLE "moderation_suggestions" ENABLE TRIGGER USER');
+    await prisma.$executeRawUnsafe('ALTER TABLE "experiment_reads" ENABLE TRIGGER USER');
+    await prisma.$executeRawUnsafe('ALTER TABLE "experiment_runs" ENABLE TRIGGER USER');
   }
 }
 

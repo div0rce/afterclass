@@ -172,7 +172,7 @@ export function loadPayments(env: Record<string, string | undefined>): { payment
   const shopPrices = { ...(shopMonth ? { month: shopMonth } : {}), ...(shopYear ? { year: shopYear } : {}) };
   const plans = shopMonth || shopYear ? ` Shop plans: ${[shopMonth ? 'monthly' : '', shopYear ? 'yearly' : ''].filter(Boolean).join(' and ')}.` : ' Shop plans are not sold (STRIPE_PRICE_SHOP_MONTHLY and STRIPE_PRICE_SHOP_YEARLY are not set).';
   return {
-    payments: { stripe: new StripeRest({ secretKey }), priceId, webhookSecret, prices, ...(sponsorTax ? { sponsorTax } : {}), ...(shopMonth || shopYear ? { shopPrices } : {}) },
+    payments: { stripe: new StripeRest({ secretKey }), test: mode === 'test', priceId, webhookSecret, prices, ...(sponsorTax ? { sponsorTax } : {}), ...(shopMonth || shopYear ? { shopPrices } : {}) },
     note: `Afterclass+ is on (Stripe ${mode} mode).${store}${billing}${plans}`,
   };
 }

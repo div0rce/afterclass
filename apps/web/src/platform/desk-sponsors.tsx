@@ -5,6 +5,7 @@
 // deals taken and activated. Staff read or download the monthly report here.
 // Every refusal (a banned category, the maker approving their own) comes from the API.
 import { ShopLooks } from './desk-shop-look';
+import { SlotRoom } from './desk-slots';
 import './admin.css';
 import { useState, type ReactElement } from 'react';
 import { platform } from '@quad/core';
@@ -509,6 +510,123 @@ function Plans({ data, onChange, end, pause }: { readonly data: platform.StaffSp
   );
 }
 
+/** What each shop is told of a settled month, ready to send, and what was left out of it. */
+export function Proofs({ proofs }: { readonly proofs: readonly platform.StaffProof[] }): ReactElement {
+  if (proofs.length === 0) return <p className="ac-hint">Nothing yet. A month is written {platform.PROOF_SETTLE_DAYS} days after it ends.</p>;
+  return (
+    <ul className="ad-proofs">
+      {proofs.map((p) => (
+        <li key={`${p.month}.${p.sponsor.id}.${p.campus ?? ''}`} className="ac-card ad-report">
+          <p>{p.says}</p>
+          <p className="ac-hint">
+            {p.visits > 0 ? `${count(p.tapped)} of ${count(p.visits)} visits were taps at the counter. ` : ''}
+            {p.setAside.length > 0 ? `Left out: ${p.setAside.map((s) => `${platform.SET_ASIDE_SAYS[s.why].toLowerCase()} ${count(s.n)}`).join(', ')}.` : 'Nothing left out.'}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ProofRoom(): ReactElement {
+  const read = useApi<platform.StaffProofResponse>('/api/v1/staff/sponsor-proof');
+  return (
+    <Gate loading={read.data === undefined} error={read.error}>
+      <Proofs proofs={read.data?.proofs ?? []} />
+    </Gate>
+  );
+}
+
+const usd = (cents: number): string => platform.invoiceMoney(cents);
+/** Dollars or a percent as typed, in hundredths. Null for anything that is not one, an empty box included. */
+const hundredths = (typed: string): number | null => (/^\d{1,6}(\.\d{1,2})?$/.test(typed.trim()) ? Math.round(Number(typed) * 100) : null);
+const typed = (n: number): string => (n % 100 === 0 ? String(n / 100) : (n / 100).toFixed(2));
+
+/** What a plan has to cost at so many shops, and where today's price stands. */
+export function Floors({ floor }: { readonly floor: platform.ShopFloorResponse }): ReactElement {
+  if (!floor.costs) return <p className="ac-hint">Not known until every cost below is given.</p>;
+  return (
+    <>
+      {floor.prices.map((p) => (
+        <Notice key={p.interval} tone={p.covers === null || p.under ? 'bad' : 'good'}>
+          {usd(p.cents)} a {p.interval}{' '}
+          {p.covers === null ? 'never covers the costs: Stripe keeps all of it.' : `covers the costs once ${count(p.covers)} ${p.covers === 1 ? 'shop pays' : 'shops pay'} it.`}
+          {p.under ? ' With the shops paying now, it is under the floor.' : ''}
+        </Notice>
+      ))}
+      <Table
+        head={['Shops paying', 'Least a month', 'Least a year']}
+        rows={floor.floors.map((r) => ({ key: String(r.shops), cells: [<th key="s" scope="row">{count(r.shops)}{r.now ? ' (now)' : ''}</th>, <td key="m" className="ad-num">{usd(r.month)}</td>, <td key="y" className="ad-num">{usd(r.year)}</td>] }))}
+      />
+    </>
+  );
+}
+
+/** The costs, as dollars and percents. Every box is asked for: a blank one is not a zero. */
+function Costs({ had, onSaved }: { readonly had: platform.ShopCosts | null; readonly onSaved: () => void }): ReactElement {
+  const [f, setF] = useState<Readonly<Record<string, string>>>(() =>
+    had ? { ...Object.fromEntries(platform.COST_LINES.map(({ key }) => [key, typed(had.monthly[key])])), feePercent: typed(had.feeBps), feeCents: String(had.feeCents), margin: typed(had.marginBps) } : {},
+  );
+  const [said, setSaid] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const box = (key: string, label: string): ReactElement => (
+    <label key={key} className="ac-field">
+      <span>{label}</span>
+      <input className="ac-input" inputMode="decimal" autoComplete="off" value={f[key] ?? ''} maxLength={9} required onChange={(e) => setF({ ...f, [key]: e.target.value })} />
+    </label>
+  );
+  return (
+    <form
+      className="ac-form ad-event-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        setSaid(null);
+        const cents = (f['feeCents'] ?? '').trim();
+        const sent = {
+          monthly: Object.fromEntries(platform.COST_LINES.map(({ key }) => [key, hundredths(f[key] ?? '')])),
+          feeBps: hundredths(f['feePercent'] ?? ''), feeCents: /^\d+$/.test(cents) ? Number(cents) : null, marginBps: hundredths(f['margin'] ?? ''),
+        };
+        void api('PUT', '/api/v1/staff/shop-floor', sent).then((res) => {
+          setBusy(false);
+          setSaid(res.ok ? { tone: 'good', text: 'Saved.' } : { tone: 'bad', text: res.message });
+          if (res.ok) onSaved();
+        });
+      }}
+    >
+      {platform.COST_LINES.map(({ key, label }) => box(key, `${label}, dollars a month`))}
+      {box('feePercent', "Stripe's part of a payment, percent")}
+      {box('feeCents', "Stripe's part of a payment, cents on top")}
+      {box('margin', 'Keep over cost, percent')}
+      {said ? (
+        <div className="ad-span">
+          <Notice tone={said.tone}>{said.text}</Notice>
+        </div>
+      ) : null}
+      <div className="ad-span">
+        <button type="submit" className="ac-btn" disabled={busy}>
+          Save the costs
+        </button>
+        <p className="ac-hint">From real bills. Only the operator sees this. It changes no price.</p>
+      </div>
+    </form>
+  );
+}
+
+function FloorRoom(): ReactElement {
+  const read = useApi<platform.ShopFloorResponse>('/api/v1/staff/shop-floor');
+  return (
+    <Gate loading={read.data === undefined} error={read.error}>
+      {read.data ? (
+        <>
+          <Floors floor={read.data} />
+          <Costs had={read.data.costs} onSaved={read.reload} />
+        </>
+      ) : null}
+    </Gate>
+  );
+}
+
 /** Per sponsor per month, summed from the day counters. The CSV is the same rows. */
 function Report(): ReactElement {
   const report = useApi<platform.SponsorReportResponse>('/api/v1/staff/sponsor-report?months=12');
@@ -637,6 +755,14 @@ function SponsorsDesk(): ReactElement {
                 }
               />
             </Section>
+            <Section title="Extra feed shares">
+              <SlotRoom sponsors={data.sponsors} />
+            </Section>
+            {data.operator ? (
+              <Section title="The least a plan can cost">
+                <FloorRoom />
+              </Section>
+            ) : null}
             <Section title="Invoices">
               <Invoices
                 rows={data.invoices}
@@ -653,6 +779,9 @@ function SponsorsDesk(): ReactElement {
                   })
                 }
               />
+            </Section>
+            <Section title="What shops are told">
+              <ProofRoom />
             </Section>
             <Section title="Monthly report">
               <Report />

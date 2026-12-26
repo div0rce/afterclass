@@ -24,6 +24,7 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'Notification.userId': 'delete',
   'RivalNotice.userId': 'delete',
   'ReleaseAlert.userId': 'delete',
+  'Winback.userId': 'delete',
   'ReleaseNotice.userId': 'delete',
   'TutorialCompletion.userId': 'delete',
   'UserAchievement.userId': 'delete',
@@ -232,6 +233,7 @@ export function erasure(db: Db) {
           rivalEmailOffAt: now,
           rivalInboxOffAt: now,
           weeklyEmailOffAt: now,
+          offersOffAt: now,
           signupSource: null,
           signupMedium: null,
           signupCampaign: null,
@@ -244,6 +246,7 @@ export function erasure(db: Db) {
           look: null,
           hall: null,
           plusCheckoutIds: [],
+          plusCheckoutAt: null,
           // identityKey stays for IDENTITY_KEEP_DAYS (forgetIdentities), then goes.
         },
       });

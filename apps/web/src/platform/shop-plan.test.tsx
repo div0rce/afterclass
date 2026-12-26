@@ -6,7 +6,7 @@ import { ShopPlan, planFace, planLine, planPrice } from './shop-plan';
 const base: platform.ShopPlanResponse = {
   shop: 'Griddle House', look: { kind: 'pancakes', color: '#e5484d', logo: null }, interval: 'month', status: 'active', live: true, amountCents: 4900, currency: 'usd',
   periodEnd: '2027-03-12T15:00:00.000Z', liveUntil: '2027-03-12T15:00:00.000Z', cancelAtPeriodEnd: false, pausedUntil: null,
-  terms: platform.PLAN_TERMS.month,
+  terms: platform.PLAN_TERMS.month, proof: null,
 };
 const page = (over: Partial<platform.ShopPlanResponse>, justPaid = false): string =>
   renderToStaticMarkup(<ShopPlan plan={{ ...base, ...over }} token={'t'.repeat(43)} justPaid={justPaid} onChange={() => undefined} />);
@@ -34,6 +34,16 @@ describe("a shop's plan page", () => {
     expect(html).not.toContain('Pause');
     expect(page({ status: 'pending', live: false }, true)).toContain('Waiting for Stripe');
     expect(page({ status: 'pending', live: false }, true)).not.toContain('Pay on Stripe');
+  });
+
+  it('shows the last month as counted, a zero for codes used included, and nothing before one is written', () => {
+    expect(page({})).not.toContain('spl-month');
+    const html = page({ proof: { month: '2027-02', views: 1204, claimed: 1, redeemed: 0, visits: 0 } });
+    expect(html).toContain('February');
+    expect(html).toContain('<b>0</b> codes used');
+    expect(html).toContain('<b>1</b> code taken');
+    expect(html).toContain('<b>1,204</b> views');
+    expect(html).not.toContain('scan');
   });
 
   it('never says paid or on because the shop came back from Stripe', () => {

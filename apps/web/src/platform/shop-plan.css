@@ -117,6 +117,50 @@
   margin-top: 4px;
 }
 
+/* Last month, as a till receipt: paper, a torn foot, the numbers set big and the words small. */
+.spl-month {
+  --tooth: 12px;
+
+  padding: 20px 20px 32px;
+  background: var(--paper);
+  color: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--tooth)), 90% 100%, 80% calc(100% - var(--tooth)), 70% 100%, 60% calc(100% - var(--tooth)), 50% 100%, 40% calc(100% - var(--tooth)), 30% 100%, 20% calc(100% - var(--tooth)), 10% 100%, 0 calc(100% - var(--tooth)));
+}
+
+.spl-month-name {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.spl-month ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spl-month li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 2px dashed color-mix(in srgb, var(--ink) 30%, transparent);
+  font-weight: 700;
+}
+
+.spl-month b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.spl-month li:first-child b {
+  font-size: clamp(1.75rem, 8vw, 2.25rem);
+}
+
 .spl-desk,
 .spl-ask {
   display: grid;

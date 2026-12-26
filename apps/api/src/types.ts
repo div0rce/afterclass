@@ -15,6 +15,7 @@ declare module 'fastify' {
     runPlusSweep?: () => Promise<void>;
     runPairingSweep?: () => Promise<void>;
     runReleaseAlerts?: () => Promise<void>;
+    runWinback?: () => Promise<void>;
     /** Apply RPS deadlines that are due (docs/RPS.md §3). */
     runRps?: () => Promise<void>;
     /** Settle daily-game days that have ended, and pay their scores (docs/DAILY.md §4). */
