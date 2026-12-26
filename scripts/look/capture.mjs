@@ -21,6 +21,7 @@ import { chromium } from 'playwright';
 import { howTosSeen } from '../how-tos.mjs';
 import { addresses, pages, partsFor, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
+import { UNDRAWN, hangTheSky } from './drawn.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
@@ -77,10 +78,8 @@ const screens = [];
 async function settle(page) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // a game keeps a socket open
   await page.locator('.ac-loading').first().waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
-  // A hall is drawn a slice at a time (docs/ROOM.md §2b): wait for the block round the room and each picture in the list.
-  await page
-    .waitForFunction(() => document.querySelector('.hs-ground:not([data-drawn]), .hl-art:not([data-drawn])') === null, undefined, { timeout: 15000 })
-    .catch(() => {});
+  // What a page draws by itself is empty until it is drawn: a hall and its block (docs/ROOM.md §2b), Blackout's lit windows.
+  await page.waitForFunction((undrawn) => document.querySelector(undrawn) === null, UNDRAWN, { timeout: 15000 }).catch(() => {});
   await page
     .evaluate(async () => {
       await document.fonts.ready;
@@ -99,6 +98,7 @@ async function settle(page) {
  * that moves by itself is marked on the page with data-look="live" and painted over.
  */
 async function still(page) {
+  await page.evaluate(hangTheSky).catch(() => {});
   const flattened = await page
     .evaluate(() => {
       const boxes = () => document.body.querySelectorAll('*').length;
