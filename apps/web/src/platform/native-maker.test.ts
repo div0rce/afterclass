@@ -277,13 +277,13 @@ describe('while a character is being saved', () => {
 
 describe('a save answered after the player left', () => {
   // The checks (apps/ios/Checks/MakerChecks.swift) hold what settling does; this holds the maker to it.
-  it('keeps what was changed since, and moves nobody', () => {
+  it('keeps what was changed since, moves nobody, and is ready again under a page opened over it', () => {
     const maker = code('Maker.swift');
     expect(maker).toContain('let sent = steps.now');
     expect(maker).toContain('body: Saved(look: sent)');
     expect(maker).toContain('MakerDraft.settle(handle, sent)');
     expect(maker).toMatch(/\.onDisappear \{ gone = true \}/);
-    expect(maker).toContain('if !gone { onDone() }');
+    expect(maker).toMatch(/guard !gone else \{\s+busy = false\s+cheering = false\s+return\s+\}\s+onDone\(\)/);
   });
 });
 

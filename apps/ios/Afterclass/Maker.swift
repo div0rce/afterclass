@@ -264,8 +264,14 @@ struct Maker<Lead: View>: View {
         let happy = Task { try? await Task.sleep(for: .milliseconds(calm ? 0 : 700)) }
         await session.refresh()
         await happy.value
-        // The way out works during a save. Whoever took it is somewhere else by now.
-        if !gone { onDone() }
+        // The way out works during a save, and a reminder can open its page over this one. Whoever is somewhere
+        // else by now stays there, and finds the maker ready if they come back to it.
+        guard !gone else {
+            busy = false
+            cheering = false
+            return
+        }
+        onDone()
     }
 
     #if DEBUG
