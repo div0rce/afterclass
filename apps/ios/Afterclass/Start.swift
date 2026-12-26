@@ -35,6 +35,8 @@ struct Start: View {
     /// A field has been touched, or the step that is up takes the keyboard by itself, and it is not there yet. Room is
     /// made for it at once, as much as the last one took: a slow phone says how tall it is well after it has started.
     @State private var coming = false
+    /// The panel has arrived where there is room for it.
+    @State private var risen = false
     /// What the phone last said of its keyboard, whatever was done about it.
     @State private var heard: CGFloat = 0
     /// The spring iOS moves its keyboard by.
@@ -58,13 +60,8 @@ struct Start: View {
                 panel(fit, most: seen - 96)
             }
             .padding(.bottom, under)
-            // The screen on their wall goes up behind the clock, and one of its shows is white. It fades into the wall
-            // there: cut straight across it would look broken.
-            .overlay(alignment: .top) {
-                let wall = Color(hex: 0x3A2F9E)
-                LinearGradient(stops: [.init(color: wall, location: 0), .init(color: wall, location: 0.6), .init(color: wall.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: safe.top + 14).offset(y: -safe.top).opacity(up ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
-            }
+            // On every step: which of them have the screen up there turns on the phone, on the keyboard and on the camera.
+            .overlay(alignment: .top) { Dusk(clock: safe.top) }
             // With a keyboard up it would be drawn across their faces, and up close across the TV.
             .overlay(alignment: .top) { if let along = flow.along { Along(at: along.at, of: along.of, shows: !up && flow.screen != .name, calm: calm) } }
             .accessibilityHidden(shown == .look)
@@ -95,8 +92,20 @@ struct Start: View {
     /// fetches that one, and the field would stand under it.
     private func ask() async {
         guard !typing, !KeyRoom.missing else { return }
-        if !coming { withAnimation(calm ? nil : Self.ride) { coming = true } }
-        if !KeyRoom.met { try? await Task.sleep(for: .milliseconds(300)) }
+        let first = !KeyRoom.met
+        // A step that takes the keyboard by itself has room for it from the start, and is only still sliding in.
+        if coming {
+            if first { try? await Task.sleep(for: .milliseconds(300)) }
+            return
+        }
+        guard first else { return withAnimation(calm ? nil : Self.ride) { coming = true } }
+        // Up when it has arrived, not after so much time: a slow phone can stop halfway there. The waits are short, so
+        // that none of them passes while it does, and few, so that the field is never kept waiting for good. Then one
+        // more, for the frame it arrives on to reach the glass.
+        risen = false
+        withAnimation(calm ? nil : Self.ride) { coming = true } completion: { risen = true }
+        for _ in 0 ..< 20 where !risen { try? await Task.sleep(for: .milliseconds(40)) }
+        try? await Task.sleep(for: .milliseconds(40))
     }
 
     /// The field let go of it, and the panel goes down with it. Not when the next step's field is about to have it.
@@ -282,6 +291,21 @@ extension Start {
 // MARK: - Pieces of the frame
 
 private extension Start {
+    /// The top of their wall, behind the clock. The screen on it can go up that far, and one of its shows is as white as
+    /// the clock is. It fades into the wall there: cut straight across it would look broken.
+    struct Dusk: View {
+        let clock: CGFloat
+
+        var body: some View {
+            let wall = Color(hex: 0x3A2F9E)
+            LinearGradient(stops: [.init(color: wall, location: 0), .init(color: wall, location: 0.6), .init(color: wall.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: clock + 14)
+                .offset(y: -clock)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     /// How far along: one segment to a screen, the one you are on blinking.
     struct Along: View {
         let at: Int
@@ -303,8 +327,8 @@ private extension Start {
                 }
             }
             .opacity(shows ? 1 : 0)
-            // Gone before what hangs on the wall rides up through where it was, and back once that is down again.
-            .animation(calm ? nil : shows ? .linear(duration: 0.2).delay(0.15) : .linear(duration: 0.05), value: shows)
+            // Gone at once, before what hangs on the wall rides up through where it was, and back once that is down again.
+            .animation(shows && !calm ? .linear(duration: 0.2).delay(0.15) : nil, value: shows)
             .padding(.top, 10)
             .padding(.horizontal, 12)
             .accessibilityElement(children: .ignore)

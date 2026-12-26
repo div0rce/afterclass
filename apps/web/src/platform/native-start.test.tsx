@@ -225,6 +225,13 @@ describe('first run in the iPhone app', () => {
     expect(steps.match(/\.modifier\(Field\(typing: \$typing, keyboard: keyboard/g)).toHaveLength(4);
     expect(steps.match(/onTapGesture/g)).toHaveLength(1);
     expect(steps).toMatch(/await keyboard\.ask\(\)\s+typing = true/);
+    // The first one is asked for once the panel has arrived. After a fixed time it came with the panel a third of the way up.
+    expect(swift('Start.swift')).toMatch(/\{ coming = true \} completion: \{ risen = true \}/);
+  });
+
+  it('keeps the clock readable on every step, whatever is on the TV behind it', () => {
+    // Up close, while a name is picked, a white show stood under a white clock: the fade was only there with a keyboard.
+    expect(swift('Start.swift')).toMatch(/\.overlay\(alignment: \.top\) \{ Dusk\(clock: safe\.top\) \}/);
   });
 
   it('says it in the site\'s own words', () => {
