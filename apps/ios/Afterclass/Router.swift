@@ -29,6 +29,9 @@ final class Router: ObservableObject {
     @Published private(set) var wakes: [MainTab: Int] = [:]
     @Published private(set) var asked: [MainTab: URL] = [:]
 
+    /// Pages on screen without the tab bar. By page and not by tab: one coming up is heard before the one under it goes.
+    @Published private var bared: [MainTab: Set<ObjectIdentifier>] = [:]
+
     let site: Site
     let session: Session
     let motion = Motion()
@@ -131,6 +134,14 @@ final class Router: ObservableObject {
 
     private func wake(_ tab: MainTab) {
         if drawn(tab) { wakes[tab, default: 0] += 1 } else { browser(tab).wake() }
+    }
+
+    func isBare(_ tab: MainTab) -> Bool { bared[tab]?.isEmpty == false }
+
+    func bare(_ page: Browser, _ on: Bool) {
+        let id = ObjectIdentifier(page)
+        guard bared[page.tab, default: []].contains(id) != on else { return }
+        if on { bared[page.tab, default: []].insert(id) } else { bared[page.tab]?.remove(id) }
     }
 
     /// The Swift screen the player is looking at, or nothing when it is a page of the site.

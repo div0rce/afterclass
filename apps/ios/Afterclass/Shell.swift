@@ -70,6 +70,10 @@ private struct Stand: View {
                     .toolbar(.hidden, for: .navigationBar)
                     .navigationDestination(for: Page.self) { Screens(page: $0) }
             }
+            // Said once, for whatever stands on this tab: said inside the stack, iOS leaves the bar standing over a page that wants the whole screen.
+            .toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)
+            // Solid enough to read over a page: iOS clears it when it sees no list of its own underneath.
+            .toolbarBackground(.visible, for: .tabBar)
         } else {
             Look.night.ignoresSafeArea()
         }
@@ -93,6 +97,12 @@ struct WebStand: View {
     @State private var copiedLink = false
 
     private var showing: Bool { browser.ready && !browser.lost }
+    /// The tab bar steps aside for a page that wants the whole screen or has no bar. While a page is on its way or
+    /// lost the bar stays, so there is always somewhere to go; only the app's very first page comes up without it.
+    private var bare: Bool {
+        if browser.lost { return false }
+        return browser.ready ? !browser.tabs || browser.bleed : browser.tab == .feed
+    }
 
     var body: some View {
         ZStack {
@@ -121,7 +131,9 @@ struct WebStand: View {
                     .padding(.bottom, 24)
             }
         }
-        .toolbar(showing && browser.tabs && !browser.bleed ? .visible : .hidden, for: .tabBar)
+        .onAppear { router.bare(browser, bare) }
+        .onDisappear { router.bare(browser, false) }
+        .onChange(of: bare) { _, now in router.bare(browser, now) }
         .onChange(of: browser.ready || browser.lost, initial: true) { _, there in
             if there { router.arrived(browser.tab) }
         }
@@ -133,7 +145,7 @@ struct WebStand: View {
 }
 
 /// Behind the clock, so what scrolls under it never fights it.
-private struct Shade: View {
+struct Shade: View {
     let color: Color
     var body: some View {
         GeometryReader { room in

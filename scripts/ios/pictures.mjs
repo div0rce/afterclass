@@ -61,9 +61,9 @@ for (const [i, screen] of shots.entries()) {
 // The bus ride to the room, ten times slower than it is, so each part of it can be looked at (docs/IOS.md §1c).
 try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running */ }
 simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-then', '/room', '-rehearse-after', '9', '-rehearse-pace', '10');
-await sleep(8500);
+// `launch` returns after the app has been up for a while, so the film starts at once to catch the bus coming in.
 const started = Date.now();
-for (let i = 0; Date.now() - started < 13000; i++) simctl('io', PHONE, 'screenshot', path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`));
+for (let i = 0; Date.now() - started < 22000; i++) simctl('io', PHONE, 'screenshot', path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`));
 if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push('the ride to the room: the app is gone');
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {

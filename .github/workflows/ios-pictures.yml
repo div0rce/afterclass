@@ -21,7 +21,8 @@ concurrency:
 jobs:
   pictures:
     name: iPhone app pictures
-    runs-on: macos-15
+    # The Xcode and iOS a phone gets today: iOS draws the same bar differently for an app built with an older one.
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -51,6 +52,11 @@ jobs:
           brew services start redis
           for _ in $(seq 1 30); do pg_isready -q -h 127.0.0.1 && break; sleep 1; done
           psql -h 127.0.0.1 -d postgres -c "CREATE ROLE quad LOGIN SUPERUSER PASSWORD 'quad'"
+
+      - name: The newest Xcode here
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          xcodebuild -version
 
       - name: Photograph the app
         env:
