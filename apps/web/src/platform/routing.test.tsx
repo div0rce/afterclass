@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getGame } from '@quad/config';
@@ -196,6 +199,33 @@ describe('Landing', () => {
     }
     // Out of season it is not on the shelf at all.
     for (const day of ['2026-11-29T12:00:00Z', '2027-02-14T12:00:00Z', '2027-04-01T12:00:00Z']) expect(withSoon(Date.parse(day), on), day).not.toContain('VALENTINE');
+  });
+
+  it("opens Valentine's cover into its room once the game is on and its days have come: one link, and the line says so", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'ac-'));
+    const file = path.join(dir, 'games.json');
+    writeFileSync(file, JSON.stringify({ valentine: { enabled: true } }));
+    const on = { ...launched, AFTERCLASS_GAMES_FILE: file };
+    const page = (iso: string): string =>
+      renderToStaticMarkup(
+        <Shell fonts="">
+          <Landing lineup={lineup(games, Date.parse(iso), weeks, announced(Date.parse(iso), on))} now={Date.parse(iso)} />
+        </Shell>,
+      );
+    const cover = (html: string): string => covers(html).find((c) => c.includes('>VALENTINE</h3>')) ?? '';
+    // Switched on and still weeks away: announced, nothing to press.
+    const before = cover(page('2026-12-24T12:00:00Z'));
+    expect(before).toContain('class="ac-when">Coming soon<');
+    expect(before).not.toMatch(/<a |href/);
+    const open = page('2027-02-01T12:00:00Z');
+    expect(cover(open)).toContain('<a href="/valentine" class="ac-cover" aria-label="Play VALENTINE">');
+    expect(cover(open)).toContain('class="ac-when">Out now<');
+    expect(cover(open)).not.toContain('Coming soon');
+    expect(open.match(/>VALENTINE<\/h3>/g)).toHaveLength(1);
+    expect(covers(open).length % 2).toBe(0);
+    expect(cover(page('2027-02-14T12:00:00Z'))).toContain('class="ac-when">Matches soon<');
+    expect(cover(page('2027-02-20T12:00:00Z'))).toContain('class="ac-when">Matches are out<');
+    expect(page('2027-03-02T12:00:00Z')).not.toContain('VALENTINE');
   });
 
   it('fills the shelf to eight with the games for later, and drops one sooner than leave a row short', () => {

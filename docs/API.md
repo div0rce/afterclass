@@ -384,6 +384,18 @@ A field of campus things voted down to one, a round a campus day (`BRACKET.md`).
 | POST | `/api/v1/staff/bracket/{id}/publish` | admin | own university | — | `StaffBracket` | 401,403,404,409 (`late`, `not_draft`, `busy`) | `BRACKET` §1 |
 | DELETE | `/api/v1/staff/bracket/{id}` | admin | own university | — | 204 | 401,403,404,409 (`started`) | `BRACKET` §1 |
 
+### 12.3a3 Afterclass: Valentine
+
+Fourteen days of cards, then one match (`VALENTINE.md`). While the game is off or out of season at the campus, every player route but `leave` answers `404`: what a player gave can always be taken back. Everything is at the caller's own campus.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/valentine` | participant, or a visitor | own university; a visitor gets the season alone | — | `ValentineView`. A visitor, an account with no age answer and one under 18 get the phase, the season, `standing` and, until the games end, when the campus day turns (`turnsAt`) only. A player gets the open rounds, the survey, their own answers and entry, and once the campus is paired their `match`: the partner's username, character, chosen contact, the counts and up to three shared picks, or why there is none | 404,429 | `VALENTINE` §5, §6 |
+| POST | `/api/v1/valentine/answer` | participant, 18 or older | own university | `{card, option, had?}` (`had`: how much the page knew they had given) | `AnswerResponse` (their answers, and the split once ten players answered the card); the first answer stands | 401,403,404,409 (the day has not opened: `early`; the games are over; the player left after the page loaded: `left`),422,429 | `VALENTINE` §3, §5, §6 |
+| POST | `/api/v1/valentine/join` | participant, 18 or older | own university | `{gender, into, goal, contact: {kind, value}, shown: true, had?}` | `ValentineView`; again to change it, until the games are over | 401,403,404,409 (the games are over; `left`),422 (with the sentence to show; `shown` missing),429 | `VALENTINE` §5 |
+| POST | `/api/v1/valentine/leave` | participant | own account | — | 204; deletes their answers, entry and match in every season, whether or not the game is on | 401,429 | `VALENTINE` §5 |
+| GET | `/api/v1/staff/valentine` | moderator | own university | — | `ValentineDesk` (counts, and how the pairing went; no names) | 401,403 | `VALENTINE` §8 |
+
 ### 12.3b Afterclass: the daily game
 
 Five prompts a day, scored by how rare each answer is and settled at the campus's midnight (`DAILY.md`). Until the game is on at the campus, every route answers `404`. A signed-in player plays at their own campus. A visitor names a campus by slug (`campus`) and holds a guest token (`guest`, 32 URL-safe characters, minted by `start`); there is no default campus.

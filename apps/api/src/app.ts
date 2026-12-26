@@ -62,6 +62,7 @@ import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
+import { createValentine, makeValentineRoutes } from './platform/valentine.js';
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
 import { createSittings, makeSittingsRoutes, sittingSignalOf, type Sittings } from './platform/sittings.js';
@@ -359,6 +360,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const campusBracket = createCampusBracket(platform);
     app.decorate('runBracket', campusBracket.sweep);
     await app.register(makeCampusBracketRoutes(platform, campusBracket));
+    // Valentine (docs/VALENTINE.md): behind its game registry entry; the listener pairs a campus once its matches are due and deletes an ended season, each minute.
+    const valentineGame = createValentine(platform);
+    app.decorate('runValentine', valentineGame.sweep);
+    await app.register(makeValentineRoutes(platform, valentineGame));
     await app.register(makeDropsRoutes(platform));
     await app.register(makeRoomRoutes(platform));
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));

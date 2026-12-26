@@ -40,10 +40,44 @@
   justify-items: center;
 }
 
+.vl-art > * {
+  grid-area: 1 / 1;
+}
+
+.vl-art > .vl-pair {
+  align-self: end;
+}
+
 .vl-heart {
   display: block;
   width: min(100%, 420px);
   height: auto;
+}
+
+/* A match: both players on the counter in front of the heart, one to a half. Whole cells only, so the
+   pixels stay square: two to a cell on a phone, three where there is room. */
+.vl-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  margin-bottom: -16px;
+}
+
+.vl-pair > svg {
+  display: block;
+  width: 80px;
+  height: 108px;
+}
+
+@media (min-width: 600px) {
+  .vl-pair {
+    gap: 40px;
+  }
+
+  .vl-pair > svg {
+    width: 120px;
+    height: 162px;
+  }
 }
 
 /* The counter everything stands on. */
@@ -68,4 +102,332 @@
   color: var(--dim);
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+/* ---- The room once it is on (valentine-room.tsx) -------------------------------------------------- */
+
+.vl {
+  /* The pink a key casts as its shadow, and the paper a card is cut from. */
+  --vl-deep: #c2587a;
+  --vl-paper: #fff6f0;
+}
+
+.vl-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+/* A key casts its shadow into the gap under it, so words that follow keys stand further off. */
+.vl-keys + .vl-small {
+  margin-top: 12px;
+}
+
+.vl-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  line-height: 1;
+  text-decoration: none;
+  text-transform: uppercase;
+  box-shadow: 4px 6px 0 var(--vl-deep);
+  cursor: pointer;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.vl-key:hover {
+  transform: translate(-1px, -2px);
+  box-shadow: 5px 8px 0 var(--vl-deep);
+}
+
+.vl-key:active {
+  transform: translate(4px, 6px);
+  box-shadow: 0 0 0 var(--vl-deep);
+}
+
+.vl-key:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+  box-shadow: 4px 6px 0 var(--vl-deep);
+}
+
+.vl-key:focus-visible,
+.vl-opt:focus-visible,
+.vl-input:focus-visible {
+  outline: 4px solid var(--paper);
+  outline-offset: 4px;
+}
+
+.vl-key--quiet {
+  background: transparent;
+  color: #fff;
+  box-shadow: inset 0 0 0 2px var(--dim);
+}
+
+.vl-key--quiet:hover {
+  transform: none;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.vl-key--quiet:active,
+.vl-key--quiet:disabled {
+  transform: none;
+  box-shadow: inset 0 0 0 2px var(--dim);
+}
+
+/* The keys a player rarely wants (change, leave, report, block): there, a thumb wide, and no louder. */
+.vl-key--small {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+
+.vl-note {
+  margin: 0;
+  color: var(--bad);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+/* ---- Playing: the card takes the heart's place ------------------------------------------------------ */
+
+.vl-stage--play .vl-name {
+  /* Still the page's one heading; the card is the loud thing now. */
+  font-size: 1.5rem;
+}
+
+.vl-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.vl-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.vl-card {
+  display: grid;
+  gap: 24px;
+  align-content: start;
+  min-height: 320px;
+  margin-bottom: 24px;
+  padding: 24px;
+  border: 4px solid var(--room-ink);
+  border-radius: 20px;
+  background: var(--vl-paper);
+  box-shadow: 8px 8px 0 var(--room-ink);
+}
+
+.vl-prompt {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+/* Finish the text: what they sent is a bubble on the left; the replies are yours, on the right. */
+.vl-said {
+  justify-self: start;
+  max-width: 88%;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 20px 20px 20px 4px;
+  background: var(--room-ink);
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.vl-opts {
+  display: grid;
+  gap: 12px;
+}
+
+/* A night to plan: four choices, side by side once the card is wide enough to keep each on a line or two. */
+@media (min-width: 600px) {
+  .vl-card[data-kind='date'] .vl-opts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.vl-opt {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 4px solid var(--room-ink);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--room-ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: left;
+  overflow: hidden;
+  box-shadow: 4px 4px 0 var(--room-ink);
+  cursor: pointer;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.vl-opt:hover:enabled {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--room-ink);
+}
+
+.vl-opt:active:enabled {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 var(--room-ink);
+}
+
+/* One of two: two tall slabs. */
+.vl-card[data-kind='either'] .vl-opt {
+  justify-content: center;
+  min-height: 120px;
+  font-size: 1.5rem;
+  text-align: center;
+}
+
+/* A flag to call: green and red, the only screen that spends them. */
+.vl-opt[data-tone='good'] {
+  background: var(--good);
+}
+
+.vl-opt[data-tone='bad'] {
+  background: var(--bad);
+}
+
+.vl-card[data-kind='flag'] .vl-opt {
+  justify-content: center;
+  min-height: 72px;
+  text-transform: uppercase;
+}
+
+/* A reply to send: bubbles on the right. */
+.vl-card[data-kind='text'] .vl-opts {
+  justify-items: end;
+}
+
+.vl-card[data-kind='text'] .vl-opt {
+  max-width: 88%;
+  border-radius: 20px 20px 4px 20px;
+}
+
+/* Answered: the pick is pressed in ink, the rest step back, and each shows the campus's share once there is one. */
+.vl-opt:disabled {
+  cursor: default;
+  box-shadow: none;
+  transform: translate(4px, 4px);
+}
+
+.vl-opt[aria-pressed='true'] {
+  background: var(--room-ink);
+  color: #fff;
+}
+
+.vl-opt:disabled[aria-pressed='false'] {
+  background: #fff;
+  color: var(--room-ink);
+  opacity: 0.6;
+}
+
+.vl-opt::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: var(--share, 0%);
+  background: var(--room);
+  opacity: 0.6;
+}
+
+.vl-card[data-kind] .vl-opt:disabled {
+  justify-content: space-between;
+}
+
+.vl-share {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vl-key,
+  .vl-opt {
+    transition: none;
+  }
+}
+
+/* ---- Joining: a card to a question, then the one thing typed ------------------------------------------ */
+
+/* A choice here can be changed until it is sent, so a pick is pressed in, not spent. */
+.vl-card[data-kind='join'] .vl-opt[aria-pressed='true'] {
+  box-shadow: none;
+  transform: translate(4px, 4px);
+}
+
+.vl-card[data-kind='contact'] {
+  min-height: 0;
+}
+
+.vl-input {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 4px solid var(--room-ink);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--room-ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.vl-input::placeholder {
+  color: var(--vl-deep);
+  opacity: 1;
+}
+
+/* ---- The match ---------------------------------------------------------------------------------------- */
+
+.vl-both {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vl-both li {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-weight: 800;
+}
+
+.vl-both .vl-small {
+  color: var(--room-ink);
 }

@@ -90,16 +90,14 @@ interface Tally {
   /** Agreement above chance and the most it could have been, both in twelfths. */
   readonly above: number;
   readonly most: number;
-  /** The cards they picked the same option on, in the order the bank lists them. */
-  readonly alike: readonly string[];
 }
 
-function tally(a: Entrant, b: Entrant, sizes: CardSizes): Tally {
+/** `alike`, when given, collects the cards they picked the same option on, in the order the bank lists them. */
+function tally(a: Entrant, b: Entrant, sizes: CardSizes, alike?: string[]): Tally {
   let shared = 0;
   let agreed = 0;
   let above = 0;
   let most = 0;
-  const alike: string[] = [];
   for (const [card, options] of sizes) {
     const x = a.answers[card];
     const y = b.answers[card];
@@ -110,12 +108,12 @@ function tally(a: Entrant, b: Entrant, sizes: CardSizes): Tally {
     if (x === y) {
       agreed += 1;
       above += UNIT - chance;
-      alike.push(card);
+      alike?.push(card);
     } else {
       above -= chance;
     }
   }
-  return { shared, agreed, above, most, alike };
+  return { shared, agreed, above, most };
 }
 
 const picked = (value: number | undefined, options: number): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < options && options >= 2;
@@ -127,10 +125,12 @@ const higher = (x: Pick<Tally, 'above' | 'most'>, y: Pick<Tally, 'above' | 'most
 
 /** What two people share: the counts a match page shows, the score that ranks them, and the cards they agreed on. */
 export function compare(a: Entrant, b: Entrant, sizes: CardSizes): { readonly shared: number; readonly agreed: number; readonly score: number; readonly alike: readonly string[] } {
-  const t = tally(a, b, sizes);
-  return { shared: t.shared, agreed: t.agreed, score: scoreOf(t), alike: t.alike };
+  const alike: string[] = [];
+  const t = tally(a, b, sizes, alike);
+  return { shared: t.shared, agreed: t.agreed, score: scoreOf(t), alike };
 }
 
+/** One pair that could be made. A big pool holds one for every such pair at once, so it carries numbers and no list. */
 interface Edge extends Tally {
   readonly a: string;
   readonly b: string;
