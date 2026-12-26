@@ -79,8 +79,8 @@ A **sponsored card in the feed** is different: it takes a whole screen of the sc
 - **`SPONSOR-INV-4`** Every view and click count is read from `daily_counters` and moves when a view or click happens; none names a person, and a load-test account adds nothing. Tested.
 - **`SPONSOR-INV-5`** A sponsorship changes no rule of play, prize, ranking or event benefit (`NG-PURCHASE-POWER`). Game code never reads placements. A coupon is the sponsor's offer, honoured by the sponsor: it pays no tickets and changes nothing in a game.
 - **`SPONSOR-INV-6`** A deal is taken once per player per offer, and used at most once per player, per shop, per period, by the database (a unique index each). Tested with 50 activations racing.
-- **`SPONSOR-INV-8`** An activation is counted and named as an activation, never as a sale or a paid order: nothing here knows that anyone paid. Tested on the report and its CSV.
-- **`SPONSOR-INV-7`** The monthly report is exactly the sum of the day counters for each month; it holds no other number. Tested across a month boundary in campus time.
+- **`SPONSOR-INV-8`** An activation is counted and named as an activation, never as a sale or a paid order: nothing about it knows that anyone paid. What a register sold (§19) stands beside it and is never added to it, taken from it or used to mark it. Tested on the report, its CSV and the shop's page.
+- **`SPONSOR-INV-7`** The monthly report is exactly the sum of the day counters for each month, and what the shop's register sold (§19) in columns of its own; it holds no other number. Tested across a month boundary in campus time.
 
 ## 7. The money gate (M6, ADR-0020)
 
@@ -174,12 +174,13 @@ One key, **Activate**, and nothing for the shop to do or install.
 
 ## 10. The monthly sponsor report
 
-`GET /api/v1/staff/sponsor-report` (admins; `?months=1..36`, default 12) and the **Monthly report** in the Sponsors room, with a **Download CSV** link (`&format=csv`, the same rows). One row per sponsor per month: shown, tapped, deals taken, deals activated, drop visits and repeat visits (§13). It is every count as it was made. What a shop is told is this less what was not a customer (§16).
+`GET /api/v1/staff/sponsor-report` (admins; `?months=1..36`, default 12) and the **Monthly report** in the Sponsors room, with a **Download CSV** link (`&format=csv`, the same rows). One row per sponsor per month: shown, tapped, deals taken, deals activated, drop visits and repeat visits (§13), and, when there is one, what its register sold: orders and dollars (§19). It is every count as it was made. What a shop is told is this less what was not a customer (§16).
 
-- Built from `daily_counters` and nothing else: the six metrics above, joined to the placement or the drop (the key) and its sponsor, summed by the month of each counter's day. Since that day is already the campus day (§4), the month is the campus's month.
+- Every count but the register's is built from `daily_counters` and nothing else: the six metrics above, joined to the placement or the drop (the key) and its sponsor, summed by the month of each counter's day. Since that day is already the campus day (§4), the month is the campus's month.
 - Integer sums, ordered newest month first, then sponsor name, then sponsor id, so the same data gives the same rows every time. A month with nothing counted for a sponsor has no row.
 - A campus admin sees placements at their campus and for every campus (as in the room); for an every-campus placement that includes other campuses' counts. The operator sees all.
 - House lines are not in it: they are ours, not a sponsor's.
+- The register's columns are `register_orders`, `register_dollars` and `register_counted_by` (`register`: read from it; `shop`: its own count, typed in), empty when nothing is known, which is not a nought.
 - The CSV quotes names with commas or quotes, and a name starting `=`, `+`, `-` or `@` is prefixed with `'` so a spreadsheet does not run it.
 
 ## 11. Sponsored cards in the feed
@@ -216,7 +217,7 @@ What is stored: `sponsor_invoices` (the shop, the amount, the memo, days to pay,
 
 ## 13. What a shop is told
 
-Real counts only, from the settled month (§16): **shown** (`sponsor_view`), **tapped** (`sponsor_click`), **deals taken and activated** (§9; an activation is not proof of a sale), and, for a shop with drops, **visits** and **repeat visits**.
+Real counts only, from the settled month (§16): **shown** (`sponsor_view`), **tapped** (`sponsor_click`), **deals taken and activated** (§9; an activation is not proof of a sale), for a shop with drops, **visits** and **repeat visits**, and, once its register is connected or its own total is typed in, **sales at the register** (§19).
 
 - A drop may name the shop whose counter it sits on (`drops.sponsor_id`, set when the drop is made, or taken from its placement). A drop cannot be claimed without scanning the sticker in the shop, so a claim is a visit.
 - **Visit:** one for each player and drop, counted when the claim is first made. **Repeat visit:** a visit by a player who had already claimed another drop of the same shop.
@@ -232,7 +233,7 @@ A shop pays to keep its deal in the game: by the month, or by the year. A placem
 4. **A failed renewal** (`past_due`) keeps the deal on for three more days (`PLAN_GRACE_DAYS`) while Stripe retries the card, then turns it off. When a retry goes through, it is back on for the period paid. A running plan that is not behind gets only the six hours Stripe can take to settle a renewal's invoice (`PLAN_SETTLE_HOURS`), so a plan coming back from a pause gets no days it did not pay for.
 5. **Pausing is staff's to set.** The shop's page does not offer a pause: a monthly shop that wants the quiet months off cancels and comes back, or takes the year. A shop that asks us for one gets it from an admin at its campus (`POST …/pause`, 1 to 4 months, `PLAN_PAUSE_MONTHS_MAX`, with a reason on the staff record). Stripe stops charging (`pause_collection`, invoices in between are voided) and starts again by itself on the date shown. The month already paid runs out, then the deal is off until a payment is made again. The shop's page shows the pause and lets the shop start again early; an admin can too.
 6. **Cancelling.** The shop cancels on its own page in two taps: once to ask, once to confirm what happens. The plan ends when the paid period ends, the deal stays on until then, and it can be taken back before that. Nothing is refunded and nothing more is charged. When the renewal has already failed there is nothing paid left, so cancelling ends the plan at once and Stripe stops trying the card.
-7. **The shop's own page** (`/partners/plan/<token>`). A shop has no account. The address holds 32 random bytes and only their SHA-256 is stored, so it cannot be read back out of the database or the desk; an admin can make a new one, which kills the old. Whoever holds the address can pay, cancel, take a cancellation back and open Stripe's page for the card and receipts, and nothing else. The page is not indexed and sends no referrer. Each route has a per-address rate limit.
+7. **The shop's own page** (`/partners/plan/<token>`). A shop has no account. The address holds 32 random bytes and only their SHA-256 is stored, so it cannot be read back out of the database or the desk; an admin can make a new one, which kills the old. Whoever holds the address can pay, cancel, take a cancellation back, open Stripe's page for the card and receipts, and connect or disconnect the shop's register (§19), and nothing else. The page is not indexed and sends no referrer. Each route has a per-address rate limit.
 8. **Renewal terms are on the page**, next to the price and the buttons (`PLAN_TERMS`): it renews at the price shown until cancelled; cancel there at any time; cancelling a yearly plan does not refund the part of the year that is left.
 9. **Ending one from our side.** Only the operator, with a reason on the staff record (`POST …/end`): cancelled at Stripe now, deal off at once, any refund made in Stripe.
 10. **A second subscription** naming a plan that already has one (a shop that paid twice) is never bound to it, even when both arrive at once; the webhook logs a warning for the owner to refund it in Stripe.
@@ -310,3 +311,23 @@ A campus week has only so many sponsored cards in it (§11). While few shops pay
 - **What a shop is told of the others.** Staff see every bid. A shop may be told the least that would win now, never whose bid it is, and never that there is a bid when there is none.
 
 - **`SPONSOR-INV-14`** A week's shares go by price and then by time, never past what was on sale, each at its own bid. Tested against 200 weeks run through Quant Systems Lab's C++ order book (`slot-book-rules.test.ts`) and end to end (`platform-slots.integration.test.ts`).
+
+## 19. What the register sold
+
+An activation says a student was about to pay (§9.1). The shop's own register says what was paid. So a shop has two numbers, side by side on its page and in the monthly report, and they are never mixed: **deals activated**, and **sales at the register** with the Afterclass discount, in orders and dollars. Neither says which student bought what, because neither knows. Once a month has settled, its activated number here is the one in §16, so the page never gives two answers for one month.
+
+Code: `packages/core/src/platform/registers.ts`, `packages/db/src/platform/registers.ts`, `apps/api/src/platform/registers.ts` (routes and the timed read), `apps/api/src/platform/square.ts` (the only file that talks to Square), `apps/web/src/platform/shop-sales.tsx` + `shop-sales.css` (the shop's page), `apps/web/src/platform/desk-register-total.tsx` (the desk).
+
+1. **The owner connects it once.** On its page (§14.7) a shop with a running plan presses **Connect Square** and says yes on Square's own page. We ask to read three things and to change nothing: orders, the discount list and the locations (`ORDERS_READ`, `ITEMS_READ`, `MERCHANT_PROFILE_READ`). The answer is taken only from the browser that asked, which holds a random value in a cookie, so nobody can put another shop's register on this page with a link.
+2. **One discount marks our sales.** The shop keeps one discount in its Square named **Afterclass** and the cashier taps it for each deal. Until there is one the page says so, and it is found by itself at the next read. One that is deleted and made again under the same name counts on: every discount it has had is remembered.
+3. **Then it counts itself.** Every 15 minutes the API reads the orders that changed since the last read, one hour over (`REGISTER_OVERLAP_MS`), and keeps each finished one that carries the discount, once however often it is seen. Its dollars are after the discount and before tax and tip. A return takes its dollars off, in the month of the order it belongs to, and an order that came back whole is no sale. A day is the campus's calendar day (§4).
+4. **We ask; we do not wait to be told.** There is no webhook, so nothing sent to us can make a sale up. While Square does not answer nothing is lost: the next read starts where the last good one ended.
+5. **Signing out.** The owner disconnects on the same page; we end the access at Square and delete the sign-in. The same happens by itself once the plan is over. If the owner takes the access back at Square, the page asks to connect again, and the same account coming back fills the gap. Sales already counted stay.
+6. **On another register** the shop's own discount report has the same number. An admin types a month's orders and dollars in on the Sponsors desk (`POST /api/v1/staff/sponsors/{id}/register-total`), and typing it again replaces it. It is marked as the shop's own count wherever staff see it, and a month a connected register counts cannot be typed over.
+7. **Only Square is connected.** `RegisterReader` in `square.ts` is what a register has to answer; another one is another reader behind it, a new `REGISTER_KINDS` entry and the same tests. Toast needs its written consent and Clover an approved app before a third party reads anything, so neither is written.
+
+**Off until it is set up.** Without `SQUARE_APP_ID`, `SQUARE_APP_SECRET`, `SQUARE_ENVIRONMENT` and a keyring (`DEPLOYMENT.md` §10) no shop is offered the button, and typed-in totals still work.
+
+What is stored: `sponsor_registers` (the shop's id at Square, the two tokens, encrypted, `SECURITY.md` §17a, the discount ids and how far it has read), `sponsor_register_sales` (an order number, its campus day and its cents), `sponsor_register_returns` and `sponsor_register_totals`. No customer, card, item or cashier is read out of an order, and an order without the discount is not kept.
+
+- **`SPONSOR-INV-15`** A register sale is a finished order that carries the shop's Afterclass discount, counted once, less what was returned; it names no student, marks no activation, and is read with access that can change nothing. Tested (`platform-registers.integration.test.ts`, against a pretend Square; `square.test.ts`, `shop-sales.test.tsx`).

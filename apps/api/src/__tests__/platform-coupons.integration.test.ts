@@ -324,13 +324,13 @@ describe('the monthly report', () => {
       });
     }
     expect(res.body.rows).toEqual([
-      { month: '2027-01', sponsor: { id: expect.any(String), name: 'Hansel n Griddle' }, views: 1, clicks: 0, claimed: 1, redeemed: 1, visits: 0, repeats: 0 },
-      { month: '2026-12', sponsor: { id: expect.any(String), name: 'Hansel n Griddle' }, views: 1, clicks: 1, claimed: 1, redeemed: 0, visits: 0, repeats: 0 },
+      { month: '2027-01', sponsor: { id: expect.any(String), name: 'Hansel n Griddle' }, views: 1, clicks: 0, claimed: 1, redeemed: 1, visits: 0, repeats: 0, sales: null },
+      { month: '2026-12', sponsor: { id: expect.any(String), name: 'Hansel n Griddle' }, views: 1, clicks: 1, claimed: 1, redeemed: 0, visits: 0, repeats: 0, sales: null },
     ]);
 
     const csv = await world.app.inject({ method: 'GET', url: '/api/v1/staff/sponsor-report?months=2&format=csv', headers: { host: 'afterclass.localhost', cookie: dean.cookie } });
     expect(csv.headers['content-type']).toMatch(/^text\/csv/);
-    expect(csv.body.split('\r\n').slice(1, 3).map((l) => l.split(',').slice(3).join(','))).toEqual(['1,0,1,1,0,0', '1,1,1,0,0,0']);
+    expect(csv.body.split('\r\n').slice(1, 3).map((l) => l.split(',').slice(3).join(','))).toEqual(['1,0,1,1,0,0,,,', '1,1,1,0,0,0,,,']);
     expect((await report(ana)).status).toBe(403);
   });
 

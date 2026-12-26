@@ -41,6 +41,7 @@
 //   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log AFTERCLASS_GAMES_FILE=/tmp/games.json DATABASE_URL=... node scripts/e2e-platform.mjs
 //   E2E_CHANNEL=chrome uses an installed Chrome; E2E_SHOTS=<folder> saves screenshots of every state.
 import { createRequire } from 'node:module';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { finishFirstRun } from './e2e-first-run.mjs';
@@ -2517,6 +2518,49 @@ try {
     check('after its time it is used until next week', (await text(deal)).includes('Used. Yours again Monday') && (await deal.getByRole('button').count()) === 0, await text(deal));
     await go(staff, `${WEB}/admin/sponsors`);
     check('the desk counts it as activated', (await until(async () => /1 deals taken · 1 activated/.test(await staff.locator('body').innerText()), Boolean)) === true);
+  }
+
+  // ---- A shop's two numbers: activated, and what its register sold (docs/SPONSORS.md §19) ---------------------
+  {
+    const shop = await (await staffContext.request.post(`${WEB}/api/v1/staff/sponsors`, { data: { name: `Bagels ${run}`, category: 'food' } })).json();
+    const token = randomBytes(32).toString('base64url');
+    // The plan is written as Stripe's word would leave it: there is no Stripe here.
+    await sql(
+      `INSERT INTO sponsor_plans (id, sponsor_id, tenant_id, interval, status, stripe_subscription_id, amount_cents, currency, started_at, period_end, live_until, manage_hash, created_at, created_by_user_id, updated_at)
+       SELECT $1, id, $2, 'month', 'active', $1, 4900, 'usd', now(), now() + interval '30 days', now() + interval '30 days', $3, now(), created_by_user_id, now() FROM sponsors WHERE id = $4`,
+      [`plan_${run}`, TENANT, createHash('sha256').update(token).digest('hex'), shop.id],
+    );
+    const shopPage = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+    await go(shopPage, `${WEB}/partners/plan/${token}`);
+    const slips = shopPage.locator('.shs-slip');
+    await slips.first().waitFor();
+    check('a shop sees its deals activated, and no sales while nothing counts them', (await slips.count()) === 1 && /^0\s*deals activated$|^deals activated\s*0$/.test(await text(slips.first())), await text(slips.first()));
+    // The desk types in what the shop's own register says.
+    await go(staff, `${WEB}/admin/sponsors`);
+    const form = staff.locator('form', { hasText: 'Save the month' });
+    const month = (await (await shopPage.request.get(`${WEB}/api/v1/partners/plan/${token}`)).json()).months[0].month;
+    await form.getByLabel('Shop').selectOption({ label: `Bagels ${run}` });
+    await form.getByLabel('Month').fill(month);
+    await form.getByLabel('Orders').fill('18');
+    await form.getByLabel('Dollars, after the discount').fill('$1,512.40');
+    await form.getByRole('button', { name: 'Save the month' }).click();
+    await form.getByText('Saved.').waitFor();
+    const row = staff.locator('tr', { hasText: `Bagels ${run}` }).filter({ hasText: month });
+    await row.first().waitFor();
+    check('the report shows it as the shop\'s own count', /18\s*\$1,512 \(shop\)/.test(await text(row.first())), await text(row.first()));
+    await shopPage.reload();
+    await shopPage.locator('.shs-slip[data-kind="sold"]').waitFor();
+    check('the shop sees its sales beside its activations', /18/.test(await text(shopPage.locator('.shs-slip[data-kind="sold"]'))) && (await text(shopPage.locator('.shs-slip[data-kind="sold"]'))).includes('sales, $1,512'), await text(shopPage.locator('.shs-pair')));
+    await shots(shopPage, 'shop-sales');
+    // Connecting: Square is not set up in this stack, so its answers are played; the press has to leave for Square.
+    await shopPage.route('**/api/v1/partners/plan/*', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), register: { kind: 'square', state: 'off' } } }));
+    await shopPage.route('**/api/v1/partners/plan/*/register', (route) => route.fulfill({ json: { url: `${WEB}/partners/plan/${token}?register=no` } }));
+    await shopPage.reload();
+    await shopPage.getByRole('button', { name: 'Connect Square' }).click();
+    await shopPage.getByText('Not connected. You can do it any time.').waitFor();
+    check('an owner who says no comes back to their page, told so once', !shopPage.url().includes('register='), shopPage.url());
+    await shots(shopPage, 'shop-connect');
+    await shopPage.context().close();
   }
 
   // ---- The campus bracket: staff write a field and put it on, a player votes and sees the split -------------

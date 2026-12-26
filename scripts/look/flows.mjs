@@ -14,7 +14,7 @@
 import { withGames } from '../e2e-games-file.mjs';
 import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
-import { LOOK, PEOPLE } from './seed.mjs';
+import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
 import { VALENTINE } from './valentine.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
@@ -433,6 +433,25 @@ export const FLOWS = [
       await page.locator('.shc[open] .shc-clock').waitFor({ timeout: 5000 });
       await settle(page);
       await shoot('a deal, for the cashier');
+    },
+  },
+  {
+    // A shop's register before it counts: nothing connected, no discount yet, signed out (docs/SPONSORS.md §19).
+    // Only the answer about the register is written here; the plan is the seed's.
+    path: `/partners/plan/${SHOP_TOKEN}`,
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      for (const [state, name] of [['off', 'before the register is connected'], ['no_discount', 'a register with no discount yet'], ['lost', 'a register that signed us out']]) {
+        await page.route('**/api/v1/partners/plan/*', async (route) => {
+          const real = await (await route.fetch()).json();
+          if (!real.months) return route.fulfill({ json: real }); // a commit from before the register
+          await route.fulfill({ json: { ...real, months: real.months.map((m) => ({ ...m, sales: null })), register: { kind: 'square', state } } });
+        });
+        await page.reload();
+        await settle(page);
+        await shoot(name);
+        await page.unroute('**/api/v1/partners/plan/*');
+      }
     },
   },
   // The room behind its keys (docs/ROOM.md §12). Nothing here is saved: a piece is picked, not moved.

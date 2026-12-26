@@ -6,7 +6,7 @@ import { ShopPlan, planFace, planLine, planPrice } from './shop-plan';
 const base: platform.ShopPlanResponse = {
   shop: 'Griddle House', look: { kind: 'pancakes', color: '#e5484d', logo: null }, interval: 'month', status: 'active', live: true, amountCents: 4900, currency: 'usd',
   periodEnd: '2027-03-12T15:00:00.000Z', liveUntil: '2027-03-12T15:00:00.000Z', cancelAtPeriodEnd: false, pausedUntil: null,
-  terms: platform.PLAN_TERMS.month, proof: null,
+  terms: platform.PLAN_TERMS.month, proof: null, months: [{ month: '2027-02', activated: 12, sales: null }], register: null,
 };
 const page = (over: Partial<platform.ShopPlanResponse>, justPaid = false): string =>
   renderToStaticMarkup(<ShopPlan plan={{ ...base, ...over }} token={'t'.repeat(43)} justPaid={justPaid} onChange={() => undefined} />);
@@ -78,5 +78,20 @@ describe("a shop's plan page", () => {
     expect(html).toContain('$399 a year');
     expect(html).not.toContain('Pause');
     expect(planPrice({ ...base, amountCents: null })).toBe('');
+  });
+
+  it('shows its numbers on any plan that was ever paid, and offers the register only while one runs', () => {
+    const off = { register: { kind: 'square', state: 'off' } } as const;
+    expect(page(off)).toContain('Connect Square');
+    expect(page({ ...off, status: 'past_due' })).toContain('Connect Square');
+    const ended = page({ ...off, status: 'ended', live: false });
+    expect(ended).toContain('deals activated');
+    expect(ended).not.toContain('Connect Square');
+    expect(page({ ...off, status: 'pending', live: false })).not.toContain('deals activated');
+  });
+
+  it('says in words when connecting did not happen', () => {
+    const html = renderToStaticMarkup(<ShopPlan plan={base} token={'t'.repeat(43)} justPaid={false} said="Not connected. You can do it any time." onChange={() => undefined} />);
+    expect(html).toContain('role="alert">Not connected. You can do it any time.');
   });
 });

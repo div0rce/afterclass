@@ -45,6 +45,9 @@ async function main(): Promise<void> {
   if (runRivals) every(60_000, 'rivals', runRivals);
   const runPlusSweep = app.runPlusSweep;
   if (runPlusSweep) every(60_000, 'plus-bans', runPlusSweep);
+  // Shops' registers: its own timer, so a register that is slow to answer holds up nothing else.
+  const runRegisters = app.runRegisters;
+  if (runRegisters) every(60_000, 'registers', runRegisters);
   const runPairingSweep = app.runPairingSweep;
   if (runPairingSweep) every(60_000, 'duo-queue', runPairingSweep);
   // Release alerts when a game in the weekly lineup comes out (docs/NOTIFICATIONS.md §13).

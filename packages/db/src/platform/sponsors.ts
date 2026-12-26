@@ -500,6 +500,16 @@ export function sponsors(db: Db) {
       ORDER BY month DESC, s.name, s.id`;
   }
 
+  /** Times one shop's deals were activated, by month since `since` (a YYYY-MM-01 day), at every campus. */
+  async function activated(sponsorId: string, since: string): Promise<Map<string, number>> {
+    const rows = await db.$queryRaw<Array<{ month: string; n: number }>>`
+      SELECT to_char(d.day, 'YYYY-MM') AS month, sum(d.n)::int AS n
+      FROM daily_counters d JOIN sponsor_placements p ON p.id = d.key
+      WHERE d.metric = ${contracts.COUPON_REDEEM_METRIC} AND p.sponsor_id = ${sponsorId} AND d.day >= ${since}::date
+      GROUP BY 1`;
+    return new Map(rows.map((r) => [r.month, r.n]));
+  }
+
   // ---- Sponsored cards in the feed (docs/FEED.md §11) ----
 
   /** The sponsored cards a player was served on a campus day, every spot. */
@@ -812,7 +822,7 @@ export function sponsors(db: Db) {
 
   return {
     openPlan, getPlan, planByHash, listPlans, relinkPlan, notePlan, syncPlan, isPlanSubscription,
-    createSponsor, listSponsors, setLook, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, setDealEvery, codesOf, codeOf, usesOf, activate, purgeCodes, monthly,
+    createSponsor, listSponsors, setLook, getSponsor, createPlacement, getPlacement, listPlacements, live, approve, end, count, totals, claim, setDealEvery, codesOf, codeOf, usesOf, activate, purgeCodes, monthly, activated,
     served, serve, seen, purgeShows, setCustomer, customerOf, createInvoice, getInvoice, listInvoices, invoiceAtStripe, invoiceSent, syncInvoice, voidInvoice,
   };
 }

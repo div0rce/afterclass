@@ -169,7 +169,7 @@ Only to run Afterclass and its games:
   skipped, never the text. Staff may also use it to draft shop item descriptions, which they edit
   before anything is published.
 
-**Sponsors** get no data about you. A sponsor's link goes through our counter and opens their site without telling it who you are or which page you came from (once there, their own policy applies). A sponsor's image is served from Afterclass, never from the sponsor. If you activate a shop's deal, whoever you show your screen to sees the deal and your Afterclass name; we send the shop nothing about you. A shop that pays by invoice gives its billing email to Stripe through us; we do not keep it.
+**Sponsors** get no data about you. A sponsor's link goes through our counter and opens their site without telling it who you are or which page you came from (once there, their own policy applies). A sponsor's image is served from Afterclass, never from the sponsor. If you activate a shop's deal, whoever you show your screen to sees the deal and your Afterclass name; we send the shop nothing about you. A shop that pays by invoice gives its billing email to Stripe through us; we do not keep it. A shop can let us count its sales from its own register: we read finished orders there and keep only the number, day and total of those with the Afterclass discount, never a customer, card or item, and we do not connect one to you.
 
 These providers process data only to provide their service to us; how long they keep it is set by their own
 policies. We may disclose data if the law requires it, or to protect people's safety.

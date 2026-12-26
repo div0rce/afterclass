@@ -560,10 +560,14 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       const asked = Number(query['months'] ?? REPORT_MONTHS);
       const months = Number.isInteger(asked) ? Math.min(Math.max(asked, 1), REPORT_MONTHS_MAX) : REPORT_MONTHS;
       const since = reportSince(platform.now(), months);
-      const rows = await repo.sponsors.monthly(since, account.role === 'operator' ? null : account.tenantId);
-      const out: contracts.SponsorMonth[] = rows.map((r) => ({
-        month: r.month, sponsor: { id: r.sponsorId, name: r.sponsorName }, views: r.views, clicks: r.clicks, claimed: r.claimed, redeemed: r.redeemed, visits: r.visits, repeats: r.repeats,
-      }));
+      const campus = account.role === 'operator' ? null : account.tenantId;
+      const [rows, sold] = await Promise.all([repo.sponsors.monthly(since, campus), repo.registers.sales({ since, tenantId: campus, sponsorId: null })]);
+      const out = contracts.withSales(
+        rows.map((r) => ({
+          month: r.month, sponsor: { id: r.sponsorId, name: r.sponsorName }, views: r.views, clicks: r.clicks, claimed: r.claimed, redeemed: r.redeemed, visits: r.visits, repeats: r.repeats, sales: null,
+        })),
+        sold,
+      );
       noStore(reply);
       if (query['format'] === 'csv') {
         return reply

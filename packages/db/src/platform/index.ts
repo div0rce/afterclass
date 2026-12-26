@@ -39,6 +39,7 @@ import { passing } from './passing.js';
 import { plus } from './plus.js';
 import { progress } from './progress.js';
 import { push } from './push.js';
+import { registers } from './registers.js';
 import { releases } from './releases.js';
 import { rivals } from './rivals.js';
 import { rps } from './rps.js';
@@ -96,6 +97,7 @@ export function createPlatformRepository(db: Db) {
     plus: plus(db),
     progress: progress(db),
     push: push(db),
+    registers: registers(db),
     releases: releases(db),
     rivals: rivals(db),
     rps: rps(db),
@@ -142,6 +144,7 @@ export { INVITES_PER_DAY } from './invites.js';
 export type { GameReward, InvitedRow, InviteRewards, InvitesOverview, Season } from './invites.js';
 export type { NotificationRow, PlayerStats } from './progress.js';
 export type { SchoolPatch, SchoolRow } from './schools.js';
+export type { RegisterRow, RegisterSalesRow } from './registers.js';
 export type { CouponRow, DealUseRow, InvoiceAtStripe, InvoiceRow, PlanAtStripe, PlanRow, LineTotals, PlacementInput, PlacementRow, SponsorMonthRow, SponsorRow, SponsorShowRow } from './sponsors.js';
 export type { GameWindow, ScoreRow } from './scores.js';
 export type { FriendRequestResult, FriendsOverview, RelationKind } from './social.js';
