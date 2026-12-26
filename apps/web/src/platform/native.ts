@@ -81,6 +81,12 @@ export function tabs(on: boolean): void {
   void ask({ do: 'tabs', on });
 }
 
+/**
+ * Back from sign-in to the app's own screen it was opened over. True once the app has done it; false when
+ * there is no such screen, and outside the app.
+ */
+export const backInApp = async (): Promise<boolean> => (await ask({ do: 'back' })) === true;
+
 const allowed = (answer: unknown): Allowed | null => (answer === 'on' || answer === 'off' || answer === 'ask' ? answer : null);
 
 /** Whether iOS lets Afterclass notify on this phone; null outside the app. */

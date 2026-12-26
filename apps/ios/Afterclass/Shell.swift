@@ -1,6 +1,5 @@
-// What the player sees: a real tab bar, and on each tab the site's page or a screen drawn in Swift. The
-// two things a page cannot draw for itself live here too: the "no signal" screen and the key that opens
-// a copied sign-in link.
+// What the player sees: first run, or a real tab bar with the site's page or a screen drawn in Swift on each
+// tab. The one thing a page cannot draw for itself lives here too: the "no signal" screen.
 import SwiftUI
 import UIKit
 
@@ -8,6 +7,28 @@ struct Shell: View {
     @StateObject private var router = Router()
     @Environment(\.scenePhase) private var phase
     @State private var views = Views()
+
+    var body: some View {
+        Group {
+            switch router.door {
+            case .wait: Opening()
+            case .lost: ZStack { Look.night.ignoresSafeArea(); Lost { Task { await router.session.refresh() } } }
+            case .start: Start(router: router).id(router.openings)
+            case .app: Tabs(router: router)
+            }
+        }
+        .background(Counted(views: views, router: router, session: router.session, awake: phase == .active))
+        .environmentObject(router)
+        .environmentObject(router.session)
+        #if DEBUG
+        .task { await Rehearsal.play(on: router) }
+        #endif
+    }
+}
+
+/// The three tabs, for a player past first run.
+private struct Tabs: View {
+    @ObservedObject var router: Router
 
     var body: some View {
         // Through `select`, so a second tap on the tab that is up goes back to its front page.
@@ -24,13 +45,7 @@ struct Shell: View {
         .tint(Color(hex: room(router.tab).color))
         .sensoryFeedback(.selection, trigger: router.tab)
         .overlay { RideOver(motion: router.motion) }
-        .background(Counted(views: views, router: router, session: router.session, awake: phase == .active))
         .modifier(PassingCarried())
-        .environmentObject(router)
-        .environmentObject(router.session)
-        #if DEBUG
-        .task { await Rehearsal.play(on: router) }
-        #endif
     }
 
     private static let icons = Dictionary(uniqueKeysWithValues: MainTab.allCases.map { ($0, Pixels.image(room($0).icon)) })
@@ -84,10 +99,10 @@ private struct Stand: View {
 
     @ViewBuilder
     private var front: some View {
-        switch Front.face(tab, session.who) {
+        switch Front.face(tab, session.who, unreached: session.unreached) {
         case .web: WebStand(browser: router.browser(tab))
         case .swift: Fronts(tab: tab)
-        case .wait: ZStack { Look.night.ignoresSafeArea(); Mark() }
+        case .wait: Opening()
         }
     }
 }
@@ -96,15 +111,14 @@ private struct Stand: View {
 struct WebStand: View {
     @ObservedObject var browser: Browser
     @EnvironmentObject private var router: Router
-    @Environment(\.scenePhase) private var phase
-    @State private var copiedLink = false
+    @EnvironmentObject private var session: Session
 
     private var showing: Bool { browser.ready && !browser.lost }
     /// The tab bar steps aside for a page that wants the whole screen or has no bar. While a page is on its way or
-    /// lost the bar stays, so there is always somewhere to go; only the app's very first page comes up without it.
+    /// lost the bar stays, so there is always somewhere to go and it never comes and goes as the app opens.
     private var bare: Bool {
         if browser.lost { return false }
-        return browser.ready ? !browser.tabs || browser.bleed : browser.tab == .feed
+        return browser.ready && (!browser.tabs || browser.bleed)
     }
 
     var body: some View {
@@ -123,18 +137,12 @@ struct WebStand: View {
                 .opacity(showing ? 1 : 0)
             if browser.lost {
                 Lost { browser.again() }
-            } else if !browser.ready {
-                Mark().accessibilityLabel("Afterclass")
+            } else if !browser.drawn {
+                Opening()
             }
         }
         .overlay(alignment: .top) {
             if showing && browser.edge && !browser.bleed { Shade(color: browser.tint.map(Color.init(uiColor:)) ?? Look.night) }
-        }
-        .overlay(alignment: .bottom) {
-            if copiedLink && !browser.lost && browser.path.hasPrefix("/signin") {
-                Key(title: "Open copied link") { browser.openCopiedLink() }
-                    .padding(.bottom, 24)
-            }
         }
         // Never taken back when the page goes off screen: a tab that asked for its bar again behind the player's back
         // came up with it, dropped it a moment later, and the page jumped.
@@ -143,10 +151,7 @@ struct WebStand: View {
         .onChange(of: browser.ready || browser.lost, initial: true) { _, there in
             if there { router.arrived(browser.tab) }
         }
-        .onChange(of: phase) { _, now in
-            // Asks only whether a link is there; reading it waits for the tap.
-            if now == .active { copiedLink = UIPasteboard.general.hasURLs }
-        }
+        .onChange(of: browser.ready && browser.edge) { _, ours in if ours { session.arrived() } }
     }
 }
 
@@ -161,6 +166,17 @@ struct Shade: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The night and the mark, until there is something to show. In the middle of the glass, with the bar or without it,
+/// so it stands still from the app's first frame to its first page.
+struct Opening: View {
+    var body: some View {
+        ZStack { Look.night; Mark() }
+            .ignoresSafeArea()
+            .accessibilityElement()
+            .accessibilityLabel("Afterclass")
     }
 }
 

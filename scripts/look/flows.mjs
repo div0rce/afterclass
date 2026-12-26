@@ -23,6 +23,13 @@ const step = (page, name) => page.locator('.st-slide:not([inert]) .st-title, .ch
 /** Whether first run is the one flow it is now; a commit from before that had a tour here, and is left alone. */
 const oneFlow = (page) => page.locator('.st-panel').waitFor({ timeout: 10000 }).then(() => true, () => false);
 
+/** Whether first run opens on Afterclass, or still (a commit from before that) on a game's own step. */
+const opening = async (page) => {
+  const key = page.locator('.st-slide:not([inert])').getByRole('button', { name: /^(Take your seat|I have an account)$/ });
+  await key.waitFor({ timeout: 10000 });
+  return (await key.textContent()) === 'Take your seat';
+};
+
 // ---- Playable moments (docs/MOMENTS.md) --------------------------------------------------------------
 // Which card a player is dealt is a draw, so the reel is answered here with one of each: what is
 // photographed is how each game's moment is drawn, before a try and after. That the real reel deals
@@ -87,16 +94,20 @@ async function quadInPlay({ page, settle, shoot, db }) {
 }
 
 export const FLOWS = [
-  // A visitor: a pixel, the email and the code.
+  // A visitor: the opening, the email and the code.
   {
     path: '/start',
     as: 'out',
     async walk({ page, settle, shoot }) {
       if (!(await oneFlow(page))) return;
-      await step(page, 'One pixel is yours.');
-      await settle(page);
-      await shoot('a pixel');
-      await page.getByRole('button', { name: 'Gold' }).click();
+      if (await opening(page)) {
+        await settle(page);
+        await shoot('the opening');
+        await page.getByRole('button', { name: 'Take your seat' }).click();
+      } else {
+        // A commit from before Dec 26 opened on a pixel to place.
+        await page.getByRole('button', { name: 'I have an account' }).click();
+      }
       await step(page, 'Your seat is open.');
       await settle(page);
       await shoot('the email');
@@ -192,14 +203,10 @@ export const FLOWS = [
       await page.locator('.ch-maker').getByRole('button', { name: 'Skip' }).click();
 
       // This stack sends no texts, so there is no phone step (the platform suite walks it).
-      await step(page, 'Say what nobody else says.');
-      await settle(page);
-      await shoot('the daily, tried');
-      await page.getByRole('button', { name: 'Pepperoni' }).click();
-      await shoot('the daily, the answer everybody gave');
-      await page.getByRole('button', { name: 'Pineapple' }).click();
-      await shoot('the daily, an answer of your own');
-
+      // A commit from before Dec 26 taught the daily first.
+      const before = page.getByRole('button', { name: 'Pineapple' });
+      await page.locator('.st-picks').or(before).first().waitFor({ timeout: 10000 });
+      if (await before.count()) await before.click();
       await step(page, 'This room is yours.');
       await settle(page);
       await shoot('the room, empty');

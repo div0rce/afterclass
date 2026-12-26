@@ -5,22 +5,27 @@
 // drawn in it, so going from one to the next only slides what is below: on is from the right, back from the
 // left. The lounge is never built again on the way.
 import './start.css';
-import Link from 'next/link';
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { useStepBack } from './first-back';
+import { useFrame } from './first-frame';
 import { Sprite } from './pixels';
 import { Lounge, type LoungeProps } from './lounge';
 import { bleed } from './native';
 import { roomStyle } from './ui';
 
 /** Every screen of first run, left to right. Which way a change slides comes from here. */
-export const SCREENS = ['wait', 'pixel', 'email', 'code', 'link', 'name', 'class', 'look', 'phone', 'daily', 'room', 'in'] as const;
+export const SCREENS = ['wait', 'welcome', 'email', 'code', 'link', 'name', 'class', 'look', 'phone', 'room', 'in'] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /** One screen: what to do, and what the lounge does meanwhile. */
 export interface View {
   readonly screen: Screen;
-  readonly title: string;
+  readonly title: ReactNode;
   readonly body: ReactNode;
+  /** One step back from here, for a screen that has something behind it. There is no other way back in first run. */
+  readonly back?: (() => void) | undefined;
+  /** What a tap on the scene does: the same as the way on, for whoever goes for the seat itself. */
+  readonly onScene?: () => void;
   readonly lounge: LoungeProps;
   /** The name on the sticker by the seat. */
   readonly tag?: string | undefined;
@@ -32,54 +37,24 @@ export interface View {
 
 /** How long an old screen takes to leave: the length of st-out in start.css. */
 const LEAVES_MS = 170;
-const SLIDES_MS = 280;
 
-const still = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const Back = createContext<(() => void) | undefined>(undefined);
+/** One step back from the screen this is on, or undefined where there is nothing behind it. */
+export const useBack = (): (() => void) | undefined => useContext(Back);
 
-/** The row at the thumb: back at the left, the way on beside it. */
-export function Keys({ back, children }: { readonly back?: (() => void) | string | undefined; readonly children?: ReactNode }): ReactElement {
-  const mark = <Sprite name="undo" size={22} />;
+/** The row at the thumb: the one way back at the left, where there is one, and the way on beside it. */
+export function Keys({ children }: { readonly children?: ReactNode }): ReactElement {
+  const back = useBack();
   return (
     <div className="st-keys">
-      {typeof back === 'string' ? (
-        <Link className="st-back" href={back} aria-label="Back">
-          {mark}
-        </Link>
-      ) : back ? (
+      {back ? (
         <button type="button" className="st-back" aria-label="Back" onClick={back}>
-          {mark}
+          <Sprite name="undo" size={22} />
         </button>
       ) : null}
       {children}
     </div>
   );
-}
-
-/**
- * The part of the window that can be seen, as CSS sizes on the frame: with an on-screen keyboard up, the
- * frame ends where the keyboard starts, so the field and its key are always in view.
- */
-function useSeen(): React.RefObject<HTMLDivElement | null> {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const seen = window.visualViewport;
-    const el = ref.current;
-    if (!seen || !el) return undefined;
-    const fit = (): void => {
-      // Pinched in to read something: leave the page alone.
-      if (seen.scale > 1.01) return;
-      el.style.setProperty('--st-h', `${Math.round(seen.height)}px`);
-      el.style.setProperty('--st-y', `${Math.round(seen.offsetTop)}px`);
-    };
-    fit();
-    seen.addEventListener('resize', fit);
-    seen.addEventListener('scroll', fit);
-    return () => {
-      seen.removeEventListener('resize', fit);
-      seen.removeEventListener('scroll', fit);
-    };
-  }, []);
-  return ref;
 }
 
 interface Slide {
@@ -88,36 +63,41 @@ interface Slide {
 }
 
 export function First({ view }: { readonly view: View }): ReactElement {
-  const frame = useSeen();
-  const { screen, title, body, lounge, tag, along, over } = view;
+  const { screen, title, body, back, onScene, lounge, tag, along, over } = view;
+  const frame = useRef<HTMLDivElement>(null);
+  const scene = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  useFrame(frame, scene, panel);
   // In the iPhone app the lounge goes up behind the island (start.css pads for it and the home bar).
   useEffect(() => {
     bleed(true);
     return () => bleed(false);
   }, []);
+  const [from, setFrom] = useState<'right' | 'left' | null>(null);
+  const press = useStepBack(screen, from === 'right', back);
   const node = (
-    <>
+    <Back value={back ? press : undefined}>
       {title ? (
         <h1 className="st-title" tabIndex={-1}>
           {title}
         </h1>
       ) : null}
       {body}
-    </>
+    </Back>
   );
 
   // The screen that was here a moment ago stays, untouchable, while it slides away.
   const [here, setHere] = useState<Slide>({ screen, node });
   const [gone, setGone] = useState<(Slide & { readonly on: boolean }) | null>(null);
-  const [from, setFrom] = useState<'right' | 'left' | null>(null);
   const [drawn, setDrawn] = useState(view);
   if (drawn !== view) {
     setDrawn(view);
     if (here.screen !== screen) {
       const on = SCREENS.indexOf(screen) > SCREENS.indexOf(here.screen);
       // Out of waiting there is nothing to slide away from.
-      setGone(here.screen === 'wait' ? null : { ...here, on });
-      setFrom(here.screen === 'wait' ? null : on ? 'right' : 'left');
+      const waited = here.screen === 'wait';
+      setGone(waited ? null : { ...here, on });
+      setFrom(waited ? null : on ? 'right' : 'left');
     }
     setHere({ screen, node });
   }
@@ -127,23 +107,10 @@ export function First({ view }: { readonly view: View }): ReactElement {
     return () => clearTimeout(timer);
   }, [gone]);
 
-  // The panel grows or shrinks to the next screen instead of jumping, and the lounge rides on it.
-  const panel = useRef<HTMLElement>(null);
-  const tall = useRef(0);
-  const shown = useRef(screen);
-  useLayoutEffect(() => {
-    const el = panel.current;
-    if (!el) return;
-    const now = el.offsetHeight;
-    if (shown.current !== screen && tall.current && Math.abs(now - tall.current) > 1 && typeof el.animate === 'function' && !still()) {
-      el.animate([{ height: `${tall.current}px` }, { height: `${now}px` }], { duration: SLIDES_MS, easing: 'cubic-bezier(0.3, 0.9, 0.3, 1)' });
-    }
-    tall.current = now;
-  });
-
   // A new screen starts at its field where there is a keyboard, and at its heading for everyone else, so
   // a phone's keyboard does not come up over a screen nobody has seen yet. The code is the exception: it
   // is all there is to do, and the phone offers it over the keyboard.
+  const shown = useRef(screen);
   useEffect(() => {
     if (shown.current === screen) return;
     shown.current = screen;
@@ -156,7 +123,7 @@ export function First({ view }: { readonly view: View }): ReactElement {
   return (
     <div ref={frame} className="st" style={roomStyle('account')} data-screen={screen}>
       <title>{screen === 'email' || screen === 'code' || screen === 'link' ? 'Sign in · Afterclass' : 'Start · Afterclass'}</title>
-      <div className="st-scene">
+      <div ref={scene} className="st-scene" onClick={onScene}>
         <Lounge {...lounge} />
         {tag ? (
           <span className="st-tag" style={{ '--st-long': Math.max(tag.length, 12) } as CSSProperties} aria-hidden="true">

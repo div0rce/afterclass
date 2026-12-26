@@ -1,0 +1,272 @@
+// First run (docs/IOS.md §1l): one flow, left to right, from the first open into the app. You see what Afterclass
+// is on the lounge's own screen, sign in to the seat that is kept for you, say who you are and put something in your
+// room. No game is explained here: each does that itself the first time it is opened. The same screens and words as
+// the site's (apps/web/src/platform/start.tsx, first.tsx). Everything happens in one lounge (Lounge.swift) that
+// stays up the whole way; the steps slide by under it. What each step does is in StartSteps.swift and what it asks
+// the server in StartFlow.swift.
+import SwiftUI
+import UIKit
+
+struct Start: View {
+    /// Every screen, left to right. Which way a change slides comes from here.
+    enum Screen: Int, CaseIterable {
+        case wait, welcome, email, code, name, year, look, phone, room, done
+    }
+
+    @ObservedObject private var session: Session
+    @StateObject private var flow: Flow
+    @Environment(\.accessibilityReduceMotion) private var calm
+    /// The screen that is drawn. It follows `flow.screen` a moment behind, once it is known which way to go.
+    @State private var shown = Screen.wait
+    @State private var onward = true
+    /// How tall the step is that is drawn, so the panel grows to it instead of jumping.
+    @State private var tall: CGFloat = 0
+    /// How tall the phone is, whatever is up over it.
+    @State private var glass: CGFloat = 0
+    /// What the lounge and the opening's lines keep time by. Held, not watched: a beat redraws only those two.
+    @State private var tempo = Tempo()
+    /// A keyboard is up, and there is half a screen left: the field, what it says back, the key and, over them, the
+    /// face being named.
+    @State private var typing = false
+
+    init(router: Router) {
+        session = router.session
+        _flow = StateObject(wrappedValue: Flow(router: router))
+    }
+
+    var body: some View {
+        GeometryReader { space in
+            let safe = space.safeAreaInsets
+            let seen = space.size.height + safe.top
+            let fit = Fit(wide: space.size.width, small: glass > 0 && glass <= 700, typing: typing)
+            VStack(spacing: 0) {
+                scene(fit)
+                panel(fit, most: seen - 96)
+            }
+            // With a keyboard up it would be drawn across their faces.
+            .overlay(alignment: .top) { if let along = flow.along { Along(at: along.at, of: along.of, calm: calm).opacity(typing ? 0 : 1) } }
+            .accessibilityHidden(shown == .look)
+            // A finger drawn down puts the keyboard away.
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onChange { if typing, $0.translation.height > 36 { Self.settle() } })
+        }
+        .background { Look.night.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { glass = $0 }.ignoresSafeArea() }
+        .overlay { maker }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .onChange(of: flow.screen, initial: true) { _, next in turn(to: next) }
+        .onChange(of: session.who, initial: true) { flow.met() }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard let screen = note.object as? UIScreen, let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            // The bar that stands in for a keyboard while a real one is plugged in is no reason to make room.
+            let up = screen.bounds.height - frame.minY > 120
+            withAnimation(calm ? nil : .timingCurve(0.3, 0.9, 0.3, 1, duration: 0.26)) { typing = up }
+        }
+        .task(id: flow.stuck) { await flow.unstick() }
+        .task { await flow.arrive() }
+        .task { await flow.tune() }
+    }
+
+    /// Puts the keyboard away, whichever field it is up for.
+    static func settle() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    // MARK: Going on and back
+
+    private func turn(to next: Screen) {
+        guard next != shown else { return }
+        // Out of waiting there is nothing to slide away from.
+        if shown == .wait || calm { shown = next } else {
+            onward = next.rawValue > shown.rawValue
+            // What is leaving has to hear which way before it goes.
+            Task { withAnimation(.timingCurve(0.2, 0.9, 0.25, 1, duration: 0.28)) { shown = flow.screen } }
+        }
+        AccessibilityNotification.ScreenChanged().post()
+    }
+
+    private var slide: AnyTransition {
+        .asymmetric(
+            insertion: .move(edge: onward ? .trailing : .leading),
+            removal: .move(edge: onward ? .leading : .trailing).combined(with: .opacity).animation(.easeIn(duration: 0.17))
+        )
+    }
+
+    // MARK: The lounge
+
+    private func scene(_ fit: Fit) -> some View {
+        Lounge(tempo: tempo, channel: flow.channel, seat: flow.seat, near: flow.screen == .name, typing: typing, cheer: flow.cheer, party: flow.screen == .done)
+            .ignoresSafeArea(.container, edges: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            // The way on, for whoever goes for the seat itself; and a tap beside a field puts the keyboard away.
+            .onTapGesture {
+                guard flow.screen == .welcome else { return Self.settle() }
+                Native.feel("tap")
+                flow.sit()
+            }
+            .overlay(alignment: .bottom) {
+                if let tag = flow.tag { Sticker(name: tag, wide: fit.wide, calm: calm).padding(.bottom, 12) }
+            }
+    }
+
+    // MARK: The panel
+
+    private func panel(_ fit: Fit, most: CGFloat) -> some View {
+        ScrollView {
+            ZStack(alignment: .top) {
+                let screen = shown
+                step(screen, fit)
+                    .padding(.top, fit.typing ? 12 : fit.small ? 14 : 20)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, fit.typing ? 8 : 16)
+                    .frame(maxWidth: 480, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured(screen, $0) }
+                    .frame(maxWidth: .infinity)
+                    .id(screen)
+                    .transition(slide)
+            }
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .scrollDisabled(tall <= most)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(tall, max(0, most)))
+        .background(Look.night.ignoresSafeArea())
+        .padding(.top, 4)
+        .background(Look.ink)
+    }
+
+    private func measured(_ screen: Screen, _ now: CGFloat) {
+        guard screen == shown, now != tall else { return }
+        withAnimation(calm || tall == 0 ? nil : .timingCurve(0.3, 0.9, 0.3, 1, duration: 0.28)) { tall = now }
+    }
+
+    private func step(_ screen: Screen, _ fit: Fit) -> some View {
+        VStack(alignment: .leading, spacing: fit.typing ? 8 : fit.small ? 10 : 14) {
+            if screen == .welcome { Opening(tempo: tempo, shows: flow.shows, fit: fit, calm: calm) }
+            // The sticker on the person says what is being picked, once there is no room for both.
+            if let title = flow.title(screen), !(fit.typing && screen == .name) {
+                Text(title)
+                    .font(Look.display(min(29.6, max(21.6, fit.wide * 0.066))))
+                    .foregroundStyle(Look.paper)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            switch screen {
+            case .wait:
+                Bones(calm: calm)
+                if let problem = flow.problem { Notice(text: problem, tone: .bad).id(problem) }
+            case .welcome: WelcomeStep(flow: flow)
+            case .email: EmailStep(flow: flow)
+            case .code: CodeStep(flow: flow)
+            case .name: NameStep(flow: flow, fit: fit)
+            case .year: YearStep(flow: flow)
+            // The maker is over all of it.
+            case .look: Color.clear.frame(height: 220)
+            case .phone: PhoneStep(flow: flow)
+            case .room: RoomStep(flow: flow, fit: fit)
+            case .done: DoneStep(flow: flow)
+            }
+        }
+    }
+
+    // MARK: The character maker
+
+    /// The maker fills the glass. Skip keeps the character their name gave them.
+    @ViewBuilder
+    private var maker: some View {
+        if shown == .look, let card = flow.account?.card, let look = card.look {
+            Maker(handle: card.handle, saved: look, made: flow.account?.characterMade ?? false, title: "Make it you", onDone: { flow.next() }) {
+                Button("Skip") { flow.next() }.buttonStyle(Knob(word: true))
+            }
+            .transition(slide)
+        }
+    }
+}
+
+extension Start {
+    /// What the steps are laid out by: how wide the phone is, whether there is little to see of it, and whether half
+    /// of that is under a keyboard.
+    struct Fit {
+        let wide: CGFloat
+        let small: Bool
+        let typing: Bool
+    }
+}
+
+// MARK: - Pieces of the frame
+
+private extension Start {
+    /// How far along: one segment to a screen, the one you are on blinking.
+    struct Along: View {
+        let at: Int
+        let of: Int
+        let calm: Bool
+
+        var body: some View {
+            HStack(spacing: 4) {
+                ForEach(0 ..< of, id: \.self) { i in
+                    if i == at, !calm {
+                        TimelineView(.periodic(from: .now, by: 0.55)) { tick in
+                            segment(lit: true).opacity(Int(tick.date.timeIntervalSinceReferenceDate / 0.55) % 2 == 0 ? 1 : 0.55)
+                        }
+                    } else {
+                        segment(lit: i <= at)
+                    }
+                }
+            }
+            .padding(.top, 10)
+            .padding(.horizontal, 12)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Step \(at + 1) of \(of)")
+        }
+
+        private func segment(lit: Bool) -> some View {
+            Rectangle().fill(lit ? Slab.room : Color(hex: 0x6D5FE0))
+                .overlay(Rectangle().strokeBorder(Look.ink, lineWidth: 2))
+                .frame(height: 8)
+        }
+    }
+
+    /// The name on a sticker by the seat. The longer it is the smaller it is set.
+    struct Sticker: View {
+        let name: String
+        let wide: CGFloat
+        let calm: Bool
+        @State private var stuck = false
+
+        var body: some View {
+            Text("@\(name)")
+                .font(.custom("DelaGothicOne-Regular", fixedSize: min(20.8, max(11.2, 1.18 * wide / CGFloat(max(name.count, 12))))))
+                .foregroundStyle(Look.ink)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 14)
+                .padding(.top, 7)
+                .padding(.bottom, 9)
+                .background(Look.paper, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Look.ink, lineWidth: 3))
+                .rotationEffect(.degrees(-2))
+                .scaleEffect(calm || stuck ? 1 : 0.6)
+                .padding(.horizontal, 12)
+                .accessibilityHidden(true)
+                .onAppear { withAnimation(.timingCurve(0.2, 1.5, 0.4, 1, duration: 0.18)) { stuck = true } }
+        }
+    }
+
+    /// The panel before anybody knows who is here: the shapes of a heading, a field and a key.
+    struct Bones: View {
+        let calm: Bool
+
+        var body: some View {
+            TimelineView(.periodic(from: .now, by: 0.55)) { tick in
+                VStack(alignment: .leading, spacing: 14) {
+                    RoundedRectangle(cornerRadius: 10).fill(Look.deck).frame(width: 220, height: 32)
+                    RoundedRectangle(cornerRadius: 16).fill(Look.deck).frame(height: 56)
+                    RoundedRectangle(cornerRadius: 16).fill(Look.deck2).frame(height: 56)
+                }
+                .opacity(calm || Int(tick.date.timeIntervalSinceReferenceDate / 0.55) % 2 == 0 ? 1 : 0.55)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Loading")
+        }
+    }
+}

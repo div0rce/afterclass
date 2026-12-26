@@ -24,13 +24,14 @@ enum Front {
     }
 
     /// The feed is only for a player past first run; the arcade is for a visitor too. Each tab has its own rule.
-    static func face(_ tab: MainTab, _ who: Session.Who) -> Face {
+    /// When the session could not be read (`unreached`), the site's page comes up: it says there is no signal, or shows the wall.
+    static func face(_ tab: MainTab, _ who: Session.Who, unreached: Bool) -> Face {
         switch tab {
         case .feed:
             switch who {
-            case .unknown: .wait
+            case .unknown: unreached ? .web : .wait
             case .nobody: .web
-            case .player(let account): account.settled ? .swift : .web
+            case .player(let account): account.finished ? .swift : .web
             }
         case .arcade: .swift
         // For everyone, and from the start: signed out it is a shut door with the way in on it, and until the session is read a floor on its way.
@@ -138,8 +139,8 @@ struct BackKey: View {
     }
 }
 
-/// A page of the site opened over a front drawn in Swift, with its own history and the way back.
-private struct WebPage: View {
+/// A page of the site opened over something drawn in Swift, with its own history and the way back.
+struct WebPage: View {
     let url: URL
     @EnvironmentObject private var router: Router
     @Environment(\.dismiss) private var dismiss

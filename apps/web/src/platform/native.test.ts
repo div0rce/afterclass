@@ -1,7 +1,7 @@
 // What a page asks the iPhone app for, against a stand-in for the shell's bridge.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { push } from '@quad/core';
-import { answerPresses, bleed, feel, inShell, notifyState, pressAnswers, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, syncRemind, turnRemindOff, turnRemindOn } from './native';
+import { answerPresses, backInApp, bleed, feel, inShell, notifyState, pressAnswers, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, syncRemind, turnRemindOff, turnRemindOn } from './native';
 
 type Message = Record<string, unknown>;
 const stored = new Map<string, string>();
@@ -29,6 +29,7 @@ describe('outside the app', () => {
     expect(inShell()).toBe(false);
     expect(() => feel('tap')).not.toThrow();
     expect(await notifyState()).toBeNull();
+    expect(await backInApp()).toBe(false);
     expect(await turnRemindOn({ at: new Date(), nextOpens: new Date() })).toBeNull();
     expect(remindOn()).toBe(false);
     expect(await remindAfter(new Date(), new Date())).toBe(false);
@@ -125,6 +126,19 @@ describe('inside the app', () => {
     bleed(false);
     await Promise.resolve();
     expect(seen.at(-1)).toEqual({ do: 'bleed', on: false });
+  });
+
+  it('back from sign-in is done by the app only when it says so', async () => {
+    const seen = shell(() => true);
+    expect(await backInApp()).toBe(true);
+    expect(seen).toEqual([{ do: 'back' }]);
+    shell(() => false);
+    expect(await backInApp()).toBe(false);
+    // A shell from before it knew the question refuses it.
+    shell(() => {
+      throw new Error('unknown');
+    });
+    expect(await backInApp()).toBe(false);
   });
 
   it('a refusal turns nothing on and holds nothing', async () => {

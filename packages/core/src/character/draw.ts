@@ -10,8 +10,8 @@ import { CLOTH, EYE, FRAMES, HAIR, INK, LIPS, METAL, PAINT, SKIN, TILES, light, 
 export type Size = 'big' | 'room';
 /**
  * What the big picture's person is doing. `sit` is on something low, facing us: its top edge goes at row
- * `SEAT` and the soles are at row 53, whatever the person's height. `play` and `laugh` sit too, with a game
- * pad in both hands, and with one arm up and one on the belly. `cheer` stands. Someone in a wheelchair stays
+ * `SEAT` and the soles are at row 53, whatever the person's height. `play` and `laugh` sit too, with a
+ * phone in both hands, and with one arm up and one on the belly. `cheer` stands. Someone in a wheelchair stays
  * in it, in every pose.
  */
 export type Pose = 'stand' | 'sit' | 'play' | 'laugh' | 'cheer';
@@ -141,7 +141,7 @@ function stack(p: Picks, size: Size, pose: Pose): { layers: Layer[]; height: num
   add(`piercing.${p.piercing}`, { feature: true, dy: BY_THE_MOUTH.piercing.has(p.piercing) ? mouth : IN_THE_NOSE.has(p.piercing) ? nose : 0 });
   if (chair) add('chair.front');
   // Arms that do something are in front of everything: the body, and long hair.
-  if (pose === 'play') add('pad', { dy: -up });
+  if (pose === 'play') add('phone', { dy: -up });
   if (left) add(`arm.${left}.0.${SLEEVES[p.top]}.${p.build}`, { dy: -up });
   if (right) add(`arm.${right}.1.${SLEEVES[p.top]}.${p.build}`, { dy: -up });
   if (cane) add(`cane.${p.move - 2}.${p.build}.${height}`, { dy: -up });
