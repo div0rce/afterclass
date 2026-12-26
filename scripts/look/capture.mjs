@@ -8,12 +8,13 @@
 //
 //   E2E_URL=http://afterclass.localhost:8088 E2E_API_LOG=api.log DATABASE_URL=... LOOK_OUT=<folder> node scripts/look/capture.mjs
 //   LOOK_ONLY=/arcade,/room photographs only those pages. LOOK_MAIL=<apps/api/dist of the stack> adds its emails.
+//   LOOK_GAMES=<the stack's own games file> lets a flow turn on a game that is still off (scripts/look/flows.mjs).
 //
 // The database must be a fresh local one (migrated, with the campus row): the seed signs its own
 // accounts up, and the same accounts on the same build give the same pictures.
 /* global document */
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
@@ -30,6 +31,7 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const OUT = process.env.LOOK_OUT;
 const ONLY = process.env.LOOK_ONLY?.split(',').map((s) => s.trim());
 const MAIL = process.env.LOOK_MAIL;
+const GAMES = process.env.LOOK_GAMES;
 const TENANT = process.env.E2E_TENANT_ID ?? 'ten_rutgers';
 if (!API_LOG || !DATABASE_URL || !OUT) {
   console.error('E2E_API_LOG, DATABASE_URL and LOOK_OUT are required (see the top of this file).');
@@ -50,6 +52,13 @@ const APP_AGENT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleW
 const TALLEST = 6000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const slug = (s) => s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home';
+
+/** Lay games over the stack's games file, which it reads on every request; `games({})` puts it back. */
+const gamesFile = GAMES ? JSON.parse(readFileSync(GAMES, 'utf8')) : null;
+const games = (over) => {
+  if (!gamesFile) throw new Error('LOOK_GAMES has to name the games file this stack reads');
+  writeFileSync(GAMES, JSON.stringify({ ...gamesFile, ...over }));
+};
 
 // The pages this stack has. LOOK_APP is its own apps/web/src/app when the stack is another commit (the base of
 // a pull request): a page it does not have is not photographed there, and shows up as new.
@@ -194,11 +203,12 @@ async function visit(browser, state, device, deviceName, url, name, act) {
     await settle(page);
     const landed = new URL(page.url());
     const facts = { path: name.path, state: state.name, device: deviceName, status: res?.status() ?? 0, landed: `${landed.host === new URL(WEB).host ? '' : landed.host}${landed.pathname}` };
-    if (act) await act({ page, settle, shoot: (step) => shoot(page, `${state.name}/${slug(`${name.path}-${step}`)}@${deviceName}`, { ...facts, path: `${name.path}: ${step}`, errors: [...errors] }, missingPictures) });
+    if (act) await act({ page, settle, db, tenant: TENANT, games, shoot: (step) => shoot(page, `${state.name}/${slug(`${name.path}-${step}`)}@${deviceName}`, { ...facts, path: `${name.path}: ${step}`, errors: [...errors] }, missingPictures) });
     else await shoot(page, `${state.name}/${slug(name.path)}@${deviceName}`, { ...facts, errors }, missingPictures);
   } catch (err) {
     screens.push({ name: `${state.name}/${slug(name.path)}@${deviceName}`, path: name.path, state: state.name, device: deviceName, failed: String(err?.message ?? err).split('\n')[0].slice(0, 300), steady: true, broken: [], errors });
   } finally {
+    if (act && gamesFile) games({});
     await context.close();
   }
 }

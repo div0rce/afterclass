@@ -4,9 +4,14 @@
 //   as:    'out' (a visitor), 'new', 'active', 'staff', or 'unnamed' (signed in, no name picked yet)
 //   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
 //
+// A game that is still switched off is turned on for its own flow: `games({ name: { enabled: true } })` is
+// laid over the games file the stack reads, and taken off again when the flow ends. `db` and `tenant` are
+// the stack's own fresh database, for a state no player can walk to in a minute (scripts/look/valentine.mjs).
+//
 // A feature with such screens adds its flow here in the pull request that adds them.
 import { HOW_TOS } from '../how-tos.mjs';
 import { LOOK, PEOPLE } from './seed.mjs';
+import { VALENTINE } from './valentine.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
 const step = (page, name) => page.locator('.st-slide:not([inert]) .st-title, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
@@ -241,4 +246,5 @@ export const FLOWS = [
       await shoot('under the loft');
     },
   },
+  ...VALENTINE,
 ];
