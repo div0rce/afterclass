@@ -23,8 +23,8 @@ const named = [.../static let named: \[String\] = \[([^\]]*)\]/.exec(screens)[1]
 const fronts = ['feed', 'arcade', 'room'].filter((tab) => !new RegExp(`case \\.${tab}: \\.web\\n`).test(screens)).map((tab) => `/${tab}`);
 drawn.push(...fronts);
 const inSwift = (screen) => drawn.includes(screen) || named.includes(path.posix.dirname(screen));
-/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets, and each step of its photo. */
-const INSIDE = { '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'] };
+/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets and each step of its photo, the shop's aisles and what its tray holds. */
+const INSIDE = { '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'], '/shop': ['room', 'frames', 'banners', 'titles', 'tray', 'sure', 'wear', 'freeze'] };
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */
 const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])].flatMap((screen) => {
   const name = screen.slice(1).replaceAll('/', '-');

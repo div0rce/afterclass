@@ -19,7 +19,7 @@ enum Rehearsal {
     private static var then: String? { UserDefaults.standard.string(forKey: "rehearse-then") }
     private static var walk: [MainTab] { (UserDefaults.standard.string(forKey: "rehearse-walk") ?? "").split(separator: ",").compactMap { MainTab(rawValue: String($0)) } }
     private static var after: Double { UserDefaults.standard.double(forKey: "rehearse-after") }
-    /// A place inside the character maker: a group, a part of one, or a step of the photo (`photo`, `fit`, `pick`).
+    /// A place inside the screen: a group of the character maker, a part of one or a step of its photo (`photo`, `fit`, `pick`); an aisle of the shop or something on its tray (`tray`, `sure`, `wear`, `freeze`).
     static var part: String? { UserDefaults.standard.string(forKey: "rehearse-part") }
     private static var session: String? { UserDefaults.standard.string(forKey: "rehearse-session") }
 
