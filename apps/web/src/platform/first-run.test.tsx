@@ -29,6 +29,7 @@ const { STEPS } = await import('./setup');
 const { CodeStep } = await import('./sign-in');
 const { NobodySitting, Whole } = await import('./character');
 const { PARTY, SCRIPT, showAt, showsFor, SHOW_BEATS } = await import('./lounge');
+const { HA_AT } = await import('./lounge-art');
 const { landed } = await import('./first-back');
 
 const LOOK = character.STARTERS[4]!;
@@ -142,6 +143,17 @@ describe('the friends on the couch', () => {
     expect(acts.filter((a) => a.pose === 'play').length).toBeGreaterThan(acts.length / 2);
     expect(SCRIPT.filter((beat) => beat.some((a) => a.ha)).length).toBeGreaterThan(0);
     for (const beat of PARTY) expect(beat.every((a) => a.pose === 'play')).toBe(true);
+  });
+
+  it('spell a laugh out whole: no screen is too narrow for it', () => {
+    // How many cells wide the scene is, on the narrowest screen each size of cell is used on.
+    const css = readFileSync(new URL('./lounge.css', import.meta.url), 'utf8');
+    const small = Number(/max-width: (\d+)px\) \{\n\s*\.lg \{/.exec(css)?.[1]);
+    const cells = [...css.matchAll(/--lg-c: ([\d.]+)px/g)].slice(0, 2).map((m) => Number(m[1]));
+    const narrowest = Math.min((small + 1) / cells[0]!, 320 / cells[1]!);
+    // "HA" is 17 cells wide with its edge and its tilt.
+    expect(HA_AT + 17 / 2).toBeLessThan(narrowest / 2 - 1);
+    expect(readFileSync(new URL('../../../ios/Afterclass/Lounge.swift', import.meta.url), 'utf8')).toContain(`i == 2 ? ${HA_AT} : -${HA_AT}`);
   });
 
   it('hold a phone that is drawn as one', () => {
