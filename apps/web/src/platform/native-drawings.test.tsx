@@ -137,7 +137,7 @@ const GRID = 12;
 /** The average color of each of 12 by 12 fields of a drawing stretched to a square, as hex. */
 async function grid(d: Drawn): Promise<string> {
   const side = GRID * 20;
-  const raw = await sharp(Buffer.from(svg(d).replace(/ width="[\d.]+" height="[\d.]+"/, ` width="${side}" height="${side}" preserveAspectRatio="none"`))).removeAlpha().raw().toBuffer();
+  const raw = await sharp(Buffer.from(svg(d).replace(/ width="[\d.]+" height="[\d.]+"/, ` width="${side}" height="${side}" preserveAspectRatio="none"`).replaceAll(' shape-rendering="crispEdges"', ''))).removeAlpha().raw().toBuffer();
   const sums = new Float64Array(GRID * GRID * 3);
   for (let y = 0; y < side; y++) {
     for (let x = 0; x < side; x++) {

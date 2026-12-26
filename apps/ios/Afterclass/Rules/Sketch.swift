@@ -174,6 +174,9 @@ struct Fill {
     var player: (String, [String: Int]) -> CGImage? = { _, _ in nil }
     /// Static words are part of a drawing; the checks leave them out.
     var lettered = true
+    /// A pixel's edge lies on a whole point of the screen. The checks turn it off: which of two points an
+    /// edge between them goes to is each painter's own choice, and they compare colors.
+    var crisp = true
 
     func color(_ name: String) -> UInt32? {
         if name.hasPrefix("#") { return UInt32(name.dropFirst(), radix: 16) }
@@ -221,7 +224,7 @@ struct Painter {
         context.saveGState()
         defer { context.restoreGState() }
         context.setAlpha((mark.alpha ?? 1) * pose.alpha)
-        context.setShouldAntialias(mark.crisp != 1)
+        context.setShouldAntialias(mark.crisp != 1 || !fill.crisp)
         if let clip = mark.clip {
             context.addPath(Outline.path(clip))
             context.clip()
