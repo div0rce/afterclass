@@ -258,7 +258,7 @@ struct BigCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Group {
+            Color.clear.overlay {
                 if let banner { ItemView(art: banner, cover: true) } else { LinearGradient(colors: [Look.deck2, Look.line], startPoint: .topLeading, endPoint: .bottomTrailing) }
             }
             .frame(maxWidth: .infinity)
@@ -315,7 +315,9 @@ struct Stage<Item: Ware>: View {
     let item: Item
 
     var body: some View {
-        ItemView(art: item.art, cover: item.kind == "banner")
+        // An overlay, so art that fills its box is cut to it and never widens it.
+        Color.clear
+            .overlay { ItemView(art: item.art, cover: item.kind == "banner") }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: item.kind == "banner" ? 8 : 0))
             .background {
