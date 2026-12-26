@@ -1,0 +1,3 @@
+# Valentine's game is built and switched off: the staff desk gets its door, and the privacy page says what the game keeps and when it is deleted (asked for Dec 24)
+/admin
+/privacy
