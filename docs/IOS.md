@@ -43,7 +43,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 | `/shop` | `Shop.swift` |
 | `/locker` | `Locker.swift` |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
-| `/arcade` (a tab's front page) | `Arcade.swift` draws it, `ArcadeFloor.swift` asks the server, `ArcadeNote.swift` is what the character says, `SlotTicket.swift` the slot's line, `Lineup.swift` the words and sums (§1e) |
+| `/arcade` (a tab's front page) | `Arcade.swift` draws it, `ArcadeFloor.swift` asks the server, `ArcadeNote.swift` is what the character says, `SlotTicket.swift` the slot's line (`SlotLine.swift`), `Lineup.swift` the words and sums (§1e) |
 
 Staff and shop-owner pages stay web pages.
 

@@ -291,21 +291,6 @@ struct Note: Decodable, Equatable {
     static let rivals: [UInt32] = [0x2450A4, 0xFFD635, 0x00A368, 0x51E9F4, 0x811E9F, 0xFFA800]
 }
 
-/// The game slot's line (POST /api/v1/slots/game): a sponsor's, always labeled, or one of ours.
-struct SlotLine: Decodable, Equatable {
-    struct Answer: Decodable { let line: SlotLine }
-    enum Kind: String, Decodable { case sponsor, house }
-
-    let kind: Kind
-    let id: String
-    let text: String
-    let href: String
-    var sponsor, image, coupon, cta: String?
-
-    var tag: String { kind == .sponsor ? "Sponsored" : "From Afterclass" }
-    var key: String { kind == .sponsor ? "Visit" : cta ?? "Open" }
-}
-
 /// Whether the slot is asked for now. The server counts one view for each request and a sponsor is told that
 /// count, so it is one request each time the page comes up, however often the rest of the page is asked for.
 struct SlotTurn {
