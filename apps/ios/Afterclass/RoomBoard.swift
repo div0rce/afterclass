@@ -70,7 +70,7 @@ final class RoomBoardView: UIView {
 
     private var hand = Room.Hand()
     private var names: [UITouch: Int] = [:]
-    private var next = 0
+    private var fingers = 0
     private var holding: Task<Void, Never>?
     /// Where a finger holds the picked piece now.
     private var sliding: (from: Room.Standing, at: Room.Dot, fits: Bool)?
@@ -342,10 +342,10 @@ final class RoomBoardView: UIView {
             caught = true
         }
         for touch in touches {
-            next += 1
-            names[touch] = next
+            fingers += 1
+            names[touch] = fingers
             let at = dot(touch), on = away ? nil : under(at)
-            hand.down(next, at, onPiece: play?.slider.map { on == .piece($0.itemId) } ?? false, caught: caught)
+            hand.down(fingers, at, onPiece: play?.slider.map { on == .piece($0.itemId) } ?? false, caught: caught)
             wait(on)
         }
     }
