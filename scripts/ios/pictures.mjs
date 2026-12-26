@@ -3,7 +3,7 @@
 // one that is still the site's page "web-…", from the app's own list (apps/ios/Afterclass/Screens.swift),
 // so neither is ever taken for the other.
 import { execFileSync, spawn } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -66,18 +66,22 @@ const started = Date.now();
 for (let i = 0; Date.now() - started < 22000; i++) simctl('io', PHONE, 'screenshot', path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`));
 if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push('the ride to the room: the app is gone');
 // From tab to tab at the speed a player sees, filmed whole: a jump between two frames shows in no single picture.
-for (const [name, ...more] of [['walk'], ['walk-still', '-rehearse-still', 'YES']]) {
-  try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running */ }
-  const film = path.join(OUT, `${name}.mov`);
-  const camera = spawn('xcrun', ['simctl', 'io', PHONE, 'recordVideo', '--codec', 'h264', '--force', film], { stdio: 'ignore' });
-  await sleep(3000);
-  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-walk', 'arcade,feed,arcade,room,feed,room,arcade,room,feed', '-rehearse-after', '9', ...more);
-  await sleep(38000);
-  const done = new Promise((resolve) => camera.once('exit', resolve));
-  camera.kill('SIGINT');
-  await done;
-  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
-}
+try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running */ }
+const stops = ['arcade', 'feed', 'arcade', 'room', 'feed', 'room', 'arcade', 'room', 'feed'];
+const film = path.join(OUT, 'walk.mov');
+const camera = spawn('xcrun', ['simctl', 'io', PHONE, 'recordVideo', '--codec', 'h264', '--force', film], { stdio: 'ignore' });
+await sleep(3000);
+simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-walk', stops.join(','), '-rehearse-after', '9');
+await sleep(42000);
+const done = new Promise((resolve) => { camera.once('exit', resolve); });
+camera.kill('SIGINT');
+await done;
+// Every tab was reached, each with its bar and only the room without: a locked app stops writing (Dec 25: the second visit to the room).
+const walked = path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'walk.txt');
+const came = existsSync(walked) ? readFileSync(walked, 'utf8') : '';
+const meant = stops.map((tab) => `${tab} ${tab === 'room' ? 'bare' : 'bar'}`).join('\n');
+console.log(`walk: ${came.replaceAll('\n', ', ')}`);
+if (came !== meant) bad.push(`from tab to tab: meant ${meant.replaceAll('\n', ', ')}; came to ${came.replaceAll('\n', ', ') || 'nothing'}`);
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {
   for (const file of readdirSync(OUT).filter((name) => name.endsWith('.mov')).sort()) {
