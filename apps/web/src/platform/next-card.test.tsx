@@ -1,59 +1,110 @@
+import { readFileSync } from 'node:fs';
+import { character } from '@quad/core';
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ago, askFor, followsLink, jumpHref, NextCardView } from './next-card';
 
 const QUAD = 'https://quad.afterclass.lol';
 const NOW = Date.parse('2026-12-12T15:00:00Z');
+const [LOOK, OTHER] = character.STARTERS as readonly [string, string];
+
+type Props = ComponentProps<typeof NextCardView>;
+/** The card as a page draws it, for a player with a character of their own. */
+const draw = (card: Props['card'], more: Partial<Props> = {}): string => renderToStaticMarkup(<NextCardView card={card} quadUrl={QUAD} look={LOOK} now={NOW} {...more} />);
+/** What a player reads on it. */
+const words = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ').replace(/ ([.?])/g, '$1').trim();
+/** How many squares of the picture are somebody else's color. */
+const taken = (html: string): number => (/<svg class="ac-whatnext-patch".*?<\/svg>/s.exec(html)?.[0].match(/<rect x=/g) ?? []).length;
 
 describe('the what-next card', () => {
   it('renders nothing at all for NO_ACTION', () => {
-    expect(renderToStaticMarkup(<NextCardView card={null} quadUrl={QUAD} now={NOW} />)).toBe('');
+    expect(draw(null)).toBe('');
   });
 
-  it('asks to play Quad, linking to the game', () => {
-    const html = renderToStaticMarkup(<NextCardView card={{ kind: 'play_quad' }} quadUrl={QUAD} now={NOW} />);
+  it("has the player's own character ask for today's pixel, the whole band one link to the game", () => {
+    const html = draw({ kind: 'play_quad' }, { quadOnTop: true });
     expect(html).toContain('aria-label="What next"');
-    expect(html).toContain(`href="${QUAD}"`);
-    expect(html).toContain('>Play Quad</a>');
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain(`<a class="ac-whatnext-band" href="${QUAD}">`);
+    expect(words(html)).toBe('No pixel today? Place');
+    expect(html).toContain('aria-label="An empty square on Quad."');
+    // Two drawings of this player, the second their own face for while it is pressed, and neither read aloud.
+    expect(html).toMatch(/<span class="ac-whatnext-you" aria-hidden="true">/);
+    const faces = html.match(/<svg[^>]*ac-whatnext-face.*?<\/svg>/gs) ?? [];
+    expect(faces).toHaveLength(2);
+    expect(faces[0]).not.toBe(faces[1]?.replace(' ac-whatnext-glad', ''));
+    expect(draw({ kind: 'play_quad' }, { look: OTHER })).not.toBe(draw({ kind: 'play_quad' }));
   });
 
-  it('says how many of your cells changed, in true numbers', () => {
-    const one = renderToStaticMarkup(<NextCardView card={{ kind: 'territory', cells: 1 }} quadUrl={QUAD} now={NOW} />);
-    expect(one).toContain('<strong>1 of your cells</strong> on Quad was painted over');
-    const many = renderToStaticMarkup(<NextCardView card={{ kind: 'territory', cells: 1200 }} quadUrl={QUAD} now={NOW} />);
-    expect(many).toContain('<strong>1,200 of your cells</strong> on Quad were painted over');
-    expect(many).toContain('>See the canvas</a>');
+  it('names Quad when another game is on the stage under it', () => {
+    expect(words(draw({ kind: 'play_quad' }))).toBe('No Quad today? Place');
+  });
+
+  it('says how many of your pixels were painted over, in true numbers and as many squares', () => {
+    const one = draw({ kind: 'territory', cells: 1 });
+    expect(words(one)).toBe('We lost a pixel. Fix it');
+    expect(taken(one)).toBe(1);
+    const five = draw({ kind: 'territory', cells: 5 });
+    expect(words(five)).toBe('We lost 5 pixels. Fix it');
+    expect(taken(five)).toBe(5);
+    const many = draw({ kind: 'territory', cells: 1200 });
+    expect(words(many)).toBe('We lost 1,200 pixels. Fix it');
+    // The picture has nine squares, and one stays yours: it never says everything is gone.
+    expect(taken(many)).toBe(8);
+    expect(many).toContain(`<a class="ac-whatnext-band" href="${QUAD}">`);
   });
 
   it('shows nothing when there is no Quad link to send the player to', () => {
-    expect(renderToStaticMarkup(<NextCardView card={{ kind: 'play_quad' }} quadUrl={null} now={NOW} />)).toBe('');
+    expect(draw({ kind: 'play_quad' }, { quadUrl: null })).toBe('');
+    expect(draw({ kind: 'territory', cells: 3 }, { quadUrl: null })).toBe('');
   });
 
-  it('labels a sponsor offer as sponsored, through the click counter', () => {
-    const html = renderToStaticMarkup(
-      <NextCardView card={{ kind: 'sponsor_offer', id: 'p1', sponsor: 'Hansel n Griddle', text: 'Pancakes after class.', href: '/api/v1/slots/go/p1' }} quadUrl={null} now={NOW} />,
-    );
+  it('labels a sponsor offer as sponsored, through the click counter, and never in the player\'s own words', () => {
+    const html = draw({ kind: 'sponsor_offer', id: 'p1', sponsor: 'Hansel n Griddle', text: 'Pancakes after class.', href: '/api/v1/slots/go/p1' }, { quadUrl: null });
     expect(html).toContain('>Sponsored<');
     expect(html).toContain('Presented by <strong>Hansel n Griddle</strong>');
     expect(html).toContain('href="/api/v1/slots/go/p1"');
     expect(html).toContain('rel="sponsored noopener noreferrer"');
+    expect(html).not.toContain('ac-whatnext-face');
+    expect(html).not.toContain('ac-whatnext-say');
   });
 
   it('offers Afterclass+ or the store as a plain line to its page: who it is for, and no price, count or deadline', () => {
-    const plus = renderToStaticMarkup(<NextCardView card={{ kind: 'plus_offer' }} quadUrl={null} now={NOW} />);
-    expect(plus).toContain('<strong>Afterclass+</strong> is open.');
+    const plus = draw({ kind: 'plus_offer' }, { quadUrl: null });
+    expect(words(plus)).toContain('Afterclass+ is open. See it');
     expect(plus).toContain('href="/plus"');
-    const store = renderToStaticMarkup(<NextCardView card={{ kind: 'store_offer' }} quadUrl={QUAD} now={NOW} />);
+    const store = draw({ kind: 'store_offer' });
+    expect(words(store)).toContain('The store is open. See it');
     expect(store).toContain('href="/store"');
     for (const html of [plus, store]) {
       expect(html).toContain('For 18 or older. Everything free stays free.');
       // Outside the age line: no price, number, scarcity or deadline.
-      const text = html.replace(/<[^>]+>|&#x27;/g, ' ').replace('For 18 or older.', '');
-      expect(text).not.toMatch(/\$|\d|left|only|hurry|ends|today/i);
+      expect(words(html).replace('For 18 or older.', '')).not.toMatch(/\$|\d|left|only|hurry|ends|today/i);
+      // The field is the room's own color, so an offer is never mistaken for Quad's note.
+      expect(html).toMatch(/style="--note:#[0-9a-f]{6}"/i);
     }
+    expect(/--note:(#\w+)/.exec(plus)?.[1]).not.toBe(/--note:(#\w+)/.exec(store)?.[1]);
   });
 
-    it('counts a click or a middle click on a link as following the card, never a right click', () => {
+  it('opens its own room only when it comes after the page did', () => {
+    expect(draw({ kind: 'play_quad' }, { arriving: true })).toContain('data-arriving="true"');
+    expect(draw({ kind: 'play_quad' })).not.toContain('data-arriving');
+  });
+
+  it('is compared by the look check, all but a sponsor\'s line, which changes from visit to visit', () => {
+    for (const card of [{ kind: 'play_quad' }, { kind: 'territory', cells: 4 }, { kind: 'plus_offer' }, { kind: 'store_offer' }] as const) expect(draw(card)).not.toContain('data-look');
+    expect(draw({ kind: 'sponsor_offer', id: 'p1', sponsor: 'A', text: 'B', href: '/api/v1/slots/go/p1' })).toContain('data-look="live"');
+  });
+
+  it('moves only for a player who has not asked for less motion', () => {
+    const css = readFileSync(new URL('./next-card.css', import.meta.url), 'utf8');
+    const [still = '', moving = ''] = css.split('@media (prefers-reduced-motion: no-preference)');
+    expect(still).not.toMatch(/animation:(?! none)/);
+    expect(moving).toContain('.ac-whatnext[data-arriving]');
+  });
+
+  it('counts a click or a middle click on a link as following the card, never a right click', () => {
     const link = { closest: (sel: string) => (sel === 'a' ? {} : null) } as unknown as EventTarget;
     const text = { closest: () => null } as unknown as EventTarget;
     expect(followsLink({ type: 'click', button: 0, target: link })).toBe(true);
@@ -89,23 +140,24 @@ describe('Quad Pulse on the territory card', () => {
   };
 
   it('lists each region with its true why and a link that opens the canvas on it', () => {
-    const html = renderToStaticMarkup(<NextCardView card={{ kind: 'territory', cells: 19, pulse }} quadUrl={QUAD} now={NOW} />);
-    expect(html).toContain('<strong>19 of your cells</strong> on Quad were painted over');
+    const html = draw({ kind: 'territory', cells: 19, pulse });
+    expect(words(html)).toMatch(/^We lost 19 pixels\. /);
     expect(html).toContain('aria-label="Where it changed"');
     expect(html).toContain('Near (121, 44)');
-    expect(html).toContain('<span>14 cells</span> · <span>3 painters</span> · <span>2 hours ago</span>');
-    expect(html).toContain('<span>1 cell</span> · <span>1 painter</span> · <span>just now</span>');
+    expect(html).toContain('<span>14 pixels ·</span> <span>3 painters ·</span> <span>2 hours ago</span>');
+    expect(html).toContain('<span>1 pixel ·</span> <span>1 painter ·</span> <span>just now</span>');
     expect(html).toContain(`href="${QUAD}/canvas?at=118%2C40%2C6%2C9"`);
-    expect(html).toContain('And 4 more cells elsewhere.');
-    expect(html).toContain('Most of your cells first, then most painters, then newest.');
-    // The jump links replace the plain button; nothing else on the card.
-    expect(html).not.toContain('See the canvas');
+    expect(html).toContain('And 4 more pixels elsewhere.');
+    expect(html).toContain('Most of your pixels first, then most painters, then newest.');
+    // Each place is a link of its own, so the line over them is only a line: no key, no link.
+    expect(html.match(/<a /g)).toHaveLength(2);
+    expect(html).not.toContain('Fix it');
   });
 
   it('is the plain count for a player in the holdout, who gets no regions', () => {
-    const html = renderToStaticMarkup(<NextCardView card={{ kind: 'territory', cells: 19 }} quadUrl={QUAD} now={NOW} />);
+    const html = draw({ kind: 'territory', cells: 19 });
     expect(html).not.toContain('Where it changed');
-    expect(html).toContain('>See the canvas</a>');
+    expect(words(html)).toBe('We lost 19 pixels. Fix it');
   });
 
   it('says how long ago in plain words', () => {

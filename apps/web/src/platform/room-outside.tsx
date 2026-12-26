@@ -1,21 +1,23 @@
 'use client';
-// apps/web — what is around the room (docs/ROOM.md §2a): the rest of a dorm building, cut away at the
-// one corner that is in view. The building is the viewer's own and is made up: their room is its top
-// corner, each friend has one floor under it, and no floor is a real place. A friend's floor is lit
-// when they played today and is a door to their room. When the room in view is a friend's, it is
-// drawn on its own floor: the building under it is solid, and everything over it (`Above`) is seen
-// through, the viewer's own room still at the top. Nothing here is part of the room's rules, so the
-// whole backdrop can be swapped for another without touching them.
+// apps/web — what is around the room (docs/ROOM.md §2a, §2b): the rest of the building, cut away at the
+// one corner that is in view, and the campus outside it. The building looks like the hall that is lived
+// in (world/world.tsx draws it, its block and the sky); who is on which floor is the viewer's own and is
+// made up: their room is the top corner, each friend has one floor under it, and no floor is a real
+// place. A friend's floor is lit when they played today and is a door to their room. When the room in
+// view is a friend's, it is drawn on its own floor: the building under it is solid, and everything over
+// it (`Above`) is seen through, the viewer's own room still at the top. Nothing here is part of the
+// room's rules, so the whole backdrop can be swapped for another without touching them.
 import Link from 'next/link';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
-import { room as rules } from '@quad/core';
+import { room as rules, type hall } from '@quad/core';
 import { RoomHead } from './character';
+import { homeWindows } from './world/draw';
+import { PLAIN_HALL } from './world/plain';
+import { World, type Seen } from './world/world';
 
 const T = rules.TILE;
 /** A storey is as high as a room's walls: a floor of the building is one room. */
 export const STORY = rules.WALL_ROWS * T;
-/** Storeys drawn under the last one anybody lives on: more than a screen shows, so the building never ends in the air. */
-const UNDER = 8;
 const WIN = { w: 20, h: 24, top: 14, gap: 40 } as const;
 
 const sheet = (left: number, top: number, w: number, h: number): CSSProperties => ({ left, top, width: w, height: h });
@@ -31,14 +33,15 @@ export function windowsAcross(width: number): number[] {
 }
 
 /**
- * The storeys of the building drawn under the room in view, and which friend lives on each: a friend
- * on floor `n` of the viewer's building is `n - floor` storeys under a room on `floor`. Friends on
- * floors over the room are not here (`floorsAbove`).
+ * The storeys of the building under the room in view, and which friend lives on each: a friend on floor
+ * `n` of the viewer's building is `n - floor` storeys under a room on `floor`. Friends on floors over the
+ * room are not here (`floorsAbove`). The building has as many storeys as the real hall, and more when
+ * the viewer has more friends than that: nobody is left without a floor.
  */
-export function storeysBelow(floor: number, neighbors: readonly rules.RoomNeighbor[]): { readonly count: number; readonly homes: ReadonlyMap<number, rules.RoomNeighbor> } {
+export function storeysBelow(floor: number, neighbors: readonly rules.RoomNeighbor[], storeys: number): { readonly count: number; readonly homes: ReadonlyMap<number, rules.RoomNeighbor> } {
   const homes = new Map<number, rules.RoomNeighbor>();
   for (const who of neighbors) if (who.floor > floor) homes.set(who.floor - floor, who);
-  return { count: Math.max(0, ...homes.keys()) + UNDER, homes };
+  return { count: Math.max(0, storeys - 1 - floor, ...homes.keys()), homes };
 }
 
 /** The friends on floors between the viewer's own room and a room on `floor`, by floor. */
@@ -56,25 +59,14 @@ function Head({ who }: { readonly who: rules.RoomNeighbor }): ReactElement {
   );
 }
 
-/** The dark windows of storeys nobody the viewer knows lives on. */
-function Panes({ width, storeys, skip }: { readonly width: number; readonly storeys: number; readonly skip?: ReadonlySet<number> }): ReactNode {
-  const across = windowsAcross(width);
-  const out: ReactNode[] = [];
-  for (let s = 0; s < storeys; s++) {
-    if (skip?.has(s + 1)) continue;
-    for (const u of across) out.push(<span key={`${s}:${u}`} className="rm-out-pane" style={sheet(u, s * STORY + WIN.top, WIN.w, WIN.h)} data-blind={(u + s * STORY + WIN.top) % 3 === 0 ? '' : undefined} aria-hidden="true" />);
-  }
-  return out;
-}
-
 /**
  * A friend's floor on one face: every window of it lit or dim together, the friend at one of them. On
  * the long face it is the door to their room; the short face's is the same door for a finger, kept out
- * of the tab order so the room is named once.
+ * of the tab order so the room is named once. The windows are where the hall has them.
  */
-function Home({ who, storey, width, lead }: { readonly who: rules.RoomNeighbor; readonly storey: number; readonly width: number; readonly lead: boolean }): ReactElement {
-  const across = windowsAcross(width);
-  const seat = Math.floor((across.length - 1) / 2);
+function Home({ who, storey, count, look, width, lead }: { readonly who: rules.RoomNeighbor; readonly storey: number; readonly count: number; readonly look: hall.HallLook; readonly width: number; readonly lead: boolean }): ReactElement {
+  const windows = homeWindows(look, count - storey, count + 1, lead ? 0 : 1, width);
+  const seat = Math.floor((windows.at.length - 1) / 2);
   return (
     <Link
       className="rm-out-home"
@@ -84,8 +76,8 @@ function Home({ who, storey, width, lead }: { readonly who: rules.RoomNeighbor; 
       data-floor={who.floor}
       {...(lead ? { 'aria-label': `@${who.card.handle}'s room, floor ${who.floor} under yours${who.lit ? ', played today' : ''}` } : { tabIndex: -1, 'aria-hidden': true })}
     >
-      {across.map((u, i) => (
-        <span key={u} className="rm-out-pane rm-out-pane--friend" style={sheet(u, WIN.top, WIN.w, WIN.h)}>
+      {windows.at.map((a, i) => (
+        <span key={a} className="rm-out-pane" style={{ ...sheet(width - a - windows.w, windows.top, windows.w, windows.h), borderColor: windows.frame }}>
           {lead && i === seat ? <Head who={who} /> : null}
         </span>
       ))}
@@ -100,39 +92,30 @@ export interface OutsideProps {
   readonly floor?: number;
   /** The viewer's friends, each on a floor. None in a room that is not in the viewer's building. */
   readonly neighbors?: readonly rules.RoomNeighbor[];
+  /** The hall the building looks like. Without one, the made-up building. */
+  readonly hall?: hall.Hall | undefined;
+  /** What the screen shows, once it is known: only that much is drawn. */
+  readonly seen?: Seen | null;
 }
 
-/** The building from the room in view down. Drawn at the room's back corner, under everything in the room. */
-export function Outside({ depth, sky, floor = 0, neighbors = [] }: OutsideProps): ReactElement {
+/** The building from the room in view down, and the campus round it. Drawn at the room's back corner, under everything in the room. */
+export function Outside({ depth, sky, floor = 0, neighbors = [], hall: lived, seen = null }: OutsideProps): ReactElement {
+  const look = lived?.look ?? PLAIN_HALL;
   const long = rules.COLS * T;
   const short = depth * T;
-  const { count, homes } = storeysBelow(floor, neighbors);
+  const { count, homes } = storeysBelow(floor, neighbors, look.floors);
   const tall = count * STORY;
-  const taken = new Set(homes.keys());
-  const doors = (width: number, lead: boolean): ReactNode => [...homes].map(([storey, who]) => <Home key={who.card.handle} who={who} storey={storey} width={width} lead={lead} />);
-  // Corners, on screen, of the planes the building is made of.
-  const [rx, ry] = at(-rules.COLS, -depth, STORY);
-  const [wx, wy] = at(-rules.COLS, depth, STORY);
+  const doors = (width: number, lead: boolean): ReactNode => [...homes].map(([storey, who]) => <Home key={who.card.handle} who={who} storey={storey} count={count} look={look} width={width} lead={lead} />);
+  // The corners, on screen, of the two walls under the room.
   const [lx, ly] = at(0, depth, 0);
-  const [bx, by] = at(rules.COLS, -depth, STORY);
   const [dx, dy] = at(rules.COLS, 0, 0);
   return (
-    <div className="rm-out" data-season={sky.season} data-light={sky.light} data-cut={floor > 0 ? '' : undefined}>
-      {/* The top of the rest of this floor: an L round the room's two walls. The roof, when the room is the viewer's own. */}
-      <span className="rm-out-roof" style={{ ...sheet(0, 0, long * 2, short * 2), transform: lean(1, 0.5, -1, 0.5, rx, ry) }} aria-hidden="true" />
-      {/* The faces toward the viewer: beside the room they start at its ceiling, under it at its floor. */}
-      <div className="rm-out-face" style={{ ...sheet(0, 0, long, tall + STORY), transform: lean(1, 0.5, 0, 1, wx, wy) }}>
-        <Panes width={long} storeys={count + 1} />
-      </div>
+    <div className="rm-out" data-hall={lived?.id ?? ''} data-storeys={count + floor + 1}>
+      <World look={look} depth={short} under={count} homes={new Set(homes.keys())} sky={sky} seen={seen} />
       <div className="rm-out-face" style={{ ...sheet(0, 0, long, tall), transform: lean(1, 0.5, 0, 1, lx, ly) }}>
-        <Panes width={long} storeys={count} skip={taken} />
         {doors(long, true)}
       </div>
-      <div className="rm-out-face rm-out-face--right" style={{ ...sheet(0, 0, short, tall + STORY), transform: lean(-1, 0.5, 0, 1, bx, by) }}>
-        <Panes width={short} storeys={count + 1} />
-      </div>
       <div className="rm-out-face rm-out-face--right" style={{ ...sheet(0, 0, short, tall), transform: lean(-1, 0.5, 0, 1, dx, dy) }}>
-        <Panes width={short} storeys={count} skip={taken} />
         {doors(short, false)}
       </div>
     </div>

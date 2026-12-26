@@ -3,15 +3,18 @@
 //
 // The server decides everything: who may come in (the owner's setting, friendship and blocks), that a
 // piece is the player's and its spot is free, and what a loan costs. A room is reached by its owner's
-// username and nothing else: it is never tied to a real building, and there is no list of who is where.
-// The building a room is drawn in is made up, and is the viewer's own: their friends, a floor each.
+// username and nothing else, and there is no list of who is where. The building a room is drawn in looks
+// like the hall its owner said they live in, when they said so and the viewer may know (ROOM §2b,
+// ADR-0037); which floor a friend has in it is made up, and is the viewer's own: their friends, a floor each.
 import type { FastifyPluginAsync } from 'fastify';
-import { art, platform as contracts, room as rules } from '@quad/core';
-import { layoutOf, type RoomHolding, type RoomRow, type RoomStanding } from '@quad/db';
+import { art, hall as halls, platform as contracts, room as rules } from '@quad/core';
+import { hallOf, hallsOf } from '@quad/config/halls';
+import { layoutOf, type RoomHolding, type RoomRow, type RoomStanding, type ShopItemRow } from '@quad/db';
+import { DROPS } from './catalog.js';
 import { ROOM_CATALOG, STARTER } from './catalog-room.js';
 import type { Platform } from './platform.js';
-import { body, fail, isStaff, noStore, param, requireAccount, toCard } from './http.js';
-import { campusZone } from './streaks.js';
+import { body, fail, isStaff, noStore, packed, param, requireAccount, toCard } from './http.js';
+import { campusPlace, campusZone } from './streaks.js';
 
 /** The counter the room adds to (docs/ANALYTICS.md §13.1): per campus day. What happened, never who. */
 export const ROOM_METRIC = 'room';
@@ -37,6 +40,32 @@ const still = (h: RoomHolding, turn: rules.Turn): rules.RoomItem => ({
   art: art.oneSide(h.art as art.ItemArt, turn),
   ...rules.footprint(h.art as art.ItemArt),
 });
+
+/** What a room is painted with, on the shelf beside what stands, hangs or is pinned in it. */
+const PAINT: readonly string[] = ['floor', 'wallpaper'];
+
+/**
+ * The room's part of the shelf for one player: what a room can hold, that is for sale now and that they
+ * do not have. Every side of a piece is sent, because it is tried in the room before it is bought. What
+ * leaves the shelf (a seasonal piece, a limited one) comes first, then the cheapest.
+ */
+export function forSale(rows: readonly ShopItemRow[]): rules.ForSale[] {
+  const leaves = (r: ShopItemRow): number => (r.availableUntil || r.maxSupply !== null ? 0 : 1);
+  return rows
+    .filter((r) => !r.owned && r.price !== null && (r.maxSupply === null || r.sold < r.maxSupply) && !DROPS.includes(r.id) && (PAINT.includes(r.kind) || rules.surfacesFor(r.kind as art.ItemKind).length > 0))
+    .sort((a, b) => leaves(a) - leaves(b) || (a.price ?? 0) - (b.price ?? 0) || (a.id < b.id ? -1 : 1))
+    .map((r) => ({
+      id: r.id,
+      kind: r.kind as art.ItemKind,
+      name: r.name,
+      rarity: r.rarity,
+      art: r.art as art.ItemArt,
+      ...rules.footprint(r.art as art.ItemArt),
+      price: r.price ?? 0,
+      ...(r.maxSupply !== null ? { left: r.maxSupply - r.sold } : {}),
+      ...(r.availableUntil ? { until: r.availableUntil.toISOString() } : {}),
+    }));
+}
 
 /** How an inventory row came to its owner, in the room's words. */
 
@@ -173,6 +202,21 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     });
   }
 
+  /** The sky over a campus: its real sun and moon, and the weather last reported there. */
+  function skyOver(tenantId: string, now: Date): rules.Sky {
+    const place = campusPlace(tenantId);
+    return rules.skyAt(now, campusZone(tenantId), place, platform.weather.at(place.station, now));
+  }
+
+  /**
+   * The hall a room's building is drawn as (ROOM §2b). A friend is shown the owner's, once the owner has
+   * said they are 18 or over; anyone else sees their own, and learns nothing about the owner.
+   */
+  function hallFor(tenantId: string, owner: { hall: string | null; age: contracts.AgeAnswer | null } | null, viewer: { hall: string | null } | null, relation: 'self' | 'friend' | 'other'): halls.Hall | null {
+    const known = relation === 'friend' && owner?.age === 'adult' ? hallOf(tenantId, owner.hall) : null;
+    return known ?? hallOf(tenantId, viewer?.hall ?? null);
+  }
+
   /** The room as `viewer` sees it. The owner also gets their side of it. */
   async function view(room: RoomRow, viewer: { userId: string; tenantId: string }, party?: NonNullable<rules.RoomView['own']>['party'], lookOnly = false): Promise<rules.RoomView | null> {
     const mine = room.userId === viewer.userId;
@@ -186,7 +230,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     ]);
     const visitorRows = mine ? await repo.rooms.visitors(room.id, VISITORS_SHOWN) : [];
     const keptRows = mine ? await repo.rooms.kept(room.userId) : [];
-    const week = mine ? await weekRoom(room.tenantId) : null;
+    const [week, weekly] = mine ? await Promise.all([weekRoom(room.tenantId), repo.rooms.weekly(room.tenantId, room.id)]) : [null, false];
     const weekShown = week && (week.userId === room.userId || !hidden.has(week.userId)) ? week : null;
     const neighborRows = inBuilding ? await repo.rooms.neighbors({ tenantId: viewer.tenantId, userId: viewer.userId, day: contracts.localDay(now, zone) }) : [];
     // A room with no floor in the viewer's building (not a friend's, or the building is full) is drawn on its own.
@@ -219,11 +263,14 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     const myStamp = mine ? null : await repo.rooms.stampBy(room.id, viewer.userId);
     // The owner's Instagram, when they gave one and said they are 18 or over (PROFILES "Details").
     const details = await repo.accounts.get(room.userId);
+    // The building is drawn as a hall only from inside it: not for staff looking into a room they were not let into.
+    const relation = mine ? 'self' : (await repo.social.relations(room.tenantId, viewer.userId, [room.userId])).get(room.userId) === 'friend' ? 'friend' : 'other';
+    const hall = inBuilding ? hallFor(room.tenantId, details, mine ? details : await repo.accounts.get(viewer.userId), relation) : null;
     // Shown to whoever may see the owner's full profile (PROFILES §4), which is not the same as who may come in.
     const seesProfile =
       mine ||
       details?.profileVisibility === 'public' ||
-      (details?.profileVisibility === 'friends' && (await repo.social.relations(room.tenantId, viewer.userId, [room.userId])).get(room.userId) === 'friend');
+      (details?.profileVisibility === 'friends' && relation === 'friend');
     const instagram = details?.instagram && contracts.mayShowInstagram(details.age) && seesProfile ? details.instagram : null;
     return {
       owner: toCard(owner),
@@ -231,7 +278,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       mine,
       term,
       layout,
-      sky: rules.skyAt(now, zone),
+      sky: skyOver(room.tenantId, now),
+      ...(hall ? { hall } : {}),
       floor: pattern(room.floorItemId, 'floor'),
       wallpaper: pattern(room.wallpaperItemId, 'wallpaper'),
       standing: asStanding(standing),
@@ -243,6 +291,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       ...(mine
         ? {
             own: {
+              hall: details?.hall ?? null,
+              hallSeenBy: details?.age === 'adult' ? 'friends' : 'me',
               entry: (rules.ENTRIES as readonly string[]).includes(room.entry) ? (room.entry as rules.Entry) : rules.DEFAULT_ENTRY,
               floorId: pattern(room.floorItemId, 'floor') ? room.floorItemId : null,
               wallpaperId: pattern(room.wallpaperItemId, 'wallpaper') ? room.wallpaperItemId : null,
@@ -253,7 +303,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
                 return card && !hidden.has(v.visitorUserId) ? [{ card: toCard(card), day: contracts.localDay(v.lastAt, zone) }] : [];
               }),
               neighbors,
-              showcase: room.showcase,
+              weekly,
               ...(weekShown && cards.get(weekShown.userId) ? { week: { card: toCard(cards.get(weekShown.userId)!), mine: weekShown.userId === room.userId } } : {}),
               kept: keptRows.map((k) => ({ term: k.term, name: contracts.termByLabel(k.term)?.name ?? k.term, day: k.day })),
               ...(party ? { party } : {}),
@@ -263,16 +313,10 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     };
   }
 
-  /**
-   * This week's room of the week on a campus, or null: none was put up, or its owner has since taken
-   * it down. Taking it down ends the week's open door at once.
-   */
+  /** This week's room of the week on a campus, or null when none may be shown (ROOM §9b). */
   async function weekRoom(tenantId: string): Promise<{ roomId: string; userId: string } | null> {
     const week = rules.weekOf(today(tenantId, platform.now()));
-    const pick = await repo.rooms.weekPick({ tenantId, week, lastWeek: contracts.addDays(week, -7), minPieces: rules.WEEK_MIN_PIECES });
-    if (!pick) return null;
-    const room = await repo.rooms.current(pick.userId);
-    return room && room.id === pick.roomId && room.showcase && (await repo.rooms.memberOf(tenantId, pick.userId)) ? pick : null;
+    return repo.rooms.weekRoom({ tenantId, week, lastWeek: contracts.addDays(week, -7), minPieces: rules.WEEK_MIN_PIECES });
   }
 
   /** The caller's own room, opened on first use with the starter set. Null for an account with no username yet. */
@@ -316,6 +360,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
   const noRoom = 'Pick a username first.';
 
   return async (app) => {
+    app.addHook('onSend', packed);
+
     app.get('/api/v1/room', read, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
@@ -343,9 +389,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       if (!room) return reply.send({ closed: 'empty', owner: toCard(card) } satisfies rules.RoomResponse);
       const friend = (await repo.social.relations(account.tenantId, account.userId, [found.userId])).get(found.userId) === 'friend';
       const entry = (rules.ENTRIES as readonly string[]).includes(room.entry) ? (room.entry as rules.Entry) : rules.DEFAULT_ENTRY;
-      // The room of the week is open to its campus for the week, whatever its door says (ROOM §9b).
-      const showpiece = room.showcase && (await weekRoom(account.tenantId))?.roomId === room.id;
-      const invited = showpiece || rules.mayEnter(entry, friend ? 'friend' : 'other');
+      // The room of the week is open to its campus for the week, a friends-only door included (ROOM §9b).
+      const invited = rules.mayEnter(entry, friend ? 'friend' : 'other') || (await weekRoom(account.tenantId))?.roomId === room.id;
       // Staff can look at any room of their campus (moderation); that look is not a visit.
       if (!invited && !isStaff(account)) return reply.send({ closed: entry, owner: toCard(card) } satisfies rules.RoomResponse);
       if (invited) {
@@ -436,16 +481,35 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({ entry });
     });
 
-    // Put the room up for room of the week, or take it down. Off until the owner says so.
-    app.put('/api/v1/room/showcase', act, async (request, reply) => {
+    // Every hall of the campus, for the page where a player picks theirs. It is the same for everyone.
+    app.get('/api/v1/room/halls', read, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
-      const room = await mine(account);
-      if (!room) return fail(reply, request, 404, 'NOT_FOUND', noRoom);
-      const on = body(request)['on'];
-      if (typeof on !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'on is true or false.');
-      await repo.rooms.setShowcase(room.id, on);
-      return reply.send({ on });
+      noStore(reply);
+      return reply.send({ halls: hallsOf(account.tenantId) } satisfies rules.HallsResponse);
+    });
+
+    // Where you live: a hall of your campus, or `none` to keep the made-up building. The hall and
+    // nothing closer is stored, and it is the owner's to change or take back at any time.
+    app.put('/api/v1/room/hall', act, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      if (!(await mine(account))) return fail(reply, request, 404, 'NOT_FOUND', noRoom);
+      const hall = body(request)['hall'];
+      if (typeof hall !== 'string' || (hall !== halls.NO_HALL && !hallOf(account.tenantId, hall))) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Pick a hall from the list.');
+      await repo.accounts.saveHall(account.userId, hall);
+      noStore(reply);
+      return reply.send({ hall });
+    });
+
+      // What the shop has for a room and this player has not got, to be tried in the room. Buying is the
+    // shop's own route (economy.ts), at the shop's own price.
+    app.get('/api/v1/room/shop', read, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const items = forSale(await repo.economy.listShop(account.tenantId, account.userId, platform.now()));
+      noStore(reply);
+      return reply.send({ items } satisfies rules.RoomShopResponse);
     });
 
     // The owner's room as it was kept at the end of a term: a picture, with nothing in it to move.
@@ -461,6 +525,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       // A drawing staff removed since it was kept is not shown here either.
       const live = await repo.rooms.shown((kept?.items ?? []).map((i) => i.id));
       const owner = cards.get(account.userId);
+      const hall = hallOf(account.tenantId, (await repo.accounts.get(account.userId))?.hall ?? null);
       if (!term || !row || !kept || !owner) return fail(reply, request, 404, 'NOT_FOUND', 'No room was kept for that term.');
       noStore(reply);
       return reply.send({
@@ -470,7 +535,8 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
         term: term.name,
         layout: kept.layout,
         // The light of the last evening of classes, whatever the hour it is looked at.
-        sky: { season: rules.skyAt(contracts.dayStarts(row.day, campusZone(account.tenantId)), campusZone(account.tenantId)).season, light: 'dusk' },
+        sky: { season: rules.skyAt(contracts.dayStarts(row.day, campusZone(account.tenantId)), campusZone(account.tenantId), campusPlace(account.tenantId)).season, light: 'dusk', sun: 0.97 },
+        ...(hall ? { hall } : {}),
         floor: kept.floor,
         wallpaper: kept.wallpaper,
         // A room kept before pieces could turn says nothing of which way they faced: as they were sold.
@@ -515,8 +581,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       const friend = (await repo.social.relations(account.tenantId, account.userId, [found.userId])).get(found.userId) === 'friend';
       const entry = room && (rules.ENTRIES as readonly string[]).includes(room.entry) ? (room.entry as rules.Entry) : rules.DEFAULT_ENTRY;
       // Staff may look in, but only an invited visitor signs the wall.
-      const showpiece = room?.showcase === true && (await weekRoom(account.tenantId))?.roomId === room.id;
-      if (!room || !(showpiece || rules.mayEnter(entry, friend ? 'friend' : 'other'))) return fail(reply, request, 403, 'FORBIDDEN', "You can't come in to this room.");
+      if (!room || !(rules.mayEnter(entry, friend ? 'friend' : 'other') || (await weekRoom(account.tenantId))?.roomId === room.id)) return fail(reply, request, 403, 'FORBIDDEN', "You can't come in to this room.");
       const created = await repo.rooms.stamp({ roomId: room.id, visitorUserId: account.userId, stamp, now: platform.now() });
       if (!created) return fail(reply, request, 409, 'CONFLICT', 'You have already stamped this room.');
       await count(account, 'stamped');

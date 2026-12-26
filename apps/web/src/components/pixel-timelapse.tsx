@@ -1,7 +1,21 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { createMural, HEIGHT, WIDTH } from './campus-territories';
+import { createMural, HEIGHT, seeded, WIDTH, type Mural } from './campus-territories';
+
+/** The board shown to a player who asked for less motion, picked by eye. */
+const STILL = 14;
+
+/**
+ * The mural as it stands when the page opens. Moving, every visit gets a board of its own, already under
+ * way. Held still, it is a picture and not a performance: one finished board, the same on every visit.
+ */
+export function opened(still: boolean, headStart = 0): Mural {
+  if (still) return createMural(seeded(STILL), true);
+  const mural = createMural();
+  for (let t = 0; t < headStart; t += 100) mural.step(100);
+  return mural;
+}
 
 /**
  * Quad's mural on the Afterclass homepage: one live pixel buffer, simulated in the browser and flushed every frame.
@@ -16,8 +30,7 @@ export function PixelTimelapse({ headStart = 0 }: { readonly headStart?: number 
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const mural = createMural(Math.random, motion.matches);
-    for (let t = 0; t < headStart; t += 100) mural.step(100);
+    const mural = opened(motion.matches, headStart);
     const image = new ImageData(new Uint8ClampedArray(mural.pixels.buffer as ArrayBuffer), WIDTH, HEIGHT);
     let frame = 0, last = 0, visible = false;
     const draw = () => ctx.putImageData(image, 0, 0);

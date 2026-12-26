@@ -25,6 +25,15 @@
   padding: 14px 16px;
 }
 
+/* The quick match: one card of the feed, standing on its own in the room. A phone's width on a wide screen. */
+.rps-quick {
+  --fd-h: clamp(520px, 100svh - 196px, 680px);
+  --fd-peek: 0px;
+
+  width: min(100%, 432px);
+  margin-inline: auto;
+}
+
 .rps-card {
   display: flex;
   flex-wrap: wrap;

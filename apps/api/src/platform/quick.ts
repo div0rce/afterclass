@@ -1,5 +1,6 @@
 // apps/api — the quick match (docs/FEED.md §7.6): rock paper scissors played in a feed card.
 //
+//   GET  /api/v1/quick                               whether it is on, and the hands left today.
 //   POST /api/v1/quick   { moves: [three throws] }   lock a hand; the answer is how it went.
 //
 // The hand is judged against the stored hand of another real player of the campus. When no hand is
@@ -109,9 +110,19 @@ export async function lockHand(platform: Platform, input: { tenantId: string; us
 
 export function makeQuickRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
+  const read = { preHandler: platform.limit('quick-read', 120, 60) };
   const write = { preHandler: platform.limit('quick', 30, 60) };
 
   return async (app) => {
+    app.get('/api/v1/quick', read, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const perDay = quickPerDay(platform);
+      const played = perDay > 0 ? await repo.quick.playedOn(account.userId, contracts.localDay(platform.now(), campusZone(account.tenantId))) : 0;
+      noStore(reply);
+      return reply.send({ open: perDay > 0, left: perDay > 0 ? rules.handsLeft(perDay, played) : 0 } satisfies rules.QuickHome);
+    });
+
     app.post('/api/v1/quick', write, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { feed as rules, type feed, type platform } from '@quad/core';
+import { ago } from '@/lib/ago';
 import { api, useApi } from './api';
 import { campusOf } from './daily';
 import { COVERS } from './covers';
@@ -22,6 +23,7 @@ import { TOP } from './native';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { Standing, Stored, standingShort } from './feed-stored';
 import { Sponsored } from './feed-sponsor';
+import { ARCADE_LIGHT, CabinetScene } from './first-art';
 import { ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import type { RoomKey } from './rooms';
@@ -34,15 +36,6 @@ export function namesLine(people: readonly Pick<platform.PlayerCard, 'handle'>[]
   if (more > 0) return `${names.join(', ')} and ${more.toLocaleString('en-US')} more`;
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-/** How long ago, in the fewest words: "now", "5m", "3h", "2d". */
-export function ago(iso: string, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
-  if (minutes < 1) return 'now';
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`;
-  return `${Math.floor(minutes / (60 * 24))}d`;
 }
 
 /** The one line under a card's art. */
@@ -78,6 +71,7 @@ export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: Ro
   hunt: { room: 'hunt', href: '/hunt' },
   roomweek: { room: 'room', href: '/room' },
   bracket: { room: 'bracket', href: '/bracket' },
+  blackout: { room: 'blackout', href: '/blackout' },
   wrapped: { room: 'wrapped', href: '/wrapped' },
   standing: { room: 'guilds', href: '/guilds' },
   event: { room: 'events', href: '/events' },
@@ -159,9 +153,22 @@ function Tiles({ points }: { readonly points: readonly number[] }): ReactElement
 }
 
 
-function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
-  const href = card.daily === 'off' ? '/arcade' : campus ? `/daily?campus=${campus}` : '/daily';
+/** Always the first card. Exported for its test. */
+export function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
+  const href = campus ? `/daily?campus=${campus}` : '/daily';
   const done = card.daily === 'done';
+  // No daily today: the first card is the arcade, and never a game that is not there.
+  if (card.daily === 'off') {
+    return (
+      <Card room="games" kind="today" data-state="off" word="Arcade" style={ARCADE_LIGHT} scene={<CabinetScene />}>
+        <h2 className="fd-line">Pick a game.</h2>
+        {card.streak > 0 ? <p className="fd-sub">Any game keeps your {card.streak.toLocaleString('en-US')}-day streak.</p> : null}
+        <Link className="fd-key" href="/arcade">
+          Open the arcade
+        </Link>
+      </Card>
+    );
+  }
   return (
     <Card
       room="daily"
@@ -180,11 +187,11 @@ function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campu
         </>
       }
     >
-      <h2 className="fd-line">{done ? "Today's five are done." : card.daily === 'open' ? "Today's five are up." : 'See what is on today.'}</h2>
-      {done && card.result ? <p className="fd-sub">{card.result.score.toLocaleString('en-US')} so far. It settles at midnight.</p> : card.daily === 'open' && card.streak > 0 ? <p className="fd-sub">Day {card.streak.toLocaleString('en-US')} of your streak.</p> : null}
+      <h2 className="fd-line">{done ? "Today's five are done." : "Today's five are up."}</h2>
+      {done && card.result ? <p className="fd-sub">{card.result.score.toLocaleString('en-US')} so far. It settles at midnight.</p> : card.streak > 0 ? <p className="fd-sub">Day {card.streak.toLocaleString('en-US')} of your streak.</p> : null}
       {done ? null : (
         <Link className="fd-key" href={href}>
-          {card.daily === 'open' ? 'Play' : 'Open the arcade'}
+          Play
         </Link>
       )}
     </Card>
@@ -345,7 +352,7 @@ function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boole
   // A visitor whose link names no campus has no feed to read: there is no default campus.
   if (!signedIn && loaded.status === 404) {
     return (
-      <Card room="account" kind="join" word="Afterclass" scene={<JoinScene />}>
+      <Card room="account" kind="join" word="Join" scene={<JoinScene />}>
         <h2 className="fd-line">Sign in to read your campus.</h2>
         <Link className="fd-key" href="/signin?next=/feed">
           Sign in
@@ -426,7 +433,7 @@ const step = (el: HTMLElement): number => el.querySelector<HTMLElement>('.fd-car
  * kept in `--fd-h`, and one card to a turn of the wheel or a press of a key. A swipe needs no help:
  * the scroll stops on every card by itself.
  */
-export function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly turn: (by: 1 | -1) => void; readonly at: { readonly first: boolean; readonly last: boolean } } {
+function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly turn: (by: 1 | -1) => void; readonly at: { readonly first: boolean; readonly last: boolean } } {
   const ref = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ first: true, last: false });
   const turn = useCallback((by: 1 | -1): void => {

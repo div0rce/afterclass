@@ -117,7 +117,7 @@ describe('Semester Wrapped opening', () => {
 });
 
 describe('the room of the week', () => {
-  const showcase = (p: Player, on: boolean) => call(world, p, 'PUT', '/api/v1/room/showcase', { on });
+  const door = (p: Player, entry: string) => call(world, p, 'PUT', '/api/v1/room/entry', { entry });
   const furnish = async (p: Player): Promise<void> => {
     expect((await call(world, p, 'GET', '/api/v1/room')).status).toBe(200);
     for (const itemId of ['fur_fern', 'fur_beanbag', 'fur_floor_lamp']) {
@@ -131,7 +131,6 @@ describe('the room of the week', () => {
     await platformRepo.economy.syncCatalog(ROOM_CATALOG);
     expect(await card(ben, 'roomweek')).toBeUndefined();
     await furnish(ana);
-    expect((await showcase(ana, true)).status).toBe(200);
 
     // Monday Jan 18 began the week; nobody has caught up since.
     const got = await card(ben, 'roomweek');
@@ -149,18 +148,18 @@ describe('the room of the week', () => {
     await platformRepo.feed.setHidden(ana.userId, false);
     await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: new Date(NOW) } });
     expect(await card(ben, 'roomweek')).toBeUndefined();
-    // Her own card is still hers.
-    expect(await card(ana, 'roomweek')).toMatchObject({ mine: true });
+    // Nobody can visit it, so her own feed does not say it is the room of the week either.
+    expect(await card(ana, 'roomweek')).toBeUndefined();
     await prisma.user.update({ where: { id: ana.userId }, data: { minorSaidAt: null } });
     // An owner still under the name their account was created with, from before a name was asked for: nobody picked it.
     await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'user_0a1b2c3d4e', handleKey: 'user_0a1b2c3d4e' } });
     expect(await card(ben, 'roomweek')).toBeUndefined();
     await prisma.user.update({ where: { id: ana.userId }, data: { publicHandle: 'ana', handleKey: 'ana' } });
 
-    // Taken down, it is gone; put back up, it is told again until the reader has caught up this week.
-    expect((await showcase(ana, false)).status).toBe(200);
+    // Shut to everyone, it is gone; opened again, it is told again until the reader has caught up this week.
+    expect((await door(ana, 'nobody')).status).toBe(200);
     expect(await card(ben, 'roomweek')).toBeUndefined();
-    expect((await showcase(ana, true)).status).toBe(200);
+    expect((await door(ana, 'friends')).status).toBe(200);
     expect(await card(ben, 'roomweek')).toMatchObject({ owner: { handle: 'ana' } });
     expect((await call(world, ben, 'POST', '/api/v1/feed/seen', { until: NOW })).status).toBeLessThan(300);
     expect(await card(ben, 'roomweek')).toBeUndefined();

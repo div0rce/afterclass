@@ -11,6 +11,8 @@ export interface ApiResult<T> {
   readonly message: string;
   /** What the server said about a refusal (`error.details`), when it said anything. */
   readonly details?: Record<string, unknown>;
+  /** Asked too often: how many seconds until the server answers again. */
+  readonly wait?: number;
 }
 
 const FALLBACK: Readonly<Record<number, string>> = {
@@ -60,6 +62,7 @@ export async function api<T>(
       data: null,
       message: parsed?.error?.message ?? FALLBACK[res.status] ?? 'Something went wrong. Try again.',
       ...(parsed?.error?.details ? { details: parsed.error.details } : {}),
+      ...(res.status === 429 ? { wait: Math.max(1, Number(res.headers.get('retry-after')) || 5) } : {}),
     };
   } catch {
     return { ok: false, status: 0, data: null, message: "Can't reach Afterclass. Check your connection." };
@@ -130,9 +133,10 @@ interface Answered<T> {
 /**
  * What a screen shows once an answer is in. A connection lost while asking again unprompted keeps what
  * is on screen, but only when something is: a page still waiting for its first answer has to say why.
+ * Being asked to slow down says nothing about what is on screen, so that stays however it was asked.
  */
 export function settle<T>(now: Answered<T> | null, next: Answered<T>, unprompted: boolean): Answered<T> | null {
-  if (!unprompted || next.status !== 0) return next;
+  if (next.status !== 429 && (!unprompted || next.status !== 0)) return next;
   const same = now !== null && now.path === next.path && now.askedIn === next.askedIn;
   return (same ? now.data !== null : kept.has(next.path)) ? now : next;
 }
@@ -148,19 +152,27 @@ export function useApi<T>(path: string | null): Loaded<T> {
   useEffect(() => {
     if (path === null) return undefined;
     let active = true;
+    let later: ReturnType<typeof setTimeout> | undefined;
     const quietly = quiet.current;
     quiet.current = false;
     void api<T>('GET', path).then((res) => {
       if (res.ok) remember(path, res.data, askedIn);
       // A refusal is never papered over with an old answer: what was kept for this path goes.
-      else if (res.status !== 0) kept.delete(path);
+      else if (res.status !== 0 && res.status !== 429) kept.delete(path);
       // The page may have moved on to another path; a stale answer is dropped.
       if (!active) return;
       const next = { path, askedIn, data: res.ok ? res.data : null, error: res.ok ? '' : res.message, status: res.status };
       setState((now) => settle(now, next, quietly));
+      // Asked too often: once more when the server said it would answer, so what is on screen does not stay old.
+      if (res.wait === undefined) return;
+      later = setTimeout(() => {
+        quiet.current = true;
+        setTurn((t) => t + 1);
+      }, res.wait * 1000);
     });
     return () => {
       active = false;
+      clearTimeout(later);
     };
   }, [path, turn, askedIn]);
 

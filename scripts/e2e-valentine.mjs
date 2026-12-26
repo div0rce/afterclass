@@ -119,7 +119,36 @@ export async function walkValentine(t) {
     await key(ana.page, 'Play').click();
     await ana.page.locator('.vl-card').waitFor();
     await look(ana.page, 'card');
-    const cards = await playDeck(ana.page);
+    // The page reads the room again while she plays (she came back to the tab, or the last card paid), and
+    // that read is slow: the server answered it before her first card was stored, and it lands after. Every
+    // later read is held until the check is done, so none of them can put the page right.
+    const gate = () => { let open; const opened = new Promise((resolve) => (open = resolve)); return { open, opened }; };
+    const [read, land, rest] = [gate(), gate(), gate()];
+    let caught = false;
+    const slow = async (route) => {
+      const mine = !caught && route.request().url().endsWith('/valentine');
+      if (mine) caught = true;
+      const response = await route.fetch();
+      if (mine) read.open();
+      await (mine ? land : rest).opened;
+      await route.fulfill({ response }).catch(() => undefined);
+    };
+    await ana.page.route('**/api/v1/valentine', slow);
+    await ana.page.evaluate(() => globalThis.dispatchEvent(new Event('focus')));
+    await read.opened;
+    await ana.page.route('**/api/v1/account', slow);
+    const asked = await text(ana.page.locator('.vl-card'));
+    await ana.page.locator('.vl-opt:not([disabled])').first().click();
+    await key(ana.page, 'Next').waitFor();
+    const late = ana.page.waitForResponse((r) => r.url().endsWith('/api/v1/valentine')).then((r) => r.finished());
+    land.open();
+    await late;
+    await ana.page.waitForTimeout(200);
+    await key(ana.page, 'Next').click();
+    check('valentine: a slow read that a press overtook does not take the answer back', (await text(ana.page.locator('.vl-card'))) !== asked, asked);
+    rest.open();
+    await ana.page.unrouteAll({ behavior: 'wait' });
+    const cards = 1 + (await playDeck(ana.page));
     await says(ana.page, 'Day 1.');
     const own = await json(ana.context, '/api/v1/valentine');
     check("valentine: a finished game inks that day's band and signs nobody up", cards === own.rounds[2].cards.length && (await ana.page.locator('.vl-heart [data-day="3"][data-done]').count()) === 1 && own.entry === null);

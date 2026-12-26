@@ -9,7 +9,7 @@ import { api } from './api';
 import type { Player } from './player';
 import { Notice, Section } from './ui';
 
-/** Forgets what this browser kept for the last player: the tour seen, a step of first run, drafts. */
+/** Forgets what this browser kept for the last player: a step of first run, tutorials seen, drafts. */
 export function clearNotes(): void {
   for (const store of ['localStorage', 'sessionStorage'] as const) {
     try {
@@ -20,7 +20,7 @@ export function clearNotes(): void {
   }
 }
 
-/** Deletes the account, then clears and leaves for the tour. Returns what went wrong, or null once on the way. */
+/** Deletes the account, then clears and leaves for first run. Returns what went wrong, or null once on the way. */
 export async function startOver(handle: string): Promise<string | null> {
   const res = await api('DELETE', '/api/v1/account', { confirm: handle });
   if (!res.ok) return res.message;

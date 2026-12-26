@@ -50,6 +50,7 @@ enum Surfaces {
         ("room", ["room"]),
         ("rps", ["rps"]),
         ("bracket", ["bracket"]),
+        ("blackout", ["blackout"]),
         ("valentine", ["valentine"]),
         ("schools", ["schools"]),
         ("schools.confirm", ["schools", "confirm"]),

@@ -17,6 +17,18 @@ describe('the legal pages', () => {
   });
 });
 
+describe('the privacy policy on Blackout', () => {
+  it('tells players what is kept of a pick, who sees it and that it goes with the account, on the page and in the doc alike', () => {
+    const page = readFileSync(new URL('privacy/page.tsx', import.meta.url), 'utf8');
+    const doc = readFileSync(new URL('../../../../../docs/PRIVACY.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    for (const text of [page, doc]) {
+      expect(text).toContain('the campus you picked to light, and when');
+      expect(text).toContain('Your pick and your window: only you.');
+      expect(text).toMatch(/deletes your email address[^;]*the campus you picked in Blackout/);
+    }
+  });
+});
+
 describe('the privacy policy on how the homepage card is chosen (ADR-0023)', () => {
   const page = readFileSync(new URL('privacy/page.tsx', import.meta.url), 'utf8').replace(/&apos;/g, "'").replace(/&quot;/g, '"');
   const doc = readFileSync(new URL('../../../../../docs/PRIVACY.md', import.meta.url), 'utf8');

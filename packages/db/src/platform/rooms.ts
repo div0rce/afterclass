@@ -2,8 +2,9 @@
 // they left, and the loans that grew it. Where a piece may stand is @quad/core `room`'s rule; it is
 // applied here inside the transaction that writes, so two moves at once cannot share a tile.
 import { room as rules, type art } from '@quad/core';
+import { Prisma } from '../generated/prisma/client.js';
 import { applyLedgerRaw, grantItem, lockWallets } from './economy.js';
-import { lockRoom as lock, type Conn, type Db, type Tx } from './shared.js';
+import { lockRoom as lock, namelessRow, type Conn, type Db, type Tx } from './shared.js';
 
 export interface RoomRow {
   readonly id: string;
@@ -13,7 +14,6 @@ export interface RoomRow {
   readonly entry: string;
   readonly floorItemId: string | null;
   readonly wallpaperItemId: string | null;
-  readonly showcase: boolean;
 }
 
 /** Something a player owns that a room can use, with how it came to them. */
@@ -55,7 +55,7 @@ export interface StarterSet {
 }
 
 const ROOM_MADE = { createdAt: true } as const;
-const ROOM = { id: true, userId: true, tenantId: true, term: true, entry: true, floorItemId: true, wallpaperItemId: true, showcase: true } as const;
+const ROOM = { id: true, userId: true, tenantId: true, term: true, entry: true, floorItemId: true, wallpaperItemId: true } as const;
 const ITEM = { id: true, kind: true, name: true, rarity: true, art: true, status: true } as const;
 const LOAN = { id: true, expansion: true, amount: true, paid: true, paidAt: true } as const;
 /** The kinds a room reads from an inventory: its own, and collectibles for the corkboard. */
@@ -69,6 +69,23 @@ const SETUP_PIECES = 3;
 export function layoutOf(loans: readonly { readonly expansion: string }[]): rules.Layout {
   return { loft: loans.some((l) => l.expansion === 'loft'), nook: loans.some((l) => l.expansion === 'nook') };
 }
+
+/**
+ * Whose room can be the room of the week (docs/ROOM.md §9b), over `rooms r` joined to its owner `u`.
+ * Nobody signs up for it: every room is up, except where its owner has already said no to being seen
+ * (a door shut to everyone, a name kept out of the feed), said they are under 18, or is not a player
+ * in good standing with a name they picked.
+ */
+const mayBeWeek = (tenantId: string): Prisma.Sql => Prisma.sql`(
+  r.tenant_id = ${tenantId}
+  AND r.entry <> 'nobody'
+  AND u.status = 'active'
+  AND NOT u."isSynthetic"
+  AND u."minorSaidAt" IS NULL
+  AND u."handleKey" IS NOT NULL
+  AND NOT ${namelessRow('u')}
+  AND NOT EXISTS (SELECT 1 FROM feed_prefs f WHERE f.user_id = u.id AND f.hidden)
+  AND EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = u.id AND m."tenantId" = ${tenantId} AND m.status = 'active'))`;
 
 async function standingIn(conn: Conn, roomId: string): Promise<RoomStanding[]> {
   const rows = await conn.roomPlacement.findMany({
@@ -385,17 +402,11 @@ export function rooms(db: Db) {
     return new Map(rows.map((r) => [r.id, { name: r.name, place: r.place }]));
   }
 
-  /** Put the room up for room of the week, or take it down. */
-  async function setShowcase(roomId: string, on: boolean): Promise<void> {
-    await db.room.update({ where: { id: roomId }, data: { showcase: on } });
-  }
-
   /**
    * The room of the week on a campus, chosen on the first ask of the week and the same for everyone
-   * after: among rooms put up for it with enough standing, whose owner is an adult in good standing,
-   * and not last week's room when there is another. The order is a hash of the week and the room, so
-   * no room is favored and nothing about it can be bought. Null when no room qualifies; the next ask
-   * looks again.
+   * after: among every room that may be shown (`mayBeWeek`) with enough standing, and not last week's
+   * room when there is another. The order is a hash of the week and the room, so no room is favored
+   * and nothing about it can be bought. Null when no room qualifies; the next ask looks again.
    */
   async function weekPick(input: { tenantId: string; week: string; lastWeek: string; minPieces: number }): Promise<{ roomId: string; userId: string } | null> {
     const had = await db.roomWeek.findUnique({ where: { tenantId_week: { tenantId: input.tenantId, week: input.week } }, select: { roomId: true, userId: true } });
@@ -408,13 +419,7 @@ export function rooms(db: Db) {
         SELECT r.id, r.user_id
         FROM rooms r
         JOIN "User" u ON u.id = r.user_id
-        WHERE r.tenant_id = ${input.tenantId}
-          AND r.showcase
-          AND u.status = 'active'
-          AND NOT u."isSynthetic"
-          AND u."minorSaidAt" IS NULL
-          AND u."handleKey" IS NOT NULL
-          AND EXISTS (SELECT 1 FROM "Membership" m WHERE m."userId" = u.id AND m."tenantId" = ${input.tenantId} AND m.status = 'active')
+        WHERE ${mayBeWeek(input.tenantId)}
           AND (SELECT count(*) FROM room_placements p WHERE p.room_id = r.id) >= ${input.minPieces}
         ORDER BY (r.id = (SELECT w.room_id FROM room_weeks w WHERE w.tenant_id = ${input.tenantId} AND w.week = ${input.lastWeek})) ASC, md5(${input.week} || r.id) ASC
         LIMIT 1`;
@@ -425,14 +430,21 @@ export function rooms(db: Db) {
     });
   }
 
-  /** Whether a player is still an active member of a campus: a pick made on Monday is not shown once its owner is suspended there. */
-  async function memberOf(tenantId: string, userId: string): Promise<boolean> {
-    return (await db.membership.count({ where: { tenantId, userId, status: 'active', user: { status: 'active' } } })) > 0;
+  /**
+   * This week's room as it may be shown now: the pick, while its room may still be one. An owner who
+   * shuts the door to everyone, asks to stay out of the feed, says they are under 18 or is suspended
+   * takes it out at once, and the week shows no room until they are back or Monday comes.
+   */
+  async function weekRoom(input: { tenantId: string; week: string; lastWeek: string; minPieces: number }): Promise<{ roomId: string; userId: string } | null> {
+    const pick = await weekPick(input);
+    if (!pick) return null;
+    return (await weekly(input.tenantId, pick.roomId)) ? pick : null;
   }
 
-  /** Whether a room is this week's room of the week: an ask that never chooses one. */
-  async function isWeekPick(tenantId: string, week: string, roomId: string): Promise<boolean> {
-    return (await db.roomWeek.count({ where: { tenantId, week, roomId } })) === 1;
+  /** Whether a room may be the room of the week on its campus, as things stand: how full it is is not asked. */
+  async function weekly(tenantId: string, roomId: string): Promise<boolean> {
+    const rows = await db.$queryRaw<{ id: string }[]>`SELECT r.id FROM rooms r JOIN "User" u ON u.id = r.user_id WHERE r.id = ${roomId} AND ${mayBeWeek(tenantId)}`;
+    return rows.length === 1;
   }
 
   /** Keep a room as it stands, once per player and term. False when that term was already kept. */
@@ -494,7 +506,7 @@ export function rooms(db: Db) {
   const unkept = (term: string, limit: number): Promise<RoomRow[]> =>
     db.room.findMany({ where: { term, snapshots: { none: { term } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit, select: ROOM });
 
-  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, doors, stamp, stamps, stampsSince, stampBy, removeStamp, removeStampOf, dropsNamed, setShowcase, weekPick, memberOf, isWeekPick, keep, kept, keptRoom, unkept, still, isKept, shown };
+  return { current, open, standing, holdings, laid, place, putAway, clear, lay, setEntry, loans, takeLoan, visit, visitors, neighbors, doors, stamp, stamps, stampsSince, stampBy, removeStamp, removeStampOf, dropsNamed, weekRoom, weekly, keep, kept, keptRoom, unkept, still, isKept, shown };
 }
 
 export type RoomsRepository = ReturnType<typeof rooms>;

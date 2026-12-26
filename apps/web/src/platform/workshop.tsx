@@ -401,7 +401,7 @@ export function Workshop(): ReactElement {
   const mine = useApi<platform.WorkshopResponse>(player ? '/api/v1/workshop' : null);
   const data = mine.data;
   return (
-    <Room room="workshop" lede="Draw something to wear. If staff approve it, the shop sells it and you earn tickets on every sale.">
+    <Room room="workshop" lede="Draw it, sell it, earn tickets on every sale.">
       <Gate loading={player === undefined || (player !== null && data === undefined)} signedOut={player === null} error={mine.error}>
         {player && data ? (
           <>
@@ -416,7 +416,7 @@ export function Workshop(): ReactElement {
             >
               {data.items.length === 0 ? (
                 <Empty icon="pencil" title="Nothing sent yet">
-                  Your drawings land here once you send them, with what staff said and what they have earned.
+                  Send a drawing and it lands here.
                 </Empty>
               ) : (
                 <Sent items={data.items} />

@@ -15,6 +15,7 @@ import accessLogPlugin from './plugins/access-log.js';
 import { makeMetricsPlugin } from './plugins/metrics.js';
 import { MetricsRegistry } from './metrics/registry.js';
 import type { UCompute } from './services/ucompute.js';
+import { fixedWeather, type WeatherSource } from './platform/weather.js';
 import tenantPlugin from './plugins/tenant.js';
 import tenantCorsPlugin from './plugins/tenant-cors.js';
 import { makeIdentityPlugin, type IdentityResolver } from './plugins/identity.js';
@@ -61,6 +62,7 @@ import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
+import { createBlackout, makeBlackoutRoutes } from './platform/blackout.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
 import { createValentine, makeValentineRoutes } from './platform/valentine.js';
 import { makeDropsRoutes } from './platform/drops.js';
@@ -95,6 +97,7 @@ import { makeNextRoutes, sweepDecisions } from './platform/next.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
+import { createPassingSweep, makePassingRoutes } from './platform/passing.js';
 import { makePushRoutes } from './platform/push/routes.js';
 import { createPush } from './platform/push/service.js';
 import type { PushTransport } from './platform/push/transport.js';
@@ -151,6 +154,8 @@ export interface BuildAppOptions {
     readonly registers?: Registers;
     /** The local UCompute sidecar. Left out, names are checked by the rules alone (docs/UCOMPUTE.md). */
     readonly ucompute?: UCompute;
+    /** Absent: always clear. */
+    readonly weather?: WeatherSource;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -291,6 +296,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       ...(opts.platform.payments ? { payments: opts.platform.payments } : {}),
       ...(opts.platform.registers ? { registers: opts.platform.registers } : {}),
       ...(opts.platform.ucompute ? { ucompute: opts.platform.ucompute } : {}),
+      weather: opts.platform.weather ?? fixedWeather('clear'),
       quadCharges: async (tenantId, userId) => (quadGame ? ((await quadGame.state(tenantId, userId))?.me?.charges ?? null) : null),
     };
     const ucompute = opts.platform.ucompute;
@@ -368,12 +374,14 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const valentineGame = createValentine(platform);
     app.decorate('runValentine', valentineGame.sweep);
     await app.register(makeValentineRoutes(platform, valentineGame));
+    // Blackout (docs/BLACKOUT.md), the launch week's event: off until an operator enables it.
+    await app.register(makeBlackoutRoutes(platform, createBlackout(platform)));
     await app.register(makeDropsRoutes(platform));
     await app.register(makeRoomRoutes(platform));
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
     await app.register(makeMoneyRoutes(platform));
-    await app.register(makeBrainRoutes(platform));
     const moments = createMoments(platform, MOMENT_GAMES);
+    await app.register(makeBrainRoutes(platform));
     await app.register(makeFeedRoutes(platform, dailyGame, moments));
     await app.register(makeFeedMixRoutes(platform, moments));
     await app.register(moments.routes);
@@ -381,6 +389,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeTimelapseRoutes(platform));
     await app.register(makeFeedSponsorRoutes(platform));
     await app.register(makeQuickRoutes(platform));
+    await app.register(makePassingRoutes(platform));
+    const sweepPassing = createPassingSweep(platform);
     await app.register(makeWrappedRoutes(platform));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
@@ -399,6 +409,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await moments.sweep();
       await sweepRooms(events);
       await sweepDeletedAccounts(events);
+      await sweepPassing();
       await sittings?.sweep();
       await postMoney();
     });

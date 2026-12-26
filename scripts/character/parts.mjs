@@ -63,15 +63,17 @@ export const BROWS = [
   ['Set', (x) => both(x - 1, 13, 2, 1, R.brow) + both(x + 1, 14, 2, 1, R.brow), (x) => rboth(x, 6, 1, 1, R.brow)],
 ];
 
+// A nose ends at row 18 and a mouth starts at row 20, so there is always a row of face between the two. A
+// mouth can be moved (`mouthAt`, draw.ts); a test holds every pair apart wherever it is.
 export const NOSES = [
   ['None', '', ''],
-  ['Dot', cell(19, 19, 2, 1, R.shade), ''],
-  ['Nostrils', cell(18, 19, 1, 1, R.shade) + cell(21, 19, 1, 1, R.shade), ''],
-  ['Line', cell(20, 17, 1, 3, R.shade), ''],
-  ['Wide', cell(18, 19, 4, 1, R.shade), rcell(9, 9, 2, 1, R.shade)],
-  ['Button', cell(19, 18, 2, 2, R.shade), rcell(9, 9, 2, 1, R.shade)],
-  ['Pointed', cell(20, 18, 1, 1, R.shade) + cell(19, 19, 2, 1, R.shade), ''],
-  ['Big', cell(18, 17, 1, 2, R.shade) + cell(21, 17, 1, 2, R.shade) + cell(17, 19, 6, 1, R.shade), rcell(9, 8, 2, 2, R.shade)],
+  ['Dot', cell(19, 18, 2, 1, R.shade), ''],
+  ['Nostrils', cell(18, 18, 1, 1, R.shade) + cell(21, 18, 1, 1, R.shade), ''],
+  ['Line', cell(20, 16, 1, 3, R.shade), ''],
+  ['Wide', cell(18, 18, 4, 1, R.shade), rcell(9, 8, 2, 1, R.shade)],
+  ['Button', cell(19, 17, 2, 2, R.shade), rcell(9, 8, 2, 1, R.shade)],
+  ['Pointed', cell(20, 17, 1, 1, R.shade) + cell(19, 18, 2, 1, R.shade), ''],
+  ['Big', cell(18, 16, 1, 2, R.shade) + cell(21, 16, 1, 2, R.shade) + cell(17, 18, 6, 1, R.shade), rcell(9, 7, 2, 2, R.shade)],
 ];
 
 const teeth = cell(17, 20, 6, 1) + cell(17, 21) + cell(22, 21) + cell(18, 21, 4, 1, R.white) + cell(18, 22, 4, 1);
@@ -144,7 +146,7 @@ export const BEARDS = [
   ['Handlebar', { on: art('', cell(17, 19, 6, 1, R.beard) + both(15, 20, 2, 1, R.beard) + both(14, 19, 1, 1, R.beard), roomMoustache + rboth(7, 8, 1, 1, R.beard)) }],
 ];
 
-const bridge = cell(16, 17, 8, 1, R.frame);
+const bridge = cell(16, 16, 8, 1, R.frame);
 const roomRing = rboth(5, 7, 3, 1, R.frame) + rboth(5, 9, 3, 1, R.frame) + rboth(5, 8, 1, 1, R.frame) + rboth(7, 8, 1, 1, R.frame) + rcell(8, 8, 4, 1, R.frame);
 const squareFrame = both(10, 15, 6, 1, R.frame) + both(10, 20, 6, 1, R.frame) + both(10, 16, 1, 4, R.frame) + both(15, 16, 1, 4, R.frame);
 /** Glasses. The arms are a part of their own, so hair at the temples can cover them. */
@@ -169,8 +171,8 @@ export const EARRINGS = [
 
 export const PIERCINGS = [
   ['None', ''],
-  ['Nose stud', cell(21, 19, 1, 1, R.metal)],
-  ['Septum', cell(19, 19, 2, 1, R.metal)],
+  ['Nose stud', cell(21, 18, 1, 1, R.metal)],
+  ['Septum', cell(19, 18, 2, 1, R.metal)],
   ['Brow', cell(29, 13, 1, 2, R.metal)],
   ['Lip', cell(22, 21, 1, 1, R.metal)],
 ];
@@ -555,6 +557,51 @@ export const BOTTOMS = [
 ];
 /** Sitting, for a wheelchair: a lap and two short shins. */
 export const SEATED = { big: leg(44, R.bottom) + box(13.8, 38.6, 12.4, 4, 1.6, R.bottom), room: roomLegs(2, R.bottom) + rcell(7, 20, 6, 1, R.bottom) };
+
+/** Two knees toward us, for someone on a couch: the thighs run straight at whoever is looking, over the body. */
+const knees = (fill, w = 6.4) => [16.4, 23.6].map((x) => box(x - w / 2, 37.2, w, 5.4, 2.2, fill)).join('');
+const lap = (x, w, fill, fold) => box(x, 37.2, w, 5.4, 2.2, fill) + cell(17, 39, 1, 3, fold) + cell(22, 39, 1, 3, fold);
+/**
+ * Sitting on something low, facing us, in each of the bottoms: the shins hang in front of the seat. Its top
+ * edge goes at row 46 of the big picture, and the soles come out at row 53. The second drawing is for a top
+ * long enough to cover the knees: a tunic or a dress.
+ */
+export const LAPS = Object.fromEntries(
+  [
+    ['Trousers', leg(44, R.bottom), knees(R.bottom)],
+    ['Shorts', leg(44, R.skin), knees(R.bottom)],
+    ['Skirt', leg(44, R.skin), lap(12.8, 14.4, R.bottom, R.bottomDark)],
+    ['Long skirt', '', path('M14.6 37.2L25.4 37.2C27 37.2 27.4 38.4 27.6 40L28.2 44.8L11.8 44.8L12.4 40C12.6 38.4 13 37.2 14.6 37.2Z', R.bottom) + cell(17, 40, 1, 5, R.bottomDark) + cell(22, 40, 1, 5, R.bottomDark)],
+    ['Joggers', leg(44, R.bottom) + cell(16, 43, 3, 1, R.bottomDark) + cell(21, 43, 3, 1, R.bottomDark), knees(R.bottom)],
+    ['Wide leg', leg(44, R.bottom, 4.4, [16.8, 23.2]), knees(R.bottom, 6.8)],
+  ].map(([name, shins, over]) => [name, [shins + over, (shins || leg(44, R.bottom)) + lap(12.8, 14.4, R.top, R.topDark)]]),
+);
+
+/**
+ * One arm doing something, for each sleeve and body: `up` in the air beside the head, `hold` with the hand
+ * in front of the body, `belly` with it held in from laughing, `down` at the side as in `arms`. `side` 0 is
+ * the left of the picture. Only the big picture has them.
+ */
+export const GESTURES = ['down', 'up', 'hold', 'belly'];
+export function gesture(kind, side, sleeve, b) {
+  const [, w] = BUILDS[b];
+  const out = w / 2; // from the middle to the shoulder
+  // From the shoulder to the elbow and on to the hand, for the arm on the right; the left is its mirror.
+  const joints = {
+    down: [[out - 0.8, 30.5], [out + 0.4, 33.2], [out + 1.6, 36], [out + 1.9, 37.3]],
+    up: [[out - 1, 30.5], [Math.max(out + 4.4, 12), 28.4], [16.2, 20.6], [16.4, 18.4]],
+    hold: [[out - 0.8, 30.5], [out + 0.6, 34.4], [6.2, 35.6], [5.2, 35.8]],
+    belly: [[out - 0.8, 30.5], [out + 0.8, 34], [4.6, 36], [3, 36]],
+  }[kind].map(([x, y]) => [20 + (side ? x : -x), y]);
+  const [from, bend, to, hand] = joints;
+  const line = (...points) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('');
+  const whole = line(from, bend, to);
+  const cloth = sleeve === 'trim' ? R.trim : R.top;
+  const arm = sleeve === 'none' ? limb(whole, R.skin, 2.6) : sleeve === 'short' ? limb(whole, R.skin, 2.6) + stroke(line(from, bend), cloth, 2.6) : limb(whole, cloth, 2.6);
+  return arm + circle(hand[0], hand[1], 1.5, R.skin);
+}
+/** What two hands hold in front of a person who is playing. */
+export const PAD = box(14.6, 33.6, 10.8, 4.2, 1.8, R.steelDark) + cell(17, 35, 1, 2, R.white) + cell(16, 35, 3, 1, R.white) + cell(22, 36, 1, 1, R.red) + cell(24, 35, 1, 1, R.metal);
 
 const shoe = (y, h, fill, extra = '') => [14.3, 20.8].map((x) => box(x, y, 4.9, h, 1.2, fill)).join('') + extra;
 const sole = [14.3, 20.8].map((x) => box(x, 45.8, 4.9, 1, 0.4, R.white, false)).join('');
