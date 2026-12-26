@@ -18,6 +18,7 @@ import type { UCompute } from './services/ucompute.js';
 import { fixedWeather, type WeatherSource } from './platform/weather.js';
 import tenantPlugin from './plugins/tenant.js';
 import tenantCorsPlugin from './plugins/tenant-cors.js';
+import { resolveAccount } from './auth/principal.js';
 import { makeIdentityPlugin, type IdentityResolver } from './plugins/identity.js';
 import { makeHealthRoutes, type ReadinessCheck } from './routes/health.js';
 import { makePixelRoutes } from './routes/pixels.js';
@@ -381,7 +382,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       if (contracts.isViewSurface(game)) sittings?.signal(who, { kind: 'did', surface: game, did: 'duel.play' });
     });
     app.decorate('runDuels', duels.sweep);
-    await app.register(makeDuelRoutes(platform, duels));
+    await app.register(makeDuelRoutes(platform, duels, async (sessionId) => (resolver ? resolveAccount(resolver.store, resolver.memberships, sessionId) : null)));
     // The campus bracket (docs/BRACKET.md): behind its game registry entry; the listener closes ended rounds each minute.
     const campusBracket = createCampusBracket(platform);
     app.decorate('runBracket', campusBracket.sweep);
