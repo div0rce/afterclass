@@ -289,6 +289,14 @@ describe('the room in the iPhone app', () => {
     expect(screen.match(/(?<!-> )\bDoor\(title|\bDoor\(\n/g)).toHaveLength(6);
   });
 
+  // What counts as the same picture is checked in Swift (RoomHandling.swift); this holds the board to asking.
+  it('is not painted again for the sun or the moon', () => {
+    const board = read('apps/ios/Afterclass/RoomBoard.swift');
+    const asks = board.indexOf('if shown?.painted(as: shot) == true {');
+    expect(asks).toBeGreaterThan(-1);
+    expect(asks).toBeLessThan(board.indexOf('await painter.paint('));
+  });
+
   it('is held to the page’s own rules, places, windows, views and words', async () => {
     const far = dice(11);
     const neighbors = Array.from({ length: 6 }, (_, i) => ({ card: card(`friend_${i}`), floor: 1 + i * 2, lit: i % 2 === 0 }));
