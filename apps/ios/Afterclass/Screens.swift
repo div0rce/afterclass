@@ -128,7 +128,8 @@ private struct WebPage: View {
                     }
             }
         }
-        .onAppear { if browser == nil { browser = router.page(url) } }
+        // Again when a Swift screen opened over it is put away.
+        .onAppear { if let browser { browser.wake() } else { browser = router.page(url) } }
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
     }

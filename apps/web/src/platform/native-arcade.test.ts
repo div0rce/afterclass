@@ -1,7 +1,7 @@
 // The arcade in the iPhone app says what the site's says (docs/IOS.md §1e). Its lineup is one answer from the
 // server for both (GET /api/v1/arcade); the few words and sums the phone works out for itself are listed here
 // from the site's own code, and CI works each one out in Swift and compares (apps/ios/Checks/ArcadeChecks.swift).
-// After changing one, bring apps/ios/Afterclass/Lineup.swift in line and run
+// After changing one, bring apps/ios/Afterclass/Rules/Lineup.swift in line and run
 // `npx vitest run src/platform/native-arcade.test.ts -u` in apps/web.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

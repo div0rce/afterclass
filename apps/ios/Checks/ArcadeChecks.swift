@@ -57,7 +57,7 @@ private struct Cases: Decodable {
     let rivalries: [Week]
 }
 
-func checkArcade() {
+func arcadeChecks() {
     let cases: Cases = read("apps/ios/Checks/arcade.json")
     let now = Date(timeIntervalSince1970: cases.now / 1000)
     /// Every case of a kind holds; the first few that don't are printed.

@@ -24,7 +24,7 @@ private func mark(_ rows: [[UInt32]]) -> UInt32 {
     return h
 }
 
-func checkMural() {
+func muralChecks() {
     let boards: Boards = read("apps/ios/Checks/mural.json")
     check("the mural is as large as the site's", boards.width == Mural.width && boards.height == Mural.height)
     check("it has the site's art, in the site's order", boards.arts.map(\.name) == MuralArt.all.map(\.name))
