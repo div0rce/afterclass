@@ -131,8 +131,9 @@ struct WebStand: View {
                     .padding(.bottom, 24)
             }
         }
+        // Never taken back when the page goes off screen: a tab that asked for its bar again behind the player's back
+        // came up with it, dropped it a moment later, and the page jumped.
         .onAppear { router.bare(browser, bare) }
-        .onDisappear { router.bare(browser, false) }
         .onChange(of: bare) { _, now in router.bare(browser, now) }
         .onChange(of: browser.ready || browser.lost, initial: true) { _, there in
             if there { router.arrived(browser.tab) }

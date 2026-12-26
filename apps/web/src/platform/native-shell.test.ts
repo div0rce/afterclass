@@ -89,6 +89,14 @@ describe('the whole screen (docs/IOS.md §1)', () => {
     expect(file).toContain('.toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)');
     expect(file).toContain('if browser.lost { return false }');
   });
+
+  it('a tab keeps its answer about the bar while another one is up, so nothing jumps on the way back', () => {
+    // On the phone of Dec 25 Room asked for the bar as it left the screen, came back with it and then dropped it.
+    expect(shell('Shell.swift')).not.toMatch(/onDisappear[^\n]*bare/);
+    expect(shell('Router.swift')).toContain('MainTab.bare(tab, top: trails[tab]?.last');
+    // And the room is laid out without the bar from its first frame, not from when its script has started.
+    expect(shell('Browser.swift')).toMatch(/didCommit[\s\S]*?bleed = [^\n]*== \.room/);
+  });
 });
 
 describe('signing in never leaves the app (docs/IOS.md §1)', () => {
