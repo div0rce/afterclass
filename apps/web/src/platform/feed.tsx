@@ -23,6 +23,7 @@ import { TOP } from './native';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { Standing, Stored, standingShort } from './feed-stored';
 import { Sponsored } from './feed-sponsor';
+import { ARCADE_LIGHT, CabinetScene } from './first-art';
 import { ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import type { RoomKey } from './rooms';
@@ -152,9 +153,22 @@ function Tiles({ points }: { readonly points: readonly number[] }): ReactElement
 }
 
 
-function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
-  const href = card.daily === 'off' ? '/arcade' : campus ? `/daily?campus=${campus}` : '/daily';
+/** Always the first card. Exported for its test. */
+export function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campus: string | null }): ReactElement {
+  const href = campus ? `/daily?campus=${campus}` : '/daily';
   const done = card.daily === 'done';
+  // No daily today: the first card is the arcade, and never a game that is not there.
+  if (card.daily === 'off') {
+    return (
+      <Card room="games" kind="today" data-state="off" word="Arcade" style={ARCADE_LIGHT} scene={<CabinetScene />}>
+        <h2 className="fd-line">Pick a game.</h2>
+        {card.streak > 0 ? <p className="fd-sub">Any game keeps your {card.streak.toLocaleString('en-US')}-day streak.</p> : null}
+        <Link className="fd-key" href="/arcade">
+          Open the arcade
+        </Link>
+      </Card>
+    );
+  }
   return (
     <Card
       room="daily"
@@ -173,11 +187,11 @@ function Today({ card, campus }: { readonly card: feed.TodayCard; readonly campu
         </>
       }
     >
-      <h2 className="fd-line">{done ? "Today's five are done." : card.daily === 'open' ? "Today's five are up." : 'See what is on today.'}</h2>
-      {done && card.result ? <p className="fd-sub">{card.result.score.toLocaleString('en-US')} so far. It settles at midnight.</p> : card.daily === 'open' && card.streak > 0 ? <p className="fd-sub">Day {card.streak.toLocaleString('en-US')} of your streak.</p> : null}
+      <h2 className="fd-line">{done ? "Today's five are done." : "Today's five are up."}</h2>
+      {done && card.result ? <p className="fd-sub">{card.result.score.toLocaleString('en-US')} so far. It settles at midnight.</p> : card.streak > 0 ? <p className="fd-sub">Day {card.streak.toLocaleString('en-US')} of your streak.</p> : null}
       {done ? null : (
         <Link className="fd-key" href={href}>
-          {card.daily === 'open' ? 'Play' : 'Open the arcade'}
+          Play
         </Link>
       )}
     </Card>
@@ -419,7 +433,7 @@ const step = (el: HTMLElement): number => el.querySelector<HTMLElement>('.fd-car
  * kept in `--fd-h`, and one card to a turn of the wheel or a press of a key. A swipe needs no help:
  * the scroll stops on every card by itself.
  */
-export function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly turn: (by: 1 | -1) => void; readonly at: { readonly first: boolean; readonly last: boolean } } {
+function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly turn: (by: 1 | -1) => void; readonly at: { readonly first: boolean; readonly last: boolean } } {
   const ref = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ first: true, last: false });
   const turn = useCallback((by: 1 | -1): void => {

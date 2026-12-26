@@ -1,13 +1,13 @@
 // The root route. On the Afterclass platform host a signed-in player is sent to the feed, which is
 // where Afterclass opens (docs/FRONTEND.md), and a visitor gets the arcade as the front door, unless
-// they opened the app, which starts a visitor on the tour (docs/FRONTEND.md §9b); on every game /
+// they opened the app, which starts a visitor on first run (docs/FRONTEND.md §9b); on every game /
 // university tenant host it is the canvas, for players and visitors alike (visitors sign in from
 // it); an unknown host gets a 404.
 import type { Metadata } from 'next';
 import { cookies, headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { resolveCurrentTenant } from '@/lib/tenant';
-import { isPlatformHost } from '@/platform/host';
+import { isPlatformHost, SESSION_COOKIE } from '@/platform/host';
 import { Arcade } from '@/platform/arcade';
 import { INVITED } from '@/og/invited';
 import { HOME_TITLE } from '@/og/site-metadata';
@@ -29,9 +29,6 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   }
   return { title: { absolute: HOME_TITLE } };
 }
-
-/** The sign-in cookie the API sets (apps/api/src/auth/cookies.ts). Its being there is all this page reads. */
-const SESSION_COOKIE = 'ac_session';
 
 /** The campaign tags an invite or campaign link landed with, kept through a redirect so the arrival is counted with them. */
 const TAGS = ['utm_source', 'utm_medium', 'utm_campaign'] as const;
@@ -56,7 +53,7 @@ export default async function RootPage({ searchParams }: Props) {
   // invite link keeps its landing, so the invited visitor sees what they were invited to.
   if (!invited && (await cookies()).has(SESSION_COOKIE)) redirect(tagged('/feed', params));
   // The app (the iPhone app and the one on a Home Screen) opens here. With nobody signed in it
-  // starts on the tour, which ends on the way in; the arcade stays the front door of the website.
+  // starts on first run, which signs them in on the way; the arcade stays the front door of the website.
   if (!invited && params['utm_source'] === 'app') redirect(tagged('/start', params));
   return <Arcade />;
 }

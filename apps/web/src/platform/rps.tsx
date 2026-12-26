@@ -4,14 +4,19 @@
 // matches to watch and call. A move leaves this page only as a hash until both players have
 // committed; the salt that opens it stays in this tab (sessionStorage) until the reveal.
 // Keyboard: R, P and S play a move; every control is a real button.
+import './feed.css';
 import './rps.css';
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { rps } from '@quad/core';
+import { rps, type quick } from '@quad/core';
 import { api, useApi } from './api';
+import { MatchScene } from './feed-art';
+import { Card } from './feed-card';
+import { feel } from './feed-juice';
+import { leftLine, useMatch } from './feed-match';
 import { usePlayer } from './player';
-import { Empty, Gate, Notice, Room, Section } from './ui';
+import { Empty, Gate, Notice, Room, Section, roomStyle } from './ui';
 
 type View = rps.RpsTournamentView;
 type Live = rps.RpsLiveMatch;
@@ -61,9 +66,98 @@ function Predictions({ record }: { readonly record: rps.PredictionRecord }): Rea
   );
 }
 
+const Arcade = ({ className }: { readonly className: string }): ReactElement => (
+  <Link className={className} href="/arcade">
+    Open the arcade
+  </Link>
+);
+
+/** One hand: three throws, how it went, and the next one. */
+function Hand({ left, onAgain }: { readonly left: number; readonly onAgain: (left: number) => void }): ReactElement {
+  const [after, setAfter] = useState<number | null>(null);
+  const match = useMatch({ left }, (result) => {
+    setAfter(result.left);
+    feel(result.state !== 'played' || result.score.outcome === 'drew' ? 'tap' : result.score.outcome === 'won' ? 'right' : 'wrong');
+  });
+  return (
+    <Card room="rps" kind="match" word="RPS" scene={match.scene} {...(match.opponent ? { people: [match.opponent] } : {})}>
+      {match.info}
+      {after === null ? null : after > 0 ? (
+        <button type="button" className="fd-key" onClick={() => onAgain(after)}>
+          Again
+        </button>
+      ) : (
+        <Arcade className="fd-key" />
+      )}
+    </Card>
+  );
+}
+
+/**
+ * The feed's quick match (docs/FEED.md §7.6), one hand after another: there is always somebody to
+ * play here, whether or not a tournament is on.
+ */
+export function QuickMatch({ left: start }: { readonly left: number }): ReactElement {
+  const [{ hand, left }, setHand] = useState({ hand: 0, left: start });
+  return (
+    <div className="rps-quick">
+      {left > 0 ? (
+        <Hand key={hand} left={left} onAgain={(now) => setHand({ hand: hand + 1, left: now })} />
+      ) : (
+        <Card room="rps" kind="match" word="RPS" scene={<MatchScene opponent={null} />}>
+          <h2 className="fd-line">{leftLine(0)}</h2>
+          <Arcade className="fd-key" />
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/** The campus's tournaments, and the caller's record of calls once there is something in it. `alone`: nothing else on the page can be played. */
+function Tournaments({ data, staff, alone, act }: { readonly data: rps.RpsHome; readonly staff: boolean; readonly alone: boolean; readonly act: (path: string, body?: unknown) => Promise<void> }): ReactElement {
+  return (
+    <>
+      {data.tournaments.length || staff || alone ? (
+        <Section title="Tournaments" action={staff ? <button type="button" className="ac-btn ac-btn--small" onClick={() => void act('/api/v1/staff/rps/tournaments', { bestOf: 3 })}>New tournament</button> : undefined}>
+          {data.tournaments.length ? (
+            <ul className="rps-list">
+              {data.tournaments.map((t) => (
+                <li key={t.id} className="rps-card">
+                  <Link href={`/rps/${t.id}`} className="rps-card-link">
+                    <span className={`rps-status rps-status--${t.status}`}>{STATUS[t.status]}</span>
+                    <span>
+                      Best of {t.bestOf} · {t.entrants} {t.entrants === 1 ? 'player' : 'players'}
+                    </span>
+                  </Link>
+                  <span className="rps-card-actions">
+                    {t.status === 'open' ? (
+                      <button type="button" className={`ac-btn ac-btn--small${t.joined ? ' ac-btn--quiet' : ''}`} onClick={() => void act(`/api/v1/rps/tournaments/${t.id}/${t.joined ? 'leave' : 'join'}`)}>
+                        {t.joined ? 'Leave' : 'Join'}
+                      </button>
+                    ) : null}
+                    {staff && t.status === 'open' ? (
+                      <button type="button" className="ac-btn ac-btn--small ac-btn--paper" onClick={() => void act(`/api/v1/staff/rps/tournaments/${t.id}/start`)}>
+                        Start
+                      </button>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty icon="bracket" title="No tournaments yet" action={alone ? <Arcade className="ac-btn" /> : null} />
+          )}
+        </Section>
+      ) : null}
+      {data.tournaments.length || data.predictions.settled ? <Predictions record={data.predictions} /> : null}
+    </>
+  );
+}
+
 export function RpsHomeRoom(): ReactElement {
   const { player } = usePlayer();
   const home = useApi<rps.RpsHome>(player ? '/api/v1/rps' : null);
+  const hands = useApi<quick.QuickHome>(player ? '/api/v1/quick' : null);
   const staff = useStaff();
   const [note, setNote] = useState('');
   const act = async (path: string, body?: unknown): Promise<void> => {
@@ -72,51 +166,31 @@ export function RpsHomeRoom(): ReactElement {
     home.reload();
   };
   const data = home.data;
+  const waiting = player === undefined || (!!player && (data === undefined || hands.data === undefined));
+  const match = hands.data?.open ? <QuickMatch key={hands.data.left} left={hands.data.left} /> : null;
+  const brackets = data?.open ? (
+    <>
+      {note ? <Notice tone="bad">{note}</Notice> : null}
+      <Tournaments data={data} staff={staff} alone={!match} act={act} />
+    </>
+  ) : null;
+
+  // A tournament to join or watch comes first. Without one the match is the page.
+  if (!waiting && match && !data?.tournaments.some((t) => t.status !== 'done')) {
+    return (
+      <div className="ac-room" style={roomStyle('rps')}>
+        <title>RPS · Afterclass</title>
+        <h1 className="ac-sr">RPS</h1>
+        {match}
+        {brackets}
+      </div>
+    );
+  }
   return (
     <Room room="rps" lede="Rock, paper, scissors. Brackets, best of three, and free calls on every match.">
-      <Gate loading={player === undefined || (!!player && data === undefined)} error={home.error} signedOut={player === null}>
-        {data && !data.open ? (
-          <Empty icon="bracket" title="RPS isn't open on your campus yet">
-            It opens here when it&apos;s released.
-          </Empty>
-        ) : data ? (
-          <>
-            {note ? <Notice tone="bad">{note}</Notice> : null}
-            <Section title="Tournaments" action={staff ? <button type="button" className="ac-btn ac-btn--small" onClick={() => void act('/api/v1/staff/rps/tournaments', { bestOf: 3 })}>New tournament</button> : undefined}>
-              {data.tournaments.length ? (
-                <ul className="rps-list">
-                  {data.tournaments.map((t) => (
-                    <li key={t.id} className="rps-card">
-                      <Link href={`/rps/${t.id}`} className="rps-card-link">
-                        <span className={`rps-status rps-status--${t.status}`}>{STATUS[t.status]}</span>
-                        <span>
-                          Best of {t.bestOf} · {t.entrants} {t.entrants === 1 ? 'player' : 'players'}
-                        </span>
-                      </Link>
-                      <span className="rps-card-actions">
-                        {t.status === 'open' ? (
-                          <button type="button" className={`ac-btn ac-btn--small${t.joined ? ' ac-btn--quiet' : ''}`} onClick={() => void act(`/api/v1/rps/tournaments/${t.id}/${t.joined ? 'leave' : 'join'}`)}>
-                            {t.joined ? 'Leave' : 'Join'}
-                          </button>
-                        ) : null}
-                        {staff && t.status === 'open' ? (
-                          <button type="button" className="ac-btn ac-btn--small ac-btn--paper" onClick={() => void act(`/api/v1/staff/rps/tournaments/${t.id}/start`)}>
-                            Start
-                          </button>
-                        ) : null}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <Empty icon="bracket" title="No tournaments yet">
-                  When staff open one, it shows up here.
-                </Empty>
-              )}
-            </Section>
-            <Predictions record={data.predictions} />
-          </>
-        ) : null}
+      <Gate loading={waiting} error={home.error} signedOut={player === null}>
+        {brackets ?? <Empty icon="bracket" title="RPS isn't open on your campus yet" action={<Arcade className="ac-btn" />} />}
+        {match}
       </Gate>
     </Room>
   );

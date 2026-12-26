@@ -181,7 +181,12 @@ export function Plus(): ReactElement {
               {data.me.plus || data.me.billing ? null : data.open ? (
                 <Subscribe data={data} />
               ) : (
-                <Notice>Subscriptions are not open yet. Nothing on this page can charge you.</Notice>
+                <>
+                  <Notice>Subscriptions are not open yet. Nothing on this page can charge you.</Notice>
+                  <Link className="ac-btn" href="/arcade">
+                    Play for tickets
+                  </Link>
+                </>
               )}
             </div>
             <Section title="What you get">

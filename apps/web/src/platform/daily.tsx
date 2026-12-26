@@ -8,12 +8,13 @@
 // under a token only this browser holds, and a campus account that signs in the same day keeps it.
 import './daily.css';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactElement } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { daily } from '@quad/core';
 import { api, useApi } from './api';
 import { usePlayer } from './player';
 import { PushAsk, RemindAsk } from './app';
-import { AskScene, DailyScene } from './daily-art';
+import { AskScene, DailyScene, DozeScene } from './daily-art';
 import { Gate, Notice, Pills, Section, SignInLink, Tickets, roomStyle } from './ui';
 
 type State = daily.DailyState;
@@ -548,9 +549,12 @@ export function DailyRoom(): ReactElement {
           <>
             <section className="daily-stage" data-screen="start">
               <h1 className="daily-name">Daily</h1>
-              <DailyScene quiet />
+              <DozeScene />
               <div className="daily-front">
                 <p className="daily-line">{missing ? 'Not open on this campus yet.' : 'No game today. Back tomorrow.'}</p>
+                <Link className="daily-key" href="/arcade">
+                  Open the arcade
+                </Link>
               </div>
             </section>
             {player && !missing ? <Yesterday key={state?.day} campus={state?.campus ?? player.university.title} campusSlug={campusSlug} /> : null}

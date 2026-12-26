@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef, useState, type PointerEvent as Touch, type Rea
 import Link from 'next/link';
 import type { platform } from '@quad/core';
 import { api, type ApiResult } from './api';
+import { How } from './howto';
 import { feel } from './native';
 import { Avatar, ItemArt, Pixels, Sprite } from './pixels';
 import type { Player } from './player';
@@ -277,10 +278,13 @@ export function Picture({ item, card }: { readonly item: Pick<platform.ShopItem,
 }
 
 /** Its name, what it is in a word, and what there is to know about it. */
-function Says({ name, rank, line, facts }: { readonly name: string; readonly rank?: { readonly text: string; readonly color: string }; readonly line?: string | undefined; readonly facts: readonly ReactNode[] }): ReactElement {
+function Says({ name, how, rank, line, facts }: { readonly name: string; readonly how?: ReactNode; readonly rank?: { readonly text: string; readonly color: string }; readonly line?: string | undefined; readonly facts: readonly ReactNode[] }): ReactElement {
   return (
     <div className="sp-says">
-      <h2 id="sp-tray-name">{name}</h2>
+      <div className="sp-named">
+        <h2 id="sp-tray-name">{name}</h2>
+        {how}
+      </div>
       <ul>
         {rank ? <li style={{ color: rank.color }}>{rank.text}</li> : null}
         {facts.map((fact, i) => (
@@ -420,7 +424,8 @@ function FreezeOffer({ freeze, tickets, earn, onChange }: { readonly freeze: Fre
           <Sprite name="snow" size={108} />
         </span>
       </div>
-      <Says name="Streak freeze" line="Covers one missed day, by itself." facts={[`You hold ${freeze.held} of ${freeze.max}`]} />
+      {/* When one is spent, how many can be held and how a streak earns them: the streak's own cards, only when asked for here. */}
+      <Says name="Streak freeze" how={<How id="streak" unasked={false} />} line="Covers one missed day, by itself." facts={[`You hold ${freeze.held} of ${freeze.max}`]} />
       {buying.error ? (
         <p className="sp-say sp-say--bad" role="alert">
           {buying.error}

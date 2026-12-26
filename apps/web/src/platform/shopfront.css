@@ -561,6 +561,17 @@ html:has(.sp) body {
   gap: 8px;
 }
 
+.sp-named {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* The "?" key is a thumb wide and tall: the line it stands on stays the name's. */
+.sp-named > button {
+  margin-block: -10px;
+}
+
 .sp-says h2 {
   margin: 0;
   font: 400 1.5rem/1 var(--font-display), 'Arial Black', sans-serif;

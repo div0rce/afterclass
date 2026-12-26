@@ -1,0 +1,278 @@
+/* apps/web — a how-to (howto.tsx, docs/FRONTEND.md §9b-2): its "?" key and the sheet it opens. The
+   cards inside are the feed's own (feed.css); this sheet only owns `ht-`. */
+
+/* The key: a small round "?" that sits beside the thing it explains. 44px to the thumb. */
+.ht-key {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ht-key > span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid currentColor;
+  border-radius: 50%;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.72;
+}
+
+.ht-key:hover > span,
+.ht-key:focus-visible > span {
+  opacity: 1;
+}
+
+.ht-key:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -4px;
+}
+
+.ht-key:disabled {
+  cursor: default;
+}
+
+.ht-key:disabled > span {
+  opacity: 0.3;
+}
+
+/* The sheet: the whole screen, ink, with the row in a phone's width in the middle. */
+.ht {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--ink, #0b0d1c);
+  color: var(--paper, #f7f4ea);
+  overflow: hidden;
+}
+
+.ht::backdrop {
+  background: var(--ink, #0b0d1c);
+}
+
+.ht-room {
+  width: min(100%, 432px);
+  height: 100%;
+  margin: 0 auto;
+  padding: max(12px, env(safe-area-inset-top)) 12px 0;
+  box-sizing: border-box;
+}
+
+/* The cards side by side, one to a screen. */
+.ht-row {
+  --fd-h: 100%;
+  --fd-peek: 0px;
+
+  display: flex;
+  width: 100%;
+  height: calc(100% - max(12px, env(safe-area-inset-bottom)));
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.ht-row::-webkit-scrollbar {
+  display: none;
+}
+
+.ht-row:focus-visible {
+  outline: none;
+}
+
+.ht-row > .fd-card {
+  /* Six letters stop short of the cross. */
+  --fd-word: min(37cqw, 52cqh);
+
+  flex: 0 0 100%;
+}
+
+/* A how-to can open inside any page, so it says its own size over what that page says of a paragraph. */
+.ht .ht-sub {
+  max-width: none;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* The way out, on every card: top right, over the scene. */
+.ht-close {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 8px);
+  right: 20px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink, #0b0d1c);
+  color: var(--paper, #f7f4ea);
+  cursor: pointer;
+}
+
+.ht-close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ht-close:focus-visible {
+  outline: 3px solid var(--paper, #f7f4ea);
+  outline-offset: 3px;
+}
+
+/* ---- Where you are, and the way on ----------------------------------------------------------------------- */
+
+.ht-pips {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ht-pips li {
+  width: 26px;
+  height: 10px;
+  background: color-mix(in srgb, var(--paper) 16%, transparent);
+}
+
+.ht-pips .is-done,
+.ht-pips .is-here {
+  background: var(--room);
+}
+
+.ht-pips .is-here {
+  animation: ht-blink 1.1s steps(2, jump-none) infinite;
+}
+
+.ht-keys {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ht-keys .fd-key {
+  flex: 1;
+}
+
+.ht-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--deck-2);
+  color: var(--paper);
+  box-shadow: 0 8px 0 #0f1330;
+  cursor: pointer;
+}
+
+.ht-back:active {
+  box-shadow: 0 0 0 #0f1330;
+  translate: 0 8px;
+}
+
+/* ---- A scene, playing ------------------------------------------------------------------------------------- */
+
+/* A scene plays when its card arrives (howto.tsx marks the card the row rests on). Each part waits
+   off stage, then comes in on its beat: up from behind the counter, out of nothing, or down from
+   above. The drawing is whole without any of it, which is what a reader who asked for less motion,
+   or a browser that runs no script, gets. */
+@media (prefers-reduced-motion: no-preference) {
+  .ht-row[data-live] .fd-card:not([data-on]) :is(.ht-a-rise, .ht-a-pop, .ht-a-drop) {
+    opacity: 0;
+  }
+
+  .ht-row[data-live] .fd-card[data-on] :is(.ht-a-rise, .ht-a-pop, .ht-a-drop) {
+    animation-delay: calc(var(--ht-beat, 0) * 110ms + 120ms);
+    animation-fill-mode: both;
+  }
+
+  .ht-row[data-live] .fd-card[data-on] .ht-a-rise {
+    animation-name: ht-a-rise;
+    animation-duration: 520ms;
+    animation-timing-function: cubic-bezier(0.2, 1.1, 0.3, 1.15);
+  }
+
+  .ht-row[data-live] .fd-card[data-on] .ht-a-pop {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation-name: ht-a-pop;
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(0.2, 1.5, 0.4, 1);
+  }
+
+  .ht-row[data-live] .fd-card[data-on] .ht-a-drop {
+    animation-name: ht-a-drop;
+    animation-duration: 560ms;
+    animation-timing-function: ease-in;
+  }
+}
+
+@keyframes ht-a-rise {
+  from {
+    opacity: 0;
+    translate: 0 120px;
+  }
+}
+
+@keyframes ht-a-pop {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+
+@keyframes ht-a-drop {
+  0% {
+    opacity: 0;
+    translate: 0 -160px;
+  }
+
+  60% {
+    opacity: 1;
+    translate: 0 0;
+    animation-timing-function: ease-out;
+  }
+
+  78% {
+    translate: 0 -14px;
+    animation-timing-function: ease-in;
+  }
+
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes ht-blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+

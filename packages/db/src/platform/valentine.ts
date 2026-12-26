@@ -203,7 +203,7 @@ export function valentine(db: Db): ValentineRepository {
       db.block.count({ where: { OR: [{ blockerUserId: viewerId, blockedUserId: partnerId }, { blockerUserId: partnerId, blockedUserId: viewerId }] } }),
     ]);
     if (!theirs || !theirs.user.publicHandle || blocks > 0) return null;
-    const look = character.isLook(theirs.user.look) ? theirs.user.look : character.starter(partnerId);
+    const look = character.isLook(theirs.user.look) ? theirs.user.look : character.called(theirs.user.publicHandle);
     return { handle: theirs.user.publicHandle, look, contact: { kind: theirs.contactKind as rules.ContactKind, value: theirs.contactValue } };
   }
 
