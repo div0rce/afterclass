@@ -58,6 +58,13 @@ describe('a player\'s page in the iPhone app', () => {
     }
   });
 
+  it('leaves no figure alone on a row, and gives every figure one line', () => {
+    const page = read('../../../ios/Afterclass/Profile.swift');
+    expect(page).toContain('page.prestige?.spent != nil && calls == nil ? 2 : 3');
+    expect(page).toContain('GridItem(.flexible(), spacing: 8), count: across)');
+    expect(page).toMatch(/HStack\(alignment: \.firstTextBaseline[^\n]*\n\s*Text\(value\)[^\n]*\n\s*if let of \{ Text\(of\)/);
+  });
+
   it('a link to a player on a page of the site opens the screen in Swift', () => {
     const native = read('../../../ios/Afterclass/Native.swift');
     const [, body = ''] = /func linkHook\([\s\S]*?return """\n([\s\S]*?)\n\s*"""/.exec(native) ?? [];

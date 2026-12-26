@@ -201,8 +201,10 @@ struct Profile: View {
     private func numbers(_ page: PlayerPage, _ paint: Hue) -> some View {
         let own = page.relation == .self
         let calls = own ? page.predictions : nil
+        // Four stand two and two: three and one left the last alone on its row.
+        let across = own && page.prestige?.spent != nil && calls == nil ? 2 : 3
         VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: across), spacing: 8) {
                 if let friends = page.friends { figure(friends == 1 ? "Friend" : "Friends", friends.said, nil, paint, to: own ? "/friends" : nil) }
                 if let held = page.achievements {
                     figure("Badges", held.unlocked.said, "of \(held.total)", paint, to: own ? "/achievements" : nil)
@@ -240,8 +242,13 @@ struct Profile: View {
     @ViewBuilder
     private func figure(_ name: String, _ value: String, _ of: String?, _ paint: Hue, to path: String? = nil, locked: Bool = false) -> some View {
         let tile = VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(Look.display(24)).foregroundStyle(Look.paper).lineLimit(1).minimumScaleFactor(0.5)
-            if let of { Text(of).font(Look.text(.caption, .heavy)).foregroundStyle(Look.dim).lineLimit(1) }
+            // On one line, so every figure in a row is as tall as the next.
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(value).font(Look.display(24)).foregroundStyle(Look.paper)
+                if let of { Text(of).font(Look.text(.caption, .heavy)).foregroundStyle(Look.dim) }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
             HStack(spacing: 4) {
                 if locked { Pixels("lock", size: 11) }
                 Text(name).lineLimit(1).minimumScaleFactor(0.7)

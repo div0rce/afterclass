@@ -247,6 +247,17 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
     expect(router).toContain('where key != tab || trails[key]?.isEmpty == false { browser.stale = true }');
   });
 
+  it('no Swift screen reaches for the page under it: made for that, the page opened on its front and took the screen down', () => {
+    // Dec 26: the inbox marked itself read, woke the tab's page and was gone, back to the feed.
+    const folder = new URL('../../../ios/Afterclass/', import.meta.url);
+    const reach = readdirSync(folder).filter((name) => name.endsWith('.swift') && /\brouter\.browser\(/.test(readFileSync(new URL(name, folder), 'utf8')));
+    expect(reach).toEqual(['Shell.swift']);
+    expect(shell('Shell.swift').match(/router\.browser\(/g)).toHaveLength(1);
+    expect(shell('Shell.swift')).toContain('case .web: WebStand(browser: router.browser(tab))');
+    // The bell counts from the session, so that is what is asked again.
+    expect(shell('Inbox.swift')).toMatch(/notifications\/read"\)\n(?:\s*\/\/[^\n]*\n)*\s*await session\.refresh\(\)/);
+  });
+
   it('the first screen of signing in goes back to the Swift screen it was opened over', () => {
     const bridge = /case "back":[\s\S]*?(?=\n {8}case )/.exec(shell('Native.swift'))?.[0] ?? '';
     expect(bridge).toContain('replyHandler(leave(), nil)');

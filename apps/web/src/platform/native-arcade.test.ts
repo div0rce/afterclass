@@ -174,6 +174,16 @@ describe('the arcade in the iPhone app', () => {
     expect(swift('Arcade')).toContain('router.arrived(.arcade)');
   });
 
+  it('keeps the page that is on its way when the player looks in and leaves', () => {
+    const floor = swift('ArcadeFloor');
+    // Dec 26: asked for anew at every visit, it was never there in three visits of three seconds.
+    expect(floor.match(/API\.shared\.get\("\/api\/v1\/arcade"\)/g)).toHaveLength(1);
+    expect(floor).toContain('let task = coming ?? Task { try await API.shared.get("/api/v1/arcade") }');
+    expect(floor).toContain('let answer = try await lineup()');
+    // The visit that is over asks for nothing more: it would use up the slot's one turn.
+    expect(floor).toMatch(/if page != answer \{ page = answer \}[\s\S]*guard !Task\.isCancelled, player == self\.player else \{ return \}\n\s*async let note/);
+  });
+
   it('has the picture of every game it can be sent', () => {
     const drawings = JSON.parse(read('../../../ios/Afterclass/Drawings.json')) as Record<string, unknown>;
     for (const cover of ['quad', 'rps', 'bracket', 'hunt', 'valentine', 'squirrels', 'encore', 'sixdegrees', 'outbreak', 'hitman', 'button']) {
