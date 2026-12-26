@@ -12,6 +12,9 @@ enum Ride {
     static let driveOff = 0.32
     /// A tab that never says it is there is not left under the street.
     static let giveUp = 5.0
+    /// Without a ride: the slide of the last few points, and how long the screen before may stand in for a page that has not drawn yet.
+    static let step = 0.18
+    static let patience = 0.3
 
     /// Toward a tab further right, the new screen comes from the right.
     static func side(from: MainTab, to: MainTab) -> Side {
