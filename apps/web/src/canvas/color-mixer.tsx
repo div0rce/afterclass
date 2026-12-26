@@ -5,7 +5,7 @@ import { Sprite, runs } from '@/platform/pixels';
 import { FIELD_INSET, HUE_MAX, HUE_STRIP, along, hsvToHex, shadeAt, turnHue, type Hsv } from './mixer';
 
 /** A pixel eyedropper: a rubber bulb, its collar, a glass tube full of the color in hand and a drop of it falling. */
-const DROPPER = [
+export const DROPPER = [
   '..........##...',
   '.........####..',
   '.....#..#####..',

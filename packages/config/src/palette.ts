@@ -145,7 +145,7 @@ export function colorHexForValue(paletteKey: string, value: number, fallback = '
  * than one shade (a pure red and a paper red are both "Red"), so the nearest shade gives the word a
  * person would say.
  */
-const COLOR_WORDS: readonly (readonly [name: string, hex: string])[] = [
+export const COLOR_WORDS: readonly (readonly [name: string, hex: string])[] = [
   ['Red', '#FF0000'],
   ['Red', '#D91A1A'],
   ['Rose', '#E8315F'],

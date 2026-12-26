@@ -9,6 +9,8 @@ struct Page: Hashable {
     let path: String
     var query: String?
     var web: URL?
+    /// The game's host, for a board: two campuses' boards are two pages.
+    var host: String?
 }
 
 @MainActor
@@ -79,6 +81,11 @@ final class Router: ObservableObject {
 
     /// Another tab's front page or a Swift screen: true when it was opened here, so the page that asked stays put.
     private func take(_ url: URL, from asking: MainTab) -> Bool {
+        // A board stands on a game's own host, so it is asked about before the root's paths are.
+        if let host = site.board(url) {
+            stand(Page(path: "/canvas", query: url.query, host: host), on: asking)
+            return true
+        }
         guard url.host?.lowercased() == site.root else { return false }
         switch MainTab.move(to: url.path, from: asking, drawn: Drawn.has) {
         case .here:
@@ -108,6 +115,13 @@ final class Router: ObservableObject {
             show(owner)
             return true
         }
+    }
+
+    /// A board already on the trail is gone back to, so a way out and back (signing in, the archive) never stacks two.
+    private func stand(_ page: Page, on tab: MainTab) {
+        let trail = trails[tab] ?? []
+        guard let at = trail.firstIndex(where: { $0.path == page.path && $0.host == page.host }) else { return trails[tab] = trail + [page] }
+        trails[tab] = page.query == nil ? Array(trail[...at]) : trail[..<at] + [page]
     }
 
     /// Back to a tab's Swift front, with the address when it says more than "this tab".
