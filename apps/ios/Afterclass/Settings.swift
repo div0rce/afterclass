@@ -336,8 +336,8 @@ private struct SettingsList: View {
                 if await doing.act("out", "POST", "/api/v1/auth/signout-all") { await gone(to: "/") }
             case .over:
                 if await doing.act("over", "DELETE", "/api/v1/account", body: Json.box(["confirm": .text(mine.card.handle)])) {
-                    // What the pages kept for the last player goes with them: the tour seen, drafts.
-                    await WKWebsiteDataStore.default().removeData(ofTypes: [WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeSessionStorage], modifiedSince: .distantPast)
+                    // What the pages kept for the last player goes with them: the tour seen, drafts. The way out does not wait for it.
+                    Task { await WKWebsiteDataStore.default().removeData(ofTypes: [WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeSessionStorage], modifiedSince: .distantPast) }
                     await gone(to: "/start")
                 }
             }

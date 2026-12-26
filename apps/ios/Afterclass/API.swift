@@ -1,8 +1,7 @@
 // A Swift screen's line to the server: the same addresses, session and answers as the site
 // (docs/API.md). The server decides everything; a screen only shows what came back. The session is the
-// web view's own cookie, read for each request and kept nowhere else.
+// web view's own cookie (`Keeper`), kept nowhere else.
 import Foundation
-import WebKit
 
 /// Why there is no answer, in words fit to show a player.
 struct Refusal: Error, Equatable {
@@ -53,7 +52,6 @@ final class API {
     private let host: String
     private let line: URLSession
     private let wire: URLSession
-    private var cookies: WKHTTPCookieStore { WKWebsiteDataStore.default().httpCookieStore }
 
     /// `host` is a game's own host, for what the server answers there and not on the root.
     init(site: Site, host: String? = nil) {
@@ -89,7 +87,7 @@ final class API {
         request.setValue("https://\(host)", forHTTPHeaderField: "Origin")
         request.setValue(Native.agent, forHTTPHeaderField: "User-Agent")
         // By the https form of the address: the session is a cookie for https only.
-        request.setValue(Jar.header(await cookies.allCookies(), for: url), forHTTPHeaderField: "Cookie")
+        request.setValue(try await cookies(for: url), forHTTPHeaderField: "Cookie")
         return wire.webSocketTask(with: request)
     }
 
@@ -102,10 +100,14 @@ final class API {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(Native.agent, forHTTPHeaderField: "User-Agent")
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        request.setValue(Jar.header(await cookies.allCookies(), for: url), forHTTPHeaderField: "Cookie")
+        request.setValue(try await cookies(for: url), forHTTPHeaderField: "Cookie")
 
         let data: Data, response: HTTPURLResponse
         do {
+            #if DEBUG
+            let since = Date()
+            defer { Rehearsal.waited(for: "answer", url, since: since) }
+            #endif
             let got = try await line.data(for: request)
             guard let http = got.1 as? HTTPURLResponse else { throw Refusal.unread }
             (data, response) = (got.0, http)
@@ -118,7 +120,7 @@ final class API {
         } catch {
             throw Refusal.unreached
         }
-        await keep(response, from: url)
+        keep(response, from: url)
         guard (200 ..< 300).contains(response.statusCode) else {
             let failure = try? JSONDecoder().decode(Failure.self, from: data)
             var refusal = Refusal.said(response.statusCode, failure?.error.message, failure?.error.details)
@@ -135,12 +137,23 @@ final class API {
         }
     }
 
-    /// A session the server renewed or ended goes back into the web view, so the pages know too.
-    private func keep(_ response: HTTPURLResponse, from url: URL) async {
+    /// The player's cookies for this address. WebKit not saying them in time is the same as no connection.
+    private func cookies(for url: URL) async throws -> String? {
+        #if DEBUG
+        let since = Date()
+        defer { Rehearsal.waited(for: "cookies", url, since: since) }
+        #endif
+        guard let all = try await Keeper.shared.all() else { throw Refusal.unreached }
+        return Jar.header(all, for: url)
+    }
+
+    /// A session the server began, renewed or ended goes into the web view too, so the pages know. The answer it came with
+    /// does not wait for that.
+    private func keep(_ response: HTTPURLResponse, from url: URL) {
         let fields = response.allHeaderFields.reduce(into: [String: String]()) { all, field in
             if let name = field.key as? String, let value = field.value as? String { all[name] = value }
         }
-        for cookie in HTTPCookie.cookies(withResponseHeaderFields: fields, for: url) { await cookies.setCookie(cookie) }
+        Keeper.shared.keep(HTTPCookie.cookies(withResponseHeaderFields: fields, for: url))
     }
 
     private struct Failure: Decodable {

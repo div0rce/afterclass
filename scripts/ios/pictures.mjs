@@ -185,7 +185,8 @@ await part('from tab to tab', async () => {
   stop(PHONE);
   const stops = ['arcade', 'feed', 'arcade', 'room', 'feed', 'room', 'arcade', 'room', 'feed'];
   const walked = path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'walk.txt');
-  rmSync(walked, { force: true });
+  const waited = path.join(path.dirname(walked), 'waits.txt');
+  for (const file of [walked, waited]) rmSync(file, { force: true });
   const came = () => (existsSync(walked) ? readFileSync(walked, 'utf8').split('\n') : []);
   const film = path.join(OUT, 'walk.mov');
   const camera = spawn('xcrun', ['simctl', 'io', PHONE, 'recordVideo', '--codec', 'h264', '--force', film], { stdio: 'ignore' });
@@ -205,6 +206,8 @@ await part('from tab to tab', async () => {
   // was measured, how long the bus waited and the app stood still, and is there to be read.
   const meant = stops.map((tab, i) => `${tab} ${tab === 'room' ? 'bare' : 'bar'}${tab === 'room' || stops[i - 1] === 'room' ? ' by bus' : ''}`).join(', ');
   console.log(`walk: ${came().join(', ')}`);
+  // To be read when a tab came up late or never: what each request on the way waited for.
+  if (existsSync(waited)) console.log(`::group::what the requests waited for\n${readFileSync(waited, 'utf8')}\n::endgroup::`);
   const plain = came().map((line) => line.replace(/ \(.*\)$/, '')).join(', ');
   if (plain !== meant) bad.push(`from tab to tab: meant ${meant}; came to ${plain || 'nothing'}`);
   if (process.env.IOS_PICTURES_IN_LOG) {

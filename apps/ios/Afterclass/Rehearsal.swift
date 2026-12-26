@@ -79,6 +79,15 @@ enum Rehearsal {
         }
     }
 
+    @MainActor private static var waits: [String] = []
+    /// What a request waited for, and how long, beside the walk's own file: a tab that comes up late, or never, says why.
+    @MainActor
+    static func waited(for what: String, _ url: URL, since: Date) {
+        guard !walk.isEmpty else { return }
+        waits.append(String(format: "%.2f s for %@", Date().timeIntervalSince(since), "\(what) \(url.path)"))
+        try? waits.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "waits.txt"), atomically: true, encoding: .utf8)
+    }
+
     /// Whether the tab bar is on the glass, asked of the bar itself.
     @MainActor
     private static var barShows: Bool {
