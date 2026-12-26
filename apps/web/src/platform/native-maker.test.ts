@@ -85,13 +85,16 @@ function painted({ wall, shapes }: Photo): Pixels {
   const data = new Uint8ClampedArray(width * height * 4);
   const all: readonly Shape[] = [['square', 0, 0, width, height, wall, 0], ...shapes];
   for (const [kind, cx, cy, rx, ry, color, grain] of all) {
-    const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) as [number, number, number];
     for (let y = Math.max(0, cy - ry); y <= Math.min(height - 1, cy + ry); y++) {
       for (let x = Math.max(0, cx - rx); x <= Math.min(width - 1, cx + rx); x++) {
         if (kind === 'round' && (x - cx) ** 2 * ry * ry + (y - cy) ** 2 * rx * rx > rx * rx * ry * ry) continue;
         const bump = grain === 0 ? 0 : grain === 1 ? (x % 3 === 0 ? 10 : 0) : ((x >> 2) + (y >> 2)) % 2 === 0 ? 26 : -10;
-        rgb.forEach((c, k) => (data[(y * width + x) * 4 + k] = c + bump));
-        data[(y * width + x) * 4 + 3] = 255;
+        const at = (y * width + x) * 4;
+        data[at] = r + bump;
+        data[at + 1] = g + bump;
+        data[at + 2] = b + bump;
+        data[at + 3] = 255;
       }
     }
   }
@@ -121,6 +124,9 @@ function photos(): readonly Photo[] {
   for (const cloth of ['#1a1512', '#d6336c', '#f2efe8', '#2d6a4f']) out.push(sit('#ae6c43', { cloth }));
   return out;
 }
+
+/** Each photo with what was read off it. Read once: it is a million cells of painting. */
+const seen = photos().map((photo) => ({ photo, reading: read(painted(photo)) }));
 
 /** Fingers on a photo, and where it ends up. */
 function fits(): readonly object[] {
@@ -158,20 +164,21 @@ describe('the character maker in the iPhone app', () => {
       swatches: character.STARTERS.slice(0, 6).flatMap((look) => COLORED.map((field) => ({ look, field, colors: character.swatches(field, character.parse(look)!) }))),
       nudges: every.flatMap((part) => (part.nudge ? pushed(part.nudge) : [])),
       shuffles: Array.from({ length: 200 }, () => character.shuffle(roll)),
-      photos: photos().map((photo, i) => {
+      photos: seen.map(({ photo, reading }, i) => {
         const look = character.STARTERS[i % character.STARTERS.length]!;
-        return { ...photo, look, offered: people(read(painted(photo)), look) };
+        return { ...photo, look, offered: people(reading, look) };
       }),
       fits: fits(),
     };
     await expect(lines(answers)).toMatchFileSnapshot('../../../ios/Checks/maker.json');
-  });
+    // Two hundred people drawn in every metal: a second here, several on a busy runner.
+  }, 30_000);
 
   it('paints photos that ask something of the reader', () => {
-    const seen = photos().map((photo) => read(painted(photo)));
-    expect(new Set(seen.map((r) => r.hair))).toEqual(new Set(Object.keys(STYLES)));
-    expect(new Set(seen.map((r) => r.beard)).size).toBeGreaterThan(2);
-    expect(seen.some((r) => r.glasses) && seen.some((r) => !r.glasses) && seen.some((r) => r.wrapped !== null)).toBe(true);
+    const all = seen.map(({ reading }) => reading);
+    expect(new Set(all.map((r) => r.hair))).toEqual(new Set(Object.keys(STYLES)));
+    expect(new Set(all.map((r) => r.beard)).size).toBeGreaterThan(2);
+    expect(all.some((r) => r.glasses) && all.some((r) => !r.glasses) && all.some((r) => r.wrapped !== null)).toBe(true);
   });
 
   it('keeps to the photo\'s frame and its limits', () => {
