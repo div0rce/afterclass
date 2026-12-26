@@ -43,7 +43,7 @@ The shape comes from Cherry (div0rce/cherry, `lib/engine`): list the moves, drop
 
 ## 5. Affected docs and contracts
 
-Migration `20270216090000_brain` (one nullable column, additive). `GET /api/v1/staff/brain`. `brain.liveFrom` in the reward table. `EXPERIMENTS.md` C-01, `GAMEPLAY.md` §14, `SENTINEL.md` §2, `DATABASE.md`, `API.md`, `PRIVACY.md` and `/privacy`.
+Migration `20270215100000_brain` (one nullable column, additive). `GET /api/v1/staff/brain`. `brain.liveFrom` in the reward table. `EXPERIMENTS.md` C-01, `GAMEPLAY.md` §14, `SENTINEL.md` §2, `DATABASE.md`, `API.md`, `PRIVACY.md` and `/privacy`.
 
 ## 6. When to revisit
 
