@@ -1,5 +1,6 @@
 // Shops' deals and the monthly sponsor report (docs/SPONSORS.md §9, §10): one deal per player per offer, how
 // often it is used held by the database, and a report that is exactly the day counters.
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { platform } from '@quad/core';
 import { call, makeWorld, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
@@ -230,6 +231,22 @@ describe('activating a deal', () => {
     expect((await activate(ana, saved.id)).status).toBe(201);
     world.clock.now = Date.parse(at(24 * 7 + 24 * 14 + 1));
     expect(await mine(ana)).toMatchObject([{ state: 'over' }]);
+  });
+
+  it('the upgrade keeps a deal staff redeemed by hand as used: not good again once its offer is over, and not counted twice', async () => {
+    const id = await offer();
+    const [byHand, saved] = [(await claim(ana, id)).body, (await claim(dean, id)).body];
+    await prisma.sponsorCouponCode.update({ where: { id: byHand.id }, data: { redeemedAt: new Date(at(1)), redeemedByUserId: rosa.userId, redeemKey: 'by-hand-1' } });
+    const counted = await counter('coupon_redeem', id);
+    // The migration's own statement, over the rows an older version left.
+    const sql = readFileSync(new URL('../../../../packages/db/prisma/migrations/20270223090000_deal_uses/migration.sql', import.meta.url), 'utf8');
+    await prisma.$executeRawUnsafe(sql.slice(sql.indexOf('INSERT INTO "sponsor_deal_uses"')));
+    expect(await prisma.sponsorDealUse.findMany({ select: { codeId: true, userId: true, period: true } })).toEqual([{ codeId: byHand.id, userId: ana.userId, period: `once:${id}` }]);
+    expect(await counter('coupon_redeem', id)).toBe(counted);
+    world.clock.now = Date.parse(at(24 * 8));
+    expect(await mine(ana)).toMatchObject([{ state: 'over' }]);
+    expect((await activate(ana, byHand.id)).status).toBe(409);
+    expect((await activate(dean, saved.id)).status).toBe(201);
   });
 
   it('carries the least to spend from the desk to every place the offer is read', async () => {

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { platform } from '@quad/core';
-import { DealAsk, DealElsewhere, DealKey, DealLive, clockLeft, dealKey, dealLine } from './shop-deal';
+import { DealAsk, DealElsewhere, DealKey, DealLive, DealLost, clockLeft, dealKey, dealLine, dealNow, screenMode } from './shop-deal';
 
 const coupon: platform.PlayerCoupon = {
   id: 'c1', sponsor: 'Hansel n Griddle', offer: '20% off', minCents: 1800, look: { kind: 'pancakes', color: '#e5484d', logo: null }, every: 'week', state: 'ready',
@@ -33,6 +33,20 @@ describe("a shop's deal in use", () => {
     expect(html).not.toContain('20% off');
   });
 
+  it('shows no deal on a phone that cannot ask whose screen it is', () => {
+    const html = renderToStaticMarkup(<DealLost close={nothing} />);
+    expect(html).toContain('No signal');
+    expect(html).not.toContain('20% off');
+  });
+
+  it('believes only an answer about whose screen it is: a miss changes nothing by itself', () => {
+    expect(screenMode({ ok: true, data: { here: true, activeMs: 5 } })).toBe('live');
+    expect(screenMode({ ok: true, data: { here: false, activeMs: 5 } })).toBe('elsewhere');
+    expect(screenMode({ ok: false, data: null })).toBeNull();
+    // Ended: the countdown closes it.
+    expect(screenMode({ ok: true, data: { here: false, activeMs: 0 } })).toBeNull();
+  });
+
   it('has a key only while there is something to press', () => {
     expect((['ready', 'active', 'used', 'over'] as const).map(dealKey)).toEqual(['Activate', 'Show it', null, null]);
     const key = (state: platform.DealState): string => renderToStaticMarkup(<DealKey coupon={{ ...coupon, state }} onChange={nothing} className="k" />);
@@ -52,5 +66,23 @@ describe("a shop's deal in use", () => {
     // The campus's day, whatever zone the phone is in.
     expect(dealLine({ ...coupon, state: 'used', againOn: '2027-01-11' })).toBe('Used. Yours again Monday, Jan 11.');
     expect(dealLine({ ...coupon, state: 'used' })).toBe('Used.');
+  });
+});
+
+describe('a deal whose half hour ran out', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const ended: platform.PlayerCoupon = { ...coupon, state: 'used' };
+  const answer = (body: unknown, status = 200): void => void vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify(body), { status })));
+
+  it('is what the server says: good again when it ended in a new week', async () => {
+    answer({ coupons: [{ ...coupon, id: 'other', state: 'used' }, { ...coupon, state: 'ready' }] });
+    expect(await dealNow(ended)).toMatchObject({ id: 'c1', state: 'ready' });
+  });
+
+  it('is over when it is no longer listed, and unknown when nothing answered', async () => {
+    answer({ coupons: [] });
+    expect(await dealNow(ended)).toMatchObject({ id: 'c1', state: 'over', activeMs: 0 });
+    answer({}, 503);
+    expect(await dealNow(ended)).toBeNull();
   });
 });
