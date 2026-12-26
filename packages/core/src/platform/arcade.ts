@@ -11,7 +11,7 @@ export interface ArcadeCover {
   readonly tagline: string;
   /** Where the game stands: "Still open", "Jan 25", "Week 3", "Later". */
   readonly when: string;
-  /** Where it is played. Only a game that can be played has one. */
+  /** Where it is played: an address of ours, or a path on this site. Only a game that can be played has one. */
   readonly url?: string;
   /** When its week opens, for a week with a date. */
   readonly startsAt?: string;
