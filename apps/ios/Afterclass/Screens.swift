@@ -5,7 +5,7 @@ import SwiftUI
 
 enum Drawn {
     /// Exact paths on the platform root.
-    static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/daily", "/friends", "/scores"]
+    static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/daily", "/friends", "/scores", "/achievements", "/invite"]
 
     static func has(_ path: String) -> Bool { paths.contains(path) }
 }
@@ -61,6 +61,8 @@ struct Screens: View {
         case "/daily": DailyRoom()
         case "/friends": Friends()
         case "/scores": Scores(query: page.query)
+        case "/achievements": Achievements()
+        case "/invite": Invite()
         default: EmptyView()
         }
     }

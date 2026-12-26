@@ -46,4 +46,27 @@ describe('friends in the iPhone app', () => {
       expect(app, line).toContain(line);
     }
   });
+
+  it('says achievements and invites in the site\'s words', () => {
+    const pages: ReadonlyArray<readonly [string, string, readonly string[]]> = [
+      ['../app/(platform)/achievements/page.tsx', 'Achievements', ['Points', 'Unlocked', 'Secret', 'Keep playing to find out what this is.', 'A collectible', 'under 1%', ' · held by ']],
+      ['./invite.tsx', 'Invite', ['Lifetime track', 'Friends you brought in', 'Your link', 'Open seat', 'Yet to play', 'joined Afterclass through you', ' is between seasons. Your link starts counting when the next one opens.', 'New to Afterclass', 'Joined you in ', 'Text a friend', ' with me on Afterclass:', 'Come play on Afterclass with me:', 'we never see your contacts']],
+    ];
+    for (const [page, app, words] of pages) {
+      const web = read(page).toLowerCase();
+      const phone = read(`../../../ios/Afterclass/${app}.swift`).toLowerCase();
+      for (const line of words) {
+        expect(web, line).toContain(line.toLowerCase());
+        expect(phone, line).toContain(line.toLowerCase());
+      }
+    }
+  });
+
+  it('gives a group of achievements the site\'s medal', () => {
+    const pairs = (text: string): string[] => [...text.matchAll(/"?(\w+)"?: ["'](\w+)["']/g)].map((m) => `${m[1]} ${m[2]}`);
+    const web = read('../app/(platform)/achievements/page.tsx').match(/const MEDALS.*?= (\{.*?\});/)?.[1] ?? '';
+    const phone = read('../../../ios/Afterclass/Achievements.swift').match(/static let icons = (\[.*?\])/)?.[1] ?? '';
+    expect(pairs(web).length).toBeGreaterThan(4);
+    expect(pairs(phone)).toEqual(pairs(web));
+  });
 });

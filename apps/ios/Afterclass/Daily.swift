@@ -597,16 +597,8 @@ private struct DailyShare: View {
     private func share() {
         var items: [Any] = [result.share]
         if let link = Daily.link(root: Site.current.root, campus: campus) { items.append(link) }
-        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         let day = day
-        sheet.completionWithItemsHandler = { _, went, _, _ in
-            guard went else { return }
-            Task { @MainActor in let _: Nothing? = try? await API.shared.send("POST", "/api/v1/daily/shared", body: Of(day: day)) }
-        }
-        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-        guard var top = window?.rootViewController else { return }
-        while let next = top.presentedViewController { top = next }
-        top.present(sheet, animated: true)
+        Sharing.sheet(items) { let _: Nothing? = try? await API.shared.send("POST", "/api/v1/daily/shared", body: Of(day: day)) }
     }
 }
 

@@ -45,6 +45,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 | `/daily` | `Daily.swift`, the crowd in `DailyArt.swift`, and what the phone works out for itself in `Rules/DailyRules.swift`. While a prompt is up it is the whole screen, with no tab bar and no back key. A visitor gets the way in; a guest game stays on the site |
 | `/friends` | `Friends.swift`; a player on a row, the keys of a friendship and the word on what happened are in `People.swift` |
 | `/scores` | `Scores.swift`; `board`, `scope` and `period` in the address pick the view, as on the site |
+| `/achievements`, `/invite` | `Achievements.swift`, `Invite.swift`, both on `ForPlayer.swift`: one answer from the server to a signed-in player, with the way in, the wait and the refusal done once. A screen that only reads starts from it |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
 
 Staff and shop-owner pages stay web pages.
