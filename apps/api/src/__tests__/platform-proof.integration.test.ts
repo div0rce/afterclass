@@ -202,6 +202,18 @@ describe('the month a shop is told', () => {
     expect((await page()).raw).not.toContain('etAside');
   });
 
+  it('gives one number for a settled month on the shop’s page, also where the register’s sales stand beside it', async () => {
+    const pizza = await shop();
+    await prisma.sponsorPlan.create({ data: { sponsorId: pizza, tenantId: TENANT_ID, interval: 'month', status: 'active', stripeSubscriptionId: 'sub_proof', amountCents: 4900, currency: 'usd', periodEnd: at(60 * DAY), liveUntil: at(60 * DAY), manageHash: createHash('sha256').update(TOKEN).digest('hex'), createdAt: at(0), updatedAt: at(0), createdByUserId: dean.userId, startedAt: at(0) } });
+    const months = async () => (await call<platform.ShopPlanResponse>(world, null, 'GET', `/api/v1/partners/plan/${TOKEN}`)).body.months;
+    const placement = await offer(pizza);
+    for (const p of [ana, dean]) await activate(p, await take(p, placement));
+    expect(await months()).toEqual([expect.objectContaining({ month: '2027-02', activated: 2 })]); // as it was counted
+    go('2027-03-10T12:00:00Z');
+    await pass();
+    expect((await months())[1]).toMatchObject({ month: '2027-02', activated: 1 }); // less the staff member's
+  });
+
   it('shows an admin their own campus only, and the operator every one', async () => {
     const pizza = await shop();
     const row = { sponsorId: pizza, month: '2027-01', views: 1, clicks: 0, claimed: 0, redeemed: 0, visits: 0, repeats: 0, tapped: 0, setAside: {}, at: at(0) };
