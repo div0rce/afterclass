@@ -138,9 +138,9 @@ function Week({ week, isNext, now }: { readonly week: ComingWeek; readonly isNex
   );
 }
 
-/** A seasonal game that is announced: its cover and its line. No day and no link until it can be played. */
+/** A seasonal game: its cover and its line. No day and no link until it can be played; then the way into its room. */
 function Soon({ game }: { readonly game: SoonGame }) {
-  return <ShelfCover name={game.name} tagline={game.tagline} when="Coming soon" color={gameColor(game.id)} Art={COVERS[game.id]?.Art} />;
+  return <ShelfCover name={game.name} tagline={game.tagline} when={game.when ?? 'Coming soon'} color={gameColor(game.id)} Art={COVERS[game.id]?.Art} href={game.href} />;
 }
 
 /** A game for later: its cover and its line. No day, no countdown, no link: nothing is promised. */

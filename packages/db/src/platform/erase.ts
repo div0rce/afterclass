@@ -36,6 +36,9 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'ExperimentExposure.userId': 'delete',
   'RpsPrediction.userId': 'delete',
   'CampusBracketVote.userId': 'delete',
+  'ValentineResult.userId': 'delete',
+  'ValentineAnswer.userId': 'delete',
+  'ValentineEntry.userId': 'delete',
   'DailyVote.userId': 'delete',
   'DailyRun.userId': 'delete', // its plays go with it
   'DropSetClaim.userId': 'delete',
@@ -74,6 +77,7 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'GuildMember.userId': 'special', // departGuild: the crew gets a new owner, or closes if they were alone
   'MarketListing.sellerId': 'special', // open listings are taken down; sales stay
   'MoneyEvent.userId': 'special', // retain payment totals without the account link
+  'ValentineResult.partnerUserId': 'special', // their match keeps a result with nobody on it, and is told the match is gone
   'Membership.userId': 'special', // status becomes `deleted`: off every board, count and mailing
   'Ambassador.userId': 'special', // the reason they wrote is blanked; the term's record stays
   // ---- Records other players or the books depend on: kept, with no name ------------------------------
@@ -140,6 +144,7 @@ async function scrub(tx: Tx, userId: string): Promise<void> {
       about = array_remove(about, ${userId}::text),
       status = CASE WHEN cardinality(array_remove(about, ${userId}::text)) = 0 THEN 'expired' ELSE status END
     WHERE status = 'queued' AND ${userId}::text = ANY(about) AND cardinality(about) = cardinality(names)`;
+  await tx.valentineResult.updateMany({ where: { partnerUserId: userId }, data: { partnerUserId: null } });
   for (const [column, how] of Object.entries(ERASE_PLAN)) {
     if (how !== 'delete') continue;
     const [model, field] = column.split('.') as [string, string];

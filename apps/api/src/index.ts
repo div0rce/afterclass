@@ -63,6 +63,10 @@ async function main(): Promise<void> {
   // harmless: a round closes from its stored votes whenever this runs. One early return while it is off.
   const runBracket = app.runBracket;
   if (runBracket) every(60_000, 'bracket', runBracket);
+  // Valentine pairs a campus once, when its matches are due, and deletes a season's answers the day
+  // after it ends (docs/VALENTINE.md §5). Late is harmless: both read stored rows whenever this runs.
+  const runValentine = app.runValentine;
+  if (runValentine) every(60_000, 'valentine', runValentine);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.
