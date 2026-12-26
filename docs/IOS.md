@@ -61,6 +61,20 @@ To add a screen:
 
 The app draws characters itself, so a list of faces needs no pictures from the server. The art, the colors and the order of the picks are `Character.json`; how the parts go together is `Figure.swift`, a port of `packages/core/src/character/draw.ts`. The two are held together by about a thousand finished pictures: `native-character.test.ts` writes `Character.json` and `apps/ios/Checks/characters.json` from the site's own code, and the checks (§4) draw each person in Swift and compare every cell. After changing a character's art, `npx vitest run src/platform/native-character.test.ts -u` in `apps/web`; after changing how it is put together, `Figure.swift` too. A look newer than the installed app is drawn as a starting character.
 
+## 1c. The world round a room
+
+The hall a player lives in, its block and the campus's sky ([ROOM.md](ROOM.md) §2b) are drawn by the app too. A hall is never described twice: the app draws the same data the API sends the site (`Hall.swift`).
+
+| File | What it is |
+| --- | --- |
+| `World.swift` | The drawing, a port of `apps/web/src/platform/world/draw.ts`, in the same squares of 256 cells. No views, so it runs off the main thread and in the checks |
+| `Sky.swift` | The sky the server worked out, where the sun, moon and squares go, and the shape of the moon |
+| `World.json` | The made-up hall, and what the clouds, stars, sun, moon and falling weather are made of, written from `world/plain.ts` and `world/sky.ts` |
+| `Backdrop.swift` | `Backdrop`, behind a room: the sky, the ground and the hall, wherever the room is dragged or pinched to (`BackdropView` for a room that moves its own layers). `Falling`, in front of it: rain, snow, petals or leaves. Neither can be tapped, and less motion holds both still |
+| `Halls.swift` | `HallPicker`: every hall by part of campus, and "Rather not say" |
+
+The two drawings are held together by finished pictures: `native-world.test.ts` writes `World.json` and `apps/ios/Checks/world.json` from the site's own code (every hall round a room and as its small picture, and every season, hour and weather), and the checks (§4) draw each one in Swift and compare every cell. After changing a hall, the sky or a color, `npx vitest run src/platform/native-world.test.ts -u` in `apps/web`; after changing how anything is drawn, `World.swift` too. A kind of wall, ground or weather newer than the installed app is drawn as the plainest one.
+
 ## 2. Building it
 
 1. Copy `apps/ios/Config/Local.example.xcconfig` to `Local.xcconfig` (ignored by git) and set `DEVELOPMENT_TEAM`. A free personal team also needs its own `AFTERCLASS_BUNDLE_ID`.
@@ -84,11 +98,11 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation, and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b), and a hall's from `Hall.swift`, `Sky.swift` and `World.swift` (§1c). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation, and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
 
-`swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
+`swiftc -O apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
-**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
+**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`; then, on the smallest and the largest phone, the world round a room under four made-up skies and the halls to pick from. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
 
 The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. The first Xcode test target is the Messages card's (§5). What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
 

@@ -10,7 +10,8 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { seed } from '../look/seed.mjs';
 
-const { PHONE, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
+const { PHONES, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
+const [PHONE, SMALL, LARGE] = PHONES.split(' ');
 const BUNDLE = 'lol.afterclass.app';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { stdio: ['ignore', 'pipe', 'inherit'] }).toString();
@@ -57,6 +58,32 @@ for (const [i, screen] of shots.entries()) {
   // A crash leaves the home screen: the app has to be still there.
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
   console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+}
+// The world round a room, under skies of our own choosing (WorldStage in Rehearsal.swift), and the halls to
+// pick from, on the smallest and the largest phone.
+const WORLDS = {
+  'day': { hall: 'tinsley', sky: { season: 'fall', light: 'day', weather: 'clear', sun: 0.4 } },
+  'night': { hall: 'honors-college', sky: { season: 'spring', light: 'night', weather: 'clear', moon: { at: 0.6, phase: 0.35 } } },
+  'snow': { hall: 'tinsley', sky: { season: 'winter', light: 'dusk', weather: 'snow', white: true, sun: 0.95 } },
+  'back': { hall: 'honors-college', back: true, sky: { season: 'summer', light: 'dawn', weather: 'cloud', sun: 0.1 } },
+  'halls': { sky: { season: 'fall', light: 'day' } },
+};
+for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
+  if (!phone) { bad.push(`no ${size} phone on this Mac`); continue; }
+  let first = true;
+  for (const [name, shot] of Object.entries(WORLDS)) {
+    try { simctl('terminate', phone, BUNDLE); } catch { /* not running yet */ }
+    const before = asked();
+    simctl('launch', phone, BUNDLE, '-rehearse-session', session, '-rehearse-world', JSON.stringify(shot));
+    // A debug build takes about a sixth of a second for each square of ground.
+    await sleep(first ? 25000 : 12000);
+    first = false;
+    const file = path.join(OUT, `swift-world-${name}-${size}.png`);
+    simctl('io', phone, 'screenshot', file);
+    if (asked() === before) bad.push(`world ${name} on the ${size} phone: the app never reached the server`);
+    if (!simctl('spawn', phone, 'launchctl', 'list').includes(BUNDLE)) bad.push(`world ${name} on the ${size} phone: the app is gone`);
+    console.log(`world ${name} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+  }
 }
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {
