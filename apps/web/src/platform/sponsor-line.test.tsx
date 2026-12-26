@@ -20,10 +20,10 @@ describe('a slot line', () => {
 
   it('offers a coupon only when the line carries one, with the offer in words', () => {
     const plain = renderToStaticMarkup(<SlotLineView line={{ kind: 'sponsor', id: 'p1', sponsor: 'Griddle', text: 'Hi', href: '/x' }} />);
-    expect(plain).not.toContain('Get my code');
+    expect(plain).not.toContain('Get this deal');
     const html = renderToStaticMarkup(<SlotLineView line={{ kind: 'sponsor', id: 'p1', sponsor: 'Griddle', text: 'Hi', href: '/x', coupon: 'Free syrup with any stack' }} />);
     expect(html).toContain('Free syrup with any stack');
-    expect(html).toContain('>Get my code</button>');
+    expect(html).toContain('>Get this deal</button>');
     expect(html).toContain('>Sponsored<');
   });
 

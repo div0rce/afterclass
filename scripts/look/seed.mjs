@@ -185,6 +185,25 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     made['/admin/events/[slug]'] = [cup.slug];
   });
 
+  // ---- Two shops' deals (docs/SPONSORS.md §9.1): one ready to use, one on the cashier's screen ----
+  // The placements are approved in the table: the desk wants a second admin, and there is one here. They are
+  // moved to an event nobody opens, so the deals show under You and nowhere else.
+  await step("shops' deals", async () => {
+    for (const [name, kind, color, coupon, couponMinCents] of [['Look Burgers', 'burger', '#e5484d', '20% off', 1800], ['Look Boba', 'boba', '#b072ff', 'Free topping on any large drink', 700]]) {
+      const shop = await send(staff, 'post', '/api/v1/staff/sponsors', { name, category: 'food' });
+      await send(staff, 'post', `/api/v1/staff/sponsors/${shop.id}/look`, { kind, color });
+      const offer = await send(staff, 'post', '/api/v1/staff/sponsor-placements', { sponsorId: shop.id, slot: 'game', text: 'Open after class.', link: 'https://shop.example.com', coupon, couponMinCents, startsAt: day(-1), endsAt: day(30) });
+      await db.query(`UPDATE sponsor_placements SET status = 'approved', slot = 'event', event_slug = 'nowhere', reviewed_at = now(), reviewed_by_user_id = 'look_${PEOPLE.pal}' WHERE id = $1`, [offer.id]);
+      const deal = await send(active, 'post', `/api/v1/slots/coupon/${offer.id}`, {});
+      if (kind !== 'boba') continue;
+      const used = await active.request.post(`${web}/api/v1/coupons/${deal.id}/activate`, { data: { screen: 'look'.repeat(8) } });
+      if (used.status() === 404) continue; // a commit from before a deal could be activated
+      if (used.status() !== 201) throw new Error(`activate: ${used.status()} ${(await used.text()).slice(0, 160)}`);
+      // The pictures can take longer than half an hour: hold the screen open.
+      await db.query("UPDATE sponsor_deal_uses SET active_until = now() + interval '3 hours'");
+    }
+  });
+
   await pal.close();
   return { contexts: { new: fresh, active, staff }, failed, made, signUp: (handle) => signIn(handle, false) };
 }

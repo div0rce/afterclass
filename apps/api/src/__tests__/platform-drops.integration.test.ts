@@ -168,7 +168,7 @@ describe('the sponsor\'s offer', () => {
   async function placement(over: Record<string, unknown> = {}): Promise<string> {
     const sponsor = await call<{ id: string }>(world, dean, 'POST', '/api/v1/staff/sponsors', { name: 'Hansel n Griddle', category: 'food' });
     const made = await call<{ id: string }>(world, dean, 'POST', '/api/v1/staff/sponsor-placements', {
-      sponsorId: sponsor.body.id, slot: 'game', text: 'Pancakes after class.', link: 'https://griddle.example.com/menu', startsAt: at(-1), endsAt: at(24 * 3), coupon: 'Free coffee with any order', ...over,
+      sponsorId: sponsor.body.id, slot: 'game', text: 'Pancakes after class.', link: 'https://griddle.example.com/menu', startsAt: at(-1), endsAt: at(24 * 3), coupon: 'Free coffee with any order', couponMinCents: 1000, ...over,
     });
     expect(made.status, made.raw).toBe(201);
     return made.body.id;
@@ -181,7 +181,7 @@ describe('the sponsor\'s offer', () => {
     expect((await see(ana, code)).body.coupon).toBeNull();
     expect((await call(world, rosa, 'POST', `/api/v1/staff/sponsor-placements/${id}/approve`, {})).status).toBe(200);
     const shop = (await call<{ sponsors: { id: string; name: string }[] }>(world, dean, 'GET', '/api/v1/staff/sponsors')).body.sponsors.find((s) => s.name === 'Hansel n Griddle');
-    expect((await see(ana, code)).body.coupon).toEqual({ placementId: id, offer: 'Free coffee with any order', sponsor: 'Hansel n Griddle', look: platform.shopLook('Hansel n Griddle') });
+    expect((await see(ana, code)).body.coupon).toEqual({ placementId: id, offer: 'Free coffee with any order, $10 or more', sponsor: 'Hansel n Griddle', look: platform.shopLook('Hansel n Griddle') });
     // The shop's own look, once staff set it, is the one drawn beside its offer.
     expect((await call(world, dean, 'POST', `/api/v1/staff/sponsors/${shop?.id ?? ''}/look`, { kind: 'pancakes', color: '#e5484d' })).status).toBe(200);
     expect((await see(ana, code)).body.coupon?.look).toEqual({ kind: 'pancakes', color: '#e5484d', logo: null });
@@ -193,7 +193,7 @@ describe('the sponsor\'s offer', () => {
   });
 
   it('cannot point at a placement with no coupon', async () => {
-    expect((await make(dean, { placementId: await placement({ coupon: undefined }) })).status).toBe(422);
+    expect((await make(dean, { placementId: await placement({ coupon: undefined, couponMinCents: undefined }) })).status).toBe(422);
   });
 });
 

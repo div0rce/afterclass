@@ -25,6 +25,7 @@ Excluded features rarely return by their banned name. They return as "just a sma
 **Excluded:** private user-to-user messaging.
 **Why:** DMs are a harassment and safety liability with no contribution to the collaborative-art mission, and they pull the product toward being a social network.
 **Anti-backdoor:** no "say thanks," "nudge a user," "private notes to another user," or contact mechanisms surfaced from profiles/pixels.
+**What Valentine does instead (ADR-0036):** once a year, two players who both asked to be matched each see the one contact the other chose to hand over. No message passes through Afterclass, nobody can be picked or written to, and a profile shows nothing of it.
 
 ### `NG-COMMENTS`: No comments
 **Excluded:** comment threads on pixels, regions, profiles, archives, or replays.

@@ -1,4 +1,4 @@
-import { ShopDeal } from '@/platform/shop-deal';
+import { ShopDeal } from '@/platform/deal-calculator';
 
 export default function ShopDealPage() {
   return <ShopDeal />;

@@ -21,6 +21,8 @@ declare module 'fastify' {
     runDaily?: () => Promise<void>;
     /** Close campus-bracket rounds whose day has ended (docs/BRACKET.md §4). */
     runBracket?: () => Promise<void>;
+    /** Pair each campus whose Valentine matches are due, and delete what an ended season held (docs/VALENTINE.md §5). */
+    runValentine?: () => Promise<void>;
   }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */

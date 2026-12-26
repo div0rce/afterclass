@@ -463,13 +463,22 @@
       "events": [
         "page_view"
       ],
-      "note": "Valentine's room (docs/VALENTINE.md). The game is not built: the page is its art and one line, coming soon from December to February 14 and closed otherwise."
+      "note": "Valentine's room (docs/VALENTINE.md). Off by default: the page is then its art and one line, coming soon from December to February 14 and closed otherwise. What a player answers, joins with or is matched on is never an event."
     },
     {
       "id": "desk.bracket",
       "kind": "page",
       "route": "/admin/bracket",
       "file": "apps/web/src/app/(platform)/admin/bracket/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "desk.valentine",
+      "kind": "page",
+      "route": "/admin/valentine",
+      "file": "apps/web/src/app/(platform)/admin/valentine/page.tsx",
       "events": [
         "page_view"
       ]

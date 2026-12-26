@@ -4,8 +4,13 @@
 //   as:    'out' (a visitor), 'new', 'active', 'staff', or 'unnamed' (signed in, no name picked yet)
 //   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
 //
+// A game that is still switched off is turned on for its own flow: `games({ name: { enabled: true } })` is
+// laid over the games file the stack reads, and taken off again when the flow ends. `db` and `tenant` are
+// the stack's own fresh database, for a state no player can walk to in a minute (scripts/look/valentine.mjs).
+//
 // A feature with such screens adds its flow here in the pull request that adds them.
 import { LOOK, PEOPLE } from './seed.mjs';
+import { VALENTINE } from './valentine.mjs';
 
 /** Every card of the tour, with its scene played out. The reel scrolls inside itself, one card to a screen. */
 async function tour({ page, settle, shoot }, cards) {
@@ -175,6 +180,27 @@ export const FLOWS = [
       await shoot('maker, hair under a hijab');
     },
   },
+  {
+    // A shop's deal: what it asks before it starts, and the cashier's screen (docs/SPONSORS.md §9.1). Nothing is
+    // used here: the first is closed again, and the second was started by the seed.
+    path: '/you',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const deals = page.locator('.ac-coupons');
+      await deals.waitFor({ timeout: 10000 });
+      const activate = deals.getByRole('button', { name: 'Activate' });
+      if ((await activate.count()) === 0) return; // a commit from before a deal could be activated
+      await activate.click();
+      await page.locator('.shc[open] .shc-how').waitFor({ timeout: 5000 });
+      await settle(page);
+      await shoot('a deal, before it starts');
+      await page.getByRole('button', { name: 'Not yet' }).click();
+      await deals.getByRole('button', { name: 'Show it' }).click();
+      await page.locator('.shc[open] .shc-clock').waitFor({ timeout: 5000 });
+      await settle(page);
+      await shoot('a deal, for the cashier');
+    },
+  },
   // The room behind its keys (docs/ROOM.md §12). Nothing here is saved: a piece is picked, not moved.
   {
     path: '/room',
@@ -197,6 +223,7 @@ export const FLOWS = [
       await shoot('under the loft');
     },
   },
+  ...VALENTINE,
   // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
   {
     path: '/partners/deal',

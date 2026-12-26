@@ -380,7 +380,8 @@ export default function TermsPage(): React.ReactElement {
             &quot;From Afterclass&quot;. A sponsor gets no data about you, and a sponsorship changes nothing in any game,
             event, prize or ranking. We never accept alcohol, gambling, crypto or paid loot box sponsors. A
             sponsor&apos;s site is theirs, not ours: its own terms apply there. A line may carry a sponsor&apos;s offer: you
-            can claim one code for it, which works once, until the date shown. The sponsor, not Afterclass, gives what
+            can take it and use it as often as it says, while it lasts. Activating it counts as a use, whether or not
+            you buy. The sponsor, not Afterclass, gives what
             the offer says.
           </li>
         </ul>

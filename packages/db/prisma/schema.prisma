@@ -58,6 +58,10 @@ model Tenant {
   moments      Moment[]
   campusBrackets     CampusBracket[]
   campusBracketVotes CampusBracketVote[]
+  valentineEntries   ValentineEntry[]
+  valentineAnswers   ValentineAnswer[]
+  valentineRuns      ValentineRun[]
+  valentineResults   ValentineResult[]
 }
 
 model User {
@@ -144,6 +148,7 @@ model User {
   streak            Streak?
   rivalNotices      RivalNotice[]
   sponsorCoupons    SponsorCouponCode[]
+  dealUses           SponsorDealUse[]
   sponsorShows      SponsorShow[]
   dropClaims        DropClaim[]
   dropHolds         DropHold[]
@@ -168,6 +173,10 @@ model User {
   moments           Moment[]
   momentTries       MomentTry[]
   campusBracketVotes CampusBracketVote[]
+  valentineEntry     ValentineEntry[]
+  valentineAnswers   ValentineAnswer[]
+  valentineResults   ValentineResult[]   @relation("valentineResultOf")
+  valentineMatchOf   ValentineResult[]   @relation("valentineResultPartner")
   releaseAlerts     ReleaseAlert[]
   ledgerEntries     LedgerEntry[]
   itemsCreated      Item[]               @relation("itemCreator")
@@ -654,11 +663,15 @@ model Sponsor {
   artKind  String? @map("art_kind")
   artColor String? @map("art_color")
   logoUrl  String? @map("logo_url")
+  // How often one player may use its deal: day | week | month | once (docs/SPONSORS.md §9.1). The owner decides.
+  dealEvery        String   @default("week") @map("deal_every")
+  dealEveryPlus    String   @default("any") @map("deal_every_plus") // the same for an Afterclass+ member: any | day | week | month | once
 
   placements SponsorPlacement[]
   invoices   SponsorInvoice[]
   drops      Drop[]
   plan       SponsorPlan?
+  dealUses    SponsorDealUse[]
   moneyEvents MoneyEvent[]
 
   @@map("sponsors")
@@ -713,7 +726,8 @@ model SponsorPlacement {
   reviewedByUserId String?   @map("reviewed_by_user_id")
   endedAt          DateTime? @map("ended_at")
   endedByUserId    String?   @map("ended_by_user_id")
-  coupon           String? // the offer players claim a code for (3 to 80 characters); null: none
+  coupon           String? // the offer players take (3 to 80 characters); null: none
+  couponMinCents   Int?      @map("coupon_min_cents") // the least a student spends for the offer; null: no minimum
   weight           Int       @default(1) // feed slot: the shares bought, 1 to 10 (docs/SPONSORS.md §11)
   billing          String    @default("free") // free | invoice | plan. Invoiced: live only once paid_at is set. Plan: live while the shop's plan is paid
   invoiceId        String?   @map("invoice_id")
@@ -729,10 +743,10 @@ model SponsorPlacement {
   @@map("sponsor_placements")
 }
 
-// A coupon code one player claimed for one placement's offer (docs/SPONSORS.md §9). The code is unique
-// everywhere; a player has one per offer. Redeemed once: one conditional update sets redeemed_at,
-// redeem_key and redeemed_by_user_id together, only while redeemed_at is null. Deleted with the
-// account, and COUPON_KEEP_DAYS after its placement's window closes.
+// A deal one player took from one placement's offer (docs/SPONSORS.md §9). A player has one per offer.
+// `code` is our own record of it, unique everywhere and shown to nobody. Each time it is used is a
+// SponsorDealUse. The redeemed_* columns are from when staff marked a code by hand; nothing writes them
+// now. Deleted with the account, and COUPON_KEEP_DAYS after its placement's window closes.
 model SponsorCouponCode {
   id               String    @id @default(cuid())
   code             String    @unique
@@ -747,9 +761,34 @@ model SponsorCouponCode {
   placement SponsorPlacement @relation(fields: [placementId], references: [id], onDelete: Restrict)
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  uses SponsorDealUse[]
+
   @@unique([placementId, userId])
   @@index([userId])
   @@map("sponsor_coupon_codes")
+}
+
+// One time a player used a shop's deal (docs/SPONSORS.md §9.1). The unique index is the limit: one per
+// player, per shop, per period. `period` is the shop's day, week or month at the player's campus
+// (`dealPeriod` in @quad/core). Live on one open screen until active_until. Deleted with its code.
+model SponsorDealUse {
+  id          String   @id @default(cuid())
+  codeId      String   @map("code_id")
+  sponsorId   String   @map("sponsor_id")
+  userId      String   @map("user_id")
+  period      String
+  usedAt      DateTime @map("used_at")
+  activeUntil DateTime @map("active_until")
+  screen      String // the one open screen that may show it, named at random by the page
+
+  code    SponsorCouponCode @relation(fields: [codeId], references: [id], onDelete: Cascade)
+  sponsor Sponsor           @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sponsorId, userId, period])
+  @@index([codeId])
+  @@index([userId])
+  @@map("sponsor_deal_uses")
 }
 
 // One invoice to one shop for one or more of its placements (docs/SPONSORS.md §12). Stripe sends it and
@@ -2796,4 +2835,101 @@ model MoneyEvent {
   @@index([tenantId, at])
   @@index([userId])
   @@map("money_events")
+}
+
+// ---- Valentine (docs/VALENTINE.md) ----------------------------------------------------------------
+// Everything a player gives is deleted the day after the season's last day, and with the account.
+// None of it is ever read for the feed, a profile, a board, an ad or an offer.
+
+// A player who joined a season: who they are, who they are into, what they want, and the one way to
+// reach them that their match is given. `counted` is false for a load-test account, which is never
+// in a pool. One entry a player a season.
+model ValentineEntry {
+  id           String   @id @default(cuid())
+  tenantId     String   @map("tenant_id")
+  userId       String   @map("user_id")
+  season       Int
+  gender       String
+  into         String[]
+  goal         String
+  contactKind  String   @map("contact_kind")
+  contactValue String   @map("contact_value")
+  counted      Boolean  @default(true)
+  joinedAt     DateTime @map("joined_at")
+  updatedAt    DateTime @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, season])
+  @@index([tenantId, season])
+  @@map("valentine_entries")
+}
+
+// The option a player picked on a card: once, never changed. Kept whether or not they join; only a
+// joined player's answers are ever compared.
+model ValentineAnswer {
+  userId   String   @map("user_id")
+  season   Int
+  cardId   String   @map("card_id")
+  tenantId String   @map("tenant_id")
+  option   Int      @db.SmallInt
+  counted  Boolean  @default(true)
+  at       DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, season, cardId])
+  @@index([tenantId, season, cardId])
+  @@map("valentine_answers")
+}
+
+// The one pairing of a campus's season: when it ran, with which engine and bank, and its counts.
+// It holds no name and no answer, so it stays after the season's rows are purged (`purgedAt`).
+model ValentineRun {
+  id       String    @id @default(cuid())
+  tenantId String    @map("tenant_id")
+  season   Int
+  engine   String
+  bank     Int
+  pool     Int
+  pairs    Int
+  nobody   Int
+  low      Int
+  taken    Int
+  ranAt    DateTime  @map("ran_at")
+  purgedAt DateTime? @map("purged_at")
+
+  tenant  Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  results ValentineResult[]
+
+  @@unique([tenantId, season])
+  @@map("valentine_runs")
+}
+
+// What the pairing gave one player of the pool: a partner, or the reason there is none. `alike` is
+// the cards the two answered the same way. A partner who deletes their account leaves the row with
+// no partner.
+model ValentineResult {
+  userId        String  @map("user_id")
+  season        Int
+  tenantId      String  @map("tenant_id")
+  runId         String  @map("run_id")
+  matched       Boolean
+  partnerUserId String? @map("partner_user_id")
+  reason        String?
+  shared        Int     @default(0)
+  agreed        Int     @default(0)
+  alike         String[]
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run     ValentineRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  user    User         @relation("valentineResultOf", fields: [userId], references: [id], onDelete: Cascade)
+  partner User?        @relation("valentineResultPartner", fields: [partnerUserId], references: [id], onDelete: SetNull)
+
+  @@id([userId, season])
+  @@index([runId])
+  @@index([partnerUserId])
+  @@map("valentine_results")
 }

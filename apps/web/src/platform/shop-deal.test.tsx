@@ -1,39 +1,56 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DealCalculator, ShopDeal, dollars } from './shop-deal';
+import type { platform } from '@quad/core';
+import { DealAsk, DealElsewhere, DealKey, DealLive, clockLeft, dealKey, dealLine } from './shop-deal';
 
-const PRICES = { month: { amountCents: 4900, currency: 'usd' }, year: null } as const;
+const coupon: platform.PlayerCoupon = {
+  id: 'c1', sponsor: 'Hansel n Griddle', offer: '20% off', minCents: 1800, look: { kind: 'pancakes', color: '#e5484d', logo: null }, every: 'week', state: 'ready',
+  claimedAt: '2027-01-01T17:00:00.000Z', redeemBy: '2027-01-30T17:00:00.000Z', activeMs: 0, againOn: null,
+};
+const nothing = (): void => undefined;
 
-describe('the shop deal calculator', () => {
-  it('writes dollars the way a menu does', () => {
-    expect(dollars(1700)).toBe('$17');
-    expect(dollars(1360)).toBe('$13.60');
-    expect(dollars(850)).toBe('$8.50');
+describe("a shop's deal in use", () => {
+  it('asks first: the deal, the shop, the least to spend, how often and how long', () => {
+    const html = renderToStaticMarkup(<DealAsk coupon={coupon} busy={false} note="" go={nothing} close={nothing} />);
+    for (const part of ['20% off', 'at Hansel n Griddle', '$18 or more', 'Once a week, for 30 minutes.', '>Activate</button>', '>Not yet</button>']) expect(html).toContain(part);
   });
 
-  it('opens on an answer: the deal, both orders and three labelled controls', () => {
-    const html = renderToStaticMarkup(<DealCalculator prices={PRICES} />);
-    expect(html.match(/<h1/g)).toHaveLength(1);
-    expect(html).toContain('20% off <span>$17 or more</span>');
-    expect(html).toContain('<span>You keep now</span><b>$8.40</b>');
-    expect(html).toContain('<span>With the deal</span><b>$8.50</b>');
-    expect(html.match(/type="range"/g)).toHaveLength(3);
-    for (const label of ['A usual order', 'Food cost', 'Percent off']) expect(html).toMatch(new RegExp(`<label for="[^"]+">${label}</label>`));
-    expect(html).toContain('<b>6</b> orders from new customers cover the $49 month.');
-    // The email carries the deal, and goes to us.
-    expect(html).toContain('href="mailto:hello@afterclass.lol?');
-    expect(html).toContain(encodeURIComponent('The deal I want: 20% off $17 or more.'));
+  it("shows the cashier the deal, the least to spend, whose it is and the clock, drawn as that shop", () => {
+    const html = renderToStaticMarkup(<DealLive coupon={{ ...coupon, state: 'active' }} name="@night_owl" left={29 * 60_000 + 5_000} close={nothing} />);
+    for (const part of ['20% off', 'at Hansel n Griddle', '$18 or more', '@night_owl', '29:05', 'data-kind="pancakes"']) expect(html).toContain(part);
+    expect(html).not.toContain('Activate');
   });
 
-  it('says it is an estimate off the normal menu price', () => {
-    expect(renderToStaticMarkup(<ShopDeal />)).toContain('An estimate from your numbers: after food, before wages and card fees. The percent comes off your normal menu price.');
+  it('says nothing of a minimum when the offer has none', () => {
+    const none = { ...coupon, minCents: null };
+    expect(renderToStaticMarkup(<DealAsk coupon={none} busy={false} note="" go={nothing} close={nothing} />)).not.toContain('or more');
+    expect(renderToStaticMarkup(<DealLive coupon={none} name="@a" left={1} close={nothing} />)).not.toContain('or more');
   });
 
-  it('says nothing about the price of a plan until Stripe has given one', () => {
-    for (const prices of [undefined, null, { month: null, year: null }]) {
-      const html = renderToStaticMarkup(<DealCalculator prices={prices} />);
-      expect(html).not.toContain('new customers');
-      expect(html).toContain('$17 or more');
-    }
+  it('shows no deal on a screen that another one replaced', () => {
+    const html = renderToStaticMarkup(<DealElsewhere busy={false} note="" take={nothing} close={nothing} />);
+    expect(html).toContain('Open on another screen');
+    expect(html).not.toContain('20% off');
+  });
+
+  it('has a key only while there is something to press', () => {
+    expect((['ready', 'active', 'used', 'over'] as const).map(dealKey)).toEqual(['Activate', 'Show it', null, null]);
+    const key = (state: platform.DealState): string => renderToStaticMarkup(<DealKey coupon={{ ...coupon, state }} onChange={nothing} className="k" />);
+    expect(key('ready')).toContain('>Activate</button>');
+    expect(key('used')).toBe('');
+  });
+
+  it('counts down in minutes and seconds, and never past zero', () => {
+    expect([30 * 60_000, 65_000, 1, 0, -5].map(clockLeft)).toEqual(['30:00', '1:05', '0:01', '0:00', '0:00']);
+  });
+
+  it('says where a deal stands in one line', () => {
+    expect(dealLine(coupon)).toBe('Once a week.');
+    expect(dealLine({ ...coupon, every: 'any' })).toBe('As often as you like.');
+    expect(dealLine({ ...coupon, every: 'once' })).toBe('Good once, by Jan 30.');
+    expect(dealLine({ ...coupon, state: 'active' })).toBe('On now.');
+    // The campus's day, whatever zone the phone is in.
+    expect(dealLine({ ...coupon, state: 'used', againOn: '2027-01-11' })).toBe('Used. Yours again Monday, Jan 11.');
+    expect(dealLine({ ...coupon, state: 'used' })).toBe('Used.');
   });
 });

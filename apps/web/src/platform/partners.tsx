@@ -2,7 +2,7 @@
 
 // apps/web — the partners page and its printable media kit (docs/SPONSORS.md §8). The page is a
 // picture of the deal: a shop in the game, the three things that happen, three prices and one way
-// to reach us. Being in the game is free, and a shop's discount code in the game is a plan paid by
+// to reach us. Being in the game is free, and a shop's discount in the game is a plan paid by
 // the month or the year (§14). The longer lists (SHOP_OFFERS, what we accept) are on the media kit. The plan's price is read from Stripe through
 // GET /api/v1/partners/plans, and no price is shown when none is set. What we accept is read from the
 // same lists the API enforces. Every number comes from GET /api/v1/partners/kit, already under the
@@ -128,7 +128,7 @@ const INK = '#0b0d1c';
 const PAPER = '#f7f4ea';
 const LINE = { stroke: INK, strokeWidth: 4, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
 
-/** The three things that happen, drawn: a scan at the counter, the shop in the game, a code at the register. */
+/** The three things that happen, drawn: a scan at the counter, the shop in the game, a deal at the register. */
 function Step({ n }: { readonly n: 1 | 2 | 3 }): ReactElement {
   const counter = (
     <>
@@ -178,7 +178,7 @@ function Step({ n }: { readonly n: 1 | 2 | 3 }): ReactElement {
         </>
       ) : (
         <>
-          {/* The keeper, and the code a student shows. */}
+          {/* The keeper, and the deal a student shows. */}
           <circle cx="70" cy="104" r="40" fill={PAPER} {...LINE} />
           <path d="M30 104V200H110V104" fill={SAMPLE_LOOK.color} {...LINE} />
           <circle cx="58" cy="98" r="9" fill="#fff" />
@@ -202,7 +202,7 @@ function Step({ n }: { readonly n: 1 | 2 | 3 }): ReactElement {
 const STEPS: ReadonlyArray<readonly [1 | 2 | 3, string]> = [
   [1, 'Students scan your sticker'],
   [2, 'Your shop is in their game'],
-  [3, 'They show your code'],
+  [3, 'They show your deal'],
 ];
 
 /** The three prices, and nothing shown as a number unless Stripe gave it. */
@@ -216,7 +216,7 @@ export function Prices({ prices }: { readonly prices: platform.PlanPricesRespons
         <p className="pt-tile-price">Free</p>
       </div>
       <div className="pt-tile" data-tier="code">
-        <p className="pt-tile-what">Your discount code in the game</p>
+        <p className="pt-tile-what">Your discount in the game</p>
         {prices === undefined ? (
           <p className="pt-tile-price">…</p>
         ) : !month && !year ? (

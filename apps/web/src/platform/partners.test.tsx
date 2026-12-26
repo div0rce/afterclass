@@ -31,7 +31,7 @@ describe('the partners page', () => {
     expect(platform.isCreativePath(logo)).toBe(true);
     expect(existsSync(fileURLToPath(new URL(`../../public${logo}`, import.meta.url)))).toBe(true);
     expect(html).toContain('Put your shop in the game');
-    for (const says of ['Students scan your sticker', 'Your shop is in their game', 'They show your code']) expect(html).toContain(says);
+    for (const says of ['Students scan your sticker', 'Your shop is in their game', 'They show your deal']) expect(html).toContain(says);
     expect(html).toContain('href="mailto:hello@afterclass.lol?subject=My%20shop%20in%20Afterclass"');
     expect(html.match(/mailto:[^"?]+/g)).toEqual(['mailto:hello@afterclass.lol']);
     expect(html.match(/<h1/g)).toHaveLength(1);

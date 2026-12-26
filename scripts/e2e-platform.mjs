@@ -21,6 +21,7 @@
 //   the web app manifest, its icons and the service worker; push offered after a first result, on in one
 //   tap and off in one tap in Settings (when PUSH_DEV_LOG=1 puts push on for the run)
 //   the campus bracket: staff write a field and put it on, a player votes and sees the split (when it is on)
+//   Valentine from the arcade's cover to a match, on dates it sets itself (scripts/e2e-valentine.mjs)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -35,6 +36,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { finishFirstRun } from './e2e-first-run.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
+import { walkValentine } from './e2e-valentine.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const GAME = WEB.replace('://', '://quad.');
@@ -1550,6 +1552,56 @@ try {
   }
   await scan.close();
 
+  // ---- A shop's deal: taken, asked about, shown to the cashier, spent (docs/SPONSORS.md §9.1) ----------------
+  {
+    const post = async (path, data) => (await staffContext.request.post(`${WEB}${path}`, { data })).json();
+    const span = { startsAt: new Date(Date.now() - 3600_000).toISOString(), endsAt: new Date(Date.now() + 24 * 3600_000).toISOString() };
+    const shop = await post('/api/v1/staff/sponsors', { name: `Burgers ${run}`, category: 'food' });
+    const offer = await post('/api/v1/staff/sponsor-placements', { sponsorId: shop.id, slot: 'game', text: 'Burgers after class.', link: 'https://shop.example.com', coupon: '20% off', couponMinCents: 1800, ...span });
+    // The desk wants a second admin and this run has one, so the approval is written where theirs would be. It is
+    // moved to an event nobody opens, so the deal changes no other page of the run.
+    await sql("UPDATE sponsor_placements SET status = 'approved', slot = 'event', event_slug = 'nowhere', reviewed_at = now(), reviewed_by_user_id = (SELECT id FROM \"User\" WHERE id <> created_by_user_id LIMIT 1) WHERE id = $1", [offer.id]);
+    check('a player takes the deal', (await playerContext.request.post(`${WEB}/api/v1/slots/coupon/${offer.id}`, { data: {} })).status() === 201);
+    const deal = page.locator('.ac-coupons li', { hasText: `Burgers ${run}` });
+    await go(page, `${WEB}/you`);
+    await deal.waitFor();
+    check('it is under You with its minimum order and how often', (await text(deal)).includes('20% off, $18 or more') && (await text(deal)).includes('Once a week.'), await text(deal));
+    await deal.getByRole('button', { name: 'Activate' }).click();
+    const sheet = page.locator('.shc[open]');
+    check('it asks first: the deal, the least to spend, how often and how long', (await text(sheet.locator('.shc-deal'))) === '20% off' && (await text(sheet.locator('.shc-min'))) === '$18 or more' && (await text(sheet.locator('.shc-how'))).startsWith('Once a week, for 30 minutes.'));
+    await shots(page, 'deal-ask');
+    await sheet.getByRole('button', { name: 'Not yet' }).click();
+    check('closing it uses nothing', (await json(playerContext, '/api/v1/coupons')).coupons.find((c) => c.sponsor === `Burgers ${run}`).state === 'ready');
+    await deal.getByRole('button', { name: 'Activate' }).click();
+    await sheet.getByRole('button', { name: 'Activate' }).click();
+    await sheet.locator('.shc-clock').waitFor();
+    const handle = (await json(playerContext, '/api/v1/session').catch(() => ({})))?.player?.card?.handle;
+    const who = await text(sheet.locator('.shc-who'));
+    check("the cashier's screen has the deal, the least to spend and whose it is, and no code", /^@\w+/.test(who) && (!handle || who === `@${handle}`) && (await text(sheet.locator('.shc-min'))) === '$18 or more' && !/[A-Z2-9]{5}-[A-Z2-9]{5}/.test(await text(sheet)), who);
+    const clock = () => text(sheet.locator('.shc-clock strong'));
+    const first = await clock();
+    check('its clock runs down from 30 minutes', /^(30:00|29:\d\d)$/.test(first) && (await until(clock, (t) => t !== first)) !== first, first);
+    await shots(page, 'deal-live');
+    await page.reload();
+    await deal.getByRole('button', { name: 'Show it' }).click();
+    await sheet.locator('.shc-clock').waitFor();
+    check('a reload keeps the time that is left', /^29:\d\d$/.test(await clock()), await clock());
+    // A second screen of the same account takes it over, and this one stops showing the deal.
+    const second = await playerContext.newPage();
+    await go(second, `${WEB}/you`);
+    await second.locator('.ac-coupons li', { hasText: `Burgers ${run}` }).getByRole('button', { name: 'Show it' }).click();
+    await second.locator('.shc[open] .shc-clock').waitFor();
+    await sheet.getByText('Open on another screen').waitFor({ timeout: 15000 });
+    check('one screen shows it at a time', (await sheet.locator('.shc-clock').count()) === 0);
+    await second.close();
+    await sql('UPDATE sponsor_deal_uses SET active_until = now() WHERE sponsor_id = $1', [shop.id]);
+    await page.reload();
+    await deal.waitFor();
+    check('after its time it is used until next week', (await text(deal)).includes('Used. Yours again Monday') && (await deal.getByRole('button').count()) === 0, await text(deal));
+    await go(staff, `${WEB}/admin/sponsors`);
+    check('the desk counts it as activated', (await until(async () => /1 deals taken · 1 activated/.test(await staff.locator('body').innerText()), Boolean)) === true);
+  }
+
   // ---- The campus bracket: staff write a field and put it on, a player votes and sees the split -------------
   const bracketOpen = (await playerContext.request.get(`${WEB}/api/v1/bracket?campus=rutgers`)).status() !== 404;
   if (!bracketOpen) {
@@ -1596,6 +1648,9 @@ try {
     // Leave no bracket on: a later run starts its own.
     await sql('DELETE FROM campus_brackets WHERE id = $1', [soon.id]);
   }
+
+  // ---- Valentine, from the cover on the arcade to a match ----------------------------------------------
+  await walkValentine({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, json, signInQuietly, staff, errors });
 
   // ---- The shop deal calculator: the answer and the email follow the controls (docs/SPONSORS.md §8.3) -----
   {

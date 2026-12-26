@@ -1,9 +1,9 @@
 'use client';
 
 // apps/web — the staff Sponsors room (docs/SPONSORS.md): make a sponsor, write a placement, and have a
-// second admin approve it before it can go live. Counts are the true aggregate views, clicks and coupon
-// codes claimed and redeemed. Staff redeem a code here, and read or download the monthly report.
-// Every refusal (a banned category, the maker approving their own, a code used twice) comes from the API.
+// second admin approve it before it can go live. Counts are the true aggregate views, clicks and
+// deals taken and activated. Staff read or download the monthly report here.
+// Every refusal (a banned category, the maker approving their own) comes from the API.
 import { ShopLooks } from './desk-shop-look';
 import './admin.css';
 import { useState, type ReactElement } from 'react';
@@ -92,9 +92,12 @@ function NewSponsor({ onMade }: { readonly onMade: () => void }): ReactElement {
   );
 }
 
+/** Dollars as typed, in whole cents. */
+const cents = (dollars: string): number => Math.round(Number(dollars) * 100);
+
 function NewPlacement({ sponsors, operator, onMade }: { readonly sponsors: readonly platform.StaffSponsor[]; readonly operator: boolean; readonly onMade: () => void }): ReactElement {
   const [now] = useState(() => new Date());
-  const [f, setF] = useState({ sponsorId: '', slot: 'game' as platform.PlacementSlot, weight: '1', billing: 'free' as platform.PlacementBilling, event: '', campus: '', text: '', link: 'https://', image: '', coupon: '', starts: toField(now), ends: toField(new Date(now.getTime() + 7 * 86_400_000)) });
+  const [f, setF] = useState({ sponsorId: '', slot: 'game' as platform.PlacementSlot, weight: '1', billing: 'free' as platform.PlacementBilling, event: '', campus: '', text: '', link: 'https://', image: '', coupon: '', minimum: '', starts: toField(now), ends: toField(new Date(now.getTime() + 7 * 86_400_000)) });
   const set = (patch: Partial<typeof f>): void => setF((old) => ({ ...old, ...patch }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -109,7 +112,7 @@ function NewPlacement({ sponsors, operator, onMade }: { readonly sponsors: reado
         const command = {
           sponsorId: f.sponsorId, slot: f.slot, text: f.text, link: f.link, startsAt: toIso(f.starts), endsAt: toIso(f.ends),
           ...(f.slot === 'event' ? { event: f.event } : {}), ...(f.image ? { image: f.image } : {}), ...(operator ? { campus: f.campus } : {}),
-          ...(f.coupon.trim() ? { coupon: f.coupon } : {}), ...(f.slot === 'feed' ? { weight: Number(f.weight) } : {}), billing: f.billing,
+          ...(f.coupon.trim() ? { coupon: f.coupon, ...(f.minimum ? { couponMinCents: cents(f.minimum) } : {}) } : {}), ...(f.slot === 'feed' ? { weight: Number(f.weight) } : {}), billing: f.billing,
         };
         void api('POST', '/api/v1/staff/sponsor-placements', command).then((res) => {
           setBusy(false);
@@ -179,8 +182,12 @@ function NewPlacement({ sponsors, operator, onMade }: { readonly sponsors: reado
         <input className="ac-input" value={f.image} onChange={(e) => set({ image: e.target.value })} placeholder="/sponsors/name.png" maxLength={100} />
       </label>
       <label className="ac-field ad-span">
-        <span>Coupon offer (optional): each signed-in player can claim one code for it</span>
+        <span>The deal (optional)</span>
         <input className="ac-input" value={f.coupon} onChange={(e) => set({ coupon: e.target.value })} placeholder="Free syrup with any stack" minLength={3} maxLength={platform.COUPON_OFFER_MAX} />
+      </label>
+      <label className="ac-field">
+        <span>Minimum order in dollars (the owner decides)</span>
+        <input className="ac-input" type="number" min={1} max={500} step={0.01} value={f.minimum} required={Boolean(f.coupon.trim())} disabled={!f.coupon.trim()} onChange={(e) => set({ minimum: e.target.value })} placeholder="18" />
       </label>
       <label className="ac-field">
         <span>Starts</span>
@@ -194,7 +201,7 @@ function NewPlacement({ sponsors, operator, onMade }: { readonly sponsors: reado
         <div className="ad-span">
           <p className="ac-hint">{f.slot === 'feed' ? 'The words on the card (the card is drawn around them):' : 'What players will see:'}</p>
           <SlotLineView
-            line={{ kind: 'sponsor', id: 'preview', sponsor: sponsor.name, text: f.text.trim(), href: '#', ...(platform.isCreativePath(f.image) ? { image: f.image } : {}), ...(f.coupon.trim().length >= 3 ? { coupon: f.coupon.trim() } : {}) }}
+            line={{ kind: 'sponsor', id: 'preview', sponsor: sponsor.name, text: f.text.trim(), href: '#', ...(platform.isCreativePath(f.image) ? { image: f.image } : {}), ...(f.coupon.trim().length >= 3 ? { coupon: platform.dealText(f.coupon.trim(), platform.isDealMinimum(cents(f.minimum)) ? cents(f.minimum) : null) } : {}) }}
           />
         </div>
       ) : null}
@@ -276,7 +283,7 @@ function Placement({ p, operator, busy, billing, approve, end, reload }: { reado
         {p.link} · made by @{p.createdBy}
         {p.reviewedBy ? `, approved by @${p.reviewedBy}` : ''}
       </p>
-      {p.coupon ? <p className="ac-small">Coupon offer: {p.coupon}</p> : null}
+      {p.coupon ? <p className="ac-small">Deal: {platform.dealText(p.coupon, p.couponMinCents)}</p> : null}
       <p className="ac-small">
         {p.slot === 'feed' ? `${count(p.weight)} ${p.weight === 1 ? 'share' : 'shares'} · ` : ''}
         {p.billing === 'free'
@@ -292,7 +299,7 @@ function Placement({ p, operator, busy, billing, approve, end, reload }: { reado
         {p.coupon ? (
           <>
             {' '}
-            · <b>{count(p.claimed)}</b> codes claimed · <b>{count(p.redeemed)}</b> redeemed
+            · <b>{count(p.claimed)}</b> deals taken · <b>{count(p.redeemed)}</b> activated
           </>
         ) : null}
       </p>
@@ -314,59 +321,6 @@ function Placement({ p, operator, busy, billing, approve, end, reload }: { reado
       ) : null}
       {open && owed ? billing.open ? <Bill p={p} onSent={reload} /> : <p className="ac-hint">Invoices are off: {billing.why}</p> : null}
     </li>
-  );
-}
-
-/** Mark a code used. One Idempotency-Key per code typed, so a double tap or a retry redeems it once. */
-function Redeem(): ReactElement {
-  const [code, setCode] = useState('');
-  const [key, setKey] = useState(() => crypto.randomUUID());
-  const [said, setSaid] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <form
-      className="ac-form ad-event-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setBusy(true);
-        void api<platform.RedeemResponse>('POST', '/api/v1/staff/coupons/redeem', { code }, { 'Idempotency-Key': key }).then((res) => {
-          setBusy(false);
-          if (!res.ok || !res.data) return setSaid({ tone: 'bad', text: res.message });
-          setSaid({ tone: 'good', text: `${res.data.code} redeemed: ${res.data.sponsor}, ${res.data.offer}.` });
-          setCode('');
-          setKey(crypto.randomUUID());
-        });
-      }}
-    >
-      <label className="ac-field">
-        <span>Code the player shows</span>
-        <input
-          className="ac-input"
-          value={code}
-          onChange={(e) => {
-            setCode(e.target.value);
-            setKey(crypto.randomUUID());
-          }}
-          placeholder="ABCDE-23456"
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={20}
-          required
-        />
-      </label>
-      <div className="ad-span">
-        <button type="submit" className="ac-btn" disabled={busy}>
-          Mark redeemed
-        </button>
-        <p className="ac-hint">A code works once. Codes claimed by players at your campus only.</p>
-      </div>
-      {said ? (
-        <div className="ad-span">
-          <Notice tone={said.tone}>{said.text}</Notice>
-        </div>
-      ) : null}
-    </form>
   );
 }
 
@@ -419,7 +373,7 @@ export function planSays(p: platform.StaffPlan): string {
   const price = p.amountCents && p.currency ? platform.planPriceText({ amountCents: p.amountCents, currency: p.currency }) : null;
   const parts = [p.interval === 'month' ? 'Monthly' : 'Yearly'];
   if (price) parts.push(`${price} a ${p.interval}`);
-  parts.push(p.live ? `code on${p.liveUntil ? ` until ${DAY.format(new Date(p.liveUntil))}` : ''}` : 'code off');
+  parts.push(p.live ? `deal on${p.liveUntil ? ` until ${DAY.format(new Date(p.liveUntil))}` : ''}` : 'deal off');
   if (p.pausedUntil) parts.push(`paused until ${DAY.format(new Date(p.pausedUntil))}`);
   if (p.cancelAtPeriodEnd && p.status !== 'ended') parts.push('set to end');
   return parts.join(' · ');
@@ -548,7 +502,7 @@ function Plans({ data, onChange, end, pause }: { readonly data: platform.StaffSp
           <button type="submit" className="ac-btn" disabled={busy || !f.sponsorId}>
             Open a plan
           </button>
-          <p className="ac-hint">Nothing is charged here. The shop pays on Stripe&apos;s page, and its code turns on when Stripe says the payment went through.</p>
+          <p className="ac-hint">Nothing is charged here. The shop pays on Stripe&apos;s page, and its deal turns on when Stripe says the payment went through.</p>
         </form>
       )}
     </div>
@@ -571,7 +525,7 @@ function Report(): ReactElement {
         <p className="ac-hint">Nothing counted for a sponsor in the last 12 months.</p>
       ) : (
         <Table
-          head={['Month', 'Sponsor', 'Shown', 'Tapped', 'Codes claimed', 'Redeemed', 'Drop visits', 'Repeat visits']}
+          head={['Month', 'Sponsor', 'Shown', 'Tapped', 'Deals taken', 'Activated', 'Drop visits', 'Repeat visits']}
           rows={rows.map((r) => ({
             key: `${r.month}.${r.sponsor.id}`,
             cells: [
@@ -664,7 +618,7 @@ function SponsorsDesk(): ReactElement {
                 pause={(p, months) =>
                   ask({
                     title: months ? `Pause ${p.sponsor.name} for ${months} month${months === 1 ? '' : 's'}?` : `Start charging ${p.sponsor.name} again?`,
-                    body: months ? 'Only for a shop that asked. Stripe stops charging, the code goes off when the paid month ends, and charging starts again by itself after the pause.' : 'Stripe charges the shop again, and its code is back on once that payment goes through.',
+                    body: months ? 'Only for a shop that asked. Stripe stops charging, the deal goes off when the paid month ends, and charging starts again by itself after the pause.' : 'Stripe charges the shop again, and its code is back on once that payment goes through.',
                     action: months ? 'Pause it' : 'Start again',
                     tone: 'bad',
                     reason: 'Why (kept on the staff record)',
@@ -674,7 +628,7 @@ function SponsorsDesk(): ReactElement {
                 end={(p) =>
                   ask({
                     title: `End ${p.sponsor.name}'s plan now?`,
-                    body: 'Its code goes off at once and Stripe stops charging. This cannot be undone, and any refund is made in Stripe. A shop that only wants to stop renewing cancels from its own link.',
+                    body: 'Its deal goes off at once and Stripe stops charging. This cannot be undone, and any refund is made in Stripe. A shop that only wants to stop renewing cancels from its own link.',
                     action: 'End it now',
                     tone: 'bad',
                     reason: 'Why (kept on the staff record)',
@@ -699,9 +653,6 @@ function SponsorsDesk(): ReactElement {
                   })
                 }
               />
-            </Section>
-            <Section title="Redeem a coupon code">
-              <Redeem />
             </Section>
             <Section title="Monthly report">
               <Report />

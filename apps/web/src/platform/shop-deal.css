@@ -1,220 +1,207 @@
-/* apps/web — the shop deal calculator (sdl-*). Phone first: the answer and its picture on the room's
-   peach stage, the three controls under it. Two orders stand on the ink counter, to one scale. Four
-   type sizes; gaps are multiples of 4. */
+/* apps/web — a shop deal in use (docs/SPONSORS.md §9.1). The whole phone is the shop's own front in its own
+   color, the deal under it on paper, and a clock running down. The rays turn and the clock runs the whole
+   time: a still picture of this gives itself away. */
+.shc {
+  width: min(460px, 100vw);
+  max-width: none;
+  max-height: 100dvh;
+  margin: auto;
+  padding: 0;
+  border: 4px solid var(--ink);
+  border-radius: 28px;
+  background: #fff6d6;
+  color: var(--ink);
+  font-family: var(--font-text), system-ui, sans-serif;
+  text-align: center;
+  white-space: normal;
+  overflow: hidden auto;
+}
 
-.sdl {
-  grid-template-columns: minmax(0, 1fr);
+.shc::backdrop {
+  background: #05071af2;
+}
+
+.shc-scene {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: 1;
+  align-content: end;
   justify-items: center;
-  gap: 16px;
-}
-
-.sdl > * {
-  width: min(100%, 480px);
-  box-sizing: border-box;
-}
-
-.sdl-stage {
+  padding-top: calc(20px + env(safe-area-inset-top));
+  border-bottom: 4px solid var(--ink);
+  background: color-mix(in srgb, var(--shop) 28%, #fff6d6);
   overflow: hidden;
-  border-radius: 24px;
-  background: var(--room);
-  color: var(--room-ink);
 }
 
-.sdl-deal {
+.shc-rays {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  z-index: -1;
+  width: 200vmax;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--shop) 55%, #fff6d6) 0 15deg, transparent 15deg 30deg);
+}
+
+.shc-shop {
+  display: block;
+  width: min(86%, 380px);
+  max-height: 44dvh;
+  aspect-ratio: 400 / 376;
+
+  --fd-far: rgb(11 13 28 / 0.55);
+}
+
+.shc-body {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+}
+
+.shc .shc-deal {
   margin: 0;
-  padding: 20px 20px 0;
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: clamp(1.75rem, 8.4vw, 2.5rem);
+  font-size: clamp(2.5rem, 12vw, 3.5rem);
   font-weight: 400;
   line-height: 0.95;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.03em;
   text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
-.sdl-deal span {
-  display: block;
+.shc .shc-deal[data-long='true'] {
+  font-size: clamp(1.5rem, 7vw, 2.25rem);
+  line-height: 1;
 }
 
-.sdl-counter {
+.shc-min {
+  margin: 0;
+  padding: 4px 14px 6px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff6d6;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.5rem, 7vw, 2rem);
+  line-height: 1.1;
+}
+
+.shc-at,
+.shc-how {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.shc-at {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.shc-who {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.shc-clock {
+  position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 20px;
-}
-
-.sdl-order {
-  display: grid;
-  justify-items: center;
-}
-
-.sdl-stack {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  width: 96px;
-  height: 160px;
-  filter: drop-shadow(8px 0 0 rgb(11 13 28 / 30%));
-}
-
-.sdl-stack i {
-  box-sizing: border-box;
+  place-items: center;
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
   border: 4px solid var(--ink);
-  border-bottom-width: 0;
-  transition: height 160ms ease-out;
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
 }
 
-.sdl-stack i:first-child {
-  border-radius: 12px 12px 0 0;
-}
-
-.sdl [data-part='keep'] {
-  --part: var(--ticket);
-}
-
-.sdl [data-part='food'] {
-  --part: #6b3a1e;
-}
-
-.sdl [data-part='off'] {
-  --part: var(--paper);
-}
-
-.sdl-stack i,
-.sdl-key li::before {
-  background: var(--part);
-}
-
-.sdl-keeps {
-  display: grid;
-  gap: 4px;
-  justify-items: center;
-  width: 100%;
-  margin: 0;
-  padding: 16px 8px 12px;
-  border-top: 8px solid var(--paper);
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 0.875rem;
-  font-weight: 800;
-}
-
-.sdl-keeps b {
+.shc-clock strong {
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: 1.75rem;
+  font-size: 2rem;
   font-weight: 400;
-  line-height: 1;
-  color: var(--ticket);
   font-variant-numeric: tabular-nums;
-}
-
-.sdl-key {
-  display: flex;
-  justify-content: center;
-  gap: 20px;
-  margin: 0;
-  padding: 0 12px 16px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 0.875rem;
-  font-weight: 800;
-  list-style: none;
-}
-
-.sdl-key li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sdl-key li::before {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--paper);
-  border-radius: 4px;
-  content: '';
-}
-
-.sdl-controls {
-  display: grid;
-  gap: 8px;
-}
-
-.sdl-control {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  padding: 12px 20px 4px;
-  border-radius: 16px;
-  background: var(--deck-2);
-  font-weight: 800;
-}
-
-.sdl-control output {
-  font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: 1.75rem;
-  font-weight: 400;
   line-height: 1;
-  font-variant-numeric: tabular-nums;
 }
 
-.sdl-control input {
-  grid-column: 1 / -1;
+.shc-run {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-linear-gradient(-45deg, #ffd84d 0 14px, #ffc21a 14px 28px);
+  transform-origin: left;
+}
+
+.shc-key {
   width: 100%;
-  height: 44px;
-  margin: 0;
-  accent-color: var(--room);
+  min-height: 56px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ink);
+  color: #fff6d6;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 800;
   cursor: pointer;
 }
 
-/* The ring hugs the bar, clear of the label above it. */
-.sdl-control input:focus-visible {
-  outline-offset: -8px;
-}
-
-.sdl-cover,
-.sdl-fine {
-  margin: 0;
-  padding: 8px 20px;
-  line-height: 1.4;
-}
-
-.sdl-cover {
-  font-weight: 800;
-}
-
-.sdl-cover b {
-  color: var(--ticket);
-}
-
-.sdl-fine {
-  color: var(--dim);
-  font-size: 0.875rem;
-}
-
-.sdl-send {
-  background: var(--paper);
+.shc-key--quiet {
+  min-height: 44px;
+  background: transparent;
   color: var(--ink);
 }
 
-@media (min-width: 900px) {
-  .sdl {
-    grid-template-columns: repeat(2, minmax(0, 480px));
-    justify-content: center;
-    align-items: start;
-    gap: 32px;
+.shc-key:disabled {
+  opacity: 0.6;
+}
+
+.shc-key:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* On a phone it is the whole screen, turned to the cashier. */
+@media (max-width: 600px) {
+  .shc {
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
   }
 
-  .sdl > * {
-    width: 100%;
+  .shc[open] {
+    display: flex;
+    flex-direction: column;
   }
 
-  .sdl-stack {
-    height: 264px;
-    width: 128px;
+  .shc > .shc-body:only-child {
+    margin: auto;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sdl-stack i {
-    transition: none;
+@media (prefers-reduced-motion: no-preference) {
+  .shc-rays {
+    animation: shc-turn 24s linear infinite;
+  }
+
+  .shc-shop {
+    animation: shc-bob 2.8s ease-in-out infinite;
+  }
+}
+
+@keyframes shc-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes shc-bob {
+  50% {
+    translate: 0 -6px;
   }
 }
