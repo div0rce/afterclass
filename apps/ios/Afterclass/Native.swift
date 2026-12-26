@@ -18,8 +18,9 @@ enum Native {
     static let printHook = "window.print = function () { window.webkit.messageHandlers.afterclass.postMessage({ do: 'print' }); };"
 
     /// Pages lay out to the screen's edges only when told the viewport covers them; the insets they
-    /// read then keep it clear of the clock, the home bar and the tab bar.
-    static let coverHook = "(function () { var m = document.querySelector('meta[name=viewport]'); if (m && m.content.indexOf('viewport-fit') < 0) m.content += ', viewport-fit=cover'; })();"
+    /// read then keep it clear of the clock, the home bar and the tab bar. The site's own script adds a
+    /// second such line once it starts, and the last one counts: every one is told, as it arrives.
+    static let coverHook = "(function () { function cover() { document.querySelectorAll('meta[name=viewport]').forEach(function (m) { if (m.content.indexOf('viewport-fit') < 0) m.content += ', viewport-fit=cover'; }); } cover(); new MutationObserver(cover).observe(document.head, { childList: true }); })();"
 
     /// How the app names itself on every request, a page's or a Swift screen's.
     static let agent = "AfterclassApp/\((Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0")"
