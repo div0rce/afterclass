@@ -268,6 +268,14 @@ describe('the reel', () => {
     }
   });
 
+  it('asks once for the news when its tab says twice that it is up', () => {
+    const desk = readFileSync(fileURLToPath(new URL('../../../ios/Afterclass/FeedDesk.swift', import.meta.url)), 'utf8');
+    const woke = desk.slice(desk.indexOf('func woke()'), desk.indexOf('func more()'));
+    expect(woke.indexOf('read = .now')).toBeGreaterThan(0);
+    expect(woke.indexOf('read = .now')).toBeLessThan(woke.indexOf('await API.shared.get('));
+    expect(woke).toContain('else { return read = before }');
+  });
+
   it("uses a shop's deal on the app's own screen for it, and hears when it is used", () => {
     const read = (name: string): string => readFileSync(fileURLToPath(new URL(`../../../ios/Afterclass/${name}.swift`, import.meta.url)), 'utf8');
     expect(read('Feed')).toContain('.fullScreenCover(item: $deals.open) { DealCover(');
