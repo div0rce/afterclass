@@ -141,7 +141,7 @@ export interface RewardsConfig {
     /** The campus day learning turns on for half of players, as a number: 20270201. Zero: the starting table for everyone. */
     readonly learnFrom: number;
   };
-  /** The brain (docs/adr/0035-the-brain.md). */
+  /** The brain (docs/adr/0045-the-brain.md). */
   readonly brain: {
     /**
      * The campus day, as YYYYMMDD, from which the brain chooses the homepage card for its half of the

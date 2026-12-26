@@ -2,6 +2,7 @@
 // built apart, so a name changed on one side alone would fail silently on a phone; here it fails.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { TOP, WAKE } from './native';
 import { platform } from '@quad/core';
@@ -62,6 +63,31 @@ describe('the whole screen (docs/IOS.md §1)', () => {
     expect(shell('Shell.swift')).toContain('browser.tint');
     expect(shell('Browser.swift')).toContain('underPageBackgroundColor');
     expect(shell('Browser.swift')).toContain('Native.coverHook');
+  });
+
+  it('every viewport line covers the edges, the one the site adds when it starts included', () => {
+    const hook = /coverHook = "(.*)"\n/.exec(native)?.[1] ?? '';
+    const metas = [{ content: 'width=device-width, initial-scale=1' }];
+    let grown = (): void => undefined;
+    const document = { head: {}, querySelectorAll: (which: string) => (which === 'meta[name=viewport]' ? metas : []) };
+    class MutationObserver {
+      constructor(tell: () => void) {
+        grown = tell;
+      }
+      observe(): void {}
+    }
+    runInNewContext(hook, { document, MutationObserver });
+    metas.push({ content: 'width=device-width, initial-scale=1' });
+    grown();
+    grown();
+    expect(metas.map((meta) => meta.content)).toEqual(Array(2).fill('width=device-width, initial-scale=1, viewport-fit=cover'));
+  });
+
+  it('the tab bar goes and comes from one place, and stays while a page is lost', () => {
+    const file = shell('Shell.swift');
+    expect(file.match(/for: \.tabBar/g)).toHaveLength(2);
+    expect(file).toContain('.toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)');
+    expect(file).toContain('if browser.lost { return false }');
   });
 });
 
