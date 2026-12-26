@@ -259,13 +259,26 @@
   filter: grayscale(1) opacity(0.55);
 }
 
+/* How many come: a tag on the card's corner, on its own ground, so it never has to be read off the squirrel. */
 .sq-card em,
 .sq-send em {
   position: absolute;
-  inset: 2px 4px auto auto;
+  inset: -7px -5px auto auto;
+  padding: 3px 5px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: var(--deck-2);
+  color: var(--paper);
   font-size: var(--sq-s);
   font-style: normal;
   font-weight: 800;
+}
+
+.sq-card[aria-pressed='true'] em,
+.sq-send[data-ready] em {
+  border-color: var(--ink);
+  background: var(--paper);
+  color: var(--ink);
 }
 
 .sq-card span,
