@@ -68,10 +68,10 @@ export const SIGN_MAX = 6;
 
 /**
  * The sign on the bus home: the route to the player's part of campus on a class day or on a weekend,
- * by the campus's own clock. `zone` is null when where they live is not known.
+ * by the campus's own clock (UTC where a campus has none set). `zone` is null when where they live is not known.
  */
 export function busSign(transit: TransitConfig, zone: string | null, at: Date, timeZone: string | undefined): string {
-  const day = new Intl.DateTimeFormat('en-US', { weekday: 'short', ...(timeZone ? { timeZone } : {}) }).format(at);
+  const day = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: timeZone ?? 'UTC' }).format(at);
   const weekend = day === 'Sat' || day === 'Sun';
   const home = zone === null ? undefined : transit.homes.find((h) => h.zone === zone);
   return weekend ? (home?.weekend ?? transit.weekend) : (home?.weekday ?? transit.weekday);

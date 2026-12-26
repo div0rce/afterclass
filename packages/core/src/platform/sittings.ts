@@ -202,7 +202,7 @@ export function sittingsReport(counts: SittingCounts, meta: { readonly since: st
   const surfaces = counts.surfaces
     .filter((row): row is { surface: ViewSurface; reached: number; did: number; ended: number } => isViewSurface(row.surface))
     .map((row) => ({ surface: row.surface, reached: row.reached, did: wilson(Math.min(row.did, row.reached), row.reached), ended: wilson(row.ended, counts.sittings) }))
-    .sort((a, b) => b.reached - a.reached || a.surface.localeCompare(b.surface));
+    .sort((a, b) => b.reached - a.reached || (a.surface < b.surface ? -1 : 1));
   return {
     ...meta,
     sittings: counts.sittings,
