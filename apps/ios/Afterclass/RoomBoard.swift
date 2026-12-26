@@ -58,7 +58,7 @@ final class RoomBoardView: UIView {
     private var wanted: Shot?
     private var shown: Shot?
     private var painting = false
-    private let painter = Painter()
+    private let painter = RoomPainter()
 
     private var board: Room.Board?
     private var camera = Room.Camera(k: 1, x: 0, y: 0)
@@ -148,7 +148,7 @@ final class RoomBoardView: UIView {
         return min(6, max(4, Int((k * traitCollection.displayScale / 2).rounded()) * 2))
     }
 
-    private func put(_ shot: Shot, _ made: Painter.Made) {
+    private func put(_ shot: Shot, _ made: RoomPainter.Made) {
         let was = shown
         shown = shot
         if was?.scene.see != shot.scene.see, was?.room == shot.room, !still {
@@ -178,7 +178,7 @@ final class RoomBoardView: UIView {
         if was?.scene.standing.map(\.itemId) != shot.scene.standing.map(\.itemId) { UIAccessibility.post(notification: .layoutChanged, argument: nil) }
     }
 
-    private func lay(_ sheet: Painter.Picture, on layer: CALayer) {
+    private func lay(_ sheet: RoomPainter.Picture, on layer: CALayer) {
         layer.contents = sheet.image
         layer.anchorPoint = .zero
         layer.frame = sheet.frame
@@ -186,7 +186,7 @@ final class RoomBoardView: UIView {
         layer.minificationFilter = .linear
     }
 
-    private func fill(_ layer: CALayer, _ sheets: [Painter.Picture]) {
+    private func fill(_ layer: CALayer, _ sheets: [RoomPainter.Picture]) {
         layer.sublayers?.forEach { $0.removeFromSuperlayer() }
         for sheet in sheets {
             let part = CALayer()
@@ -197,7 +197,7 @@ final class RoomBoardView: UIView {
     }
 
     /// Snow, rain or leaves past the window, in four hard steps.
-    private func fall(_ frames: [Painter.Picture]) {
+    private func fall(_ frames: [RoomPainter.Picture]) {
         falling.removeAnimation(forKey: "fall")
         if still { return }
         let fall = CAKeyframeAnimation(keyPath: "contents")
@@ -509,7 +509,7 @@ private final class RoomPart: UIAccessibilityElement {
 // MARK: Painting
 
 /// Paints away from the main thread, and keeps what a slide does not change: the walls and the floor, and the building round the room.
-private actor Painter {
+private actor RoomPainter {
     /// A sheet as a picture, and where it goes, in cells from the room's back corner.
     struct Picture: @unchecked Sendable {
         let image: CGImage
