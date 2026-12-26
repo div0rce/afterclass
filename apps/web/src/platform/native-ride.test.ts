@@ -72,6 +72,11 @@ describe('the bus ride in the iPhone app', () => {
     // Twice in a row: the second visit is the one that locked.
     expect(stops.filter((s) => s === 'room').length).toBeGreaterThan(1);
     expect(run).toContain('if (came !== meant) bad.push(');
+    // Before the hundred pictures, so a run cut short still has it, and nothing that fails in a picture ends the run.
+    expect(run.indexOf("'-rehearse-walk'")).toBeGreaterThan(0);
+    expect(run.indexOf("'-rehearse-walk'")).toBeLessThan(run.indexOf('of all) {'));
+    expect(run).toMatch(/const shoot = \([^\n]*=> part\(name, async/);
+    expect(run.split('async function part(')[1]?.split('\n}')[0]).toMatch(/try \{ await take\(\); \} catch \(error\) \{[^]*bad\.push\(/);
     expect(swift('Rehearsal')).toContain('router.motion.trip == nil ? " by bus" : " and the bus still there"');
   });
 });

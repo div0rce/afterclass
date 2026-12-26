@@ -3,7 +3,7 @@
 // one that is still the site's page "web-…", from the app's own list (apps/ios/Afterclass/Screens.swift),
 // so neither is ever taken for the other.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -95,8 +95,16 @@ const bad = friend ? [] : ['no friend with a room was made'];
 const stop = (phone) => { try { simctl('terminate', phone, BUNDLE); } catch { /* not running yet */ } };
 // A crash leaves the home screen: the app has to be still there.
 const gone = (phone) => !simctl('spawn', phone, 'launchctl', 'list').includes(BUNDLE);
+/** Does one part of the run. What goes wrong in it is written down, and the rest still happens. */
+async function part(name, take) {
+  try { await take(); } catch (error) {
+    // The phone's own words where it had any: the message of a command is the command, with the player's session on it.
+    const why = error.code === 'ETIMEDOUT' ? 'the simulator stopped answering' : String(error.stderr ?? '').trim() || (error.status ? `it ended with ${error.status}` : error.message);
+    bad.push(`${name}: ${why.split('\n')[0].slice(0, 200)}`);
+  }
+}
 /** Starts the app as this player with these words on its launch line and photographs what it shows after `wait`. `first`: what the player does just before. */
-async function shoot(phone, name, wait, { as = session, first }, ...words) {
+const shoot = (phone, name, wait, { as = session, first }, ...words) => part(name, async () => {
   stop(phone);
   const before = asked();
   await first?.();
@@ -108,11 +116,56 @@ async function shoot(phone, name, wait, { as = session, first }, ...words) {
   if (gone(phone)) bad.push(`${name}: the app is gone`);
   console.log(`${name} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
   inLog(file, 1400);
-}
-for (const [i, { name, screen, as, more = [], first, wait = 9000 }] of all.entries()) {
-  // The first launch on a fresh phone is slow; a page on the site also has to load.
+});
+// First what no single picture shows, so a run cut short still has it. The first launch on a fresh phone is slow, and so is
+// the room's art the first time, so both go ahead of the camera.
+await shoot(PHONE, 'first', 25000, {}, '-rehearse-open', '/room');
+// From tab to tab at the speed a player sees, filmed whole: a jump between two frames shows in no single picture.
+await part('from tab to tab', async () => {
+  stop(PHONE);
+  const stops = ['arcade', 'feed', 'arcade', 'room', 'feed', 'room', 'arcade', 'room', 'feed'];
+  const film = path.join(OUT, 'walk.mov');
+  const camera = spawn('xcrun', ['simctl', 'io', PHONE, 'recordVideo', '--codec', 'h264', '--force', film], { stdio: 'ignore' });
+  const done = new Promise((resolve) => { camera.once('exit', resolve); });
+  try {
+    await sleep(3000);
+    simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-walk', stops.join(','), '-rehearse-after', '9');
+    await sleep(42000);
+  } finally {
+    camera.kill('SIGINT');
+    await done;
+  }
+  // Every tab was reached, each with its bar and only the room without, and the bus came for the room, both ways, and
+  // left again: a locked app stops writing (Dec 25: the second visit to the room).
+  const walked = path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'walk.txt');
+  const came = existsSync(walked) ? readFileSync(walked, 'utf8') : '';
+  const meant = stops.map((tab, i) => `${tab} ${tab === 'room' ? 'bare' : 'bar'}${tab === 'room' || stops[i - 1] === 'room' ? ' by bus' : ''}`).join('\n');
+  console.log(`walk: ${came.replaceAll('\n', ', ')}`);
+  if (came !== meant) bad.push(`from tab to tab: meant ${meant.replaceAll('\n', ', ')}; came to ${came.replaceAll('\n', ', ') || 'nothing'}`);
+  if (process.env.IOS_PICTURES_IN_LOG) {
+    const small = path.join(tmpdir(), 'walk.mp4');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', film, '-vf', 'fps=30,scale=390:-2', '-an', '-crf', '30', small]);
+    console.log(`::group::walk.mov\n${readFileSync(small).toString('base64').replace(/.{1,4000}/g, 'PICTURE walk.mov $&\n')}::endgroup::`);
+  }
+});
+// The bus ride to the room, ten times slower than it is, so each part of it can be looked at (docs/IOS.md §1d).
+await part('the ride to the room', async () => {
+  stop(PHONE);
+  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-then', '/room', '-rehearse-after', '9', '-rehearse-pace', '10');
+  // `launch` returns after the app has been up for a while, so the film starts at once to catch the bus coming in.
+  const started = Date.now();
+  const rides = [];
+  for (let i = 0; Date.now() - started < 22000; i++) {
+    const file = path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`);
+    simctl('io', PHONE, 'screenshot', file);
+    rides.push(file);
+  }
+  for (const file of rides) inLog(file, 900);
+  if (gone(PHONE)) bad.push('the ride to the room: the app is gone');
+});
+for (const { name, screen, as, more = [], first, wait = 9000 } of all) {
   const views = asked(SLOT);
-  await shoot(PHONE, `${inSwift(screen) ? 'swift' : 'web'}-${name}`, i === 0 ? 25000 : wait, { as, first }, '-rehearse-open', screen, ...more);
+  await shoot(PHONE, `${inSwift(screen) ? 'swift' : 'web'}-${name}`, wait, { as, first }, '-rehearse-open', screen, ...more);
   if (screen === '/arcade' && asked(SLOT) - views !== 1) bad.push(`/arcade: came up once and asked for the slot ${asked(SLOT) - views} times`);
   // The whole way there and back: the app's own key, the session, the server's rules, the board.
   if (name === 'canvas-place' && (await db.query("SELECT 1 FROM pixels WHERE canvas_id = 'look_now' AND x = 12 AND y = 8")).rowCount !== 1) bad.push('the pixel the app placed never reached the board');
@@ -152,13 +205,15 @@ for (const [name, ...args] of [
   ['arcade-offer', session, '-rehearse-at', 'slot'],
   ['arcade-deal', session, '-rehearse-at', 'slot', '-rehearse-part', 'deal'],
 ]) {
-  stop(PHONE);
-  simctl('launch', PHONE, BUNDLE, '-rehearse-open', '/arcade', '-rehearse-session', ...args);
-  await sleep(9000);
-  const file = path.join(OUT, `swift-${name}.png`);
-  simctl('io', PHONE, 'screenshot', file);
-  inLog(file, 1400);
-  if (gone(PHONE)) bad.push(`${name}: the app is gone`);
+  await part(name, async () => {
+    stop(PHONE);
+    simctl('launch', PHONE, BUNDLE, '-rehearse-open', '/arcade', '-rehearse-session', ...args);
+    await sleep(9000);
+    const file = path.join(OUT, `swift-${name}.png`);
+    simctl('io', PHONE, 'screenshot', file);
+    inLog(file, 1400);
+    if (gone(PHONE)) bad.push(`${name}: the app is gone`);
+  });
 }
 // Every kind of card the feed can show, from the cards the site's own test writes for the app's checks.
 if (fronts.includes('/feed')) {
@@ -170,7 +225,7 @@ if (fronts.includes('/feed')) {
   const takes = [...cards.map((one) => ({ ...one, played: false })), ...cards.filter(({ card }) => card.call || card.match || card.moment?.throws > 0).map((one) => ({ ...one, played: true }))];
   for (const { card, at, played } of takes) {
     const name = `card-${at}-${card.id.replace(/\W+/g, '-')}${played ? '-played' : ''}`;
-    try {
+    await part(name, async () => {
       stop(PHONE);
       const pid = simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-cards', file, '-rehearse-card', String(at), ...(played ? ['-rehearse-play', 'YES'] : [])).trim().split(' ').pop();
       await sleep(3000);
@@ -183,50 +238,9 @@ if (fronts.includes('/feed')) {
       inLog(path.join(OUT, `${name}.png`), 900);
       console.log(`${name}: ${busy}% of a core`);
       if (gone(PHONE)) bad.push(`${name}: the app is gone`);
-    } catch (error) {
-      bad.push(`${name}: ${error.message.split('\n')[0].slice(0, 200)}`);
-    }
+    });
   }
   console.log(`${takes.length} cards of the feed`);
-}
-// The bus ride to the room, ten times slower than it is, so each part of it can be looked at (docs/IOS.md §1d).
-stop(PHONE);
-simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-then', '/room', '-rehearse-after', '9', '-rehearse-pace', '10');
-// `launch` returns after the app has been up for a while, so the film starts at once to catch the bus coming in.
-const started = Date.now();
-const rides = [];
-for (let i = 0; Date.now() - started < 22000; i++) {
-  const file = path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`);
-  simctl('io', PHONE, 'screenshot', file);
-  rides.push(file);
-}
-for (const file of rides) inLog(file, 900);
-if (gone(PHONE)) bad.push('the ride to the room: the app is gone');
-// From tab to tab at the speed a player sees, filmed whole: a jump between two frames shows in no single picture.
-stop(PHONE);
-const stops = ['arcade', 'feed', 'arcade', 'room', 'feed', 'room', 'arcade', 'room', 'feed'];
-const film = path.join(OUT, 'walk.mov');
-const camera = spawn('xcrun', ['simctl', 'io', PHONE, 'recordVideo', '--codec', 'h264', '--force', film], { stdio: 'ignore' });
-await sleep(3000);
-simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-walk', stops.join(','), '-rehearse-after', '9');
-await sleep(42000);
-const done = new Promise((resolve) => { camera.once('exit', resolve); });
-camera.kill('SIGINT');
-await done;
-// Every tab was reached, each with its bar and only the room without, and the bus came for the room, both ways, and
-// left again: a locked app stops writing (Dec 25: the second visit to the room).
-const walked = path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'walk.txt');
-const came = existsSync(walked) ? readFileSync(walked, 'utf8') : '';
-const meant = stops.map((tab, i) => `${tab} ${tab === 'room' ? 'bare' : 'bar'}${tab === 'room' || stops[i - 1] === 'room' ? ' by bus' : ''}`).join('\n');
-console.log(`walk: ${came.replaceAll('\n', ', ')}`);
-if (came !== meant) bad.push(`from tab to tab: meant ${meant.replaceAll('\n', ', ')}; came to ${came.replaceAll('\n', ', ') || 'nothing'}`);
-// A small copy of each in the log, for a reader who can open the log and not the artifact.
-if (process.env.IOS_PICTURES_IN_LOG) {
-  for (const file of readdirSync(OUT).filter((name) => name.endsWith('.mov')).sort()) {
-    const small = path.join(tmpdir(), file.replace('.mov', '.mp4'));
-    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path.join(OUT, file), '-vf', 'fps=30,scale=390:-2', '-an', '-crf', '30', small]);
-    console.log(`::group::${file}\n${readFileSync(small).toString('base64').replace(/.{1,4000}/g, `PICTURE ${file} $&\n`)}::endgroup::`);
-  }
 }
 await browser.close();
 await db.end();
