@@ -2380,7 +2380,9 @@ try {
     await here.goto(`${WEB}/feed?campus=rutgers`, { waitUntil: 'commit' });
     const boxOf = (sel) => here.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return [r.top, r.height, el.querySelector('.fd-scene').getBoundingClientRect().height].map(Math.round); });
     await here.locator('.fd-card[data-kind="waiting"]').waitFor();
-    const early = await boxOf('.fd-card[data-kind="waiting"]');
+    // The page puts a card of its own in the server's place as it wakes up. One measured in that very moment is off
+    // the page and has no size, so it is measured again.
+    const early = await until(() => boxOf('.fd-card[data-kind="waiting"]'), ([, height]) => height > 0, 1000);
     await here.locator('.fd-card[data-kind="today"]').waitFor();
     const landed = await boxOf('.fd-card[data-kind="today"]');
     check('the feed lands in the card that was waiting: nothing grows or jumps', early.every((v, i) => Math.abs(v - landed[i]) <= 3), `${early} then ${landed}`);
