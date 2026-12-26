@@ -160,7 +160,7 @@ interface CardBase {
 export interface TodayCard {
   readonly id: 'today';
   readonly kind: 'today';
-  /** The daily game: not offered here, waiting to be played, or done for the day. */
+  /** The daily game: none today (not offered here, or no prompts to ask), waiting to be played, or done for the day. */
   readonly daily: 'off' | 'open' | 'done';
   /** Days in a row, from the stored streak. Zero when signed out or none. */
   readonly streak: number;

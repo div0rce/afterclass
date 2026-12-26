@@ -509,6 +509,8 @@ export interface GuildsResponse {
   readonly invites: ReadonlyArray<{ readonly guild: GuildSummary; readonly from?: PlayerCard; readonly at: string }>;
   readonly guilds: readonly GuildSummary[];
   readonly createCost: number;
+  /** How every crew's weekly score is counted: its best `top` members, each for at most `memberCap` points. */
+  readonly scoring: { readonly top: number; readonly memberCap: number };
 }
 
 export interface CreateGuildCommand {

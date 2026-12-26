@@ -1,7 +1,7 @@
 // apps/web — the daily game's artwork, drawn in code like the game covers (covers.tsx): a crowd that
 // all says the same thing, and the one who doesn't. Parts that move carry a `daily-a-*` class that
 // daily.css animates.
-import type { ReactElement } from 'react';
+import type { CSSProperties, ReactElement } from 'react';
 
 const INK = '#0b0d1c';
 const FIELD = '#7cf29a';
@@ -64,13 +64,51 @@ function odd(x: number, y: number, r: number, say = true): ReactElement {
 const BACK = [40, 132, 224, 316, 408, 500, 592];
 const FRONT = [-8, 104, 216, 440, 552];
 
-/** The wide scene on the daily page: two rows of the same answer, and you. `quiet` leaves you out. */
-export function DailyScene({ quiet = false, width, height }: { readonly quiet?: boolean; /** Fixed pixels, for the share card; a page sizes it in CSS. */ readonly width?: number; readonly height?: number }): ReactElement {
+/** One of the crowd on a day with nothing to answer: the same head, eyes shut. */
+function dozing(x: number, y: number, r: number, fill: string, lid: string): ReactElement {
+  return (
+    <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
+      <circle r={r} fill={fill} />
+      <path d={`M${-r} 0V${r * 8}H${r}V0Z`} fill={fill} />
+      <path
+        d={`M${-r * 0.58} ${-r * 0.08}Q${-r * 0.36} ${r * 0.16} ${-r * 0.14} ${-r * 0.08}M${r * 0.14} ${-r * 0.08}Q${r * 0.36} ${r * 0.16} ${r * 0.58} ${-r * 0.08}`}
+        fill="none"
+        stroke={lid}
+        strokeWidth={r * 0.13}
+        strokeLinecap="round"
+      />
+    </g>
+  );
+}
+
+/** A day with no game: the whole crowd is asleep, and so is the one who always has something to say. */
+export function DozeScene(): ReactElement {
+  const z = (x: number, y: number, size: number, beat: number): ReactElement => (
+    <path key={beat} className="daily-a-z" style={{ '--beat': beat } as CSSProperties} d={`M${x} ${y}h${size}l${-size} ${size}h${size}`} fill="none" stroke={INK} strokeWidth={size * 0.24} strokeLinecap="round" strokeLinejoin="round" />
+  );
+  return (
+    <svg className="daily-scene" viewBox="0 0 600 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+      {BACK.map((x) => dozing(x, 196, 30, FAR, FIELD))}
+      {FRONT.map((x) => dozing(x, 268, 42, INK, FIELD))}
+      <g transform="translate(328 248)">
+        <circle r="44" fill={ODD} stroke={INK} strokeWidth="4" />
+        <path d="M-44 0V352H44V0" fill={ODD} stroke={INK} strokeWidth="4" />
+        <path d="M-42 0H42" stroke={ODD} strokeWidth="6" />
+        <path d="M-26 -4Q-16 8 -6 -4M6 -4Q16 8 26 -4" fill="none" stroke={INK} strokeWidth="5.5" strokeLinecap="round" />
+        <circle cy="20" r="6" fill={INK} />
+      </g>
+      {[z(372, 176, 18, 0), z(394, 132, 26, 1), z(424, 74, 36, 2)]}
+    </svg>
+  );
+}
+
+/** The wide scene on the daily page: two rows of the same answer, and you. */
+export function DailyScene({ width, height }: { /** Fixed pixels, for the share card; a page sizes it in CSS. */ readonly width?: number; readonly height?: number }): ReactElement {
   return (
     <svg className="daily-scene" viewBox="0 0 600 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false" {...(width && height ? { width, height } : {})}>
       {BACK.map((x) => same(x, 196, 30, FAR, x < 328 ? 1 : -1))}
       {FRONT.map((x) => same(x, 268, 42, INK, x < 328 ? 1 : -1))}
-      {quiet ? same(328, 268, 42, INK, 0) : odd(328, 248, 44)}
+      {odd(328, 248, 44)}
     </svg>
   );
 }

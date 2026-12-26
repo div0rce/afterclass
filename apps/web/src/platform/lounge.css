@@ -1,0 +1,259 @@
+/* apps/web — the lounge first run happens in (lounge.tsx, docs/FRONTEND.md §9b). One cell of the drawing
+   is --lg-c on screen, always a whole number of the screen's own pixels, so the picture stays sharp. The
+   world is wider and taller than any screen it is seen through and is held by the middle of its floor. */
+
+.lg {
+  --lg-c: 3px;
+  --lg-floor: 46;
+  --lg-near: 1.6667;
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #3a2f9e;
+  container-type: size;
+}
+
+.lg-world {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--lg-floor) * -1 * var(--lg-c));
+  width: calc(400 * var(--lg-c));
+  height: calc(330 * var(--lg-c));
+  max-width: none;
+  margin-left: calc(-200 * var(--lg-c));
+  overflow: hidden;
+}
+
+/* Going up to the seat: the face in it comes to the middle, and the friends stay at its shoulders. */
+.lg-camera {
+  transform-origin: 16px 102px;
+}
+
+.lg[data-near] .lg-camera {
+  transform: translate(-16px, 4px) scale(var(--lg-near));
+}
+
+/* Close up they would hang over how far along you are. */
+.lg[data-near] .lg-string {
+  opacity: 0;
+}
+
+.lg-sign,
+.lg-label,
+.lg-word,
+.lg-ha {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  text-anchor: middle;
+}
+
+.lg-sign {
+  fill: #ffd635;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.lg-sign--back {
+  fill: #0b0d1c;
+  stroke: #0b0d1c;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.lg-label {
+  fill: #f7f4ea;
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lg-word {
+  fill: #fff;
+  stroke: #0b0d1c;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.lg-ha {
+  fill: #fff;
+  stroke: #0b0d1c;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 9px;
+}
+
+/* The name is up there only when all of it is in view, clear of the line of steps over it. */
+@container (max-height: 614px) {
+  .lg-sign {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .lg {
+    --lg-c: 2.5px;
+    --lg-near: 1.6;
+  }
+
+  @container (min-height: 480px) {
+    .lg-sign {
+      opacity: 1;
+    }
+  }
+}
+
+/* A small phone at three screen pixels to one: eight of them to a cell, so nothing lands between two. */
+@media (max-width: 380px) and (min-resolution: 2.5dppx) {
+  .lg {
+    --lg-c: 2.6667px;
+  }
+}
+
+@media (min-width: 860px) {
+  .lg {
+    --lg-c: 4px;
+    --lg-floor: 24;
+    --lg-near: 1.5;
+  }
+
+  @container (max-height: 830px) {
+    .lg-sign {
+      opacity: 0;
+    }
+  }
+}
+
+@media (min-width: 1500px) and (min-height: 820px) {
+  .lg {
+    --lg-c: 5px;
+    --lg-near: 1.4;
+  }
+
+  @container (max-height: 1030px) {
+    .lg-sign {
+      opacity: 0;
+    }
+  }
+}
+
+/* Seen only while they fly. */
+.lg-chip {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lg-camera {
+    transition: transform 420ms cubic-bezier(0.3, 0.9, 0.3, 1);
+  }
+
+  .lg-sign,
+  .lg-string {
+    transition: opacity 200ms linear;
+  }
+
+  .lg-land {
+    animation: lg-land 260ms steps(4, end);
+  }
+
+  .lg-drop {
+    animation: lg-drop 320ms steps(6, end);
+  }
+
+  .lg-pop,
+  .lg-score {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: lg-pop 240ms cubic-bezier(0.2, 1.6, 0.4, 1);
+  }
+
+  .lg-mine {
+    animation: lg-mine 160ms cubic-bezier(0.6, 0, 1, 0.8);
+  }
+
+  .lg-chip {
+    animation: lg-chip 520ms 150ms steps(1, end);
+  }
+}
+
+@keyframes lg-land {
+  0% {
+    transform: translateY(-8px);
+  }
+
+  70% {
+    transform: translateY(1px);
+  }
+}
+
+@keyframes lg-drop {
+  from {
+    transform: translateY(-40px);
+  }
+}
+
+@keyframes lg-pop {
+  from {
+    transform: scale(0.2);
+  }
+}
+
+@keyframes lg-mine {
+  from {
+    transform: translateY(-30px);
+  }
+}
+
+/* Up, over, and down past where it started, from place to place: chips step, they never slide. */
+@keyframes lg-chip {
+  0% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.0), calc(var(--toss) * 0.0 + 0px));
+  }
+
+  10% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.19), calc(var(--toss) * 0.36 + 0px));
+  }
+
+  20% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.36), calc(var(--toss) * 0.64 + 0px));
+  }
+
+  30% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.51), calc(var(--toss) * 0.84 + 1px));
+  }
+
+  40% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.64), calc(var(--toss) * 0.96 + 1px));
+  }
+
+  50% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.75), calc(var(--toss) * 1.0 + 2px));
+  }
+
+  60% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.84), calc(var(--toss) * 0.96 + 3px));
+  }
+
+  70% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.91), calc(var(--toss) * 0.84 + 4px));
+  }
+
+  80% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.96), calc(var(--toss) * 0.64 + 6px));
+  }
+
+  90% {
+    opacity: 1;
+    transform: translate(calc(var(--far) * 0.99), calc(var(--toss) * 0.36 + 7px));
+  }
+}

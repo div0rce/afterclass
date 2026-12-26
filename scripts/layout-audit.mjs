@@ -57,8 +57,11 @@ export function auditInPage() {
     }
     return null;
   };
+  // While a modal is open the body hides its overflow only to hold the page still behind it: it cuts nothing off.
+  const held = document.querySelector('dialog:modal') !== null;
   const clipper = (el) => {
     for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      if (held && p === document.body) return null;
       const s = styleOf(p);
       if (s.overflowX === 'hidden' || s.overflowX === 'clip') return p;
     }
@@ -149,6 +152,7 @@ export function auditInPage() {
     const low = Math.max(...ink.map((r) => r.bottom));
     const high = Math.min(...ink.map((r) => r.top));
     for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
+      if (held && p === document.body) break;
       const ps = styleOf(p);
       if (['auto', 'scroll'].includes(ps.overflowY) || ps.webkitLineClamp !== 'none') break;
       if (ps.overflowY !== 'hidden' && ps.overflowY !== 'clip') continue;
