@@ -24,6 +24,7 @@ struct Shell: View {
         .tint(Color(hex: room(router.tab).color))
         .sensoryFeedback(.selection, trigger: router.tab)
         .background(Counted(views: views, router: router, session: router.session, awake: phase == .active))
+        .modifier(PassingCarried())
         .environmentObject(router)
         .environmentObject(router.session)
         #if DEBUG

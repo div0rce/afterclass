@@ -1,0 +1,6 @@
+# A new page, /passing: who you passed on campus, and off in one tap (StreetPass, asked for Dec 25)
+/passing
+# "Turn off passing" shows in Settings while it is on; the look check's active player has it on
+/settings
+# What passing stores and for how long
+/privacy

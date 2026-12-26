@@ -897,6 +897,15 @@
       ]
     },
     {
+      "id": "passing",
+      "kind": "page",
+      "route": "/passing",
+      "file": "apps/web/src/app/(platform)/passing/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
       "id": "policy",
       "kind": "page",
       "route": "/policy",
