@@ -1594,7 +1594,26 @@ try {
     await sheet.getByText('Open on another screen').waitFor({ timeout: 15000 });
     check('one screen shows it at a time', (await sheet.locator('.shc-clock').count()) === 0);
     await second.close();
-    await sql('UPDATE sponsor_deal_uses SET active_until = now() WHERE sponsor_id = $1', [shop.id]);
+    // A phone that cannot ask whether the deal is still its own stops showing it, and shows it again once it can.
+    await sheet.getByRole('button', { name: 'Show it here' }).click();
+    await sheet.locator('.shc-clock').waitFor();
+    await page.route('**/api/v1/coupons/*/screen*', (route) => route.abort());
+    await page.waitForTimeout(12_000);
+    check('one missed check does not take the deal off the phone', (await sheet.locator('.shc-clock').count()) === 1);
+    await sheet.getByText('No signal').waitFor({ timeout: 30_000 });
+    check('a phone with no signal shows no deal', (await sheet.locator('.shc-clock').count()) === 0 && !(await text(sheet)).includes('20% off'), await text(sheet));
+    await shots(page, 'deal-lost');
+    await page.unroute('**/api/v1/coupons/*/screen*');
+    await sheet.locator('.shc-clock').waitFor({ timeout: 15_000 });
+    check('the deal comes back with the signal', true);
+    // Its half hour runs out in a new week: the page asks, and the key is back without a reload.
+    const period = (await sql('SELECT period FROM sponsor_deal_uses WHERE sponsor_id = $1', [shop.id]))[0].period;
+    await sql("UPDATE sponsor_deal_uses SET active_until = now() + interval '8 seconds', period = 'week:2000-01-03' WHERE sponsor_id = $1", [shop.id]);
+    await page.reload();
+    await deal.getByRole('button', { name: 'Show it' }).waitFor();
+    await deal.getByRole('button', { name: 'Activate' }).waitFor({ timeout: 20_000 });
+    check('a deal that ends in a new week is good again on the spot', (await text(deal)).includes('Once a week.'), await text(deal));
+    await sql('UPDATE sponsor_deal_uses SET active_until = now(), period = $2 WHERE sponsor_id = $1', [shop.id, period]);
     await page.reload();
     await deal.waitFor();
     check('after its time it is used until next week', (await text(deal)).includes('Used. Yours again Monday') && (await deal.getByRole('button').count()) === 0, await text(deal));

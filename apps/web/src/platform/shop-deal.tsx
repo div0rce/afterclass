@@ -3,7 +3,8 @@
 // apps/web — a player uses a shop's deal (docs/SPONSORS.md §9.1). One key: it asks first, since a use
 // is spent when it starts, then the phone is the screen the cashier looks at. The shop in
 // its own look, the deal and its least order as large as they go, and a clock running down from what the server says is left. It moves the whole time,
-// so a picture of it does not pass for it, and only the last screen opened shows it.
+// so a picture of it does not pass for it, and only the last screen opened shows it: one that cannot ask
+// the server whether it still is steps down until it can.
 import './shop-deal.css';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { platform } from '@quad/core';
@@ -13,6 +14,10 @@ import { ShopScene } from './shop-art';
 import { Notice } from './ui';
 
 const CHECK_MS = 10_000;
+/** How long a live screen stands without an answer: one missed check at the counter is not the end of it. */
+export const LOST_MS = 30_000;
+/** How often a deal whose time ran out is asked about before it is left as used until the page is opened again. */
+const ASKS = 30;
 const FULL_MS = platform.DEAL_ACTIVE_MINUTES * 60_000;
 
 /** "9:05", from the milliseconds left. It never shows more than there is, and ends on 0:00. */
@@ -35,6 +40,31 @@ export function dealLine(c: Pick<platform.PlayerCoupon, 'state' | 'every' | 'red
 /** What the key says for a deal: nothing when there is nothing to press. */
 export function dealKey(state: platform.DealState): string | null {
   return state === 'ready' ? 'Activate' : state === 'active' ? 'Show it' : null;
+}
+
+/**
+ * Where a deal stands now, by the server: its half hour can end in a new week, or after the offer did, and
+ * the page cannot know either. Null when there was no answer; one no longer in the list is over.
+ */
+export async function dealNow(coupon: platform.PlayerCoupon): Promise<platform.PlayerCoupon | null> {
+  const res = await api<platform.CouponsResponse>('GET', '/api/v1/coupons');
+  if (!res.ok || !res.data) return null;
+  return res.data.coupons.find((c) => c.id === coupon.id) ?? { ...coupon, state: 'over', activeMs: 0 };
+}
+
+/** Ask where a finished deal stands until there is an answer. */
+async function settle(coupon: platform.PlayerCoupon, tell: (coupon: platform.PlayerCoupon) => void): Promise<void> {
+  for (let i = 0; i < ASKS; i += 1) {
+    const now = await dealNow(coupon);
+    if (now) return tell(now);
+    await new Promise((done) => setTimeout(done, CHECK_MS));
+  }
+}
+
+/** What an open screen does with an answer about itself: null leaves it as it is. */
+export function screenMode(res: { readonly ok: boolean; readonly data: platform.ScreenResponse | null }): 'live' | 'elsewhere' | null {
+  if (!res.ok || !res.data || res.data.activeMs <= 0) return null;
+  return res.data.here ? 'live' : 'elsewhere';
 }
 
 function newScreen(): string {
@@ -121,6 +151,21 @@ export function DealElsewhere({ busy, note, take, close }: { readonly busy: bool
   );
 }
 
+/** No answer for a while: no deal is shown until the server says this is still its screen. */
+export function DealLost({ close }: { readonly close: () => void }): ReactElement {
+  return (
+    <div className="shc-body" role="status">
+      <h2 className="shc-deal" data-long>
+        No signal
+      </h2>
+      <p className="shc-at">Your deal comes back when it does.</p>
+      <button type="button" className="shc-key shc-key--quiet" onClick={close}>
+        Close
+      </button>
+    </div>
+  );
+}
+
 /** Keep the phone awake while the deal is up, where the browser can. */
 function useAwake(on: boolean): void {
   useEffect(() => {
@@ -147,7 +192,7 @@ export function DealKey({ coupon, onChange, className }: { readonly coupon: plat
   const ref = useRef<HTMLDialogElement>(null);
   const screen = useRef('');
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<'ask' | 'live' | 'elsewhere'>('ask');
+  const [mode, setMode] = useState<'ask' | 'live' | 'lost' | 'elsewhere'>('ask');
   const [left, setLeft] = useState(coupon.activeMs);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -166,7 +211,10 @@ export function DealKey({ coupon, onChange, className }: { readonly coupon: plat
       if (now > 0) return;
       clearInterval(timer);
       ref.current?.close();
-      change.current({ ...coupon, state: coupon.every === 'any' ? 'ready' : 'used', activeMs: 0 });
+      // Used, for certain; whether it is good again already is the server's to say.
+      const ended: platform.PlayerCoupon = { ...coupon, state: 'used', activeMs: 0 };
+      change.current(ended);
+      void settle(ended, (now) => change.current(now));
     };
     const timer = setInterval(tick, 250);
     return () => clearInterval(timer);
@@ -185,23 +233,35 @@ export function DealKey({ coupon, onChange, className }: { readonly coupon: plat
     });
   }, [coupon.id]);
 
-  const live = open && mode === 'live';
-  useAwake(live);
-  // One screen at a time: this one steps down when another has opened the deal.
+  // A lost screen keeps asking, so the deal comes back by itself.
+  const watching = open && (mode === 'live' || mode === 'lost');
+  useAwake(watching);
+  // One screen at a time: this one steps down when another has opened the deal, and when it cannot tell.
   useEffect(() => {
-    if (!live) return;
+    if (!watching) return;
+    let off = false;
+    const lose = (): void => setMode('lost');
+    let losing = setTimeout(lose, LOST_MS);
     const check = (): void => {
       void api<platform.ScreenResponse>('GET', `/api/v1/coupons/${encodeURIComponent(coupon.id)}/screen?screen=${screen.current}`).then((res) => {
-        if (res.ok && res.data && !res.data.here && res.data.activeMs > 0) setMode('elsewhere');
+        const now = screenMode(res);
+        if (off || !now) return;
+        clearTimeout(losing);
+        losing = setTimeout(lose, LOST_MS);
+        setMode(now);
       });
     };
     const timer = setInterval(check, CHECK_MS);
     document.addEventListener('visibilitychange', check);
+    window.addEventListener('online', check);
     return () => {
+      off = true;
+      clearTimeout(losing);
       clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('online', check);
     };
-  }, [live, coupon.id]);
+  }, [watching, coupon.id]);
 
   const { state } = coupon;
   const label = dealKey(state);
@@ -227,6 +287,8 @@ export function DealKey({ coupon, onChange, className }: { readonly coupon: plat
           <DealAsk coupon={coupon} busy={busy} note={note} go={start} close={close} />
         ) : mode === 'live' ? (
           <DealLive coupon={coupon} name={player ? `@${player.card.handle}` : ''} left={left} close={close} />
+        ) : mode === 'lost' ? (
+          <DealLost close={close} />
         ) : busy ? null : (
           <DealElsewhere busy={busy} note={note} take={start} close={close} />
         )}

@@ -34,3 +34,11 @@ CREATE INDEX "sponsor_deal_uses_user_id_idx" ON "sponsor_deal_uses"("user_id");
 ALTER TABLE "sponsor_deal_uses" ADD CONSTRAINT "sponsor_deal_uses_code_id_fkey" FOREIGN KEY ("code_id") REFERENCES "sponsor_coupon_codes"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "sponsor_deal_uses" ADD CONSTRAINT "sponsor_deal_uses_sponsor_id_fkey" FOREIGN KEY ("sponsor_id") REFERENCES "sponsors"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "sponsor_deal_uses" ADD CONSTRAINT "sponsor_deal_uses_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- A deal staff had already marked redeemed by hand is a use of that offer, so it is not good again once the
+-- offer is over. Its day was counted when it was marked, so no counter moves here.
+INSERT INTO "sponsor_deal_uses" ("id", "code_id", "sponsor_id", "user_id", "period", "used_at", "active_until", "screen")
+SELECT 'hand:' || c."id", c."id", p."sponsor_id", c."user_id", 'once:' || p."id", c."redeemed_at", c."redeemed_at" + interval '1 millisecond', 'hand'
+FROM "sponsor_coupon_codes" c
+JOIN "sponsor_placements" p ON p."id" = c."placement_id"
+WHERE c."redeemed_at" IS NOT NULL;
