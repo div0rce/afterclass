@@ -16,7 +16,9 @@ mkdir -p "$T/dumps"
 out="$T/dumps/$(date -u +%Y%m%dT%H%M%SZ)-$(cut -c1-12 "$T/release/REVISION" 2> /dev/null || echo none).dump"
 trap 'rm -f "$out.part"' EXIT
 "$B/pg_dump" -Fc -f "$out.part" "$URL"
-"$B/pg_restore" -l "$out.part" | grep 'TABLE DATA public _prisma_migrations' > /dev/null || fail "the copy does not read back"
+# Reads the whole copy, its data included; the list alone would pass a copy whose data is damaged.
+held=$("$B/pg_restore" -f - "$out.part" 2> /dev/null | grep -c '^COPY public._prisma_migrations ') || fail "the copy does not read back"
+[ "$held" = 1 ] || fail "the copy does not read back"
 mv "$out.part" "$out"
 echo "saved $out ($(du -h "$out" | cut -f1))"
 # Names start with the time, so they sort by age: the newest ten stay.

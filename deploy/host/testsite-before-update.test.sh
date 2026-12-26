@@ -20,6 +20,8 @@ sql() { "$B/psql" "$U" -Xqt -A -v ON_ERROR_STOP=1 -c "$1"; }
 add() { mkdir -p "$M/$1"; echo "$2" > "$M/$1/migration.sql"; }
 applied() { sql "INSERT INTO _prisma_migrations VALUES ('$1', '$(sha256sum "$M/$1/migration.sql" | cut -d' ' -f1)', now(), NULL)"; }
 sql 'CREATE TABLE _prisma_migrations (migration_name text, checksum text, finished_at timestamptz, rolled_back_at timestamptz)'
+# Enough data that the copy is longer than a pipe holds.
+sql "CREATE TABLE filler AS SELECT md5(i::text) FROM generate_series(1, 20000) i"
 add 20270101090000_first 'SELECT 1;'; applied 20270101090000_first
 add 20270102090000_second 'SELECT 2;'; applied 20270102090000_second
 
@@ -54,6 +56,12 @@ for n in $(seq 10 21); do touch "$T/dumps/20200101T0000${n}Z-old.dump"; done
 run
 is "ten copies are kept" "$(dumps)" 10
 is "and the newest is one of them" "$(find "$T/dumps" -name '20[0-9]*-abcdef012345.dump' | sort | tail -1 | xargs -r test -s && echo yes)" yes
+
+# A pg_dump whose file is damaged in the middle: its list still reads, its data does not.
+mkdir "$T/bad"; for p in psql pg_restore; do ln -s "$B/$p" "$T/bad/$p"; done
+printf '#!/usr/bin/env bash\n"%s/pg_dump" "$@"\nf=$3; printf "%%0400d" 0 | dd of="$f" bs=1 seek=$(($(stat -c %%s "$f") / 2)) conv=notrunc 2> /dev/null\n' "$B" > "$T/bad/pg_dump"; chmod +x "$T/bad/pg_dump"
+n=$(dumps); real=$B; B="$T/bad"; run; B=$real
+is "a copy with damaged data is not kept" "$rc $(says 'does not read back') $(dumps) $(find "$T/dumps" -name '*.part' | wc -l)" "1 1 $n 0"
 
 n=$(dumps); sed -i "s/$PORT/5432/" "$T/test.env"; run
 is "any other database is refused before a copy is made" "$rc $(says 'not the test database') $(dumps)" "1 1 $n"
