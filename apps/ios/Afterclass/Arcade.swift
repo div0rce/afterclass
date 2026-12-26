@@ -434,19 +434,20 @@ private struct Dissolve: View {
     }
 }
 
-/// Night over the clock and the island, in steps, so the time reads over any art and nothing is cut off there.
+/// Night over the clock and the island, thinning out below them, so the time reads over any art and nothing is cut off there.
 private struct Dusk: View {
     let clock: CGFloat
-    private static let steps = [0.82, 0.82, 0.74, 0.66, 0.5, 0.34, 0.2, 0.1]
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Self.steps.indices, id: \.self) { step in
-                Look.night.opacity(Self.steps[step]).frame(height: max(4, (clock * 0.19).rounded()))
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        LinearGradient(stops: [
+            .init(color: Look.night.opacity(0.82), location: 0),
+            .init(color: Look.night.opacity(0.72), location: 0.45),
+            .init(color: Look.night.opacity(0.34), location: 0.72),
+            .init(color: Look.night.opacity(0), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+            .frame(height: max(32, clock * 1.55))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
