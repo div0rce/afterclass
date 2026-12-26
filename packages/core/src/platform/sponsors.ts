@@ -1,6 +1,7 @@
 // @quad/core — sponsor and house slots (docs/SPONSORS.md). A slot is one labelled line on the weekly
 // game card or on an event: "Presented by <sponsor>" while an approved placement is in its window,
 // otherwise a house line that promotes Afterclass's own things. Pure: the API hands in the clock.
+import type { RegisterSales, ShopMonth, ShopRegister } from './registers.js';
 import { weekOf } from '../room/index.js';
 import { addDays } from './streaks.js';
 
@@ -405,6 +406,10 @@ export interface ShopPlanResponse {
   readonly cancelAtPeriodEnd: boolean;
   readonly pausedUntil: string | null;
   readonly terms: readonly string[];
+  /** This campus month first, then last month when anything was counted in it. */
+  readonly months: readonly ShopMonth[];
+  /** Null: there is no register to connect here. */
+  readonly register: ShopRegister | null;
 }
 
 /** POST /api/v1/partners/plan/:token/pay and …/portal: a Stripe page to go to. */
@@ -627,6 +632,20 @@ export interface SponsorMonth {
   readonly visits: number;
   /** Of those, the ones by an account that had already claimed another drop of the same shop. */
   readonly repeats: number;
+  /** What the shop's register sold with the discount (§16), or null when nobody has told us. Never added to `redeemed`. */
+  readonly sales: RegisterSales | null;
+}
+
+/** The day counters' months with the register's sales put beside them. A month only the register knows gets a row of its own. */
+export function withSales(rows: readonly SponsorMonth[], sold: ReadonlyArray<{ readonly month: string; readonly sponsorId: string; readonly sponsorName: string } & RegisterSales>): SponsorMonth[] {
+  const key = (month: string, id: string): string => `${month} ${id}`;
+  const by = new Map(rows.map((r) => [key(r.month, r.sponsor.id), r]));
+  for (const { month, sponsorId, sponsorName, orders, cents, source } of sold) {
+    const row = by.get(key(month, sponsorId)) ?? { month, sponsor: { id: sponsorId, name: sponsorName }, views: 0, clicks: 0, claimed: 0, redeemed: 0, visits: 0, repeats: 0, sales: null };
+    by.set(key(month, sponsorId), { ...row, sales: { orders, cents, source } });
+  }
+  const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  return [...by.values()].sort((a, b) => order(b.month, a.month) || order(a.sponsor.name, b.sponsor.name) || order(a.sponsor.id, b.sponsor.id));
 }
 
 /** GET /api/v1/staff/sponsor-report?months=N (`&format=csv` for the CSV). Newest month first, then sponsor name. */
@@ -641,8 +660,8 @@ export function sponsorReportCsv(rows: readonly SponsorMonth[]): string {
     const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
     return /[",\n\r]/.test(safe) || safe !== v ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
-  const lines = ['month,sponsor_id,sponsor,views,clicks,deals_taken,deals_activated,drop_visits,drop_repeat_visits'];
-  for (const r of rows) lines.push([r.month, cell(r.sponsor.id), cell(r.sponsor.name), r.views, r.clicks, r.claimed, r.redeemed, r.visits, r.repeats].join(','));
+  const lines = ['month,sponsor_id,sponsor,views,clicks,deals_taken,deals_activated,drop_visits,drop_repeat_visits,register_orders,register_dollars,register_counted_by'];
+  for (const r of rows) lines.push([r.month, cell(r.sponsor.id), cell(r.sponsor.name), r.views, r.clicks, r.claimed, r.redeemed, r.visits, r.repeats, ...(r.sales ? [r.sales.orders, (r.sales.cents / 100).toFixed(2), r.sales.source] : ['', '', ''])].join(','));
   return `${lines.join('\r\n')}\r\n`;
 }
 

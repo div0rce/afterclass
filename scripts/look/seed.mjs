@@ -6,11 +6,14 @@
 // A feature adds its own state here, in a `step`, in the pull request that adds its pages. A step that
 // fails is written down and the run goes on: this file is run against the base of a pull request too,
 // and the base may not have the feature yet.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 export const PEOPLE = { fresh: 'looknew', active: 'lookactive', pal: 'lookpal', staff: 'lookstaff' };
 /** A character somebody made: long waves, freckles, round glasses, a cardigan (docs/CHARACTER.md §2). */
 export const LOOK = '15002105000010id00100d000011ad0b110b003';
+/** The address of the shop's plan page this file makes. It opens nothing anywhere else. */
+export const SHOP_TOKEN = `${'look'.repeat(10)}abc`;
 /** Noon UTC so many days from today: a date that reads the same whenever in the day the run starts. */
 const day = (n) => new Date(Math.floor(Date.now() / 86400000 + n) * 86400000 + 43200000).toISOString();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -202,6 +205,24 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
       // The pictures can take longer than half an hour: hold the screen open.
       await db.query("UPDATE sponsor_deal_uses SET active_until = now() + interval '3 hours'");
     }
+  });
+
+  // ---- A shop's own page (docs/SPONSORS.md §14, §16): a plan that is paid, and a register that counts ----
+  await step("a shop's plan", async () => {
+    const shop = await send(staff, 'post', '/api/v1/staff/sponsors', { name: 'Look Bagels', category: 'food' });
+    await send(staff, 'post', `/api/v1/staff/sponsors/${shop.id}/look`, { kind: 'bagel', color: '#2f9e6e' });
+    const hash = createHash('sha256').update(SHOP_TOKEN).digest('hex');
+    await db.query(
+      `INSERT INTO sponsor_plans (id, sponsor_id, tenant_id, interval, status, stripe_subscription_id, amount_cents, currency, started_at, period_end, live_until, manage_hash, created_at, created_by_user_id, updated_at)
+       SELECT 'look_plan', $1, $2, 'month', 'active', 'sub_look', 4900, 'usd', now(), $3::timestamp, $3::timestamp, $4, now(), created_by_user_id, now() FROM sponsors WHERE id = $1`,
+      [shop.id, tenant, day(30), hash],
+    );
+    made['/partners/plan/[token]'] = [SHOP_TOKEN];
+    const offer = await send(staff, 'post', '/api/v1/staff/sponsor-placements', { sponsorId: shop.id, slot: 'game', text: 'Open early.', link: 'https://shop.example.com', coupon: '20% off', couponMinCents: 1200, startsAt: day(-1), endsAt: day(30) });
+    await db.query("INSERT INTO daily_counters (day, tenant_id, metric, key, n) VALUES ((now() AT TIME ZONE 'America/New_York')::date, $1, 'coupon_redeem', $2, 41)", [tenant, offer.id]);
+    // Never read: its next look at Square is years away, and there is no Square set up here.
+    await db.query(`INSERT INTO sponsor_registers (sponsor_id, tenant_id, kind, merchant_id, access_token, refresh_token, token_expires_at, discount_ids, connected_at, read_to, next_read_at) VALUES ($1, $2, 'square', 'look', 'none', 'none', now(), '{look}', now(), now(), now() + interval '9 years')`, [shop.id, tenant]);
+    await db.query("INSERT INTO sponsor_register_sales (sponsor_id, order_id, tenant_id, day, cents) SELECT $1, 'look' || n, $2, (now() AT TIME ZONE 'America/New_York')::date, 2847 FROM generate_series(1, 18) n", [shop.id, tenant]);
   });
 
   await pal.close();

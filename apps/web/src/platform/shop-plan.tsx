@@ -10,6 +10,7 @@ import { useParams } from 'next/navigation';
 import { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { ShopScene } from './shop-art';
+import { ShopSales } from './shop-sales';
 import { roomStyle } from './ui';
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -56,14 +57,14 @@ export function planLine(p: platform.ShopPlanResponse, face: PlanFace = planFace
 
 type Go = platform.PlanGoResponse;
 
-export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: platform.ShopPlanResponse; readonly token: string; readonly justPaid: boolean; readonly onChange: (next: platform.ShopPlanResponse | null) => void }): ReactElement {
+export function ShopPlan({ plan, token, justPaid, said = '', onChange }: { readonly plan: platform.ShopPlanResponse; readonly token: string; readonly justPaid: boolean; readonly said?: string; readonly onChange: (next: platform.ShopPlanResponse | null) => void }): ReactElement {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [asking, setAsking] = useState<'cancel' | null>(null);
   const face = planFace(plan);
   const base = `/api/v1/partners/plan/${encodeURIComponent(token)}`;
 
-  const change = async (what: 'resume' | 'cancel' | 'keep', body: Record<string, unknown> = {}): Promise<void> => {
+  const change = async (what: 'resume' | 'cancel' | 'keep' | 'register/disconnect', body: Record<string, unknown> = {}): Promise<void> => {
     setBusy(true);
     setNote('');
     const res = await api<platform.ShopPlanResponse>('POST', `${base}/${what}`, body);
@@ -73,7 +74,7 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
     setNote(res.message);
     onChange(null);
   };
-  const go = async (what: 'pay' | 'portal'): Promise<void> => {
+  const go = async (what: 'pay' | 'portal' | 'register'): Promise<void> => {
     setBusy(true);
     setNote('');
     const res = await api<Go>('POST', `${base}/${what}`, {});
@@ -116,12 +117,16 @@ export function ShopPlan({ plan, token, justPaid, onChange }: { readonly plan: p
             Keep my deal on
           </button>
         ) : null}
-        {note ? (
+        {note || said ? (
           <p className="spl-note" role="alert">
-            {note}
+            {note || said}
           </p>
         ) : null}
       </section>
+
+      {plan.status !== 'pending' ? (
+        <ShopSales months={plan.months} register={running ? plan.register : null} busy={busy} onConnect={() => void go('register')} onDisconnect={() => void change('register/disconnect')} />
+      ) : null}
 
       {running ? (
         <section className="spl-desk" aria-label="Manage your plan">
@@ -164,6 +169,7 @@ export function ShopPlanRoom(): ReactElement {
   const loaded = useApi<platform.ShopPlanResponse>(`/api/v1/partners/plan/${encodeURIComponent(token)}`);
   const [changed, setChanged] = useState<platform.ShopPlanResponse | null>(null);
   const [justPaid, setJustPaid] = useState(false);
+  const [said, setSaid] = useState('');
   const plan = changed ?? loaded.data ?? null;
   const { reload } = loaded;
 
@@ -186,6 +192,16 @@ export function ShopPlanRoom(): ReactElement {
       window.clearInterval(timer);
     };
   }, [reload]);
+
+  // Back from the register's own page. That it is connected shows in the numbers; only a no needs words.
+  useEffect(() => {
+    const came = new URLSearchParams(window.location.search).get('register');
+    if (!came) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (came === 'on') return;
+    const first = window.setTimeout(() => setSaid(came === 'no' ? 'Not connected. You can do it any time.' : 'That did not go through. Try connecting again.'), 0);
+    return () => window.clearTimeout(first);
+  }, []);
 
   return (
     <div className="ac-room spl" style={roomStyle('partners')}>
@@ -210,7 +226,9 @@ export function ShopPlanRoom(): ReactElement {
           plan={plan}
           token={token}
           justPaid={justPaid && plan.status === 'pending'}
+          said={said}
           onChange={(next) => {
+            setSaid('');
             setChanged(next);
             if (!next) reload();
           }}

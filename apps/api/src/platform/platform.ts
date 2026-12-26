@@ -7,6 +7,7 @@ import type { StripeClient } from './stripe.js';
 import type { Texts } from './texts/service.js';
 import type { Push } from './push/service.js';
 import type { UCompute } from '../services/ucompute.js';
+import type { Registers } from './registers.js';
 
 export type PreHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 
@@ -61,6 +62,8 @@ export interface Platform {
   /** A private test site (platform/test-site.ts): accounts are told they can start over. Absent everywhere else. */
   readonly testSite?: true;
   readonly payments?: Payments;
+  /** Shops' own registers (docs/SPONSORS.md §16). Absent: no shop can connect one. */
+  readonly registers?: Registers;
   /** The local UCompute sidecar (docs/UCOMPUTE.md). Absent: names are checked by the rules alone. */
   readonly ucompute?: UCompute;
   /**

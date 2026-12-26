@@ -10,6 +10,7 @@ import { useState, type ReactElement } from 'react';
 import { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { DeskRoom, useAsk } from './desk';
+import { RegisterTotal } from './desk-register-total';
 import { Table } from './desk-growth';
 import { Toast, seg, useAct } from './social';
 import { SlotLineView } from './sponsor-line';
@@ -516,7 +517,7 @@ function Report(): ReactElement {
   return (
     <Gate loading={report.data === undefined} error={report.error}>
       <p className="ac-hint">
-        Each count is on the calendar day at the campus it was counted at (signed-out views: UTC). A drop visit is one account claiming a drop at the shop; a repeat is one that had claimed another of its drops before. Months with nothing counted are left out.{' '}
+        Each count is on the calendar day at the campus it was counted at (signed-out views: UTC). A drop visit is one account claiming a drop at the shop; a repeat is one that had claimed another of its drops before. Activated is not a sale. Register sales are orders with the shop&apos;s Afterclass discount, read from its register or, marked (shop), told to us. Months with nothing counted are left out.{' '}
         <a href="/api/v1/staff/sponsor-report?months=12&format=csv" download>
           Download CSV
         </a>
@@ -525,7 +526,7 @@ function Report(): ReactElement {
         <p className="ac-hint">Nothing counted for a sponsor in the last 12 months.</p>
       ) : (
         <Table
-          head={['Month', 'Sponsor', 'Shown', 'Tapped', 'Deals taken', 'Activated', 'Drop visits', 'Repeat visits']}
+          head={['Month', 'Sponsor', 'Shown', 'Tapped', 'Deals taken', 'Activated', 'Register sales', 'Register dollars', 'Drop visits', 'Repeat visits']}
           rows={rows.map((r) => ({
             key: `${r.month}.${r.sponsor.id}`,
             cells: [
@@ -545,6 +546,12 @@ function Report(): ReactElement {
               <td key="r" className="ad-num">
                 {count(r.redeemed)}
               </td>,
+              <td key="o" className="ad-num">
+                {r.sales ? count(r.sales.orders) : '–'}
+              </td>,
+              <td key="$" className="ad-num">
+                {r.sales ? `${platform.salesDollars(r.sales.cents)}${r.sales.source === 'shop' ? ' (shop)' : ''}` : '–'}
+              </td>,
               <td key="d" className="ad-num">
                 {count(r.visits)}
               </td>,
@@ -563,6 +570,7 @@ function SponsorsDesk(): ReactElement {
   const list = useApi<platform.StaffSponsorsResponse>('/api/v1/staff/sponsors');
   const { busy, said, act } = useAct(list.reload);
   const { ask, dialog } = useAsk();
+  const [told, setTold] = useState(0);
   const data = list.data;
   const placements = data?.placements ?? [];
   return (
@@ -655,7 +663,8 @@ function SponsorsDesk(): ReactElement {
               />
             </Section>
             <Section title="Monthly report">
-              <Report />
+              <Report key={told} />
+              <RegisterTotal sponsors={data.sponsors} onSaved={() => setTold((n) => n + 1)} />
             </Section>
             <Section title="New placement">
               {data.sponsors.length === 0 ? <p className="ac-hint">Add a sponsor first.</p> : null}

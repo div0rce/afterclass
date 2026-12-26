@@ -13,6 +13,8 @@ declare module 'fastify' {
     runEvents?: () => Promise<void>;
     runRivals?: () => Promise<void>;
     runPlusSweep?: () => Promise<void>;
+    /** Read the shops' registers that are due (docs/SPONSORS.md §16). */
+    runRegisters?: () => Promise<void>;
     runPairingSweep?: () => Promise<void>;
     runReleaseAlerts?: () => Promise<void>;
     /** Apply RPS deadlines that are due (docs/RPS.md §3). */

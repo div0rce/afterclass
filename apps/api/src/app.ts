@@ -82,6 +82,7 @@ import { makeInviteRoutes } from './platform/invites.js';
 import { makeAmbassadorRoutes } from './platform/ambassadors.js';
 import { makeSponsorRoutes, purgeCoupons } from './platform/sponsors.js';
 import { makeSponsorPlanRoutes } from './platform/sponsor-plans.js';
+import { readRegisters, type Registers } from './platform/registers.js';
 import { makeOnboardingRoutes } from './platform/onboarding.js';
 import { makeNameFirst } from './platform/name-first.js';
 import { makePlusRoutes, makePlusWebhookRoutes, runPlusSweep } from './platform/plus.js';
@@ -146,6 +147,8 @@ export interface BuildAppOptions {
     readonly pushTransport?: PushTransport;
     /** Afterclass+ through Stripe. Left out, subscriptions are "not open": every money route answers 503. */
     readonly payments?: Payments;
+    /** Shops' own registers. Left out, none can be connected; totals can still be typed in. */
+    readonly registers?: Registers;
     /** The local UCompute sidecar. Left out, names are checked by the rules alone (docs/UCOMPUTE.md). */
     readonly ucompute?: UCompute;
   };
@@ -286,6 +289,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       ...(opts.platform.hashSecret ? { hashSecret: opts.platform.hashSecret } : {}),
       ...(opts.platform.testSite ? { testSite: opts.platform.testSite } : {}),
       ...(opts.platform.payments ? { payments: opts.platform.payments } : {}),
+      ...(opts.platform.registers ? { registers: opts.platform.registers } : {}),
       ...(opts.platform.ucompute ? { ucompute: opts.platform.ucompute } : {}),
       quadCharges: async (tenantId, userId) => (quadGame ? ((await quadGame.state(tenantId, userId))?.me?.charges ?? null) : null),
     };
@@ -329,7 +333,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeInviteRoutes(platform));
     await app.register(makeAmbassadorRoutes(platform));
     await app.register(makeSponsorRoutes(platform));
-    await app.register(makeSponsorPlanRoutes(platform));
+    await app.register(makeSponsorPlanRoutes(platform, { cookieSecure }));
     await app.register(makeOnboardingRoutes(platform));
     const sessionStore = opts.auth?.sessionStore;
     await app.register(makeAccountRoutes(platform, sessionStore ? { endAll: (userId) => sessionStore.revokeAllForUser(userId), clearCookies: clearSessionCookies } : undefined));
@@ -403,6 +407,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // A ban cancels the banned player's Afterclass+ with Stripe, retried until Stripe confirms; and
     // store purchases whose checkout hold ended are settled with Stripe.
     app.decorate('runPlusSweep', () => runPlusSweep(events));
+    // What shops' registers sold with their Afterclass discount (docs/SPONSORS.md §16).
+    app.decorate('runRegisters', () => readRegisters(events));
     // Places in the duo queue that lapsed and pairs past their keep, for players who never come back.
     app.decorate('runPairingSweep', () => runPairingSweep(events));
     // One alert per player per new game, to those who asked (docs/NOTIFICATIONS.md §13).

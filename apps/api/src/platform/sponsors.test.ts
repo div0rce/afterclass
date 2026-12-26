@@ -87,13 +87,13 @@ describe('our record of a deal taken', () => {
 describe('the monthly report', () => {
   it('writes one CSV row per sponsor per month, quoting names and defusing formulas', () => {
     const csv = p.sponsorReportCsv([
-      { month: '2027-01', sponsor: { id: 's1', name: 'Hansel, n "Griddle"' }, views: 3, clicks: 1, claimed: 2, redeemed: 1, visits: 9, repeats: 4 },
-      { month: '2026-12', sponsor: { id: 's2', name: '=HYPERLINK("x")' }, views: 0, clicks: 0, claimed: 0, redeemed: 0, visits: 0, repeats: 0 },
+      { month: '2027-01', sponsor: { id: 's1', name: 'Hansel, n "Griddle"' }, views: 3, clicks: 1, claimed: 2, redeemed: 1, visits: 9, repeats: 4, sales: { orders: 18, cents: 51_240, source: 'shop' } },
+      { month: '2026-12', sponsor: { id: 's2', name: '=HYPERLINK("x")' }, views: 0, clicks: 0, claimed: 0, redeemed: 0, visits: 0, repeats: 0, sales: null },
     ]);
     expect(csv.split('\r\n')).toEqual([
-      'month,sponsor_id,sponsor,views,clicks,deals_taken,deals_activated,drop_visits,drop_repeat_visits',
-      '2027-01,s1,"Hansel, n ""Griddle""",3,1,2,1,9,4',
-      `2026-12,s2,"'=HYPERLINK(""x"")",0,0,0,0,0,0`,
+      'month,sponsor_id,sponsor,views,clicks,deals_taken,deals_activated,drop_visits,drop_repeat_visits,register_orders,register_dollars,register_counted_by',
+      '2027-01,s1,"Hansel, n ""Griddle""",3,1,2,1,9,4,18,512.40,shop',
+      `2026-12,s2,"'=HYPERLINK(""x"")",0,0,0,0,0,0,,,`,
       '',
     ]);
   });

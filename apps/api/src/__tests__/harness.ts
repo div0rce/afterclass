@@ -13,6 +13,7 @@ import type { MailMessage } from '../auth/mail.js';
 import { inviteSignIn } from '../platform/invites.js';
 import { mergeRewards } from '../platform/rewards.js';
 import type { Payments } from '../platform/platform.js';
+import type { Registers } from '../platform/registers.js';
 import { DEFAULT_TEXTS_CONFIG, type TextsConfig } from '../platform/texts/rules.js';
 import { createTexts, type Texts } from '../platform/texts/service.js';
 import type { TextSendError, TextTransport } from '../platform/texts/transport.js';
@@ -131,7 +132,7 @@ export const HASH_SECRET = 'test-only-key-for-hashing-school-request-addresses';
  * `batch` picks the placement path (group commit or not); left out, `QUAD_PLACE_BATCH` does.
  * With `dynamicCooldown` the load is the count of placements in the minute before `clock.now`, so moving the clock on empties it.
  */
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; testSite?: true; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; ucompute?: UCompute; pushTransport?: PushTransport; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; testSite?: true; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; registers?: Registers; ucompute?: UCompute; pushTransport?: PushTransport; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -175,6 +176,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
       ...(over.hashSecret === null ? {} : { hashSecret: HASH_SECRET }),
       ...(over.testSite ? { testSite: over.testSite } : {}),
       ...(over.payments ? { payments: over.payments } : {}),
+      ...(over.registers ? { registers: over.registers } : {}),
       ...(over.ucompute ? { ucompute: over.ucompute } : {}),
       ...(over.pushTransport ? { pushTransport: over.pushTransport } : {}),
     },

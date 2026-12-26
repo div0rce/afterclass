@@ -672,6 +672,9 @@ model Sponsor {
   drops      Drop[]
   plan       SponsorPlan?
   dealUses    SponsorDealUse[]
+  register       SponsorRegister?
+  registerSales  SponsorRegisterSale[]
+  registerTotals SponsorRegisterTotal[]
   moneyEvents MoneyEvent[]
 
   @@map("sponsors")
@@ -704,6 +707,72 @@ model SponsorPlan {
   sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Restrict)
 
   @@map("sponsor_plans")
+}
+
+// A shop's own register, connected by its owner (docs/SPONSORS.md §16). The tokens are encrypted
+// (docs/SECURITY.md §17a). `read_to`: finished orders are read up to there.
+model SponsorRegister {
+  sponsorId      String   @id @map("sponsor_id")
+  tenantId       String   @map("tenant_id")
+  kind           String // square
+  merchantId     String   @map("merchant_id")
+  accessToken    String   @map("access_token")
+  refreshToken   String   @map("refresh_token")
+  tokenExpiresAt DateTime @map("token_expires_at")
+  discountIds    String[] @default([]) @map("discount_ids") // every discount named Afterclass it has had
+  state          String   @default("on") // on | lost (the register no longer lets us in)
+  connectedAt    DateTime @map("connected_at")
+  readTo         DateTime @map("read_to")
+  nextReadAt     DateTime @map("next_read_at")
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@index([nextReadAt])
+  @@map("sponsor_registers")
+}
+
+// One finished order that carried the shop's Afterclass discount: its id, campus day and total. No customer.
+model SponsorRegisterSale {
+  sponsorId String   @map("sponsor_id")
+  orderId   String   @map("order_id")
+  tenantId  String   @map("tenant_id")
+  day       DateTime @db.Date
+  cents     Int // after the discount, before tax and tip
+
+  sponsor Sponsor                 @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+  returns SponsorRegisterReturn[]
+
+  @@id([sponsorId, orderId])
+  @@index([day])
+  @@map("sponsor_register_sales")
+}
+
+model SponsorRegisterReturn {
+  sponsorId String @map("sponsor_id")
+  orderId   String @map("order_id") // the sale
+  returnId  String @map("return_id") // the order that took it back
+  cents     Int
+
+  sale SponsorRegisterSale @relation(fields: [sponsorId, orderId], references: [sponsorId, orderId], onDelete: Cascade, map: "sponsor_register_returns_sale_fkey")
+
+  @@id([sponsorId, orderId, returnId])
+  @@map("sponsor_register_returns")
+}
+
+// A month's total a shop read off its own register, typed in by staff.
+model SponsorRegisterTotal {
+  sponsorId String   @map("sponsor_id")
+  tenantId  String   @map("tenant_id")
+  month     String // YYYY-MM
+  orders    Int
+  cents     Int
+  byUserId  String   @map("by_user_id")
+  at        DateTime
+
+  sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+
+  @@id([sponsorId, tenantId, month])
+  @@map("sponsor_register_totals")
 }
 
 // One labelled line in one slot for one window. Stored status: draft -> approved (by a second staff

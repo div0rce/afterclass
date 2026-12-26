@@ -812,7 +812,10 @@
         "env": [
           "STRIPE_SPONSOR_INVOICE_TAX",
           "STRIPE_PRICE_SHOP_MONTHLY",
-          "STRIPE_PRICE_SHOP_YEARLY"
+          "STRIPE_PRICE_SHOP_YEARLY",
+          "SQUARE_APP_ID",
+          "SQUARE_APP_SECRET",
+          "SQUARE_ENVIRONMENT"
         ]
       },
       "experiments": [

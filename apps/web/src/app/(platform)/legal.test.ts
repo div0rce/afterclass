@@ -86,3 +86,13 @@ describe('the content policy, on the page and in the doc', () => {
     expect(plain(html)).not.toMatch(/repository|\bdocs\/|\.md\b|authoritative|—/);
   });
 });
+
+describe("the privacy policy on a shop's register (docs/SPONSORS.md §16)", () => {
+  it('says the same on the page as in the doc: what is kept of a sale, and that it is tied to nobody', () => {
+    const page = readFileSync(new URL('privacy/page.tsx', import.meta.url), 'utf8');
+    const doc = readFileSync(new URL('../../../../../docs/PRIVACY.md', import.meta.url), 'utf8');
+    const said = /A shop can let us count its sales from its own register:[^.]*\./;
+    expect(said.exec(page)?.[0]).toMatch(/only the number, day and total .* never a customer, card or item, and we do not connect one to you\./);
+    expect(said.exec(page)?.[0]).toBe(said.exec(doc)?.[0]);
+  });
+});
