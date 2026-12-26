@@ -87,7 +87,11 @@ struct Shop: View {
         .overlay(alignment: .bottomLeading) { BackKey { dismiss() }.padding(16) }
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
-        .task(id: player?.card?.handle) { await load() }
+        .task(id: player?.card?.handle) {
+            // The shelves may have stood before it was known who is looking.
+            arrive()
+            await load()
+        }
         .sheet(item: $held, onDismiss: follow) { held in
             // The shelf's own copy, so what a purchase changed shows at once; the one it opened on if the last one just sold.
             ShopTray(
@@ -237,7 +241,8 @@ struct Shop: View {
         case "freeze": open(Store.freeze)
         case "tray", "sure": if let piece = items?.first(where: { $0.kind == "furniture" && $0.owned != true && ($0.price ?? 0) > 0 }) { open(piece.id) }
         case "wear": if let banner = items?.first(where: { $0.kind == "banner" && $0.owned != true && ($0.price ?? 0) > 0 }) { open(banner.id) }
-        case let key: aisle = key
+        // A shelf's swipe is only there once the shelves are on the glass.
+        case let key: Task { try? await Task.sleep(for: .seconds(1)); aisle = key }
         }
         #endif
     }
