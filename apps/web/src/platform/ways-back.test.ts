@@ -28,7 +28,7 @@ describe('parentOf', () => {
   });
 
   it('hangs a game off the arcade', () => {
-    for (const game of ['/daily', '/bracket', '/blackout', '/hunt', '/rps', '/valentine']) expect(parentOf(game)).toBe('/arcade');
+    for (const game of ['/daily', '/bracket', '/blackout', '/hunt', '/rps', '/valentine', '/squirrels']) expect(parentOf(game)).toBe('/arcade');
   });
 
   it('hangs one row off its list', () => {

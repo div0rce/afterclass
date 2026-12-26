@@ -23,6 +23,8 @@ declare module 'fastify' {
     runBracket?: () => Promise<void>;
     /** Pair each campus whose Valentine matches are due, and delete what an ended season held (docs/VALENTINE.md §5). */
     runValentine?: () => Promise<void>;
+    /** Delete finished head-to-head matches past their keep time (docs/DUELS.md §7). */
+    runDuels?: () => Promise<void>;
   }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */

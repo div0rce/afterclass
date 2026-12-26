@@ -52,6 +52,9 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'QuickPlay.userId': 'delete',
   'QuickMatch.challengerUserId': 'delete',
   'QuickMatch.defenderUserId': 'delete',
+  'DuelRating.userId': 'delete',
+  'DuelMatch.seatA': 'delete',
+  'DuelMatch.seatB': 'delete',
   'MomentTry.userId': 'delete',
   'Moment.ownerUserId': 'delete', // every try at them goes with it
   'RoomStamp.visitorUserId': 'delete',

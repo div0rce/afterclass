@@ -65,6 +65,8 @@ model Tenant {
   valentineAnswers   ValentineAnswer[]
   valentineRuns      ValentineRun[]
   valentineResults   ValentineResult[]
+  duelRatings        DuelRating[]
+  duelMatches        DuelMatch[]
 }
 
 model User {
@@ -238,6 +240,9 @@ model User {
   rpsEntries        RpsEntry[]
   rpsSeatsA         RpsMatch[]           @relation("rpsSeatA")
   rpsSeatsB         RpsMatch[]           @relation("rpsSeatB")
+  duelRatings       DuelRating[]
+  duelSeatsA        DuelMatch[]          @relation("duelSeatA")
+  duelSeatsB        DuelMatch[]          @relation("duelSeatB")
   rpsPredictions    RpsPrediction[]
   dailyRuns         DailyRun[]
   dailyVotes        DailyVote[]
@@ -2989,4 +2994,56 @@ model BlackoutResult {
 
   @@id([tenantId, firstDay])
   @@map("blackout_results")
+}
+
+// Head-to-head games (docs/DUELS.md). A rating is one player's standing in one game. A match is one
+// finished game and the commands it was decided from; a live match is in the API's memory and is
+// written here when it ends. A rating is deleted with its account, a match with either player's.
+model DuelRating {
+  userId         String   @map("user_id")
+  game           String
+  tenantId       String   @map("tenant_id")
+  rating         Int      @default(1000)
+  played         Int      @default(0)
+  won            Int      @default(0)
+  lost           Int      @default(0)
+  // Wins in a row now, against anyone.
+  streak         Int      @default(0)
+  // Results in a row against the computer: 3 is three wins, -2 is two losses.
+  computerStreak Int      @default(0) @map("computer_streak")
+  playedAt       DateTime @map("played_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, game])
+  @@index([tenantId, game, rating])
+  @@map("duel_ratings")
+}
+
+// `seatB` is null and `computerSkill` is set when the computer took the other seat.
+model DuelMatch {
+  id            String   @id @default(cuid())
+  tenantId      String   @map("tenant_id")
+  game          String
+  seatA         String?  @map("seat_a")
+  seatB         String?  @map("seat_b")
+  computerSkill Float?   @map("computer_skill")
+  seed          Int
+  loadouts      Json
+  log           Json
+  winnerSeat    Int?     @map("winner_seat")
+  reason        String
+  lengthMs      Int      @map("length_ms")
+  startedAt     DateTime @map("started_at")
+  finishedAt    DateTime @map("finished_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userA  User?  @relation("duelSeatA", fields: [seatA], references: [id], onDelete: Cascade)
+  userB  User?  @relation("duelSeatB", fields: [seatB], references: [id], onDelete: Cascade)
+
+  @@index([finishedAt])
+  @@index([seatA, finishedAt])
+  @@index([seatB, finishedAt])
+  @@map("duel_matches")
 }

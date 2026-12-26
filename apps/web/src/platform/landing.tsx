@@ -12,7 +12,7 @@ import { ArcadeMotion } from './arcade-motion';
 import { COVERS, ENCORE, LATER, type LaterGame } from './covers';
 import { PlayHere } from './daily-here';
 import { DailyBandScene } from './daily-art';
-import { isEarlyAccess, shelf, type ComingWeek, type Lineup, type ScheduledGame, type SoonGame } from './games';
+import { isEarlyAccess, shelf, type ComingWeek, type DuelGame, type Lineup, type ScheduledGame, type SoonGame } from './games';
 import { Countdown, DailyKey } from './landing-client';
 import { LiveNow } from './live-client';
 import { NextCard } from './next-card';
@@ -144,6 +144,11 @@ function Soon({ game }: { readonly game: SoonGame }) {
   return <ShelfCover name={game.name} tagline={game.tagline} when={game.when ?? 'Coming soon'} color={gameColor(game.id)} Art={COVERS[game.id]?.Art} href={game.href} />;
 }
 
+/** A head-to-head game: open at any hour, against another student or the computer. */
+function Duel({ game }: { readonly game: DuelGame }) {
+  return <ShelfCover name={game.name} tagline={game.tagline} when="1v1" color={gameColor(game.id)} Art={COVERS[game.id]?.Art} href={game.path} />;
+}
+
 /** A game for later: its cover and its line. No day, no countdown, no link: nothing is promised. */
 function Later({ game }: { readonly game: LaterGame }) {
   return <ShelfCover name={game.name} tagline={game.tagline} when="Later" color={{ '--game': game.color, '--game-ink': game.ink ?? '#fff' } as CSSProperties} Art={game.Art} />;
@@ -206,6 +211,8 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
               <Week key={`week-${entry.week.week}`} week={entry.week} isNext={counted?.week === entry.week.week} now={now} />
             ) : entry.kind === 'soon' ? (
               <Soon key={entry.game.id} game={entry.game} />
+            ) : entry.kind === 'duel' ? (
+              <Duel key={entry.game.id} game={entry.game} />
             ) : (
               <OpenGame key={entry.game.id} game={entry.game} played={entry.kind === 'played'} />
             ),

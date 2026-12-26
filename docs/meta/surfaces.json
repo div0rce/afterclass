@@ -466,6 +466,16 @@
       "note": "Launch week's event: one dark hall per part of campus, a window for everyone who showed up that day (docs/BLACKOUT.md). Shut until an operator turns it on."
     },
     {
+      "id": "squirrels",
+      "kind": "page",
+      "route": "/squirrels",
+      "file": "apps/web/src/app/(platform)/squirrels/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Squirrels, the first head-to-head game: the deck, the queue, a live match and its result (docs/SQUIRRELS.md). Shut until the game is on."
+    },
+    {
       "id": "valentine",
       "kind": "page",
       "route": "/valentine",

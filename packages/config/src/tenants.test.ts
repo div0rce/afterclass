@@ -14,7 +14,7 @@ describe('chalk addresses', () => {
     // prefixes the proxy and the API own.
     const taken = new Set([
       'signin', 'start', 'u', 'shop', 'locker', 'friends', 'guilds', 'scores', 'achievements', 'events', 'invite', 'ambassadors', 'plus', 'store', 'workshop',
-      'market', 'settings', 'admin', 'notifications', 'schools', 'you', 'terms', 'privacy', 'partners', 'games', 'unsubscribe', 'avalanche', 'rps', 'daily', 'd',
+      'market', 'settings', 'admin', 'notifications', 'schools', 'you', 'terms', 'privacy', 'partners', 'games', 'unsubscribe', 'avalanche', 'rps', 'squirrels', 'daily', 'd',
       'feed', 'arcade', 'room', 'canvas', 'archives', 'moderation', 'learn', 'policy', 'api', 'r', 't', 'mail', 'afterclass', 'profiles', 'onboarding',
       'leaderboards', 'home', 'welcome', 'valentine',
     ]);

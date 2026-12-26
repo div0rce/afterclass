@@ -58,6 +58,7 @@ Postgres is the truth tier; everything fast-but-ephemeral lives in Redis (`§16`
 
 - **Only `@quad/db` performs database I/O** (`ARCH-INV-10`, `BE-INV-9`, `DB-INV-5`).
 - **`apps/api` talks to the DB only through repositories/services** exposed by `@quad/db`: never raw SQL/Prisma in routes, handlers, or jobs.
+- **Every session runs in UTC**: the time columns carry no zone and are read as UTC, so `createPrismaClient` pins the session's `TimeZone`. Without it, a server installed in another zone fills `created_at` with its own local time, and everything that counts recent placements reads the wrong hours. A time the server fills in outside the client (a `psql` session) needs `SET timezone TO 'UTC'` first.
 - **No direct DB writes anywhere else**: not from `apps/web`, not from scripts that bypass repositories. The canvas/event invariants are only enforceable if there is a single, narrow write path.
 - Repositories expose **domain-typed** operations (append event, upsert projection cell, read history, write audit, record idempotency).
 
@@ -133,6 +134,8 @@ Conceptual tables (illustrative key fields; not a schema). **T?** = tenant-scope
 > **Thoughts.** `decisions.thought` is what the brain made of the same options (ADR-0045): its move, each move's worth in cents or the rule that dropped it, its half and whether it was choosing. Null when it was not asked. It goes with the decision after 90 days.
 
 > **The money ledger.** `money_events` holds one row per payment received or taken back (ADR-0033): source, kind, the record it came from (`ref`, with the period for a subscription), signed cents, currency, when, campus, the account or the shop, and the homepage offer the payer was last shown. Unique on `(source, kind, ref)`. Rows are written by the timed pass in one `INSERT ... SELECT`, never on a request, and are not deleted; the campus, account and shop are set to null if theirs is deleted.
+
+> **Head-to-head games.** `duel_ratings` holds one player's standing in one game (primary key account and game): rating, matches played, won and lost, wins in a row, and the run against the computer. `duel_matches` holds one finished match: both seats (the second null when the computer played, with its level in `computer_skill`), the seed, what each player brought, the command log, the result and its length. A live match is in the API's memory; one transaction writes the match and both standings when it ends. Matches are deleted after 30 days by an hourly pass, and with either player's account; a rating goes with its account (`DUELS.md` §7).
 
 > **Playable moments.** `moments` holds one row per game, type, owner and subject (unique): the measured facts and what a card needs, as JSON checked by `@quad/core` before it is written, and when it ends. `moment_tries` holds one row per moment and player (unique): the outcome, when it was tried and when it was decided. Both cascade from the account and the campus; tries cascade from the moment. Deleted 90 days after the moment ended by the timed pass. Indexed for the feed's read (campus, end), the owner's, and a player's own tries by time (`MOMENTS.md`, ADR-0035).
 

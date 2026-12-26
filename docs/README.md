@@ -47,6 +47,8 @@ The games and the player-facing systems around them.
 - [BLACKOUT.md](BLACKOUT.md): Blackout (launch week's event: dark halls, lit by whoever shows up that day)
 - [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, then one match; the pairing engine, what a match sees, and when it is deleted)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
+- [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
+- [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
@@ -147,3 +149,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0036-valentine-opt-in-and-deleted.md](adr/0036-valentine-opt-in-and-deleted.md): ADR-0036: Valentine Matches Only Those Who Join, Shows a Match What They Chose, and Is Deleted
 - [0037-the-hall-a-player-lives-in.md](adr/0037-the-hall-a-player-lives-in.md): ADR-0037: The Hall a Player Lives In
 - [0045-the-brain.md](adr/0045-the-brain.md): ADR-0045: The Brain: Every Homepage Move Scored in Cents over Thirty Days
+- [0047-head-to-head-games.md](adr/0047-head-to-head-games.md): ADR-0047: Head-to-Head Games: a Computer That Matches You and Says So, and No Fixed Results

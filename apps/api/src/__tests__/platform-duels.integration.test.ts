@@ -1,0 +1,157 @@
+// Head-to-head games through the real app, database and socket (docs/DUELS.md): closed until an
+// operator turns a game on, a signed-in player only, the computer when asked for, and a finished
+// match stored with its log, the player's new standing and one play.
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { duel, squirrels as sq } from '@quad/core';
+import { COUNTS_AFTER_MS, KEEP_DAYS } from '../platform/duel.js';
+import { PLATFORM_HOST, SITE_URL, TENANT_ID, call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+
+const NOW = '2027-02-01T18:00:00.000Z';
+const gamesFile = path.join(mkdtempSync(path.join(tmpdir(), 'duels-')), 'games.json');
+writeFileSync(gamesFile, JSON.stringify({ squirrels: { enabled: true } }));
+
+let world: World;
+let port = 0;
+let ana: Player;
+const sockets: WebSocket[] = [];
+
+type Msg = duel.ServerMsg<sq.Cmd, sq.Deck>;
+interface Page {
+  readonly say: (message: unknown) => void;
+  /** The next message of a kind, skipping others. */
+  readonly next: <T extends Msg['t']>(t: T) => Promise<Extract<Msg, { t: T }>>;
+  readonly closed: Promise<void>;
+}
+
+function open(player: Player | null, game = 'squirrels', origin: string | null = SITE_URL): Page {
+  const headers: Record<string, string> = { host: PLATFORM_HOST };
+  if (origin) headers['origin'] = origin;
+  if (player) headers['cookie'] = player.cookie;
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/api/v1/duels/${game}/ws`, { headers });
+  sockets.push(socket);
+  const got: Msg[] = [];
+  const waiters: Array<() => void> = [];
+  socket.on('message', (data) => {
+    got.push(JSON.parse(data.toString()) as Msg);
+    for (const w of waiters.splice(0)) w();
+  });
+  const opened = new Promise<void>((resolve, reject) => {
+    socket.once('open', resolve);
+    socket.once('error', reject);
+  });
+  return {
+    say: (message) => void opened.then(() => socket.send(JSON.stringify(message))),
+    next: async <T extends Msg['t']>(t: T) => {
+      for (;;) {
+        const i = got.findIndex((m) => m.t === t);
+        if (i >= 0) return got.splice(0, i + 1)[i] as Extract<Msg, { t: T }>;
+        await new Promise<void>((resolve) => waiters.push(resolve));
+      }
+    },
+    closed: new Promise((resolve) => socket.once('close', () => resolve())),
+  };
+}
+
+const home = (p: Player | null, game = 'squirrels') => call<duel.DuelHome>(world, p, 'GET', `/api/v1/duels/${game}`);
+
+beforeEach(async () => {
+  await reset();
+  await seedWorld();
+  world = await makeWorld({ at: NOW, sessionTtlSeconds: 90 * 86_400 });
+  await world.app.listen({ port: 0, host: '127.0.0.1' });
+  const addr = world.app.server.address();
+  port = typeof addr === 'object' && addr ? addr.port : 0;
+  ana = await signIn(world, 'ana');
+});
+afterEach(async () => {
+  delete process.env['AFTERCLASS_GAMES_FILE'];
+  for (const s of sockets.splice(0)) s.terminate();
+  await world.app.close();
+});
+afterAll(() => prisma.$disconnect());
+
+describe('head-to-head games', () => {
+  it('are closed until an operator turns one on', async () => {
+    expect((await home(null)).status).toBe(401);
+    expect((await home(ana, 'chess')).status).toBe(404);
+    expect((await home(ana, 'constructor')).status).toBe(404);
+    expect((await home(ana)).body).toEqual({ open: false, color: '#CC0033', rating: duel.START_RATING, tier: 'freshman', next: { tier: 'sophomore', away: 100 }, played: 0, won: 0, lost: 0, streak: 0 });
+    const page = open(ana);
+    expect(await page.next('error')).toEqual({ t: 'error', code: 'closed' });
+    await page.closed;
+  });
+
+  it('take a signed-in player from this site only', async () => {
+    process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+    expect((await home(ana)).body.open).toBe(true);
+    for (const page of [open(null), open(ana, 'squirrels', 'https://elsewhere.example'), open(ana, 'chess')]) {
+      expect(await page.next('error')).toEqual({ t: 'error', code: 'closed' });
+      await page.closed;
+    }
+    expect(await open(ana).next('idle')).toEqual({ t: 'idle' });
+  });
+
+  it('play a match against the computer and store what happened', async () => {
+    process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+    const page = open(ana);
+    await page.next('idle');
+    page.say({ t: 'ping', c: 5 });
+    expect(await page.next('pong')).toEqual({ t: 'pong', c: 5, s: world.clock.now });
+    page.say({ t: 'queue', computer: true, loadout: ['digger', 'mustard', 'gang', 'chonk'] });
+    const match = await page.next('match');
+    expect(match).toMatchObject({ seat: 0, startsAt: world.clock.now + duel.COUNT_IN_MS, loadouts: [['digger', 'mustard', 'gang', 'chonk'], sq.computerDeck(match.seed)], log: [] });
+    expect(match.sides[0]).toMatchObject({ card: { handle: 'ana' }, computer: false, rating: duel.START_RATING });
+    expect(match.sides[1]).toEqual({ card: null, computer: true, rating: duel.ratingOf(duel.FIRST_MATCH_SKILL), tier: 'freshman' });
+
+    // She sends a squirrel she cannot pay for, then never touches the screen: the computer plays, and her tray empties.
+    world.clock.now = match.startsAt + 2000;
+    page.say({ t: 'cmd', n: 1, at: 2000, c: { t: 'send', send: 'chonk' } });
+    expect(await page.next('ack')).toEqual({ t: 'ack', n: 1, c: null });
+    world.clock.now = match.startsAt + sq.REGULATION_MS;
+    const over = await page.next('over');
+    expect(over.outcome).toMatchObject({ winner: 1, reason: 'empty' });
+    expect(over.outcome.at).toBeGreaterThan(COUNTS_AFTER_MS);
+    const after = duel.rated(duel.START_RATING, duel.ratingOf(duel.FIRST_MATCH_SKILL), 0, duel.K_COMPUTER);
+    expect(over.rating).toEqual({ before: duel.START_RATING, after });
+
+    const stored = await prisma.duelMatch.findMany();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ tenantId: TENANT_ID, game: 'squirrels', seatA: ana.userId, seatB: null, computerSkill: duel.FIRST_MATCH_SKILL, seed: match.seed, winnerSeat: 1, reason: 'empty', lengthMs: over.outcome.at });
+    const log = stored[0]?.log as unknown as sq.Cmd[];
+    expect(log.length).toBeGreaterThan(10);
+    expect(log.every((c) => c.seat === 1)).toBe(true);
+    expect(duel.replay(sq.RULES, match.seed, match.loadouts, log, sq.CAP_MS).outcome).toEqual(over.outcome);
+    expect((await home(ana)).body).toMatchObject({ rating: after, played: 1, won: 0, lost: 1, streak: 0 });
+    expect(await prisma.duelRating.findUniqueOrThrow({ where: { userId_game: { userId: ana.userId, game: 'squirrels' } } })).toMatchObject({ computerStreak: -1, tenantId: TENANT_ID });
+    // One play, on the player's record like any other game's. It lands just after the result is sent.
+    await expect.poll(async () => (await platformRepo.progress.gamesPlayed(ana.userId)).map((g) => g.gameId)).toEqual(['squirrels']);
+
+    // The page is free again, and the next match is not a first one.
+    page.say({ t: 'queue', computer: true });
+    const second = await page.next('match');
+    expect(second.sides[1].rating).toBe(duel.ratingOf(duel.computerSkill({ rating: after, played: 1, computerStreak: -1 })));
+  });
+
+  it('delete a finished match after a month and keep the standing', async () => {
+    process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+    const at = new Date(world.clock.now);
+    await platformRepo.duels.finish({
+      tenantId: TENANT_ID, game: 'squirrels', seats: [ana.userId, null], computerSkill: 0.3, seed: 1, loadouts: [sq.DEFAULT_DECK, sq.DEFAULT_DECK], log: [], winnerSeat: 0, reason: 'empty',
+      lengthMs: 60_000, startedAt: at, finishedAt: at, standings: [{ userId: ana.userId, ...duel.standingAfter(duel.NEW_STANDING, 960, 1, true) }],
+    });
+    world.clock.now += (KEEP_DAYS - 1) * 86_400_000;
+    await world.app.runDuels?.();
+    expect(await prisma.duelMatch.count()).toBe(1);
+    world.clock.now += 2 * 86_400_000;
+    await world.app.runDuels?.();
+    expect(await prisma.duelMatch.count()).toBe(0);
+    expect((await home(ana)).body).toMatchObject({ played: 1, won: 1, streak: 1 });
+    // A deleted account takes its standing with it.
+    await prisma.user.delete({ where: { id: ana.userId } });
+    expect(await prisma.duelRating.count()).toBe(0);
+  });
+});
