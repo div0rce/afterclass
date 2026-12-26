@@ -3,14 +3,6 @@
 // reminder's.
 import SwiftUI
 
-/// One step on a tab's trail: the path of a Swift screen, with whatever came after the "?", or a page of
-/// the site opened over a front drawn in Swift.
-struct Page: Hashable {
-    let path: String
-    var query: String?
-    var web: URL?
-}
-
 @MainActor
 final class Router: ObservableObject {
     @Published private(set) var tab: MainTab = .feed
@@ -92,7 +84,7 @@ final class Router: ObservableObject {
             if session.who != .nobody { Task { await session.refresh() } }
             return false
         case .screen:
-            trails[asking, default: []].append(Page(path: MainTab.trimmed(url.path), query: url.query))
+            trails[asking] = (trails[asking] ?? []).showing(Page(path: MainTab.trimmed(url.path), query: url.query))
             return true
         case .tab(let owner) where drawn(owner):
             come(to: owner, with: url)
