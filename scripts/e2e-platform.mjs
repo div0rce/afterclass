@@ -1048,7 +1048,17 @@ try {
     await app.close();
   }
   await page.locator('.rm-view').waitFor();
-  const room = () => json(playerContext, '/api/v1/room');
+  // A player may read rooms 120 times a minute, and a quick runner's walk asks more than that. So the reads of the last
+  // minute are counted, the page's own among them, and the walk waits when it has used most of them.
+  const reads = [];
+  const roomRead = (method, url) => method === 'GET' && /\/api\/v1\/rooms?(\/|$)/.test(new URL(url).pathname) && reads.push(Date.now());
+  const countReads = (context) => context.on('request', (request) => roomRead(request.method(), request.url()));
+  countReads(playerContext);
+  const room = async () => {
+    while (reads.filter((at) => at > Date.now() - 60_000).length > 80) await sleep(500);
+    roomRead('GET', `${WEB}/api/v1/room`);
+    return json(playerContext, '/api/v1/room');
+  };
   const standing = async () => (await room()).standing?.length ?? 0;
   const dock = (target, name) => target.locator('.rm-dock-key', { hasText: name });
   const BED = 'Twin XL'; // the starter bed stands against the short wall, where a loft goes
@@ -1397,6 +1407,7 @@ try {
   // The sky goes on over an open room, and the building is drawn once: an answer with the same hall in it redraws nothing.
   {
     const evening = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
+    countReads(evening);
     const open = await evening.newPage();
     let sky = { light: 'day', weather: 'clear' };
     let asked = 0;
@@ -1453,9 +1464,20 @@ try {
   check('the owner sees who stopped by', (await page.locator(`.rm-strip a.rm-chip[href="/room/${boss}"]`).count()) === 1);
   check('every room is up for room of the week, with no switch', (await page.getByText(/^(If yours is|Yours is the) room of the week/).count()) === 1 && (await page.getByRole('button', { name: /mine/i }).count()) === 0);
   await shots(page, 'room-door');
+  // Told once to slow down, the page keeps the room and the strip that is open, and asks again when it may.
+  let slowed = 0;
+  const slowDown = (route) =>
+    route.request().method() === 'GET' && slowed++ === 0
+      ? route.fulfill({ status: 429, headers: { 'retry-after': '1' }, json: { error: { code: 'RATE_LIMITED', message: 'Too many requests.' } } })
+      : route.fallback();
+  await page.route('**/api/v1/room', slowDown);
   await page.getByRole('button', { name: 'Nobody' }).click();
   await until(async () => (await room()).own?.entry, (entry) => entry === 'nobody');
+  await until(async () => slowed, (n) => n > 0);
+  await sleep(200);
+  check('a room asked for too often stays on screen, its open strip too', (await page.locator('.rm-view').count()) === 1 && (await page.getByRole('button', { name: 'Friends' }).count()) === 1);
   check('a door shut to everyone keeps the room out of it', (await room()).own?.weekly === false && (await until(() => page.getByText('If yours is room of the week').count(), (n) => n === 0)) === 0);
+  await page.unroute('**/api/v1/room', slowDown);
   await page.getByRole('button', { name: 'Friends' }).click();
   check('and opened again it is back in', (await until(async () => (await room()).own?.weekly, (on) => on === true)) === true);
   await page.getByRole('button', { name: 'Close' }).click();
