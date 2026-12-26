@@ -833,7 +833,7 @@ model Decision {
   policy     String
   action     String // territory | play_quad | sponsor_offer | plus_offer | store_offer | none
   candidates Json
-  thought    Json? // the brain's view of the same options (ADR-0035); null: not asked
+  thought    Json? // the brain's view of the same options (ADR-0045); null: not asked
   createdAt  DateTime  @map("created_at")
   outcome    String? // acted | none
   outcomeAt  DateTime? @map("outcome_at")

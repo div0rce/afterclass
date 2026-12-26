@@ -130,7 +130,7 @@ Conceptual tables (illustrative key fields; not a schema). **T?** = tenant-scope
 
 > **Sittings.** `sittings` holds one row per finished signed-in visit (ADR-0032): campus, account (null for an account that said it is under 18), start, end, milliseconds in front, counts, the pages reached and acted on, first and last page, last thing done. Rows are written in batches by the timed pass, never on a request, and deleted after 30 days or with the account. Indexed by campus and start, account and start, and start.
 >
-> **Thoughts.** `decisions.thought` is what the brain made of the same options (ADR-0035): its move, each move's worth in cents or the rule that dropped it, its half and whether it was choosing. Null when it was not asked. It goes with the decision after 90 days.
+> **Thoughts.** `decisions.thought` is what the brain made of the same options (ADR-0045): its move, each move's worth in cents or the rule that dropped it, its half and whether it was choosing. Null when it was not asked. It goes with the decision after 90 days.
 
 > **The money ledger.** `money_events` holds one row per payment received or taken back (ADR-0033): source, kind, the record it came from (`ref`, with the period for a subscription), signed cents, currency, when, campus, the account or the shop, and the homepage offer the payer was last shown. Unique on `(source, kind, ref)`. Rows are written by the timed pass in one `INSERT ... SELECT`, never on a request, and are not deleted; the campus, account and shop are set to null if theirs is deleted.
 

@@ -174,7 +174,8 @@ describe('who is never passed', () => {
     expect([await both(), await among()]).toEqual([[0, 0], 0]);
     await turnOn(ben);
     await prisma.user.update({ where: { id: ben.userId }, data: { minorSaidAt: new Date(NOW) } });
-    expect((await passed(ana)).length).toBe(0);
+    // For both of them: the one who said it reads no passes from before either.
+    expect([await both(), await among()]).toEqual([[0, 0], 0]);
   });
 
   it('a load-test account, or a player of another campus', async () => {

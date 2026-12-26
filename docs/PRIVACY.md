@@ -193,7 +193,7 @@ We set only first-party cookies, all HTTP-only (scripts can't read them), SameSi
   move you onto `ac_session` and clear it.
 
 Your browser also keeps a few settings on your device that are never sent to us: whether sound is on, your
-last few Quad placements, the secret that opens an RPS move until you reveal it (for as long as the tab is open), which tutorials you've seen and whether you've seen the tour of Afterclass, an unsent Workshop draft, that a sign-in email is on its way (the time only, not your address, until the tab closes), your step in account
+last few Quad placements, the secret that opens an RPS move until you reveal it (for as long as the tab is open), which tutorials you've seen, an unsent Workshop draft, that a sign-in email is on its way (the time only, not your address, until the tab closes), your step in account
 setup, and, for as long as a tab is open, that it already counted as a visit. One thing kept there is sent: if you play the daily game
 without an account, a random token for that game, so the game can be found again and kept if you sign in that day. (Finishing a tutorial is also recorded on our server, to pay its reward: see §1.)
 
@@ -380,7 +380,7 @@ notice in the app or email you. When a new game opens, this policy will say what
     the one row stored, the 30-day deletion, under-18 accounts unnamed).
   - ADR-0033, `apps/api/src/platform/money.ts` and `packages/db/src/platform/money.ts`: the payments list (what
     a line holds, the offer window, the account removed on deletion).
-  - ADR-0035, `packages/core/src/platform/brain.ts` and `packages/db/src/platform/brain.ts`: the second opinion on
+  - ADR-0045, `packages/core/src/platform/brain.ts` and `packages/db/src/platform/brain.ts`: the second opinion on
     the homepage card (the four facts read, the counts it learns from, what is stored, adults only).
   - ADR-0021, `apps/api/src/platform/next.ts` and `packages/db/src/platform/decisions.ts`: the homepage card's
     decisions (what is read, what is stored, the 24-hour outcome and the 90-day deletion).

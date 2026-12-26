@@ -31,7 +31,7 @@ test('* stands for any run of characters', () => {
 test("a flow's screens answer to the page they start from, or to their own name", () => {
   assert.equal(covers('/start', '/start: Pick your name'), true);
   assert.equal(covers('/start: Pick*', '/start: Pick your name'), true);
-  assert.equal(covers('/start: Pick*', '/start: Bring friends?'), false);
+  assert.equal(covers('/start: Pick*', '/start: This room is yours.'), false);
 });
 
 test("the look check reads the layout suite's PARTS, and every page with a [part] has one", async () => {
