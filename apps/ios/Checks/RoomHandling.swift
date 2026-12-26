@@ -9,7 +9,9 @@ private typealias Dot = Room.Dot
 func handling(_ told: RoomTold) {
     guard case .open(let mine)? = told.answers.first(where: { $0.name == "your own" })?.answer else { return check("there is a room to handle", false) }
     touches(mine)
+    fingers()
     board()
+    if case .open(let friend)? = told.answers.first(where: { $0.name == "a friend, not stamped" })?.answer { building(mine, friend) } else { check("there is a friend's room", false) }
     pictures(mine)
 }
 
@@ -48,6 +50,65 @@ private func touches(_ home: Room.Home) {
     check("the sky is nothing", tap(-6, -6, 90) == nil)
 }
 
+private func fingers() {
+    var hand = Room.Hand()
+    hand.down(1, Dot(x: 100, y: 100), onPiece: false)
+    check("a finger that shakes is a tap where it came down", hand.move([(1, Dot(x: 103, y: 102))], 0.02) == nil && hand.up(1, 0.1) == .tap(Dot(x: 100, y: 100)) && hand.isEmpty)
+
+    hand.down(1, Dot(x: 100, y: 100), onPiece: false)
+    let first = hand.move([(1, Dot(x: 108, y: 100))], 0.016)
+    let then = hand.move([(1, Dot(x: 124, y: 100))], 0.032)
+    check("one that goes takes the view along, without a jump at the start", first == .view(dx: 0, dy: 0, by: 1, at: Dot(x: 108, y: 100)) && then == .view(dx: 16, dy: 0, by: 1, at: Dot(x: 124, y: 100)))
+    _ = hand.move([(1, Dot(x: 140, y: 100))], 0.048)
+    guard case .letGo(let dx, let dy)? = hand.up(1, 0.05) else { return check("a view is let go", false) }
+    check("and lets it go as fast as it went", abs(dx - 1000) < 1 && dy == 0)
+
+    hand.down(1, Dot(x: 100, y: 100), onPiece: false)
+    _ = hand.move([(1, Dot(x: 140, y: 100))], 0.02)
+    _ = hand.move([(1, Dot(x: 160, y: 100))], 0.04)
+    check("one that stopped before it was lifted lets go of a view at rest", hand.up(1, 0.4) == .letGo(dx: 0, dy: 0))
+
+    hand.down(1, Dot(x: 100, y: 100), onPiece: false)
+    hand.down(2, Dot(x: 200, y: 100), onPiece: true)
+    check("two fingers pinch, about the middle of them", hand.move([(1, Dot(x: 90, y: 110)), (2, Dot(x: 210, y: 110))], 0.02).map { means in
+        if case .view(let dx, let dy, let by, let at) = means { dx == 0 && dy == 10 && by > 1.19 && at == Dot(x: 150, y: 110) } else { false }
+    } == true)
+    check("and the one left on the glass goes on with the view", hand.up(2, 0.03) == nil && hand.move([(1, Dot(x: 95, y: 110))], 0.04) == .view(dx: 5, dy: 0, by: 1, at: Dot(x: 95, y: 110)))
+    _ = hand.up(1, 0.05)
+
+    hand.down(1, Dot(x: 100, y: 100), onPiece: true)
+    check("a finger on the piece in hand has the piece and not the view", hand.move([(1, Dot(x: 102, y: 100))], 0.02) == nil && hand.move([(1, Dot(x: 110, y: 105))], 0.04) == .slide(Dot(x: 10, y: 5)))
+    hand.down(2, Dot(x: 300, y: 300), onPiece: false)
+    check("whatever another finger does", hand.move([(2, Dot(x: 350, y: 300)), (1, Dot(x: 111, y: 105))], 0.06) == .slide(Dot(x: 11, y: 5)) && hand.up(2, 0.07) == nil && hand.up(1, 0.08) == .drop(Dot(x: 11, y: 5)) && hand.isEmpty)
+    hand.down(1, Dot(x: 100, y: 100), onPiece: true)
+    check("tapped, it is a tap", hand.up(1, 0.1) == .tap(Dot(x: 100, y: 100)))
+
+    hand.down(1, Dot(x: 100, y: 100), onPiece: false)
+    let rests = hand.resting
+    hand.grab()
+    check("held still on another piece, the finger picks that one up", rests == Dot(x: 100, y: 100) && hand.resting == nil && hand.move([(1, Dot(x: 100, y: 120))], 0.5) == .slide(Dot(x: 0, y: 20)) && hand.up(1, 0.6) == .drop(Dot(x: 0, y: 20)))
+    hand.down(1, Dot(x: 100, y: 100), onPiece: false)
+    hand.grab()
+    check("picked up and let go, it stays in hand", hand.up(1, 0.6) == nil && hand.isEmpty)
+    hand.down(1, Dot(x: 100, y: 100), onPiece: false, caught: true)
+    check("a finger that stops a view running on taps nothing", hand.up(1, 0.6) == .letGo(dx: 0, dy: 0))
+    hand.down(1, Dot(x: 100, y: 100), onPiece: true)
+    _ = hand.move([(1, Dot(x: 100, y: 120))], 0.5)
+    check("taken away by the phone, the piece goes back", hand.cancel() == .back && hand.isEmpty && hand.move([(1, Dot(x: 0, y: 0))], 1) == nil)
+}
+
+private func building(_ mine: Room.Home, _ friend: Room.Home) {
+    let hall = told(plainHall: "apps/ios/Checks/world.json")
+    let person = Room.Cells(w: 20, h: 28, palette: [0xF0C090], at: Array(repeating: 0, count: 560))
+    let around = Room.Around(friend, plain: hall) { _ in person }
+    check("a friend's room has the viewer's own over it and the rest of the building under it", around.floor == 2 && around.ghost?.still == true && around.ghost?.person != nil && around.under >= around.below.keys.max() ?? 0 && around.above.keys.allSatisfy { $0 < 2 })
+    let made = Room.paint(around) { _ in nil }
+    check("three sheets stand over it, the room at the top two storeys up", made.above.count == 3 && made.above[1].from.y == Room.paint(around.ghost ?? Room.Scene()).sheet.from.y - 2 * Room.storey)
+    let own = Room.Around(mine, plain: hall) { _ in person }
+    check("over the viewer's own room there is only sky", own.ghost == nil && Room.paint(own) { _ in nil }.above.isEmpty && Room.paint(own) { _ in nil }.floors.count == own.below.count && own.below.count == 2)
+    check("a building that did not change is the same building", Room.Around(mine, plain: hall) { _ in person } == own && around != own)
+}
+
 private func board() {
     let screen = Room.Size(w: 390, h: 844)
     let board = Room.Board(screen: screen, layout: Room.Layout(), floor: 2, under: 4, bounds: (-150, -200, 150, 500), horizon: 60)
@@ -71,6 +132,18 @@ private func board() {
     let down = board.start(from: 0, to: 2)
     check("coming from two floors up the view starts there", abs(down.y - home.y - 2 * Room.storey * home.k) < 0.001 && down.x == home.x && board.start(from: 2, to: 2) == home)
     check("the way there starts and ends where it should, and never turns back", Room.ease(0) == 0 && Room.ease(1) == 1 && (1 ... 40).allSatisfy { Room.ease(Double($0) / 40) >= Room.ease(Double($0 - 1) / 40) } && Room.ease(0.25) > 0.6)
+    let quick = Room.Drift.flick(from: home, dx: 0, dy: -900)
+    let path = (0 ... 400).map { quick.at(Double($0) / 60, board).camera.y }
+    check("a flick carries the view on and it comes to rest inside", path[1] < home.y && quick.at(400 / 60.0, board).done && board.reach(home.k).y.contains(path[400]) && zip(path, path.dropFirst()).allSatisfy { abs($0 - $1) < 20 })
+    let hard = Room.Drift.flick(from: home, dx: 6000, dy: 0), wide = (0 ... 400).map { hard.at(Double($0) / 60, board).camera.x }
+    check("thrown past an edge it comes back to it", (wide.max() ?? 0) > board.reach(home.k).x.upperBound + 1 && wide[400] == board.reach(home.k).x.upperBound && hard.at(400 / 60.0, board).done)
+    var past = home
+    past.x = -900
+    check("and so does one let go past it", Room.Drift.flick(from: past, dx: 0, dy: 0).at(3, board).camera.x == board.reach(home.k).x.lowerBound)
+    let step = Room.Drift.travel(from: home, to: board.away, seconds: 0.5)
+    check("stepping back starts and ends where it says", still(step.at(0, board).camera, middle, home) && step.at(0.5, board).camera == board.away && step.at(0.5, board).done && !step.at(0.4, board).done)
+    let below = board.onward(home.corner(board.world), home.k, from: 0, to: 2), far = board.onward(home.corner(board.world), home.k, from: 0, to: 9)
+    check("from one floor to the next the building stands still, and the view sets off from there", abs(below.y - home.y - 2 * Room.storey * home.k) < 0.001 && below.x == home.x && far == board.start(from: 0, to: 9))
     let (soon, late) = (Room.coast(1000, 0.1), Room.coast(1000, 3))
     check("a flick runs on and out", soon.speed < 1000 && soon.speed > 700 && late.speed < 5 && late.gone > soon.gone && abs(late.gone - 500) < 5)
 }

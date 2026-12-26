@@ -39,6 +39,11 @@ extension Room {
         var held: Bool?
         /// The empty tile waiting for a piece.
         var target: Dot?
+
+        /// Only what `shell(_:scale:)` paints: two scenes with the same walls and floor have the same one.
+        var bare: Scene {
+            Scene(layout: layout, floor: floor, wallpaper: wallpaper, outlook: outlook, stamps: stamps, more: more, plus: plus, still: still)
+        }
     }
 
     static let night: UInt32 = 0x0B0D1C

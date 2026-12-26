@@ -88,6 +88,69 @@ extension Room {
     }
 }
 
+extension Room {
+    /// What stands round a room in the viewer's own building, as values: the same building is painted once.
+    struct Around: Equatable {
+        struct Friend: Equatable {
+            let lit: Bool
+            let look: String?
+        }
+
+        let hall: HallLook
+        let depth: Double
+        /// The floor the room is on, 0 at the top, and the storeys under it.
+        let floor: Int
+        let under: Int
+        /// Friends by how many storeys down they live, and the ones over a friend's room by floor.
+        let below: [Int: Friend]
+        let above: [Int: Friend]
+        /// The viewer's own room at the top, over a friend's.
+        let ghost: Scene?
+
+        init(_ home: Home, plain: HallLook, person: (String?) -> Cells?) {
+            func friends(_ of: [Int: Neighbor]) -> [Int: Friend] { of.mapValues { Friend(lit: $0.lit, look: $0.card.look) } }
+            hall = home.hall?.look ?? plain
+            depth = home.layout.floorRows
+            floor = home.storey
+            let below = Room.below(floor, home.neighbors, storeys: hall.floors)
+            under = below.count
+            self.below = friends(below.homes)
+            above = friends(Room.above(floor, home.neighbors))
+            ghost = home.building.map { building in
+                building.home?.scene(person: person(building.me.look), sky: home.sky) ?? Self.bare(building.me.look, home.sky, person)
+            }
+        }
+
+        /// A viewer who has never been in their own room still has one up there.
+        private static func bare(_ look: String?, _ sky: Sky, _ person: (String?) -> Cells?) -> Scene {
+            var scene = Scene(outlook: Outlook(sky))
+            scene.person = person(look)
+            scene.still = true
+            return scene
+        }
+    }
+
+    /// The building round a room, painted. Where each sheet goes is in cells from the room's back corner.
+    struct Surround {
+        /// Friends' floors under the room, the nearest last: a warm window's light reaches a little over the edge of its storey.
+        let floors: [Sheet]
+        /// Over a friend's room: what stands behind the viewer's own, that room, and the walls in front of it.
+        let above: [Sheet]
+    }
+
+    static func paint(_ around: Around, head: (String?) -> Cells?) -> Surround {
+        let floors = around.below.sorted { $0.key > $1.key }.map { down, friend in
+            floor(around.hall, depth: around.depth, under: around.under, down: down, lit: friend.lit, head: head(friend.look))
+        }
+        guard around.floor > 0, let ghost = around.ghost else { return Surround(floors: floors, above: []) }
+        let glass = glass(depth: around.depth, floor: around.floor, homes: around.above.mapValues { ($0.lit, head($0.look)) })
+        // Their own room is as many storeys up as the friend's is down.
+        var own = paint(ghost, scale: 3).sheet
+        own.lift(Double(around.floor) * storey)
+        return Surround(floors: floors, above: [glass.behind, own] + (glass.front.map { [$0] } ?? []))
+    }
+}
+
 /// The hall and its block (`World.swift`): inside `Room` that name is the room's own.
 typealias Hallway = World
 
@@ -104,6 +167,8 @@ private extension Room.Cells {
 }
 
 private extension Room.Sheet {
+    mutating func lift(_ cells: Double) { from.y -= cells }
+
     /// A drawing in the plane of a wall, a cell of it to a cell of the room.
     mutating func lay(_ cells: Room.Cells, on plane: Room.Plane, x: Double, y: Double, opacity: Double = 1) {
         let inks = cells.palette.map { Room.Ink($0, opacity) }

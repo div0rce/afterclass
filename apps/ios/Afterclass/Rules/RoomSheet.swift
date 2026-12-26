@@ -37,7 +37,7 @@ extension Room {
         /// Pixels to a cell of the room, along each side.
         let scale: Int
         /// Where the sheet's first pixel is, in cells from the back corner.
-        let from: Dot
+        var from: Dot
         /// 0xAARRGGBB, multiplied: what a picture on the screen is made of.
         var dots: [UInt32]
 

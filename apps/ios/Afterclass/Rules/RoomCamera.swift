@@ -15,10 +15,6 @@ extension Room {
         func under(_ point: Dot, _ world: World) -> Dot { Dot(x: (point.x - x) / k - world.ox, y: (point.y - y) / k - world.oy) }
         /// Where the room's back corner is on the screen.
         func corner(_ world: World) -> Dot { Dot(x: x + world.ox * k, y: y + world.oy * k) }
-
-        static func mix(_ a: Camera, _ b: Camera, _ t: Double) -> Camera {
-            Camera(k: a.k + (b.k - a.k) * t, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
-        }
     }
 
     /// The board a room is moved on: its screen, its drawing and how far along the building it reaches.
