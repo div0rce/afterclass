@@ -265,6 +265,26 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
     expect(shell('Router.swift')).toContain('made.leave = { [weak self] in self?.backOut(of: here) ?? false }');
   });
 
+  it('no request waits for the web view to say its cookies: one keeper has them, and waits for them only so long', () => {
+    // Dec 26: every request asked WebKit first, with no limit, and the arcade and the room never came up after a while on the feed.
+    const swift = readdirSync(fileURLToPath(new URL('../../../ios/Afterclass', import.meta.url)), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.swift'));
+    expect(swift).toContain('Rules/Keeper.swift');
+    // `Rehearsal` puts a made-up player's session in, as signing in on a page would.
+    const asking = swift.filter((file) => /allCookies\b|getAllCookies|setCookie\(|httpCookieStore/.test(shell(file)));
+    expect(asking.sort()).toEqual(['Rehearsal.swift', 'WebCookies.swift']);
+    expect(shell('API.swift')).toContain('guard let all = try await Keeper.shared.all() else { throw Refusal.unreached }');
+    // Nor does an answer that is already in wait for the web view to store what came with it.
+    expect(shell('API.swift')).toMatch(/\n {8}keep\(response, from: url\)\n/);
+    expect(shell('Session.swift')).toContain('if (try? await cookies.all()) == nil { unreached = who == .unknown }');
+  });
+
+  it('a page loads once the web view has the session Swift just began or ended, so it is never the last player\'s', () => {
+    const open = /func open\(_ url: URL\) \{[\s\S]*?\n {4}\}\n/.exec(shell('Browser.swift'))?.[0] ?? '';
+    expect(open).toMatch(/guard Keeper\.shared\.storing else \{ return _ = view\.load[\s\S]*await Keeper\.shared\.stored\(\)\s+if !Task\.isCancelled/);
+    // Nothing loads a page past it.
+    expect(shell('Browser.swift').match(/view\.load\(/g)).toHaveLength(2);
+  });
+
   it('an answer for the last player is dropped, and a page put away is let go', () => {
     expect(shell('Session.swift')).toContain('asked == turn else { return }');
     expect(shell('Browser.swift')).toContain('addScriptMessageHandler(Ear(self)');
