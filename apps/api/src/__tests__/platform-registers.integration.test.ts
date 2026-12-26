@@ -26,8 +26,8 @@ const pass = (): Promise<void> => (world.app as unknown as { runRegisters: () =>
 const later = async (ms: number): Promise<void> => { world.clock.now += ms; await pass(); };
 const sale = (id: string, total: number, over: Partial<FakeOrder> = {}): FakeOrder => ({ id, closedAt: iso(0), total, discounts: [US], ...over });
 
-async function start(): Promise<{ state: string; cookie: string }> {
-  const res = await world.app.inject({ method: 'POST', url: `${base}/register`, headers: { host: PLATFORM_HOST, 'content-type': 'application/json' }, payload: '{}' });
+async function start(token = TOKEN): Promise<{ state: string; cookie: string }> {
+  const res = await world.app.inject({ method: 'POST', url: `/api/v1/partners/plan/${token}/register`, headers: { host: PLATFORM_HOST, 'content-type': 'application/json' }, payload: '{}' });
   expect(res.statusCode, res.body).toBe(200);
   const url = new URL(res.json<{ url: string }>().url);
   expect(url.origin + url.pathname).toBe('https://connect.squareupsandbox.com/oauth2/authorize');
@@ -118,9 +118,7 @@ describe('connecting a register', () => {
     const plan = await prisma.sponsorPlan.findFirstOrThrow();
     const second = await prisma.sponsor.create({ data: { name: 'Second Griddle', category: 'food', createdByUserId: dean.userId } });
     await prisma.sponsorPlan.create({ data: { ...plan, id: undefined, sponsorId: second.id, stripeSubscriptionId: 'sub_made_up_2', manageHash: planTokenHash(other) } });
-    const res = await world.app.inject({ method: 'POST', url: `/api/v1/partners/plan/${other}/register`, headers: { host: PLATFORM_HOST, 'content-type': 'application/json' }, payload: '{}' });
-    const cookie = `ac_register=${res.cookies.find((c) => c.name === 'ac_register')?.value}`;
-    const state = new URL(res.json<{ url: string }>().url).searchParams.get('state') ?? '';
+    const { state, cookie } = await start(other);
     expect(await comeBack({ state, code: square.code() }, cookie)).toBe(`/partners/plan/${other}?register=taken`);
     expect(await prisma.sponsorRegister.findMany({ select: { sponsorId: true } })).toEqual([{ sponsorId: shopId }]);
     expect(square.revoked).toHaveLength(0);
@@ -128,9 +126,13 @@ describe('connecting a register', () => {
     square.orders = [sale('o1', 1000)];
     await pass();
     expect((await month())?.sales).toMatchObject({ orders: 1 });
-    // Two at the same moment: the database holds the rule too.
-    const row = await prisma.sponsorRegister.findFirstOrThrow();
-    await expect(prisma.sponsorRegister.create({ data: { ...row, sponsorId: second.id } })).rejects.toThrow();
+    // Two at the same moment: one is connected and the other is told, whichever comes first.
+    for (let i = 0; i < 5; i++) {
+      await prisma.sponsorRegister.deleteMany();
+      const [a, b] = [await start(), await start(other)];
+      const said = await Promise.all([a, b].map((s) => comeBack({ state: s.state, code: square.code() }, s.cookie)));
+      expect(said.map((to) => to.split('=')[1]).sort()).toEqual(['on', 'taken']);
+    }
   });
 
   it('REGISTER-5: the sign-in is dropped by itself once the plan is over', async () => {
