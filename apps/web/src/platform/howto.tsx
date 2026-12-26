@@ -80,8 +80,11 @@ function useRow(): { readonly ref: RefObject<HTMLDivElement | null>; readonly tu
   return { ref, turn };
 }
 
-/** The sheet itself: the how-to's cards in a row, over the whole screen. Closing it by any way (its last key, the cross, Escape) calls `onClose`. */
-export function HowSheet({ title, cards, onClose }: { readonly title: string; readonly cards: readonly HowCard[]; readonly onClose: () => void }): ReactElement {
+/**
+ * The sheet itself: the how-to's cards in a row, over the whole screen. Closing it by any way (its last
+ * key, the cross, Escape) calls `onClose`; the last key alone calls `onLast` first, inside the press.
+ */
+export function HowSheet({ title, cards, last = 'Got it', onLast, onClose }: { readonly title: string; readonly cards: readonly HowCard[]; readonly last?: string | undefined; readonly onLast?: () => void; readonly onClose: () => void }): ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
   const { ref, turn } = useRow();
   useEffect(() => {
@@ -131,11 +134,15 @@ export function HowSheet({ title, cards, onClose }: { readonly title: string; re
                     className="fd-key"
                     onClick={() => {
                       feel('tap');
-                      if (final) close();
-                      else turn(1);
+                      if (!final) {
+                        turn(1);
+                        return;
+                      }
+                      close();
+                      onLast?.();
                     }}
                   >
-                    {final ? 'Got it' : 'Next'}
+                    {final ? last : 'Next'}
                   </button>
                 </div>
               </Card>
@@ -158,13 +165,19 @@ export interface HowProps<K extends HowId> {
   readonly data?: HowData[K] | null;
   /** False where the player is in the middle of something else: the key is there and nothing opens by itself. */
   readonly unasked?: boolean;
+  /** The last card's key, where it leads into a game: "Play" instead of "Got it". */
+  readonly last?: string;
+  /** What that key does besides closing. It runs inside the press, so a phone will bring its keyboard up for it. */
+  readonly onLast?: () => void;
+  /** In the top right corner of the stage it is put in, instead of beside the words it explains. */
+  readonly corner?: boolean;
 }
 
 /**
  * The "?" key of a how-to, and the how-to behind it. Put it beside the thing it explains. It opens
  * unasked the first time its subject matters to the player, and on every press of the key.
  */
-export function How<K extends HowId>({ id, data: given, unasked = true }: HowProps<K>): ReactElement {
+export function How<K extends HowId>({ id, data: given, unasked = true, last, onLast, corner = false }: HowProps<K>): ReactElement {
   const topic: Topic<HowData[K]> = TOPICS[id];
   const loaded = useApi<HowData[K]>(given === undefined ? topic.path : null);
   const data = given === undefined ? loaded.data : given;
@@ -178,20 +191,29 @@ export function How<K extends HowId>({ id, data: given, unasked = true }: HowPro
   const [asked, setAsked] = useState(false);
   const [left, setLeft] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  /** The last key led on into the game: the game has the focus, and it stays there. */
+  const on = useRef(false);
   const ready = data !== null && data !== undefined;
   const open = ready && (asked || (unasked && !left && opensUnasked(topic, data, seen)));
   const closed = useCallback((): void => {
     markHowSeen(id);
     setAsked(false);
     setLeft(true);
-    opener.current?.focus();
+    if (!on.current) opener.current?.focus();
+    on.current = false;
   }, [id]);
+  const into = onLast
+    ? () => {
+        on.current = true;
+        onLast();
+      }
+    : undefined;
   return (
     <>
-      <button ref={opener} type="button" className="ht-key" aria-label={topic.title} aria-haspopup="dialog" disabled={!ready} onClick={() => setAsked(true)}>
+      <button ref={opener} type="button" className={corner ? 'ht-key ht-key--corner' : 'ht-key'} aria-label={topic.title} aria-haspopup="dialog" disabled={!ready} onClick={() => setAsked(true)}>
         <span aria-hidden="true">?</span>
       </button>
-      {open ? <HowSheet title={topic.title} cards={topic.cards(data)} onClose={closed} /> : null}
+      {open ? <HowSheet title={topic.title} cards={topic.cards(data)} last={last} {...(into ? { onLast: into } : {})} onClose={closed} /> : null}
     </>
   );
 }

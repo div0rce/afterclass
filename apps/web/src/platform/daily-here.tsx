@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactEl
 import { createPortal, flushSync } from 'react-dom';
 import Link from 'next/link';
 import type { daily } from '@quad/core';
-import { DailyRoom } from './daily';
+import { DailyRoom, firstTime } from './daily';
 import { Sprite } from './pixels';
 import { usePlayer } from './player';
 
@@ -51,7 +51,8 @@ export function PlayHere({ campus = null, onClosed, children, ...link }: {
     // All of this inside the tap: a phone only brings its keyboard up for a focus made by a touch.
     flushSync(() => setOpen(true));
     dialog.current?.showModal();
-    dialog.current?.querySelector<HTMLInputElement>('.daily-hold')?.focus({ preventScroll: true });
+    // A first game opens on its cards, with nothing to type into yet.
+    if (!firstTime(player)) dialog.current?.querySelector<HTMLInputElement>('.daily-hold')?.focus({ preventScroll: true });
   };
 
   useEffect(() => {

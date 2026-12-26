@@ -9,6 +9,7 @@
 // The season is the calendar's, so the walk moves it: it rewrites the games file the stack reads
 // (AFTERCLASS_GAMES_FILE, the same file for the API and the web app), and puts it back whatever happens.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { cornerKey, howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 
 const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -60,8 +61,9 @@ export async function walkValentine(t) {
   };
 
   const contexts = [];
-  const person = async (handle) => {
+  const person = async (handle, { first = false } = {}) => {
     const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    if (!first) await howTosSeen(context);
     contexts.push(context);
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
@@ -103,7 +105,7 @@ export async function walkValentine(t) {
     await says(visitor.page, 'Sign in to play.');
     await look(visitor.page, 'visitor');
 
-    const ana = await person(`vda${run}`);
+    const ana = await person(`vda${run}`, { first: true });
     // First run asks a new account its age. An account from before it did is asked here.
     await sql('UPDATE "User" SET "adultAttestedAt" = NULL WHERE id = $1', [ana.id]);
     const ben = await person(`vdb${run}`);
@@ -112,6 +114,14 @@ export async function walkValentine(t) {
     await says(ana.page, 'Valentine is 18 and over.');
     await look(ana.page, 'age');
     await key(ana.page, '18 or older').click();
+    // The first time she can play, the game says what it is, once (docs/FRONTEND.md §9b-3).
+    const intro = ana.page.locator('dialog.ht[open]');
+    await intro.waitFor();
+    check('valentine: the first time in, it says what it is', (await intro.getAttribute('aria-label')) === 'How Valentine works' && (await intro.locator('.fd-card').count()) === 3);
+    await intro.getByRole('button', { name: 'Close' }).click();
+    await until(() => intro.count(), (n) => n === 0);
+    const hung = await cornerKey(ana.page, 'How Valentine works');
+    check('valentine: its "?" is on the game, clear of the bar and of its words', hung.ok, JSON.stringify(hung));
     await says(ana.page, 'Day 3.');
     check('valentine: a player starts with a blank heart, today\'s game, and joining apart from it', (await ana.page.locator('.vl-heart [data-done]').count()) === 0 && (await key(ana.page, 'Get matched').count()) === 1);
     await look(ana.page, 'home');

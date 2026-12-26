@@ -271,7 +271,7 @@ Rules that hold in every arrangement:
 
 ### 9b. First run (`/start`, `/signin`)
 
-First run is **one flow, read left to right**, that ends in the app. It shows what Afterclass is, and signing in is one of its steps, not a second thing after an introduction. It **explains Afterclass and teaches no game**: each game does that itself, the first time it is opened. It is watched and tapped, not read: no screen has more than about twenty words (`first-run.test.tsx` counts them). There is no way out of it into a list of games.
+First run is **one flow, read left to right**, that ends in the app. It shows what Afterclass is, and signing in is one of its steps, not a second thing after an introduction. It **explains Afterclass and teaches no game**: each game does that itself, the first time it is opened (§9b-3). It is watched and tapped, not read: no screen has more than about twenty words (`first-run.test.tsx` counts them). There is no way out of it into a list of games.
 
 Code: `src/platform/start.tsx` (the flow and its steps), `sign-in.tsx` (the email, the code and the emailed link), `first.tsx` (the frame every screen is drawn in), `first-frame.ts` (how that frame makes room for a keyboard), `first-back.ts` (what going back does), `lounge.tsx` and `lounge-art.tsx` (the scene), `setup.ts` (who is sent back here, and which step they are shown); styles `start.css` (`st-`) and `lounge.css` (`lg-`).
 
@@ -337,6 +337,27 @@ A rule a player has to know is not printed on the page it belongs to. It is a **
 The cards are written in `howto-topics.tsx`, one function a topic. A room's key sits in the corner of its marquee (`Room`'s `how`). The rooms above print none of what their cards say: what stays on the page is what is true right now (seats filled, today's listings against the caps, when a new account can trade) and the one line of consent beside "Let crews find me". The browser scripts mark every how-to seen from one list (`scripts/how-tos.mjs`), and `howto.test.tsx` fails when a topic is missing from it, from this table or from every page.
 
 The streak how-to carries all five of the server's streak rules (`streakRules`), one card each. The freeze spending rule is said on its second card, in a picture and a line, because a freeze is spent without asking.
+
+### 9b-3. A game's own first cards (`src/platform/game-topics.tsx`, `game-scenes.tsx`)
+
+First run explains Afterclass and teaches no game (§9b). A game is explained **at its own door, the first time a player opens it**, and after that behind the "?" key in the top right corner of its stage. It is a how-to like the others (§9b-2: the same sheet, marks, limits on words, and list for the browser scripts), with four rules of its own:
+
+- **Three cards**: what you do, what makes it good, how it ends. A poster word is at most six letters, so it stays on one line on the smallest phone.
+- **The reader is in the picture.** Every scene but the Squirrels thief stars the player's own character, with the same friends first run introduced (`regulars.ts`). They play, laugh and look surprised; nobody jumps or throws a hand up.
+- **Only when there is something to do, and never over a game that has begun**: today's game not started yet, a hand left to throw, a match not running, an event that is not over. Somebody with no account came to play a friend's link, so for them nothing opens by itself: Daily and Squirrels show the key.
+- **The last key can be the start.** Today's game, pressed on the feed or the arcade, normally starts at once (`DAILY.md`, The page). The first time, it opens on its cards with no clock running, and their last key, "Play", starts it inside that press, so the phone's keyboard comes up as it does for everyone else. RPS ends on "Play" too, on the hand to throw. The others end on "Got it".
+
+| Game | Opens unasked when | Cards | Numbers from |
+| --- | --- | --- | --- |
+| `daily` | a player has not started today's game | 10s (how many prompts, how long each), Rare (fewer said it, more points), Once (one go a day, scored at campus midnight, and what it pays) | `GET /api/v1/daily` ([DAILY.md](DAILY.md)); the least and most points are `MIN_POINTS` and `MAX_POINTS` |
+| `rps` | the quick match is open and a hand is left today | Throw (three throws, locked in), Meet (another student's hand, never a bot), Take (more throws won takes it; a hand with nobody to meet waits) | `GET /api/v1/quick` ([FEED.md](FEED.md) §7.6); the size of a hand is `quick.HAND` |
+| `squirrels` | a player is in the lobby | Tap (squirrels want your fries, and how many you have), Acorns (what taps drop and what they buy; the hoodie is a student), Empty (the first empty tray loses, and what happens at time) | `GET /api/v1/duels/squirrels` ([SQUIRRELS.md](SQUIRRELS.md)); the tray and the clock are `FRIES` and `REGULATION_MS` |
+| `blackout` | the event is not over | Dark (every hall, every night), Lit (any play lights one window), Side (one campus, no switching) | `GET /api/v1/blackout` ([BLACKOUT.md](BLACKOUT.md)) |
+| `hunt` | a hunt is on or announced | Spots (how many, and that each says where it is), Tap (the tag or its code), Set (the bonus item, drawn) | `GET /api/v1/hunt` ([DROPS.md](DROPS.md)) |
+| `bracket` | it is announced or being voted on | Field (how many are in it), Vote (one in each matchup, and it stands), Round (a new one each day) | `GET /api/v1/bracket` ([BRACKET.md](BRACKET.md)) |
+| `valentine` | the season is open and the player can play | A day (a small game a day), Join (when matches come out), Yours (who sees the contact, and leaving) | `GET /api/v1/valentine` ([VALENTINE.md](VALENTINE.md)) |
+
+Quad's own is its practice round, played on a small board of its own ([GAMEPLAY.md](GAMEPLAY.md) §11). A new game adds its row here, its topic, its key on its page (`<How id="…" corner />`) and its line in `scripts/how-tos.mjs`; `howto.test.tsx` fails when any of them is missing, and the platform suite opens each one as somebody new.
 
 ### 9c. Getting around Afterclass
 

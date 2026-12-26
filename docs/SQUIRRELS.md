@@ -52,7 +52,7 @@ A sent squirrel takes 1.8 seconds to cross the walk, in sight of both players. S
 
 The lobby is the lawn, the six sends with their prices, and Play. A tap on a send says what it does in a few words. The deck is kept in the browser (`ac.squirrels.deck`) and goes to the server only with a request to play.
 
-A match is the lawn and one row of four keys. In a player's first seconds one line says "Tap squirrels before they reach your fries", until the first tap, and then "Spend acorns to send one", until the first send. There is no tutorial.
+A match is the lawn and one row of four keys. In a player's first seconds one line says "Tap squirrels before they reach your fries", until the first tap, and then "Spend acorns to send one", until the first send. The first time a player opens the lobby, three picture cards say what the game is; after that they are behind the "?" on the lawn ([FRONTEND.md](FRONTEND.md) §9b-3).
 
 Keys, for a desktop: Space taps the squirrel nearest the tray, 1 to 4 send.
 

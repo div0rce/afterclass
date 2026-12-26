@@ -48,6 +48,18 @@
   opacity: 0.3;
 }
 
+/* On a game's stage: its top right corner, over the art, in the stage's own ink. */
+.ht-key--corner {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+}
+
+.ht-key--corner > span {
+  opacity: 1;
+}
+
 /* The sheet: the whole screen, ink, with the row in a phone's width in the middle. */
 .ht {
   position: fixed;
@@ -62,6 +74,8 @@
   border: 0;
   background: var(--ink, #0b0d1c);
   color: var(--paper, #f7f4ea);
+  /* It opens from inside a page, and some of those set their words in the middle. A card's never are. */
+  text-align: start;
   overflow: hidden;
 }
 
@@ -95,7 +109,8 @@
   display: none;
 }
 
-.ht-row:focus-visible {
+/* The row is held by the keyboard's focus while it is read, whatever ring the page it opened from draws. */
+.ht-room > .ht-row:focus-visible {
   outline: none;
 }
 
@@ -159,7 +174,7 @@
 
 .ht-pips .is-done,
 .ht-pips .is-here {
-  background: var(--room);
+  background: var(--ht-lamp, var(--room));
 }
 
 .ht-pips .is-here {
@@ -173,7 +188,12 @@
 }
 
 .ht-keys .fd-key {
+  /* A card set at night is nearly the ink its words stand on: what is pressed takes the lamp's color. */
+  --fd-edge: color-mix(in srgb, var(--ht-lamp, var(--room)) 56%, #000);
+
   flex: 1;
+  background: var(--ht-lamp, var(--room));
+  color: var(--ht-lamp-ink, var(--room-ink));
 }
 
 .ht-back {

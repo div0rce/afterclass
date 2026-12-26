@@ -15,6 +15,7 @@ import { api, useApi } from './api';
 import { usePlayer } from './player';
 import { PushAsk, RemindAsk } from './app';
 import { AskScene, DailyScene, DozeScene } from './daily-art';
+import { How, howSeen } from './howto';
 import { Gate, Notice, Pills, Section, SignInLink, Tickets, roomStyle } from './ui';
 
 type State = daily.DailyState;
@@ -259,6 +260,7 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
   return (
     <>
       <section className="daily-stage" data-screen="done" aria-label={`Your result, ${dayLabel(result.day)}`}>
+        <How id="daily" data={state} corner />
         <p className="daily-total">
           <span className="ac-sr">Score </span>
           <strong>{result.score}</strong>
@@ -446,8 +448,15 @@ export interface Here {
 }
 
 /**
+ * A player's first time at the game, as far as this browser knows: its cards are shown before a clock
+ * runs (docs/FRONTEND.md §9b-3). Somebody with no account came to play a friend's link, and plays.
+ */
+export const firstTime = (player: unknown): boolean => Boolean(player) && howSeen('daily') === false;
+
+/**
  * The game. On its page it opens on its artwork and a Start key. Played `here`, over the screen its
- * key was pressed on, that press was the start: the first prompt is asked for at once.
+ * key was pressed on, that press was the start: the first prompt is asked for at once. The one press
+ * that starts nothing by itself is a player's first: the game says what it is, and "Play" starts it.
  */
 export function DailyRoom({ here }: { readonly here?: Here } = {}): ReactElement {
   const { player } = usePlayer();
@@ -503,7 +512,7 @@ export function DailyRoom({ here }: { readonly here?: Here } = {}): ReactElement
     if (seated === undefined) return;
     let active = true;
     const first = (): boolean => {
-      const go = inPlace && !begun.current;
+      const go = inPlace && !begun.current && !firstTime(player);
       begun.current = true;
       return go;
     };
@@ -591,6 +600,12 @@ export function DailyRoom({ here }: { readonly here?: Here } = {}): ReactElement
     await load(seatQuery(campus, token));
   };
 
+  /** Start, from a key: the focus moves inside the press, which is what brings a phone's keyboard up. */
+  const play = (): void => {
+    hold.current?.focus({ preventScroll: true });
+    void start();
+  };
+
   const campusSlug = player ? player.university.slug : (campus ?? '');
   const signedOutNoCampus = player === null && !campus;
 
@@ -619,7 +634,7 @@ export function DailyRoom({ here }: { readonly here?: Here } = {}): ReactElement
   return (
     <div className="ac-room daily" style={roomStyle('daily')}>
       {inPlace ? null : <title>Daily · Afterclass</title>}
-      {state?.status === 'playing' ? <input ref={hold} className="ac-sr daily-hold" aria-label="Next answer" autoComplete="off" tabIndex={-1} /> : null}
+      {state?.status === 'playing' || state?.status === 'ready' ? <input ref={hold} className="ac-sr daily-hold" aria-label="Next answer" autoComplete="off" tabIndex={-1} /> : null}
       <Gate loading={player === undefined || !ready} error={error} signedOut={signedOutNoCampus}>
         {missing || !state || state.status === 'closed' ? (
           <>
@@ -640,6 +655,7 @@ export function DailyRoom({ here }: { readonly here?: Here } = {}): ReactElement
             {state.status === 'ready' ? (
               <section className="daily-stage" data-screen="start">
                 <h1 className="daily-name">Daily</h1>
+                <How id="daily" data={state} unasked={!state.guest} last="Play" onLast={play} corner />
                 <DailyScene />
                 <div className="daily-front">
                   <p className="daily-line">Say what nobody else says.</p>
@@ -659,7 +675,7 @@ export function DailyRoom({ here }: { readonly here?: Here } = {}): ReactElement
                       </li>
                     )}
                   </ul>
-                  <button type="button" className="daily-key daily-key--big" disabled={busy} onClick={() => void start()}>
+                  <button type="button" className="daily-key daily-key--big" disabled={busy} onClick={play}>
                     Start
                   </button>
                   {state.guest ? <p className="daily-small">Guest game. Sign in with a {state.campus} email today to keep your score.</p> : null}

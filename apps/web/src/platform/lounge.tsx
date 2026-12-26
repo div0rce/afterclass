@@ -7,18 +7,13 @@
 // all.
 import './lounge.css';
 import { useState, useSyncExternalStore, type ReactElement } from 'react';
-import { character } from '@quad/core';
-import { NobodySitting, Person, picksOf, type Over } from './character';
+import { NobodySitting, Person, type Over } from './character';
 import { Arrow, Board, Confetti, DailyScreen, DormScreen, FACE_Y, HA_AT, Ha, PICTURES, PIECE_KEYS, SEATS, SignScreen, Snow, Stage, WORLD, YOURS, pixelsOf, type Piece } from './lounge-art';
+import { BLINK, FRIENDS, GRIN, LAUGH, OOPS } from './regulars';
 
 /** How long a beat lasts, and the one a still picture shows. */
 const BEAT_MS = 380;
 export const STILL = 9;
-
-/** A starting person in other colors, so nobody who sits down finds themselves already on the couch. */
-const dressed = (starter: number, colors: Over): string => character.encode({ ...picksOf(character.STARTERS[starter]!), ...colors });
-/** The three who are always here. */
-export const FRIENDS = [dressed(8, { hairColor: 17, topColor: 5 }), dressed(2, { hatColor: 9, topColor: 4 }), dressed(9, { topColor: 12 })] as const;
 
 /**
  * What somebody on the couch is doing. They sit, with a phone in their hands or without one, and the rest is
@@ -30,15 +25,12 @@ export interface Act {
   /** Laughing out loud: it is spelled out beside whoever is at an end of the couch. */
   readonly ha?: boolean;
 }
-const BLINK: Over = { eyes: 6 };
-const LAUGH: Over = { eyes: 5, mouth: 12 };
-const GRIN: Over = { eyes: 5, mouth: 4 };
 
 const play: Act = { pose: 'play' };
 const blink: Act = { pose: 'play', over: BLINK };
 const smirk: Act = { pose: 'play', over: { mouth: 7 } };
 const smile: Act = { pose: 'play', over: { mouth: 0 } };
-const oops: Act = { pose: 'play', over: { eyes: 9, mouth: 3 } };
+const oops: Act = { pose: 'play', over: OOPS };
 const grin: Act = { pose: 'play', over: GRIN };
 const hehe: Act = { pose: 'play', over: LAUGH };
 const haha: Act = { pose: 'play', over: LAUGH, ha: true };
