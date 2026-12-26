@@ -20,7 +20,8 @@ const missed = new Set(only);
 const wanted = (name) => {
   missed.delete(name);
   // The first launch on a fresh phone is slow, so it is always made.
-  return only.size === 0 || only.has(name) || name === 'first';
+  // A phone of another size is woken when a picture on it is asked for.
+  return only.size === 0 || only.has(name) || name === 'first' || [...only].some((one) => name === `the ${one.split('-').pop()} phone`);
 };
 /** How long a screen has before its picture, in milliseconds. */
 const SCREEN = 9000;
@@ -332,6 +333,8 @@ for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
     await shoot(phone, `swift-passing-many-${size}`, SCREEN, {}, '-rehearse-open', '/passing');
     // The room's art is worked out the first time it is opened on a phone, which a slow Mac takes a while over.
     for (const [i, name] of ['room-pieces', 'room-hold', 'room-friend'].entries()) await room(name, phone, i === 0 ? 20000 : SCREEN, `-${size}`);
+    // First run's scene stands behind a panel, so what shows of it is another part on every size of phone.
+    for (const [i, step] of ['welcome', 'name', 'year'].entries()) await shoot(phone, `swift-start-${step}-${size}`, i === 0 ? 20000 : SCREEN, {}, '-rehearse-open', '/start', '-rehearse-part', step);
   });
 }
 await browser.close();

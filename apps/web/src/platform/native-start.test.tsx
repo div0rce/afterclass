@@ -218,6 +218,15 @@ describe('first run in the iPhone app', () => {
     await expect(lines(ANSWERS())).toMatchFileSnapshot('../../../ios/Checks/start.json');
   });
 
+  it('makes room for the keyboard as a field is touched, and not once iOS says it is up', () => {
+    const steps = swift('StartSteps.swift');
+    // A field with a touch of its own would take the keyboard first and be stood on by it.
+    expect(steps.match(/\bTextField\(/g)).toHaveLength(4);
+    expect(steps.match(/\.modifier\(Field\(typing: \$typing, keyboard: keyboard/g)).toHaveLength(4);
+    expect(steps.match(/onTapGesture/g)).toHaveLength(1);
+    expect(steps).toMatch(/await keyboard\.ask\(\)\s+typing = true/);
+  });
+
   it('says it in the site\'s own words', () => {
     // What each side wrote between quotes or tags, with what is filled in later left open.
     const said = ['start.tsx', 'sign-in.tsx', 'first.tsx', 'texts.tsx', 'lounge.tsx', 'lounge-art.tsx'].map(site).join('\n').replace(/&rsquo;|&apos;/g, "'").replace(/<\/?(?:Link|a)\b[^>]*>/g, '').replace(/\s+/g, ' ');
