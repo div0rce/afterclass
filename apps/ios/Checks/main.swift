@@ -1,6 +1,6 @@
 // The shell's rules about where a tap goes and which cookie goes with a request, run without a phone (docs/IOS.md §4):
-//   swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks
-// Run it from the root of the repository: it reads the character art and the site's pictures from there.
+//   swiftc -O apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks
+// Run it from the root of the repository: it reads the art and the site's pictures from there.
 import Foundation
 
 func at(_ address: String) -> URL { URL(string: address)! }
@@ -36,6 +36,11 @@ check("and to nothing else", MainTab.move(to: "/events", from: .arcade, over: tr
 check("a page further in opens where it was tapped", MainTab.move(to: "/room/visit", from: .feed, drawn: drawn) == .here)
 check("a look-alike path is no tab", MainTab.move(to: "/roommates", from: .feed, drawn: drawn) == .here)
 check("a path drawn in Swift opens in Swift", MainTab.move(to: "/notifications", from: .room, drawn: drawn) == .screen)
+// As `Drawn.has` asks it: the player's own room is a tab, anybody else's is a screen over the tab that is up.
+let rooms: (String) -> Bool = { Room.visited($0) != nil }
+check("a player's room opens in Swift from any tab", MainTab.allCases.allSatisfy { MainTab.move(to: "/room/sam", from: $0, drawn: rooms) == .screen })
+check("with a slash at the end too, as one screen", MainTab.move(to: "/room/sam/", from: .feed, drawn: rooms) == .screen && Room.visited(MainTab.trimmed("/room/sam/")) == "sam")
+check("the room itself is still its tab", MainTab.move(to: "/room", from: .feed, drawn: rooms) == .tab(.room) && MainTab.move(to: "/room/", from: .room, drawn: rooms) == .here)
 let you = Page(path: "/you"), shop = Page(path: "/shop")
 func site(_ path: String) -> Page { Page(path: path, web: URL(string: "https://example.test\(path)")) }
 check("a Swift screen opens over what is up", [you, site("/events")].showing(shop) == [you, site("/events"), shop])
@@ -99,6 +104,8 @@ check("the stand-in for an unknown look is a character", Figure(look: art.fallba
 
 streakChecks()
 showingChecks()
+worldChecks()
+await roomChecks()
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)
