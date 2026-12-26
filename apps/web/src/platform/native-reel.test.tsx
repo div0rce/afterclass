@@ -278,6 +278,25 @@ describe('the reel', () => {
     expect(read('Feed')).toMatch(/private var up: Bool \{.*deals\.open == nil \}/);
   });
 
+  // Each of these was off in the first pictures of the cards (PR 276).
+  it('sets what stands in a card as the site does', () => {
+    const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+    const [cards, scenes] = [read('../../../ios/Afterclass/FeedCards.swift'), read('../../../ios/Afterclass/FeedScenes.swift')];
+    // A frame that is only wide gives a throw or a tile the height of what is in it: squares are made as squares.
+    expect(cards + scenes).not.toMatch(/\.frame\(maxWidth: [^)]*\)\s*\.aspectRatio\(1/);
+    expect(read('feed.css')).toMatch(/\.fd-hand \{[^}]*grid-auto-columns: 56px/);
+    expect(scenes).toContain('.frame(maxWidth: 56).overlay { inside }');
+    // The score is as large as the site's, whatever the height of its face.
+    expect(scenes).toMatch(/\.fixedSize\(horizontal: false, vertical: true\)\s*\.frame\(height: type \* 0\.9\)/);
+    // A long word is one line, a crew's badge is round at the corners and headlines are balanced.
+    expect(scenes).toContain('min(share, 0.44 * CGFloat(Poster.fit(word)))');
+    expect(/\.ac-emblem \{[^}]*border-radius: (\d+)%/.exec(read('social.css'))?.[1]).toBe('22');
+    expect(scenes).toContain('static let round: CGFloat = 0.22');
+    expect(/\.fd-line \{[^}]*\}/.exec(read('feed.css'))?.[0]).toMatch(/line-height: 1\.1;[^}]*text-wrap: balance/);
+    expect(cards).toMatch(/Balanced \{ Text\(face\.line\).*Tight\(\)/);
+    expect(cards).toContain('.multiple(factor: 1.1)');
+  });
+
   it('lets the bus from a room drive off, with cards to show or only a refusal', () => {
     const feedFront = readFileSync(fileURLToPath(new URL('../../../ios/Afterclass/Feed.swift', import.meta.url)), 'utf8');
     expect(feedFront).toContain('.onChange(of: desk.reel != nil || desk.refused, initial: true)');

@@ -56,6 +56,8 @@ func reelChecks() {
     check("a hall stands in the middle with its foot just under the scene", abs(stands.minX + stands.width / 2 - 195) < 0.01 && stands.minX <= 0 && stands.maxX >= 390 && stands.maxY > 480)
     let wide: (String) -> Double = { Double($0.count) }
     check("a poster word breaks between words", Poster.lines("CORNER SLICE", width: 8, measure: wide) == ["CORNER", "SLICE"])
+    check("five letters of it fill the width, and a longer word is set smaller", Poster.fit("DAILY") == 1 && Poster.fit("CALL IT") == 1 && Poster.fit("ARCADE") == 5.0 / 6)
+    check("a line is set as narrow as it stays as short", Poster.narrowest(360) { $0 >= 212 } == 212 && Poster.narrowest(360) { $0 >= 360 } == 360 && Poster.narrowest(1) { _ in true } == 1)
     check("and inside one that is too wide", Poster.lines("MATCH TOMORROW", width: 5, measure: wide) == ["MATCH", "TOMOR", "ROW"])
 }
 

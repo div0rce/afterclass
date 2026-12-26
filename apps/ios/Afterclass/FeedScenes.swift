@@ -91,8 +91,8 @@ private struct ReelBoard: View {
             if scene.mystery == true { standing { Mystery(u: u) } } else if scene.art.hasPrefix("drop."), let item = scene.item { standing { ItemView(art: item) } }
             if let emblem = scene.emblem {
                 if scene.art.isEmpty {
-                    Emblem(emblem: emblem, size: 160)
-                        .background(Rectangle().fill(Look.ink).offset(x: 12, y: 12))
+                    Emblem(emblem: emblem, size: 160, edged: true)
+                        .background(RoundedRectangle(cornerRadius: 160 * Emblem.round).fill(Look.ink).offset(x: 12, y: 12))
                         .padding(.bottom, 32)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                 } else {
@@ -114,6 +114,8 @@ private struct ReelBoard: View {
     private func standing(@ViewBuilder _ what: () -> some View) -> some View {
         what()
             .frame(width: 112 * u, height: 112 * u)
+            // One shadow for the whole of it: without this each part of it throws its own.
+            .compositingGroup()
             .shadow(color: Look.ink, radius: 0, x: 6 * u, y: 6 * u)
             .position(x: size.width / 2, y: size.height - 216 * u)
     }
@@ -163,7 +165,7 @@ struct PosterWord: View {
 
     var body: some View {
         Canvas { context, size in
-            var type = min(size.width * share, size.height * 0.52)
+            var type = min(size.width * min(share, 0.44 * CGFloat(Poster.fit(word))), size.height * 0.52)
             if shop { type = min(type, size.width * 1.7 / CGFloat(Poster.span(word))) }
             func set(_ text: String) -> GraphicsContext.ResolvedText {
                 context.resolve(Text(text).font(.custom("LeagueGothic-Regular", fixedSize: type)).kerning(-0.01 * type).foregroundStyle(color))
@@ -192,10 +194,13 @@ private struct Mystery: View {
     }
 }
 
-/// A crew's emblem, edged in ink.
+/// A crew's emblem, with round corners. On its own it is edged in ink.
 private struct Emblem: View {
     let emblem: ReelEmblem
     let size: CGFloat
+    var edged = false
+    /// How round, as a share of its side (`.ac-emblem`).
+    static let round: CGFloat = 0.22
 
     var body: some View {
         ZStack {
@@ -203,8 +208,8 @@ private struct Emblem: View {
             if let art = emblem.art { ItemView(art: art) } else { Pixels(emblem.shape, size: size * 0.62).foregroundStyle(Color(hex: Paint.hex(emblem.fg))) }
         }
         .frame(width: size, height: size)
-        .clipped()
-        .overlay(Rectangle().strokeBorder(Look.ink, lineWidth: 4))
+        .clipShape(RoundedRectangle(cornerRadius: size * Self.round))
+        .overlay { if edged { RoundedRectangle(cornerRadius: size * Self.round).strokeBorder(Look.ink, lineWidth: 4) } }
     }
 }
 
@@ -223,7 +228,11 @@ private struct ScoreTray: View {
                 .foregroundStyle(Look.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+                // The face is taller than its line here, and a text held to less than its height is set smaller.
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(height: type * 0.9)
+            // Five square tiles and what is between them fill the tray.
+            let side = max(0, (min(320, size.width - 32) - 48) / CGFloat(max(1, score.tiles.count)))
             HStack(spacing: 8) {
                 ForEach(Array(score.tiles.enumerated()), id: \.offset) { _, tile in
                     Text(tile.points)
@@ -231,15 +240,13 @@ private struct ScoreTray: View {
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
                         .foregroundStyle(tile.tier == "none" ? Look.dim : Look.ink)
-                        .frame(maxWidth: .infinity)
-                        .aspectRatio(1, contentMode: .fit)
+                        .frame(width: side, height: side)
                         .background(Self.color(tile.tier), in: RoundedRectangle(cornerRadius: 12))
                 }
             }
             .padding(8)
             .background(Look.ink, in: RoundedRectangle(cornerRadius: 20))
             .background(RoundedRectangle(cornerRadius: 20).fill(paint.edge).offset(x: 8, y: 8))
-            .frame(maxWidth: 320)
         }
         .padding(16)
         .accessibilityElement(children: .ignore)
@@ -566,6 +573,12 @@ struct ThrowArt: View {
     }
 }
 
+/// A throw's place in a hand: a square, smaller when a long hand meets a narrow phone.
+struct ThrowPlace<Inside: View>: View {
+    @ViewBuilder let inside: Inside
+    var body: some View { Color.clear.aspectRatio(1, contentMode: .fit).frame(maxWidth: 56).overlay { inside } }
+}
+
 /// The other player's hand, laid on the scene in front of them.
 private struct TheirHand: View {
     let theirs, mine: [Throw]
@@ -575,14 +588,16 @@ private struct TheirHand: View {
             ForEach(Array(theirs.enumerated()), id: \.offset) { at, move in
                 let took = mine.indices.contains(at) && move.beats(mine[at])
                 let shape = RoundedRectangle(cornerRadius: 12)
-                ThrowArt(move: move, color: took ? 0xF7F4EA : Fill.ink)
-                    .frame(maxWidth: 56)
-                    .aspectRatio(1, contentMode: .fit)
-                    .background(took ? Look.ink : Look.paper, in: shape)
-                    .overlay(shape.strokeBorder(Look.ink, lineWidth: 4))
-                    .background(shape.fill(Look.ink).offset(x: 4, y: 4))
+                ThrowPlace {
+                    ThrowArt(move: move, color: took ? 0xF7F4EA : Fill.ink)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(took ? Look.ink : Look.paper, in: shape)
+                        .overlay(shape.strokeBorder(Look.ink, lineWidth: 4))
+                        .background(shape.fill(Look.ink).offset(x: 4, y: 4))
+                }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Against \(theirs.map(\.name).joined(separator: ", "))")
     }

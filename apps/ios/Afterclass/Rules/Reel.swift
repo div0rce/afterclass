@@ -493,6 +493,19 @@ enum Poster {
     /// How many letters a shop's name must fit on one line: its longest word, never fewer than four.
     static func span(_ name: String) -> Int { max(4, name.split(whereSeparator: \.isWhitespace).map(\.count).max() ?? 0) }
 
+    /// Five letters fill the width. A longer word is set smaller, so it stays whole.
+    static func fit(_ text: String) -> Double { min(1, 5 / Double(text.split(whereSeparator: \.isWhitespace).map(\.count).max() ?? 5)) }
+
+    /// The smallest whole width up to `room` that still holds, when every wider one does too.
+    static func narrowest(_ room: Int, holds: (Int) -> Bool) -> Int {
+        var (low, high) = (1, max(1, room))
+        while low < high {
+            let middle = (low + high) / 2
+            if holds(middle) { high = middle } else { low = middle + 1 }
+        }
+        return high
+    }
+
     /// The word set on lines no wider than `width`: broken between words, and inside one only when it is wider alone.
     static func lines(_ text: String, width: Double, measure: (String) -> Double) -> [String] {
         var lines: [String] = []

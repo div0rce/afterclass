@@ -101,11 +101,7 @@ struct ReelCardView: View {
 
     @ViewBuilder
     private func line(_ face: ReelFace) -> some View {
-        let words = Text(face.line)
-            .font(Look.display(24))
-            .foregroundStyle(Look.paper)
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
+        let words = Balanced { Text(face.line).font(Look.display(24)).foregroundStyle(Look.paper).multilineTextAlignment(.leading).modifier(Tight()) }
         if let to = face.to {
             Button { go(to) } label: { words }.buttonStyle(.plain).accessibilityAddTraits(.isHeader)
         } else {
@@ -150,6 +146,31 @@ struct ReelCardView: View {
     private func go(_ href: String) {
         desk.done(stop, card)
         router.open(href)
+    }
+}
+
+/// A text on as few lines as it needs, and those about as long as each other, so no word is left alone on the last.
+private struct Balanced: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        guard let room = proposal.width, room.isFinite, room >= 1 else { return text.sizeThatFits(.unspecified) }
+        let tall = text.sizeThatFits(ProposedViewSize(width: room, height: nil)).height
+        let width = Poster.narrowest(Int(room)) { width in
+            let size = text.sizeThatFits(ProposedViewSize(width: CGFloat(width), height: nil))
+            return size.height <= tall + 0.5 && size.width <= CGFloat(width) + 0.5
+        }
+        return CGSize(width: CGFloat(width), height: tall)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+
+/// The lines of a headline as close as the site sets them. Before iOS 26 they keep the face's own, wider.
+private struct Tight: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) { content.lineHeight(.multiple(factor: 1.1)) } else { content }
     }
 }
 
@@ -237,7 +258,7 @@ private struct HandRow: View {
         let thrown = play.mine
         HStack(spacing: 8) {
             ForEach(0 ..< (play.over && !play.gone ? thrown.count : asks), id: \.self) { at in
-                Group {
+                ThrowPlace {
                     if thrown.indices.contains(at) {
                         let took = theirs.indices.contains(at) && thrown[at].beats(theirs[at])
                         Button { takeBack(at) } label: {
@@ -254,10 +275,9 @@ private struct HandRow: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .frame(maxWidth: 56)
-                .aspectRatio(1, contentMode: .fit)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

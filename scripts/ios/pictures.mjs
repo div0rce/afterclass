@@ -277,23 +277,26 @@ if (fronts.includes('/feed')) {
   const file = fileURLToPath(new URL('../../apps/ios/Checks/reel.json', import.meta.url));
   const sent = JSON.parse(readFileSync(file, 'utf8'));
   const seen = new Set();
-  // One of each kind and drawing, and the played face of what is played in the card itself.
-  const cards = [...sent.feed.cards, ...sent.mix.cards].map((card, at) => ({ card, at })).filter(({ card: { kind, face } }) => !seen.has(`${kind} ${face.scene.art}`) && seen.add(`${kind} ${face.scene.art}`));
+  // One of each kind, drawing and hand to throw, and the played face of what is played in the card itself.
+  const cards = [...sent.feed.cards, ...sent.mix.cards].map((card, at) => ({ card, at })).filter(({ card: { kind, face, moment } }) => { const look = `${kind} ${face.scene.art} ${moment?.throws ?? 0}`; return !seen.has(look) && seen.add(look); });
+  // How much of one core a card takes while it is only looked at: on one where nothing moves and three where something does,
+  // and only once the app is done starting, or the start is what is counted.
+  const weighed = new Set(['blackout:1', 'week:quad', 'daily:1', 'm14']);
   const takes = [...cards.map((one) => ({ ...one, played: false })), ...cards.filter(({ card }) => card.call || card.match || card.moment?.throws > 0).map((one) => ({ ...one, played: true }))];
   for (const { card, at, played } of takes) {
     const name = `card-${at}-${card.id.replace(/\W+/g, '-')}${played ? '-played' : ''}`;
     await part(name, async () => {
       stop(PHONE);
       const pid = simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-cards', file, '-rehearse-card', String(at), ...(played ? ['-rehearse-play', 'YES'] : [])).trim().split(' ').pop();
-      await sleep(3000);
-      const before = worked(pid);
-      const since = Date.now();
-      await sleep(2000);
-      // How much of one core the card takes while it is only looked at.
-      const busy = Math.round((worked(pid) - before) / ((Date.now() - since) / 1000) * 100);
+      await sleep(6000);
       simctl('io', PHONE, 'screenshot', path.join(OUT, `${name}.png`));
       inLog(path.join(OUT, `${name}.png`), 900);
-      console.log(`${name}: ${busy}% of a core`);
+      if (weighed.has(card.id)) {
+        await sleep(6000);
+        const [before, since] = [worked(pid), Date.now()];
+        await sleep(4000);
+        console.log(`${name}: ${Math.round((worked(pid) - before) / ((Date.now() - since) / 1000) * 100)}% of a core`);
+      }
       if (gone(PHONE)) bad.push(`${name}: the app is gone`);
     });
   }
