@@ -39,6 +39,7 @@ enum Surfaces {
         ("market", ["market"]),
         ("notifications", ["notifications"]),
         ("partners", ["partners"]),
+        ("partners.deal", ["partners", "deal"]),
         ("partners.media-kit", ["partners", "media-kit"]),
         ("plus", ["plus"]),
         ("privacy", ["privacy"]),
