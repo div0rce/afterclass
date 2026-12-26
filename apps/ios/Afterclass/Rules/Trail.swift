@@ -8,6 +8,9 @@ struct Page: Hashable {
     var query: String?
     var web: URL?
 
+    /// How a page of the site is told from the others on its tab: by the address it was opened for, the front page by none.
+    static func mark(_ web: URL?) -> String { web?.absoluteString ?? "" }
+
     /// Signing in and setting up are over once they lead somewhere: the way back must not go through them again.
     var passing: Bool {
         web.map { Page.passes($0.path) } ?? false

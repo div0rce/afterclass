@@ -114,14 +114,14 @@ struct DailyRoom: View {
             if now == .active, account != nil, !game.playing, !game.busy { Task { await game.load() } }
         }
         .onChange(of: game.playing) { was, now in
-            router.bare(game, on: router.tab, now)
+            router.bare("/daily", on: router.tab, now)
             // Finished: the tickets and the streak changed with it.
             if was, game.state?.status == .done {
                 Native.feel("win")
                 Task { await session.refresh() }
             }
         }
-        .onDisappear { router.clear(game) }
+        .onDisappear { router.clear("/daily") }
     }
 
     private func reload() async {
