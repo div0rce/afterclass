@@ -21,10 +21,10 @@ Afterclass on an iPhone is a native app moving to Swift one screen at a time. It
 | A tap you can feel | `Native.swift` | `feel('tap' \| 'thud' \| 'pick' \| 'win' \| 'warn' \| 'fail')`. Every press of a key gives one light tap (`Installed` in `app.tsx`), except on the feed while its Sound is off ([FEED.md](FEED.md) §7.10). On Quad's board a pixel is a thud as it hits. |
 | A daily reminder | `Native.swift` | The web view has no web push, so the ask on a finished daily game and a switch in Settings ("This phone") turn on **one local reminder**, held by iOS on this phone: "Today's is open.", due by the push's own rule (`push.sendAt`: the time they played, the next day, never 1 to 9 AM, on the phone's clock), and never before the next game opens. Each finished game replaces it; off clears it. iOS asks the player once, on that tap. The server never hears of it, and it says nothing that could be untrue when it arrives. Real push (the settled score) comes with APNs (§3). A tap on it opens `/daily`. |
 | Camera | `Browser.swift` | Offered to our own pages only: scanning a drop code, and the photo a character can start from, which never leaves the page ([CHARACTER.md](CHARACTER.md) §4a). The maker in Swift opens iOS's own camera for that photo (§1c). iOS asks the player once, with the words in `Info.plist`. |
-| Passing | `Passing.swift` | Offers and looks for one Bluetooth service, in the background too, and keeps the codes it heard until the page sends them ([PASSING.md](PASSING.md)). Off until the page starts it, which is when iOS asks the player. It holds no session and asks for no location. Nothing starts it yet. |
+| Passing | `Passing.swift`, `PassingLine.swift` | Offers and looks for one Bluetooth service, in the background too, keeps the codes it heard and sends them to the server while the app is open ([PASSING.md](PASSING.md) §9). Off until the player turns it on, which is when iOS asks about Bluetooth. It asks for no location. |
 | Telling the site | user agent | Every request carries `AfterclassApp/<version>`. Nothing trusts it for a decision; it only hides steps that make no sense in the app: `isNativeShell` in `apps/web/src/platform/app-install.ts` stops the "Add to Home Screen" step ([FRONTEND.md](FRONTEND.md) §9g). |
 
-The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site's cookie in the web view's store, and whether the reminder is on is a flag in the site's own storage on the phone (`app:remind`). The only things the shell keeps itself are the one pending reminder iOS holds, a character that is not saved yet (§1c), and passing's file of codes, deleted when passing is turned off.
+The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site's cookie in the web view's store, and whether the reminder is on is a flag in the site's own storage on the phone (`app:remind`). The only things the shell keeps itself are the one pending reminder iOS holds, a character that is not saved yet (§1c), and, while passing is on, its file of codes (deleted when it is turned off) or a note that a "turn off" has still to reach the server.
 
 ## 1a. Tabs and Swift screens
 
@@ -45,6 +45,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 | `/locker` | `Locker.swift` |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift`. A shop's deal ([SPONSORS.md](SPONSORS.md) §9.1) is `Deals.swift`, its words and waits `Deal.swift`, and the shop itself `ShopFront.swift` from `ShopScene.json` |
 | `/character` | `Maker.swift`, `Selfie.swift` for the photo; their rules in `Rules/MakerRules.swift`, `Rules/SelfieRead.swift` and `Rules/PhotoPixels.swift` (§1c) |
+| `/passing` | `PassingRoom.swift`; the hallway's art is `Corridor.swift`, written from the site's |
 
 Staff and shop-owner pages stay web pages.
 
@@ -54,7 +55,7 @@ To add a screen:
 2. Read with `API.shared.get`, change with `API.shared.send`. Decode only the fields it draws. Words that depend on what happened come from the server (`inboxLine` in `@quad/core` is the pattern), so the two apps never disagree.
 3. Colors, type and icons from `Look.swift` and `Art.swift`; keys, prices, notices and strips of choices from `Kit.swift`; a player's face or anything worn from `Face.swift` and `Item.swift` (`Avatar(card:)`, `ItemView(art:)`). `Art.swift` is written from `pixels.tsx`, `rooms.ts`, `wardrobe.tsx` and `social.tsx`: after changing one, `npx vitest run src/platform/native-shell.test.ts -u` in `apps/web`.
 4. Every state: on the way, empty, refused, signed out.
-5. Its path in `Drawn.paths` and one case in `Screens`, both in `Screens.swift`, and a row above. Open other pages with `router.open("/path")`, never by address. The only thing the shell stores itself is passing's file of codes, deleted when passing is turned off.
+5. Its path in `Drawn.paths` and one case in `Screens`, both in `Screens.swift`, and a row above. Open other pages with `router.open("/path")`, never by address.
 
 **A tab's front page in Swift** is a view in `Fronts` and a rule in `Front.face`, both in `Screens.swift`: `.swift` when it shows, `.web` while the site's page should (the feed for a visitor or an account still in first run), `.wait` until the session is read. A page not drawn in Swift yet opens over whatever Swift is up, with the way back to it. `router.open` also takes a whole address on one of our hosts, for a game. The front goes back to its top when `router.tops[tab]` changes and asks the server again when `router.wakes[tab]` does.
 
@@ -94,7 +95,7 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). The character maker's rules and its photo reader are `MakerRules.swift` and `SelfieRead.swift` (§1c). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation (`PhotoPixels.swift` needs Core Graphics, so it and its check are empty off a Mac), and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, what passing does next in `PassingRules.swift`, and a character's picture comes from `Figure.swift` alone (§1b). The character maker's rules and its photo reader are `MakerRules.swift` and `SelfieRead.swift` (§1c). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation (`PhotoPixels.swift` needs Core Graphics, so it and its check are empty off a Mac), and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
 
 `swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
 

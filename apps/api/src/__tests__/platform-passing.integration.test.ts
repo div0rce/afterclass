@@ -1,7 +1,7 @@
 // Passing, end to end (docs/PASSING.md): turning it on, the codes a phone broadcasts, what a report
 // of heard codes makes, who is never passed, and when a pass is first shown.
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { passing } from '@quad/core';
+import { passing, type feed } from '@quad/core';
 import { TENANT_ID, call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const NOW = '2027-02-01T15:07:00.000Z'; // 10:07 in the morning at Rutgers
@@ -146,6 +146,33 @@ describe('hearing someone', () => {
     expect(await passed(ana)).toMatchObject([{ day: '2027-02-02', days: 2 }]);
     later(2 * DAY);
     expect(await passed(ana)).toEqual([]); // older than yesterday
+  });
+});
+
+describe('the feed', () => {
+  const offer = (owner: Player) => platformRepo.moments.offer({
+    tenantId: TENANT_ID, game: 'quick', type: 'ghost', ownerUserId: owner.userId, about: 'a', facts: { streak: 3 }, play: {}, expiresAt: new Date(world.clock.now + 2 * DAY),
+  });
+  const relations = async (p: Player): Promise<unknown[]> => {
+    const res = await call<feed.MixResponse>(world, p, 'GET', '/api/v1/feed/mix?from=0');
+    expect(res.status, res.raw).toBe(200);
+    return res.body.cards.flatMap((c) => (c.kind === 'moment' ? [c.relation] : []));
+  };
+
+  it('says nothing of a pass before its bell', async () => {
+    await offer(ben);
+    await hears(ana, ben);
+    expect(await relations(ana)).toEqual([null]);
+  });
+
+  it('says "You passed @ben." on his moment after it, and stops the moment he turns passing off', async () => {
+    await offer(ben);
+    await hears(ana, ben);
+    later(3 * HOUR);
+    expect(await relations(ana)).toEqual(['passed']);
+    expect(await relations(ana)).toEqual(['passed']);
+    await turnOff(ben);
+    expect(await relations(ana)).not.toContain('passed');
   });
 });
 

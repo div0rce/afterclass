@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { type feed, platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
 import { AppSettings, RemindSetting } from '@/platform/app';
+import { PassingSetting } from '@/platform/passing';
 import { usePlayer, type Player } from '@/platform/player';
 import { StartOver } from '@/platform/start-over';
 import { Texts } from '@/platform/texts';
@@ -434,6 +435,7 @@ export default function SettingsPage(): ReactElement {
               <Profile player={player} />
               <About player={player} />
               <Privacy player={player} />
+              <PassingSetting />
               <Feed />
             </div>
             <div className="ac-stack">

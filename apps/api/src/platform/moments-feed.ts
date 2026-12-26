@@ -81,13 +81,13 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
       return game && (!game.open || (await game.open(ctx, row).catch(() => false))) ? [row] : [];
     }))).flat();
     const passedBefore = new Set([...input.passedItems].map(momentOfItem));
-    let passed: ReadonlySet<string> = passedBefore;
+    let passed: ReadonlySet<string> = new Set();
     const read = relationRead('passed');
-    if (read && !input.minor && passedBefore.size === 0 && playable.length > 0) {
+    if (read && !input.minor && playable.length > 0) {
       const owners = await read({ tenantId, readerId: userId, ownerIds: [...new Set(playable.map((r) => r.ownerUserId))] }).catch(() => new Set<string>());
-      // One card a day: the newest moment of somebody the reader passed.
-      const first = playable.find((r) => owners.has(r.ownerUserId));
-      passed = new Set(first ? [first.id] : []);
+      const known = playable.filter((r) => owners.has(r.ownerUserId));
+      // One card a day: the one already told today while it still holds, or else the newest moment of somebody the reader passed.
+      passed = new Set((passedBefore.size > 0 ? known.filter((r) => passedBefore.has(r.id)) : known.slice(0, 1)).map((r) => r.id));
     }
     const cards = await cardsOf(playable, reader, passed);
     return rules.order(cards.map((c) => ({ ...c, id: c.row.id, game: c.row.game, hook: c.card.hook, at: c.row.createdAt })))
