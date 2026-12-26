@@ -276,6 +276,15 @@ struct Note: Decodable, Equatable {
     /// Who an offer is for.
     static let grown = "For 18 or older. Everything free stays free."
 
+    /// Laid over the character's own face: asking for a pixel, and robbed of some.
+    var face: [Field: Int] {
+        switch kind {
+        case .play: [.eyes: 9, .brows: 6, .mouth: 3]
+        case .territory: [.brows: 7, .mouth: 10]
+        default: [:]
+        }
+    }
+
     /// Nine squares of theirs, `n` of them somebody else's color now: which, in the order they are taken.
     static func taken(_ n: Int) -> ArraySlice<Int> { [2, 1, 5, 4, 8, 0, 7, 3, 6].prefix(max(0, min(n, 8))) }
     /// Colors other players paint in. Which color is whose is not known, so none stands for anyone.

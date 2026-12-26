@@ -90,6 +90,7 @@
 {"card":{"kind":"store_offer"},"quadOnTop":true,"said":"The store is open.","go":"See it","note":"For 18 or older. Everything free stays free.","spots":[],"why":[],"foot":null,"links":[]},
 {"card":{"kind":"store_offer"},"quadOnTop":false,"said":"The store is open.","go":"See it","note":"For 18 or older. Everything free stays free.","spots":[],"why":[],"foot":null,"links":[]}
 ],
+"faces":{"play_quad":{"eyes":9,"brows":6,"mouth":3},"territory":{"brows":7,"mouth":10}},
 "slots":[
 {"line":{"kind":"sponsor","id":"p1","sponsor":"A shop","text":"Coffee till late.","href":"/api/v1/slots/click/p1"},"tag":"Sponsored","key":"Visit"},
 {"line":{"kind":"house","id":"h1","text":"Every game free.","cta":"Look","href":"/plus"},"tag":"From Afterclass","key":"Look"}

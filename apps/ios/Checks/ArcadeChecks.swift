@@ -1,4 +1,4 @@
-// What the arcade says and works out for itself is what the site says (docs/IOS.md §1a). The cases are written
+// What the arcade says and works out for itself is what the site says (docs/IOS.md §1e). The cases are written
 // from the site's own code by apps/web/src/platform/native-arcade.test.ts.
 import Foundation
 
@@ -48,6 +48,8 @@ private struct Cases: Decodable {
     let now, play: Double
     let live: [Live]
     let notes: [Said]
+    /// What is laid over the character's own face, by note.
+    let faces: [String: [String: Int]]
     let slots: [Slot]
     let daily: [Daily]
     let countdowns: [Countdown]
@@ -80,6 +82,10 @@ func checkArcade() {
             && (places.isEmpty ? nil : note.pulse?.foot) == one.foot
         return same ? nil : "\(note.said(quadOnTop: one.quadOnTop).whole), the site \(one.said)"
     }
+    check("and says it with the same face", cases.faces.count == 2 && cases.faces.allSatisfy { kind, face in
+        guard let kind = Note.Kind(rawValue: kind) else { return false }
+        return Dictionary(uniqueKeysWithValues: Note(kind: kind).face.map { ("\($0.key)", $0.value) }) == face
+    })
     hold("a slot's line is labeled as on the site", cases.slots, atLeast: 2) { $0.line.tag == $0.tag && $0.line.key == $0.key ? nil : $0.tag }
     hold("the Daily's key says what today holds", cases.daily, atLeast: 7) { one in
         DailyKey(status: one.status, refused: one.http) == DailyKey(text: one.text, key: one.key) ? nil : one.text

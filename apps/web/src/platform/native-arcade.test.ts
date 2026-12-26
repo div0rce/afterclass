@@ -1,4 +1,4 @@
-// The arcade in the iPhone app says what the site's says (docs/IOS.md §1a). Its lineup is one answer from the
+// The arcade in the iPhone app says what the site's says (docs/IOS.md §1e). Its lineup is one answer from the
 // server for both (GET /api/v1/arcade); the few words and sums the phone works out for itself are listed here
 // from the site's own code, and CI works each one out in Swift and compares (apps/ios/Checks/ArcadeChecks.swift).
 // After changing one, bring apps/ios/Afterclass/Lineup.swift in line and run
@@ -16,7 +16,7 @@ const { countdownParts } = await import('./countdown');
 const { coverOf } = await import('./covers');
 const { dailyKeyLabel } = await import('./landing-client');
 const { liveLine } = await import('./live');
-const { jumpHref, NextCardView } = await import('./next-card');
+const { ASKING, jumpHref, NextCardView, ROBBED } = await import('./next-card');
 const { resetsAt, shares } = await import('./rivalry');
 const { SlotLineView } = await import('./sponsor-line');
 
@@ -102,6 +102,7 @@ const cases = {
   now: NOW,
   live,
   notes,
+  faces: { play_quad: ASKING, territory: ROBBED },
   slots: [
     slot({ kind: 'sponsor', id: 'p1', sponsor: 'A shop', text: 'Coffee till late.', href: '/api/v1/slots/click/p1' }),
     slot({ kind: 'house', id: 'h1', text: 'Every game free.', cta: 'Look', href: '/plus' }),
@@ -127,6 +128,20 @@ describe('the arcade in the iPhone app', () => {
     expect(notes.flatMap((n) => n.spots)).toHaveLength(8);
     const text = `{\n${Object.entries(cases).map(([key, part]) => `${JSON.stringify(key)}:${Array.isArray(part) ? `[\n${part.map((p) => JSON.stringify(p)).join(',\n')}\n]` : JSON.stringify(part)}`).join(',\n')}\n}\n`;
     await expect(text).toMatchFileSnapshot('../../../ios/Checks/arcade.json');
+  });
+
+  it('says the page\'s own fixed words, and no others in their place', () => {
+    const plain = (text: string): string => text.replace(/&apos;/g, "'").replace(/\s+/g, ' ');
+    const site = plain(['landing.tsx', 'rivalry.tsx', 'sponsor-line.tsx', 'next-card.tsx'].map((file) => read(file)).join('\n'));
+    const app = plain(['Arcade', 'ArcadeNote', 'SlotTicket', 'Lineup', 'Bar'].map(swift).join('\n'));
+    for (const words of [
+      'New game every week.', 'Play now', 'Starts in', "Don't see your school?", 'Ask for it. Every student who asks is counted.',
+      'Bring Afterclass to your campus', 'Campus rivalry', "This week's points, every game. Resets ", 'Presented by ', 'Get my code',
+      'Sign in to get a code.', 'It is also under You.', 'Used.', 'For 18 or older. Everything free stays free.', 'Where it changed',
+    ]) {
+      expect(site, `the site no longer says "${words}"`).toContain(words);
+      expect(app, `the app does not say "${words}"`).toContain(words);
+    }
   });
 
   it('has the picture of every game it can be sent', () => {

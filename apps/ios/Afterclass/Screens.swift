@@ -24,7 +24,7 @@ enum Front {
     static func face(_ tab: MainTab, _ who: Session.Who) -> Face {
         switch tab {
         case .feed: .web
-        case .arcade: .web
+        case .arcade: .swift
         case .room: .web
         }
     }
@@ -39,7 +39,8 @@ struct Fronts: View {
 
     var body: some View {
         switch tab {
-        case .feed, .arcade, .room: EmptyView()
+        case .arcade: ArcadeFront()
+        case .feed, .room: EmptyView()
         }
     }
 }
