@@ -119,6 +119,12 @@ func startChecks(_ art: CharacterArt) {
     let everybody = (book.script + book.party).flatMap(\.acts) + (0 ..< 24).flatMap { [lounge.you($0, happy: false, party: false), lounge.you($0, happy: true, party: false), lounge.you($0, happy: true, party: true)] }
     check("nobody puts a hand up or gets up: they sit, or play on their phones", everybody.allSatisfy { $0.pose == .sit || $0.pose == .play } && everybody.contains { $0.pose == .play } && everybody.contains(where: \.ha))
     check("every show has its word and a line of two rows", book.shows.map(\.key) == ["sign", "quad", "daily", "room"] && book.shows.allSatisfy { !$0.label.isEmpty && $0.line.count == 2 })
+    check("what is up on the wall is clear of the line of steps, or is not shown", [2.5, 8.0 / 3, 3].allSatisfy { cell in
+        [LoungeRules.Hung.name, .lights].allSatisfy { hung in
+            let whole = Double(hung.rawValue) * cell
+            return LoungeRules.shows(hung, cell: cell, height: whole + 28) && !LoungeRules.shows(hung, cell: cell, height: whole + 20)
+        }
+    } && LoungeRules.foot - (book.drawing("lights.even")?.y ?? 0) == LoungeRules.Hung.lights.rawValue && book.drawing("lights.odd")?.y == book.drawing("lights.even")?.y)
     check("a cell is whole pixels on every iPhone", [(320.0, 2.0), (375, 2), (375, 3), (390, 3), (402, 3), (440, 3)].allSatisfy { width, scale in
         let pixels = LoungeRules.cell(across: width, scale: scale) * scale
         return abs(pixels - pixels.rounded()) < 0.001

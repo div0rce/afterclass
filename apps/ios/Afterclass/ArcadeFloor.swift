@@ -31,6 +31,9 @@ final class ArcadeFloor: ObservableObject {
     private var due: Date?
     private var slotTurn = SlotTurn()
     private var asked = Date.distantPast
+    /// The page on its way. It belongs to nobody's visit: a player who looks in and leaves before it is here finds
+    /// it next time, where one asked for anew at every visit never came on a slow line.
+    private var coming: Task<Arcade, any Error>?
 
     var now: Date { Date().addingTimeInterval(skew) }
 
@@ -69,7 +72,7 @@ final class ArcadeFloor: ObservableObject {
         }
         asked = Date()
         do {
-            let answer: Arcade = try await API.shared.get("/api/v1/arcade")
+            let answer = try await lineup()
             skew = answer.now / 1000 - Date().timeIntervalSince1970
             if page != answer { page = answer }
             refusal = nil
@@ -78,6 +81,8 @@ final class ArcadeFloor: ObservableObject {
             due = now.addingTimeInterval(30)
             return
         } catch { return }
+        // Left meanwhile: what is theirs is asked for by the visit that is still here.
+        guard !Task.isCancelled, player == self.player else { return }
         async let note: Void = readNote()
         async let slot: Void = readSlot()
         async let live: Void = readLive()
@@ -86,6 +91,14 @@ final class ArcadeFloor: ObservableObject {
         _ = await (note, slot, live, today, rivalry)
         let ahead = ([page?.top].compactMap { $0 } + (page?.shelf ?? [])).compactMap { $0.opensAt.flatMap(Times.date) } + [closes].compactMap { $0 }
         due = ahead.filter { $0 > now }.min()
+    }
+
+    /// The games, asked for once however many are waiting. The answer is the same for everybody.
+    private func lineup() async throws -> Arcade {
+        let task = coming ?? Task { try await API.shared.get("/api/v1/arcade") }
+        coming = task
+        defer { if coming == task { coming = nil } }
+        return try await task.value
     }
 
     /// The player followed what their character said. Told once; a failure is nobody's problem.

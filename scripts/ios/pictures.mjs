@@ -14,6 +14,8 @@ import { PEOPLE, seed } from '../look/seed.mjs';
 const { PHONES, APP, CA, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const [PHONE, SMALL, LARGE] = PHONES.split(' ');
 const BUNDLE = 'lol.afterclass.app';
+/** How long a screen has before its picture, in milliseconds. */
+const SCREEN = 9000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** A simulator that stops answering costs one picture and not the whole run. */
 const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 }).toString();
@@ -134,6 +136,14 @@ function turn(phone) {
   ]) execFileSync('xcrun', ['simctl', ...words], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 600_000 });
 }
 turn(PHONE);
+/** Waits until the app has asked the server nothing for three seconds, and never longer than fifteen: beside the site GitHub's Mac is
+ * slow, and a screen that asks one thing after another was photographed while it was still loading (Dec 26: passing, the shop's aisles). */
+async function quiet() {
+  const end = Date.now() + 15000;
+  for (let last = asked(), since = Date.now(); Date.now() < end && Date.now() - since < 3000; await sleep(500)) {
+    if (asked() !== last) [last, since] = [asked(), Date.now()];
+  }
+}
 /** Starts the app as this player with these words on its launch line and photographs what it shows after `wait`. `first`: what the player does just before. */
 const shoot = (phone, name, wait, { as = session, first }, ...words) => part(name, async () => {
   stop(phone);
@@ -141,6 +151,8 @@ const shoot = (phone, name, wait, { as = session, first }, ...words) => part(nam
   await first?.();
   simctl('launch', phone, BUNDLE, '-rehearse-session', as, ...words);
   await sleep(wait);
+  // One with a moment of its own (a clock that is running, a cheer on Quad's board) is taken at that moment.
+  if (wait === SCREEN && !name.includes('canvas')) await quiet();
   const file = path.join(OUT, `${name}.png`);
   simctl('io', phone, 'screenshot', file);
   if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
@@ -194,7 +206,7 @@ await part('the ride to the room', async () => {
   for (const file of rides) inLog(file, 900);
   if (gone(PHONE)) bad.push('the ride to the room: the app is gone');
 });
-for (const { name, screen, as, more = [], first, wait = 9000 } of all) {
+for (const { name, screen, as, more = [], first, wait = SCREEN } of all) {
   const views = asked(SLOT);
   await shoot(PHONE, `${inSwift(screen) ? 'swift' : 'web'}-${name}`, wait, { as, first }, '-rehearse-open', screen, ...more);
   if (screen === '/arcade' && asked(SLOT) - views !== 1) bad.push(`/arcade: came up once and asked for the slot ${asked(SLOT) - views} times`);
@@ -206,7 +218,7 @@ async function room(name, phone, wait, size = '') {
   const [screen, open] = ROOMS[name] ?? [];
   if (screen) await shoot(phone, `swift-${name}${size}`, wait, {}, '-rehearse-open', screen, ...(open ? ['-rehearse-room', open] : []));
 }
-for (const name of Object.keys(ROOMS)) await room(name, PHONE, 9000);
+for (const name of Object.keys(ROOMS)) await room(name, PHONE, SCREEN);
 // One of the seed's shops moves to the arcade's slot, so its ticket has a deal to take. After the pictures above, which show our own line there.
 const { rowCount: moved } = await db.query("UPDATE sponsor_placements SET slot = 'game', event_slug = NULL WHERE sponsor_id IN (SELECT id FROM sponsors WHERE name = 'Look Burgers')");
 if (!moved) bad.push('arcade-offer: the seed made no deal to show');
@@ -273,7 +285,7 @@ for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
       await shoot(phone, `swift-world-${name}-${size}`, first ? 25000 : 6000, {}, '-rehearse-world', JSON.stringify(shot));
       first = false;
     }
-    for (const name of ['room-pieces', 'room-hold', 'room-friend']) await room(name, phone, 9000, `-${size}`);
+    for (const name of ['room-pieces', 'room-hold', 'room-friend']) await room(name, phone, SCREEN, `-${size}`);
   });
 }
 await browser.close();

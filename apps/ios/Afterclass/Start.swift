@@ -19,8 +19,9 @@ struct Start: View {
     /// The screen that is drawn. It follows `flow.screen` a moment behind, once it is known which way to go.
     @State private var shown = Screen.wait
     @State private var onward = true
-    /// How tall the step is that is drawn, so the panel grows to it instead of jumping.
+    /// How tall the step is that is drawn, so the panel grows to it instead of jumping, and which step that was.
     @State private var tall: CGFloat = 0
+    @State private var fitted = Screen.wait
     /// How tall the phone is, whatever is up over it.
     @State private var glass: CGFloat = 0
     /// What the lounge and the opening's lines keep time by. Held, not watched: a beat redraws only those two.
@@ -28,6 +29,10 @@ struct Start: View {
     /// A keyboard is up, and there is half a screen left: the field, what it says back, the key and, over them, the
     /// face being named.
     @State private var typing = false
+    /// How much of the glass the keyboard has. Room is made for it here and not by SwiftUI, so that the panel, the
+    /// scene and who is in it all move by one clock.
+    @State private var keyboard: CGFloat = 0
+    private static let ride = Animation.timingCurve(0.3, 0.9, 0.3, 1, duration: 0.28)
 
     init(router: Router) {
         session = router.session
@@ -37,11 +42,17 @@ struct Start: View {
     var body: some View {
         GeometryReader { space in
             let safe = space.safeAreaInsets
-            let seen = space.size.height + safe.top
+            let under = max(0, keyboard - safe.bottom)
+            let seen = space.size.height + safe.top - under
             let fit = Fit(wide: space.size.width, small: glass > 0 && glass <= 700, typing: typing)
             VStack(spacing: 0) {
-                scene(fit)
+                scene(fit, clock: safe.top)
                 panel(fit, most: seen - 96)
+            }
+            .padding(.bottom, under)
+            // The screen on their wall goes up behind the clock, and one of its shows is white.
+            .overlay(alignment: .top) {
+                Color(hex: 0x3A2F9E).frame(height: safe.top).offset(y: -safe.top).opacity(typing ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
             }
             // With a keyboard up it would be drawn across their faces.
             .overlay(alignment: .top) { if let along = flow.along { Along(at: along.at, of: along.of, calm: calm).opacity(typing ? 0 : 1) } }
@@ -49,6 +60,7 @@ struct Start: View {
             // A finger drawn down puts the keyboard away.
             .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { if typing, $0.translation.height > 36 { Self.settle() } })
         }
+        .ignoresSafeArea(.keyboard)
         .background { Look.night.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { glass = $0 }.ignoresSafeArea() }
         .overlay { maker }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -56,13 +68,21 @@ struct Start: View {
         .onChange(of: session.who, initial: true) { flow.met() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let screen = note.object as? UIScreen, let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            // The bar that stands in for a keyboard while a real one is plugged in is no reason to make room.
-            let up = screen.bounds.height - frame.minY > 120
-            withAnimation(calm ? nil : .timingCurve(0.3, 0.9, 0.3, 1, duration: 0.26)) { typing = up }
+            made(room: max(0, screen.bounds.height - frame.minY))
         }
         .task(id: flow.stuck) { await flow.unstick() }
         .task { await flow.arrive() }
         .task { await flow.tune() }
+    }
+
+    /// The keyboard is on its way to standing this tall.
+    private func made(room: CGFloat) {
+        // The bar that stands in for a keyboard while a real one is plugged in is no reason to change the scene.
+        let up = room > 120
+        // One that settles a little lower once it is up is not followed down: the panel would drop after it, and what
+        // is under the panel is the panel's own color.
+        if up, typing, room < keyboard, keyboard - room < 24 { return }
+        withAnimation(calm ? nil : Self.ride) { (typing, keyboard) = (up, room) }
     }
 
     /// Puts the keyboard away, whichever field it is up for.
@@ -92,8 +112,8 @@ struct Start: View {
 
     // MARK: The lounge
 
-    private func scene(_ fit: Fit) -> some View {
-        Lounge(tempo: tempo, channel: flow.channel, seat: flow.seat, near: flow.screen == .name, typing: typing, cheer: flow.cheer, party: flow.screen == .done)
+    private func scene(_ fit: Fit, clock: CGFloat) -> some View {
+        Lounge(tempo: tempo, channel: flow.channel, seat: flow.seat, near: flow.screen == .name, typing: typing, cheer: flow.cheer, clock: clock, party: flow.screen == .done)
             .ignoresSafeArea(.container, edges: .top)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -137,7 +157,9 @@ struct Start: View {
 
     private func measured(_ screen: Screen, _ now: CGFloat) {
         guard screen == shown, now != tall else { return }
-        withAnimation(calm || tall == 0 ? nil : .timingCurve(0.3, 0.9, 0.3, 1, duration: 0.28)) { tall = now }
+        // The first step there is stands where it belongs from the start: nobody saw what was there before it.
+        withAnimation(calm || fitted == .wait ? nil : Self.ride) { tall = now }
+        fitted = screen
     }
 
     private func step(_ screen: Screen, _ fit: Fit) -> some View {

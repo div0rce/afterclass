@@ -210,6 +210,13 @@ struct LoungeRules {
         return scale > 2.5 ? 8.0 / 3 : 2.5
     }
 
-    /// The name on the wall shows only when all of it is in view, clear of the line of steps over it.
-    static func signed(width: Double, height: Double) -> Bool { height > (width > 380 ? 614 : 480) }
+    /// What is up on the wall over the screen, by how many cells its top is over the bottom of the scene: the name,
+    /// with the ink round its letters, and the string of lights.
+    enum Hung: Int { case name = 178, lights = 157 }
+    /// How far down the line of steps comes, and the air under it.
+    static let steps = 28.0
+
+    /// Whether it shows: only while all of it is clear of the line of steps over it. `height` is as much of the scene
+    /// as is under the phone's own clock.
+    static func shows(_ hung: Hung, cell: Double, height: Double) -> Bool { height >= Double(hung.rawValue) * cell + steps }
 }
