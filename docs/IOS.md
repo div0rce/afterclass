@@ -148,7 +148,7 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, a character's picture comes from `Figure.swift` alone (§1b), and a hall's from `Hall.swift`, `Sky.swift` and `World.swift` (§1e). The character maker's rules and its photo reader are `MakerRules.swift` and `SelfieRead.swift` (§1c). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation (`PhotoPixels.swift` needs Core Graphics, so it and its check are empty off a Mac), and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, a character's picture comes from `Figure.swift` alone (§1b), and a hall's from `Hall.swift`, `Sky.swift` and `World.swift` (§1f). The character maker's rules and its photo reader are `MakerRules.swift` and `SelfieRead.swift` (§1c). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation (`PhotoPixels.swift` needs Core Graphics, so it and its check are empty off a Mac), and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
 
 `swiftc -O apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
