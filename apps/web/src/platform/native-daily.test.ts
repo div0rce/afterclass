@@ -1,0 +1,62 @@
+// Today's game in the iPhone app (apps/ios/Afterclass/Daily.swift, docs/IOS.md §1a) against the site's: the
+// clock, the tiles, the words under an answer and the reminder's hour are worked out here for many cases and
+// written for the Swift checks to repeat (apps/ios/Checks/DailyChecks.swift). After changing one of them, run
+// `npx vitest run src/platform/native-daily.test.ts -u` in apps/web and bring Rules/DailyRules.swift in line.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { daily, push } from '@quad/core';
+import { answerNote, secondsLeft, shareUrl } from './daily';
+import { REMINDER, REMIND_BLOCKED, REMIND_LINE, remindTime } from './native';
+
+const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+const swift = read('../../../ios/Afterclass/Daily.swift');
+const rules = read('../../../ios/Afterclass/Rules/DailyRules.swift');
+const page = read('./daily.tsx');
+
+const DEADLINE = '2026-12-25T18:00:10.250Z';
+const answer = (over: Partial<daily.DailyAnswerView>): daily.DailyAnswerView => ({ position: 1, kind: 'fact', prompt: 'Name a bus stop.', typed: 'scott hall', answer: 'Scott Hall', unlisted: false, addedLate: false, points: 40, ...over });
+
+describe('today\'s game in the iPhone app', () => {
+  it('is held to the site\'s own answers', async () => {
+    const clock = [-5000, 0, 1, 999, 1000, 4500, 9999, 10_250, 60_000].map((before) => {
+      const now = Date.parse(DEADLINE) - before;
+      return { now: new Date(now).toISOString(), left: secondsLeft(DEADLINE, now, 10) };
+    });
+    const answers = [answer({}), answer({ count: 3, players: 41 }), answer({ typed: null, answer: null, points: 0 }), answer({ answer: null, unlisted: true, points: 0 }), answer({ unlisted: true, addedLate: true })].map((view) => ({ view, note: answerNote(view) }));
+    const zones = ['America/New_York', 'Asia/Tokyo', 'Europe/London', 'Pacific/Honolulu'];
+    const reminders = zones.flatMap((zone) =>
+      ['2026-12-25T05:10:00.000Z', '2026-12-25T08:30:00.000Z', '2026-12-25T12:00:00.000Z', '2026-12-25T18:00:00.000Z', '2026-12-26T03:59:00.000Z', '2026-03-08T04:00:00.000Z'].flatMap((finished) => {
+        const opens = new Date(Date.parse(finished.slice(0, 10)) + 29 * 3600_000).toISOString();
+        const held = new Date(Date.parse(opens) + 5 * 3600_000).toISOString();
+        return [null, held, finished].map((kept) => ({ zone, finished, opens, held: kept, due: remindTime(new Date(finished), new Date(opens), kept, zone).toISOString() }));
+      }),
+    );
+    const cases = {
+      deadline: DEADLINE,
+      clock,
+      low: [5, 7, 10, 15, 60].map((seconds) => ({ seconds, low: daily.lowSeconds(seconds) })),
+      tiers: [0, 1, 39, 40, 69, 70, 89, 90, 100].map((points) => ({ points, tier: daily.tier(points) })),
+      answers,
+      link: shareUrl('https://afterclass.lol', 'rutgers'),
+      reminders,
+    };
+    await expect(`${JSON.stringify(cases, null, 1)}\n`).toMatchFileSnapshot('../../../ios/Checks/daily.json');
+  });
+
+  it('says the site\'s words', () => {
+    for (const words of ['Say what nobody else says.', 'Not open on this campus yet.', 'No game today. Back tomorrow.', 'Open the arcade', 'That one came in after the clock. It counts as no answer.', 'Next prompt', 'Lock in', 'What the campus said', 'Standings', 'Nobody landed an answer on the list.', 'Nobody is on this board yet.', 'None of your friends played that day.', 'Nobody in your crew played that day.']) {
+      expect(page, words).toContain(words);
+      expect(swift, words).toContain(words);
+    }
+    expect(rules).toContain(`static let line = "${REMIND_LINE}"`);
+    expect(rules).toContain(`static let detail = "${push.ASK_DETAIL}"`);
+    expect(rules).toContain(`static let blocked = "${REMIND_BLOCKED}"`);
+    expect(rules).toContain(`static let body = "${REMINDER.body}"`);
+    expect(rules).toContain(`static let path = "${REMINDER.path}"`);
+  });
+
+  it('takes an answer no longer than the server does', () => {
+    expect(swift).toContain(`static let longest = ${daily.MAX_ANSWER_LENGTH}`);
+  });
+});

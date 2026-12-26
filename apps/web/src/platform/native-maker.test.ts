@@ -256,8 +256,8 @@ describe('the whole screen', () => {
   // The first picture of it had the tab bar over the sheet: hiding the bar from inside the tab does nothing.
   it('has no tab bar, and the tab itself says so', () => {
     expect(code('Rules/MainTab.swift')).toMatch(/static let whole: Set<String> = \[[^\]]*"\/character"/);
-    expect(code('Router.swift')).toContain('MainTab.bare(page: bared[tab]?.isEmpty == false, screen: top?.web == nil ? top?.path : nil)');
-    expect(code('Shell.swift')).toContain('.toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)');
+    expect(code('Router.swift')).toContain('MainTab.bare(tab, top: trails[tab]?.last, drawn: drawn(tab), asked: bared[tab] ?? [])');
+    expect(code('Shell.swift')).toContain('.toolbar(router.isBare(router.tab) ? .hidden : .visible, for: .tabBar)');
     expect(code('Maker.swift')).not.toContain('for: .tabBar');
   });
 });
@@ -272,6 +272,18 @@ describe('while a character is being saved', () => {
     for (const step of ['private func go(', 'private func save(']) {
       expect(maker.slice(maker.indexOf(step)).split('\n')[1]).toContain('guard !busy else { return }');
     }
+  });
+});
+
+describe('a save answered after the player left', () => {
+  // The checks (apps/ios/Checks/MakerChecks.swift) hold what settling does; this holds the maker to it.
+  it('keeps what was changed since, moves nobody, and is ready again under a page opened over it', () => {
+    const maker = code('Maker.swift');
+    expect(maker).toContain('let sent = steps.now');
+    expect(maker).toContain('body: Saved(look: sent)');
+    expect(maker).toContain('MakerDraft.settle(handle, sent)');
+    expect(maker).toMatch(/\.onDisappear \{ gone = true \}/);
+    expect(maker).toMatch(/guard !gone else \{\s+busy = false\s+cheering = false\s+return\s+\}\s+onDone\(\)/);
   });
 });
 

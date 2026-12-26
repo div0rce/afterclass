@@ -1,0 +1,8 @@
+# Each game says what it is at its own door: three picture cards behind a "?" key on its stage, open by themselves the first time (asked for Dec 25: "in those games, we can have their own onboarding")
+/daily
+/rps
+/squirrels
+/blackout
+/hunt
+/bracket
+/valentine

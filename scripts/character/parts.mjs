@@ -600,8 +600,8 @@ export function gesture(kind, side, sleeve, b) {
   const arm = sleeve === 'none' ? limb(whole, R.skin, 2.6) : sleeve === 'short' ? limb(whole, R.skin, 2.6) + stroke(line(from, bend), cloth, 2.6) : limb(whole, cloth, 2.6);
   return arm + circle(hand[0], hand[1], 1.5, R.skin);
 }
-/** What two hands hold in front of a person who is playing. */
-export const PAD = box(14.6, 33.6, 10.8, 4.2, 1.8, R.steelDark) + cell(17, 35, 1, 2, R.white) + cell(16, 35, 3, 1, R.white) + cell(22, 36, 1, 1, R.red) + cell(24, 35, 1, 1, R.metal);
+/** What two hands hold in front of a person who is playing: a phone on its side, its back to us, the camera in the corner. */
+export const PHONE = box(14.6, 32.8, 10.8, 5, 1.2, R.steelDark) + cell(16, 34, 9, 1, R.steel) + cell(17, 35, 2, 2, R.ink) + cell(17, 35, 1, 1, R.device);
 
 const shoe = (y, h, fill, extra = '') => [14.3, 20.8].map((x) => box(x, y, 4.9, h, 1.2, fill)).join('') + extra;
 const sole = [14.3, 20.8].map((x) => box(x, 45.8, 4.9, 1, 0.4, R.white, false)).join('');

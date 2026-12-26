@@ -26,8 +26,11 @@ export async function writeProofs(platform: Pick<Platform, 'repo' | 'now'>): Pro
     // A day either side: each act is filed under the day at its player's campus, as its counter was.
     const from = new Date(Date.parse(`${month}-01T00:00:00Z`) - DAY_MS);
     const to = new Date(Date.parse(`${contracts.monthEnd(month)}T00:00:00Z`) + DAY_MS);
-    const acts = (await proof.acts(from, to)).filter((a) => campusDay(a.at, a.campus).startsWith(month));
-    await proof.save(month, contracts.monthProof(counts, acts), now);
+    const read = await proof.acts(from, to);
+    const inMonth = (a: (typeof read)[number]): boolean => campusDay(a.at, a.campus).startsWith(month);
+    // What an account did in another month still says whether it is a farm's, or somebody's second one.
+    const others = read.filter((a) => !inMonth(a));
+    await proof.save(month, contracts.monthProof(counts, read.filter(inMonth), others), now);
   }
 }
 

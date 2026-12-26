@@ -4,6 +4,7 @@
 // cover's turn (arcade-motion.tsx). A game can also bring a stage: the wide scene the arcade stands
 // above its card in the week it is on top, whose moving part (`ac-st-*`) plays on any device.
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
+import { LATER_GAMES } from '@quad/config';
 import { ROOMS } from './rooms';
 import { ValentineCover } from './valentine-art';
 
@@ -600,13 +601,23 @@ export interface LaterGame extends Cover {
   readonly tagline: string;
 }
 
+const LATER_COVERS: Readonly<Record<string, Cover>> = {
+  sixdegrees: { color: '#ff4d8f', Art: SixDegreesCover },
+  outbreak: { color: LIME, ink: INK, Art: OutbreakCover },
+  hitman: { color: RED, Art: HitmanCover },
+  button: { color: '#ffcc00', ink: INK, Art: ButtonCover },
+};
+
 /** Games that are drawn and not built. The arcade lists them under "Later", promising no day. */
-export const LATER: readonly LaterGame[] = [
-  { id: 'sixdegrees', name: 'SIX DEGREES', tagline: 'Everyone knows someone.', color: '#ff4d8f', Art: SixDegreesCover },
-  { id: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected.", color: LIME, ink: INK, Art: OutbreakCover },
-  { id: 'hitman', name: 'HITMAN', tagline: 'Everyone has a target.', color: RED, Art: HitmanCover },
-  { id: 'button', name: 'THE BUTTON', tagline: "Don't let it die.", color: '#ffcc00', ink: INK, Art: ButtonCover },
-];
+export const LATER: readonly LaterGame[] = LATER_GAMES.flatMap((game) => {
+  const cover = LATER_COVERS[game.id];
+  return cover ? [{ ...game, ...cover }] : [];
+});
 
 /** The cover of a week whose returning game has not been named yet. */
 export const ENCORE: Cover = { color: '#1b2052', Art: EncoreCover };
+
+/** The drawing the arcade's answer names (`ArcadeCover.cover`). */
+export function coverOf(name: string): Cover | undefined {
+  return COVERS[name] ?? LATER_COVERS[name] ?? (name === 'encore' ? ENCORE : undefined);
+}

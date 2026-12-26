@@ -288,6 +288,25 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     await db.query("INSERT INTO sponsor_register_sales (sponsor_id, order_id, tenant_id, day, cents) SELECT $1, 'look' || n, $2, (now() AT TIME ZONE 'America/New_York')::date, 2847 FROM generate_series(1, 18) n", [shop.id, tenant]);
   });
 
+  // The API posts payments to the money ledger every five minutes: on one side of a comparison that fell before
+  // the money board was photographed and on the other after it. Both shops' payments are posted here instead.
+  await step("the shops' payments in the ledger", () =>
+    db.query(
+      `INSERT INTO money_events(id, source, kind, ref, amount_cents, currency, at, tenant_id, sponsor_id, posted_at)
+       SELECT 'look' || pl.id, 'shop_plan', 'paid', pl.id || ':' || extract(epoch FROM pl.period_end)::bigint, pl.amount_cents, pl.currency, (pl.period_end - interval '1 month')::timestamp(3), pl.tenant_id, pl.sponsor_id, now()
+       FROM sponsor_plans pl WHERE pl.status = 'active' AND pl.live_until = pl.period_end ON CONFLICT DO NOTHING`,
+    ),
+  );
+
+  // Passing on for three players, and two of them passed: one yesterday too. The iPhone app's pictures use it as well.
+  await step('passing', async () => {
+    for (const player of [active, pal, staff]) await send(player, 'post', '/api/v1/passing', {});
+    for (const [who, ago] of [[PEOPLE.pal, 0], [PEOPLE.pal, 1], [PEOPLE.staff, 0]]) {
+      const [low, high] = [`look_${PEOPLE.active}`, `look_${who}`].sort();
+      await db.query("INSERT INTO passes(tenant_id, low_user_id, high_user_id, day, source, shown_at) VALUES ($1, $2, $3, ((now() AT TIME ZONE 'America/New_York')::date - $4::int)::text, 'beacon', now() - interval '1 hour')", [tenant, low, high, ago]);
+    }
+  });
+
   await pal.close();
   return { contexts: { new: fresh, active, staff }, failed, made, signUp: (handle) => signIn(handle, false) };
 }

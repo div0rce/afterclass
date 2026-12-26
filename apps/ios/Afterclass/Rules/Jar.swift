@@ -20,6 +20,13 @@ enum Jar {
         return sent.isEmpty ? nil : sent.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
     }
 
+    /// The cookies once the server has sent another one: it takes the place of the one with its name, host and path, and
+    /// one that is over only takes that away.
+    static func taking(_ cookie: HTTPCookie, into all: [HTTPCookie], now: Date = Date()) -> [HTTPCookie] {
+        let others = all.filter { $0.name != cookie.name || $0.domain.lowercased() != cookie.domain.lowercased() || $0.path != cookie.path }
+        return cookie.expiresDate.map { $0 <= now } ?? false ? others : others + [cookie]
+    }
+
     /// A leading dot means "and every host below"; without one the cookie is that host's alone.
     private static func hosts(_ domain: String, hold host: String) -> Bool {
         guard domain.hasPrefix(".") else { return host == domain }

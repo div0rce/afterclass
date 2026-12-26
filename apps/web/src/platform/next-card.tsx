@@ -99,8 +99,8 @@ function Missing(): ReactElement {
 }
 
 /** Faces laid over the player's own: asking for a pixel, and robbed of some. */
-const ASKING: Over = { eyes: 9, brows: 6, mouth: 3 };
-const ROBBED: Over = { brows: 7, mouth: 10 };
+export const ASKING: Over = { eyes: 9, brows: 6, mouth: 3 };
+export const ROBBED: Over = { brows: 7, mouth: 10 };
 
 /**
  * The band: the player's character at the near end, what they say, and the key. With `href` the band is

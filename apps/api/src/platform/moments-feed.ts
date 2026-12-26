@@ -12,6 +12,7 @@ import { feed as feedRules, moments as rules, platform as contracts } from '@qua
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount, toCard } from './http.js';
 import { factsOf, playOf, relationRead, typeOf, type MomentCtx, type MomentGame, type OpenMomentRow } from './moments.js';
+import { asReel } from './reel.js';
 import { campusZone } from './streaks.js';
 
 const HOUR_MS = 3_600_000;
@@ -81,13 +82,13 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
       return game && (!game.open || (await game.open(ctx, row).catch(() => false))) ? [row] : [];
     }))).flat();
     const passedBefore = new Set([...input.passedItems].map(momentOfItem));
-    let passed: ReadonlySet<string> = passedBefore;
+    let passed: ReadonlySet<string> = new Set();
     const read = relationRead('passed');
-    if (read && !input.minor && passedBefore.size === 0 && playable.length > 0) {
+    if (read && !input.minor && playable.length > 0) {
       const owners = await read({ tenantId, readerId: userId, ownerIds: [...new Set(playable.map((r) => r.ownerUserId))] }).catch(() => new Set<string>());
-      // One card a day: the newest moment of somebody the reader passed.
-      const first = playable.find((r) => owners.has(r.ownerUserId));
-      passed = new Set(first ? [first.id] : []);
+      const known = playable.filter((r) => owners.has(r.ownerUserId));
+      // One card a day: the one already told today while it still holds, or else the newest moment of somebody the reader passed.
+      passed = new Set((passedBefore.size > 0 ? known.filter((r) => passedBefore.has(r.id)) : known.slice(0, 1)).map((r) => r.id));
     }
     const cards = await cardsOf(playable, reader, passed);
     return rules.order(cards.map((c) => ({ ...c, id: c.row.id, game: c.row.game, hook: c.card.hook, at: c.row.createdAt })))
@@ -185,7 +186,12 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
         if (verdict.outcome === 'beat') await count(`${row.game}.beat`);
       }
       noStore(reply);
-      return reply.send({ outcome: verdict.outcome, tally: await repo.moments.tally(row.id), ...(verdict.reveal ? { reveal: verdict.reveal } : {}) } satisfies rules.TryResponse);
+      const tally = await repo.moments.tally(row.id);
+      // The app is sent the words of it too (docs/FEED.md §12).
+      const type = typeOf(row);
+      const owner = asReel(request) && verdict.outcome !== 'open' && type ? (await repo.accounts.cards([row.ownerUserId])).get(row.ownerUserId) : undefined;
+      const told = owner && type && verdict.outcome !== 'open' ? feedRules.momentTold({ game: row.game, type, owner: toCard({ ...owner, displayName: null }) }, verdict.outcome, tally) : null;
+      return reply.send({ outcome: verdict.outcome, tally, ...(verdict.reveal ? { reveal: verdict.reveal } : {}), ...(told ? { told } : {}) } satisfies rules.TryResponse & { told?: feedRules.Told });
     });
   };
 

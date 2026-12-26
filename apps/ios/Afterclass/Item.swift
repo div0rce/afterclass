@@ -6,6 +6,8 @@ enum ItemArt: Decodable, Hashable {
     struct Grid: Hashable {
         let palette: [String]
         let rows: [String]
+        /// How many of its cells stand in one cell of a room.
+        var fine = 1
     }
     struct Frame: Hashable {
         let style: String
@@ -21,14 +23,14 @@ enum ItemArt: Decodable, Hashable {
     /// A kind newer than this copy of the app: an empty tile, never a crash.
     case unknown
 
-    private enum Part: String, CodingKey { case type, palette, rows, pattern, colors, style, color, accent, text }
+    private enum Part: String, CodingKey { case type, palette, rows, fine, pattern, colors, style, color, accent, text }
 
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: Part.self)
         func color(_ part: Part) throws -> UInt32? { try box.decodeIfPresent(String.self, forKey: part).map(Paint.hex) }
         switch try box.decode(String.self, forKey: .type) {
         case "pixels":
-            self = .pixels(Grid(palette: try box.decode([String].self, forKey: .palette), rows: try box.decode([String].self, forKey: .rows)))
+            self = .pixels(Grid(palette: try box.decode([String].self, forKey: .palette), rows: try box.decode([String].self, forKey: .rows), fine: max(1, try box.decodeIfPresent(Int.self, forKey: .fine) ?? 1)))
         case "pattern":
             self = .pattern(try box.decode(String.self, forKey: .pattern), try box.decode([String].self, forKey: .colors).map(Paint.hex))
         case "frame":

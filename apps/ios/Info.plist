@@ -6,6 +6,8 @@
 	<string>$(AFTERCLASS_ROOT_HOST)</string>
 	<key>AfterclassGateHosts</key>
 	<string>$(AFTERCLASS_GATE_HOSTS)</string>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>Afterclass</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
@@ -17,6 +19,8 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>DelaGothicOne-Latin.ttf</string>
+		<string>PressStart2P-Latin.ttf</string>
+		<string>LeagueGothic-Latin.ttf</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

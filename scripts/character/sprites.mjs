@@ -83,7 +83,7 @@ export function sprites() {
   put('legs.seat', P.SEATED);
   P.BOTTOMS.forEach(([name], i) => P.LAPS[name].forEach((lap, long) => put(`lap.${i}.${long}`, cells(lap))));
   P.BUILDS.forEach((_, b) => P.SLEEVES.forEach((sleeve, s) => P.GESTURES.forEach((kind) => [0, 1].forEach((side) => put(`arm.${kind}.${side}.${s}.${b}`, cells(P.gesture(kind, side, sleeve, b)))))));
-  put('pad', cells(P.PAD));
+  put('phone', cells(P.PHONE));
   P.SHOES.forEach(([, a], i) => put(`shoes.${i}`, a));
   put('chair.back', P.WHEELCHAIR.back);
   put('chair.front', P.WHEELCHAIR.front);
