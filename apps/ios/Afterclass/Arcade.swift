@@ -338,8 +338,6 @@ private struct Panel: View {
         if Drawing.has("wordmark.\(game.cover)") {
             Drawing("wordmark.\(game.cover)")
                 .frame(width: 252, height: 252 * 5.4 / 23.4)
-                // The drawing keeps a margin of its own.
-                .padding(.leading, -4)
                 .accessibilityElement()
                 .accessibilityLabel(game.name)
                 .accessibilityAddTraits(.isHeader)
