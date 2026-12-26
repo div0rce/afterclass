@@ -45,9 +45,15 @@ enum Rehearsal {
     static var part: String? { UserDefaults.standard.string(forKey: "rehearse-part") }
     /// What is open in the room, or the piece in hand (`RoomScreen`).
     static var room: String? { UserDefaults.standard.string(forKey: "rehearse-room") }
-    static var world: WorldStage.Shot? {
-        UserDefaults.standard.string(forKey: "rehearse-world").flatMap { try? JSONDecoder().decode(WorldStage.Shot.self, from: Data($0.utf8)) }
-    }
+    /// Read off the launch line as it was typed: UserDefaults takes words in braces for a property list and hands back
+    /// no text. A sky that cannot be read stops the app, so the picture is not quietly of the feed (Dec 26).
+    static let world: WorldStage.Shot? = {
+        let words = ProcessInfo.processInfo.arguments
+        guard let at = words.firstIndex(of: "-rehearse-world") else { return nil }
+        guard words.indices.contains(at + 1), let shot = try? JSONDecoder().decode(WorldStage.Shot.self, from: Data(words[at + 1].utf8))
+        else { fatalError("-rehearse-world: cannot read the hall and the sky") }
+        return shot
+    }()
     private static var session: String? { UserDefaults.standard.string(forKey: "rehearse-session") }
 
     @MainActor
