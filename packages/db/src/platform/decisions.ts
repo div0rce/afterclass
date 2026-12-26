@@ -13,7 +13,7 @@ export interface NewDecision {
   readonly candidates: unknown;
   /** The policy versions that produced it (docs/SENTINEL.md §2). At least one; the database refuses none or an unknown id. */
   readonly policyVersions: readonly string[];
-  /** What the brain made of the same options (ADR-0035); left out when it was not asked. */
+  /** What the brain made of the same options (ADR-0045); left out when it was not asked. */
   readonly thought?: unknown;
   readonly now: Date;
 }
