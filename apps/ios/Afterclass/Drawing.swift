@@ -25,8 +25,8 @@ struct Drawing: View {
             if let sketch = Sketches.all[name] {
                 let laid = sketch.laid(on: frame.size)
                 ZStack {
-                    ForEach(Array(Layer.of(sketch, fill).enumerated()), id: \.offset) { _, layer in
-                        Moving(layer: layer, fill: fill, laid: laid, asked: playing && !still, live: live && !still)
+                    ForEach(Array(Layer.of(sketch, fill).enumerated()), id: \.offset) { at, layer in
+                        Moving(name: name, at: at, layer: layer, fill: fill, laid: laid, asked: playing && !still, live: live && !still)
                     }
                 }
                 .frame(width: frame.size.width, height: frame.size.height)
@@ -83,6 +83,8 @@ private struct Layer {
 }
 
 private struct Moving: View {
+    let name: String
+    let at: Int
     let layer: Layer
     let fill: Fill
     let laid: CGAffineTransform
@@ -92,9 +94,6 @@ private struct Moving: View {
     @State private var since: Date?
     /// It played and rests where that left it.
     @State private var done = false
-
-    /// How far past the frame a part is painted, so nothing is cut off when it moves in.
-    private static let spare: CGFloat = 40
 
     var body: some View {
         if let part = layer.moves {
@@ -128,6 +127,28 @@ private struct Moving: View {
     }
 
     private func sheet(_ pose: Pose) -> some View {
+        Sheet(name: name, at: at, layer: layer, fill: fill, laid: laid, pose: pose).equatable()
+    }
+}
+
+/// One layer, painted. The clock of a move asks for it on every frame, and it is painted again only when it
+/// would come out different: painting a whole scene for each frame is what would empty a phone.
+private struct Sheet: View, Equatable {
+    let name: String
+    let at: Int
+    let layer: Layer
+    let fill: Fill
+    let laid: CGAffineTransform
+    let pose: Pose
+
+    /// How far past the frame a part is painted, so nothing is cut off when it moves in.
+    private static let spare: CGFloat = 40
+
+    static func == (a: Sheet, b: Sheet) -> Bool {
+        a.name == b.name && a.at == b.at && a.layer.lit == b.layer.lit && a.laid == b.laid && a.pose == b.pose && a.fill.same(as: b.fill)
+    }
+
+    var body: some View {
         Canvas { context, _ in
             context.withCGContext { cg in
                 cg.translateBy(x: Self.spare, y: Self.spare)

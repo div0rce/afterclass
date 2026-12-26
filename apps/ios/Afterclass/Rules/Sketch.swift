@@ -5,15 +5,15 @@ import CoreGraphics
 import CoreText
 import Foundation
 
-struct Sketch: Decodable {
+struct Sketch: Decodable, Equatable {
     /// What a moving part looks like at one moment, laid over how it is drawn.
-    struct Moment: Decodable {
+    struct Moment: Decodable, Equatable {
         let t: Double
         var go: [Double]?
         var turn, grow, alpha, drawn, run: Double?
     }
 
-    struct Act: Decodable {
+    struct Act: Decodable, Equatable {
         enum Ease: String, Decodable { case io, o, step }
         let ms: Double
         var wait: Double?
@@ -25,7 +25,7 @@ struct Sketch: Decodable {
     }
 
     /// One thing painted: a shape (`d`), words, a tag, a player or a place for another drawing.
-    struct Mark: Decodable {
+    struct Mark: Decodable, Equatable {
         var d, fill, line, clip: String?
         var width: Double?
         var dash: [Double]?
@@ -38,7 +38,7 @@ struct Sketch: Decodable {
         var over: [String: Int]?
     }
 
-    struct Part: Decodable {
+    struct Part: Decodable, Equatable {
         var acts: [Act]?
         var cells: Int?
         let marks: [Mark]
@@ -172,11 +172,19 @@ struct Fill {
     var places: [String: Sketch] = [:]
     /// The picture of a player by their place on the card, 40 cells wide and 54 tall.
     var player: (String, [String: Int]) -> CGImage? = { _, _ in nil }
+    /// Who those players are: two fills with the same cast draw the same people.
+    var cast: [String] = []
     /// Static words are part of a drawing; the checks leave them out.
     var lettered = true
     /// A pixel's edge lies on a whole point of the screen. The checks turn it off: which of two points an
     /// edge between them goes to is each painter's own choice, and they compare colors.
     var crisp = true
+
+    /// This fill paints what the other one does, so a picture already painted still stands.
+    func same(as other: Fill) -> Bool {
+        colors == other.colors && words == other.words && lit == other.lit && light == other.light && cast == other.cast
+            && places == other.places && lettered == other.lettered && crisp == other.crisp
+    }
 
     func color(_ name: String) -> UInt32? {
         if name.hasPrefix("#") { return UInt32(name.dropFirst(), radix: 16) }

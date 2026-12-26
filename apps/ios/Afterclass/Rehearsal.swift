@@ -2,7 +2,7 @@
 // photographed (scripts/ios/pictures.sh, docs/IOS.md §4). The two come in on the launch line:
 //   simctl launch booted <bundle id> -rehearse-session <cookie> -rehearse-open /shop
 // The feed can be given its cards from a file on the Mac instead of the server, to photograph every kind of
-// card: `-rehearse-cards <reel.json> -rehearse-card <id>`, and `-rehearse-play YES` for the card once played.
+// card: `-rehearse-cards <reel.json> -rehearse-card <place in it>`, and `-rehearse-play YES` for the card once played.
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -16,11 +16,11 @@ enum Rehearsal {
     static var cards: [ReelCard]? {
         struct Sent: Decodable { let feed: ReelNews; let mix: ReelPage }
         let given = UserDefaults.standard
-        guard let path = given.string(forKey: "rehearse-cards"), let id = given.string(forKey: "rehearse-card"),
+        guard let path = given.string(forKey: "rehearse-cards"), let at = given.string(forKey: "rehearse-card").flatMap(Int.init),
               let data = FileManager.default.contents(atPath: path), let sent = try? JSONDecoder().decode(Sent.self, from: data)
         else { return nil }
         let all = sent.feed.cards + sent.mix.cards
-        return all.firstIndex { $0.id == id }.map { Array(all[$0...].prefix(2)) }
+        return all.indices.contains(at) ? Array(all[at...].prefix(2)) : nil
     }
     static var plays: Bool { UserDefaults.standard.bool(forKey: "rehearse-play") }
 

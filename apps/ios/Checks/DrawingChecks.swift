@@ -38,6 +38,13 @@ func drawingChecks() {
         let (most, mean) = (apart.max() ?? 255, apart.reduce(0, +) / Double(apart.count))
         check("\(name) looks as it does on the site (\(String(format: "%.1f, %.2f", most, mean)))", apart.count == 432 && most < 16 && mean < 1.5)
     }
+    var (one, two) = (Fill(colors: sample), Fill(colors: sample))
+    check("a scene filled the same way is not painted again", one.same(as: two))
+    (one.cast, two.cast) = (["a", "b"], ["b", "a"])
+    check("one with other players in it is", !one.same(as: two))
+    two = Fill(colors: sample)
+    two.places["stamp0"] = sketches["cover.quad"]
+    check("and one with another stamp on it", !Fill(colors: sample).same(as: two))
     let bob = sketches["won.1"]!.parts.first { $0.loops }!
     check("a bob is half way up after half its time", abs(bob.at(900).move.ty + 3) < 0.01)
     check("at the top after all of it, and back down after twice that", abs(bob.at(1800).move.ty + 6) < 0.01 && abs(bob.at(3599).move.ty) < 0.01)

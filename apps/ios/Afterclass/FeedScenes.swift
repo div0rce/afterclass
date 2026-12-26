@@ -137,6 +137,7 @@ private struct ReelBoard: View {
         let people = scene.people ?? []
         fill.light = scene.light.map(Paint.hex) ?? Cast.person(people.first?.look).tile
         for (at, name) in (scene.stamps ?? []).enumerated() { fill.places["stamp\(at)"] = Sketches.all["stamp.\(name)"] }
+        fill.cast = [me ?? ""] + people.map { $0.look ?? "" }
         fill.player = { [me] who, over in
             // "me", or a place among the card's people: "p0", "p1".
             let seat = Int(who.dropFirst()) ?? -1
