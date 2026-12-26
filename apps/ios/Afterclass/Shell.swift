@@ -6,6 +6,8 @@ import UIKit
 
 struct Shell: View {
     @StateObject private var router = Router()
+    @Environment(\.scenePhase) private var phase
+    @State private var views = Views()
 
     var body: some View {
         // Through `select`, so a second tap on the tab that is up goes back to its front page.
@@ -21,6 +23,7 @@ struct Shell: View {
         }
         .tint(Color(hex: room(router.tab).color))
         .sensoryFeedback(.selection, trigger: router.tab)
+        .background(Counted(views: views, router: router, session: router.session, awake: phase == .active))
         .environmentObject(router)
         .environmentObject(router.session)
         #if DEBUG
@@ -32,6 +35,20 @@ struct Shell: View {
     /// The site calls the arcade's room "games".
     private static func room(_ tab: MainTab) -> Art.Room { Art.rooms[tab == .arcade ? "games" : tab.rawValue]! }
     private func room(_ tab: MainTab) -> Art.Room { Self.room(tab) }
+}
+
+/// Says which Swift screen is in front, whenever that changes. It draws nothing.
+private struct Counted: View {
+    let views: Views
+    @ObservedObject var router: Router
+    @ObservedObject var session: Session
+    let awake: Bool
+
+    var body: some View {
+        Color.clear
+            .onChange(of: router.front, initial: true) { views.turn(to: router.front, awake: awake) }
+            .onChange(of: awake) { views.turn(to: router.front, awake: awake) }
+    }
 }
 
 /// One tab: its front page, drawn by the site or in Swift (`Front`), and the trail of screens over it.

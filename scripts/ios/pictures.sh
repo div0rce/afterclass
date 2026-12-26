@@ -50,11 +50,13 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "INSERT INTO \"Tenant\"(id,slug,\"
 # ---- A certificate for this run alone ------------------------------------------------------------------
 (
   cd "$WORK"
-  openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 2 -keyout ca.key -out ca.pem -subj '/CN=Afterclass pictures' \
-    -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign' 
-  openssl req -newkey rsa:2048 -nodes -keyout edge.key -out edge.csr -subj '/CN=afterclass.localhost'
+  # Its own settings, not the machine's: macOS's defaults add lines of their own, and a line that stands twice spoils the certificate.
+  printf '[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n' > req.cnf
+  openssl req -config req.cnf -extensions ca -x509 -newkey rsa:2048 -nodes -sha256 -days 2 -keyout ca.key -out ca.pem -subj '/CN=Afterclass pictures'
+  openssl req -config req.cnf -newkey rsa:2048 -nodes -keyout edge.key -out edge.csr -subj '/CN=afterclass.localhost'
   printf 'subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\nsubjectAltName=DNS:afterclass.localhost,DNS:quad.afterclass.localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > ext
   openssl x509 -req -in edge.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -sha256 -extfile ext -out edge.pem
+  openssl verify -purpose sslserver -CAfile ca.pem edge.pem
 ) > "$WORK/cert.log" 2>&1 || { cat "$WORK/cert.log"; exit 1; }
 
 # ---- The stack -----------------------------------------------------------------------------------------
@@ -64,7 +66,7 @@ PIDS+=($!)
 PIDS+=($!)
 EDGE_PORT=3133 EDGE_API=http://127.0.0.1:3131 EDGE_WEB=http://127.0.0.1:3132 node scripts/dev-edge.mjs > "$WORK/edge.log" 2>&1 < /dev/null &
 PIDS+=($!)
-sudo env EDGE_PORT=443 EDGE_API=http://127.0.0.1:3131 EDGE_WEB=http://127.0.0.1:3132 EDGE_CERT="$WORK/edge.pem" EDGE_KEY="$WORK/edge.key" \
+sudo env EDGE_PORT=443 EDGE_API=http://127.0.0.1:3131 EDGE_WEB=http://127.0.0.1:3132 EDGE_CERT="$WORK/edge.pem" EDGE_KEY="$WORK/edge.key" EDGE_VERBOSE=1 \
   "$(command -v node)" scripts/dev-edge.mjs > "$WORK/edge-tls.log" 2>&1 < /dev/null &
 EDGE=$!
 for i in $(seq 1 90); do
@@ -73,7 +75,9 @@ for i in $(seq 1 90); do
   sleep 1
 done
 
-curl -fsS --cacert "$WORK/ca.pem" https://afterclass.localhost/ > /dev/null || echo "curl does not take the certificate; the phone may still" >&2
+# Trusted, not just answering: an app that does not trust the server shows "No signal" on every screen.
+NODE_EXTRA_CA_CERTS="$WORK/ca.pem" node -e "
+  require('https').get('https://afterclass.localhost/', (res) => { console.log('https: ' + res.statusCode); process.exit(0); }).on('error', (e) => { console.error('https: ' + e.message); process.exit(1); });"
 
 # ---- The phone -----------------------------------------------------------------------------------------
 wait "$APP_BUILD" || { grep -E 'error:|warning: unre|FAILED' "$WORK/xcode.log" | sort -u | head -n 60; exit 1; }
@@ -85,4 +89,4 @@ xcrun simctl bootstatus "$PHONE" -b > "$WORK/boot.log" 2>&1
 xcrun simctl keychain "$PHONE" add-root-cert "$WORK/ca.pem"
 xcrun simctl status_bar "$PHONE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 xcrun simctl install "$PHONE" "$WORK/app/Build/Products/Debug-iphonesimulator/Afterclass.app"
-PHONE="$PHONE" OUT="$OUT" E2E_URL=http://afterclass.localhost:3133 E2E_API_LOG="$WORK/api.log" node scripts/ios/pictures.mjs
+PHONE="$PHONE" OUT="$OUT" E2E_URL=http://afterclass.localhost:3133 E2E_API_LOG="$WORK/api.log" EDGE_LOG="$WORK/edge-tls.log" node scripts/ios/pictures.mjs

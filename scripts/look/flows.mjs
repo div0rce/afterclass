@@ -60,7 +60,7 @@ async function quadInPlay({ page, settle, shoot, db }) {
   await settle(page);
   await shoot('a pixel picked');
   await page.getByRole('button', { name: /Mix a color|Custom color editor/ }).click(); // the second name is from before December 25
-  await page.locator('#quad-custom-color-editor').waitFor({ timeout: 5000 });
+  await page.locator('#quad-mixer, #quad-custom-color-editor').waitFor({ timeout: 5000 });
   await settle(page);
   await shoot('the color mixer');
 
