@@ -18,6 +18,8 @@ CREATE TABLE "sponsor_registers" (
     CONSTRAINT "sponsor_registers_kind_check" CHECK ("kind" IN ('square')),
     CONSTRAINT "sponsor_registers_state_check" CHECK ("state" IN ('on', 'lost'))
 );
+-- One account at a register is one shop's: two shops on it would each count the other's sales.
+CREATE UNIQUE INDEX "sponsor_registers_kind_merchant_id_key" ON "sponsor_registers"("kind", "merchant_id");
 CREATE INDEX "sponsor_registers_next_read_at_idx" ON "sponsor_registers"("next_read_at");
 
 -- One finished order that carried the discount. No customer, card or item: an order id, its campus day, its total.

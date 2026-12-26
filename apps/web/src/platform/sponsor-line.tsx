@@ -100,13 +100,23 @@ export function SlotLine({ slot, event }: { readonly slot: platform.SponsorSlot;
   return line ? <SlotLineView line={line} /> : null;
 }
 
+/** A deal used on this page, and the list it was used from. */
+export interface DealsChanged {
+  readonly from: platform.CouponsResponse | null | undefined;
+  readonly deals: ReadonlyMap<string, platform.PlayerCoupon>;
+}
+
+/** The deals to show: what this page changed counts until the server answers again. One that is over leaves the list. */
+export function dealsNow(list: DealsChanged['from'], changed: DealsChanged | null): platform.PlayerCoupon[] {
+  const mine = changed?.from === list ? changed?.deals : undefined;
+  return (list?.coupons ?? []).map((c) => mine?.get(c.id) ?? c).filter((c) => c.state !== 'over');
+}
+
 /** The player's deals, on the You page. Nothing at all when they hold none. */
 export function MyCoupons(): ReactElement | null {
   const mine = useApi<platform.CouponsResponse>('/api/v1/coupons');
-  // A deal used on this page since the list was read.
-  const [changed, setChanged] = useState<ReadonlyMap<string, platform.PlayerCoupon>>(new Map());
-  // One that is over leaves the list.
-  const coupons = (mine.data?.coupons ?? []).map((c) => changed.get(c.id) ?? c).filter((c) => c.state !== 'over');
+  const [changed, setChanged] = useState<DealsChanged | null>(null);
+  const coupons = dealsNow(mine.data, changed);
   if (coupons.length === 0) return null;
   return (
     <section className="ac-card ac-coupons" aria-label="Your deals">
@@ -118,7 +128,7 @@ export function MyCoupons(): ReactElement | null {
               <b>{c.sponsor}</b>: {platform.dealText(c.offer, c.minCents)}
             </span>
             <span className="ac-dim ac-small">{dealLine(c)}</span>
-            <DealKey coupon={c} onChange={(now) => setChanged((had) => new Map(had).set(now.id, now))} className="ac-btn ac-btn--small" />
+            <DealKey coupon={c} onChange={(now) => setChanged((had) => ({ from: mine.data, deals: new Map(had?.from === mine.data ? had?.deals : []).set(now.id, now) }))} className="ac-btn ac-btn--small" />
           </li>
         ))}
       </ul>

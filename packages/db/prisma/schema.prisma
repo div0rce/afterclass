@@ -741,6 +741,7 @@ model SponsorRegister {
 
   sponsor Sponsor @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
 
+  @@unique([kind, merchantId]) // one account is one shop's: orders do not say which of two they were
   @@index([nextReadAt])
   @@map("sponsor_registers")
 }

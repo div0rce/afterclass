@@ -87,9 +87,9 @@ export function registers(db: Db) {
     return (await db.sponsorRegister.findMany({ where: { sponsor: { plan: { is: { status: 'ended', OR: [{ liveUntil: null }, { liveUntil: { lte: now } }] } } } }, select: SELECT })).map(asRow);
   }
 
-  /** Whether another shop reads through the same account, so signing one out must not sign out both. */
-  async function shared(row: RegisterRow): Promise<boolean> {
-    return (await db.sponsorRegister.count({ where: { kind: row.kind, merchantId: row.merchantId, sponsorId: { not: row.sponsorId } } })) > 0;
+  /** Whether that account already counts for another shop. Two on one would each count the other's sales. */
+  async function taken(kind: contracts.RegisterKind, merchantId: string, sponsorId: string): Promise<boolean> {
+    return (await db.sponsorRegister.count({ where: { kind, merchantId, sponsorId: { not: sponsorId } } })) > 0;
   }
 
   /** Every write a read makes names the sign-in it read with, so one that was replaced meanwhile changes nothing. */
@@ -198,5 +198,5 @@ export function registers(db: Db) {
       ORDER BY b.month DESC, p.name, b.sponsor_id`;
   }
 
-  return { get, connect, disconnect, due, over, shared, renew, lost, later, record, counted, setTotal, sales };
+  return { get, connect, disconnect, due, over, taken, renew, lost, later, record, counted, setTotal, sales };
 }

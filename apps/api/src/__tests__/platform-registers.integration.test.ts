@@ -112,6 +112,27 @@ describe('connecting a register', () => {
     expect(await prisma.sponsorRegister.count()).toBe(0);
   });
 
+  it('REGISTER-21: one account counts for one shop: a second shop signing in with it is told so, and the first counts on', async () => {
+    await connect();
+    const other = 'm'.repeat(43);
+    const plan = await prisma.sponsorPlan.findFirstOrThrow();
+    const second = await prisma.sponsor.create({ data: { name: 'Second Griddle', category: 'food', createdByUserId: dean.userId } });
+    await prisma.sponsorPlan.create({ data: { ...plan, id: undefined, sponsorId: second.id, stripeSubscriptionId: 'sub_made_up_2', manageHash: planTokenHash(other) } });
+    const res = await world.app.inject({ method: 'POST', url: `/api/v1/partners/plan/${other}/register`, headers: { host: PLATFORM_HOST, 'content-type': 'application/json' }, payload: '{}' });
+    const cookie = `ac_register=${res.cookies.find((c) => c.name === 'ac_register')?.value}`;
+    const state = new URL(res.json<{ url: string }>().url).searchParams.get('state') ?? '';
+    expect(await comeBack({ state, code: square.code() }, cookie)).toBe(`/partners/plan/${other}?register=taken`);
+    expect(await prisma.sponsorRegister.findMany({ select: { sponsorId: true } })).toEqual([{ sponsorId: shopId }]);
+    expect(square.revoked).toHaveLength(0);
+    world.clock.now += HOUR;
+    square.orders = [sale('o1', 1000)];
+    await pass();
+    expect((await month())?.sales).toMatchObject({ orders: 1 });
+    // Two at the same moment: the database holds the rule too.
+    const row = await prisma.sponsorRegister.findFirstOrThrow();
+    await expect(prisma.sponsorRegister.create({ data: { ...row, sponsorId: second.id } })).rejects.toThrow();
+  });
+
   it('REGISTER-5: the sign-in is dropped by itself once the plan is over', async () => {
     await connect();
     await prisma.sponsorPlan.updateMany({ data: { status: 'ended', endedAt: new Date(world.clock.now) } });
