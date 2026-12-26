@@ -30,6 +30,8 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
     private let store = WKWebsiteDataStore.default().httpCookieStore
     private var held: String?
     private var looked = false
+    /// Goes up with every sign-in and sign-out: an answer asked for before one is the last player's, and is dropped.
+    private var turn = 0
 
     override init() {
         super.init()
@@ -43,7 +45,8 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
 
     /// Ask the server again. A failed request keeps what we knew: only a real answer changes who is playing.
     func refresh() async {
-        guard let account: Account = try? await API.shared.get("/api/v1/account") else { return }
+        let asked = turn
+        guard let account: Account = try? await API.shared.get("/api/v1/account"), asked == turn else { return }
         who = account.authenticated ? .player(account) : .nobody
     }
 
@@ -53,6 +56,7 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
         let first = !looked
         looked = true
         held = now
+        turn += 1
         if !first { changed() }
         if now == nil { who = .nobody } else { await refresh() }
     }
