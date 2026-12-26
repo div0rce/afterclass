@@ -138,7 +138,8 @@ jobs:
   integration:
     name: integration
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The suites take about 20 minutes on a slow runner, and a run cut short reads as a failure.
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:17-alpine
