@@ -120,6 +120,8 @@ describe('the whole screen (docs/IOS.md §1)', () => {
     expect(shell('Motion.swift')).toContain('.sleep(for: .seconds(Ride.patience * Self.pace))');
     // The bar is see-through: a picture of it held behind itself lights it up.
     expect(shell('Motion.swift').split('func keep(over')[1]).toContain('guard let last = Self.front()');
+    // It goes as the new page slides in, or a strip of the old one shows beside it.
+    expect(shell('Motion.swift').split('func drawn(')[1]?.split('func arrived')[0]).toMatch(/hold = nil\s+if [^\n]*steps\[tab\]\?\.count \+= 1/);
     expect(shell('Motion.swift').split('func front()')[1]?.split('func picture')[0]).toContain('selectedViewController?.view.snapshotView');
     expect(Number(/static let patience = ([\d.]+)/.exec(shell('Rules/Ride.swift'))?.[1])).toBeLessThanOrEqual(0.3);
   });

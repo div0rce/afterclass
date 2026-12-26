@@ -30,8 +30,6 @@ final class Motion: ObservableObject {
         let id = UUID()
         let tab: MainTab
         let last: UIView
-        /// The tab has drawn, and slides in over the picture.
-        var landing = false
     }
 
     @Published private(set) var trip: Trip?
@@ -95,15 +93,12 @@ final class Motion: ObservableObject {
         }
     }
 
-    /// The tab that came up has drawn itself: it slides in over the picture, which then goes.
+    /// The tab that came up has drawn itself: the picture goes as it slides in. Kept under it, a strip of the old
+    /// screen showed beside the new one.
     func drawn(_ tab: MainTab) {
-        guard let now = hold, now.tab == tab, !now.landing else { return }
-        hold?.landing = true
+        guard hold?.tab == tab else { return }
+        hold = nil
         if !UIAccessibility.isReduceMotionEnabled { steps[tab]?.count += 1 }
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(Ride.step * Self.pace))
-            if self?.hold?.id == now.id { self?.hold = nil }
-        }
     }
 
     /// A tab has something to show: its page has loaded, or its Swift front has drawn its first picture.
@@ -278,8 +273,7 @@ struct TabStep: ViewModifier {
         ZStack {
             Look.night.ignoresSafeArea()
             if let hold = motion.hold, hold.tab == tab {
-                // Over the page while it draws, under it while it slides.
-                Still(view: hold.last).id(hold.id).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true).zIndex(hold.landing ? 0 : 2)
+                Still(view: hold.last).id(hold.id).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true).zIndex(2)
             }
             content
                 .keyframeAnimator(initialValue: Drift(), trigger: step.count) { view, now in
