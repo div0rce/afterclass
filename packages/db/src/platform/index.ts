@@ -10,6 +10,7 @@ import { feed } from './feed.js';
 import { quick } from './quick.js';
 import { moments } from './moments.js';
 import { sittings } from './sittings.js';
+import { brain } from './brain.js';
 import { money } from './money.js';
 import { rooms } from './rooms.js';
 import { bracket } from './bracket.js';
@@ -56,6 +57,7 @@ export function createPlatformRepository(db: Db) {
     moments: moments(db),
     sittings: sittings(db),
     money: money(db),
+    brain: brain(db),
     wrapped: wrapped(db),
     rooms: rooms(db),
     bracket: bracket(db),
@@ -137,6 +139,8 @@ export type { QuickLocked, QuickRepository } from './quick.js';
 export type { MomentRow, MomentsRepository, MomentTryRow, OpenMomentRow } from './moments.js';
 export type { NewSitting, SittingsRepository } from './sittings.js';
 export type { MoneyRepository } from './money.js';
+export type { BrainRepository } from './brain.js';
+export { brain as brainStore } from './brain.js';
 export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';
 export { layoutOf } from './rooms.js';
 /** Where a piece ended up, as the room's rule names a spot. */

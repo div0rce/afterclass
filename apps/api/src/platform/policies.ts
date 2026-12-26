@@ -13,14 +13,14 @@
 // (`code`), so changing the logic, not only the numbers, is a new version without anyone remembering to
 // bump one. A server writes each version the first time it runs with it; that moment is its effective-from.
 import { createHash } from 'node:crypto';
-import { platform as contracts } from '@quad/core';
+import { feed, platform as contracts } from '@quad/core';
 import { HANDLE_PATTERN, NAME_RULES, foldName, isValidHandle, rejectName } from '@quad/config';
-import { sentinelStore } from '@quad/db';
+import { brainStore, sentinelStore } from '@quad/db';
 import type { Platform } from './platform.js';
 import { prepareClose, sentinelViews, triageNow } from './sentinel.js';
 import { SCREEN_POLICY, UCompute, parseScreen } from '../services/ucompute.js';
 
-export const POLICY_NAMES = ['names', 'prescreen', 'next-baseline', 'offers', 'pulse', 'sentinel'] as const;
+export const POLICY_NAMES = ['names', 'prescreen', 'next-baseline', 'offers', 'pulse', 'brain', 'sentinel'] as const;
 export type PolicyName = (typeof POLICY_NAMES)[number];
 
 export interface PolicyVersionRow {
@@ -88,6 +88,11 @@ export function currentPolicies(ucompute?: UCompute): PolicyVersionRow[] {
       code: code(c.offerArm, c.enrolledArm, c.rotate, c.rotationTurn, c.banditPick, c.chooseOffer, c.seeded, c.offerPolicyName, c.fnv1a),
     }),
     versionOf('pulse', { experiment: c.PULSE_EXPERIMENT, holdoutPercent: c.PULSE_HOLDOUT_PERCENT, join: c.PULSE_JOIN, shown: c.PULSE_SHOWN, code: code(c.pulseRegions, c.pulseArm, c.fnv1a) }),
+    versionOf('brain', {
+      policy: c.BRAIN_POLICY, explorePolicy: c.BRAIN_EXPLORE_POLICY, dials: c.BRAIN_DIALS, guess: c.BRAIN_GUESS, days: c.BRAIN_DAYS, worlds: c.BRAIN_WORLDS, risk: c.BRAIN_RISK, carry: c.BRAIN_CARRY,
+      exploration: c.BRAIN_EXPLORATION, restAfter: c.BRAIN_REST_AFTER, restDays: c.BRAIN_REST_DAYS, learnDays: c.BRAIN_LEARN_DAYS,
+      code: code(c.think, c.brainRule, c.oddsOf, c.visitsAhead, c.brainSeed, c.brainArm, c.isPlay, c.logit, c.squash, c.roundCents, c.isOfferAction, feed.drawBeta, feed.gamma, feed.normal, c.seeded, c.fnv1a, brainStore),
+    }),
     versionOf('sentinel', {
       experiment: c.SENTINEL_EXPERIMENT, heldPercent: c.SENTINEL_HELD_PERCENT, reports: c.SENTINEL_REPORTS,
       code: code(c.triage, c.sentinelArm, c.fnv1a, triageNow, sentinelViews, prepareClose, sentinelStore),
