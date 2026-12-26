@@ -16,7 +16,12 @@ final class Router: ObservableObject {
     @Published private(set) var tab: MainTab = .feed
     /// The tabs the player has been to. The others load nothing until they are.
     @Published private(set) var opened: Set<MainTab> = [.feed]
-    @Published var trails: [MainTab: [Page]] = [:]
+    @Published var trails: [MainTab: [Page]] = [:] {
+        didSet {
+            // Back on the tab's front, by the key, a swipe or a tap on the bar: what stood over it may have changed what it shows.
+            if oldValue[tab]?.isEmpty == false, trails[tab]?.isEmpty != false { wake(tab) }
+        }
+    }
     /// What a front drawn in Swift listens to (`Fronts`): tapped again, up again, and the address it was asked with.
     @Published private(set) var tops: [MainTab: Int] = [:]
     @Published private(set) var wakes: [MainTab: Int] = [:]
@@ -111,15 +116,23 @@ final class Router: ObservableObject {
     private func show(_ next: MainTab) {
         opened.insert(next)
         tab = next
-        if drawn(next) { wakes[next, default: 0] += 1 } else { browser(next).wake() }
+        wake(next)
     }
 
-    /// The player changed. The page they did it on moves on by itself; what the other tabs show was the last player's.
+    private func wake(_ tab: MainTab) {
+        if drawn(tab) { wakes[tab, default: 0] += 1 } else { browser(tab).wake() }
+    }
+
+    /// The Swift screen the player is looking at, or nothing when it is a page of the site.
+    var front: String? {
+        if let top = trails[tab]?.last { return top.web == nil ? top.path : nil }
+        return Front.face(tab, session.who) == .swift ? tab.path : nil
+    }
+
+    /// The player changed. The page they did it on moves on by itself; what every other page shows was the last
+    /// player's, the one under a Swift screen included.
     private func turnover() {
-        for (key, browser) in browsers where key != tab {
-            trails[key] = []
-            browser.stale = true
-        }
+        for (key, browser) in browsers where key != tab || trails[key]?.isEmpty == false { browser.stale = true }
         // A Swift front reads the session itself; what was opened over it was the last player's.
         for key in MainTab.allCases where key != tab { trails[key] = [] }
     }

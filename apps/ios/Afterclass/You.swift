@@ -41,6 +41,8 @@ struct You: View {
             if case .player = session.who {
                 if let streak {
                     StreakCard(streak: streak, reload: load)
+                        // It counts its own showing, as on the site.
+                        .onAppear { Views.count("card.streak") }
                 } else if let refusal {
                     Notice(text: refusal.message, tone: .bad)
                 } else {
