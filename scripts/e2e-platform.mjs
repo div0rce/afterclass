@@ -256,7 +256,14 @@ try {
     await opening(phone);
     const sign = () => phone.evaluate(() => {
       const [name, along] = ['.lg-sign:not(.lg-sign--back)', '.st-along'].map((what) => document.querySelector(what));
-      return `${getComputedStyle(name).opacity} ${name.getBoundingClientRect().top - along.getBoundingClientRect().bottom >= 6}`;
+      // Where the ink starts, outline and all: the box round a line of text also holds the air its font keeps over it.
+      const { opacity, fontWeight, fontSize, fontFamily } = getComputedStyle(name);
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+      const { d: cell, f: down } = name.getScreenCTM();
+      const outline = parseFloat(getComputedStyle(document.querySelector('.lg-sign--back')).strokeWidth) / 2;
+      const ink = down + cell * (name.getStartPositionOfChar(0).y - pen.measureText(name.textContent).actualBoundingBoxAscent - outline);
+      return `${opacity} ${ink - along.getBoundingClientRect().bottom >= 6}`;
     });
     check(`its name hangs over them on a ${width}px phone`, (await until(sign, (s) => s === '1 true')) === '1 true', await sign());
     const sizes = await phone.evaluate(async () => {
