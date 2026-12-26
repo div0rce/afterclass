@@ -6,11 +6,13 @@
 //   quick  ghost    a player on a run of wins, met hand against hand in the card
 //   rps    replay   a bracket match from the point its winner was one round from out
 //   quad   turf     a ninth of the canvas one player holds; decided by what the reader paints
+//   squirrels  beat  the fries a player had left when they won; decided by the reader's next match
 import { moments as rules, platform as contracts, quick, rps } from '@quad/core';
 import { campusOffers } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
 import { dailyOpen } from './daily.js';
+import { duelOpen } from './duel.js';
 import { beatOutcome, endMoments, factsOf, offerMoment, playOf, type MomentCtx, type MomentGame, type OpenTry } from './moments.js';
 import { lockHand, quickPerDay } from './quick.js';
 import { turningPointOf } from './rps.js';
@@ -152,5 +154,18 @@ const quadTurf: MomentGame = {
   },
 };
 
+/**
+ * A match won, with the fries its winner had left. Decided by `scored` when the reader's next match
+ * ends. The owner's next win replaces it, which must not cost a reader the match they are in, so a try
+ * keeps its own time.
+ */
+const squirrelsBeat: MomentGame = {
+  game: 'squirrels', type: 'beat',
+  open: async ({ tenantId }) => duelOpen('squirrels', tenantId),
+  parse: () => ({}),
+  judge: async () => ({ outcome: 'open' }),
+  own: { hours: rules.DUEL_HOURS, decide: async (_platform, attempt, now) => (now.getTime() - attempt.at.getTime() >= rules.DUEL_HOURS * HOUR_MS ? 'missed' : null) },
+};
+
 /** Every game that makes moments today. A new game adds itself here (docs/MOMENTS.md §6). */
-export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf];
+export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat];

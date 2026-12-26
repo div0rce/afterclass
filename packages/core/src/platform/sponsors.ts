@@ -1,6 +1,10 @@
 // @quad/core — sponsor and house slots (docs/SPONSORS.md). A slot is one labelled line on the weekly
 // game card or on an event: "Presented by <sponsor>" while an approved placement is in its window,
 // otherwise a house line that promotes Afterclass's own things. Pure: the API hands in the clock.
+import type { RegisterSales, ShopMonth, ShopRegister } from './registers.js';
+import { weekOf } from '../room/index.js';
+import { addDays } from './streaks.js';
+import type { ShopProof } from './proof.js';
 
 /** Where a line can appear. `game`: the weekly game card on the homepage. `event`: one event's page. */
 export const SPONSOR_SLOTS = ['game', 'event'] as const;
@@ -119,7 +123,7 @@ export const SLOT_VIEW_METRIC = 'sponsor_view';
 export const SLOT_CLICK_METRIC = 'sponsor_click';
 export const houseKey = (id: string): string => `house.${id}`;
 
-/** Coupons (docs/SPONSORS.md §9): codes claimed and redeemed, per placement per day, at the player's campus. */
+/** Deals (docs/SPONSORS.md §9): taken and activated, per placement per day, at the player's campus. */
 export const COUPON_CLAIM_METRIC = 'coupon_claim';
 export const COUPON_REDEEM_METRIC = 'coupon_redeem';
 /**
@@ -139,25 +143,16 @@ export const COUPON_KEEP_DAYS = 90;
 export const couponRedeemBy = (endsAt: Date): Date => new Date(endsAt.getTime() + COUPON_REDEEM_DAYS * 86_400_000);
 
 /**
- * A code's letters: no 0/O, 1/I/L or U, so it reads aloud and types without mix-ups. Ten of them are
- * about 49 random bits, shown as XXXXX-XXXXX. The database holds the same shape (a CHECK).
+ * The letters of our own record of a deal a player took: no 0/O, 1/I/L or U. Ten of them are about 49
+ * random bits, as XXXXX-XXXXX. The database holds the same shape (a CHECK). No page shows it.
  */
 export const COUPON_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
-const COUPON_SHAPE = /^[A-HJKMNP-TV-Z2-9]{5}-[A-HJKMNP-TV-Z2-9]{5}$/;
 
 /** A fresh code from a uniform random index source (the API passes node:crypto's randomInt). */
 export function couponCode(randomIndex: (n: number) => number): string {
   let out = '';
   for (let i = 0; i < 10; i += 1) out += (i === 5 ? '-' : '') + COUPON_ALPHABET.charAt(randomIndex(COUPON_ALPHABET.length));
   return out;
-}
-
-/** A code as someone typed it (any case, spaces or dashes anywhere), or null when it cannot be one. */
-export function readCouponCode(raw: unknown): string | null {
-  if (typeof raw !== 'string' || raw.length > 40) return null;
-  const bare = raw.toUpperCase().replace(/[\s-]/g, '');
-  const code = `${bare.slice(0, 5)}-${bare.slice(5)}`;
-  return COUPON_SHAPE.test(code) ? code : null;
 }
 
 /** The offer a placement carries, shown to players: 3 to 80 characters, or none. */
@@ -221,6 +216,9 @@ export interface StaffSponsor {
   readonly category: SponsorCategory;
   readonly notes: string;
   readonly look: ShopLook;
+  readonly every: DealEvery;
+  /** The owner's cap for Afterclass+ members; `any` when there is none. */
+  readonly everyPlus: MemberDealEvery;
   /** False while the look is the default from the shop's name: nobody has set it yet. */
   readonly lookSet: boolean;
 }
@@ -244,6 +242,7 @@ export interface StaffPlacement {
   readonly mine: boolean;
   /** The coupon offer players can claim a code for, or null. */
   readonly coupon: string | null;
+  readonly couponMinCents: number | null;
   /** A feed placement's shares in the rotation (1 for a line). */
   readonly weight: number;
   readonly billing: PlacementBilling;
@@ -345,11 +344,11 @@ export function pauseEnds(now: Date, months: unknown): Date | null {
 export const PLAN_TERMS: Readonly<Record<PlanInterval, readonly string[]>> = {
   month: [
     'Renews every month at the price shown until you cancel.',
-    'Cancel on this page at any time. Your code stays on until the month you paid for ends.',
+    'Cancel on this page at any time. Your deal stays on until the month you paid for ends.',
   ],
   year: [
     'Renews every year at the price shown until you cancel.',
-    'Cancel on this page at any time. Your code stays on until the year you paid for ends.',
+    'Cancel on this page at any time. Your deal stays on until the year you paid for ends.',
     'Cancelling does not refund the part of the year that is left.',
   ],
 };
@@ -408,6 +407,12 @@ export interface ShopPlanResponse {
   readonly cancelAtPeriodEnd: boolean;
   readonly pausedUntil: string | null;
   readonly terms: readonly string[];
+  /** What the shop's last settled month came to (§16). Null until one is written. */
+  readonly proof: ShopProof | null;
+  /** This campus month first, then last month when anything was counted in it. */
+  readonly months: readonly ShopMonth[];
+  /** Null: there is no register to connect here. */
+  readonly register: ShopRegister | null;
 }
 
 /** POST /api/v1/partners/plan/:token/pay and …/portal: a Stripe page to go to. */
@@ -492,27 +497,128 @@ export interface InvoiceResponse {
   readonly invoice: StaffInvoice;
 }
 
-/** A player's code: POST /api/v1/slots/coupon/:id (claim, or the one already claimed) and GET /api/v1/coupons. */
+/**
+ * The least a student spends to use an offer, agreed with the owner: whole cents from $1 to $500. Every new
+ * deal has one; null is a deal from before there were minimums. It is shown, before the deal is taken and on the cashier's screen. We never see the order.
+ */
+export const DEAL_MIN_CENTS = { least: 100, most: 50_000 } as const;
+export const isDealMinimum = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= DEAL_MIN_CENTS.least && v <= DEAL_MIN_CENTS.most;
+
+/** "$18 or more", or "$12.50 or more". */
+export const dealMinimum = (cents: number): string => `$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)} or more`;
+
+/** An offer with its minimum, in one line: "20% off, $18 or more". */
+export const dealText = (offer: string, minCents: number | null): string => (minCents === null ? offer : `${offer}, ${dealMinimum(minCents)}`);
+
+// ---- A shop's deal, activated by the player (docs/SPONSORS.md §9.1) ----
+
+/**
+ * How long an activated deal stays on the cashier's screen. The one setting for it: the end is written
+ * when the deal is activated, so a change here never moves a screen already running.
+ */
+export const DEAL_ACTIVE_MINUTES = 30;
+
+/** How often one player may use a shop's deal. The owner decides; once a week until they do. */
+export const DEAL_EVERY = ['day', 'week', 'month', 'once'] as const;
+export type DealEvery = (typeof DEAL_EVERY)[number];
+export const DEAL_EVERY_LABEL: Readonly<Record<MemberDealEvery, string>> = { any: 'As often as you like', day: 'Once a day', week: 'Once a week', month: 'Once a month', once: 'Once' };
+export const isDealEvery = (v: unknown): v is DealEvery => typeof v === 'string' && (DEAL_EVERY as readonly string[]).includes(v);
+
+/** An Afterclass+ member has no limit, one use at a time, unless the owner asked for a cap on members. */
+export const MEMBER_DEAL_EVERY = ['any', ...DEAL_EVERY] as const;
+export type MemberDealEvery = (typeof MEMBER_DEAL_EVERY)[number];
+export const isMemberDealEvery = (v: unknown): v is MemberDealEvery => typeof v === 'string' && (MEMBER_DEAL_EVERY as readonly string[]).includes(v);
+
+/** How often this player may use the shop's deal: a member gets the better of the two, never less than everyone. */
+export function dealEveryFor(member: boolean, every: DealEvery, everyPlus: MemberDealEvery): MemberDealEvery {
+  return member && MEMBER_DEAL_EVERY.indexOf(everyPlus) < MEMBER_DEAL_EVERY.indexOf(every) ? everyPlus : every;
+}
+
+/**
+ * The period one use of a shop's deal fills, as the database keeps it: one row per player, per shop, per
+ * period. `day` is the calendar day at the player's campus; a week is Monday to Sunday, like every other
+ * week here. `once` is once for that offer, so next month's offer is a new one.
+ * With no limit each use is its own period, named by when it started.
+ */
+export function dealPeriod(every: MemberDealEvery, day: string, placementId: string, now: Date): string {
+  if (every === 'any') return `any:${now.toISOString()}`;
+  if (every === 'once') return `once:${placementId}`;
+  return every === 'day' ? `day:${day}` : every === 'week' ? `week:${weekOf(day)}` : `month:${day.slice(0, 7)}`;
+}
+
+/** The first campus day a deal used on `day` can be used again; null when it cannot. */
+export function dealAgain(every: MemberDealEvery, day: string): string | null {
+  if (every === 'once' || every === 'any') return null;
+  if (every === 'day') return addDays(day, 1);
+  if (every === 'week') return addDays(weekOf(day), 7);
+  return `${addDays(`${day.slice(0, 7)}-01`, 31).slice(0, 7)}-01`;
+}
+
+/** `ready` to activate, `active` on the cashier's screen, `used` for this period, or `over`. */
+export type DealState = 'ready' | 'active' | 'used' | 'over';
+
+/** One time a player used a shop's deal. */
+export interface DealUse {
+  readonly codeId: string;
+  readonly sponsorId: string;
+  readonly period: string;
+  readonly activeUntil: Date;
+}
+
+/**
+ * Where a player's deal stands. While the offer is live it can be used once per period. Once the offer is
+ * over, a player who took the deal and never used it still can, until `useBy`: that was promised.
+ */
+export function dealState(
+  deal: { readonly codeId: string; readonly sponsorId: string; readonly period: string; readonly live: boolean; readonly useBy: Date },
+  uses: readonly DealUse[],
+  now: Date,
+): DealState {
+  const mine = uses.filter((u) => u.codeId === deal.codeId);
+  if (mine.some((u) => u.activeUntil > now)) return 'active';
+  if (uses.some((u) => u.sponsorId === deal.sponsorId && u.period === deal.period)) return deal.live ? 'used' : 'over';
+  return deal.live || (mine.length === 0 && now <= deal.useBy) ? 'ready' : 'over';
+}
+
+/** A player's deal: POST /api/v1/slots/coupon/:id (take it, or the one already taken) and GET /api/v1/coupons. */
 export interface PlayerCoupon {
-  readonly code: string;
+  readonly id: string;
   readonly sponsor: string;
   readonly offer: string;
+  /** The least to spend, in cents; null for a deal from before there were minimums. */
+  readonly minCents: number | null;
+  /** How the shop is drawn on the cashier's screen (§15). */
+  readonly look: ShopLook;
+  /** For this player: a member's own limit when they have Afterclass+. */
+  readonly every: MemberDealEvery;
+  readonly state: DealState;
   readonly claimedAt: string;
-  /** Show it before this: the placement's booked end plus COUPON_REDEEM_DAYS. */
+  /** The first use is good until this: the placement's booked end plus COUPON_REDEEM_DAYS. */
   readonly redeemBy: string;
-  readonly redeemedAt: string | null;
+  /** Milliseconds the cashier's screen has left by the server's clock; 0 when it is not active. */
+  readonly activeMs: number;
+  /** While `active` or `used`: the campus day (YYYY-MM-DD) it can be used again. Null when it cannot. */
+  readonly againOn: string | null;
 }
 
 export interface CouponsResponse {
   readonly coupons: readonly PlayerCoupon[];
 }
 
-/** POST /api/v1/staff/coupons/redeem { code } with an Idempotency-Key. */
-export interface RedeemResponse {
-  readonly code: string;
-  readonly sponsor: string;
-  readonly offer: string;
-  readonly redeemedAt: string;
+/** One open cashier's screen, named by the page that shows it: 16 to 64 letters and digits, drawn at random. */
+export const isScreenId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9]{16,64}$/.test(v);
+
+/** POST /api/v1/coupons/{id}/activate { screen }: uses the deal, or moves its running screen here. */
+export interface ActivateResponse {
+  /** True when this request used the deal; false when it was already running. */
+  readonly started: boolean;
+  readonly coupon: PlayerCoupon;
+}
+
+/** GET /api/v1/coupons/{id}/screen?screen=: whether that screen is still the one showing the deal. */
+export interface ScreenResponse {
+  readonly here: boolean;
+  readonly activeMs: number;
 }
 
 /** One sponsor's month, summed from `daily_counters`. */
@@ -523,11 +629,26 @@ export interface SponsorMonth {
   readonly views: number;
   readonly clicks: number;
   readonly claimed: number;
+  /** Times a player activated the shop's deal. Not proof that anyone paid. */
   readonly redeemed: number;
   /** Accounts that claimed one of the shop's drops that month (one per account per drop). */
   readonly visits: number;
   /** Of those, the ones by an account that had already claimed another drop of the same shop. */
   readonly repeats: number;
+  /** What the shop's register sold with the discount (§19), or null when nobody has told us. Never added to `redeemed`. */
+  readonly sales: RegisterSales | null;
+}
+
+/** The day counters' months with the register's sales put beside them. A month only the register knows gets a row of its own. */
+export function withSales(rows: readonly SponsorMonth[], sold: ReadonlyArray<{ readonly month: string; readonly sponsorId: string; readonly sponsorName: string } & RegisterSales>): SponsorMonth[] {
+  const key = (month: string, id: string): string => `${month} ${id}`;
+  const by = new Map(rows.map((r) => [key(r.month, r.sponsor.id), r]));
+  for (const { month, sponsorId, sponsorName, orders, cents, source } of sold) {
+    const row = by.get(key(month, sponsorId)) ?? { month, sponsor: { id: sponsorId, name: sponsorName }, views: 0, clicks: 0, claimed: 0, redeemed: 0, visits: 0, repeats: 0, sales: null };
+    by.set(key(month, sponsorId), { ...row, sales: { orders, cents, source } });
+  }
+  const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  return [...by.values()].sort((a, b) => order(b.month, a.month) || order(a.sponsor.name, b.sponsor.name) || order(a.sponsor.id, b.sponsor.id));
 }
 
 /** GET /api/v1/staff/sponsor-report?months=N (`&format=csv` for the CSV). Newest month first, then sponsor name. */
@@ -542,8 +663,8 @@ export function sponsorReportCsv(rows: readonly SponsorMonth[]): string {
     const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
     return /[",\n\r]/.test(safe) || safe !== v ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
-  const lines = ['month,sponsor_id,sponsor,views,clicks,codes_claimed,codes_redeemed,drop_visits,drop_repeat_visits'];
-  for (const r of rows) lines.push([r.month, cell(r.sponsor.id), cell(r.sponsor.name), r.views, r.clicks, r.claimed, r.redeemed, r.visits, r.repeats].join(','));
+  const lines = ['month,sponsor_id,sponsor,views,clicks,deals_taken,deals_activated,drop_visits,drop_repeat_visits,register_orders,register_dollars,register_counted_by'];
+  for (const r of rows) lines.push([r.month, cell(r.sponsor.id), cell(r.sponsor.name), r.views, r.clicks, r.claimed, r.redeemed, r.visits, r.repeats, ...(r.sales ? [r.sales.orders, (r.sales.cents / 100).toFixed(2), r.sales.source] : ['', '', ''])].join(','));
   return `${lines.join('\r\n')}\r\n`;
 }
 
@@ -551,7 +672,7 @@ export function sponsorReportCsv(rows: readonly SponsorMonth[]): string {
 
 /**
  * What a shop is offered (SPONSORS.md §8.1). Being in the game is free: a sticker or tag at the
- * counter that students scan to collect the shop's item. The paid part is the shop's discount code
+ * counter that students scan to collect the shop's item. The paid part is the shop's discount
  * in the game, kept on by a plan (§14). No price is written here: the page reads it from Stripe, and
  * shows none when none is set. Nothing here promises a number of views or visits.
  */
@@ -566,13 +687,13 @@ export const SHOP_OFFERS = {
     ],
   },
   code: {
-    name: 'Your code in the game',
+    name: 'Your deal in the game',
     includes: [
       'Your discount, shown to students in the feed and on your item\'s page, labelled Sponsored.',
-      'Each student gets their own code that works once, so you can count who came in.',
-      'Your true views, visits and codes used, every month.',
+      `You choose the minimum order and how often a student can use it. Each use lasts ${DEAL_ACTIVE_MINUTES} minutes on their phone.`,
+      'Your true views, visits and deals activated, every month.',
       'By the month, or by the year at a lower price for the twelve.',
-      'Cancel from your own link at any time. Your code stays on through what you paid for.',
+      'Cancel from your own link at any time. Your deal stays on through what you paid for.',
     ],
   },
 } as const;

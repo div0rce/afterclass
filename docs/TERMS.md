@@ -242,8 +242,8 @@ no single pixel does.
   shows a card labelled "Sponsored" in set places, at most one card in eight, and none to Afterclass+ members. A
   sponsor gets no data about you, and a sponsorship changes nothing in any game, event, prize or ranking.
   We never accept alcohol, gambling, crypto or paid loot box sponsors. A sponsor's site is theirs, not
-  ours: its own terms apply there. A line may carry a sponsor's offer: you can claim one code for it,
-  which works once, until the date shown. The sponsor, not Afterclass, gives what the offer says.
+  ours: its own terms apply there. A line may carry a sponsor's offer: you can take it and
+  use it as often as it says, while it lasts. Activating it counts as a use, whether or not you buy. The sponsor, not Afterclass, gives what the offer says.
 
 ## 9. Moderation
 

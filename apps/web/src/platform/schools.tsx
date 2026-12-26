@@ -9,6 +9,7 @@ import type { platform } from '@quad/core';
 import { isLikelyEmail, retainSignInToken } from '@/auth/auth-client';
 import { api, useApi, type ApiResult } from './api';
 import { Empty, Gate, Notice, Room, Section } from './ui';
+import { Bones } from './bones';
 
 type School = platform.SchoolView;
 
@@ -217,9 +218,7 @@ export function SchoolSearch(): ReactElement {
           </p>
           {found?.error ? <Notice tone="bad">{found.error}</Notice> : null}
           {!found ? (
-            <p className="ac-loading" role="status">
-              Loading…
-            </p>
+            <Bones of={['rows 4 66']} part />
           ) : null}
           <ul id="ac-school-results" className="ac-rows" aria-label={searching ? 'Matching schools' : 'On Afterclass, and most asked for'}>
             {schools.map((s) => (

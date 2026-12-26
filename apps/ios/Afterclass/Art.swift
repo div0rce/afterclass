@@ -70,6 +70,7 @@ enum Art {
         "feed": Room(label: "Feed", icon: "bolt", color: 0xF7F4EA, ink: 0x0B0D1C),
         "wrapped": Room(label: "Wrapped", icon: "star", color: 0xFFD635, ink: 0x0B0D1C),
         "rps": Room(label: "RPS", icon: "bracket", color: 0xFF5C5C, ink: 0x0B0D1C),
+        "squirrels": Room(label: "Squirrels", icon: "pad", color: 0xFFCF40, ink: 0x0B0D1C),
         "bracket": Room(label: "Bracket", icon: "bracket", color: 0xFFD635, ink: 0x0B0D1C),
         "blackout": Room(label: "Blackout", icon: "bolt", color: 0xFFC94D, ink: 0x0B0D1C),
         "valentine": Room(label: "Valentine", icon: "heart", color: 0xFF8FB1, ink: 0x0B0D1C),

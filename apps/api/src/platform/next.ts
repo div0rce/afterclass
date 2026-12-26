@@ -37,6 +37,7 @@ import { storeOnSale, storeView } from './store.js';
 import { campusDay } from './sponsors.js';
 import { policyVersions, type PolicyName } from './policies.js';
 import { createBrain } from './brain.js';
+import { settled } from './judge.js';
 
 const DAY_MS = 86_400_000;
 
@@ -56,15 +57,15 @@ async function sponsorOffer(platform: Platform, tenantId: string, now: Date, sub
  */
 export async function observe(
   platform: Platform, account: domain.Account, canLinkQuad = true, slotShown = false,
-): Promise<contracts.DecisionContext & { readonly pulseEligible: boolean; readonly offerArm: contracts.OfferArm | null }> {
+): Promise<contracts.DecisionContext & { readonly pulseEligible: boolean; readonly offerArm: contracts.OfferArm | null; readonly over: { readonly pulse: boolean; readonly offers: boolean } }> {
   const now = platform.now();
   const { repo, payments } = platform;
   const quad = withStatus(loadGames(), now.getTime()).find((g) => g.id === 'quad');
-  const [home, member, billing, adult, plusOpen, storeOpen] = await Promise.all([
+  const [home, member, billing, age, plusOpen, storeOpen] = await Promise.all([
     repo.decisions.observeHome({ tenantId: account.tenantId, userId: account.userId }),
     repo.plus.isPlus(account.userId, now),
     repo.plus.billing(account.userId),
-    repo.plus.knownAdult(account.userId),
+    repo.plus.age(account.userId),
     // Open means what the linked page will say: /plus with a price read from Stripe, /store with
     // something this player can buy right now. Otherwise the card would link to a page saying it is not.
     payments ? moneyOpen(platform, 'plus').then(async (open) => open && (await plusPrice(platform)) !== null) : false,
@@ -72,7 +73,8 @@ export async function observe(
   ]);
   // The page already shows the game slot's sponsor line: a sponsor card would show it twice.
   const sponsor = slotShown ? null : await sponsorOffer(platform, account.tenantId, now, member);
-  const offers = await offerPolicy(platform, account, adult, now);
+  const test = await settled(platform);
+  const offers = await offerPolicy(platform, account, age === 'adult', now, test.winner('O-01'));
   // "Today" is the campus's day, the one the card's words mean to the player.
   const playedToday = home.lastPlacedAt !== null && campusDay(home.lastPlacedAt, account.tenantId) === campusDay(now, account.tenantId);
   const quadPlayable = canLinkQuad && (quad?.playable ?? false) && campusOffers(account.tenantId, 'quad');
@@ -81,11 +83,12 @@ export async function observe(
   // A count with none on it (only an archived canvas changed) is no exposure in either arm: the Pulse arm
   // would see no region, so counting it would put players who saw no Pulse in Pulse's arm.
   const here = territoryChanged > 0 ? await onCurrentCanvas(platform, account.tenantId, home.changed) : [];
-  const pulse = here.length > 0 && contracts.pulseArm(account.userId) === 'pulse' ? contracts.pulseRegions(here) : undefined;
+  const pulse = here.length > 0 && (test.winner('P-01') ?? contracts.pulseArm(account.userId)) === 'pulse' ? contracts.pulseRegions(here) : undefined;
   return {
-    // A member's subscription is billing too, so `!billing` also leaves members out.
-    quadPlayable, playedToday, territoryChanged, sponsor, plus: plusOpen && !billing, store: storeOpen, offers,
-    pulseEligible: here.length > 0, offerArm: offers.arm, ...(pulse ? { pulse } : {}),
+    // A member's subscription is billing too, so `!billing` also leaves members out. Nothing for sale is put in
+    // front of a player who said they are under 18: they could not buy it.
+    quadPlayable, playedToday, territoryChanged, sponsor, plus: plusOpen && !billing && age !== 'minor', store: storeOpen && age !== 'minor', offers,
+    pulseEligible: here.length > 0, offerArm: offers.arm, over: { pulse: test.winner('P-01') !== null, offers: test.winner('O-01') !== null }, ...(pulse ? { pulse } : {}),
   };
 }
 
@@ -93,8 +96,10 @@ export async function observe(
  * How this player's offer is picked (ADR-0023). Not known to be 18 or older: fixed rotation, never the
  * bandit. Enrolled: their O-01 arm; the bandit's counts are its own closed decisions at this campus.
  */
-async function offerPolicy(platform: Platform, account: domain.Account, adult: boolean, now: Date): Promise<contracts.OfferPolicy> {
-  const arm = contracts.enrolledArm(account.userId, adult);
+async function offerPolicy(platform: Platform, account: domain.Account, adult: boolean, now: Date, winner: string | null): Promise<contracts.OfferPolicy> {
+  const own = contracts.enrolledArm(account.userId, adult);
+  // Over: every enrolled player gets the winner. Nobody else is ever moved to the bandit.
+  const arm = own !== null && (winner === 'bandit' || winner === 'rotation') ? winner : own;
   if (arm !== 'bandit') return { arm, turn: contracts.rotationTurn(campusDay(now, account.tenantId), account.userId) };
   const rows = await platform.repo.decisions.offerStats({ tenantId: account.tenantId, policy: `${contracts.BASELINE_POLICY}+${contracts.offerPolicyName('bandit')}` });
   const stats = rows.flatMap((r) => (contracts.isOfferAction(r.action) ? [{ action: r.action, closed: r.closed, acted: r.acted }] : []));
@@ -168,8 +173,9 @@ export function makeNextRoutes(platform: Platform): FastifyPluginAsync {
         thought, policyVersions: used.map((name) => versions[name] as string), now,
       });
       const card = contracts.cardFor(decision.action, ctx);
-      if (card?.kind === 'territory' && ctx.pulseEligible) await expose(platform, account, now);
-      if (card && contracts.isOfferAction(card.kind) && ctx.offerArm && !chosen) await exposeOffer(platform, account, ctx.offerArm, now);
+      // An experiment that is over has no more exposures: it is not being measured.
+      if (card?.kind === 'territory' && ctx.pulseEligible && !ctx.over.pulse) await expose(platform, account, now);
+      if (card && contracts.isOfferAction(card.kind) && ctx.offerArm && !chosen && !ctx.over.offers) await exposeOffer(platform, account, ctx.offerArm, now);
       if (card?.kind === 'sponsor_offer') {
         try {
           // A sponsor line shown here is a view like any other (docs/SPONSORS.md): counted, naming nobody.

@@ -1,0 +1,816 @@
+/* apps/web — the Squirrels room (sq-*). The lawn is the page: in the lobby it is a window onto two
+   computers playing, and once a match is asked for it is the whole screen. Everything laid over it
+   is a flat plate with an ink edge and a hard shadow down and to the right, like the squirrels.
+   Four type sizes: the verdict, a count, a label, a note. Gaps are multiples of 4. */
+
+.sq {
+  --sq-xl: clamp(3.5rem, 19vw, 7rem);
+  --sq-l: 1.5rem;
+  --sq-m: 1rem;
+  --sq-s: 0.78rem;
+  --sq-edge: 2px solid var(--ink);
+  --sq-drop: 3px 3px 0 var(--ink);
+
+  display: grid;
+  gap: 16px;
+}
+
+.sq-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* ---- The lawn -------------------------------------------------------------------------------------- */
+
+.sq-stage {
+  position: relative;
+  /* What a phone has left once the deck and the key are on screen with it. */
+  height: clamp(184px, calc(100svh - 404px), 460px);
+  border-radius: clamp(18px, 2.4vw, 28px);
+  background: #4f9f3d;
+  overflow: hidden;
+}
+
+.sq-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sq-blank {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--ink);
+  font-weight: 800;
+  text-align: center;
+}
+
+.sq-title {
+  position: absolute;
+  inset: auto 16px 12px;
+  display: grid;
+  gap: 4px;
+  color: var(--paper);
+  pointer-events: none;
+}
+
+.sq-title h1 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2rem, 9vw, 3.4rem);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  text-shadow:
+    -2px -2px 0 var(--ink),
+    2px -2px 0 var(--ink),
+    -2px 2px 0 var(--ink),
+    2px 2px 0 var(--ink),
+    5px 5px 0 var(--ink);
+}
+
+.sq-title p {
+  font-size: var(--sq-m);
+  font-weight: 800;
+  text-shadow:
+    -1px -1px 0 var(--ink),
+    1px -1px 0 var(--ink),
+    -1px 1px 0 var(--ink),
+    1px 1px 0 var(--ink),
+    2px 2px 0 var(--ink);
+}
+
+/* Where the player stands: a plate in the corner of the lawn. */
+.sq-rank {
+  position: absolute;
+  inset: 12px auto auto 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 4px 12px 4px 4px;
+  border: var(--sq-edge);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--sq-drop);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sq-rank b {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--room);
+  font-size: var(--sq-m);
+}
+
+.sq-rank span {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--sq-m);
+  line-height: 1;
+}
+
+.sq-rank small {
+  overflow: hidden;
+  font-size: var(--sq-s);
+  opacity: 0.7;
+  text-overflow: ellipsis;
+}
+
+.sq-fx,
+.sq-smear {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sq-pop {
+  position: absolute;
+  translate: -50% -50%;
+  color: var(--paper);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--sq-l);
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow:
+    -2px -2px 0 var(--ink),
+    2px -2px 0 var(--ink),
+    -2px 2px 0 var(--ink),
+    2px 2px 0 var(--ink);
+  animation: sq-rise 700ms ease-out forwards;
+}
+
+.sq-pop[data-tone='good'] {
+  color: var(--room);
+}
+
+.sq-pop[data-tone='bad'] {
+  color: var(--bad);
+}
+
+@keyframes sq-rise {
+  0% {
+    transform: translateY(8px) scale(0.6);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(-6px) scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-44px) scale(1);
+    opacity: 0;
+  }
+}
+
+/* Mustard: five blots over the lawn, which the player has to see past until they dry. */
+.sq-smear {
+  opacity: 0;
+}
+
+.sq-smear i {
+  position: absolute;
+  border: 3px solid #b88a00;
+  border-radius: 46% 54% 60% 40% / 52% 44% 56% 48%;
+  background: #ffd21f;
+  box-shadow: inset -10px -12px 0 #f0b800;
+}
+
+.sq-smear i:nth-child(1) {
+  inset: 22% auto auto 6%;
+  width: 46%;
+  height: 20%;
+  rotate: -8deg;
+}
+
+.sq-smear i:nth-child(2) {
+  inset: 34% 4% auto auto;
+  width: 40%;
+  height: 17%;
+  rotate: 12deg;
+}
+
+.sq-smear i:nth-child(3) {
+  inset: 50% auto auto 22%;
+  width: 54%;
+  height: 16%;
+  rotate: 4deg;
+}
+
+.sq-smear i:nth-child(4) {
+  inset: 62% auto auto 2%;
+  width: 30%;
+  height: 12%;
+  rotate: -14deg;
+}
+
+.sq-smear i:nth-child(5) {
+  inset: 16% 12% auto auto;
+  width: 24%;
+  height: 11%;
+  rotate: 20deg;
+}
+
+/* ---- The lobby --------------------------------------------------------------------------------------- */
+
+.sq-lobby {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.sq-deck {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* A squirrel to bring: its picture and what it costs. Four are lit. */
+.sq-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 2px 6px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--deck);
+  color: var(--dim);
+  font: 800 var(--sq-s) / 1 var(--font-text), system-ui, sans-serif;
+  cursor: pointer;
+  transition: transform 80ms ease-out;
+}
+
+.sq-card img,
+.sq-card > i {
+  width: 100%;
+  max-width: 96px;
+  height: auto;
+  aspect-ratio: 1;
+  filter: grayscale(1) opacity(0.55);
+}
+
+.sq-card em,
+.sq-send em {
+  position: absolute;
+  inset: 2px 4px auto auto;
+  font-size: var(--sq-s);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.sq-card span,
+.sq-send span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sq-card .sq-icon,
+.sq-send .sq-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.sq-card[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: var(--sq-drop);
+}
+
+.sq-card[aria-pressed='true'] img {
+  filter: none;
+}
+
+.sq-card:active {
+  transform: translate(2px, 2px);
+}
+
+.sq-line {
+  min-height: 1.35em;
+  color: var(--dim);
+}
+
+.sq-line b {
+  color: var(--paper);
+}
+
+.sq-keys {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 12px;
+}
+
+.sq-keys--stack {
+  grid-auto-flow: row;
+}
+
+.sq-play {
+  min-height: 60px;
+}
+
+.sq-play:not(.ac-btn--quiet) {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--sq-l);
+  font-weight: 400;
+  text-transform: uppercase;
+}
+
+.sq-foot {
+  color: var(--dim);
+  font-size: var(--sq-s);
+}
+
+/* ---- A match: the lawn is the screen ---------------------------------------------------------------- */
+
+html:has(.sq[data-live]) {
+  overflow: hidden;
+}
+
+.sq[data-live] .sq-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  height: auto;
+  border-radius: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.sq-top,
+.sq-dock {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+}
+
+.sq-top {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+}
+
+.sq-top > .sq-count-of {
+  justify-self: end;
+}
+
+.sq-who,
+.sq-clock,
+.sq-count-of {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 12px 4px 8px;
+  border: var(--sq-edge);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--sq-drop);
+}
+
+.sq-who {
+  justify-self: start;
+  max-width: 100%;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+}
+
+.sq-who .ac-avatar {
+  flex: none;
+}
+
+.sq-chip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.sq-who-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.1;
+}
+
+.sq-who-text b {
+  overflow: hidden;
+  font-size: var(--sq-m);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sq-who-text small,
+.sq-count-of small {
+  font-size: var(--sq-s);
+  font-weight: 800;
+  opacity: 0.7;
+}
+
+.sq-clock {
+  justify-content: center;
+  min-width: 64px;
+  padding: 4px 6px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.25rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sq-stage[data-tempo='rush'] .sq-clock {
+  background: var(--ticket);
+}
+
+.sq-stage[data-tempo='over'] .sq-clock {
+  background: var(--bad);
+}
+
+.sq-count-of b {
+  display: inline-block;
+  min-width: 1.4em;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--sq-l);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sq-meter {
+  display: block;
+  width: 44px;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  overflow: hidden;
+}
+
+.sq-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #e0432f;
+  transform: scaleX(var(--sq-part, 1));
+  transform-origin: left;
+  transition: transform 160ms ease-out;
+}
+
+.sq-count-of--theirs .sq-meter {
+  display: none;
+}
+
+.sq-dock {
+  inset: auto 0 0;
+  padding: 12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  border-top: var(--sq-edge);
+  background: var(--night);
+}
+
+.sq-mine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sq-mine .sq-count-of {
+  box-shadow: none;
+}
+
+.sq-stage[data-low] .sq-mine .sq-count-of:first-child {
+  background: var(--bad);
+}
+
+.sq-quit {
+  margin-left: auto;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--dim);
+  font: 800 var(--sq-s) / 1 var(--font-text), system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.sq-hand {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* A send key fills from the bottom as the acorns come in, and lights when it can be pressed. */
+.sq-send {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  min-height: 84px;
+  padding: 4px 4px 8px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(to top, var(--deck-2) calc(var(--sq-part, 0) * 100%), var(--deck) 0);
+  color: var(--dim);
+  font: 800 var(--sq-m) / 1 var(--font-text), system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.sq-send img {
+  width: 52px;
+  height: 52px;
+  filter: grayscale(1) opacity(0.5);
+}
+
+.sq-send[data-ready] {
+  border-color: var(--ink);
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--room) 55%, #000);
+}
+
+.sq-send[data-ready] img {
+  filter: none;
+}
+
+.sq-send[data-ready]:active {
+  transform: translateY(5px);
+  box-shadow: none;
+}
+
+.sq-send:disabled {
+  cursor: default;
+}
+
+.sq-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--paper);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--sq-xl);
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow:
+    -3px -3px 0 var(--ink),
+    3px -3px 0 var(--ink),
+    -3px 3px 0 var(--ink),
+    3px 3px 0 var(--ink),
+    8px 8px 0 var(--ink);
+  pointer-events: none;
+}
+
+/* What the match has to say hangs under the top row, and takes no room from the lawn's fit. */
+.sq-under {
+  position: absolute;
+  inset: 100% 0 auto;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.sq-sudden,
+.sq-away {
+  padding: 8px 12px;
+  border: var(--sq-edge);
+  border-radius: 12px;
+  background: var(--ticket);
+  color: var(--ink);
+  box-shadow: var(--sq-drop);
+  font-size: var(--sq-s);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sq-sudden {
+  display: none;
+  background: var(--bad);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sq-stage[data-tempo='over'] .sq-sudden {
+  display: block;
+}
+
+/* The cue sits on top of the dock, by the thumb, and says one thing at a time. */
+.sq-cue {
+  position: absolute;
+  inset: auto 0 100%;
+  display: grid;
+  justify-items: center;
+  margin: 0;
+  padding-bottom: 12px;
+  pointer-events: none;
+}
+
+.sq-cue > span {
+  display: none;
+  padding: 8px 12px;
+  border: var(--sq-edge);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--sq-drop);
+  font-size: var(--sq-s);
+  font-weight: 800;
+}
+
+.sq-stage[data-cue='tap'] .sq-cue > :first-child,
+.sq-stage[data-cue='send'] .sq-cue > :last-child {
+  display: block;
+}
+
+/* ---- Waiting, and the result ------------------------------------------------------------------------- */
+
+.sq-over {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  background: color-mix(in srgb, var(--night) 82%, transparent);
+  text-align: center;
+}
+
+.sq-over > * {
+  max-width: 340px;
+}
+
+.sq-over-title {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--sq-l);
+  line-height: 1.1;
+}
+
+.sq-over-line {
+  color: var(--dim);
+}
+
+.sq-meter--wait {
+  width: min(240px, 70vw);
+  height: 12px;
+  background: var(--deck-2);
+}
+
+.sq-meter--wait i {
+  background: var(--room);
+  transition: none;
+}
+
+.sq-verdict {
+  font-family: var(--font-poster), Impact, sans-serif;
+  font-size: var(--sq-xl);
+  line-height: 0.86;
+  text-transform: uppercase;
+  color: var(--paper);
+}
+
+.sq-over[data-result='win'] .sq-verdict {
+  color: var(--room);
+}
+
+.sq-over[data-result='loss'] .sq-verdict {
+  color: var(--bad);
+}
+
+.sq-rating {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.sq-rating b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--sq-l);
+}
+
+.sq-rating span {
+  font-weight: 800;
+}
+
+.sq-rating span[data-way='up'] {
+  color: var(--good);
+}
+
+.sq-rating span[data-way='down'] {
+  color: var(--bad);
+}
+
+.sq-rating small {
+  color: var(--dim);
+  font-size: var(--sq-s);
+  font-weight: 800;
+}
+
+.sq-stats {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 8px;
+  width: 100%;
+  margin: 4px 0;
+}
+
+.sq-stats div {
+  display: grid;
+  gap: 4px;
+  padding: 12px 4px;
+  border-radius: 12px;
+  background: var(--deck);
+}
+
+.sq-stats dt {
+  color: var(--dim);
+  font-size: var(--sq-s);
+  font-weight: 800;
+}
+
+.sq-stats dd {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--sq-l);
+  line-height: 1;
+}
+
+.sq-over .sq-keys {
+  width: 100%;
+}
+
+/* ---- Wider screens ------------------------------------------------------------------------------------ */
+
+@media (min-width: 860px) {
+  .sq:not([data-live]) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+
+  .sq:not([data-live]) .sq-stage {
+    height: clamp(420px, calc(100svh - 190px), 760px);
+  }
+
+  .sq-deck {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .sq-card {
+    padding: 8px 4px 12px;
+    border-radius: 16px;
+    font-size: var(--sq-m);
+  }
+
+  .sq-line {
+    min-height: 2.7em;
+  }
+
+  /* On a desk the plates keep a phone's width over the middle of the lawn. */
+  .sq-top,
+  .sq-dock {
+    padding-inline: max(12px, calc(50vw - 260px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-pop {
+    animation-name: sq-fade;
+  }
+
+  .sq-meter i,
+  .sq-card {
+    transition: none;
+  }
+}
+
+@keyframes sq-fade {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

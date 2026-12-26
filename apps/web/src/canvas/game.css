@@ -140,6 +140,27 @@ html:has(.quad-game) {
   font-weight: 800;
   text-align: center;
 }
+/* The board before it is here: its square, its cells and its shadow, breathing in steps. */
+.quad-ghost {
+  width: min(100%, 60svh, 560px);
+  aspect-ratio: 1;
+  background:
+    linear-gradient(90deg, var(--field) 1px, transparent 1px) 0 0 / 6.25% 100%,
+    linear-gradient(var(--field) 1px, transparent 1px) 0 0 / 100% 6.25%,
+    color-mix(in srgb, var(--text) 14%, transparent);
+  box-shadow: 8px 8px 0 var(--pit);
+  animation: quad-ghost 1.2s steps(3, jump-none) infinite alternate;
+}
+@keyframes quad-ghost {
+  to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quad-ghost {
+    animation: none;
+  }
+}
 .quad-tooltip {
   position: absolute;
   z-index: 5;

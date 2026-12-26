@@ -267,6 +267,10 @@
   line-height: 1;
 }
 
+.sk-top-n--wait {
+  visibility: hidden;
+}
+
 /* A phone's bar has no width to spare beside the name: the count is cut into the corner of
    the fire, over its logs and clear of its face. */
 @media (max-width: 559px) {

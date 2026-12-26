@@ -1,0 +1,2 @@
+# The Sponsors desk says when bidding for extra feed shares opens, and takes the bids once it has.
+/admin/sponsors

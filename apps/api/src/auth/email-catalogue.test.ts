@@ -67,9 +67,9 @@ describe('every email', () => {
 
   it('holds every email there is: each function that writes one is called by the catalogue', () => {
     const catalogue = readFileSync(path.join(SRC, 'auth', 'email-catalogue.ts'), 'utf8');
-    // `email` is the envelope the rival, weekly and release mails share, not a mail of its own.
+    // `email` is the envelope the rival, weekly, release and win back mails share, not a mail of its own.
     const writers = sources(SRC).flatMap((file) => writersIn(readFileSync(file, 'utf8'))).filter((name) => name !== 'email');
-    expect(writers.sort()).toEqual(['releaseEmail', 'reminderEmail', 'rivalEmail', 'schoolConfirmEmail', 'schoolOpenEmail', 'weeklyEmail']);
+    expect(writers.sort()).toEqual(['releaseEmail', 'reminderEmail', 'rivalEmail', 'schoolConfirmEmail', 'schoolOpenEmail', 'weeklyEmail', 'winbackEmail']);
     for (const name of writers) expect(catalogue, `${name} has an entry in the catalogue`).toContain(`${name}(`);
   });
 

@@ -1,0 +1,8 @@
+# One message when Afterclass+ is ending or a checkout was left (the commercial intelligence build, asked for Dec 24): its lines in the inbox, its switch in Settings, its rows on the privacy page, its four emails
+/notifications
+/settings
+/privacy
+mail/membership ending
+mail/membership ended
+mail/membership left at checkout
+mail/store item left at checkout

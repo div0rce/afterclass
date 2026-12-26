@@ -334,6 +334,62 @@ function HuntStage() {
   );
 }
 
+// ---- SQUIRRELS: caught with a mouthful of your fries.
+
+const FRY = { fill: '#ffcf40', stroke: INK, strokeWidth: 5, strokeLinejoin: 'round' } as const;
+const FUR = { fill: '#8d93ab', stroke: INK, strokeWidth: 6, strokeLinejoin: 'round' } as const;
+
+/** The squirrel with the fries, as plain shapes: the cover and the game's shared-link card draw the same one. */
+export function fryThief(): ReactElement {
+  return (
+    <>
+      {/* The tail: up behind the head and over at the top, as wide as the squirrel is. */}
+      <path d="M176 388C262 396 300 336 278 276C268 248 262 232 274 214C288 192 292 160 268 136C240 108 188 112 178 146C172 168 186 182 202 178C190 206 184 240 186 270Z" {...FUR} fill="#c9ccdb" />
+      <path d="M206 330C246 326 262 300 246 266M226 214C222 192 236 174 254 170" fill="none" stroke="#8d93ab" strokeWidth="6" strokeLinecap="round" />
+      <g className="ac-n-head">
+        <path d="M66 182C54 158 56 134 68 126C84 130 96 146 100 164ZM170 164C174 146 186 130 202 126C214 134 216 158 204 182Z" {...FUR} />
+        <path d="M74 166C68 152 69 144 72 140C80 144 86 152 89 160ZM181 160C184 152 190 144 198 140C201 144 202 152 196 166Z" fill="#e8a7a0" />
+        <path d="M135 148C178 148 204 170 210 202C238 210 244 254 220 274C200 290 172 292 135 292C98 292 70 290 50 274C26 254 32 210 60 202C66 170 92 148 135 148Z" {...FUR} />
+        <ellipse cx="54" cy="244" rx="15" ry="19" fill="#b3b8cc" />
+        <ellipse cx="216" cy="244" rx="15" ry="19" fill="#b3b8cc" />
+        <circle cx="93" cy="206" r="19" fill={INK} />
+        <circle cx="177" cy="206" r="19" fill={INK} />
+        <circle cx="100" cy="199" r="6.5" fill="#fff" />
+        <circle cx="184" cy="199" r="6.5" fill="#fff" />
+        <path d="M84 254H186C184 282 162 290 135 290C108 290 86 282 84 254Z" fill={INK} />
+        <g {...FRY}>
+          <rect x="84" y="246" width="16" height="58" rx="2" transform="rotate(26 92 250)" />
+          <rect x="170" y="246" width="16" height="62" rx="2" transform="rotate(-24 178 250)" />
+          <rect x="104" y="248" width="16" height="70" rx="2" transform="rotate(10 112 250)" />
+          <rect x="150" y="248" width="16" height="66" rx="2" transform="rotate(-9 158 250)" />
+        </g>
+        <path d="M122 254H134V280H122ZM136 254H148V280H136Z" fill="#fff" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d="M135 232C146 224 176 226 188 240C196 252 184 266 164 266C150 266 140 262 135 254C130 262 120 266 106 266C86 266 74 252 82 240C94 226 124 224 135 232Z" fill={PAPER} stroke={INK} strokeWidth="5" strokeLinejoin="round" />
+        <path d="M121 226H149C149 236 142 242 135 242C128 242 121 236 121 226Z" fill={INK} />
+      </g>
+      <g {...FRY}>
+        <rect x="80" y="322" width="17" height="56" rx="2" transform="rotate(-10 88 350)" />
+        <rect x="126" y="330" width="17" height="50" rx="2" transform="rotate(3 134 350)" />
+        <rect x="168" y="322" width="17" height="56" rx="2" transform="rotate(9 176 350)" />
+      </g>
+      <path d="M62 356H206L192 412H76Z" fill="#e0432f" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+      <path d="M50 352C48 332 82 330 88 350C92 370 56 374 50 352ZM218 352C220 332 186 330 180 350C176 370 212 374 218 352Z" {...FUR} />
+    </>
+  );
+}
+
+function SquirrelsCover() {
+  return (
+    <Poster field="#5cb646">
+      <path d="M0 0H300V50H0ZM0 100H300V150H0ZM0 200H300V250H0ZM0 300H300V350H0Z" fill="#6cc552" />
+      {fryThief()}
+      <text className="ac-art-display" x="22" y="62" fontSize="40" fill={PAPER} stroke={INK} strokeWidth="10" strokeLinejoin="round" paintOrder="stroke" textLength="256" lengthAdjust="spacingAndGlyphs">
+        SQUIRRELS
+      </text>
+    </Poster>
+  );
+}
+
 // ---- A week that brings a game back: the season's covers, fanned like a hand of cards.
 
 function EncoreCover() {
@@ -534,6 +590,7 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   // A seasonal game: its cover is drawn with its room (valentine-art.tsx), in the room's color. It is
   // never the game on top, so it brings no stage.
   valentine: { color: ROOMS.valentine.color, ink: ROOMS.valentine.ink, Art: ValentineCover },
+  squirrels: { color: '#5cb646', ink: INK, Art: SquirrelsCover },
 };
 
 /** A game for later: a cover and a name. Not in the registry, so it has no week, no page and no date. */

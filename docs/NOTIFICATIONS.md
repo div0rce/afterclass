@@ -621,3 +621,23 @@ Make the pair once and keep it: changing it silently ends every subscription mad
 - `apps/web/src/platform/app-install.test.ts`, `apps/web/src/app/manifest.test.ts`,
   `scripts/e2e-platform.mjs` (the manifest and its icons answer, the worker registers under the
   page policy, the ask appears only on a finished game, on and off in one tap each).
+
+## 15. Save and win back
+
+One inbox line (`offer.back`) and one email to a player who is about to stop paying, stopped, or left a checkout. Code: `apps/api/src/platform/winback.ts` (words, pass), `packages/db/src/platform/winback.ts` (who is due, storage), `packages/core/src/platform/winback.ts` (halves, times). Decision: ADR-0039.
+
+| Kind | Due when | Says |
+| --- | --- | --- |
+| `leaving` | Afterclass+ is active and set to end, 12 hours to 3 days from now | The last day, that nothing more is charged, what stays theirs, their own renewal price |
+| `unpaid` | An Afterclass+ checkout was opened 25 hours to 4 days ago and nothing came of it. Stripe takes a payment for 24 hours, so "nothing was charged" is true by then | That nothing was charged, what a month brings, Stripe's price |
+| `store_unpaid` | A store checkout ran out 25 hours to 4 days ago, the player has not gone back for it, and they can still buy it | The thing by name, that nothing was charged, its price |
+| `ended` | The last membership ended 14 to 21 days ago and they have none | The day it ended, what is still theirs, Stripe's price |
+
+- **Who:** known to be 18 or older, active, not load-test, not banned, with the switch on, who paid for nothing in the last 7 days.
+- **How often:** one of any kind in 30 days. When several fit, the first in the table goes.
+- **When:** 11 AM to 8 PM on the campus clock, never on a LiveOps break, while the surface's money gate is open and Stripe has a price. The pass looks every 10 minutes.
+- **Half get nothing.** The player's half is fixed (`winbackArm`). A `winbacks` row is written for both, with the inbox line in the same transaction, before any email; so two servers send one, and a failed email is not retried. W-01 (`EXPERIMENTS.md`) is read from those rows; afterwards everyone gets the message, or nobody does.
+- **Never in one:** a discount, a countdown, a stock count, a price of the player's own. `winback.test.ts` holds the words to it.
+- **Stopping it:** the `offers` switch in Settings, or the one-click unsubscribe in the email (token kind `offer`, §12). Either stops the line and the email. Billing emails about a failing card are not part of it (`PAYMENTS.md` §6a). `winback.on` 0 in the reward table stops it for everyone.
+- **Kept** a year, then deleted; deleted with the account.
+- **Tests:** `apps/api/src/__tests__/platform-winback.integration.test.ts`, `apps/api/src/platform/winback.test.ts`; every kind is in the email catalogue.

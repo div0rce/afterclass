@@ -8,6 +8,7 @@ import { reminderEmail } from '../platform/plus.js';
 import { releaseEmail } from '../platform/releases.js';
 import { rivalEmail, weeklyEmail } from '../platform/rivals.js';
 import { schoolConfirmEmail, schoolOpenEmail } from '../platform/schools.js';
+import { winbackEmail, type WinbackFacts } from '../platform/winback.js';
 import { ResendMailTransport, inlineArt, type MailMessage } from './mail.js';
 
 export interface CatalogueEmail {
@@ -63,6 +64,8 @@ export async function emailCatalogue(siteUrl: string): Promise<readonly Catalogu
     const mail = reminderEmail(siteUrl, { email: 'player@example.edu', failedAt, step }, new Date(failedAt.getTime() + daysLater * 24 * 3600_000));
     return { name, subject: mail.subject, html: mail.html, attachments: carried(mail.html) };
   };
+  const back = (name: string, over: Partial<WinbackFacts>): CatalogueEmail =>
+    as(name, winbackEmail(site, signer, to, { kind: 'leaving', price: '$4.99', day: 'Wednesday, March 3', name: null, tickets: 500, item: 'Plus', ...over }));
   return [
     { name: 'sign-in, code and link', ...(await signIn(siteUrl, '482913')) },
     { name: 'sign-in, code only (the iPhone app)', ...(await signIn(siteUrl, '482913', true)) },
@@ -78,5 +81,9 @@ export async function emailCatalogue(siteUrl: string): Promise<readonly Catalogu
     // The longest a mail gets: a long school name in every line, two links and a pasted address.
     as('school request, confirm with a launch notice', schoolConfirmEmail(siteUrl, to.email, 'the University of Somewhere Quite Far Away', { confirm: link(`/schools/confirm?token=${'catalogue-'.repeat(6)}`), stop: link('/schools/unsubscribe?token=catalogue') })),
     as('school is open', schoolOpenEmail(siteUrl, to.email, 'Example University', link('/schools/unsubscribe?token=catalogue'))),
+    back('membership ending', {}),
+    back('membership ended', { kind: 'ended' }),
+    back('membership left at checkout', { kind: 'unpaid' }),
+    back('store item left at checkout', { kind: 'store_unpaid', name: 'the starter pack', price: '$2.99' }),
   ];
 }

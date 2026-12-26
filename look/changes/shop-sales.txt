@@ -1,0 +1,6 @@
+# A shop's page shows two numbers, deals activated and sales at its register, with a key to connect Square; the
+# desk's monthly report gains the register's columns and a form for a typed-in total; and the privacy policy
+# says what is read from a register (asked for Dec 25).
+/partners/plan/*
+/admin/sponsors
+/privacy

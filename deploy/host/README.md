@@ -66,6 +66,7 @@ Afterclass+, once the Stripe steps in `docs/PAYMENTS.md` §8 are done (without a
 closed): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS_MONTHLY`. To invoice a shop, also
 `STRIPE_SPONSOR_INVOICE_TAX` (`none` or `stripe`; `docs/SPONSORS.md` §12).
 `STRIPE_PRICE_SHOP_MONTHLY` and `STRIPE_PRICE_SHOP_YEARLY` (the two recurring prices of a shop's plan; `docs/SPONSORS.md` §14).
+`SQUARE_APP_ID`, `SQUARE_APP_SECRET` and `SQUARE_ENVIRONMENT` (a shop connects its register; needs `SECRETS_KEYRING` and `SECRETS_ACTIVE_KEY_ID`; `docs/SPONSORS.md` §19).
 
 UCompute, optional (`docs/UCOMPUTE.md`; unset, the API never calls it): `UCOMPUTE_URL` (loopback only,
 `http://127.0.0.1:8192`), `UCOMPUTE_CHAT_MODEL`, optionally `UCOMPUTE_API_KEY`.

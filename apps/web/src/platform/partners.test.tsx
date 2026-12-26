@@ -31,10 +31,12 @@ describe('the partners page', () => {
     expect(platform.isCreativePath(logo)).toBe(true);
     expect(existsSync(fileURLToPath(new URL(`../../public${logo}`, import.meta.url)))).toBe(true);
     expect(html).toContain('Put your shop in the game');
-    for (const says of ['Students scan your sticker', 'Your shop is in their game', 'They show your code']) expect(html).toContain(says);
+    for (const says of ['Students scan your sticker', 'Your shop is in their game', 'They show your deal']) expect(html).toContain(says);
     expect(html).toContain('href="mailto:hello@afterclass.lol?subject=My%20shop%20in%20Afterclass"');
     expect(html.match(/mailto:[^"?]+/g)).toEqual(['mailto:hello@afterclass.lol']);
     expect(html.match(/<h1/g)).toHaveLength(1);
+    // An owner can work out a deal before writing to us.
+    expect(html).toContain('href="/partners/deal"');
     // Few words: the page is art, prices and a button.
     expect(html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').trim().split(/\s+/).length).toBeLessThan(45);
     // Before Stripe has answered, no price is on the page, and no numbers of ours are offered.

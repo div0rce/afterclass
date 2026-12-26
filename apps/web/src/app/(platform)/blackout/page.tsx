@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { Bones } from '@/platform/bones';
 import { BlackoutRoom } from '@/platform/blackout';
 
 const title = 'Blackout';
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
 // The room reads the campus a visitor's link names from the address, so it renders inside a boundary.
 export default function BlackoutPage() {
   return (
-    <Suspense fallback={<p className="ac-loading" role="status">Loading…</p>}>
+    <Suspense fallback={<Bones />}>
       <BlackoutRoom />
     </Suspense>
   );

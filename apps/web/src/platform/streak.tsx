@@ -16,6 +16,7 @@ import { dueOf, iceLine, iceOf, stopsOf } from './streak-card';
 import { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W, fireStage } from './streak-fire';
 import { Notice, Tickets } from './ui';
 import { SurfaceView } from './surface-view';
+import { Bones } from './bones';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -118,6 +119,8 @@ function Fire({ days, className }: { readonly days: number; readonly className: 
 export function StreakCard(): ReactElement | null {
   const streak = useApi<platform.StreakResponse>('/api/v1/streak');
   const s = streak.data;
+  // Its place is kept while it loads, so the keys under it never move.
+  if (s === undefined) return <Bones of={['card 176']} part />;
   if (!s) return null;
   return (
     <section className="ac-card sk-card" data-today={s.playedToday ? 'done' : 'open'} aria-labelledby="sk-title">
@@ -185,6 +188,14 @@ export function StreakFlame(): ReactElement | null {
   // when the tab comes back (a sleeping laptop can miss the timer).
   const endsAt = s?.endsAt;
   useEffect(() => (endsAt ? watchDayEnd(endsAt, reload) : undefined), [endsAt, reload]);
+  // Its place in the bar is kept while it loads, so the tickets beside it never slide.
+  if (s === undefined)
+    return (
+      <span className="sk-top" aria-hidden="true">
+        <span className="sk-top-fire" />
+        <span className="sk-top-n sk-top-n--wait">0</span>
+      </span>
+    );
   if (!s) return null;
   return (
     <Link className="sk-top" href="/you" aria-label={`${s.current} day streak${s.playedToday ? '' : ', play today to keep it'}`}>

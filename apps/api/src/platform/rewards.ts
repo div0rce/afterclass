@@ -145,9 +145,19 @@ export interface RewardsConfig {
   readonly brain: {
     /**
      * The campus day, as YYYYMMDD, from which the brain chooses the homepage card for its half of the
-     * players it may think about. 0: never, it only watches. Stays 0 until O-01 has been read.
+     * players it may think about, set by hand. 0: no day; it starts when the judge has finished O-01.
      */
     readonly liveFrom: number;
+  };
+  /** The judge (docs/adr/0046-the-judge.md). */
+  readonly experiments: {
+    /** 1: when an experiment is over everyone gets the winning arm, and what waited for it starts. 0: verdicts are only written down. */
+    readonly act: number;
+  };
+  /** Save and win back (docs/adr/0039-save-and-win-back.md). */
+  readonly winback: {
+    /** 1: one message when a membership is ending or a checkout was left. 0: none, and nobody is counted. */
+    readonly on: number;
   };
   /** The quick match in the feed (docs/FEED.md §7.6). */
   readonly quick: {
@@ -228,6 +238,8 @@ export const DEFAULT_REWARDS: RewardsConfig = {
   pairing: { suggestions: 10, duo: 0, duoWaitSeconds: 120, duoRepeatHours: 24 },
   feed: { learnFrom: 20270201 },
   brain: { liveFrom: 0 },
+  experiments: { act: 1 },
+  winback: { on: 1 },
   quick: { perDay: 20 },
   room: { loft: 600, nook: 1200 },
 };

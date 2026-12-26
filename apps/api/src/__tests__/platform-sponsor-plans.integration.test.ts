@@ -455,3 +455,48 @@ describe('the shop\'s own address', () => {
     expect((await prisma.sponsorPlan.findFirstOrThrow()).updatedAt).toEqual(before.updatedAt);
   });
 });
+
+describe('the least a plan can cost (docs/SPONSORS.md §17)', () => {
+  const costs = { monthly: { server: 9_000, services: 2_000, tags: 3_000, help: 0, dues: 1_000 }, feeBps: 290, feeCents: 30, marginBps: 2_000 };
+  const read = (p: Player | null) => call<platform.ShopFloorResponse>(world, p, 'GET', '/api/v1/staff/shop-floor');
+  const give = (p: Player | null, payload: Record<string, unknown>) => call<platform.ShopFloorResponse>(world, p, 'PUT', '/api/v1/staff/shop-floor', payload);
+
+  it('SPONSOR-FLOOR-1: is the operator’s alone, to read and to set', async () => {
+    for (const [who, status] of [[null, 401], [ana, 403], [dean, 403]] as const) {
+      expect((await read(who)).status).toBe(status);
+      expect((await give(who, costs)).status).toBe(status);
+    }
+    expect(await prisma.shopCosts.count()).toBe(0);
+  });
+
+  it('SPONSOR-FLOOR-2: is unknown until every cost is given, then follows the shops paying and Stripe’s price', async () => {
+    await promote(rosa, 'operator');
+    expect((await read(rosa)).body).toEqual({ costs: null, setAt: null, paying: 0, floors: [], prices: [] });
+    const short = await give(rosa, { ...costs, monthly: { server: 9_000 } });
+    expect([short.status, short.raw.includes('Domain, email and other services')]).toEqual([422, true]);
+    expect(await prisma.shopCosts.count()).toBe(0);
+
+    const set = await give(rosa, costs);
+    expect(set.status, set.raw).toBe(200);
+    expect(set.body).toMatchObject({ costs, setAt: NOW, paying: 0 });
+    // $150 a month: four shops at $49, five at $399 a year. No shop pays yet, so nobody can say it is under.
+    expect(set.body.prices).toEqual([{ interval: 'month', cents: 4_900, covers: 4, under: null }, { interval: 'year', cents: 39_900, covers: 5, under: null }]);
+
+    await running();
+    const one = (await read(rosa)).body;
+    expect([one.paying, one.floors.find((r) => r.now)?.shops, one.prices.map((p) => p.under)]).toEqual([1, 1, [true, true]]);
+    // The paid month ends and is not renewed: nobody pays any more.
+    world.clock.now = at(40).getTime();
+    expect((await read(rosa)).body.paying).toBe(0);
+  });
+
+  it('SPONSOR-FLOOR-3: keeps the costs it had, and the staff log says they changed without the amounts', async () => {
+    await promote(rosa, 'operator');
+    await give(rosa, costs);
+    world.clock.now += 60_000;
+    expect((await give(rosa, { ...costs, marginBps: 0 })).body.costs?.marginBps).toBe(0);
+    expect(await prisma.shopCosts.count()).toBe(2);
+    const log = await prisma.staffAction.findMany({ where: { action: 'sponsor.costs' } });
+    expect([log.length, log.every((l) => l.details === null)]).toEqual([2, true]);
+  });
+});
