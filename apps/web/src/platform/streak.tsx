@@ -189,7 +189,13 @@ export function StreakFlame(): ReactElement | null {
   const endsAt = s?.endsAt;
   useEffect(() => (endsAt ? watchDayEnd(endsAt, reload) : undefined), [endsAt, reload]);
   // Its place in the bar is kept while it loads, so the tickets beside it never slide.
-  if (s === undefined) return <span className="sk-top" aria-hidden="true" />;
+  if (s === undefined)
+    return (
+      <span className="sk-top" aria-hidden="true">
+        <span className="sk-top-fire" />
+        <span className="sk-top-n sk-top-n--wait">0</span>
+      </span>
+    );
   if (!s) return null;
   return (
     <Link className="sk-top" href="/you" aria-label={`${s.current} day streak${s.playedToday ? '' : ', play today to keep it'}`}>
