@@ -40,7 +40,7 @@ struct PassingRoom: View {
         } content: {
             if signedOut {
                 Say(line: "Sign in to pass players.")
-                Button("Sign in") { router.open("/signin?next=/passing") }.buttonStyle(Pill(wide: true))
+                Button("Sign in") { router.open("/signin?next=/passing") }.buttonStyle(Pill(wide: true)).besideBack()
             } else if let step {
                 if !passed.isEmpty { count }
                 words(step)
@@ -49,12 +49,12 @@ struct PassingRoom: View {
                 if !passed.isEmpty { people }
                 if state?.on == true {
                     Button(busy ? "Turning off…" : "Turn off passing") { Task { await turn(on: false) } }
-                        .buttonStyle(Pill.quiet(wide: true))
+                        .buttonStyle(Pill.quiet(wide: true)).besideBack()
                         .disabled(busy)
                 }
             } else if let refusal {
                 Say(line: refusal.message)
-                Button("Again") { Task { await load() } }.buttonStyle(Pill(wide: true))
+                Button("Again") { Task { await load() } }.buttonStyle(Pill(wide: true)).besideBack()
             } else {
                 // The shape of the line and its key while they are on the way.
                 VStack(spacing: 24) {
@@ -104,15 +104,15 @@ struct PassingRoom: View {
         switch step {
         case .ask:
             Button(busy ? "Turning on…" : "Turn it on") { Task { await turn(on: true) } }
-                .buttonStyle(Pill(wide: true))
+                .buttonStyle(Pill(wide: true)).besideBack()
                 .disabled(busy)
         case .age:
-            Button("Say in Settings") { router.open("/settings") }.buttonStyle(Pill(wide: true))
+            Button("Say in Settings") { router.open("/settings") }.buttonStyle(Pill(wide: true)).besideBack()
         case .denied:
             Button("Open iPhone Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
-            .buttonStyle(Pill(wide: true))
+            .buttonStyle(Pill(wide: true)).besideBack()
         case .minor, .off, .on:
             EmptyView()
         }

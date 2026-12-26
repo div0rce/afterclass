@@ -68,6 +68,21 @@ describe('the iPhone\'s screen', () => {
     expect(app).not.toContain('PassingLine.shared.turnOn(');
   });
 
+  it('keeps every wide key clear of the back key, however long the list and small the phone', () => {
+    // Dec 26: "Turn off passing" came to rest under it.
+    const screen = ios('Afterclass/PassingRoom.swift');
+    const wide = screen.match(/Pill(\.quiet)?\(wide: true\)\)/g) ?? [];
+    expect(wide.length).toBeGreaterThan(0);
+    expect(screen.match(/Pill(\.quiet)?\(wide: true\)\)\.besideBack\(\)/g)).toHaveLength(wide.length);
+    const frame = ios('Afterclass/Screens.swift');
+    expect(frame).toContain('.padding(.horizontal, Lane.beside)');
+    expect(frame).toContain('BackKey { dismiss() }.padding(Lane.edge)');
+    expect(frame).toContain('.frame(width: Lane.key, height: Lane.key)');
+    expect(frame).toContain('.padding(.horizontal, Lane.margin)');
+    // The smallest iPhone is photographed with a longer list than the glass holds.
+    expect(readFileSync(fileURLToPath(new URL('../../../../scripts/ios/pictures.mjs', import.meta.url)), 'utf8')).toContain('swift-passing-many-${size}');
+  });
+
   it('carries codes while the app is open and picks up again when iOS starts it', () => {
     expect(ios('Afterclass/Shell.swift')).toContain('.modifier(PassingCarried())');
     expect(ios('Afterclass/AfterclassApp.swift')).toContain('Passing.shared.resume()');
