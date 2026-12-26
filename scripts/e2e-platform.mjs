@@ -1904,8 +1904,13 @@ try {
     await sql('DELETE FROM feed_shows s USING "User" u WHERE u.id = s.user_id AND u."publicHandle" = $1', [reader]);
     const reel = await context.newPage();
     reel.on('pageerror', (err) => errors.push(String(err)));
-    let sent = '';
-    reel.on('response', async (res) => { if (/\/feed\/mix(\?|$)/.test(res.url())) sent += await res.text().catch(() => ''); });
+    // Read on its way to the page, so nothing dealt is missed however fast the reel turns.
+    const sent = [];
+    await reel.route(/\/feed\/mix(\?|$)/, async (route) => {
+      const res = await route.fetch();
+      sent.push(await res.text());
+      await route.fulfill({ response: res });
+    });
     await go(reel, `${WEB}/feed`);
     const card = reel.locator('.fd-card[data-kind="moment"]').filter({ hasText: `@${holder}` });
     // The reel asks for more as it is turned, so turn it until the card comes.
@@ -1915,7 +1920,10 @@ try {
     }
     await card.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
     check(`${size}: the reel deals a run another player is on, in the words its numbers earned`, (await text(card.locator('.fd-line'))) === `End @${holder}'s 9-win streak.`, await text(card.locator('.fd-line')));
-    check(`${size}: the hand to meet is not sent with the card`, sent.includes(`mom${run}`) && !sent.includes('rrr') && !sent.includes(`hand${run}`));
+    // The hand itself, or the way to it. "rrr" alone could be part of somebody's look, which is written in letters.
+    const all = sent.join('\n');
+    const seen = { dealt: all.includes(`mom${run}`), moves: all.includes('"rrr"'), hand: all.includes(`hand${run}`) };
+    check(`${size}: the hand to meet is not sent with the card`, seen.dealt && !seen.moves && !seen.hand, JSON.stringify(seen));
     await shots(reel, `moment-${size}`);
     const moves = size === 'phone' ? 'Paper' : 'Scissors';
     for (let i = 0; i < 3; i += 1) await card.getByRole('button', { name: moves, exact: true }).click();

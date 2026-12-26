@@ -62,7 +62,7 @@ export async function api<T>(
       data: null,
       message: parsed?.error?.message ?? FALLBACK[res.status] ?? 'Something went wrong. Try again.',
       ...(parsed?.error?.details ? { details: parsed.error.details } : {}),
-      ...(res.status === 429 ? { wait: Math.min(60, Math.max(1, Number(res.headers.get('retry-after')) || 5)) } : {}),
+      ...(res.status === 429 ? { wait: Math.max(1, Number(res.headers.get('retry-after')) || 5) } : {}),
     };
   } catch {
     return { ok: false, status: 0, data: null, message: "Can't reach Afterclass. Check your connection." };

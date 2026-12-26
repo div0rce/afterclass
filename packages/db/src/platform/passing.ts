@@ -38,12 +38,12 @@ export interface PassingRepository {
 }
 
 /**
- * A SQL condition true when the player whose id is in `column` may be passed right now: passing on,
- * said 18 or older, a real, active, named account. `column` is written in code, never input.
+ * A SQL condition true when `who` (a column holding a player id, or one id) may be passed right now: passing on,
+ * said 18 or older, a real, active, named account. A column is written in code, never input; an id is bound.
  */
-const open = (column: string): Prisma.Sql => Prisma.sql`EXISTS (
+const open = (who: string | Prisma.Sql): Prisma.Sql => Prisma.sql`EXISTS (
   SELECT 1 FROM "User" u JOIN passing_prefs f ON f.user_id = u.id
-  WHERE u.id = ${Prisma.raw(column)} AND u.status = 'active' AND NOT u."isSynthetic" AND u."publicHandle" IS NOT NULL
+  WHERE u.id = ${typeof who === 'string' ? Prisma.raw(who) : who} AND u.status = 'active' AND NOT u."isSynthetic" AND u."publicHandle" IS NOT NULL
     AND u."adultAttestedAt" IS NOT NULL AND u."minorSaidAt" IS NULL)`;
 
 export function passing(db: Db): PassingRepository {
@@ -157,7 +157,7 @@ export function passing(db: Db): PassingRepository {
     return db.$transaction((tx) => store(tx, input.tenantId, input.source, meetings));
   }
 
-  /** The reader's passes already shown, as (other player, day). A pass with someone who has since hidden, or either has blocked, is not there. */
+  /** The reader's passes already shown, as (other player, day). A pass is not there once either has hidden, blocked the other or said they are under 18. */
   const shown = (tenantId: string, readerId: string, now: Date): Prisma.Sql => Prisma.sql`
     SELECT o.other, o.day, o.shown_at FROM (
       SELECT high_user_id AS other, day, shown_at, tenant_id FROM passes WHERE low_user_id = ${readerId}
@@ -165,7 +165,7 @@ export function passing(db: Db): PassingRepository {
       SELECT low_user_id, day, shown_at, tenant_id FROM passes WHERE high_user_id = ${readerId}
     ) o
     WHERE o.tenant_id = ${tenantId} AND o.shown_at <= ${now} AND ${open('o.other')}
-      AND EXISTS (SELECT 1 FROM passing_prefs me WHERE me.user_id = ${readerId})
+      AND ${open(Prisma.sql`${readerId}`)}
       AND NOT EXISTS (SELECT 1 FROM blocks b
         WHERE (b.blocker_user_id = ${readerId} AND b.blocked_user_id = o.other) OR (b.blocked_user_id = ${readerId} AND b.blocker_user_id = o.other))`;
 
