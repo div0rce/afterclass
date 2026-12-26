@@ -1,0 +1,116 @@
+// What the arcade says and works out for itself is what the site says (docs/IOS.md §1e). The cases are written
+// from the site's own code by apps/web/src/platform/native-arcade.test.ts.
+import Foundation
+
+private struct Cases: Decodable {
+    struct Live: Decodable {
+        struct Line: Decodable {
+            let text, label: String
+            let lit: Bool
+        }
+        let zone: String
+        let now: Double
+        let game: GameLive
+        let line: Line?
+    }
+    struct Said: Decodable {
+        let card: Note
+        let quadOnTop: Bool
+        let said: String
+        let go, note, foot: String?
+        let spots, why, links: [String]
+    }
+    struct Slot: Decodable {
+        let line: SlotLine
+        let tag, key: String
+    }
+    struct Daily: Decodable {
+        let status: String?
+        let http: Int
+        let text: String
+        let key: Bool
+    }
+    struct Countdown: Decodable {
+        let until: String
+        let left: [Int]
+    }
+    struct Turn: Decodable {
+        let on: [String]
+        let last, next: String?
+        let beat: Double
+    }
+    struct Week: Decodable {
+        struct Resets: Decodable { let zone, text: String }
+        let rivalry: Rivalry
+        let shares: [Double]
+        let resets: [Resets]
+    }
+    let now, play: Double
+    let live: [Live]
+    let notes: [Said]
+    /// What is laid over the character's own face, by note.
+    let faces: [String: [String: Int]]
+    let slots: [Slot]
+    let daily: [Daily]
+    let countdowns: [Countdown]
+    let turns: [Turn]
+    let rivalries: [Week]
+}
+
+func arcadeChecks() {
+    let cases: Cases = read("apps/ios/Checks/arcade.json")
+    let now = Date(timeIntervalSince1970: cases.now / 1000)
+    /// Every case of a kind holds; the first few that don't are printed.
+    func hold<Case>(_ what: String, _ all: [Case], atLeast: Int, _ wrong: (Case) -> String?) {
+        let off = all.compactMap(wrong)
+        check("\(what) (\(all.count))", all.count >= atLeast && off.isEmpty)
+        for line in off.prefix(5) { print("      \(line)") }
+    }
+
+    hold("a live line reads as on the site, in every time zone", cases.live, atLeast: 60) { one in
+        let ours = one.game.line(now: Date(timeIntervalSince1970: one.now / 1000), zone: TimeZone(identifier: one.zone)!)
+        if ours?.text == one.line?.text, ours?.label == one.line?.label, ours?.lit == one.line?.lit { return nil }
+        return "\(one.zone): \(ours?.text ?? "nothing"), the site \(one.line?.text ?? "nothing")"
+    }
+    hold("the character says what the site's does", cases.notes, atLeast: 18) { one in
+        let note = one.card, places = note.places
+        let same = note.said(quadOnTop: one.quadOnTop).whole == one.said && note.go == one.go
+            && (note.isOffer ? Note.grown : nil) == one.note
+            && places.map(\.spot) == one.spots
+            && places.map { $0.why(now: now).joined(separator: " · ") } == one.why
+            && places.compactMap { $0.address(on: "https://quad.example.test") } == one.links
+            && (places.isEmpty ? nil : note.pulse?.foot) == one.foot
+        return same ? nil : "\(note.said(quadOnTop: one.quadOnTop).whole), the site \(one.said)"
+    }
+    check("and says it with the same face", cases.faces.count == 2 && cases.faces.allSatisfy { kind, face in
+        guard let kind = Note.Kind(rawValue: kind) else { return false }
+        return Dictionary(uniqueKeysWithValues: Note(kind: kind).face.map { ("\($0.key)", $0.value) }) == face
+    })
+    hold("a slot's line is labeled as on the site", cases.slots, atLeast: 2) { $0.line.tag == $0.tag && $0.line.key == $0.key ? nil : $0.tag }
+    hold("the Daily's key says what today holds", cases.daily, atLeast: 7) { one in
+        DailyKey(status: one.status, refused: one.http) == DailyKey(text: one.text, key: one.key) ? nil : one.text
+    }
+    hold("a countdown counts as on the site", cases.countdowns, atLeast: 8) { one in
+        let left = Times.Left(until: Times.date(one.until)!, now: now)
+        return [left.days, left.hours, left.minutes, left.seconds] == one.left ? nil : one.until
+    }
+    hold("the covers take the same turns", cases.turns, atLeast: 12) { one in
+        Turns.next(one.on, after: one.last) == one.next && abs(Turns.beat(one.on.count) - one.beat) < 0.001 ? nil : "\(one.on) after \(one.last ?? "none")"
+    }
+    check("a move is given the time it takes", Turns.play == cases.play)
+    hold("the campus standing reads as on the site", cases.rivalries, atLeast: 2) { one in
+        let bars = zip(one.rivalry.shares, one.shares).allSatisfy { abs($0 - $1) < 0.001 } && one.shares.count == one.rivalry.shares.count
+        let off = one.resets.filter { one.rivalry.resets(TimeZone(identifier: $0.zone)!) != $0.text }
+        return bars && off.isEmpty ? nil : off.map(\.text).joined(separator: ", ")
+    }
+
+    // The answer the page is drawn from.
+    let answer = Data("""
+    {"now":1798228800000,"daily":true,"top":{"key":"rps","cover":"rps","name":"RPS","tagline":"t","when":null,"endsAt":null,"url":"https://rps.example"},
+     "shelf":[{"key":"quad","cover":"quad","name":"Quad","tagline":"t","when":"Still open","url":"https://quad.example"},{"key":"button","cover":"button","name":"B","tagline":"t","when":"Later"}]}
+    """.utf8)
+    let page = try? JSONDecoder().decode(Arcade.self, from: answer)
+    check("the arcade's answer is read, with what a cover leaves out", page?.shelf.count == 2 && page?.top?.when == nil && page?.shelf[1].url == nil)
+    check("Quad is found wherever it stands", page?.quad == "https://quad.example")
+    check("a picture of what was lost never shows all nine gone", Note.taken(0).isEmpty && Note.taken(5).count == 5 && Note.taken(5000).count == 8)
+}

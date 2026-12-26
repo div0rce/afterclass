@@ -85,7 +85,7 @@ jobs:
       # "free" beside a price, ads worded as recommendations).
       - name: Copy lint
         run: |
-          node --test scripts/ci-workflow.test.mjs scripts/copy-lint.test.mjs scripts/bench/pulse-gate.test.mjs scripts/ucompute/u01-read.test.mjs scripts/look/compare.test.mjs scripts/look/gmail-dark.test.mjs scripts/e2e-sign-in.test.mjs
+          node --test scripts/ci-workflow.test.mjs scripts/copy-lint.test.mjs scripts/bench/pulse-gate.test.mjs scripts/ucompute/u01-read.test.mjs scripts/look/compare.test.mjs scripts/look/gmail-dark.test.mjs scripts/e2e-sign-in.test.mjs scripts/e2e-games-file.test.mjs
           pnpm check:copy
 
       # docs/README.md lists every doc and links nowhere broken (ADR-0017).
@@ -138,7 +138,8 @@ jobs:
   integration:
     name: integration
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The suites take about 20 minutes on a slow runner, and a run cut short reads as a failure.
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:17-alpine
@@ -299,8 +300,9 @@ jobs:
       AFTERCLASS_PLATFORM_HOST: afterclass.localhost
       QUAD_COOKIE_INSECURE: "1"
       API_PROXY_ORIGIN: http://127.0.0.1:3001
-      # The daily game is off by default; the browser suite plays it, so this run turns it on.
-      AFTERCLASS_GAMES_FILE: ${{ github.workspace }}/scripts/e2e-games.json
+      # The daily game is off by default; the browser suite plays it, so this run turns it on. The stack reads
+      # a copy: the suites change it for a moment to see the arcade with another game on top.
+      AFTERCLASS_GAMES_FILE: /tmp/e2e-games.json
       E2E_REQUIRE_DAILY: "1"
       # Push needs keys; the browser suite checks the ask and the off switch, so this run prints pushes
       # to the API log with a key pair of its own and sends nothing.
@@ -336,6 +338,7 @@ jobs:
 
       - name: Start the stack
         run: |
+          cp scripts/e2e-games.json "$AFTERCLASS_GAMES_FILE"
           (cd apps/api && PORT=3001 TRUST_PROXY=loopback nohup node dist/index.js > "$GITHUB_WORKSPACE/api.log" 2>&1 &)
           (cd apps/web && nohup pnpm exec next start -p 3002 > "$GITHUB_WORKSPACE/web.log" 2>&1 &)
           (nohup node scripts/dev-edge.mjs > "$GITHUB_WORKSPACE/edge.log" 2>&1 &)
@@ -436,15 +439,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Where a tap goes and what a request carries (the shell's rules and characters, run without a phone)
+      - name: Where a tap goes and what a request carries (the shell's rules, characters and mural, run without a phone)
         run: |
           swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o "$RUNNER_TEMP/shell-checks"
           "$RUNNER_TEMP/shell-checks"
 
       - name: Build for the simulator, unsigned
-        # bash by name, so a failed build is not hidden by the `tail` after it (pipefail).
+        # The whole log is long, and its last lines do not say what is wrong: a failed build prints the errors.
         shell: bash
-        run: xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build | tail -n 40
+        run: |
+          xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcode.log" 2>&1 \
+            || { grep -E 'error:' "$RUNNER_TEMP/xcode.log" | sort -u | head -n 60; tail -n 5 "$RUNNER_TEMP/xcode.log"; exit 1; }
+          tail -n 5 "$RUNNER_TEMP/xcode.log"
 
   # Preserve the existing required-check name while the implementation fans out for lower latency.
   verify:

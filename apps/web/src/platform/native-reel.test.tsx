@@ -1,0 +1,279 @@
+// The feed as the iPhone app is sent it (packages/core/src/feed/reel.ts), held to the feed the site
+// draws: for every kind of card the word, the line, the small line, the key and where it leads, the
+// tag and the players named are the ones on the page, and the scene is a drawing the app has. The
+// same cards are written to apps/ios/Checks/reel.json, which the app's own check reads with the app's
+// own code: a field renamed on either side fails there.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { feed, moments, type art, type platform, type quick } from '@quad/core';
+import { COVERS } from './covers';
+import { IN_APP, SOUNDS } from './feed-juice';
+import { AUTO_MS, MARKS, isMark, lastMark, nextMark } from './feed-run';
+import { News, Said, Settled, Today, Week } from './feed';
+import { mixCard } from './feed-mix';
+import { Sponsored, wordSpan } from './feed-sponsor';
+import { Standing, Stored } from './feed-stored';
+import { ROOMS } from './rooms';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }), useSearchParams: () => new URLSearchParams(), usePathname: () => '/feed' }));
+
+const NOW = Date.parse('2027-01-20T15:00:00.000Z');
+const QUAD = 'https://quad.example.test';
+// The site tells an event on the reader's own clock and the app on the campus's: here they are one.
+const ctx: feed.FaceContext = { now: NOW, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, quadUrl: QUAD };
+const week: feed.ReelWeek = { id: 'quad', name: 'Quad', tagline: 'One canvas. The whole campus.', url: QUAD, endsAt: '2027-01-24T04:59:00.000Z' };
+
+const who = (handle: string): platform.PlayerCard => ({ handle });
+const [ana, ben, cat, dee] = [who('ana'), who('ben'), who('cat'), who('dee')];
+const cup: art.ItemArt = { type: 'pixels', palette: ['#ff7a1a'], rows: ['0'] };
+const guild: platform.GuildSummary = { slug: 'night-owls', name: 'Night Owls', emblem: { shape: 'shield', fg: '#f7f4ea', bg: '#0fa697', pattern: 'stripes' }, visibility: 'open', members: 9, capacity: 12, weekScore: 1240 };
+const day = { day: '2027-01-19', yesterday: true };
+const older = { day: '2027-01-17', yesterday: false };
+const at = '2027-01-20T12:00:00.000Z';
+
+const today = (over: Partial<feed.TodayCard> = {}): feed.TodayCard => ({ id: 'today', kind: 'today', daily: 'open', streak: 4, result: null, ...over });
+const settled = (over: Partial<feed.SettledCard> = {}): feed.SettledCard => ({ id: 'settled:1', kind: 'settled', ...day, score: 312, points: [92, 71, 45, 104, 0], players: 214, rank: 12, topPercent: 6, rare: { answer: 'Fat Sandwich', count: 3 }, friends: { beat: 2, of: 3 }, ...over });
+const said = (over: Partial<feed.SaidCard> = {}): feed.SaidCard => ({ id: 'said:1', kind: 'said', ...day, prompt: 'Best late night food', players: 40, split: [{ id: 'a', answer: 'Pizza', count: 21, votes: 4 }, { id: 'b', answer: 'Wings', count: 12, votes: 0 }], more: 2, mine: null, ...over });
+
+const TODAY = [today(), today({ streak: 0 }), today({ daily: 'off', streak: 0 }), today({ daily: 'done', result: { score: 312, points: [92, 71, 45, 104, 0] } })];
+const STORED: feed.StoredCard[] = [
+  settled(), settled({ id: 'settled:2', rare: null }), settled({ id: 'settled:3', rare: null, friends: null, rank: null, topPercent: null }), settled({ id: 'settled:4', ...older, friends: null }),
+  { id: 'territory:1', kind: 'territory', cells: 7, painters: 2, where: 'top-left' }, { id: 'territory:2', kind: 'territory', cells: 1, painters: 1, where: 'middle' },
+  { id: 'held:1', kind: 'held', game: 'daily', type: 'beat', facts: { score: 312 }, play: {}, tried: 4, beat: 1, people: [ben] },
+  { id: 'held:2', kind: 'held', game: 'quick', type: 'ghost', facts: { streak: 4 }, play: {}, tried: 2, beat: 0, people: [] },
+  { id: 'tried:1', kind: 'tried', game: 'daily', type: 'beat', owner: ben, facts: { score: 312 }, play: {}, outcome: 'beat' },
+  { id: 'tried:2', kind: 'tried', game: 'quad', type: 'turf', owner: ben, facts: { held: 1204 }, play: { part: 'bottom-right' }, outcome: 'missed' },
+  { id: 'tried:3', kind: 'tried', game: 'daily', type: 'beat', owner: ben, facts: { score: 312 }, play: {}, outcome: 'level' },
+  { id: 'added:1', kind: 'added', ...older, prompt: 'A dining hall', answer: 'Brower', points: 88 },
+  { id: 'stamped:1', kind: 'stamped', count: 6, people: [ana, ben], stamps: ['star', 'heart', 'bolt', 'crown', 'flame'] },
+  { id: 'stamped:2', kind: 'stamped', count: 1, people: [ana], stamps: ['snow'] },
+  { id: 'standing:1', kind: 'standing', gameId: 'rps', guild, rank: 2, of: 7 },
+  { id: 'wrapped:1', kind: 'wrapped', term: 'Spring 2027', first: { kind: 'days', n: 41 } }, { id: 'wrapped:2', kind: 'wrapped', term: 'Spring 2027', first: { kind: 'days', n: 1204 } }, { id: 'wrapped:3', kind: 'wrapped', term: 'Spring 2027', first: { kind: 'days', n: 41204 } },
+  { id: 'shared:1', kind: 'shared', ...day, answer: 'Brower', people: [ana], count: 1 }, { id: 'shared:2', kind: 'shared', ...older, answer: 'Brower', people: [ana, ben, cat], count: 9 },
+  said(), said({ id: 'said:2', ...older, mine: 'b' }),
+  { id: 'result:1', kind: 'result', game: 'quad', term: '2027-01-18', placements: 48_211, players: 214, top: { player: dee, placed: 1204 }, at }, { id: 'result:2', kind: 'result', game: 'quad', term: '2027-01-18', placements: 1, players: 1, top: null, at },
+  { id: 'hunt:1', kind: 'hunt', result: { settledAt: at, finders: 4, finds: 9, fullSets: 1, topCrew: null } },
+  { id: 'bracket:1', kind: 'bracket', title: 'Best spot on campus', winner: 'The Yard', votes: 1204, voters: 310 },
+  { id: 'roomweek:1', kind: 'roomweek', week: '2027-01-18', owner: ana, mine: false }, { id: 'roomweek:2', kind: 'roomweek', week: '2027-01-18', owner: ana, mine: true },
+  { id: 'event:1', kind: 'event', slug: 'finals-cup', title: 'Finals Cup', startsAt: '2027-01-22T23:00:00.000Z', open: true }, { id: 'event:2', kind: 'event', slug: 'finals-cup', title: 'Finals Cup', startsAt: '2027-01-22T23:00:00.000Z', open: false },
+  { id: 'note:1', kind: 'note', line: 'Quad is back on Monday.', href: '/arcade', at }, { id: 'note:2', kind: 'note', line: 'Quad is back on Monday.', href: null, at },
+];
+const NEWS: feed.NewsCard[] = [
+  { id: 'daily:1', at, closeness: 'friend', kind: 'daily.finished', day: '2027-01-20', people: [ana, ben, cat], count: 48 },
+  { id: 'daily:2', at, closeness: 'campus', kind: 'daily.finished', day: '2027-01-20', people: [ana], count: 1 },
+  { id: 'drop:1', at, closeness: 'campus', kind: 'drop.claimed', drop: { name: 'Golden Fry', item: { name: 'Golden Fry', art: cup } }, people: [ana, ben, cat], count: 5 },
+  { id: 'drop:2', at, closeness: 'campus', kind: 'drop.claimed', drop: { name: 'Golden Fry', item: null }, people: [ana], count: 1 },
+  { id: 'rps:1', at, closeness: 'you', kind: 'knockout.rps', winner: ana, loser: ben, round: 3 },
+  { id: 'quick:1', at, closeness: 'you', kind: 'quick.won', day: '2027-01-20', people: [ana, ben], count: 2, matches: 3, you: { won: 2, lost: 1 } },
+  { id: 'quick:2', at, closeness: 'campus', kind: 'quick.won', day: '2027-01-20', people: [ana, ben], count: 12, matches: 14, you: null },
+];
+const ad: feed.SponsoredCard = { id: 'ad:1', kind: 'sponsor', spot: 0, sponsor: 'Corner Slice', look: { kind: 'pizza', color: '#e5484d', logo: '/sponsors/corner.png' }, text: 'Two slices and a drink', image: null, href: '/api/v1/slots/go/p1', coupon: { placementId: 'p1', offer: '20% off a pie' }, drop: { name: 'Golden Slice', place: 'the counter', item: { name: 'Golden Slice', art: cup } } };
+const plain: feed.SponsoredCard = { ...ad, id: 'ad:2', look: { kind: 'shop', color: '#4d8dff', logo: null }, image: '/sponsors/one.png', coupon: null, drop: null };
+const moment = (id: string, over: Partial<feed.MomentMixCard>): feed.MomentMixCard => ({ id, slot: 1, kind: 'moment', moment: `${id}-moment`, game: 'daily', type: 'beat', owner: ben, facts: { score: 312 }, tally: { tried: 0, beat: 0 }, relation: null, hook: { kind: 'plain' }, play: {}, ...over });
+const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
+  { id: 'm1', slot: 0, kind: 'pixel' },
+  { id: 'm2', slot: 1, kind: 'board', board: { id: 'quad.placed', name: 'Quad this week', unit: 'pixels' }, rank: 14, score: 90, gap: 3, ahead: false, other: ben },
+  { id: 'm3', slot: 2, kind: 'board', board: { id: 'quad.placed', name: 'Quad this week', unit: 'pixels' }, rank: 1, score: 90, gap: 1, ahead: true, other: ben },
+  { id: 'm4', slot: 3, kind: 'earlier', news: NEWS[0] as feed.NewsCard },
+  { id: 'm5', slot: 4, kind: 'crew', guild },
+  { id: 'm6', slot: 5, kind: 'event', event: { id: 'event:1', kind: 'event', slug: 'finals-cup', title: 'Finals Cup', startsAt: '2027-01-22T23:00:00.000Z', open: true } },
+  { id: 'm7', slot: 6, kind: 'match', left: 3 }, { id: 'm8', slot: 7, kind: 'match', left: 1 },
+  { id: 'm9', slot: 8, kind: 'said', said: said() },
+  { id: 'm10', slot: 9, kind: 'call', day: '2027-01-12', prompt: 'Best late night food', players: 40, sides: [{ id: 'a', answer: 'Pizza', count: 74 }, { id: 'b', answer: 'Wings', count: 12 }] },
+  { id: 'm11', slot: 10, kind: 'hint', drop: { name: 'Golden Fry', hint: 'Where the trucks used to park' } },
+  { id: 'm12', slot: 11, kind: 'room', owner: ana, lit: true }, { id: 'm13', slot: 12, kind: 'room', owner: ana, lit: false },
+  moment('m14', {}), moment('m15', { game: 'quick', type: 'ghost', facts: { streak: 4 }, hook: { kind: 'streak', n: 4 } }),
+  moment('m16', { game: 'rps', type: 'replay', facts: {}, play: { mine: 0, theirs: 1, throws: 4 }, hook: { kind: 'comeback', behind: 1 } }),
+  moment('m17', { game: 'quad', type: 'turf', facts: { held: 1204 }, play: { part: 'top' }, tally: { tried: 5, beat: 2 } }),
+];
+
+/** What a card on the page says, read off its markup. */
+function page(el: ReactElement | null): { word?: string; line?: string; sub?: string; key?: { label: string; href?: string }; tag?: string; people: string[]; to?: string; room: string } {
+  const html = renderToStaticMarkup(el as ReactElement).replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
+  const text = (s: string): string => s.replace(/<span class="ac-sr">.*?<\/span>/gs, '').replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]*>/g, '').trim();
+  const one = (cls: string): string | undefined => {
+    const m = new RegExp(`<(\\w+)[^>]*class="${cls}"[^>]*>(.*?)</\\1>`, 's').exec(html);
+    return m ? text(m[2] as string) : undefined;
+  };
+  const key = /<(a|button)[^>]*class="fd-key"[^>]*>/.exec(html)?.[0];
+  const link = /<h2 class="fd-line"[^>]*><a[^>]*href="([^"]+)"/.exec(html)?.[1];
+  const word = one('fd-word') ?? one('fsp-word');
+  const out = {
+    word, line: one('fd-line'), sub: one('fd-sub'), tag: one('fd-tag'), to: link,
+    key: key ? { label: one('fd-key') as string, href: /href="([^"]+)"/.exec(key)?.[1] } : undefined,
+    people: [...html.matchAll(/class="fd-who" [^>]*aria-label="@([^"]+)"|aria-label="@([^"]+)"[^>]*class="fd-who"/g)].map((m) => (m[1] ?? m[2]) as string),
+    room: /--room:([^;"]+)/.exec(html)?.[1] ?? '',
+  };
+  return JSON.parse(JSON.stringify(out)) as ReturnType<typeof page>;
+}
+const told = (face: feed.Face): ReturnType<typeof page> => JSON.parse(JSON.stringify({
+  word: face.word, line: face.line, sub: face.sub, tag: face.tag?.text, to: face.to, key: face.key, people: face.people.map((p) => p.handle),
+  room: face.color ?? (face.scene.art.startsWith('cover.') ? COVERS[face.scene.art.slice(6)]?.color : ROOMS[face.room].color),
+})) as ReturnType<typeof page>;
+
+const drawings = JSON.parse(readFileSync(fileURLToPath(new URL('../../../ios/Afterclass/Drawings.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
+
+/** Everything a face asks its scene to fill in has a place in the drawing. */
+function fits(face: feed.Face): void {
+  const { scene } = face;
+  if (scene.art === '') return;
+  expect(Object.keys(drawings), scene.art).toContain(scene.art);
+  const text = JSON.stringify(drawings[scene.art]);
+  scene.people?.forEach((_, i) => expect(text, `${scene.art} seats p${i}`).toContain(`"p${i}"`));
+  for (const name of Object.keys(scene.words ?? {})) expect(text, `${scene.art} says ${name}`).toContain(name);
+  for (const name of Object.keys(scene.colors ?? {})) expect(text, `${scene.art} is filled with ${name}`).toContain(name);
+  scene.stamps?.forEach((stamp, i) => {
+    expect(text, scene.art).toContain(`"stamp${i}"`);
+    expect(Object.keys(drawings)).toContain(`stamp.${stamp}`);
+  });
+}
+
+const faceOf = (card: feed.FeedCard): feed.Face => {
+  const { cards } = feed.reelOf({ cards: [card], since: at, until: at, hidden: false, tailor: true }, null, ctx);
+  expect(cards).toHaveLength(1);
+  return (cards[0] as feed.ReelCard).face;
+};
+const drawMix = (card: feed.MixCard): ReactElement => mixCard(card, { quadUrl: QUAD, saidLine: feed.saidLine, renderNews: (news, frame) => <News card={news} now={NOW} frame={frame} />, onLess: () => undefined, onPlayed: () => undefined });
+const reelMix = (cards: readonly feed.MixCard[], over: Partial<feed.FaceContext> = {}): feed.ReelMixResponse => feed.reelMixOf({ cards, next: 7, opensAt: null }, { ...ctx, ...over });
+
+it('the page is really read', () => {
+  expect(page(<Today card={today()} campus={null} />)).toEqual({ word: 'Daily', line: "Today's five are up.", sub: 'Day 4 of your streak.', tag: 'Day 4', key: { label: 'Play', href: '/daily' }, people: [], room: ROOMS.daily.color });
+  expect(page(<News card={NEWS[0] as feed.NewsCard} now={NOW} />)).toMatchObject({ word: 'Five', people: ['ana', 'ben', 'cat'], sub: '3h' });
+});
+
+describe('a card the app is sent says what the site says', () => {
+  it.each(TODAY.map((c, i) => [i, c] as const))('today %i', (_, card) => {
+    expect(told(faceOf(card))).toEqual(page(<Today card={card} campus={null} />));
+    fits(faceOf(card));
+  });
+
+  it.each(STORED.map((c) => [c.id, c] as const))('%s', (_, card) => {
+    const el = card.kind === 'settled' ? <Settled card={card} /> : card.kind === 'said' ? <Said card={card} signedIn /> : card.kind === 'standing' ? <Standing card={card} /> : <Stored card={card} quadUrl={QUAD} />;
+    expect(told(faceOf(card))).toEqual(page(el));
+    fits(faceOf(card));
+  });
+
+  it.each(NEWS.map((c) => [c.id, c] as const))('%s', (_, card) => {
+    const face = faceOf(card);
+    expect(told(face)).toEqual(page(<News card={card} now={NOW} />));
+    expect(face.you ?? false).toBe(card.closeness === 'you');
+    fits(face);
+  });
+
+  it("this week's game, with the reader's crew in it", () => {
+    const crew: feed.StandingCard = { id: 'standing:1', kind: 'standing', gameId: 'quad', guild, rank: 2, of: 7 };
+    const { cards } = feed.reelOf({ cards: [today(), crew], since: at, until: at, hidden: false, tailor: true }, week, ctx);
+    // The crew stands on this week's card, and is no card of its own beside it.
+    expect(cards.map((c) => c.kind)).toEqual(['today', 'week']);
+    expect(told((cards[1] as feed.ReelCard).face)).toEqual(page(<Week game={week} now={NOW} crew={crew} />));
+  });
+
+  it.each([ad, plain].map((c) => [c.id, c] as const))('sponsored: %s', (_, card) => {
+    const { cards: [sent] } = reelMix([{ ...card, slot: 7 }]);
+    const html = renderToStaticMarkup(<Sponsored card={card} />);
+    expect(sent?.face).toMatchObject({ word: card.sponsor, line: card.text });
+    expect(html).toContain(card.text);
+    expect(sent?.sponsor).toEqual({ name: card.sponsor, href: card.href, coupon: card.coupon });
+    if (card.drop) expect(html).toContain(sent?.face.sub);
+    // The shop's own logo before the picture of the placement.
+    expect(html).toContain(sent?.face.scene.logo);
+    expect(sent?.mix).toBeUndefined();
+    fits((sent as feed.ReelCard).face);
+  });
+
+  it.each(MIX.map((c) => [`${c.id} ${c.kind}`, c] as const))('the mix: %s', (_, card) => {
+    const { cards: [sent] } = reelMix([card]);
+    const face = (sent as feed.ReelCard).face;
+    const site = page(drawMix(card));
+    // A card that is played has keys of its own: the throws, the call, the try.
+    if (card.kind === 'moment') {
+      const key = moments.wordsOf(card.game, card.type)?.key;
+      expect(sent?.moment).toEqual({ id: card.moment, throws: feed.throwsOf(card), key, href: feed.momentHref(card.game, QUAD) });
+      if (sent?.moment?.throws === 0) expect(site.key?.label).toBe(key);
+      delete site.key;
+    }
+    expect(told(face)).toEqual(site);
+    expect(sent).toMatchObject({ id: card.id, kind: card.kind, mix: true });
+    fits(face);
+  });
+});
+
+describe('what is played in a card', () => {
+  it('a call knows how each side would go before it is asked', () => {
+    const { cards: [sent] } = reelMix(MIX.filter((c) => c.kind === 'call'));
+    expect(sent?.call?.sides).toEqual([
+      { id: 'a', answer: 'Pizza', count: 74, outcome: 'right', word: 'Right', line: 'Right. 74 said Pizza, 12 said Wings.' },
+      { id: 'b', answer: 'Wings', count: 12, outcome: 'wrong', word: 'Miss', line: 'Not this time. 74 said Pizza, 12 said Wings.' },
+    ]);
+  });
+
+  it('a match and a moment are told in the words the site uses', () => {
+    const opponent = who('sam');
+    const played: quick.QuickResponse = { state: 'played', mine: ['rock', 'rock', 'rock'], theirs: ['paper', 'scissors', 'scissors'], opponent, score: { outcome: 'won', mine: 2, theirs: 1 }, left: 2 };
+    expect(feed.matchTold(played)).toEqual({ line: 'You beat @sam, 2 to 1', sub: '2 hands left today' });
+    expect(feed.matchTold({ state: 'waiting', mine: played.mine, left: 0 })).toEqual({ line: 'Locked in. The next player meets it.', sub: "That's every hand for today" });
+    expect(feed.momentTold({ game: 'quick', type: 'ghost', owner: ben }, 'beat', { tried: 5, beat: 2 })).toEqual({ line: "You ended @ben's streak.", sub: '5 players tried. 2 beat it.' });
+  });
+
+  it('a card about a game that cannot be opened from here is not sent', () => {
+    const about = MIX.filter((c) => c.kind === 'pixel' || c.kind === 'moment');
+    expect(reelMix(about, { quadUrl: null }).cards.map((c) => c.id)).toEqual(['m14', 'm15', 'm16']);
+  });
+});
+
+describe('the reel', () => {
+  const all = (cards: readonly feed.FeedCard[], sponsored?: feed.SponsoredCard): feed.ReelResponse => feed.reelOf({ cards, since: at, until: at, hidden: false, tailor: true, ...(sponsored ? { sponsored } : {}) }, week, ctx);
+
+  it("reads today, the reader's own, this week's game, the campus, then the news, with the sponsored card fourth", () => {
+    const { cards, tag } = all([today(), said(), settled(), NEWS[0] as feed.NewsCard], ad);
+    expect(cards.map((c) => c.kind)).toEqual(['today', 'settled', 'week', 'sponsor', 'said', 'daily.finished']);
+    expect(tag).toBe('Caught up');
+  });
+
+  it('says so when there is nothing new, and holds a sponsored card back from a short catch-up', () => {
+    const { cards, tag } = all([today()], ad);
+    expect(cards.map((c) => c.kind)).toEqual(['today', 'week']);
+    expect(tag).toBe('Nothing new yet');
+  });
+
+  it('ends on tomorrow, once', () => {
+    expect(reelMix([]).end).toBeNull();
+    const { end } = feed.reelMixOf({ cards: [], next: null, opensAt: '2027-01-21T05:00:00.000Z' }, ctx);
+    expect(end).toMatchObject({ word: 'Tomorrow', line: "That's everything for today.", sub: 'A new day starts in 14h', scene: { art: 'quiet.tomorrow' } });
+  });
+
+  it("says the site's own fixed words where no card carries them", () => {
+    const plain = (text: string): string => text.replace(/&apos;/g, "'").replace(/\s+/g, ' ');
+    const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+    const site = plain(['feed', 'feed-mix', 'feed-run', 'feed-card', 'feed-match', 'feed-sponsor', 'feed-said', 'social'].map((name) => read(`./${name}.tsx`)).join('\n'));
+    const app = plain(['Feed', 'FeedCards', 'FeedScenes', 'FeedDesk'].map((name) => read(`../../../ios/Afterclass/${name}.swift`)).join('\n'));
+    for (const words of [
+      'The feed did not load.', 'The rest did not load.', 'Try again', 'That did not save. Tap again.', 'That did not go through. Try again.', 'Get my code', 'Presented by ', 'Next card by itself',
+      'Show less like this', 'Sound and auto-advance', 'Report a player on this card', 'Cancel the report', 'Take back throw ', 'Loading the feed', 'Report sent', 'They are not told who reported them.', 'Send report',
+    ]) {
+      expect(site, `the site no longer says "${words}"`).toContain(words);
+      expect(app, `the app does not say "${words}"`).toContain(words);
+    }
+  });
+
+  it('is what the app reads', async () => {
+    const cards = [...TODAY, ...STORED].flatMap((c) => feed.reelOf({ cards: [c], since: at, until: at, hidden: false, tailor: true }, null, ctx).cards);
+    const sent = {
+      feed: { ...all([today(), settled(), ...NEWS], ad), cards: [...cards, ...all([today(), settled(), ...NEWS], ad).cards] },
+      mix: { ...feed.reelMixOf({ cards: [...MIX, { ...plain, slot: 7 }], next: null, opensAt: '2027-01-21T05:00:00.000Z' }, { ...ctx, zone: 'America/New_York' }) },
+      // The reel's own numbers on the site, which the app keeps a copy of (Reel.swift).
+      site: {
+        sounds: SOUNDS, feel: IN_APP, auto: AUTO_MS, flick: feed.FLICK_MS,
+        runs: Array.from({ length: 64 }, (_, i) => i + 1).map((run) => ({ run, last: lastMark(run), next: nextMark(run), mark: isMark(run) })),
+        spans: ['Bo', 'Corner Slice', 'Stuff Yer Face', 'Hansel n Griddle'].map((name) => ({ name, span: wordSpan(name) })),
+      },
+    };
+    expect(MARKS.length).toBeGreaterThan(0);
+    // Told on one clock, whatever machine writes it.
+    const text = JSON.stringify(sent, null, 1).replace(/(Thu|Fri|Sat|Sun)[^"]*?(AM|PM)/g, 'Fri 6:00 PM');
+    await expect(`${text}\n`).toMatchFileSnapshot('../../../ios/Checks/reel.json');
+  });
+});

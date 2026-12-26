@@ -79,5 +79,6 @@ describe('a character in the iPhone app', () => {
     });
     expect(pictures.length).toBeGreaterThan(1000);
     await expect(lines({ pictures })).toMatchFileSnapshot('../../../ios/Checks/characters.json');
-  });
+    // A second on a quiet machine; a busy CI runner has taken eight.
+  }, 30_000);
 });

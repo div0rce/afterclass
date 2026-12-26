@@ -15,6 +15,7 @@ import { dailyOpen, type DailyGame } from './daily.js';
 import { sponsorDay, sponsoredFor } from './feed-sponsor.js';
 import { body, fail, noStore, query, requireAccount, toCard } from './http.js';
 import { campusZone } from './streaks.js';
+import { asReel, reelContext } from './reel.js';
 
 /** The counter the hit bar reads (docs/ANALYTICS.md §13.1): feed opened and caught up, per campus day. */
 export const FEED_METRIC = 'feed';
@@ -235,10 +236,13 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame, moments?: Pi
       // only when the catch-up is long enough to have a fourth slot.
       const sponsored = account && rules.catchUpPlace(out.length) !== null ? await sponsoredFor(platform, account, rules.CATCH_UP_SPOT, await sponsorDay(platform, account, now), now) : null;
       noStore(reply);
-      return reply.send({
+      const feed = {
         cards: out, since: from.toISOString(), until: now.toISOString(), hidden: prefs ? prefs.hidden : null, tailor: prefs ? prefs.tailor : null,
         ...(sponsored ? { sponsored } : {}),
-      } satisfies rules.FeedResponse);
+      } satisfies rules.FeedResponse;
+      if (!asReel(request)) return reply.send(feed);
+      const { ctx, week } = reelContext(request, tenantId, now);
+      return reply.send(rules.reelOf(feed, week, ctx));
     });
 
     // The reader reached "You're caught up": the next catch-up starts here.
@@ -270,7 +274,9 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame, moments?: Pi
       if (!card?.split.some((row) => row.id === answer)) return fail(reply, request, 404, 'NOT_FOUND', 'No such answer on a settled day.');
       const mine = card.mine ?? (await repo.daily.vote(tenantId, day, userId, answer));
       const votes = await repo.daily.votes(tenantId, day);
-      return reply.send({ day, mine, split: card.split.map((row) => ({ ...row, votes: votes.get(row.id) ?? 0 })) } satisfies rules.SaidVote);
+      const split = card.split.map((row) => ({ ...row, votes: votes.get(row.id) ?? 0 }));
+      const backed = asReel(request) ? rules.backedLine(split, mine) : null;
+      return reply.send({ day, mine, split, ...(backed ? { told: { line: card.prompt, sub: backed } } : {}) } satisfies rules.SaidVote & { told?: rules.Told });
     });
 
     // "Hide me from the feed": on, no card on anyone's feed names this player. They are still counted and ranked.

@@ -54,7 +54,7 @@ describe('a sponsored card in the feed', () => {
   });
 
   it('says when a code is good until, or that it was used', () => {
-    expect(codeLine({ redeemBy: '2027-01-30T17:00:00.000Z', redeemedAt: null })).toBe('Show it at the counter by Jan 30');
-    expect(codeLine({ redeemBy: '2027-01-30T17:00:00.000Z', redeemedAt: '2027-01-21T17:00:00.000Z' })).toBe('This code has been used.');
+    expect(codeLine({ redeemBy: '2027-01-30T17:00:00.000Z', redeemedAt: null }, 'America/New_York')).toBe('Show it at the counter by Jan 30');
+    expect(codeLine({ redeemBy: '2027-01-30T17:00:00.000Z', redeemedAt: '2027-01-21T17:00:00.000Z' }, 'America/New_York')).toBe('This code has been used.');
   });
 });

@@ -1,6 +1,6 @@
 // The stored cards' words (docs/FEED.md §3a): each line is worked out from the card's own numbers.
 import { describe, expect, it } from 'vitest';
-import { archiveHref, huntLine, huntSub, dayWord, eventPage, eventWhen, paintFrame, resultLine, roomWeekLine, sharedLine, stampedLine, stampedSub, standingLine, standingShort, territoryLine, territorySub } from './feed-stored';
+import { readerZone, archiveHref, huntLine, huntSub, dayWord, eventPage, eventWhen, paintFrame, resultLine, roomWeekLine, sharedLine, stampedLine, stampedSub, standingLine, standingShort, territoryLine, territorySub } from './feed-stored';
 import { noteState } from './desk-notes';
 
 const who = (handle: string) => ({ handle });
@@ -79,6 +79,17 @@ describe('an event', () => {
     expect(eventWhen('2027-01-23T00:00:00.000Z', 'America/New_York')).toBe('Fri, Jan 22, 7 PM');
     expect(eventWhen('2027-01-23T00:30:00.000Z', 'America/New_York')).toBe('Fri, Jan 22, 7:30 PM');
     expect(eventPage('2027-01-23T00:00:00.000Z', 'America/New_York')).toEqual({ month: 'JAN', day: '22' });
+  });
+
+  it.each([['America/New_York', 'Fri, Jan 22, 7 PM'], ['Asia/Tokyo', 'Sat, Jan 23, 9 AM']])('and the site asks for the reader\'s own: %s', (zone, words) => {
+    const before = process.env['TZ'];
+    process.env['TZ'] = zone;
+    try {
+      expect(eventWhen('2027-01-23T00:00:00.000Z', readerZone())).toBe(words);
+    } finally {
+      if (before === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = before;
+    }
   });
 });
 

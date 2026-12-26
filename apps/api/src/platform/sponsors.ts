@@ -21,12 +21,13 @@
 // counted at (UTC when signed out). No viewer, IP or device is stored, and a signed-in load-test
 // account adds nothing.
 import type { FastifyPluginAsync } from 'fastify';
-import { platform as contracts } from '@quad/core';
+import { feed as feedRules, platform as contracts } from '@quad/core';
 import type { CouponRow, InvoiceRow } from '@quad/db';
 import { readIdempotencyKey } from '../routes/idempotency.js';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, param, requireAccount, requireStaff } from './http.js';
 import { moneyOpen } from './money-gates.js';
+import { asReel } from './reel.js';
 import { campusZone } from './streaks.js';
 import { StripeError } from './stripe.js';
 import { planSales, staffPlans } from './sponsor-plans.js';
@@ -334,7 +335,8 @@ export function makeSponsorRoutes(platform: Platform): FastifyPluginAsync {
       if (!row || !seen || !row.coupon || contracts.placementState(row, now) !== 'live' || !(await moneyOpen(platform, 'sponsors'))) return fail(reply, request, 404, 'NOT_FOUND', 'No offer to claim here right now.');
       const claimed = await repo.sponsors.claim({ placementId: row.id, userId: account.userId, tenantId: account.tenantId, day: campusDay(now, account.tenantId), now });
       noStore(reply);
-      return reply.status(claimed.created ? 201 : 200).send(couponView(claimed.row));
+      const code = couponView(claimed.row);
+      return reply.status(claimed.created ? 201 : 200).send(asReel(request) ? { ...code, told: { line: code.offer, sub: feedRules.codeLine(code, campusZone(account.tenantId)) } satisfies feedRules.Told } : code);
     });
 
     app.get('/api/v1/coupons', async (request, reply) => {

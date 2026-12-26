@@ -12,6 +12,7 @@ import { feed as feedRules, moments as rules, platform as contracts } from '@qua
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount, toCard } from './http.js';
 import { factsOf, playOf, relationRead, typeOf, type MomentCtx, type MomentGame, type OpenMomentRow } from './moments.js';
+import { asReel } from './reel.js';
 import { campusZone } from './streaks.js';
 
 const HOUR_MS = 3_600_000;
@@ -185,7 +186,12 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
         if (verdict.outcome === 'beat') await count(`${row.game}.beat`);
       }
       noStore(reply);
-      return reply.send({ outcome: verdict.outcome, tally: await repo.moments.tally(row.id), ...(verdict.reveal ? { reveal: verdict.reveal } : {}) } satisfies rules.TryResponse);
+      const tally = await repo.moments.tally(row.id);
+      // The app is sent the words of it too (docs/FEED.md §12).
+      const type = typeOf(row);
+      const owner = asReel(request) && verdict.outcome !== 'open' && type ? (await repo.accounts.cards([row.ownerUserId])).get(row.ownerUserId) : undefined;
+      const told = owner && type && verdict.outcome !== 'open' ? feedRules.momentTold({ game: row.game, type, owner: toCard({ ...owner, displayName: null }) }, verdict.outcome, tally) : null;
+      return reply.send({ outcome: verdict.outcome, tally, ...(verdict.reveal ? { reveal: verdict.reveal } : {}), ...(told ? { told } : {}) } satisfies rules.TryResponse & { told?: feedRules.Told });
     });
   };
 

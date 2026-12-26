@@ -1,0 +1,332 @@
+// The arcade as the server sends it, and the little the page works out from it: a live line in the player's
+// own time zone, a countdown, whose turn it is to move, what their character says. Only Foundation in here:
+// apps/ios/Checks holds every word to the site's own (apps/web/src/platform/native-arcade.test.ts), without a phone.
+import Foundation
+
+/// GET /api/v1/arcade. The order, the words and what can be opened are the server's.
+struct Arcade: Decodable, Equatable {
+    struct Cover: Decodable, Equatable, Identifiable {
+        let key: String
+        /// The drawing: `cover.<this>`, and `stage.<this>` when the game has a scene.
+        let cover: String
+        let name: String
+        let tagline: String
+        /// Where the game stands. Nil on the stage once it is simply out.
+        let when: String?
+        /// Only a game that can be played has one.
+        let url: String?
+        /// The one release the page counts down to.
+        let opensAt: String?
+        var id: String { key }
+    }
+
+    /// The server's clock, in thousandths of a second. Countdowns run on it.
+    let now: Double
+    let top: Cover?
+    let daily: Bool
+    let shelf: [Cover]
+
+    /// Where Quad is played, wherever it stands on the page.
+    var quad: String? { ([top].compactMap { $0 } + shelf).first { $0.cover == "quad" && $0.url != nil }?.url }
+}
+
+/// Times as the server sends and the site words them.
+enum Times {
+    private static let reader: ISO8601DateFormatter = {
+        let made = ISO8601DateFormatter()
+        made.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return made
+    }()
+
+    static func date(_ iso: String) -> Date? { reader.date(from: iso) }
+
+    /// A moment taken apart in one time zone.
+    struct Parts {
+        /// Year, month and day, to compare with another date.
+        let date: [Int]
+        /// "9" or "9:30", with the minutes only when there are some.
+        let clock: String
+        let hour: Int
+        let period: String
+        /// "Mon".
+        let weekday: String
+        /// "EST", or "GMT+5:30" where English has no short name for it.
+        let zone: String
+
+        init(_ moment: Date, _ zone: TimeZone) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let all = calendar.dateComponents([.year, .month, .day, .hour, .minute, .weekday], from: moment)
+            let hour = all.hour ?? 0, minute = all.minute ?? 0
+            date = [all.year ?? 0, all.month ?? 0, all.day ?? 0]
+            self.hour = hour
+            period = hour < 12 ? "AM" : "PM"
+            let twelve = hour % 12 == 0 ? 12 : hour % 12
+            clock = minute == 0 ? "\(twelve)" : "\(twelve):" + (minute < 10 ? "0" : "") + "\(minute)"
+            weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][((all.weekday ?? 1) - 1) % 7]
+            let words = DateFormatter()
+            words.locale = Locale(identifier: "en_US")
+            words.timeZone = zone
+            words.dateFormat = "zzz"
+            self.zone = words.string(from: moment)
+        }
+    }
+
+    /// "9–10 PM EST", "11 AM–1 PM EST".
+    static func range(_ start: Date, _ end: Date, _ zone: TimeZone) -> String {
+        let a = Parts(start, zone), b = Parts(end, zone)
+        return "\(a.clock)\(a.period == b.period ? "" : " \(a.period)")–\(b.clock) \(b.period) \(b.zone)"
+    }
+
+    /// "tonight", "today", "tomorrow" or "Sun": the start's day as seen from `now`.
+    static func day(_ start: Date, now: Date, _ zone: TimeZone) -> String {
+        let then = Parts(start, zone), today = Parts(now, zone).date
+        if then.date == today { return then.hour >= 17 ? "tonight" : "today" }
+        // The next calendar date, not 24 hours on: a daylight-saving day is 23 or 25 hours long.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        if let next = calendar.date(byAdding: .day, value: 1, to: now), Parts(next, zone).date == then.date { return "tomorrow" }
+        return then.weekday
+    }
+
+    /// What is left until a moment.
+    struct Left: Equatable {
+        let days, hours, minutes, seconds: Int
+
+        init(until end: Date, now: Date) {
+            let s = Int(max(0, end.timeIntervalSince(now)))
+            (days, hours, minutes, seconds) = (s / 86_400, s / 3600 % 24, s / 60 % 60, s % 60)
+        }
+
+        /// "6d 16h 42m 05s".
+        var short: String { "\(days)d \(Self.two(hours))h \(Self.two(minutes))m \(Self.two(seconds))s" }
+        static func two(_ n: Int) -> String { n < 10 ? "0\(n)" : "\(n)" }
+    }
+
+    /// "just now", "12 minutes ago", "3 hours ago", "2 days ago".
+    static func ago(_ then: Date, now: Date) -> String {
+        let minutes = Int(max(0, now.timeIntervalSince(then)) / 60)
+        if minutes < 1 { return "just now" }
+        if minutes < 60 { return "\(Words.some(minutes, "minute")) ago" }
+        return minutes < 1440 ? "\(Words.some(minutes / 60, "hour")) ago" : "\(Words.some(minutes / 1440, "day")) ago"
+    }
+}
+
+enum Words {
+    /// "1,250", as the site writes it.
+    static func plain(_ n: Int) -> String { n.formatted(.number.locale(Locale(identifier: "en_US"))) }
+    /// "1 pixel", "1,250 pixels".
+    static func some(_ n: Int, _ one: String) -> String { "\(plain(n)) \(one)\(n == 1 ? "" : "s")" }
+}
+
+/// One game's row in GET /api/v1/games/live: a real count of people here, or when they are asked to come.
+struct GameLive: Decodable {
+    struct Window: Decodable {
+        let startsAt: String
+        let endsAt: String
+        var reason: String?
+    }
+    /// The whole answer.
+    struct All: Decodable {
+        let now: Double
+        let games: [GameLive]
+    }
+    struct Line: Equatable {
+        let text: String
+        /// What VoiceOver says: the text is terse.
+        let label: String
+        /// A live window is on now.
+        let lit: Bool
+        /// It counts people, and does not name a time.
+        let counts: Bool
+    }
+    let id: String
+    let here: Int?
+    let window: Window?
+
+    /// A count only when the server sent one; otherwise the next live window, else nothing at all.
+    func line(now: Date, zone: TimeZone) -> Line? {
+        let from = window.flatMap { Times.date($0.startsAt) }, to = window.flatMap { Times.date($0.endsAt) }
+        let lit = from.map { $0 <= now } == true && to.map { now < $0 } == true
+        let reason = window?.reason
+        if let here {
+            // During a calendar window the count says why people are here.
+            let why = lit ? reason.map { " · \($0)" } ?? "" : ""
+            return Line(text: "\(here) here now\(why)", label: "\(here) signed-in \(here == 1 ? "player" : "players") here now\(why)", lit: lit, counts: true)
+        }
+        guard let from, let to, to > now else { return nil }
+        if lit {
+            let end = Times.Parts(to, zone), until = "\(end.clock) \(end.period)"
+            return Line(text: "\(reason ?? "Live hour") now, till \(until)", label: "\(reason ?? "Live hour") on now, until \(until)", lit: true, counts: false)
+        }
+        let when = "\(Times.day(from, now: now, zone)) \(Times.range(from, to, zone))"
+        // A calendar window says why it is there.
+        if let reason { return Line(text: "\(reason), \(when)", label: "Next live hour, \(reason.lowercased()): \(when)", lit: false, counts: false) }
+        return Line(text: "Live \(when)", label: "Next live hour: \(when)", lit: false, counts: false)
+    }
+}
+
+/// The Daily band's key, from what the server says about today's game for this player.
+struct DailyKey: Equatable {
+    let text: String
+    /// Something to press. Otherwise it only says why not.
+    let key: Bool
+}
+
+extension DailyKey {
+    /// `refused` is the status of an answer that was none.
+    init(status: String?, refused: Int = 0) {
+        if refused == 404 {
+            self.init(text: "Not here yet", key: false)
+        } else if status == "closed" {
+            self.init(text: "Back tomorrow", key: false)
+        } else {
+            self.init(text: status == "done" ? "Results" : "Play", key: true)
+        }
+    }
+}
+
+/// The covers on screen take turns to move, one at a time (arcade-motion.tsx).
+enum Turns {
+    /// A move, start to rest, in seconds.
+    static let play = 1.5
+    /// The page is looked at before anything on it moves.
+    static let first = 0.7
+
+    /// The one after `last` on the page, round and round.
+    static func next(_ onScreen: [String], after last: String?) -> String? {
+        guard !onScreen.isEmpty else { return nil }
+        let at = last.flatMap { onScreen.firstIndex(of: $0) } ?? -1
+        return onScreen[(at + 1) % onScreen.count]
+    }
+
+    /// From one move's start to the next: two seconds with a shelf to go round, longer for one alone.
+    static func beat(_ onScreen: Int) -> Double { max(2, 5 / Double(max(1, onScreen))) }
+}
+
+/// What the player's own character says on the arcade (POST /api/v1/next). The server picks it; none is no card.
+struct Note: Decodable, Equatable {
+    struct Answer: Decodable {
+        let decisionId: String
+        let card: Note?
+    }
+    enum Kind: String, Decodable {
+        case play = "play_quad", territory, sponsor = "sponsor_offer", plus = "plus_offer", store = "store_offer"
+    }
+    /// A place on the canvas where some of theirs were painted over.
+    struct Place: Decodable, Equatable, Identifiable {
+        let x, y, w, h, cells, painters: Int
+        let latestAt: Double
+        var id: String { "\(x),\(y)" }
+
+        var spot: String { "Near (\(x + w / 2), \(y + h / 2))" }
+        func why(now: Date) -> [String] {
+            [Words.some(cells, "pixel"), Words.some(painters, "painter"), Times.ago(Date(timeIntervalSince1970: latestAt / 1000), now: now)]
+        }
+        /// Quad opened on it.
+        func address(on quad: String) -> String? {
+            guard var parts = URLComponents(string: quad) else { return nil }
+            parts.path = "/canvas"
+            parts.percentEncodedQuery = "at=\(x)%2C\(y)%2C\(w)%2C\(h)"
+            return parts.string
+        }
+    }
+    struct Pulse: Decodable, Equatable {
+        let regions: [Place]
+        let more: Int
+        var foot: String { "\(more > 0 ? "And \(Words.some(more, "more pixel")) elsewhere. " : "")Most of your pixels first, then most painters, then newest." }
+    }
+    /// A line with its weight in the middle.
+    struct Said: Equatable {
+        var before = "", strong = "", after = ""
+        var whole: String { before + strong + after }
+    }
+
+    let kind: Kind
+    var cells: Int?
+    var pulse: Pulse?
+    /// A sponsor's line.
+    var id, sponsor, text, href: String?
+
+    /// The places to go to, when there are some.
+    var places: [Place] { kind == .territory ? pulse?.regions ?? [] : [] }
+    var isOffer: Bool { kind == .plus || kind == .store }
+
+    /// With Quad on the stage right there, the line need not name it.
+    func said(quadOnTop: Bool) -> Said {
+        switch kind {
+        case .play: Said(before: quadOnTop ? "No pixel today?" : "No Quad today?")
+        case .territory: Said(before: "We lost ", strong: cells == 1 ? "a pixel." : "\(Words.some(cells ?? 0, "pixel")).")
+        case .plus: Said(strong: "Afterclass+", after: " is open.")
+        case .store: Said(strong: "The store", after: " is open.")
+        case .sponsor: Said()
+        }
+    }
+
+    /// The key at its end. None when each place is a key of its own.
+    var go: String? {
+        switch kind {
+        case .play: "Place"
+        case .territory: places.isEmpty ? "Fix it" : nil
+        case .plus, .store: "See it"
+        case .sponsor: nil
+        }
+    }
+
+    /// Who an offer is for.
+    static let grown = "For 18 or older. Everything free stays free."
+
+    /// Laid over the character's own face: asking for a pixel, and robbed of some.
+    var face: [Field: Int] {
+        switch kind {
+        case .play: [.eyes: 9, .brows: 6, .mouth: 3]
+        case .territory: [.brows: 7, .mouth: 10]
+        default: [:]
+        }
+    }
+
+    /// Nine squares of theirs, `n` of them somebody else's color now: which, in the order they are taken.
+    static func taken(_ n: Int) -> ArraySlice<Int> { [2, 1, 5, 4, 8, 0, 7, 3, 6].prefix(max(0, min(n, 8))) }
+    /// Colors other players paint in. Which color is whose is not known, so none stands for anyone.
+    static let rivals: [UInt32] = [0x2450A4, 0xFFD635, 0x00A368, 0x51E9F4, 0x811E9F, 0xFFA800]
+}
+
+/// The game slot's line (POST /api/v1/slots/game): a sponsor's, always labeled, or one of ours.
+struct SlotLine: Decodable, Equatable {
+    struct Answer: Decodable { let line: SlotLine }
+    enum Kind: String, Decodable { case sponsor, house }
+
+    let kind: Kind
+    let id: String
+    let text: String
+    let href: String
+    var sponsor, image, coupon, cta: String?
+
+    var tag: String { kind == .sponsor ? "Sponsored" : "From Afterclass" }
+    var key: String { kind == .sponsor ? "Visit" : cta ?? "Open" }
+}
+
+/// This week's points by campus (GET /api/v1/rivalry). Fewer than two campuses is no rivalry.
+struct Rivalry: Decodable, Equatable {
+    struct Campus: Decodable, Equatable, Identifiable {
+        let slug: String
+        let name: String
+        let rank, points, players: Int
+        var id: String { slug }
+    }
+    let weekEnd: String
+    let campuses: [Campus]
+
+    /// Each campus's bar, as a share of the leader's points.
+    var shares: [Double] {
+        let top = max(1, campuses.map(\.points).max() ?? 1)
+        return campuses.map { max(0.04, Double($0.points) / Double(top)) }
+    }
+
+    /// "Mon 7 PM EST": when it starts over, in the player's time.
+    func resets(_ zone: TimeZone) -> String {
+        guard let end = Times.date(weekEnd) else { return "" }
+        let then = Times.Parts(end, zone)
+        return "\(then.weekday) \(then.hour % 12 == 0 ? 12 : then.hour % 12) \(then.period) \(then.zone)"
+    }
+}

@@ -5,8 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
 import { valentineStatus } from '@quad/config/games';
-import { announced, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
+import { announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
+import { coverOf } from './covers';
 
 const WEEK1 = '2026-12-01T22:00:00.000Z';
 const env = { AFTERCLASS_WEEK1_AT: WEEK1, AFTERCLASS_PLATFORM_HOST: 'afterclass.lol' };
@@ -280,11 +281,24 @@ describe('shelf', () => {
   });
 
   it('puts a second game in early access on the shelf as a game to open, not as its week', () => {
-    // The private test site before launch: Quad and RPS are both open, RPS the later one, so it is on top.
+    // The private test site before launch: Quad and RPS are both open. Quad is Week 1's, so it is on top.
     const e = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol', AFTERCLASS_GAMES_FILE: file({ quad: { enabled: true }, rps: { enabled: true } }) };
     const l = lineup(loadGames(e), at(WEEK1) + DAY, loadWeeks(e));
-    expect(l.featured?.id).toBe('rps');
-    expect(read(shelf(l))).toEqual(['open: quad', 'week 3: bracket', 'week 4: encore', 'week 5: hunt']);
+    expect(l.featured?.id).toBe('quad');
+    expect(read(shelf(l))).toEqual(['open: rps', 'week 3: bracket', 'week 4: encore', 'week 5: hunt']);
+  });
+
+  it('keeps Quad on top until launch however many games are open, then gives each week its own', () => {
+    const open = { quad: { enabled: true }, rps: { enabled: true }, bracket: { enabled: true } };
+    const before = { AFTERCLASS_PLATFORM_HOST: 'afterclass.lol', AFTERCLASS_GAMES_FILE: file(open) };
+    expect(lineup(loadGames(before), at('2026-12-15T12:00:00Z'), loadWeeks(before)).featured?.id).toBe('quad');
+    // With Quad switched off, the earliest week's game that is open.
+    const without = { ...before, AFTERCLASS_GAMES_FILE: file({ ...open, quad: { enabled: false } }) };
+    expect(lineup(loadGames(without), at('2026-12-15T12:00:00Z'), loadWeeks(without)).featured?.id).toBe('rps');
+    // Launched, the same three games take their weeks in turn.
+    const after = { ...env, AFTERCLASS_GAMES_FILE: file(open) };
+    const top = (day: string) => lineup(loadGames(after), at(day), loadWeeks(after)).featured?.id;
+    expect([top('2026-12-02T12:00:00Z'), top('2026-12-08T12:00:00Z'), top('2026-12-15T12:00:00Z')]).toEqual(['quad', 'rps', 'bracket']);
   });
 
   it('stands the games already played first, in the order their weeks ran, then the weeks ahead', () => {
@@ -318,6 +332,50 @@ describe('shelf', () => {
     expect(l.coming.map((w) => w.game?.id)).not.toContain('valentine');
     // With no schedule at all it is still announced: the season is the calendar's, not the lineup's.
     expect(read(shelf(lineup(loadGames(env), now, [], announced(now, env))))).toEqual(['soon: valentine']);
+  });
+});
+
+describe('arcade: the page in the server\'s words, for the site and the iPhone app', () => {
+  const week1 = Date.parse(WEEK1);
+  const page = (now: number, on: readonly string[] = ['quad'], env: Record<string, string> = { AFTERCLASS_WEEK1_AT: WEEK1 }) =>
+    arcade(lineup(loadGames(env).map((g) => ({ ...g, enabled: on.includes(g.id) })), now, loadWeeks(env), announced(now, env)), now, false);
+  /** From two weeks before launch to well past the last week, twice a week. */
+  const season = Array.from({ length: 60 }, (_, i) => week1 + (i * 3.5 - 14) * 86_400_000);
+
+  it('names a drawing the site has for every cover, whatever the week', () => {
+    for (const now of season) for (const on of [['quad'], ['quad', 'rps', 'bracket']]) {
+      const shown = page(now, on);
+      for (const c of [...(shown.top ? [shown.top] : []), ...shown.shelf]) expect(coverOf(c.cover)?.Art, c.cover).toBeDefined();
+      expect(new Set(shown.shelf.map((c) => c.key)).size).toBe(shown.shelf.length);
+    }
+  });
+
+  it('counts down to one thing at most: the game on top while it is not out, else the first week ahead', () => {
+    for (const now of season) {
+      const shown = page(now);
+      const counted = [shown.top?.opensAt, ...shown.shelf.map((c) => c.opensAt)].filter(Boolean);
+      expect(counted.length).toBeLessThanOrEqual(1);
+      for (const day of counted) expect(Date.parse(day!)).toBeGreaterThan(now);
+    }
+    expect(page(week1 - 1000).top).toMatchObject({ cover: 'quad', opensAt: WEEK1 });
+    expect(page(week1 + 1000).shelf.findIndex((c) => c.opensAt)).toBe(0);
+  });
+
+  it('gives an address only to a game that can be played, and never says "out" before launch', () => {
+    expect(page(week1 - 1000).top).not.toHaveProperty('url');
+    const early = page(week1, ['quad', 'rps'], {});
+    expect(early.top).toMatchObject({ cover: 'quad', when: 'Early access' });
+    expect(early.shelf[0]).toMatchObject({ cover: 'rps', when: 'Early access' });
+    expect(early.shelf[0]).toHaveProperty('url');
+    for (const c of early.shelf.slice(1)) expect(c, c.key).not.toHaveProperty('url');
+  });
+
+  it('says where each game stands', () => {
+    const later = page(at('2027-03-30T12:00:00Z'), ['quad', 'rps', 'bracket']);
+    expect(new Set(later.shelf.filter((c) => c.url).map((c) => c.when))).toEqual(new Set(['Still open']));
+    expect(page(at('2027-03-30T12:00:00Z'), []).shelf.filter((c) => c.when === 'Still open')).toEqual([]);
+    const encore = page(week1 + 1000).shelf.find((c) => c.cover === 'encore');
+    expect(encore).toMatchObject({ name: 'ENCORE', tagline: 'One of these comes back.' });
   });
 });
 

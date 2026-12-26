@@ -3,7 +3,7 @@
 // lit from the upper left. A named player in a scene is their own character, so a card about @ana is
 // @ana. Parts that move carry an `fd-a-*` class that feed.css animates.
 import type { ReactElement, ReactNode } from 'react';
-import type { platform, room, rps } from '@quad/core';
+import { feed, type platform, type room, type rps } from '@quad/core';
 import { Person, tileOf, type Over } from './character';
 import { runs } from './pixels';
 import { usePlayer } from './player';
@@ -76,12 +76,14 @@ export function crowd(y = 250, r = 30): ReactElement[] {
 /** A speech bubble with a hard shadow, the tail pointing down at whoever is under it. */
 export function bubble(x: number, y: number, w: number, h: number, children: ReactNode, className?: string): ReactElement {
   return (
-    <g className={className} transform={`translate(${x} ${y})`}>
-      <rect x={-w / 2 + 6} y={6} width={w} height={h} rx={h * 0.24} fill={INK} />
-      <rect x={-w / 2} y={0} width={w} height={h} rx={h * 0.24} fill="#fff" stroke={INK} strokeWidth="4" />
-      <path d={`M-10 ${h - 2}L0 ${h + 14}L10 ${h - 2}Z`} fill="#fff" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-      <path d={`M-12 ${h - 3}H12`} stroke="#fff" strokeWidth="6" />
-      {children}
+    <g transform={`translate(${x} ${y})`}>
+      <g className={className}>
+        <rect x={-w / 2 + 6} y={6} width={w} height={h} rx={h * 0.24} fill={INK} />
+        <rect x={-w / 2} y={0} width={w} height={h} rx={h * 0.24} fill="#fff" stroke={INK} strokeWidth="4" />
+        <path d={`M-10 ${h - 2}L0 ${h + 14}L10 ${h - 2}Z`} fill="#fff" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+        <path d={`M-12 ${h - 3}H12`} stroke="#fff" strokeWidth="6" />
+        {children}
+      </g>
     </g>
   );
 }
@@ -369,9 +371,11 @@ export function JoinScene(): ReactElement {
         {eyes(60, 'plain', 1)}
         <path d="M-18 20Q0 40 18 20" fill="none" stroke={INK} strokeWidth="6" strokeLinecap="round" />
       </g>
-      <g className="fd-a-blink" transform="translate(284 300)" fill="none" stroke={INK} strokeWidth="5" strokeDasharray="14 12" strokeLinecap="round">
-        <circle r="56" />
-        <path d={`M-56 0V${H}M56 0V${H}`} />
+      <g transform="translate(284 300)" fill="none" stroke={INK} strokeWidth="5" strokeDasharray="14 12" strokeLinecap="round">
+        <g className="fd-a-blink">
+          <circle r="56" />
+          <path d={`M-56 0V${H}M56 0V${H}`} />
+        </g>
       </g>
     </Board>
   );
@@ -415,10 +419,7 @@ export function TerritoryScene({ cells, where }: { readonly cells: number; reado
   const cell = 40;
   const x0 = 60;
   const y0 = 212;
-  // The lost patch sits where it is on the real canvas, and grows with what was lost.
-  const col = where.includes('left') ? 0 : where.includes('right') ? 3 : 1;
-  const row = where.startsWith('top') ? 0 : where.startsWith('bottom') ? 3 : 1;
-  const lost = new Set([0, 1, 5, 6, 2, 10, 7, 11, 12].slice(0, Math.max(1, Math.min(9, cells))).map((i) => (row + Math.floor(i / 5)) * 5 + col + (i % 5)).filter((i) => i < 25));
+  const lost = new Set(feed.lostCells(cells, where));
   return (
     <Board>
       <rect x={x0 - 12 + 10} y={y0 - 12 + 10} width={5 * cell + 24} height={5 * cell + 24} rx="18" fill={INK} opacity="0.3" />
@@ -495,6 +496,24 @@ export const STAMP_MARK: Readonly<Record<Stamp, string>> = {
   snow: 'M-3 -18H3V-5L14 -12L17 -7L6 0L17 7L14 12L3 5V18H-3V5L-14 12L-17 7L-6 0L-17 -7L-14 -12L-3 -5Z',
 };
 
+function pressed(stamp: Stamp): ReactElement {
+  return (
+    <>
+      <circle r="34" fill={STAMP_INK[stamp]} stroke={INK} strokeWidth="4" />
+      <path d={STAMP_MARK[stamp]} fill={INK} />
+    </>
+  );
+}
+
+/** One stamp on its own, in a box 80 wide. */
+export function StampMark({ stamp }: { readonly stamp: Stamp }): ReactElement {
+  return (
+    <svg viewBox="-40 -40 80 80" aria-hidden="true" focusable="false">
+      {pressed(stamp)}
+    </svg>
+  );
+}
+
 /** Stamps on the reader's wall: their short wall as a sheet, the newest stamps pressed on it, and the reader glad beside it. The sheet keeps clear of the named players down the right edge. */
 export function StampedScene({ stamps }: { readonly stamps: readonly Stamp[] }): ReactElement {
   const shown = stamps.slice(0, 4);
@@ -508,9 +527,8 @@ export function StampedScene({ stamps }: { readonly stamps: readonly Stamp[] }):
         {at.map(([x, y], i) => {
           const stamp = shown[i];
           return stamp ? (
-            <g key={i} transform={`translate(${x} ${y})`} className={i === 0 ? 'fd-a-say' : undefined}>
-              <circle r="34" fill={STAMP_INK[stamp]} stroke={INK} strokeWidth="4" />
-              <path d={STAMP_MARK[stamp]} fill={INK} />
+            <g key={i} transform={`translate(${x} ${y})`}>
+              <g className={i === 0 ? 'fd-a-say' : undefined}>{pressed(stamp)}</g>
             </g>
           ) : (
             <circle key={i} cx={x} cy={y} r="32" fill="none" stroke={INK} strokeWidth="4" strokeDasharray="6 10" opacity="0.25" />
@@ -552,10 +570,12 @@ export function RoomWeekScene(): ReactElement {
       {crowd(236, 26)}
       <g transform="translate(196 0)">
         {dorm()}
-        <g transform="translate(0 230)" className="fd-a-say">
-          <path d="M-14 14L-22 52L-8 42L0 54V14ZM14 14L22 52L8 42L0 54V14Z" fill="#ff5d8f" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-          <circle r="26" fill={GOLD} stroke={INK} strokeWidth="4" />
-          <path d={STAMP_MARK.star} fill={INK} transform="scale(0.8)" />
+        <g transform="translate(0 230)">
+          <g className="fd-a-say">
+            <path d="M-14 14L-22 52L-8 42L0 54V14ZM14 14L22 52L8 42L0 54V14Z" fill="#ff5d8f" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+            <circle r="26" fill={GOLD} stroke={INK} strokeWidth="4" />
+            <path d={STAMP_MARK.star} fill={INK} transform="scale(0.8)" />
+          </g>
         </g>
       </g>
       <You x={54} y={366} r={44} mood="glad" look={1} className="fd-a-bob" />
@@ -584,17 +604,21 @@ export function HuntScene({ finds }: { readonly finds: number }): ReactElement {
         <rect x="-116" y="-92" width="232" height="184" rx="16" fill={PAPER} stroke={INK} strokeWidth="4" />
         <path d="M-116 -12H116M-28 -92V92M36 -92L84 92" stroke={INK} strokeWidth="10" opacity="0.14" />
         {spots.map(([x, y], i) => (
-          <g key={i} transform={`translate(${x} ${y})`} className={i === 1 ? 'fd-a-bob' : undefined}>
-            <path d="M0 14V-20" stroke={INK} strokeWidth="5" strokeLinecap="round" />
-            <path d="M0 -22H24L16 -12L24 -2H0Z" fill="#19c2a0" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-            <ellipse cx="0" cy="15" rx="9" ry="4" fill={INK} />
+          <g key={i} transform={`translate(${x} ${y})`}>
+            <g className={i === 1 ? 'fd-a-bob' : undefined}>
+              <path d="M0 14V-20" stroke={INK} strokeWidth="5" strokeLinecap="round" />
+              <path d="M0 -22H24L16 -12L24 -2H0Z" fill="#19c2a0" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+              <ellipse cx="0" cy="15" rx="9" ry="4" fill={INK} />
+            </g>
           </g>
         ))}
-        <g transform="translate(0 2) rotate(6)" className="fd-a-say">
-          <rect x="-44" y="-26" width="88" height="52" rx="14" fill="#ffd635" stroke={INK} strokeWidth="4" />
-          <text className="fd-art-num" x="0" y="13" textAnchor="middle" fontSize="36" fill={INK}>
-            {finds > 999 ? '999+' : finds}
-          </text>
+        <g transform="translate(0 2) rotate(6)">
+          <g className="fd-a-say">
+            <rect x="-44" y="-26" width="88" height="52" rx="14" fill="#ffd635" stroke={INK} strokeWidth="4" />
+            <text className="fd-art-num" x="0" y="13" textAnchor="middle" fontSize="36" fill={INK}>
+              {finds > 999 ? '999+' : finds}
+            </text>
+          </g>
         </g>
       </g>
     </Board>
@@ -637,21 +661,25 @@ export function WrappedScene({ n }: { readonly n: string }): ReactElement {
       {crowd(246, 28)}
       <g transform="translate(200 326)">
         {bits.map(([x, y, fill], i) => (
-          <rect key={i} x={x} y={y} width="14" height="14" rx="3" fill={fill} stroke={INK} strokeWidth="3" transform={`rotate(${i * 31} ${x + 7} ${y + 7})`} className={i % 2 ? 'fd-a-bob' : undefined} />
+          <g key={i} className={i % 2 ? 'fd-a-bob' : undefined}>
+            <rect x={x} y={y} width="14" height="14" rx="3" fill={fill} stroke={INK} strokeWidth="3" transform={`rotate(${i * 31} ${x + 7} ${y + 7})`} />
+          </g>
         ))}
         {back.map(([x, y, turn, fill]) => (
           <g key={x} transform={`translate(${x} ${y}) rotate(${turn})`}>
             <rect x="-58" y="-82" width="116" height="164" rx="14" fill={fill} stroke={INK} strokeWidth="4" />
           </g>
         ))}
-        <g transform="rotate(-3)" className="fd-a-say">
-          <rect x={-66 + 8} y={-94 + 8} width="132" height="188" rx="16" fill={INK} />
-          <rect x="-66" y="-94" width="132" height="188" rx="16" fill={PAPER} stroke={INK} strokeWidth="4" />
-          <path d="M0 -76L5 -64L18 -63L8 -55L11 -42L0 -49L-11 -42L-8 -55L-18 -63L-5 -64Z" fill="#ffd635" stroke={INK} strokeWidth="3" strokeLinejoin="round" />
-          <text className="fd-art-num" x="0" y="30" textAnchor="middle" fontSize={n.length > 5 ? 30 : n.length > 3 ? 40 : 58} fill={INK}>
-            {n}
-          </text>
-          <path d="M-36 58H36M-22 72H22" stroke={INK} strokeWidth="6" strokeLinecap="round" opacity="0.28" />
+        <g transform="rotate(-3)">
+          <g className="fd-a-say">
+            <rect x={-66 + 8} y={-94 + 8} width="132" height="188" rx="16" fill={INK} />
+            <rect x="-66" y="-94" width="132" height="188" rx="16" fill={PAPER} stroke={INK} strokeWidth="4" />
+            <path d="M0 -76L5 -64L18 -63L8 -55L11 -42L0 -49L-11 -42L-8 -55L-18 -63L-5 -64Z" fill="#ffd635" stroke={INK} strokeWidth="3" strokeLinejoin="round" />
+            <text className="fd-art-num" x="0" y="30" textAnchor="middle" fontSize={n.length > 5 ? 30 : n.length > 3 ? 40 : 58} fill={INK}>
+              {n}
+            </text>
+            <path d="M-36 58H36M-22 72H22" stroke={INK} strokeWidth="6" strokeLinecap="round" opacity="0.28" />
+          </g>
         </g>
       </g>
     </Board>
@@ -719,8 +747,7 @@ export function MomentScene({ owner, plate, mood = 'glad' }: { readonly owner: W
 export function TurfScene({ owner, part, held }: { readonly owner: Who; readonly part: string; readonly held: number }): ReactElement {
   const cell = 24;
   const [x0, y0] = [48, 186];
-  const col = part.includes('left') ? 0 : part.includes('right') ? 2 : 1;
-  const row = part.startsWith('top') ? 0 : part.startsWith('bottom') ? 2 : 1;
+  const ground = new Set(feed.heldCells(part));
   const mine = tileOf(owner.look);
   return (
     <Board>
@@ -729,7 +756,7 @@ export function TurfScene({ owner, part, held }: { readonly owner: Who; readonly
       <rect x={x0 - 12} y={y0 - 12} width={9 * cell + 24} height={9 * cell + 24} rx="18" fill={INK} />
       {Array.from({ length: 81 }, (_, i) => {
         const [cx, cy] = [i % 9, Math.floor(i / 9)];
-        const theirs = Math.floor(cx / 3) === col && Math.floor(cy / 3) === row;
+        const theirs = ground.has(i);
         return <rect key={i} className={theirs ? 'fd-a-blink' : undefined} x={x0 + cx * cell + 2} y={y0 + cy * cell + 2} width={cell - 4} height={cell - 4} rx="4" fill={theirs ? mine : '#1e2456'} />;
       })}
       {tag(92, 150, held.toLocaleString('en-US'), -8, '#ffd635')}

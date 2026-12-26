@@ -27,7 +27,7 @@ A guest's game and a load-test account's play write nothing. A new kind is one e
 
 1. **Today first.** The first card is always today's daily game for this reader (waiting, done, or not offered at this campus) with their streak from the stored streak. Waiting, it says so with the streak: "Today's five are up. Day 6 of your streak." Once they have played, it carries their five points and the provisional score, as the daily game stored them.
 2. **Then what is stored.** After Today come the stored cards (§3a): what happened to the reader, then what the whole campus is told. None of them is an event in `feed_events`; each is read from the rows that already hold the thing, at the moment the feed is read.
-3. **This week's game.** The page adds one card for the featured game when it can be played now (the game registry, `src/platform/games.ts`), after the reader's own cards: its cover, how long is left when the game has a stored end, and where the reader's crew stands on the week's board when it has a score ("Ends in 3 days. Night Owls #2 of 7"). It is not sent by the API and takes no place in the cap.
+3. **This week's game.** The page adds one card for the featured game, the one leading the arcade (Quad until launch is set, `MULTI_TENANCY.md` §12a), when it can be played now (the game registry, `src/platform/games.ts`), after the reader's own cards: its cover, how long is left when the game has a stored end, and where the reader's crew stands on the week's board when it has a score ("Ends in 3 days. Night Owls #2 of 7"). It is not sent by the API and takes no place in the cap.
 4. **The window** runs from the reader's last catch-up to now, and never more than 7 days back.
 5. **Folding.** Events of one kind about one thing, at the same closeness, are one card: "@ana, @ben and 4 more finished the daily five". The count is the number of events in the fold. A card names 3 handles at most. A knockout is never folded.
 6. **Order.** What happened to the reader comes first, whatever its age. The rest are ordered by closeness × freshness × kind:
@@ -291,3 +291,15 @@ A sponsored card is a shop's card, paid for or given, in a slot that is fixed in
 - **Who.** A signed-in reader who is not an Afterclass+ member, while the `sponsors` money gate is open. At most two cards from one sponsor in a campus day. With nothing to show, the slot is simply not there.
 - **Which shop.** A draw weighted by the shares each shop bought, fixed by the reader, the day and the slot (`pickSponsor`). Nothing the reader did moves it.
 - **How it looks.** One full screen like every card, in the feed's own room colour with a dashed frame: a drawn shopfront, a "Sponsored" sticker, "Sponsored · Presented by &lt;shop&gt;", the shop's line, and one key (Get my code, or Visit). It has no "show less" and is not reported like a player's card.
+
+## 12. The feed as the iPhone app is sent it
+
+The app draws the reel in Swift ([IOS.md](IOS.md) §1f) and asks the same routes with `?as=reel`. The cards, their order, the limits and what is counted are the same; only the form differs. Each card comes finished (`feed.ReelCard` in `packages/core/src/feed/reel.ts`): its line, its small line, its key and where it leads, its tag, the players it names, and its scene as the name of one of the site's drawings with what is filled into it. The site and the server take their words from one file (`words.ts`), so the two apps say the same.
+
+| Route | With `?as=reel` |
+|---|---|
+| `GET /api/v1/feed` | `feed.ReelResponse`: the catch-up in reading order, with this week's game and the sponsored card in their places, and the sticker for the first card after it |
+| `GET /api/v1/feed/mix` | `feed.ReelMixResponse`: the cards, `next`, and the last card of the day once nothing is left. A card about a game that is not open is left out |
+| `POST /api/v1/quick`, `/moments/:id/try`, `/feed/said`, `/slots/coupon/:id` | The usual answer and `told`: what the played card says now |
+
+A new kind of card is a case in `reel.ts` and a card in `native-reel.test.tsx`, which fails while the app would say anything the site does not.
