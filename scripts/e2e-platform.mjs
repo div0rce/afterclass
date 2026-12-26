@@ -1009,6 +1009,38 @@ try {
   const bad = await playerContext.request.put(`${WEB}/api/v1/account/character`, { data: { look: `${newLook}z` } });
   check('a character the art has no picture for is refused', bad.status() === 422 && (await savedLook()) === newLook, String(bad.status()));
 
+  // Out during a slow save, in again, and something else picked before the first one is answered.
+  await go(page, `${WEB}/you`);
+  const style = page.getByRole('link', { name: 'Style your character' });
+  await style.click();
+  await page.locator('.ch-maker').waitFor();
+  await makerPart(page, 'extras', 'tile');
+  await page.locator('.ch-option').nth(2).click();
+  let late;
+  const slow = new Promise((resolve) => (late = resolve));
+  await page.route('**/api/v1/account/character', async (route) => (await slow, route.continue()));
+  const lateAnswer = page.waitForResponse('**/api/v1/account/character');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.locator('.ch-lead a').click();
+  await page.waitForURL((url) => url.pathname === '/you');
+  await style.click();
+  await page.locator('.ch-maker').waitFor();
+  await makerPart(page, 'extras', 'tile');
+  const tileNow = () => page.locator('.ch-maker').evaluate((el) => el.style.getPropertyValue('--tile'));
+  const firstTile = await tileNow();
+  await page.locator('.ch-option').nth(6).click();
+  const laterTile = await until(tileNow, (t) => t !== firstTile);
+  late();
+  await lateAnswer;
+  await until(savedLook, (l) => l !== newLook);
+  // The cheer is over well inside this, and with it anything the first save still had to do.
+  await page.waitForTimeout(1500);
+  check('a save answered late moves nobody', new URL(page.url()).pathname === '/character' && (await page.locator('.ch-maker').count()) === 1, page.url());
+  await page.unroute('**/api/v1/account/character');
+  await go(page, `${WEB}/character`);
+  await page.locator('.ch-maker').waitFor();
+  check('and what was changed since is still there', laterTile !== firstTile && (await until(tileNow, (t) => t === laterTile)) === laterTile);
+
   // ---- A character from a photo: read on the page, sent nowhere (docs/CHARACTER.md §4a) -------------------
   await go(page, `${WEB}/character`);
   await page.locator('.ch-maker').waitFor();

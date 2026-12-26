@@ -87,6 +87,7 @@ struct Maker<Lead: View>: View {
     @State private var cheering = false
     @State private var problem: String?
     @State private var posing = false
+    @State private var gone = false
 
     private let rules = Making.rules
     private var book: MakerBook { rules.book }
@@ -104,7 +105,7 @@ struct Maker<Lead: View>: View {
 
     /// From what is saved, with what was changed last time and not saved yet on top.
     private static func opened(_ handle: String, _ saved: String) -> MakerSteps {
-        let draft = Draft.read(handle).flatMap { Making.rules.who($0) }?.look
+        let draft = MakerDraft.read(handle).flatMap { Making.rules.who($0) }?.look
         return MakerSteps(from: saved, to: draft ?? saved, kept: Making.rules.book.kept)
     }
 
@@ -160,6 +161,8 @@ struct Maker<Lead: View>: View {
             .environment(\.shade, shade)
         }
         .task { await session.refresh() }
+        .onAppear { gone = false }
+        .onDisappear { gone = true }
         #if DEBUG
         .onAppear(perform: rehearse)
         #endif
@@ -239,7 +242,7 @@ struct Maker<Lead: View>: View {
         guard !busy else { return }
         problem = nil
         change(&steps)
-        Draft.keep(handle, steps.now == saved ? nil : steps.now)
+        MakerDraft.keep(handle, steps.now == saved ? nil : steps.now)
     }
 
     private func save() async {
@@ -247,20 +250,22 @@ struct Maker<Lead: View>: View {
         guard !finished else { return onDone() }
         busy = true
         problem = nil
+        let sent = steps.now
         do {
-            let _: Nothing = try await API.shared.send("PUT", "/api/v1/account/character", body: Saved(look: steps.now))
+            let _: Nothing = try await API.shared.send("PUT", "/api/v1/account/character", body: Saved(look: sent))
         } catch {
             busy = false
             problem = (error as? Refusal ?? .unread).message
             return
         }
-        Draft.keep(handle, nil)
+        MakerDraft.settle(handle, sent)
         // Happy about it for a moment.
         cheering = true
         let happy = Task { try? await Task.sleep(for: .milliseconds(calm ? 0 : 700)) }
         await session.refresh()
         await happy.value
-        onDone()
+        // The way out works during a save. Whoever took it is somewhere else by now.
+        if !gone { onDone() }
     }
 
     #if DEBUG
@@ -276,13 +281,6 @@ struct Maker<Lead: View>: View {
         }
     }
     #endif
-}
-
-/// What a player has changed and not saved stays on this phone, so leaving halfway loses nothing.
-private enum Draft {
-    private static func key(_ handle: String) -> String { "afterclass.character.\(handle.lowercased())" }
-    static func read(_ handle: String) -> String? { UserDefaults.standard.string(forKey: key(handle)) }
-    static func keep(_ handle: String, _ look: String?) { UserDefaults.standard.set(look, forKey: key(handle)) }
 }
 
 // MARK: - The stage
