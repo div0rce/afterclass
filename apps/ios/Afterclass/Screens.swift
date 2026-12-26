@@ -8,7 +8,7 @@ enum Drawn {
     static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/character", "/daily", "/friends", "/scores", "/achievements", "/invite", "/settings", "/guilds"]
 
     /// Pages with a name at the end of their address, such as a player's "/u/<name>".
-    static let named: [String] = ["/u", "/guilds"]
+    static let named: [String] = ["/u", "/guilds", "/room"]
 
     static func has(_ path: String) -> Bool { paths.contains(path) || named.contains { Named.end(of: path, under: $0) != nil } }
 }
@@ -28,7 +28,8 @@ enum Front {
         switch tab {
         case .feed: .web
         case .arcade: .web
-        case .room: .web
+        // For everyone, and from the start: signed out it is a shut door with the way in on it, and until the session is read a floor on its way.
+        case .room: .swift
         }
     }
 }
@@ -42,7 +43,8 @@ struct Fronts: View {
 
     var body: some View {
         switch tab {
-        case .feed, .arcade, .room: EmptyView()
+        case .feed, .arcade: EmptyView()
+        case .room: RoomScreen()
         }
     }
 }
@@ -72,6 +74,7 @@ struct Screens: View {
         default:
             if let name = Named.end(of: page.path, under: "/u") { Profile(handle: name) }
             if let name = Named.end(of: page.path, under: "/guilds") { CrewPage(slug: name.lowercased()) }
+            if let name = Room.visited(page.path) { RoomScreen(handle: name).background(SwipeBack()) }
         }
     }
 }

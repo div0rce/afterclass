@@ -10,7 +10,8 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { PEOPLE, seed } from '../look/seed.mjs';
 
-const { PHONE, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
+const { PHONES, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
+const [PHONE, SMALL, LARGE] = PHONES.split(' ');
 const BUNDLE = 'lol.afterclass.app';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { stdio: ['ignore', 'pipe', 'inherit'] }).toString();
@@ -64,34 +65,70 @@ const states = [
   // The clock is running: the picture is of the prompt, not of a game that ran out while the app opened.
   { name: 'daily-play', screen: '/daily', as: fresh, first: () => contexts.new.request.post(`${WEB}/api/v1/daily/start`, { data: {} }), wait: 6000 },
 ];
+/** The room as it is lived in: something open in it, a view from across the street, and a friend's on their own floor. */
+const friend = made['/room/[handle]']?.[0];
+const ROOMS = {
+  'room-pieces': ['/room', 'pieces'], 'room-paint': ['/room', 'paint'], 'room-door': ['/room', 'door'], 'room-hold': ['/room', 'hold'], 'room-back': ['/room', 'back'],
+  ...(friend ? { 'room-friend': [`/room/${friend}`] } : {}),
+};
 const all = [...shots.map((shot) => ({ ...shot, as: session })), ...states];
 
 /** What the app asked the server so far, by its own name for itself. */
 const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
-const bad = [];
-for (const [i, { name, screen, as, more = [], first, wait = 9000 }] of all.entries()) {
-  try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
+const bad = friend ? [] : ['no friend with a room was made'];
+const stop = (phone) => { try { simctl('terminate', phone, BUNDLE); } catch { /* not running yet */ } };
+// A crash leaves the home screen: the app has to be still there.
+const gone = (phone) => !simctl('spawn', phone, 'launchctl', 'list').includes(BUNDLE);
+/** Starts the app as this player with these words on its launch line and photographs what it shows after `wait`. `first`: what the player does just before. */
+async function shoot(phone, name, wait, { as = session, first }, ...words) {
+  stop(phone);
   const before = asked();
   await first?.();
-  simctl('launch', PHONE, BUNDLE, '-rehearse-session', as, '-rehearse-open', screen, ...more);
-  // The first launch on a fresh phone is slow; a page on the site also has to load.
-  await sleep(i === 0 ? 25000 : wait);
-  const file = path.join(OUT, `${inSwift(screen) ? 'swift' : 'web'}-${name}.png`);
-  simctl('io', PHONE, 'screenshot', file);
+  simctl('launch', phone, BUNDLE, '-rehearse-session', as, ...words);
+  await sleep(wait);
+  const file = path.join(OUT, `${name}.png`);
+  simctl('io', phone, 'screenshot', file);
   if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
-  // A crash leaves the home screen: the app has to be still there.
-  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
-  console.log(`${name}: ${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+  if (gone(phone)) bad.push(`${name}: the app is gone`);
+  console.log(`${name} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+}
+for (const [i, { name, screen, as, more = [], first, wait = 9000 }] of all.entries()) {
+  // The first launch on a fresh phone is slow; a page on the site also has to load.
+  await shoot(PHONE, `${inSwift(screen) ? 'swift' : 'web'}-${name}`, i === 0 ? 25000 : wait, { as, first }, '-rehearse-open', screen, ...more);
+}
+/** One of the rooms above, on a phone of that size. */
+async function room(name, phone, wait, size = '') {
+  const [screen, open] = ROOMS[name] ?? [];
+  if (screen) await shoot(phone, `swift-${name}${size}`, wait, {}, '-rehearse-open', screen, ...(open ? ['-rehearse-room', open] : []));
+}
+for (const name of Object.keys(ROOMS)) await room(name, PHONE, 9000);
+// The world round a room, under skies of our own choosing (WorldStage in Rehearsal.swift), and the halls to
+// pick from, on the smallest and the largest phone.
+const WORLDS = {
+  'day': { hall: 'tinsley', sky: { season: 'fall', light: 'day', weather: 'clear', sun: 0.4 } },
+  'night': { hall: 'honors-college', sky: { season: 'spring', light: 'night', weather: 'clear', moon: { at: 0.6, phase: 0.35 } } },
+  'snow': { hall: 'tinsley', sky: { season: 'winter', light: 'dusk', weather: 'snow', white: true, sun: 0.95 } },
+  'back': { hall: 'honors-college', back: true, sky: { season: 'summer', light: 'dawn', weather: 'cloud', sun: 0.1 } },
+  'halls': { sky: { season: 'fall', light: 'day' } },
+};
+for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
+  if (!phone) { bad.push(`no ${size} phone on this Mac`); continue; }
+  let first = true;
+  for (const [name, shot] of Object.entries(WORLDS)) {
+    await shoot(phone, `swift-world-${name}-${size}`, first ? 25000 : 6000, {}, '-rehearse-world', JSON.stringify(shot));
+    first = false;
+  }
+  for (const name of ['room-pieces', 'room-hold', 'room-friend']) await room(name, phone, 9000, `-${size}`);
 }
 // The bus ride to the room, ten times slower than it is, so each part of it can be looked at (docs/IOS.md §1d).
-try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running */ }
+stop(PHONE);
 simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-then', '/room', '-rehearse-after', '9', '-rehearse-pace', '10');
 // `launch` returns after the app has been up for a while, so the film starts at once to catch the bus coming in.
 const started = Date.now();
 for (let i = 0; Date.now() - started < 22000; i++) simctl('io', PHONE, 'screenshot', path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`));
-if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push('the ride to the room: the app is gone');
+if (gone(PHONE)) bad.push('the ride to the room: the app is gone');
 // From tab to tab at the speed a player sees, filmed whole: a jump between two frames shows in no single picture.
-try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running */ }
+stop(PHONE);
 const stops = ['arcade', 'feed', 'arcade', 'room', 'feed', 'room', 'arcade', 'room', 'feed'];
 const film = path.join(OUT, 'walk.mov');
 const camera = spawn('xcrun', ['simctl', 'io', PHONE, 'recordVideo', '--codec', 'h264', '--force', film], { stdio: 'ignore' });
@@ -101,10 +138,11 @@ await sleep(42000);
 const done = new Promise((resolve) => { camera.once('exit', resolve); });
 camera.kill('SIGINT');
 await done;
-// Every tab was reached, each with its bar and only the room without: a locked app stops writing (Dec 25: the second visit to the room).
+// Every tab was reached, each with its bar and only the room without, and the bus came for the room, both ways, and
+// left again: a locked app stops writing (Dec 25: the second visit to the room).
 const walked = path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'walk.txt');
 const came = existsSync(walked) ? readFileSync(walked, 'utf8') : '';
-const meant = stops.map((tab) => `${tab} ${tab === 'room' ? 'bare' : 'bar'}`).join('\n');
+const meant = stops.map((tab, i) => `${tab} ${tab === 'room' ? 'bare' : 'bar'}${tab === 'room' || stops[i - 1] === 'room' ? ' by bus' : ''}`).join('\n');
 console.log(`walk: ${came.replaceAll('\n', ', ')}`);
 if (came !== meant) bad.push(`from tab to tab: meant ${meant.replaceAll('\n', ', ')}; came to ${came.replaceAll('\n', ', ') || 'nothing'}`);
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
