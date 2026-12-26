@@ -1706,6 +1706,11 @@ try {
   check('a friend is told the hall only when its owner is an adult', seenByFriend === (toldTo === 'friends' ? 'tinsley' : null), `${toldTo}: ${seenByFriend}`);
 
   await dock(page, 'Door').click();
+  const inRow = await page.locator('.rm-strip .rm-slot--named').evaluateAll((keys) => {
+    const out = document.querySelector('.rm-strip [aria-label="Close"]').getBoundingClientRect().left;
+    return keys.map((key) => ({ says: key.textContent.trim(), whole: key.getBoundingClientRect().right <= out && key.scrollWidth <= key.clientWidth }));
+  });
+  check('the three doors and the hall are whole beside the way out', inRow.length === 4 && inRow.every((key) => key.whole), JSON.stringify(inRow));
   check('the owner sees who stopped by', (await page.locator(`.rm-strip a.rm-chip[href="/room/${boss}"]`).count()) === 1);
   check('every room is up for room of the week, with no switch', (await page.getByText(/^(If yours is|Yours is the) room of the week/).count()) === 1 && (await page.getByRole('button', { name: /mine/i }).count()) === 0);
   await shots(page, 'room-door');

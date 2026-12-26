@@ -7,8 +7,10 @@
 //   … -rehearse-open /feed -rehearse-walk arcade,feed,room,feed -rehearse-after 8
 // `-rehearse-deal ask` (or live, lost, elsewhere) puts that screen of a shop's deal up over /you,
 // and `-rehearse-part mouth` goes on to a place inside a screen that no address leads to.
-// `-rehearse-world '{"hall":"<id>","sky":{"season":"winter","light":"night"},"back":false}'` shows the world
-// round a room under a sky of the caller's own choosing, in place of the app.
+// Or on the world round a room, under a sky of the caller's own choosing:
+//   … -rehearse-world '{"hall":"<id>","sky":{"season":"winter","light":"night"},"back":false}'
+// Or with something open in the room (`RoomScreen`): pieces, paint, door, hold (a piece picked up), back (across the street)
+//   … -rehearse-open /room -rehearse-room pieces
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -24,6 +26,8 @@ enum Rehearsal {
     /// A place inside the character maker (a group, a part of one, or a step of the photo: `photo`, `fit`, `pick`),
     /// or on Quad's board (`load`, `practice`, `cheer`, `pick`, `mix`, `place`).
     static var part: String? { UserDefaults.standard.string(forKey: "rehearse-part") }
+    /// What is open in the room, or the piece in hand (`RoomScreen`).
+    static var room: String? { UserDefaults.standard.string(forKey: "rehearse-room") }
     static var world: WorldStage.Shot? {
         UserDefaults.standard.string(forKey: "rehearse-world").flatMap { try? JSONDecoder().decode(WorldStage.Shot.self, from: Data($0.utf8)) }
     }
@@ -35,12 +39,13 @@ enum Rehearsal {
         guard then != nil || !walk.isEmpty else { return }
         try? await Task.sleep(for: .seconds(after))
         if let then { router.open(then) }
-        // What each stop came to goes in a file of the app's own, so the walk fails when a tab lost its bar or the app locked.
+        // What each stop came to goes in a file of the app's own, so the walk fails when a tab lost its bar, no bus came or stayed, or the app locked.
         var seen: [String] = []
         for tab in walk {
             router.select(tab)
+            let rides = router.motion.trip != nil
             try? await Task.sleep(for: .seconds(3))
-            seen.append("\(tab.rawValue) \(barShows ? "bar" : "bare")")
+            seen.append("\(tab.rawValue) \(barShows ? "bar" : "bare")\(!rides ? "" : router.motion.trip == nil ? " by bus" : " and the bus still there")")
             try? seen.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "walk.txt"), atomically: true, encoding: .utf8)
         }
     }

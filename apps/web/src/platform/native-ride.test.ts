@@ -62,4 +62,16 @@ describe('the bus ride in the iPhone app', () => {
     expect(swift('Shell')).toContain('if there { router.arrived(browser.tab) }');
     expect(swift('Shell')).toContain('.overlay { RideOver(motion: router.motion) }');
   });
+
+  // On Dec 25 no bus came to the room at all, and its tab bar came and went by itself.
+  it('is walked on a real phone, to the room and back from the feed and from the arcade', () => {
+    const run = readFileSync(file('../../../../scripts/ios/pictures.mjs'), 'utf8');
+    const stops = ['feed', ...(/const stops = \[([^\]]+)\]/.exec(run)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => (typeof m === 'string' ? m : m[1]!));
+    const steps = new Set(stops.slice(1).map((to, i) => `${stops[i]} ${to}`));
+    for (const step of ['feed room', 'room feed', 'arcade room', 'room arcade', 'feed arcade', 'arcade feed']) expect(steps, step).toContain(step);
+    // Twice in a row: the second visit is the one that locked.
+    expect(stops.filter((s) => s === 'room').length).toBeGreaterThan(1);
+    expect(run).toContain('if (came !== meant) bad.push(');
+    expect(swift('Rehearsal')).toContain('router.motion.trip == nil ? " by bus" : " and the bus still there"');
+  });
 });

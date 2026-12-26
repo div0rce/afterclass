@@ -34,8 +34,10 @@ trap stop EXIT
 
 # ---- The app and the site are built side by side -------------------------------------------------------
 echo "AFTERCLASS_ROOT_HOST = afterclass.localhost" > "$LOCAL"
+# A debug build, for the launch line the pictures are asked for on (Rehearsal.swift), with a release's speed: the room
+# and the world are painted in numbers, and unoptimized they come up many times slower than a player ever sees.
 xcodebuild -project apps/ios/Afterclass.xcodeproj -scheme Afterclass -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-  -configuration Debug -derivedDataPath "$WORK/app" CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build > "$WORK/xcode.log" 2>&1 &
+  -configuration Debug -derivedDataPath "$WORK/app" SWIFT_OPTIMIZATION_LEVEL=-O CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build > "$WORK/xcode.log" 2>&1 &
 APP_BUILD=$!
 
 export DATABASE_URL="$PG/ios_pictures" REDIS_URL="${LOOK_REDIS:-redis://127.0.0.1:6379}/13"

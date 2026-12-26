@@ -442,9 +442,9 @@ export function DoorStrip({ own, hall, busy, onEntry, onHall, onClose }: { reado
       ))}
       <Rule />
       <li>
-        <button type="button" className="rm-chip" aria-label={`Where you live: ${hall ?? 'pick your building'}`} onClick={onHall}>
+        <button type="button" className="rm-slot rm-slot--named" aria-label={`Hall, where you live: ${hall ?? 'pick your building'}`} onClick={onHall}>
           <Sprite name="home" size={24} />
-          {hall ?? 'Your building'}
+          Hall
         </button>
       </li>
       {week || own.visitors.length > 0 ? <Rule /> : null}

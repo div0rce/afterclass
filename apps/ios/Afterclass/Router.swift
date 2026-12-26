@@ -165,7 +165,9 @@ final class Router: ObservableObject {
     }
 
     /// The Swift screen the player is looking at, or nothing when it is a page of the site.
-    var front: String? {
+    var front: String? { front(of: tab) }
+
+    private func front(of tab: MainTab) -> String? {
         if let top = trails[tab]?.last { return top.web == nil ? top.path : nil }
         return Front.face(tab, session.who) == .swift ? tab.path : nil
     }

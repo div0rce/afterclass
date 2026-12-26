@@ -26,7 +26,8 @@ struct Sky: Decodable, Equatable, Sendable {
 
     let season: Season
     let light: Light
-    private let weather: Weather?
+    /// Nil when there is no report: a window draws a plain season then (`Room.Outlook`).
+    let weather: Weather?
     private let white: Bool?
     /// How far along its way the sun is. Nil when it is down.
     let sun: Double?
