@@ -42,18 +42,22 @@ for (const kind of ['frame', 'title', 'banner']) {
 }
 const session = (await player.cookies()).find((c) => c.name === 'ac_session').value;
 
-/** What the app asked the server so far, by its own name for itself. */
-const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
+/** What the app asked the server so far, by its own name for itself: everything, or one thing. */
+const asked = (what = '') => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.startsWith(what) && line.includes('AfterclassApp/')).length;
+/** One request is one view a sponsor is told of (docs/SPONSORS.md §4), so a page up once asks once. */
+const SLOT = 'POST /api/v1/slots/game ';
 const bad = [];
 for (const [i, screen] of shots.entries()) {
   try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
   const before = asked();
+  const views = asked(SLOT);
   simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen);
   // The first launch on a fresh phone is slow; a page on the site also has to load.
   await sleep(i === 0 ? 25000 : 9000);
   const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${screen.slice(1).replaceAll('/', '-')}.png`);
   simctl('io', PHONE, 'screenshot', file);
   if (asked() === before) bad.push(`${screen}: the app never reached the server, so the picture is of its "no signal"`);
+  if (screen === '/arcade' && asked(SLOT) - views !== 1) bad.push(`/arcade: came up once and asked for the slot ${asked(SLOT) - views} times`);
   // A crash leaves the home screen: the app has to be still there.
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
   console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);

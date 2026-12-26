@@ -39,10 +39,13 @@ struct ArcadeFront: View {
         }
         .background(Look.night.ignoresSafeArea())
         // Runs while the page is up, and starts over for another player or on the way back from a game.
-        .task(id: session.who == .unknown ? nil : handle ?? "") { await floor.stay(handle) }
+        // The games are asked for at once; what is theirs, when it is known who they are.
+        .task(id: session.who == .unknown ? nil : handle ?? "") {
+            if session.who == .unknown { await floor.load(nil) } else { await floor.stay(handle) }
+        }
         .task(id: Turn(on: onScreen, moves: !still && phase == .active)) { await takeTurns() }
         .onChange(of: phase) { _, now in
-            if now == .active { Task { await floor.load(handle) } }
+            if now == .active { Task { await floor.woke(handle) } }
         }
     }
 

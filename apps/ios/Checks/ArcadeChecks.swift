@@ -112,5 +112,12 @@ func arcadeChecks() {
     let page = try? JSONDecoder().decode(Arcade.self, from: answer)
     check("the arcade's answer is read, with what a cover leaves out", page?.shelf.count == 2 && page?.top?.when == nil && page?.shelf[1].url == nil)
     check("Quad is found wherever it stands", page?.quad == "https://quad.example")
+    var slot = SlotTurn()
+    let before = slot.take(true)
+    slot.up()
+    // No game yet, then a game, then a pull on the page; and the page left and come back to.
+    let asks = [slot.take(false), slot.take(true), slot.take(true)]
+    slot.up()
+    check("the slot is asked once each time the page comes up", !before && asks == [false, true, false] && slot.take(true))
     check("a picture of what was lost never shows all nine gone", Note.taken(0).isEmpty && Note.taken(5).count == 5 && Note.taken(5000).count == 8)
 }

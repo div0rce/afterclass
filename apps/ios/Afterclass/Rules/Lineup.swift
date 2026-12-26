@@ -306,6 +306,19 @@ struct SlotLine: Decodable, Equatable {
     var key: String { kind == .sponsor ? "Visit" : cta ?? "Open" }
 }
 
+/// Whether the slot is asked for now. The server counts one view for each request and a sponsor is told that
+/// count, so it is one request each time the page comes up, however often the rest of the page is asked for.
+struct SlotTurn {
+    private var due = false
+    /// The page came up, and who is looking is known.
+    mutating func up() { due = true }
+    /// True once, when there is a game for the line to stand under.
+    mutating func take(_ game: Bool) -> Bool {
+        defer { if game { due = false } }
+        return due && game
+    }
+}
+
 /// This week's points by campus (GET /api/v1/rivalry). Fewer than two campuses is no rivalry.
 struct Rivalry: Decodable, Equatable {
     struct Campus: Decodable, Equatable, Identifiable {

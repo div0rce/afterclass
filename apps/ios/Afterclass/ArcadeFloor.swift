@@ -29,18 +29,26 @@ final class ArcadeFloor: ObservableObject {
     private var closes: Date?
     /// The next moment the page itself changes: a game opens, or today's Daily closes.
     private var due: Date?
+    private var slotTurn = SlotTurn()
+    private var asked = Date.distantPast
 
     var now: Date { Date().addingTimeInterval(skew) }
 
     /// For as long as the page is up: everything at once, then the live line twice a minute, and everything
     /// again when something opens or closes.
     func stay(_ player: String?) async {
+        slotTurn.up()
         await load(player)
         while !Task.isCancelled {
             let wait = min(30, max(1, (due?.timeIntervalSince(now) ?? 30) + 1))
             guard (try? await Task.sleep(for: .seconds(wait))) != nil else { return }
             if let due, now >= due { await load(player) } else { await readLive() }
         }
+    }
+
+    /// The app is in front again. It says so on its way up too, when all of this was asked a moment ago.
+    func woke(_ player: String?) async {
+        if Date().timeIntervalSince(asked) > 5 { await load(player) }
     }
 
     func pull(_ player: String?) async {
@@ -59,6 +67,7 @@ final class ArcadeFloor: ObservableObject {
             (note, decision, closes, today) = (nil, nil, nil, DailyKey(status: nil))
             self.player = player
         }
+        asked = Date()
         do {
             let answer: Arcade = try await API.shared.get("/api/v1/arcade")
             skew = answer.now / 1000 - Date().timeIntervalSince1970
@@ -93,9 +102,8 @@ final class ArcadeFloor: ObservableObject {
         (note, decision) = (answer.card, answer.decisionId)
     }
 
-    /// Asked once each time the page comes up: the one request is the one view counted.
     private func readSlot() async {
-        guard page?.top != nil else { return }
+        guard slotTurn.take(page?.top != nil) else { return }
         do {
             let answer: SlotLine.Answer = try await API.shared.send("POST", "/api/v1/slots/game", body: [String: String]())
             slot = answer.line
