@@ -42,21 +42,37 @@ for (const kind of ['frame', 'title', 'banner']) {
 }
 const session = (await player.cookies()).find((c) => c.name === 'ac_session').value;
 
-/** What the app asked the server so far, by its own name for itself. */
-const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
+/** What the app asked the server so far, by its own name for itself: everything, or one thing. */
+const asked = (what = '') => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.startsWith(what) && line.includes('AfterclassApp/')).length;
+/** One request is one view a sponsor is told of (docs/SPONSORS.md §4), so a page up once asks once. */
+const SLOT = 'POST /api/v1/slots/game ';
 const bad = [];
 for (const [i, screen] of shots.entries()) {
   try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
   const before = asked();
+  const views = asked(SLOT);
   simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen);
   // The first launch on a fresh phone is slow; a page on the site also has to load.
   await sleep(i === 0 ? 25000 : 9000);
   const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${screen.slice(1).replaceAll('/', '-')}.png`);
   simctl('io', PHONE, 'screenshot', file);
   if (asked() === before) bad.push(`${screen}: the app never reached the server, so the picture is of its "no signal"`);
+  if (screen === '/arcade' && asked(SLOT) - views !== 1) bad.push(`/arcade: came up once and asked for the slot ${asked(SLOT) - views} times`);
   // A crash leaves the home screen: the app has to be still there.
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
   console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+}
+// The arcade is longer than the glass, and a visitor meets it too.
+for (const [name, ...args] of [
+  ['arcade-shelf', session, '-rehearse-at', 'shelf'],
+  ['arcade-foot', session, '-rehearse-at', 'foot'],
+  ['arcade-visitor', 'none'],
+]) {
+  simctl('terminate', PHONE, BUNDLE);
+  simctl('launch', PHONE, BUNDLE, '-rehearse-open', '/arcade', '-rehearse-session', ...args);
+  await sleep(9000);
+  simctl('io', PHONE, 'screenshot', path.join(OUT, `swift-${name}.png`));
+  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
 }
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {

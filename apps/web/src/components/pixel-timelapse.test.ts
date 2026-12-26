@@ -1,9 +1,6 @@
 import { expect, it } from 'vitest';
-import { createMural, HEIGHT, WIDTH } from './campus-territories';
-
-function seeded(seed: number) {
-  return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
-}
+import { createMural, HEIGHT, seeded, WIDTH } from './campus-territories';
+import { opened } from './pixel-timelapse';
 
 it('covers every pixel with flags or art, with the scarlet set pieces on the board', () => {
   const mural = createMural(seeded(7), true);
@@ -35,4 +32,15 @@ it('settles a half-painted opening to the finished board', () => {
   for (let t = 0; t < 3000; t += 16) mural.step(16);
   mural.settle();
   expect(mural.pixels).toEqual(finished);
+});
+
+it('holds one finished board still for a player who asked for less motion, and paints a new one for everyone else', () => {
+  // Compared as bytes: a hundred thousand pixels one by one take seconds on a busy machine.
+  const bytes = (mural: ReturnType<typeof opened>) => Buffer.from(Uint32Array.from(mural.pixels).buffer);
+  const still = opened(true, 14_000);
+  const shown = bytes(still);
+  expect(bytes(opened(true)).equals(shown)).toBe(true);
+  still.settle();
+  expect(bytes(still).equals(shown)).toBe(true);
+  expect(bytes(opened(false, 2000)).equals(bytes(opened(false, 2000)))).toBe(false);
 });

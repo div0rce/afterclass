@@ -1,6 +1,6 @@
 // The shell's rules about where a tap goes and which cookie goes with a request, run without a phone (docs/IOS.md §4):
 //   swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks
-// Run it from the root of the repository: it reads the character art and the site's pictures from there.
+// Run it from the root of the repository: it reads the character art, the site's pictures and its boards from there.
 import Foundation
 
 func at(_ address: String) -> URL { URL(string: address)! }
@@ -99,6 +99,9 @@ check("the stand-in for an unknown look is a character", Figure(look: art.fallba
 
 streakChecks()
 showingChecks()
+drawingChecks()
+muralChecks()
+arcadeChecks()
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

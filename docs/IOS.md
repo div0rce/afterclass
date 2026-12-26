@@ -43,6 +43,7 @@ The app is portrait, iPhone only, dark, iOS 17 or later. It stores nothing of it
 | `/shop` | `Shop.swift` |
 | `/locker` | `Locker.swift` |
 | `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift` |
+| `/arcade` (a tab's front page) | `Arcade.swift` draws it, `ArcadeFloor.swift` asks the server, `ArcadeNote.swift` is what the character says, `SlotTicket.swift` the slot's line (`SlotLine.swift`), `Lineup.swift` the words and sums (§1e) |
 
 Staff and shop-owner pages stay web pages.
 
@@ -54,11 +55,36 @@ To add a screen:
 4. Every state: on the way, empty, refused, signed out.
 5. Its path in `Drawn.paths` and one case in `Screens`, both in `Screens.swift`, and a row above. Open other pages with `router.open("/path")`, never by address.
 
-**A tab's front page in Swift** is a view in `Fronts` and a rule in `Front.face`, both in `Screens.swift`: `.swift` when it shows, `.web` while the site's page should (the feed for a visitor or an account still in first run), `.wait` until the session is read. A page not drawn in Swift yet opens over whatever Swift is up, with the way back to it. `router.open` also takes a whole address on one of our hosts, for a game. The front goes back to its top when `router.tops[tab]` changes and asks the server again when `router.wakes[tab]` does.
+**A tab's front page in Swift** is a view in `Fronts` and a rule in `Front.face`, both in `Screens.swift`: `.swift` when it shows, `.web` while the site's page should (the feed for a visitor or an account still in first run), `.wait` until the session is read. A page not drawn in Swift yet opens over whatever Swift is up, with the way back to it. `router.open` also takes a whole address on one of our hosts, for a game. The front goes back to its top when `router.tops[tab]` changes and asks the server again when `router.wakes[tab]` does. It stands `BarEnd()` (`Bar.swift`) at its top right: tickets, the streak's fire, the bell and the player's face, or the way in for a visitor, in the order of the site's top bar.
 
 ## 1b. A player's character
 
 The app draws characters itself, so a list of faces needs no pictures from the server. The art, the colors and the order of the picks are `Character.json`; how the parts go together is `Figure.swift`, a port of `packages/core/src/character/draw.ts`. The two are held together by about a thousand finished pictures: `native-character.test.ts` writes `Character.json` and `apps/ios/Checks/characters.json` from the site's own code, and the checks (§4) draw each person in Swift and compare every cell. After changing a character's art, `npx vitest run src/platform/native-character.test.ts -u` in `apps/web`; after changing how it is put together, `Figure.swift` too. A look newer than the installed app is drawn as a starting character.
+
+## 1c. The site's drawings
+
+The arcade's covers and stages, the Daily band and every scene of the feed are drawn once, in `apps/web/src/platform` (`covers.tsx`, `feed-art.tsx`, `shop-art.tsx`, `daily-art.tsx`). The app draws the same shapes from `Drawings.json`, which `native-drawings.test.tsx` writes from the site's own markup: every transform, inherited color and shape is worked out down to lines and curves (`drawing.ts`). After changing one, run `npx vitest run src/platform/native-drawings.test.tsx -u` in `apps/web`; a stale file fails `pnpm check`. A new scene is one line in that test's `SOURCES`.
+
+- **On screen**: `Drawing("cover.quad", playing: true)`. A cover's or a stage's move plays once when `playing` turns on and goes back when it turns off; a scene's own moves go on while `live` holds. Each drawing knows how it sits in a frame of another shape. `Drawing.color` and `Drawing.ink` are a cover's own colors. Nothing moves with Reduce Motion, and nothing is painted per frame unless a line is drawing itself.
+- **What a card fills in** (`Fill`): the room's color, words by name, players by their place on the card, the lit cells of a canvas, stamps.
+- **Lettering on covers** is kept as outlines in `letters.json` (`scripts/ios/letters.py`), since two of its three faces are not in the app and some words are stretched.
+- **Moves** are listed in `drawing.ts` as `feed.css` and `platform.css` have them; the test reads both sheets and fails when they part.
+- **Held together at both ends**: the test compares every drawing with the site's own picture of it, and the app's check in CI paints all of them with `Sketch.swift` and compares a 12 by 12 grid of colors.
+
+## 1d. Quad's living mural
+
+The board on the arcade's stage paints itself on the phone, as it does on the site: a port of `campus-art.ts` (`MuralArt.swift`) and `campus-territories.ts` (`Mural.swift`), shown by `MuralStage`. Painted from the same lots, the two give the same board, so `native-mural.test.ts` writes the site's boards to `apps/ios/Checks/mural.json` and the checks (§4) paint each one in Swift, up to a minute of raids in, and compare every pixel. After changing the mural, bring both Swift files in line and run `npx vitest run src/platform/native-mural.test.ts -u` in `apps/web`. It paints only while it is on screen, and a player who asked for less motion gets one finished board.
+
+## 1e. The arcade
+
+One answer, `GET /api/v1/arcade`, says what stands on the arcade, in what order and in which words ([API.md](API.md)). The site's `/arcade` is drawn from the same function (`arcade()` in `@quad/config/lineup`), so the two never show different games.
+
+- **The stage** runs from the top of the glass, behind the clock and the island, down to a panel in the game's own color. Quad's is its living mural (§1d) and the panel's red paints itself up into it; another game stands its drawn scene (§1c), whole, on the panel; a game with neither stands its cover. Pulled down it grows and the page asks the server again; scrolled up it hangs back. Night lies over the clock and thins out below it, so the time reads over any art.
+- **What the character says** (`POST /api/v1/next`) is said by the player's own character. With Quad on the stage they stand on the panel's edge, over the board, and the whole of them is the key. On any other stage, and for an offer, they have a band under the panel. Places that were painted over are a key each. A sponsor's line is never put in their mouth: it keeps its labeled ticket.
+- **The slot's line** (`POST /api/v1/slots/game`) is asked once each time the page comes up, since the one request is the one view counted ([SPONSORS.md](SPONSORS.md)): never before it is known who is looking, and not again for a pull or a game that opens (`SlotTurn`; the picture run counts the requests). A sponsor's key goes through our counter and opens in Safari.
+- **Turns.** A phone has no pointer, so the covers on screen take turns to move, one at a time. Quad's mural moves by itself and takes none. Nothing moves with Reduce Motion.
+- **Time** runs on the server's clock. The page asks again when a game opens or today's Daily closes, and the live line is asked for twice a minute.
+- **Held to the site**: `native-arcade.test.ts` writes the live line in four time zones, the notes, the countdowns, the turns, the Daily's key, the slot's label and the campus standing from the site's own code to `apps/ios/Checks/arcade.json`, and the checks (§4) work each one out in Swift. After changing one, bring `Lineup.swift` in line and run `npx vitest run src/platform/native-arcade.test.ts -u` in `apps/web`. The same test fails when a fixed line on the page is worded differently in the two.
 
 ## 2. Building it
 
@@ -83,10 +109,10 @@ Not built yet. Each line is a rule Apple reviews against (App Review Guidelines,
 
 ## 4. Tests
 
-The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`, and a character's picture comes from `Figure.swift` alone (§1b). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need nothing but Foundation, and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
+The app has no logic the server relies on. Where a tap goes and which cookie a request carries are plain rules in `Site.swift`, `MainTab.swift` and `Jar.swift`; a character's picture comes from `Figure.swift` alone (§1b), the streak card's sums from `Streak.swift` and `Fire.swift`, the site's drawings from `Sketch.swift` (§1c), the mural from `MuralArt.swift` and `Mural.swift` (§1d) and the arcade's words from `Lineup.swift` (§1e). They live in `apps/ios/Afterclass/Rules/`, which holds only files that need no screen (Foundation, and Core Graphics to draw with), and are run by `apps/ios/Checks` in the CI job that also compiles the app. A new rules file goes in that folder; its checks go in a file of their own there as a function, with one line in `main.swift`:
 
 `swiftc apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o /tmp/shell-checks && /tmp/shell-checks`
 
-**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
+**Pictures of the app itself**: `bash scripts/ios/pictures.sh <folder>` on a Mac runs the real site and API with the look check's made-up players, starts the app in the simulator as one of them and photographs the three tabs and every path in `Drawn.paths`. The arcade is photographed further down as well, and as a visitor. A file is named `swift-…` or `web-…` for what draws the screen. The CI job "iPhone app pictures" does it on every pull request that touches `apps/ios` and keeps them as `ios-pictures`; it fails when the app does not start or falls over. A debug build takes the player and the screen on its launch line (`Rehearsal.swift`); a release has none of it.
 
 The page side of the bridge is covered by `apps/web/src/platform/native.test.ts`, and `native-shell.test.ts` holds the two sides together. `native-you.test.ts` does it for You: it writes the doors, the fire and a list of streaks with the site's own answers (`apps/ios/Checks/streak.json`), and the checks work each one out in Swift and compare; after changing any of them, `npx vitest run src/platform/native-you.test.ts -u` in `apps/web`. What only a phone can show (haptics, the print sheet, the strips, signing in) is checked by running the app on one and saying so in the PR.
