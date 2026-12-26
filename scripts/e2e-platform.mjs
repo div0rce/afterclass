@@ -554,6 +554,13 @@ try {
   await how.waitFor();
   await how.getByRole('button', { name: 'Close' }).click();
   check('closing it there leaves the freeze where it was', (await until(() => how.count(), (n) => n === 0)) === 0 && (await freezeTray.count()) === 1);
+  await freezeTray.getByRole('button', { name: 'How streaks work' }).click();
+  await how.waitFor();
+  await page.keyboard.press('Escape');
+  await until(() => how.count(), (n) => n === 0);
+  // The tray takes a moment to go, so it is given one.
+  await sleep(400);
+  check('and so does Escape', (await how.count()) === 0 && (await freezeTray.count()) === 1);
   await noted('streak');
   await page.evaluate(() => window.localStorage.removeItem('ac.how.streak.1'));
   await go(page, `${WEB}/you`);

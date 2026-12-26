@@ -94,7 +94,12 @@ export function HowSheet({ title, cards, onClose }: { readonly title: string; re
       ref={dialog}
       className="ht"
       aria-label={title}
-      onClose={onClose}
+      // React hands both of these on to any dialog this one stands over (the shop's tray), which would close with it.
+      onCancel={(event) => event.stopPropagation()}
+      onClose={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
       onKeyDown={(event) => {
         const by = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
         if (by === 0) return;
