@@ -1697,6 +1697,40 @@
       "deployed": null
     },
     {
+      "id": "the-brain",
+      "kind": "integration",
+      "decision": "build",
+      "because": "The homepage card picks by three numbers nobody measured, and O-01's bandit counts taps, which are neither payments nor players kept. The brain scores each move in cents over 30 days from what the campus did, inside hard rules it cannot move. It only watches until O-01 is read; then C-01 decides whether it keeps its half.",
+      "evidence": [
+        {
+          "file": "docs/adr/0045-the-brain.md",
+          "has": "It watches first"
+        },
+        {
+          "file": "apps/api/src/platform/brain-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-brain.integration.test.ts"
+        },
+        {
+          "experiment": "C-01"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeBrainRoutes"
+        ],
+        "repos": [
+          "cherry"
+        ]
+      },
+      "deployed": null,
+      "experiments": [
+        "C-01"
+      ],
+      "baseline": "The fixed scores of ADR-0021 with O-01's offers: they choose for every player while the brain watches, and for a random half once it is live."
+    },
+    {
       "id": "valentine",
       "kind": "feature",
       "decision": "test",

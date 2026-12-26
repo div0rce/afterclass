@@ -101,7 +101,19 @@ enum Native {
     }
 }
 
-extension Browser: WKScriptMessageHandlerWithReply {
+/// Hears the pages for a browser without keeping it: a web view holds on to what it reports to, and a page opened
+/// over a Swift screen has to go when it is put away.
+final class Ear: NSObject, WKScriptMessageHandlerWithReply {
+    private weak var browser: Browser?
+    init(_ browser: Browser) { self.browser = browser }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard let browser else { return replyHandler(nil, "gone") }
+        browser.userContentController(controller, didReceive: message, replyHandler: replyHandler)
+    }
+}
+
+extension Browser {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         // Only the top page of one of our own hosts may ask.
         let from = message.frameInfo.securityOrigin
