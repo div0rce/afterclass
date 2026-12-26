@@ -13,11 +13,11 @@ import { usePlayer } from './player';
 import { ShopScene } from './shop-art';
 import { Notice } from './ui';
 
-const CHECK_MS = 10_000;
+export const CHECK_MS = 10_000;
 /** How long a live screen stands without an answer: one missed check at the counter is not the end of it. */
 export const LOST_MS = 30_000;
 /** How often a deal whose time ran out is asked about before it is left as used until the page is opened again. */
-const ASKS = 30;
+export const ASKS = 30;
 const FULL_MS = platform.DEAL_ACTIVE_MINUTES * 60_000;
 
 /** "9:05", from the milliseconds left. It never shows more than there is, and ends on 0:00. */

@@ -21,7 +21,9 @@ const drawn = [.../static let paths: \[String\] = \[([^\]]*)\]/.exec(screens)[1]
 const fronts = ['feed', 'arcade', 'room'].filter((tab) => !new RegExp(`case \\.${tab}: \\.web\\n`).test(screens)).map((tab) => `/${tab}`);
 drawn.push(...fronts);
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */
-const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])];
+const shots = [...new Set(['/feed', '/arcade', '/room', ...drawn])].map((screen) => ({ screen, name: `${drawn.includes(screen) ? 'swift' : 'web'}-${screen.slice(1).replaceAll('/', '-')}` }));
+/** A shop's deal over /you, on each of its screens (Rehearsal.swift). Nothing is used: the seed holds one ready and one running. */
+for (const mode of ['ask', 'live', 'lost', 'elsewhere']) shots.push({ screen: '/you', name: `swift-you-deal-${mode}`, more: ['-rehearse-deal', mode] });
 
 const { Client } = createRequire(new URL('../../packages/db/package.json', import.meta.url))('pg');
 const db = new Client({ connectionString: DATABASE_URL });
@@ -45,13 +47,13 @@ const session = (await player.cookies()).find((c) => c.name === 'ac_session').va
 /** What the app asked the server so far, by its own name for itself. */
 const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
 const bad = [];
-for (const [i, screen] of shots.entries()) {
+for (const [i, { screen, name, more = [] }] of shots.entries()) {
   try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
   const before = asked();
-  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen);
+  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen, ...more);
   // The first launch on a fresh phone is slow; a page on the site also has to load.
   await sleep(i === 0 ? 25000 : 9000);
-  const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${screen.slice(1).replaceAll('/', '-')}.png`);
+  const file = path.join(OUT, `${name}.png`);
   simctl('io', PHONE, 'screenshot', file);
   if (asked() === before) bad.push(`${screen}: the app never reached the server, so the picture is of its "no signal"`);
   // A crash leaves the home screen: the app has to be still there.
