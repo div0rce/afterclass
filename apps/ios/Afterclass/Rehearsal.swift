@@ -1,6 +1,9 @@
 // Only in a debug build: start the app as a given player on a given screen, so the simulator can be
 // photographed (scripts/ios/pictures.sh, docs/IOS.md §4). The two come in on the launch line:
 //   simctl launch booted <bundle id> -rehearse-session <cookie> -rehearse-open /shop
+// The feed can be given its cards from a file on the Mac instead of the server, to photograph every kind of
+// card: `-rehearse-cards <reel.json> -rehearse-card <place in it>`, and `-rehearse-play YES` for the card once played.
+// The session "none" is a visitor, and `-rehearse-at shelf` scrolls a long page to its part of that name.
 // A second screen, some seconds after the first, and everything that moves slowed down, to film a ride:
 //   … -rehearse-open /feed -rehearse-then /room -rehearse-after 8 -rehearse-pace 10
 // Or from tab to tab, the way a thumb does it on the bar, three seconds on each:
@@ -14,12 +17,26 @@ import UIKit
 import WebKit
 
 enum Rehearsal {
+    static var at: String? { UserDefaults.standard.string(forKey: "rehearse-at") }
+
+    /// The one card asked for, and the one after it.
+    static var cards: [ReelCard]? {
+        struct Sent: Decodable { let feed: ReelNews; let mix: ReelPage }
+        let given = UserDefaults.standard
+        guard let path = given.string(forKey: "rehearse-cards"), let at = given.string(forKey: "rehearse-card").flatMap(Int.init),
+              let data = FileManager.default.contents(atPath: path), let sent = try? JSONDecoder().decode(Sent.self, from: data)
+        else { return nil }
+        let all = sent.feed.cards + sent.mix.cards
+        return all.indices.contains(at) ? Array(all[at...].prefix(2)) : nil
+    }
+    static var plays: Bool { UserDefaults.standard.bool(forKey: "rehearse-play") }
     static var deal: DealScreen.Mode? { UserDefaults.standard.string(forKey: "rehearse-deal").flatMap { DealScreen.Mode(rawValue: $0) } }
     private static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
     private static var then: String? { UserDefaults.standard.string(forKey: "rehearse-then") }
     private static var walk: [MainTab] { (UserDefaults.standard.string(forKey: "rehearse-walk") ?? "").split(separator: ",").compactMap { MainTab(rawValue: String($0)) } }
     private static var after: Double { UserDefaults.standard.double(forKey: "rehearse-after") }
     /// A place inside the character maker: a group, a part of one, or a step of the photo (`photo`, `fit`, `pick`).
+    /// On the arcade, `deal`: the shop's deal in the slot, taken.
     static var part: String? { UserDefaults.standard.string(forKey: "rehearse-part") }
     private static var session: String? { UserDefaults.standard.string(forKey: "rehearse-session") }
 
@@ -53,6 +70,7 @@ enum Rehearsal {
     /// Puts the player's session where a sign-in would have.
     @MainActor
     static func signIn() async {
+        if session == "none" { return await WKWebsiteDataStore.default().removeData(ofTypes: [WKWebsiteDataTypeCookies], modifiedSince: .distantPast) }
         guard let session, let cookie = HTTPCookie(properties: [.name: "ac_session", .value: session, .domain: ".\(Site.current.root)", .path: "/", .secure: "TRUE"]) else { return }
         await WKWebsiteDataStore.default().httpCookieStore.setCookie(cookie)
     }

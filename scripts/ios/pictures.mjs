@@ -7,13 +7,25 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { PEOPLE, seed } from '../look/seed.mjs';
 
 const { PHONE, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const BUNDLE = 'lol.afterclass.app';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { stdio: ['ignore', 'pipe', 'inherit'] }).toString();
+/** A simulator that stops answering costs one picture and not the whole run. */
+const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000 }).toString();
+/** Seconds of work the app has done so far: it runs as a process of the Mac. */
+const worked = (pid) => execFileSync('ps', ['-o', 'time=', '-p', pid]).toString().trim().split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+/** A small copy of a picture in the log, for a reader who can open the log and not the artifact: as it is taken, so a run cut short still shows what it had. */
+const inLog = (file, side) => {
+  if (!process.env.IOS_PICTURES_IN_LOG) return;
+  const name = path.basename(file);
+  const small = path.join(tmpdir(), name.replace('.png', '.jpg'));
+  execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', String(side), file, '--out', small], { stdio: 'ignore' });
+  console.log(`::group::${name}\n${readFileSync(small).toString('base64').replace(/.{1,4000}/g, `PICTURE ${name} $&\n`)}::endgroup::`);
+};
 
 const screens = readFileSync(new URL('../../apps/ios/Afterclass/Screens.swift', import.meta.url), 'utf8');
 const drawn = [.../static let paths: \[String\] = \[([^\]]*)\]/.exec(screens)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
@@ -66,12 +78,15 @@ const states = [
 ];
 const all = [...shots.map((shot) => ({ ...shot, as: session })), ...states];
 
-/** What the app asked the server so far, by its own name for itself. */
-const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
+/** What the app asked the server so far, by its own name for itself: everything, or one thing. */
+const asked = (what = '') => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.startsWith(what) && line.includes('AfterclassApp/')).length;
+/** One request is one view a sponsor is told of (docs/SPONSORS.md §4), so a page up once asks once. */
+const SLOT = 'POST /api/v1/slots/game ';
 const bad = [];
 for (const [i, { name, screen, as, more = [], first, wait = 9000 }] of all.entries()) {
   try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
   const before = asked();
+  const views = asked(SLOT);
   await first?.();
   simctl('launch', PHONE, BUNDLE, '-rehearse-session', as, '-rehearse-open', screen, ...more);
   // The first launch on a fresh phone is slow; a page on the site also has to load.
@@ -79,16 +94,72 @@ for (const [i, { name, screen, as, more = [], first, wait = 9000 }] of all.entri
   const file = path.join(OUT, `${inSwift(screen) ? 'swift' : 'web'}-${name}.png`);
   simctl('io', PHONE, 'screenshot', file);
   if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
+  if (screen === '/arcade' && asked(SLOT) - views !== 1) bad.push(`/arcade: came up once and asked for the slot ${asked(SLOT) - views} times`);
   // A crash leaves the home screen: the app has to be still there.
   if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
   console.log(`${name}: ${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+  inLog(file, 1400);
+}
+// One of the seed's shops moves to the arcade's slot, so its ticket has a deal to take. After the pictures above, which show our own line there.
+const { rowCount: moved } = await db.query("UPDATE sponsor_placements SET slot = 'game', event_slug = NULL WHERE sponsor_id IN (SELECT id FROM sponsors WHERE name = 'Look Burgers')");
+if (!moved) bad.push('arcade-offer: the seed made no deal to show');
+// The arcade is longer than the glass, and a visitor meets it too.
+for (const [name, ...args] of [
+  ['arcade-shelf', session, '-rehearse-at', 'shelf'],
+  ['arcade-foot', session, '-rehearse-at', 'foot'],
+  ['arcade-visitor', 'none'],
+  ['arcade-offer', session, '-rehearse-at', 'slot'],
+  ['arcade-deal', session, '-rehearse-at', 'slot', '-rehearse-part', 'deal'],
+]) {
+  simctl('terminate', PHONE, BUNDLE);
+  simctl('launch', PHONE, BUNDLE, '-rehearse-open', '/arcade', '-rehearse-session', ...args);
+  await sleep(9000);
+  const file = path.join(OUT, `swift-${name}.png`);
+  simctl('io', PHONE, 'screenshot', file);
+  inLog(file, 1400);
+  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
+}
+// Every kind of card the feed can show, from the cards the site's own test writes for the app's checks.
+if (fronts.includes('/feed')) {
+  const file = fileURLToPath(new URL('../../apps/ios/Checks/reel.json', import.meta.url));
+  const sent = JSON.parse(readFileSync(file, 'utf8'));
+  const seen = new Set();
+  // One of each kind and drawing, and the played face of what is played in the card itself.
+  const cards = [...sent.feed.cards, ...sent.mix.cards].map((card, at) => ({ card, at })).filter(({ card: { kind, face } }) => !seen.has(`${kind} ${face.scene.art}`) && seen.add(`${kind} ${face.scene.art}`));
+  const takes = [...cards.map((one) => ({ ...one, played: false })), ...cards.filter(({ card }) => card.call || card.match || card.moment?.throws > 0).map((one) => ({ ...one, played: true }))];
+  for (const { card, at, played } of takes) {
+    const name = `card-${at}-${card.id.replace(/\W+/g, '-')}${played ? '-played' : ''}`;
+    try {
+      simctl('terminate', PHONE, BUNDLE);
+      const pid = simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-cards', file, '-rehearse-card', String(at), ...(played ? ['-rehearse-play', 'YES'] : [])).trim().split(' ').pop();
+      await sleep(3000);
+      const before = worked(pid);
+      const since = Date.now();
+      await sleep(2000);
+      // How much of one core the card takes while it is only looked at.
+      const busy = Math.round((worked(pid) - before) / ((Date.now() - since) / 1000) * 100);
+      simctl('io', PHONE, 'screenshot', path.join(OUT, `${name}.png`));
+      inLog(path.join(OUT, `${name}.png`), 900);
+      console.log(`${name}: ${busy}% of a core`);
+      if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
+    } catch (error) {
+      bad.push(`${name}: ${error.message.split('\n')[0].slice(0, 200)}`);
+    }
+  }
+  console.log(`${takes.length} cards of the feed`);
 }
 // The bus ride to the room, ten times slower than it is, so each part of it can be looked at (docs/IOS.md §1d).
 try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running */ }
 simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/feed', '-rehearse-then', '/room', '-rehearse-after', '9', '-rehearse-pace', '10');
 // `launch` returns after the app has been up for a while, so the film starts at once to catch the bus coming in.
 const started = Date.now();
-for (let i = 0; Date.now() - started < 22000; i++) simctl('io', PHONE, 'screenshot', path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`));
+const rides = [];
+for (let i = 0; Date.now() - started < 22000; i++) {
+  const file = path.join(OUT, `ride-${String(i).padStart(2, '0')}.png`);
+  simctl('io', PHONE, 'screenshot', file);
+  rides.push(file);
+}
+for (const file of rides) inLog(file, 900);
 if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push('the ride to the room: the app is gone');
 // From tab to tab at the speed a player sees, filmed whole: a jump between two frames shows in no single picture.
 try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running */ }
@@ -112,11 +183,6 @@ if (process.env.IOS_PICTURES_IN_LOG) {
   for (const file of readdirSync(OUT).filter((name) => name.endsWith('.mov')).sort()) {
     const small = path.join(tmpdir(), file.replace('.mov', '.mp4'));
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path.join(OUT, file), '-vf', 'fps=30,scale=390:-2', '-an', '-crf', '30', small]);
-    console.log(`::group::${file}\n${readFileSync(small).toString('base64').replace(/.{1,4000}/g, `PICTURE ${file} $&\n`)}::endgroup::`);
-  }
-  for (const file of readdirSync(OUT).filter((name) => name.endsWith('.png')).sort()) {
-    const small = path.join(tmpdir(), file.replace('.png', '.jpg'));
-    execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '1400', path.join(OUT, file), '--out', small], { stdio: 'ignore' });
     console.log(`::group::${file}\n${readFileSync(small).toString('base64').replace(/.{1,4000}/g, `PICTURE ${file} $&\n`)}::endgroup::`);
   }
 }

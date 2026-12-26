@@ -89,6 +89,17 @@ export const WEEKLY_GAMES: readonly GameSeed[] = GAMES.filter((g) => g.cadence =
  */
 export const RERUN_WEEKS: readonly number[] = [4];
 
+/**
+ * Games that are drawn and not built: the arcade shows a cover and a line of each, promising no day. Not
+ * in the registry above, so none has a week, a page or a date.
+ */
+export const LATER_GAMES: readonly Pick<GameSeed, 'id' | 'name' | 'tagline'>[] = [
+  { id: 'sixdegrees', name: 'SIX DEGREES', tagline: 'Everyone knows someone.' },
+  { id: 'outbreak', name: 'OUTBREAK', tagline: "Don't get infected." },
+  { id: 'hitman', name: 'HITMAN', tagline: 'Everyone has a target.' },
+  { id: 'button', name: 'THE BUTTON', tagline: "Don't let it die." },
+];
+
 /** A university's own name. Tenant titles name its Quad ("Rutgers Quad"); the platform says "Rutgers". */
 export function universityName(config: Pick<tenant.TenantConfig, 'publicTitle'>): string {
   return config.publicTitle.replace(/\s+Quad$/i, '');

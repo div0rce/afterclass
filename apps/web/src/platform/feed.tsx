@@ -27,107 +27,10 @@ import { Sponsored } from './feed-sponsor';
 import { ARCADE_LIGHT, CabinetScene } from './first-art';
 import { ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
-import type { RoomKey } from './rooms';
 import { useReport } from './social';
 
-/** "@ana, @ben and 4 more": the people a card names, and how many it does not. `count` is everyone. */
-export function namesLine(people: readonly Pick<platform.PlayerCard, 'handle'>[], count: number): string {
-  const names = people.map((p) => `@${p.handle}`);
-  const more = Math.max(0, count - names.length);
-  if (more > 0) return `${names.join(', ')} and ${more.toLocaleString('en-US')} more`;
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-/** The one line under a card's art. */
-export function lineOf(card: feed.NewsCard): string {
-  if (card.kind === 'knockout.rps') return `@${card.winner.handle} knocked out @${card.loser.handle} in round ${card.round}`;
-  if (card.kind === 'quick.won') {
-    const some = (count: number): string => (count === 1 ? 'a quick match' : `${count.toLocaleString('en-US')} quick matches`);
-    if (!card.you) return `${namesLine(card.people, card.count)} won ${card.matches === 1 ? 'a quick match' : 'quick matches'}`;
-    if (card.you.won === 0) return `You lost ${some(card.matches)}`;
-    if (card.you.lost === 0) return `You won ${some(card.matches)}`;
-    return `You won ${card.you.won.toLocaleString('en-US')} of ${card.matches.toLocaleString('en-US')} quick matches`;
-  }
-  if (card.kind === 'drop.claimed') return `${namesLine(card.people, card.count)} found ${card.drop.name}`;
-  return `${namesLine(card.people, card.count)} finished the daily five`;
-}
-
-/** The room a card borrows its color from, and where tapping it goes. */
-export const ROOM_OF: Readonly<Record<feed.FeedCard['kind'], { readonly room: RoomKey; /** Null: the card leads nowhere, it is played in the feed. */ readonly href: string | null }>> = {
-  today: { room: 'daily', href: '/daily' },
-  'daily.finished': { room: 'daily', href: '/daily' },
-  'drop.claimed': { room: 'drop', href: '/locker' },
-  'knockout.rps': { room: 'rps', href: '/rps' },
-  'quick.won': { room: 'rps', href: null },
-  held: { room: 'games', href: null },
-  tried: { room: 'games', href: null },
-  settled: { room: 'daily', href: '/daily' },
-  said: { room: 'daily', href: '/daily' },
-  added: { room: 'daily', href: '/daily' },
-  shared: { room: 'daily', href: '/daily' },
-  territory: { room: 'games', href: null },
-  stamped: { room: 'room', href: '/room' },
-  result: { room: 'games', href: null },
-  hunt: { room: 'hunt', href: '/hunt' },
-  roomweek: { room: 'room', href: '/room' },
-  bracket: { room: 'bracket', href: '/bracket' },
-  blackout: { room: 'blackout', href: '/blackout' },
-  wrapped: { room: 'wrapped', href: '/wrapped' },
-  standing: { room: 'guilds', href: '/guilds' },
-  event: { room: 'events', href: '/events' },
-  note: { room: 'feed', href: null },
-};
-
-/** "yesterday", or "on Dec 18" when the campus skipped days and the latest settled day is older. */
-export function whenLine(card: { readonly day: string; readonly yesterday: boolean }): string {
-  if (card.yesterday) return 'yesterday';
-  return `on ${new Date(`${card.day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`;
-}
-
-/** "Top 12% on campus" / "4th of 31" said short, from the settled day's stored rank. */
-export function settledLine(card: Pick<feed.SettledCard, 'rank' | 'topPercent' | 'players' | 'day' | 'yesterday'>): string {
-  if (card.rank === 1) return `You topped the campus ${whenLine(card)}`;
-  if (card.topPercent !== null) return `Top ${card.topPercent.toLocaleString('en-US')}% on campus ${whenLine(card)}`;
-  return card.yesterday ? "Yesterday's five are settled" : `The five ${whenLine(card)} are settled`;
-}
-
-/** "You were 1 of 3 who said Annex": the reader's rarest scored answer. Empty when none scored. */
-export function rareLine(card: Pick<feed.SettledCard, 'rare'>): string {
-  if (!card.rare) return '';
-  return card.rare.count === 1 ? `Only you said ${card.rare.answer}` : `You were 1 of ${card.rare.count.toLocaleString('en-US')} who said ${card.rare.answer}`;
-}
-
-/** "You beat 4 of 6 friends". Empty when no friend played. */
-export function friendsLine(card: Pick<feed.SettledCard, 'friends'>): string {
-  if (!card.friends) return '';
-  const { beat, of } = card.friends;
-  return `You beat ${beat.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} ${of === 1 ? 'friend' : 'friends'}`;
-}
-
-/** "Top 9%" / "#4": the reader's place, short enough for a tag on the scene. */
-export function placeTag(card: Pick<feed.SettledCard, 'rank' | 'topPercent'>): string {
-  if (card.rank === 1) return '#1';
-  if (card.topPercent !== null) return `Top ${card.topPercent.toLocaleString('en-US')}%`;
-  return card.rank === null ? '' : `#${card.rank.toLocaleString('en-US')}`;
-}
-
-/** "#4 of 31 players". Empty when the day stored no rank. */
-export function placeLine(card: Pick<feed.SettledCard, 'rank' | 'players'>): string {
-  if (card.rank === null) return '';
-  return `#${card.rank.toLocaleString('en-US')} of ${card.players.toLocaleString('en-US')} ${card.players === 1 ? 'player' : 'players'}`;
-}
-
-/** "Ends in 3 days" / "Ends today" / "Ends in 5h", from the game's stored end. Empty when it has none or it has passed. */
-export function endsLine(endsAt: string | null, now: number): string {
-  if (!endsAt) return '';
-  const hours = (Date.parse(endsAt) - now) / 3_600_000;
-  if (!(hours > 0)) return '';
-  if (hours < 1) return 'Ends within the hour';
-  if (hours < 24) return `Ends in ${Math.floor(hours)}h`;
-  const days = Math.floor(hours / 24);
-  return `Ends in ${days} ${days === 1 ? 'day' : 'days'}`;
-}
+// The words are the server's too (packages/core/src/feed/words.ts): the iPhone app is sent the same ones.
+export const { namesLine, todaySub, lineOf, ROOM_OF, whenLine, settledLine, rareLine, friendsLine, placeTag, placeLine, endsLine, settledSub, saidLine } = rules;
 
 /** This week's game, as the feed's page hands it over: only a game that can be played now. */
 export interface WeekGame {
@@ -138,14 +41,12 @@ export interface WeekGame {
   readonly endsAt: string | null;
 }
 
-const POINT_TIER = (p: number): string => (p >= 70 ? 'top' : p >= 40 ? 'mid' : p > 0 ? 'low' : 'none');
-
 /** The five tiles of one game, each with its points. */
 function Tiles({ points }: { readonly points: readonly number[] }): ReactElement {
   return (
     <ol className="fd-tiles" aria-label="Points for each prompt">
       {points.map((p, i) => (
-        <li key={i} data-tier={POINT_TIER(p)}>
+        <li key={i} data-tier={rules.pointTier(p)}>
           {p.toLocaleString('en-US')}
         </li>
       ))}
@@ -153,13 +54,6 @@ function Tiles({ points }: { readonly points: readonly number[] }): ReactElement
   );
 }
 
-
-/** Today's one small line: what the score stands at, the streak it would carry on, or how the game is won. */
-export function todaySub(card: feed.TodayCard): string {
-  if (card.daily === 'done') return card.result ? `${card.result.score.toLocaleString('en-US')} so far. It settles at midnight.` : '';
-  if (card.daily === 'off') return '';
-  return card.streak > 0 ? `Day ${card.streak.toLocaleString('en-US')} of your streak.` : 'Say what nobody else says.';
-}
 
 /** Always the first card: today's game. Its key plays it right here, over the feed; `onPlayed` asks for the card again after. */
 export function Today({ card: sent, campus, onPlayed }: { readonly card: feed.TodayCard; readonly campus: string | null; readonly onPlayed?: () => void }): ReactElement {
@@ -216,18 +110,11 @@ export function Today({ card: sent, campus, onPlayed }: { readonly card: feed.To
   );
 }
 
-/** The settled card's small line: who the reader beat, on which day when it was not yesterday; else the day's line or the place. */
-export function settledSub(card: feed.SettledCard, rare: boolean): string {
-  const friends = friendsLine(card);
-  if (friends) return card.yesterday ? friends : `${friends} ${whenLine(card)}`;
-  return rare ? settledLine(card) : placeLine(card);
-}
-
 /**
  * Yesterday's game on the full count: the score is the art. The line is what made it the reader's
  * own (their rarest answer), the small line is who they beat; the place rides on the scene.
  */
-function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
+export function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
   const rare = rareLine(card);
   const sub = settledSub(card, rare !== '');
   return (
@@ -254,14 +141,8 @@ function Settled({ card }: { readonly card: feed.SettledCard }): ReactElement {
   );
 }
 
-/** "31 players yesterday, 2 more answers": who a split counts, from the stored day. */
-export function saidLine(card: feed.SaidCard): string {
-  const n = (v: number): string => v.toLocaleString('en-US');
-  return `${n(card.players)} ${card.players === 1 ? 'player' : 'players'} ${whenLine(card)}${card.more > 0 ? `, ${n(card.more)} more ${card.more === 1 ? 'answer' : 'answers'}` : ''}`;
-}
-
 /** What the campus said: one bar for each answer, as long as its share, and a key to upvote one. */
-function Said({ card, signedIn }: { readonly card: feed.SaidCard; readonly signedIn: boolean }): ReactElement {
+export function Said({ card, signedIn }: { readonly card: feed.SaidCard; readonly signedIn: boolean }): ReactElement {
   const said = useSaid(card);
   return (
     <Card room="daily" kind="said" word="Said" sceneRead scene={<SaidSplit said={said} canVote={signedIn} />}>
@@ -274,7 +155,7 @@ function Said({ card, signedIn }: { readonly card: feed.SaidCard; readonly signe
 }
 
 /** This week's game, on its own cover. */
-function Week({ game, now, crew = null }: { readonly game: WeekGame; readonly now: number; /** The reader's crew on this week's board. */ readonly crew?: feed.StandingCard | null }): ReactElement | null {
+export function Week({ game, now, crew = null }: { readonly game: WeekGame; readonly now: number; /** The reader's crew on this week's board. */ readonly crew?: feed.StandingCard | null }): ReactElement | null {
   const cover = COVERS[game.id];
   if (!cover) return null;
   // Days to the end, then where the reader's crew stands: the two things the week is about.

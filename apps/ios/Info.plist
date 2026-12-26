@@ -17,6 +17,7 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>DelaGothicOne-Latin.ttf</string>
+		<string>LeagueGothic-Latin.ttf</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

@@ -34,6 +34,8 @@ final class Deals: ObservableObject {
     private var press = 0
     /// Goes up when a deal changes here, so a list asked for before that does not undo it.
     private var turn = 0
+    /// Goes up when somebody else takes the phone.
+    private var player = 0
 
     private var now: Double { Double((clock.now - began).components.seconds) + Double((clock.now - began).components.attoseconds) / 1e18 }
 
@@ -59,9 +61,21 @@ final class Deals: ObservableObject {
     /// Somebody else is playing, or nobody.
     func clear() {
         turn += 1
+        player += 1
         Array(ends.keys).forEach(stop)
         (list, open) = ([], nil)
         shut()
+    }
+
+    /// Takes the deal a shop's ticket or its card in the feed offers, so it can be used there and then. Nothing when the player who asked
+    /// is gone by the time it comes: it is theirs, not the next one's.
+    func take(_ offer: String) async throws -> Deal? {
+        let asked = player
+        let deal: Deal = try await API.shared.send("POST", "/api/v1/slots/coupon/\(offer.escaped)", body: [String: String]())
+        guard asked == player else { return nil }
+        if deal.state != .over, !list.contains(where: { $0.id == deal.id }) { list.append(deal) }
+        put(deal)
+        return deal
     }
 
     private func put(_ deal: Deal) {
