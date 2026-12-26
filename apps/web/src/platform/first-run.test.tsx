@@ -182,6 +182,32 @@ describe('the friends on the couch', () => {
     expect(readFileSync(new URL('../../../ios/Afterclass/Rules/LoungeRules.swift', import.meta.url), 'utf8')).toContain(`static let sunk = ${down}\n`);
   });
 
+  it('keep the TV out of the way of the line of steps: the camera goes back over a tall panel', () => {
+    const css = readFileSync(new URL('./lounge.css', import.meta.url), 'utf8');
+    const swift = readFileSync(new URL('../../../ios/Afterclass/Rules/LoungeRules.swift', import.meta.url), 'utf8');
+    // The frame's edge is one cell over the 14th; the floor is down as far as it goes.
+    const TV = 330 - 130 - 61 - 13;
+    expect(swift).toContain(`static let tv = ${TV}\n`);
+    expect(swift).toContain('static let line = 26.0\n');
+    const levels = [...css.matchAll(/@media ([^{]+) \{\n((?:\s*@container \(max-height: \d+px\) \{\n\s*\.lg-world \{\n\s*--lg-far: calc\([\d. /]+\);\n\s*\}\n\s*\}\n+)+)\}/g)].map(([, on, rules]) => {
+      const small = on!.includes('(max-width: 380px)');
+      const fine = on!.includes('min-resolution');
+      return { small, fine, steps: [...rules!.matchAll(/max-height: (\d+)px[\s\S]*?calc\(([\d.]+) \/ ([\d.]+)\)/g)].map((m) => ({ under: Number(m[1]), far: Number(m[2]) / Number(m[3]) })) };
+    });
+    expect(levels).toHaveLength(4);
+    for (const { small, fine, steps } of levels) {
+      const pixels = fine ? 3 : 2;
+      const cell = small ? (fine ? 8 / 3 : 2.5) : 3;
+      // One pixel of the screen to a cell less at a time, down to two points, each as soon as the one before is in the way.
+      const cells = Array.from({ length: Math.round(cell * pixels) - 2 * pixels + 1 }, (_, i) => cell - i / pixels);
+      expect(steps.map((s) => Math.round(s.far * cell * pixels))).toEqual(cells.slice(1).map((c) => Math.round(c * pixels)));
+      expect(steps.map((s) => s.under + 1)).toEqual(cells.slice(0, -1).map((c) => Math.ceil(TV * c + 26)));
+    }
+    // The middle of the couch's edge stays put: 37 cells under the face it turns about, 16 to the left of it.
+    expect(css).toContain('transform: translate(calc(-16px * (1 - var(--lg-far))), calc(37px * (1 - var(--lg-far)))) scale(var(--lg-far));');
+    expect(css).toMatch(/\.lg\[data-near\] \.lg-world \{[^}]*--lg-far: 1;/);
+  });
+
   it('hold a phone that is drawn as one', () => {
     const [sitting, playing] = (['sit', 'play'] as const).map((pose) => renderToStaticMarkup(<Whole look={LOOK} pose={pose} />));
     expect(playing).not.toBe(sitting);

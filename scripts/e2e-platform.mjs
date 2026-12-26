@@ -259,6 +259,18 @@ try {
       return `${getComputedStyle(name).opacity} ${name.getBoundingClientRect().top - along.getBoundingClientRect().bottom >= 6}`;
     });
     check(`its name hangs over them on a ${width}px phone`, (await until(sign, (s) => s === '1 true')) === '1 true', await sign());
+    const sizes = await phone.evaluate(async () => {
+      const size = (el) => getComputedStyle(el).fontSize;
+      const before = size(document.querySelector('.st-title'));
+      document.querySelector('.st-slide:not([inert]) .st-key').click();
+      for (let i = 0; i < 120; i++) {
+        await new Promise(requestAnimationFrame);
+        const gone = document.querySelector('.st-slide--gone .st-title');
+        if (gone) return [before, size(gone)];
+      }
+      return [before, 'it never left'];
+    });
+    check('and its words keep their size while they slide away', sizes[0] === sizes[1], sizes.join(' then '));
     await held.close();
   }
   check('with no bar, no tabs and no way to wander off', (await page.locator('.ac-bar, .ac-tabs').count()) === 0 && (await page.getByText(/look around/i).count()) === 0);
@@ -381,6 +393,16 @@ try {
     } else if (heading === 'Pick your class') {
       check('the person in the seat is the one everybody sees', (await json(playerContext, '/api/v1/account')).card.look === typedWho, typedWho);
       await shots(page, 'start-class');
+      // The tallest panel there is, on phones with little to see: the TV is still under the line of steps.
+      for (const size of [{ width: 390, height: 664 }, { width: 375, height: 667 }]) {
+        await page.setViewportSize(size);
+        const over = () => page.evaluate(() => {
+          const cell = document.querySelector('.lg-camera').getScreenCTM().a;
+          return Math.round(document.querySelector('.lg-camera > svg').getBoundingClientRect().top - 9 * cell - document.querySelector('.st-along li').getBoundingClientRect().bottom);
+        });
+        check(`the TV is clear of the line of steps at ${size.width} by ${size.height}`, (await until(over, (px) => px >= 4)) >= 4, `${await over()}px`);
+      }
+      await page.setViewportSize(SIZES.phone);
       // One step back is the name, by the key and by the browser alike; from the name there is no way back.
       for (const [how, back] of [['the key', () => page.getByRole('button', { name: 'Back' }).click()], ["the browser's own", () => page.goBack()]]) {
         await back();

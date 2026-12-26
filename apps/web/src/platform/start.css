@@ -136,7 +136,8 @@ html:has(.st) {
   visibility: visible;
 }
 
-.ac-app [data-screen='welcome'] .st-title {
+/* By what is in it and not by which screen is up: it keeps its size while it slides away. */
+.ac-app .st-title:has(> .st-lines) {
   font-size: clamp(1.7rem, 9vw, 2.3rem);
   line-height: 1.08;
 }
@@ -265,6 +266,7 @@ html:has(.st) {
 
 .st-later {
   justify-self: start;
+  margin-block: -6px;
 }
 
 .st-fine {
@@ -709,8 +711,9 @@ html:has(.st) {
   max-height: var(--st-h);
 }
 
-/* It would be drawn across their faces. */
-.st[data-keyboard] .st-along {
+/* It would be drawn across their faces, and across the TV when the camera is up close. */
+.st[data-keyboard] .st-along,
+.st[data-screen='name'] .st-along {
   opacity: 0;
 }
 
@@ -746,6 +749,23 @@ html:has(.st) {
   }
 }
 
+/* The tallest panel leaves so little of the lounge there that the camera goes far back (lounge.css): the sticker with
+   it, or it would be over their faces. On the very smallest the line of steps gives way too. */
+@media (max-width: 859px) and (max-height: 700px) {
+  .st[data-screen='class'] .st-tag {
+    bottom: 4px;
+    padding: 3px 10px 5px;
+    border-radius: 9px;
+    font-size: clamp(0.7rem, calc(80vw / var(--st-long)), 0.85rem);
+  }
+}
+
+@media (max-width: 859px) and (max-height: 600px) {
+  .st[data-screen='class'] .st-along {
+    opacity: 0;
+  }
+}
+
 /* A computer: the lounge on the left, the step beside it at reading height. */
 @media (min-width: 860px) {
   .st {
@@ -774,7 +794,7 @@ html:has(.st) {
     font-size: clamp(1.8rem, 2.6vw, 2.4rem);
   }
 
-  .ac-app [data-screen='welcome'] .st-title {
+  .ac-app .st-title:has(> .st-lines) {
     font-size: clamp(2.2rem, 3.4vw, 3.2rem);
   }
 

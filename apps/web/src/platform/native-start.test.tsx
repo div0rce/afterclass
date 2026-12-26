@@ -124,8 +124,8 @@ function print(cells: Cells, w: number): number {
 
 /* ---- The lounge ----------------------------------------------------------------------------------------------- */
 
-/** As much of the lounge as any phone shows: the widest is under 150 cells, and the floor's last rows are under the panel. */
-const ROOM: Frame = [-75, -130, 150, 284];
+/** As much of the lounge as any phone shows: under 200 cells with the camera all the way back, and the floor's last rows are under the panel. */
+const ROOM: Frame = [-100, -130, 200, 284];
 const stage = (odd: boolean): ReactElement => <Stage label="" screen={null} odd={odd}>{null}</Stage>;
 
 /** The string of lights by itself: what is another color with it than without it. */

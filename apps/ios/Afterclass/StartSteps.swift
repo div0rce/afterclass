@@ -445,6 +445,7 @@ extension Start {
                 Button("Later than \(String(last))") { all = true }
                     .buttonStyle(Link())
                     .font(Look.text(.body, .heavy))
+                    .padding(.vertical, -6)
             }
             HStack(spacing: 8) {
                 age("18 or older", true)

@@ -20,6 +20,7 @@
   /* The name over the lights needs 224 cells of wall over the floor and 28px for the line of steps. Where there is
      less, the couch goes down to make room for it, as far as it goes for a keyboard and no further. */
   --lg-low: clamp(0px, (224 - var(--lg-floor)) * var(--lg-c) + 28px - 100cqh, 15 * var(--lg-c));
+  --lg-far: 1;
 
   position: absolute;
   left: 50%;
@@ -33,6 +34,7 @@
 
 /* Going up to the seat: the face in it comes to the middle, and the friends stay at its shoulders. */
 .lg-camera {
+  transform: translate(calc(-16px * (1 - var(--lg-far))), calc(37px * (1 - var(--lg-far)))) scale(var(--lg-far));
   transform-origin: 16px 102px;
 }
 
@@ -49,6 +51,7 @@
 .st[data-keyboard] .lg-world,
 .lg[data-near] .lg-world {
   --lg-low: 0px;
+  --lg-far: 1;
 }
 
 /* Close up they would hang over how far along you are. */
@@ -121,6 +124,66 @@
 @container (max-height: 453px) {
   .lg-string {
     opacity: 0;
+  }
+}
+
+/* Over a tall panel the TV is in the way of the line of steps as well, even with the couch down: its top is then 126
+   cells over the edge of the panel, and the line comes 26px down with a little air under it. So the camera goes back,
+   a whole screen pixel to a cell at a time and not under two (what --lg-far is a part of is --lg-c), and holds the
+   middle of the couch's edge where it was. */
+@media (min-width: 381px) and (max-width: 859px) {
+  @container (max-height: 403px) {
+    .lg-world {
+      --lg-far: calc(2.5 / 3);
+    }
+  }
+
+  @container (max-height: 340px) {
+    .lg-world {
+      --lg-far: calc(2 / 3);
+    }
+  }
+}
+
+@media (min-width: 381px) and (max-width: 859px) and (min-resolution: 2.5dppx) {
+  @container (max-height: 403px) {
+    .lg-world {
+      --lg-far: calc(8 / 9);
+    }
+  }
+
+  @container (max-height: 361px) {
+    .lg-world {
+      --lg-far: calc(7 / 9);
+    }
+  }
+
+  @container (max-height: 319px) {
+    .lg-world {
+      --lg-far: calc(6 / 9);
+    }
+  }
+}
+
+@media (max-width: 380px) {
+  @container (max-height: 340px) {
+    .lg-world {
+      --lg-far: calc(2 / 2.5);
+    }
+  }
+}
+
+@media (max-width: 380px) and (min-resolution: 2.5dppx) {
+  @container (max-height: 361px) {
+    .lg-world {
+      --lg-far: calc(7 / 8);
+    }
+  }
+
+  @container (max-height: 319px) {
+    .lg-world {
+      --lg-far: calc(6 / 8);
+    }
   }
 }
 
