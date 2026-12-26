@@ -54,6 +54,7 @@ const RELEASED: Readonly<Record<character.Field, readonly string[]>> = {
   makeup: 'None|Liner|Pink lids|Blue lids|Violet lids|Gold lids|Bindi|Tilak|Glitter'.split('|'),
   neck: 'None|Chain|Pendant|Pearls|Lanyard|Scarf|Tie|Bow tie|Headphones'.split('|'),
   neckColor: 'Cream|Black|Grey|Red|Orange|Yellow|Green|Forest|Teal|Sky|Blue|Denim|Purple|Lilac|Pink|Maroon|Brown|Tan'.split('|'),
+  mouthAt: 'Usual|Higher|Lower|Lowest'.split('|'),
 };
 
 describe('a look', () => {
@@ -78,6 +79,22 @@ describe('a look', () => {
         expect(parse(good.slice(0, i + 1) + ch + good.slice(i + 2)), `${FIELDS[i]} ${ch}`).toBeNull();
       }
     }
+  });
+
+  it('saved before a field was added is the same person, written the same way', () => {
+    // One that was saved by the first release, when a look was 39 characters.
+    const first = '1a000000000024200000d00000005b000011030';
+    expect(first).toHaveLength(character.LENGTH);
+    const picks = parse(first)!;
+    expect(picks.mouthAt).toBe(0);
+    expect(encode(picks)).toBe(first);
+    // A newer pick is written only when it was made, and there is one way to write each person.
+    const moved = encode({ ...picks, mouthAt: 2 });
+    expect(moved).toBe(`${first}2`);
+    expect(parse(moved)).toEqual({ ...picks, mouthAt: 2 });
+    expect(parse(`${first}0`)).toBeNull();
+    expect(parse(`${moved}0`)).toBeNull();
+    expect(parse(`${first}4`)).toBeNull();
   });
 
   it('refuses to be written with an option there is not', () => {
@@ -110,15 +127,35 @@ describe('the starting characters', () => {
     expect(picks.some((p) => p.move > 0)).toBe(true);
     expect(picks.some((p) => p.aid > 0)).toBe(true);
   });
+});
 
-  it('are given out the same way every time, to everybody about evenly', () => {
-    expect(character.starter('user-1')).toBe(character.starter('user-1'));
-    const faces = new Map<string, number>();
-    for (let i = 0; i < 1800; i++) {
-      const p = parse(character.starter(`ck${i.toString(36)}zq`))!;
-      const face = [p.hair, p.hat, p.skin].join();
-      faces.set(face, (faces.get(face) ?? 0) + 1);
+describe('the character a name gets', () => {
+  const who = (name: string): string => {
+    const p = parse(character.called(name))!;
+    return [p.hair, p.hat, p.skin].join();
+  };
+
+  it('is somebody else with every letter typed, whatever the name', () => {
+    // First run draws it while the name is being typed: a letter that changes nothing looks broken.
+    let roll = 7;
+    for (let n = 0; n < 400; n++) {
+      let name = '';
+      for (let i = 0; i < 24; i++) {
+        roll = (roll * 1103515245 + 12345) % 2147483648;
+        const before = who(name);
+        name += 'abcdefghijklmnopqrstuvwxyz0123456789_-'[Math.floor(roll / 65536) % 38];
+        if (name.length > 1) expect(who(name), name).not.toBe(before);
+      }
     }
+    // One letter over and over, too.
+    for (let i = 1; i < 24; i++) expect(who('a'.repeat(i + 1))).not.toBe(who('a'.repeat(i)));
+  });
+
+  it('is the same for the same name, whatever its capitals, and everybody turns up about evenly', () => {
+    expect(character.called('NightBus')).toBe(character.called('nightbus'));
+    expect(character.isLook(character.called(''))).toBe(true);
+    const faces = new Map<string, number>();
+    for (let i = 0; i < 1800; i++) faces.set(who(`player${i}`), (faces.get(who(`player${i}`)) ?? 0) + 1);
     expect(faces.size).toBe(18);
     expect(Math.min(...faces.values())).toBeGreaterThan(50);
   });
@@ -199,9 +236,127 @@ describe('the pictures', () => {
   });
 });
 
+describe('a nose and a mouth', () => {
+  /** The cells that change when `field` goes from one option to another: where that part is drawn. */
+  const where = (picks: Picks, field: 'nose' | 'mouth', none: number, size: character.Size): Set<number> => {
+    const [on, off] = [character.figure(picks, size).cells, character.figure({ ...picks, [field]: none }, size).cells];
+    return new Set(on.flatMap((c, i) => (c === off[i] ? [] : [i])));
+  };
+
+  it('never touch, whichever they are and wherever the mouth is, with glasses or without', () => {
+    for (const size of ['big', 'room'] as const) {
+      const { w } = character.FRAME[size];
+      const near = [-w - 1, -w, -w + 1, -1, 0, 1, w - 1, w, w + 1];
+      for (const glasses of [0, 1, 4]) {
+        for (let mouthAt = 0; mouthAt < OPTIONS.mouthAt.length; mouthAt++) {
+          for (let nose = 1; nose < OPTIONS.nose.length; nose++) {
+            for (let mouth = 0; mouth < OPTIONS.mouth.length; mouth++) {
+              const picks: Picks = { ...base, glasses, nose, mouth, mouthAt };
+              const lips = where(picks, 'mouth', mouth === 2 ? 1 : 2, size);
+              const touching = [...where(picks, 'nose', 0, size)].filter((cell) => near.some((d) => lips.has(cell + d)));
+              expect(touching.length, `${size}: ${OPTIONS.nose[nose]} and ${OPTIONS.mouth[mouth]}, ${OPTIONS.mouthAt[mouthAt]}, ${OPTIONS.glasses[glasses]}`).toBe(0);
+            }
+          }
+        }
+      }
+    }
+  }, 60_000); // Every nose with every mouth: a busy machine takes longer than the usual five seconds.
+
+  it('can both be seen on everybody, behind glasses and in the darkest beard', () => {
+    for (let mouthAt = 0; mouthAt < OPTIONS.mouthAt.length; mouthAt++) {
+      for (let nose = 1; nose < OPTIONS.nose.length; nose++) expect(where({ ...base, glasses: 1, nose, mouthAt }, 'nose', 0, 'big').size, `${OPTIONS.nose[nose]} ${mouthAt}`).toBeGreaterThan(0);
+      for (const beard of [6, 7]) {
+        for (const skin of [2, 34]) {
+          // A smile is only a line: in ink on black hair it would not be there.
+          const [on, off] = [0, 2].map((mouth) => character.figure({ ...base, skin, beard, beardColor: 1, mouth, mouthAt }, 'big').cells) as [readonly (string | null)[], readonly (string | null)[]];
+          const smile = new Set(on.filter((c, i) => c !== off[i] && off[i] === character.HAIR[0]![1]));
+          expect(smile.size, `${OPTIONS.beard[beard]} on tone ${skin + 1}, ${OPTIONS.mouthAt[mouthAt]}`).toBeGreaterThan(0);
+          for (const color of smile) expect(parseInt(color!.slice(3, 5), 16), `${color} on black hair`).toBeGreaterThan(100);
+        }
+      }
+    }
+  });
+
+  it('move together with what is worn on them, and the rest of the face stays', () => {
+    const rows = (picks: Picks, plain: Picks): number[] => {
+      const [on, off] = [character.figure(picks, 'big'), character.figure(plain, 'big')];
+      return [...new Set(on.cells.flatMap((c, i) => (c === off.cells[i] ? [] : [Math.floor(i / on.w)])))];
+    };
+    const top = (over: Partial<Picks>, without: Partial<Picks>): number => Math.min(...rows({ ...base, glasses: 0, ...over }, { ...base, glasses: 0, ...over, ...without }));
+    for (const [what, worn, off, goes] of [
+      ['lip piercing', { piercing: 4 }, { piercing: 0 }, [0, -1, 1, 2]],
+      ['mole by the lip', { mark: 3 }, { mark: 0 }, [0, -1, 1, 2]],
+      ['nose stud', { piercing: 1 }, { piercing: 0 }, [0, -1, 0, 0]],
+      ['moustache', { beard: 2 }, { beard: 0 }, [0, -1, 0, 0]],
+      ['brow piercing', { piercing: 3 }, { piercing: 0 }, [0, 0, 0, 0]],
+    ] as const) {
+      const usual = top({ ...worn, mouthAt: 0 }, off);
+      expect(goes.map((_, mouthAt) => top({ ...worn, mouthAt }, off) - usual), what).toEqual(goes);
+    }
+  });
+});
+
 describe('the icons', () => {
   it('are the only kind of item put away', () => {
     expect(art.SHELVED_KINDS).toEqual(['avatar']);
     expect(art.ITEM_KINDS.filter((k) => art.isShelved(k))).toEqual(['avatar']);
+  });
+});
+
+describe('the poses of the big picture', () => {
+  const POSES: readonly character.Pose[] = ['stand', 'sit', 'play', 'laugh', 'cheer'];
+  const { w, h } = character.FRAME.big;
+  const posed = (picks: Picks, pose: character.Pose): readonly (string | null)[] => character.figure(picks, 'big', pose).cells;
+  const sitting = POSES.slice(1, 4);
+  /** The last row anything is drawn on. */
+  const soles = (cells: readonly (string | null)[]): number => Math.floor(cells.findLastIndex((c) => c !== null) / w);
+
+  it('are five different pictures of the same person, standing unless told otherwise', () => {
+    for (const look of STARTERS) {
+      const picks = parse(look)!;
+      const pictures = POSES.map((pose) => posed(picks, pose).join());
+      // In a wheelchair, sitting is how they are already.
+      expect(new Set(pictures).size, look).toBe(picks.move === 1 ? 4 : 5);
+      expect(character.figure(picks, 'big').cells.join()).toBe(pictures[0]);
+      // The face is where it was: the middle of the head, clear of any arm.
+      const face = (pose: character.Pose): string => posed({ ...picks, height: 1 }, pose).filter((_, i) => i < 30 * w && i % w > 9 && i % w < 30).join();
+      for (const pose of POSES) expect(face(pose), `${look} ${pose}`).toBe(face('stand'));
+    }
+  });
+
+  it('put everybody on the same seat, tall or short, in anything they can wear', () => {
+    for (let height = 0; height < OPTIONS.height.length; height++) {
+      for (let bottom = 0; bottom < OPTIONS.bottom.length; bottom++) {
+        for (let top = 0; top < OPTIONS.top.length; top++) {
+          for (const pose of sitting) {
+            const cells = posed({ ...base, height, bottom, top }, pose);
+            expect(soles(cells), `${height} ${OPTIONS.bottom[bottom]} ${OPTIONS.top[top]} ${pose}`).toBe(53);
+            expect(cells.slice(character.SEAT * w, (character.SEAT + 1) * w).filter(Boolean).length).toBeGreaterThan(10);
+          }
+        }
+      }
+    }
+    expect(soles(posed({ ...base, height: 1 }, 'cheer'))).toBeLessThan(h);
+  });
+
+  it('leave a wheelchair, a cane and a prosthetic leg with the person whose they are', () => {
+    for (const pose of POSES) {
+      for (let move = 1; move < OPTIONS.move.length; move++) {
+        expect(posed({ ...base, move }, pose).join(), `${OPTIONS.move[move]} ${pose}`).not.toBe(posed({ ...base, move: 0 }, pose).join());
+      }
+      const wheel = (cells: readonly (string | null)[]): string => cells.filter((_, i) => i % w < 9 && i >= 42 * w).join();
+      expect(wheel(posed({ ...base, move: 1 }, pose)), pose).toBe(wheel(posed({ ...base, move: 1 }, 'stand')));
+    }
+  });
+
+  it('are drawn in full for every body and sleeve, inside the frame', () => {
+    for (let build = 0; build < OPTIONS.build.length; build++) {
+      for (let top = 0; top < OPTIONS.top.length; top++) {
+        const at = (pose: character.Pose): string => posed({ ...base, build, top }, pose).join();
+        expect(new Set(POSES.map(at)).size, `${OPTIONS.build[build]} ${OPTIONS.top[top]}`).toBe(5);
+      }
+    }
+    // The room has its own small picture, and nobody sits in it.
+    expect(character.figure(base, 'room', 'sit').cells.join()).toBe(character.figure(base, 'room').cells.join());
   });
 });

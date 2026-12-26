@@ -31,6 +31,7 @@ export function ReportControl({ x, y }: { x: number; y: number }): React.ReactEl
     return (
       <button
         type="button"
+        className="quad-report-open"
         onClick={() => {
           setOpen(true);
           setStatus('');

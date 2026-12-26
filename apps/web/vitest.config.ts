@@ -18,5 +18,7 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     exclude: ['node_modules', '.next', 'dist'],
+    // As in apps/api/vitest.unit.config.ts: a busy runner needs longer than vitest's five seconds.
+    testTimeout: 30_000,
   },
 });

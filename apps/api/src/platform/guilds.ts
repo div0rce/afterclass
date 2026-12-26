@@ -295,6 +295,7 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         }),
         guilds: listed.flatMap((g) => byId.get(g.id) ?? []).sort((a, b) => b.weekScore - a.weekScore || b.members - a.members),
         createCost: rewards.guild.createCost,
+        scoring: { top: rewards.guild.scoreTop, memberCap: rewards.guild.scoreMemberCap },
       };
       noStore(reply);
       return reply.send(response);

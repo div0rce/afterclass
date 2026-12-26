@@ -1,0 +1,7 @@
+# Quad's screen is rebuilt for a thumb (asked for Dec 25): the way back is bottom left on a phone, a picked
+# pixel carries its own tag, the color mixer takes the paint box's place, and the stars are gone.
+/canvas
+/archives
+/archives/*
+/moderation
+/moderation/*

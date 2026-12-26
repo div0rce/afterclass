@@ -35,7 +35,7 @@
       "detection": "Alternative experience discovery: what out-of-charge players do next.",
       "evidence": "The only thing shown at zero charges is the share panel (apps/web/src/canvas/canvas-view.tsx, SessionShare), which counts a share but not that it was shown. No event records a battery running out or what the player did next.",
       "cites": [
-        { "file": "apps/web/src/canvas/canvas-view.tsx", "has": "{signedIn && me?.charges === 0 && <SessionShare />}" }
+        { "file": "apps/web/src/canvas/canvas-view.tsx", "has": "const spent = signedIn && me?.charges === 0;" }
       ],
       "grade": "E0", "owner": "Quad gameplay, docs/GAMEPLAY.md", "status": "unmeasured"
     },

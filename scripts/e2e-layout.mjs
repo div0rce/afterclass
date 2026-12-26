@@ -5,8 +5,9 @@
 // checks that every picture a page asks for arrives as a picture.
 // Each page is also read the way Messages reads a pasted link (scripts/unfurl-audit.mjs): it has to
 // come back as a rich bubble, with a large picture that loads, an icon and a title of its own.
+// Each page goes by its own name in the browser's tab, never by the homepage's.
 // On a phone it also checks that no page is a dead end: each one is a lit tab or carries a back key in the
-// top left corner, and signed in that key is pressed and has to leave the page.
+// bottom left corner, and signed in that key is pressed and has to leave the page.
 //
 // The list of pages is read from apps/web/src/app, so a new page is walked the day it is added. A page
 // with a `[part]` in its path needs an entry in PARTS below; without one this script fails and says so.
@@ -14,11 +15,12 @@
 // The arcade is held to more than fitting (docs/FRONTEND.md §3, the arcade row): the week's game, the
 // line under it and both rows of covers in one laptop view, its key above the tab bar on a phone, art
 // that the card never covers, and a shelf with no row left short. Those are checked at the end, as a
-// visitor, as a player, and as a player whose "what next" card is the widest one (Quad Pulse).
+// visitor, as a player, as a player with each other "what next" card over the games (Quad Pulse is the
+// widest one), and with another game on top than Quad (AFTERCLASS_GAMES_FILE, scripts/e2e-games-file.mjs).
 //
 // It needs the same LOCAL, non-production stack as scripts/e2e-platform.mjs:
 //
-//   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log DATABASE_URL=... node scripts/e2e-layout.mjs
+//   E2E_URL=http://afterclass.localhost:3163 E2E_API_LOG=api.log AFTERCLASS_GAMES_FILE=/tmp/games.json DATABASE_URL=... node scripts/e2e-layout.mjs
 //   E2E_SHOTS=<folder> saves a screenshot of every page that fails. E2E_ONLY=/start,/plus walks only those.
 /* global document, getComputedStyle, location, window */
 import { createRequire } from 'node:module';
@@ -26,9 +28,12 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
+import { paintedPhoto } from './painted-photo.mjs';
 import { pictures } from './pictures.mjs';
 import { auditIcons, auditUnfurl } from './unfurl-audit.mjs';
+import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
@@ -37,6 +42,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const SHOTS = process.env.E2E_SHOTS;
 const ONLY = process.env.E2E_ONLY?.split(',').map((s) => s.trim());
 const TENANT = process.env.E2E_TENANT_ID ?? 'ten_rutgers';
+/** The homepage's name (HOME_TITLE, apps/web/src/og/site-metadata.ts): no other page may go by it. */
+const HOME_NAME = 'Afterclass · New game every week';
 if (!API_LOG || !DATABASE_URL) {
   console.error('E2E_API_LOG and DATABASE_URL are required (see the top of this file).');
   process.exit(2);
@@ -83,13 +90,15 @@ export const ARCADE_SIZES = [
 ];
 
 /**
- * What the server answers for the "what next" card in the Quad Pulse pass: three places, the most the
- * card lists, so the widest card a player can get. The real card is the server's choice for a player
- * whose cells were painted over, which a scratch database never has.
+ * What the server answers for the "what next" card, where a pass is about one card: the most a player can
+ * have lost, an offer, and Quad Pulse with three places, the most it lists, so the widest card there is.
+ * A scratch database has nothing painted over and nothing on sale, so the suite answers for it. The card
+ * a new player gets is left to the server (`play`).
  */
-const PULSE_NEXT = {
-  decisionId: 'e2e-layout',
-  card: {
+const NOTES = {
+  lost: { kind: 'territory', cells: 12480 },
+  offer: { kind: 'plus_offer' },
+  pulse: {
     kind: 'territory',
     cells: 14,
     pulse: {
@@ -105,9 +114,10 @@ const PULSE_NEXT = {
 
 /**
  * Runs in the page: what the arcade promises and does not keep, as sentences. Empty when it keeps them
- * all. `pulse` says the Quad Pulse card was asked for, which must then be there.
+ * all. `note` names the "what next" card asked for, which must then be there; `top` is the game that has
+ * to be on the stage.
  */
-function arcadeProblems({ pulse = false } = {}) {
+function arcadeProblems({ note = null, top = 'QUAD' } = {}) {
   const box = (el) => (el ? el.getBoundingClientRect() : null);
   const one = (q, root = document) => root.querySelector(q);
   const all = (q, root = document) => [...root.querySelectorAll(q)];
@@ -122,6 +132,8 @@ function arcadeProblems({ pulse = false } = {}) {
   const hero = one('.ac-hero');
   if (!hero) problems.push('there is no game on top');
   else {
+    const name = one('.ac-hero-name', hero).textContent.trim();
+    if (name !== top) problems.push(`${name} is on top and it should be ${top}`);
     const art = box(one('.ac-hero-art', hero));
     const card = box(one('.ac-hero-card', hero));
     const key = box(one('.ac-play, .ac-hero-soon', hero));
@@ -155,14 +167,23 @@ function arcadeProblems({ pulse = false } = {}) {
     else if (cross(parts[0], parts[1]) || cross(parts[1], parts[2]) || cross(parts[0], parts[2])) problems.push("the daily band's crowd, name and key run into each other");
   }
 
-  // The "what next" card, whichever one the server chose: everything in it stays inside it.
+  // The "what next" card, whichever one the server chose: everything in it stays inside it (but the
+  // character's drawing, whose empty margin the band's edge cuts off), and the player's character, what
+  // they say and the key stand side by side in a band no taller than two lines.
   const next = one('.ac-whatnext');
   const places = one('.ac-whatnext--pulse');
-  if (pulse && !places) problems.push('the Quad Pulse card never arrived');
-  if (next) {
+  if (note && !next) problems.push('the "what next" card never arrived');
+  if (note === 'pulse' && !places) problems.push('the Quad Pulse card never arrived');
+  if (next && !next.matches('.ac-whatnext--slot')) {
     const edge = box(next);
-    const out = Math.max(0, ...all('*', next).map(box).filter((b) => b.width > 1 && b.height > 1).map((b) => Math.max(b.right - edge.right, edge.left - b.left)));
+    const out = Math.max(0, ...all('*:not(.ac-whatnext-face, .ac-whatnext-face *)', next).map(box).filter((b) => b.width > 1 && b.height > 1).map((b) => Math.max(b.right - edge.right, edge.left - b.left)));
     if (out > 1) problems.push(`part of the "what next" card reaches ${Math.round(out)}px past its edge`);
+    const band = one('.ac-whatnext-band', next) ?? next;
+    const [you, say, key] = ['.ac-whatnext-you', '.ac-whatnext-say', '.ac-whatnext-go'].map((q) => box(one(q, band)));
+    if (!you || !say || !one('.ac-whatnext-face path', band)) problems.push('nobody says the "what next" card: it has no character or no words');
+    else if (cross(you, say) || cross(say, key) || cross(you, key)) problems.push('the "what next" card\'s character, words and key run into each other');
+    if (!key && !places) problems.push('the "what next" card has no key');
+    if (note === 'play' && box(band).height > 90) problems.push(`the "what next" card is ${Math.round(box(band).height)}px tall: its line should take two lines at most`);
   }
 
   // The shelf: full rows of covers that are all one size, and neither tiny nor huge.
@@ -185,13 +206,21 @@ function arcadeProblems({ pulse = false } = {}) {
   }
 
   // A phone: the words on top take one line, the stage is no taller than its scene, and on a phone of
-  // today's height the whole of today's game is on the first screen too.
+  // today's height the whole of today's game is on the first screen too, under Quad's own line as well.
+  // (A card with more to say than that, an offer or a list of places, comes first.)
   if (window.innerWidth <= 620) {
     const motto = one('.ac-motto');
     if (box(motto).height > parseFloat(window.getComputedStyle(motto).lineHeight) * 1.5) problems.push('the line on top takes two lines');
     const art = one('.ac-hero:not([data-art="mural"]) .ac-hero-art');
     if (art && box(art).height > box(art).width / 2 + 40) problems.push(`the stage is ${Math.round(box(art).height - box(art).width / 2)}px taller than its scene: empty bands`);
-    if (band && window.innerHeight >= 800 && !next && box(band).bottom > floor) problems.push(`today's game ends ${Math.round(box(band).bottom - floor)}px below the first screen`);
+    if (band && window.innerHeight >= 800 && (!next || note === 'play') && box(band).bottom > floor) problems.push(`today's game ends ${Math.round(box(band).bottom - floor)}px below the first screen`);
+  }
+
+  // Quad's mural can be any height, so the column it stands in is never shorter than the shelf beside it.
+  const mural = one('.ac-hero[data-art="mural"]');
+  if (wide && mural) {
+    const short = box(one('.ac-shelf')).bottom - box(one('.ar-lead')).bottom;
+    if (Math.abs(short) > 2) problems.push(`the stage's column ends ${Math.round(short)}px above the shelf's`);
   }
 
   // A laptop: the stage, the line under it and both rows of covers, with their words, in one view.
@@ -201,6 +230,93 @@ function arcadeProblems({ pulse = false } = {}) {
     const end = Math.max(...ends);
     if (end > window.innerHeight) problems.push(`the page's games end ${Math.round(end - window.innerHeight)}px below one ${window.innerWidth}x${window.innerHeight} view`);
   }
+  return problems;
+}
+
+/**
+ * Runs in the character maker, on any part of it: every name in its two rows can be read, the keys on the
+ * stage keep clear of each other and of the face, and there is room to see what is being picked.
+ */
+function auditMaker() {
+  const one = (q) => document.querySelector(q);
+  const all = (q) => [...document.querySelectorAll(q)];
+  const cross = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const named = (el) => el.getAttribute('aria-label') ?? el.textContent.trim();
+  const problems = [];
+  // One row of groups and at most one of parts. A row once stayed behind when another group was opened.
+  if (all('.ch-tabs').length !== 1 || all('.ch-parts').length > 1 || all('.ch-sheet').length !== 1) problems.push(`${all('.ch-tabs').length} rows of groups, ${all('.ch-parts').length} of parts and ${all('.ch-sheet').length} sheets`);
+
+  for (const row of all('.ch-tabs, .ch-parts')) {
+    const edge = row.getBoundingClientRect();
+    for (const tab of row.querySelectorAll('[role=tab]')) {
+      const box = tab.getBoundingClientRect();
+      const open = tab.getAttribute('aria-selected') === 'true';
+      if (box.left < edge.left - 1 || box.right > edge.right + 1) {
+        if (open) problems.push(`"${named(tab)}" is open and out of view in its row`);
+        continue; // the rest of a row that is swiped
+      }
+      const words = document.createRange();
+      words.selectNodeContents(tab);
+      const at = words.getBoundingClientRect();
+      const over = new Set();
+      for (const x of [0.1, 0.5, 0.9]) {
+        for (const y of [0.1, 0.5, 0.9]) {
+          const top = document.elementFromPoint(at.left + at.width * x, at.top + at.height * y);
+          if (!top || !tab.contains(top)) over.add(top ? `<${top.tagName.toLowerCase()}.${top.className}>` : 'the edge of the screen');
+        }
+      }
+      if (over.size > 0) problems.push(`covered: "${named(tab)}" is under ${[...over].join(' and ')}`);
+    }
+  }
+
+  const keys = all('.ch-lead button, .ch-lead a, .ch-top button, .ch-tools button, .ch-move button').map((el) => ({ name: named(el), box: el.getBoundingClientRect() }));
+  const stage = one('.ch-stage').getBoundingClientRect();
+  // The head is 28 of the picture's 40 cells across, in the middle, down to row 31; there the jaw rounds in.
+  const stand = one('.ch-stand').getBoundingClientRect();
+  const [left, right] = [stand.left + (stand.width * 6) / 40, stand.left + (stand.width * 34) / 40];
+  keys.forEach(({ name, box }, i) => {
+    if (box.top < 0 || box.bottom > stage.bottom + 1 || box.left < 0 || box.right > stage.right + 1) problems.push(`the ${name} key is off the stage`);
+    for (const other of keys.slice(i + 1)) if (cross(box, other.box)) problems.push(`the ${name} key is over the ${other.name} key`);
+  });
+  for (const el of all('.ch-move, .ch-tools button, .ch-lead > *')) {
+    const box = el.getBoundingClientRect();
+    if (box.left < right && box.right > left && box.top < stand.top + (stand.height * 31) / 54 && box.bottom > stand.top) problems.push(`the ${named(el)} key is over the face`);
+  }
+
+  const sheet = one('.ch-sheet').getBoundingClientRect();
+  const under = Math.max(sheet.top, ...all('.ch-ink').map((el) => el.getBoundingClientRect().bottom));
+  const option = one('.ch-option');
+  if (option && Math.min(sheet.bottom, window.innerHeight) - under < option.getBoundingClientRect().height) problems.push('not one option can be seen whole');
+  return problems;
+}
+
+/** Runs in the maker and on its photo screens: the way out is bottom left on a phone, however it is held, and top left on a wide screen. */
+function auditWayOut() {
+  const screens = [...document.querySelectorAll('.ch-maker, .ch-selfie')];
+  const key = screens.at(-1).querySelector(':scope > .ch-lead > *');
+  if (!key) return ['there is no way out'];
+  const box = key.getBoundingClientRect();
+  const sheet = screens.length === 1 ? document.querySelector('.ch-panel').getBoundingClientRect() : null;
+  // A sheet across the whole screen is its bottom edge: the key stands on it.
+  const floor = sheet && sheet.left < 1 ? sheet.top : window.innerHeight;
+  const phone = window.innerWidth < 860 || window.innerHeight <= 480;
+  const at = `${Math.round(box.width)}x${Math.round(box.height)} at ${Math.round(box.left)},${Math.round(box.top)}`;
+  if (box.width < 44 || box.height < 44) return [`the way out is ${at}, smaller than a thumb`];
+  if (box.left > 24 || (phone ? floor - box.bottom > 24 || box.bottom > floor : box.top > 24)) return [`the way out is ${at}, not in the ${phone ? 'bottom' : 'top'} left corner`];
+  return [];
+}
+
+/** Runs in the maker with an iPhone's island and home bar over it, which it is drawn under in the app: nothing is behind either. */
+function auditIsland({ top, bottom }) {
+  const problems = [];
+  for (const el of document.querySelectorAll('.ch-lead > *, .ch-save, .ch-tools button, .ch-move')) {
+    const box = el.getBoundingClientRect();
+    if (box.top < top || box.bottom > window.innerHeight - bottom) problems.push(`the ${el.getAttribute('aria-label') ?? el.textContent} key is behind the phone's own bars`);
+  }
+  // Hair and headwear start on the picture's second row.
+  const stand = document.querySelector('.ch-stand').getBoundingClientRect();
+  const hair = stand.top + (stand.height * 2) / 54;
+  if (hair < top) problems.push(`the top of the head is at ${Math.round(hair)}, behind the island`);
   return problems;
 }
 
@@ -240,6 +356,7 @@ async function fromLog(from, pattern) {
 /** A signed-in browser. With `named`, first run is already behind them. */
 async function signIn(browser, handle, named) {
   const context = await browser.newContext({ viewport: SIZES.phone });
+  await howTosSeen(context);
   const from = readFileSync(API_LOG, 'utf8').length;
   await postSignIn(context, `${WEB}/api/v1/auth/verify/request`, { email: `${handle}@rutgers.edu` }, { what: 'sign-in request', expected: 202 });
   const token = await fromLog(from, /\(token ([^)\s]+)\)/g);
@@ -269,13 +386,13 @@ async function signIn(browser, handle, named) {
   return context;
 }
 
-/** The page as it stands, at every size. */
-async function fits(page, name) {
+/** The page as it stands, at every size. `also` runs in the page and answers more problems of the same kind. */
+async function fits(page, name, also = [], sizes = SIZES) {
   const was = page.viewportSize();
-  for (const [size, viewport] of Object.entries(SIZES)) {
+  for (const [size, viewport] of Object.entries(sizes)) {
     await page.setViewportSize(viewport);
     await sleep(250);
-    const problems = await auditLayout(page);
+    const problems = [...(await auditLayout(page)), ...(await Promise.all(also.map((audit) => page.evaluate(audit)))).flat()];
     walked += 1;
     check(`${name} @${viewport.width}x${viewport.height}`, problems.length === 0, problems.slice(0, 6).join('\n       '));
     if (SHOTS && problems.length > 0) await page.screenshot({ path: `${SHOTS}/${slug(name)}-${size}.png`, fullPage: true });
@@ -285,9 +402,10 @@ async function fits(page, name) {
 
 /**
  * No screen is a dead end (docs/FRONTEND.md "The way back"). On a phone every page either is a place
- * the player is standing on (its tab, or You, is lit) or carries one round key in the top left corner
- * that is a real link to another page. A one-job page (sign-in, first run) has no tabs and keeps the
- * name as its way out. With `press`, the key is pressed too and has to leave the page.
+ * the player is standing on (its tab, or You, is lit) or carries one round key in its bottom
+ * left corner that is a real link to another page. The room covers the tabs, so its key is the first one of its own
+ * bar, in the bottom left corner. A one-job page has no tabs and keeps the name as its way out; sign-in and
+ * first run have a frame of their own. With `press`, the key is pressed too and has to leave the page.
  */
 async function wayBack(page, name, press) {
   const found = await page.evaluate(() => {
@@ -295,32 +413,47 @@ async function wayBack(page, name, press) {
       const r = el.getBoundingClientRect();
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.visibility === 'hidden' || r.width === 0 || r.height === 0) return null;
-      return { left: r.left, top: r.top, width: r.width, height: r.height, href: el.getAttribute('href') ?? '' };
+      const tray = document.querySelector('.quad-game-dock')?.getBoundingClientRect();
+      const floor = tray && tray.left < r.right ? tray.top : window.innerHeight;
+      return { left: r.left, top: r.top, width: r.width, height: r.height, foot: floor - r.bottom, game: el.matches('.quad-back'), href: el.getAttribute('href') ?? '' };
     };
     const first = (selector) => [...document.querySelectorAll(selector)].map(seen).find(Boolean) ?? null;
     return {
-      key: first('a.ac-back, a.quad-back, a.rm-round'),
+      key: first('a.ac-back, a.quad-back, a.rm-leave'),
+      low: Boolean(first('a.rm-leave, a.ac-back')),
       lit: first('.ac-tabs a[aria-current="page"], .ac-bar a.ac-me[aria-current="page"]'),
       tabs: first('.ac-tabs'),
       name: first('.ac-bar a.ac-bar-mark'),
+      first: first('.st'),
+      back: first('.st-back'),
       path: location.pathname,
     };
   });
   if (found.lit) return;
-  if (!found.key) {
-    check(`${name} has a way back`, !found.tabs && Boolean(found.name), 'no back key in the bar, no lit tab, and no name to go home by');
+  if (found.first) {
+    // First run and sign-in are one screen at a time with no bar: the way back is the round key at the
+    // thumb, and a first screen has nothing behind it.
+    check(`${name}: first run has no bar and no tabs over it`, !found.tabs && !found.name);
+    if (found.path === '/signin') check(`${name}: the back key is thumb-sized, in the bottom left corner`, Boolean(found.back?.href) && found.back.width >= 44 && found.back.height >= 44 && found.back.left < 96 && found.back.top > found.first.height / 2, JSON.stringify(found.back));
     return;
   }
-  const { key } = found;
+  if (!found.key) {
+    check(`${name} has a way back`, !found.tabs && Boolean(found.name), 'no back key, no lit tab, and no name to go home by');
+    return;
+  }
+  const { key, low } = found;
   const to = key.href ? new URL(key.href, page.url()).pathname : '';
-  check(`${name}: the back key is thumb-sized, in the top left corner`, key.width >= 44 && key.height >= 44 && key.left < 96 && key.top < 140, `${Math.round(key.width)}x${Math.round(key.height)} at ${Math.round(key.left)},${Math.round(key.top)}`);
+  // Bottom left, under the thumb: beside the tabs, first in the room's bar, and on Quad at the foot of the page or of the board above the tray.
+  const under = key.game ? page.viewportSize().width < 860 : low;
+  const corner = key.left < 96 && (under ? key.foot >= 0 && key.foot <= (key.game ? 24 : 60) : key.top < 140);
+  check(`${name}: the back key is thumb-sized, in the ${under ? 'bottom' : 'top'} left corner`, key.width >= 44 && key.height >= 44 && corner, `${Math.round(key.width)}x${Math.round(key.height)} at ${Math.round(key.left)},${Math.round(key.top)}`);
   check(`${name}: the back key is a link to another page`, to !== '' && to !== found.path, `href ${key.href || '(none)'}`);
   if (!press) return;
   // A new player's practice round opens over the game; it is put away first, as a player would.
   const skip = page.locator('dialog[open] .quad-tutorial__skip');
   if (await skip.count()) await skip.click();
   const from = new URL(page.url());
-  const pressed = await page.locator('a.ac-back:visible, a.quad-back:visible, a.rm-round:visible').first().click({ timeout: 5000 }).then(() => true, () => false);
+  const pressed = await page.locator('a.ac-back:visible, a.quad-back:visible, a.rm-leave:visible').first().click({ timeout: 5000 }).then(() => true, () => false);
   const left = pressed && (await page.waitForURL((url) => url.pathname !== from.pathname || url.origin !== from.origin, { timeout: 8000 }).then(() => true, () => false));
   check(`${name}: pressing the back key leaves the page`, left, pressed ? `still at ${page.url()}` : 'the key could not be pressed: something covers it');
 }
@@ -376,6 +509,9 @@ try {
       if (url === '/start') continue; // walked step by step below
       await open(page, `${WEB}${url}`);
       await fits(page, `${url} (${who})`);
+      // The name in the tab, in the browser's list of ways back and read out on arrival: this page's own.
+      const name = await page.title();
+      check(`${url} (${who}) goes by its own name`, name !== '' && (name === HOME_NAME) === (new URL(page.url()).pathname === '/'), `"${name}" at ${page.url()}`);
       const broken = await brokenPictures();
       check(`${url} (${who}): every picture loads`, broken.length === 0, broken.slice(0, 6).join('\n       '));
       // Last, because it leaves the page. Pressed once per page, signed in: that is where every room opens.
@@ -412,111 +548,184 @@ try {
 
   // ---- The arcade's own promises, as a visitor's front door and as a player's tab ----------------------
   if (!ONLY || ONLY.includes('/') || ONLY.includes('/arcade')) {
-    for (const [who, context, url, pulse] of [
-      ['signed out', guest, '/', false],
-      ['signed in', player, '/arcade', false],
-      ['signed in, with the Quad Pulse card', player, '/arcade', true],
-    ]) {
+    const keepsPromises = async (who, context, url, { note = null, top = 'QUAD' } = {}) => {
       const page = await context.newPage();
-      if (pulse) await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PULSE_NEXT) }));
+      const card = NOTES[note];
+      if (card) await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ decisionId: 'e2e-layout', card }) }));
       for (const [width, height] of ARCADE_SIZES) {
         await page.setViewportSize({ width, height });
         await open(page, `${WEB}${url}`);
         // The slot's line and (signed in) the "what next" card come from the API after the page does.
         await page.locator('.ar-slot .ac-slot').waitFor({ timeout: 5000 }).catch(() => {});
-        if (pulse) await page.locator('.ac-whatnext--pulse').waitFor({ timeout: 5000 }).catch(() => {});
+        if (note) await page.locator('.ac-whatnext').waitFor({ timeout: 5000 }).catch(() => {});
+        // The card opens its own room and its character looks over the edge: measured once that is done.
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
         await sleep(300);
         // With the card, the page is also read the way every page is: nothing spilled, cut off or overlapping.
-        const problems = [...(pulse ? await auditLayout(page) : []), ...(await page.evaluate(arcadeProblems, { pulse }))];
+        const problems = [...(note ? await auditLayout(page) : []), ...(await page.evaluate(arcadeProblems, { note, top }))];
         walked += 1;
         check(`the arcade keeps its promises: ${url} (${who}) @${width}x${height}`, problems.length === 0, problems.join('\n       '));
         if (SHOTS && problems.length > 0) await page.screenshot({ path: `${SHOTS}/arcade-${slug(who)}-${width}x${height}.png`, fullPage: true });
       }
       await page.close();
-    }
+    };
+    await keepsPromises('signed out', guest, '/');
+    await keepsPromises('signed in, with no pixel today', player, '/arcade', { note: 'play' });
+    await keepsPromises('signed in, with pixels painted over', player, '/arcade', { note: 'lost' });
+    await keepsPromises('signed in, with an offer', player, '/arcade', { note: 'offer' });
+    await keepsPromises('signed in, with the Quad Pulse card', player, '/arcade', { note: 'pulse' });
+    // Any other game stands a drawn scene above its card instead of Quad's mural behind it.
+    const seen = await withGames({ quad: { enabled: false }, bracket: { enabled: true } }, async () => {
+      await keepsPromises('signed out, another game on top', guest, '/', { top: 'THE BRACKET' });
+      await keepsPromises('signed in, another game on top and an offer', player, '/arcade', { note: 'offer', top: 'THE BRACKET' });
+    });
+    check('the arcade was walked with another game on top', seen || !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to the file the API and the web app read, a copy of scripts/e2e-games.json');
   }
 
-  // ---- First run, step by step, as a new account sees it ---------------------------------------------
+  // ---- The how-to behind the streak card's "?" key: every card of it fits --------------------------------
+  if (!ONLY || ONLY.includes('/you')) {
+    const page = await player.newPage();
+    await open(page, `${WEB}/you`);
+    await page.getByRole('button', { name: 'How streaks work' }).click();
+    const sheet = page.locator('dialog.ht[open]');
+    await sheet.waitFor();
+    const words = await sheet.locator('.fd-card .fd-word').allTextContents();
+    for (let i = 0; i < words.length; i += 1) {
+      await sheet.locator('.ht-row').evaluate((el, n) => el.scrollTo({ left: n * el.clientWidth }), i);
+      // The card's scene plays as it arrives: measured once it has.
+      await sleep(250);
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+      await fits(page, `/you: how streaks work, ${words[i]}`);
+    }
+    check('every card of how streaks work was walked', words.length === 5, words.join(' > '));
+    await page.close();
+  }
+
+  // ---- First run, screen by screen: a visitor up to the code, then a new account to the end ------------
   if (!ONLY || ONLY.includes('/start')) {
+    /** Every screen of first run is one screen: at every size, nothing on it is up or down. */
+    const screen = async (on, name) => {
+      await on.locator('.st-slide--gone').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+      await on.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+      await fits(on, `/start: ${name}`);
+      const was = on.viewportSize();
+      for (const viewport of Object.values(SIZES)) {
+        await on.setViewportSize(viewport);
+        await sleep(200);
+        const over = await on.locator('.st-panel').evaluate((el) => el.scrollHeight - el.clientHeight);
+        check(`/start: ${name}: nothing to scroll to @${viewport.width}x${viewport.height}`, over <= 0, `${over}px`);
+      }
+      if (was) await on.setViewportSize(was);
+    };
+    const visitor = await guest.newPage();
+    await open(visitor, `${WEB}/start`);
+    await visitor.getByRole('heading', { name: 'One pixel is yours.' }).waitFor();
+    await screen(visitor, 'the pixel');
+    await visitor.getByRole('button', { name: 'I have an account' }).click();
+    await visitor.getByRole('heading', { name: 'Your seat is open.' }).waitFor();
+    await screen(visitor, 'the email');
+    await visitor.getByLabel('University email').fill('not an address');
+    await visitor.getByRole('button', { name: 'Email me a code' }).click();
+    await visitor.locator('.st-step .ac-notice').waitFor();
+    await screen(visitor, 'the email (not one)');
+    // The longest address there is to show, whole.
+    await visitor.getByLabel('University email').fill(`${'w'.repeat(48)}${run}@rutgers.edu`);
+    await visitor.getByRole('button', { name: 'Email me a code' }).click();
+    await visitor.getByRole('heading', { name: 'Check your email.' }).waitFor();
+    await screen(visitor, 'the code');
+    await visitor.getByLabel('Six-digit code from the email').fill('000000');
+    await visitor.locator('.st-step .ac-notice').waitFor();
+    await screen(visitor, 'the code (wrong)');
+    await visitor.close();
+
     const fresh = await signIn(browser, `new${run}`.slice(0, 20), false);
     const page = await fresh.newPage();
     const brokenPictures = pictures(page);
-    /** The tour is a reel: every card of it is a screen to fit. Returns the cards' poster words. */
-    const tour = async (on, who) => {
-      await open(on, `${WEB}/start`);
-      await on.locator('.fd-card').first().waitFor();
-      const stops = await on.locator('.fd-card .fd-word').allTextContents();
-      for (let i = 0; i < stops.length; i += 1) {
-        await on.locator('.fd').evaluate((el, n) => el.scrollTo({ top: el.querySelectorAll('.fd-card')[n].offsetTop }), i);
-        // The card's scene plays as it arrives: measured once it has.
-        await sleep(250);
-        await on.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-        await fits(on, `/start: the tour, ${stops[i]} (${who})`);
-      }
-      return stops;
-    };
-    // A visitor's tour ends on the way in.
-    const visitor = await guest.newPage();
-    const shown = await tour(visitor, 'signed out');
-    check("a visitor's tour was walked to the way in", shown.length === 8 && shown.at(-1) === 'Join', shown.join(' > '));
-    await visitor.close();
-    // A browser that has not seen the tour gets it first, ending where the account picks its name.
-    const stops = await tour(page, 'new account');
-    check("a new account's tour was walked", stops.length === 7, stops.join(' > '));
-    await page.getByRole('button', { name: 'Pick your name' }).click();
-    await page.locator('.st-progress').waitFor();
-    await fits(page, '/start: Pick your name (empty)');
-    // The longest name allowed, and one that is taken: the two widest states of the card and the hint.
+    await open(page, `${WEB}/start`);
+    await page.getByRole('heading', { name: 'Pick your name' }).waitFor();
+    await screen(page, 'Pick your name (empty)');
+    // The longest name allowed, and one that is taken: the two widest states of the sticker and the hint.
     await page.locator('#st-handle').fill('W'.repeat(24));
     await sleep(700);
-    await fits(page, '/start: Pick your name (24 characters)');
+    await screen(page, 'Pick your name (24 characters)');
     await page.locator('#st-handle').fill(me);
-    await page.locator('#st-name-hint').filter({ hasText: 'taken' }).waitFor({ timeout: 8000 });
-    await fits(page, '/start: Pick your name (taken)');
+    await page.locator('#st-name-hint').filter({ hasText: 'Taken' }).waitFor({ timeout: 8000 });
+    await screen(page, 'Pick your name (taken)');
     await page.locator('#st-handle').fill(`new${run}`.slice(0, 20));
-    await page.locator('#st-name-hint').filter({ hasText: 'is free' }).waitFor({ timeout: 8000 });
+    await page.locator('#st-name-hint').filter({ hasText: "It's yours." }).waitFor({ timeout: 8000 });
     await page.getByRole('button', { name: 'Continue' }).click();
     const seen = ['Pick your name'];
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 7; i += 1) {
       const heading = await page
-        .locator('.st-head h1, .ch-title h1') // the character maker fills the screen, so its heading is its own
-        .filter({ hasNotText: new RegExp(`^(${seen.join('|').replace(/\?/g, '\\?')})$`) })
+        .locator('.st-slide:not([inert]) .st-title, .ch-title h1') // the character maker fills the screen, so its heading is its own
+        .filter({ hasNotText: new RegExp(`^(${seen.join('|')})$`) })
         .first()
         .textContent({ timeout: 8000 })
         .catch(() => null);
       if (!heading) break;
-      seen.push(heading.trim());
-      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-      await fits(page, `/start: ${heading.trim()}`);
+      const here = heading.trim();
+      seen.push(here.startsWith("You're in") ? 'the last screen' : here);
+      if (seen.at(-1) !== 'Make it you') await screen(page, seen.at(-1));
       // The phone step cannot be skipped and needs a texted code; the platform suite walks past it.
-      if (heading.trim() === 'Verify your phone') break;
-      if (heading.trim() === 'Bring friends?') {
-        // The last screen of first run: the player in their seat.
-        await page.locator('.st-step').getByRole('button', { name: 'Done' }).click();
-        await page.locator('.st-tour-end').waitFor();
-        await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
-        await fits(page, '/start: the last screen');
-        seen.push('the last screen');
-        break;
-      }
-      if (heading.trim() === 'Pick your class') {
-        await page.locator('.st-class-go').click();
+      if (here === 'Verify your phone' || seen.at(-1) === 'the last screen') break;
+      if (here === 'Pick your class') {
+        await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
         await page.locator('.st-step .ac-notice').waitFor();
-        await fits(page, '/start: Pick your class (nothing picked)');
+        await screen(page, 'Pick your class (nothing picked)');
         await page.locator('.st-later').click();
-        await fits(page, '/start: Pick your class (every year)');
+        await screen(page, 'Pick your class (every year)');
         await page.locator('.st-year').last().click();
         await page.locator('.st-age-key').last().click();
-        await fits(page, '/start: Pick your class (answered)');
+        await screen(page, 'Pick your class (answered)');
       }
-      if (heading.trim() === 'Make it you') {
-        // Every tab of the character maker: its own set of pictures or colors.
-        for (const tab of await page.locator('.ch-tab').all()) {
-          await tab.click();
-          await fits(page, `/start: Make it you (${((await tab.textContent()) ?? '').trim()})`);
+      if (here === 'Make it you') {
+        // Every part of every group of the character maker, on a phone held sideways too.
+        const sizes = { ...SIZES, sideways: { width: 844, height: 390 } };
+        const word = async (tab) => ((await tab.textContent()) ?? '').trim();
+        for (const group of await page.locator('.ch-tabs > button').all()) {
+          await group.click();
+          const parts = await page.locator('.ch-parts > button').all();
+          if (parts.length === 0) await fits(page, `/start: Make it you (${await word(group)})`, [auditMaker, auditWayOut], sizes);
+          for (const part of parts) {
+            await part.click();
+            await fits(page, `/start: Make it you (${await word(group)}, ${await word(part)})`, [auditMaker, auditWayOut], sizes);
+          }
         }
+        const island = { top: 59, bottom: 34 };
+        const phone = await page.context().newCDPSession(page);
+        await phone.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: island.top, topMax: island.top, bottom: island.bottom, bottomMax: island.bottom } });
+        await page.setViewportSize({ width: 393, height: 852 });
+        for (const [group, part] of [['face', 'mouth'], ['clothes', 'top']]) {
+          await page.locator(`.ch-tabs [data-tab=${group}]`).click();
+          await page.locator(`.ch-parts [data-tab=${part}]`).click();
+          await sleep(500);
+          if (SHOTS) await page.screenshot({ path: `${SHOTS}/maker-island-${part}.png` });
+          const behind = await page.evaluate(auditIsland, island);
+          check(`/start: Make it you (${part}), under an iPhone's island`, behind.length === 0, behind.join('\n       '));
+        }
+        await phone.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+        await phone.detach();
+        await page.setViewportSize(SIZES.phone);
+        // And starting it from a photo, one screen at a time (docs/CHARACTER.md §4a).
+        await page.locator('.ch-tabs > button').first().click();
+        await page.getByRole('button', { name: 'Your photo' }).click();
+        const file = page.locator('.ch-selfie input[type=file]').last();
+        await file.setInputFiles({ name: 'words.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
+        await page.locator('.ch-selfie .ac-notice').waitFor();
+        await fits(page, '/start: Start from a photo (one that will not open)', [auditWayOut], sizes);
+        await file.setInputFiles({ name: 'painted.png', mimeType: 'image/png', buffer: paintedPhoto() });
+        await page.locator('.ch-frame--fit').waitFor();
+        await fits(page, '/start: Fit your face in the oval', [auditWayOut], sizes);
+        await page.getByRole('button', { name: 'Use this' }).click();
+        await page.locator('.ch-offered').waitFor();
+        await fits(page, '/start: Who is closest?', [auditWayOut], sizes);
+        await page.locator('.ch-selfie').getByRole('button', { name: 'Close' }).click();
       }
-      await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
+      if (here === 'Say what nobody else says.') {
+        await page.getByRole('button', { name: 'Pepperoni' }).click();
+        await screen(page, 'the daily (the answer everybody gave)');
+      }
+      await page.locator('.st-slide:not([inert]) .st-step, .ch-lead').getByRole('button', { name: /Skip|Continue/ }).first().click();
     }
     check('first run was walked to its last screen', seen.at(-1) === 'the last screen' || seen.at(-1) === 'Verify your phone', seen.join(' > '));
     const startPictures = await brokenPictures();

@@ -84,11 +84,26 @@ describe('the way to You', () => {
     expect(tab(renderToStaticMarkup(<BarEnd />), '/you')).not.toContain('aria-current');
   });
 
+  it('carries the way back first in the tab bar on every page that is not a tab or You, and never on one that is', () => {
+    player = ada('participant');
+    const links = (): (string | undefined)[] => [...renderToStaticMarkup(<TabBar />).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    for (const [path, up] of [['/shop', '/you'], ['/settings', '/you'], ['/daily', '/arcade'], ['/guilds/owls', '/guilds']] as const) {
+      pathname = path;
+      expect(links(), path).toEqual([up, '/feed', '/arcade', '/room']);
+      expect(tab(renderToStaticMarkup(<TabBar />), up), path).toContain('aria-label="Back"');
+    }
+    for (const path of ['/feed', '/arcade', '/you']) {
+      pathname = path;
+      expect(links(), path).toEqual(['/feed', '/arcade', '/room']);
+    }
+  });
+
   it('leaves the arcade lit in each of its games, so every door of the hub opens on a lit bar', () => {
     player = ada('participant');
     for (const path of ['/daily', '/rps', '/rps/cup', '/hunt', '/bracket', '/valentine']) {
       pathname = path;
-      const tabs = renderToStaticMarkup(<TabBar />);
+      // The back key of a game leads to the arcade too; the tab is the one after it.
+      const tabs = renderToStaticMarkup(<TabBar />).replace(/<a class="ac-back".*?<\/a>/, '');
       expect(tab(tabs, '/arcade'), path).toContain('aria-current="true"');
       expect(tab(tabs, '/arcade'), path).toContain('data-lit');
       expect(tab(tabs, '/feed'), path).not.toContain('aria-current');

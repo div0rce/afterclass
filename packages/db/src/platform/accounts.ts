@@ -29,9 +29,16 @@ export interface AccountRow {
   /** The profile look as stored: names from @quad/core's lists, or null. */
   readonly profileColor: string | null;
   readonly profileCard: string | null;
+  /** Their character as drawn, from the same read as `characterMade`, so the two never disagree. */
+  readonly look: string;
   /** False until they have made their own character; until then they are drawn as a starting one. */
   readonly characterMade: boolean;
+  /** Where they said they live: a hall's id, `none`, or null when they have not been asked. Private: the room decides who is sent it. */
+  readonly hall: string | null;
 }
+
+/** The character a player is drawn as: the one they made, or the starting one their name gives. */
+const drawnLook = (look: string | null, handle: string): string => (character.isLook(look) ? look : character.called(handle));
 
 /**
  * What an account last said about its age. "Under 18" wins while it is set: a later checkout box
@@ -74,7 +81,7 @@ export interface CardRow {
   readonly userId: string;
   readonly handle: string;
   readonly displayName: string | null;
-  /** Their character: the one they made, or the starting one their id gives. Always a valid look. */
+  /** Their character: the one they made, or the starting one their name gives. Always a valid look. */
   readonly look: string;
   readonly frame: unknown;
   readonly banner: unknown;
@@ -119,7 +126,7 @@ export function accounts(db: Db) {
         rivalEmailOffAt: true, rivalInboxOffAt: true, weeklyEmailOffAt: true,
         profileVisibility: true, friendRequestPolicy: true, activityVisibility: true, referralCode: true,
         graduationYear: true, adultAttestedAt: true, minorSaidAt: true, instagramHandle: true,
-        profileColor: true, profileCard: true, look: true,
+        profileColor: true, profileCard: true, look: true, hall: true,
       },
     });
     if (!u || !u.publicHandle || !u.referralCode) return null;
@@ -143,7 +150,9 @@ export function accounts(db: Db) {
       instagram: u.instagramHandle,
       profileColor: u.profileColor,
       profileCard: u.profileCard,
+      look: drawnLook(u.look, u.publicHandle),
       characterMade: character.isLook(u.look),
+      hall: u.hall,
     };
   }
 
@@ -187,6 +196,11 @@ export function accounts(db: Db) {
       if (isUniqueViolation(e)) return { kind: 'handle_taken' };
       throw e;
     }
+  }
+
+  /** Save where a player said they live. The caller has checked it is a hall of their campus, or `none`. */
+  async function saveHall(userId: string, hall: string): Promise<void> {
+    await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' } }, data: { hall } });
   }
 
   /** Save the character a player made. The caller has checked it is a look (`character.parse`). */
@@ -243,7 +257,7 @@ export function accounts(db: Db) {
         userId: u.id,
         handle: u.publicHandle,
         displayName: u.displayName,
-        look: character.isLook(u.look) ? u.look : character.starter(u.id),
+        look: drawnLook(u.look, u.publicHandle),
         frame: bySlot.get(`${u.id}:frame`) ?? null,
         banner: bySlot.get(`${u.id}:banner`) ?? null,
         title: typeof titleArt?.text === 'string' ? titleArt.text : null,
@@ -275,5 +289,5 @@ export function accounts(db: Db) {
     return db.user.count({ where: { id: { in: [...userIds] }, isSynthetic: false } });
   }
 
-  return { ensureDefaults, get, update, saveLook, findByHandle, markOnboarded, cards, nameless, isSynthetic, countReal };
+  return { ensureDefaults, get, update, saveLook, saveHall, findByHandle, markOnboarded, cards, nameless, isSynthetic, countReal };
 }

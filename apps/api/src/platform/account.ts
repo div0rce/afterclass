@@ -28,7 +28,9 @@ export async function accountResponse(platform: Platform, account: domain.Accoun
   const tenant = listTenants().find((t) => t.id === account.tenantId);
   return {
     authenticated: true,
-    card: toCard(card),
+    // The look comes from the row that says whether they made it. The card is a second read, and a
+    // save landing between the two would answer "made" beside the old look.
+    card: { ...toCard(card), look: row.look },
     role: account.role,
     university: { slug: tenant?.slug ?? '', title: tenant ? universityName(tenant) : '' },
     joinedAt: row.joinedAt.toISOString(),

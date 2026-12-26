@@ -1,0 +1,6 @@
+# The building round a room is the hall its player lives in, on its block, under the campus's real sky (asked for Dec 25).
+# The room has a key that steps back to see the hall, a key that asks where you live, and a row for it under Door.
+/room
+/room/*
+# The privacy policy says what is kept about the hall and who sees it.
+/privacy

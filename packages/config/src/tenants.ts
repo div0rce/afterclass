@@ -27,6 +27,7 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
     termCadence: 'semester',
     status: 'active',
     timeZone: 'America/New_York',
+    place: { lat: 40.5, lon: -74.45, station: 'KSMQ' },
     // The spring 2027 launch (docs/LAUNCH_PLAN.md): classes start Jan 19 and spring recess starts
     // Mar 13 on the university's academic calendar. The bar is read four weeks in.
     launch: {
@@ -41,6 +42,14 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
         { path: 'livi', name: 'Livingston' },
         { path: 'cac', name: 'College Ave' },
         { path: 'cook', name: 'Cook/Douglass' },
+      ],
+      // `windows` is how many the hall's drawing has (apps/web/src/platform/blackout-halls.json; a test holds them equal).
+      // One hall a zone to start with: 150 players over every hall on campus would leave each one dark.
+      blackout: [
+        { zone: 'busch', art: 'busch', windows: 105 },
+        { zone: 'livi', art: 'livi', windows: 37 },
+        { zone: 'cac', art: 'cac', windows: 68 },
+        { zone: 'cook', art: 'cook', windows: 72 },
       ],
     },
     // The university's fall 2026 routes: LX is College Ave and Livingston, H is College Ave and

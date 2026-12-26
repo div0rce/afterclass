@@ -1,0 +1,4 @@
+# Start a character from a photo (mous, Dec 24): Start in the maker, and the maker's step in first run, now begin with "Your photo", which moves the starting people along by one.
+/character
+/start
+/privacy

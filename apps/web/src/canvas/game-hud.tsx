@@ -2,24 +2,32 @@
 // and the rules sheet. They only draw what the server said (game.ts decides the words); the practice
 // round draws the same pieces from the same rules, so what a player learns there is what they get.
 import { gameplay } from '@quad/core';
+import { runs } from '@/platform/pixels';
 import { formatCountdown } from './cooldown';
 import { batteryLabel, pipFills, type Banner, type Game, type Me } from './game';
 
+/** The charges you hold, and the clock on the next one while any is out. */
 export function Battery({ me, now }: { readonly me: Me; readonly now: number }): React.ReactElement {
   const wait = me.nextChargeAt !== null && me.charges < me.cap ? formatCountdown(Math.max(1000, me.nextChargeAt - now)) : '';
   return (
-    <div className="quad-battery" role="img" aria-label={batteryLabel(me, now)}>
+    <span className="quad-battery" role="img" aria-label={batteryLabel(me, now)}>
       <span className="quad-battery__pips">
         {pipFills(me, now).map((fill, i) => (
           // Every charge on its way back fills on its own timer.
           <span key={i} className="quad-pip" data-on={fill >= 1 ? '' : undefined} style={fill > 0 && fill < 1 ? ({ '--fill': fill } as React.CSSProperties) : undefined} />
         ))}
       </span>
-      <span className="quad-battery__time">{wait ? `+1 in ${wait}` : 'Full'}</span>
-      {me.rally && <span className="quad-battery__tag">Rally</span>}
-    </div>
+      {(wait || me.rally) && <span className="quad-battery__time">{[me.rally ? 'Rally' : '', wait].filter(Boolean).join(' ')}</span>}
+    </span>
   );
 }
+
+/** What each power-up looks like in the hand: a bolt, a block of pixels, a shield. */
+const SLOT_ART: Readonly<Record<gameplay.PowerupKind, readonly string[]>> = {
+  second_wind: ['......###..', '.....###...', '....###....', '...###.....', '..#######..', '.....###...', '....###....', '...###.....', '..###......', '..#........', '...........'],
+  burst: ['###.###.###', '###.###.###', '###.###.###', '...........', '###.###.###', '###.###.###', '###.###.###', '...........', '###.###.###', '###.###.###', '###.###.###'],
+  shield: ['.#########.', '.#########.', '.####.####.', '.####.####.', '.##.....##.', '.####.####.', '.####.####.', '..#######..', '..#######..', '...#####...', '.....#.....'],
+};
 
 const SLOT_HINT: Readonly<Record<gameplay.PowerupKind, string>> = {
   second_wind: 'one charge back now',
@@ -50,11 +58,14 @@ export function PowerupSlots({
           className="quad-slot"
           data-kind={kind}
           aria-pressed={armed === slot}
+          aria-label={gameplay.POWERUP_NAMES[kind]}
           title={`${gameplay.POWERUP_NAMES[kind]}: ${SLOT_HINT[kind]}`}
           disabled={disabled}
           onClick={() => onArm(armed === slot ? null : slot)}
         >
-          {gameplay.POWERUP_NAMES[kind]}
+          <svg aria-hidden width="33" height="33" viewBox="0 0 11 11" shapeRendering="crispEdges">
+            <path d={runs(SLOT_ART[kind], (ch) => ch === '#')} fill="currentColor" />
+          </svg>
         </button>
       ))}
     </div>

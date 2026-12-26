@@ -1552,7 +1552,7 @@
       "id": "room",
       "kind": "feature",
       "decision": "test",
-      "because": "The spring plan's third surface (M27): the thing a player keeps. Every other feature gives items, and until now an item had nowhere to stand; the room gives drops, the shop and the calendar a place to show. It costs five small tables and one branch in the ledger (a loan is paid from play). The first weeks read room/placed and room/visited against the hit bar on Feb 15.",
+      "because": "The spring plan's third surface (M27): the thing a player keeps. Every other feature gives items, and until now an item had nowhere to stand; the room gives drops, the shop and the calendar a place to show. It costs five small tables and one branch in the ledger (a loan is paid from play). The first weeks read room/placed and room/visited against the hit bar on Feb 15. The building is drawn as the hall a player says they live in, under the campus's real sky (ADR-0037): the same routes, one column, and a public weather station read by the server.",
       "evidence": [
         {
           "file": "docs/ROOM.md",
@@ -1572,6 +1572,9 @@
         ],
         "modules": [
           "makeRoomRoutes"
+        ],
+        "env": [
+          "WEATHER"
         ]
       },
       "deployed": null
@@ -1763,6 +1766,61 @@
         "metadata": [
           "(platform)/valentine/opengraph-image.tsx",
           "(platform)/valentine/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "passing",
+      "kind": "feature",
+      "decision": "build",
+      "because": "The owner asked for games made of the people you walk past (Dec 25). This is only the part every such game needs: a pass between two nearby players, with its privacy rules settled before any phone runs it. No player can turn it on until its ask screen ships, so nothing is collected yet. What would end it: the two-phone test in docs/PASSING.md section 8 showing an open app cannot sweep up the pocketed phones round it.",
+      "evidence": [
+        {
+          "file": "docs/PASSING.md",
+          "has": "an open app sweeps up the phones around it"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-passing.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/passing-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makePassingRoutes"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "blackout",
+      "kind": "feature",
+      "decision": "build",
+      "because": "The owner picked it as the launch week's event: every hall starts dark and whoever shows up that day lights a window, so a first visit in launch week shows real people being there instead of an empty arcade. The nights are counted from accounts and active days that are stored already; it adds two small tables (one pick a player, one result a campus) and one write route, pays nothing, and is off until an operator turns it on. Whether it brings the first week's players back is read against the hit bar.",
+      "evidence": [
+        {
+          "file": "docs/BLACKOUT.md",
+          "has": "Nobody owns a window."
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-blackout.integration.test.ts"
+        },
+        {
+          "file": "apps/web/src/platform/blackout.test.tsx"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "blackout"
+        ],
+        "modules": [
+          "makeBlackoutRoutes"
+        ],
+        "metadata": [
+          "(platform)/blackout/opengraph-image.tsx",
+          "(platform)/blackout/twitter-image.tsx"
         ]
       },
       "deployed": null

@@ -165,7 +165,7 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | POST | `/api/v1/store/claim` | participant | account | — | `SeasonClaimResponse {tickets, items}`: what every reached, unclaimed tier granted now (the pass track only with a paid pass) | 401,409 (no season to claim from),429 | `PAYMENTS` §11 |
 | POST | `/api/v1/plus/webhook` | Stripe signature (`Stripe-Signature`, HMAC-SHA256, 5-minute tolerance) | none | a Stripe event, raw JSON up to 1 MiB | `{received: true}`; each event id handled once; the subscription is read fresh from Stripe and stored | 400 (bad or stale signature),422,503 (not configured, or Stripe unreachable: Stripe retries) | `PAYMENTS` §5 |
 | GET | `/api/v1/account/onboarding` | participant | account | — | `OnboardingResponse` (with `years`, the graduation years first run offers) | 401 | `FRONTEND` §9b |
-| PUT | `/api/v1/account/character` | participant | account | `{ look }`: 39 characters, one pick each | `{ look }`, as saved | 401,409 (`{reason: 'name_required'}`),422 (not a character),429 (60 per hour) | `CHARACTER` §2 |
+| PUT | `/api/v1/account/character` | participant | account | `{ look }`: 39 or 40 characters, one pick each ([CHARACTER.md](CHARACTER.md) §2) | `{ look }`, as saved | 401,409 (`{reason: 'name_required'}`),422 (not a character),429 (60 per hour) | `CHARACTER` §2 |
 | POST | `/api/v1/account/onboarding/complete` | participant | account | `{ next? }` | `CompleteOnboardingResponse` | 401,409 (`{reason: 'name_required'}` while the account is under the name it was created with, §12a "A name first"; no verified phone, where texts are configured; `{reason: 'details_required'}` when a first run has no graduation year or age answer yet, `PROFILES` §5a),429 | `FRONTEND` §9b |
 | GET | `/api/v1/tutorials/{gameId}` | participant | account | — | `TutorialResponse` | 401,404 | `FRONTEND` §9b |
 | POST | `/api/v1/tutorials/{gameId}/complete` | participant | account | `{ version }` | `CompleteTutorialResponse` | 401,404,409,422,429 | `FRONTEND` §9b |
@@ -254,7 +254,7 @@ The pages send such an account back to first run (`FRONTEND.md` §9b); this rule
 | DELETE | `/api/v1/friends/{username}` | — | — | 404 |
 | POST | `/api/v1/friends/{username}/invite` | `{gameId}` | 201, or 200 `{status:'already'}` (one per friend, per game, per day) | 403, 404 |
 | PUT, DELETE | `/api/v1/blocks/{username}` | — | — | 404 |
-| GET | `/api/v1/guilds?q=` | optional search | `GuildsResponse` (list, your guild, your invitations, founding cost) | — |
+| GET | `/api/v1/guilds?q=` | optional search | `GuildsResponse` (list, your guild, your invitations, founding cost, how a week is scored) | — |
 | POST | `/api/v1/guilds` | `CreateGuildCommand` | 201 `{slug}` | 409 (name or tag taken, already in a guild, not enough tickets), 422 (including an emblem color the guild's level has not unlocked) |
 | GET | `/api/v1/guilds/{slug}` | — | `GuildDetail` (requests, invitations and the log only for those allowed to see them). `progression`: `{ xp, level, nextLevelXp, streak, challenge: { target, members, met }, weeks: [{ weekStart, score, rank, challengeMet }] (last 12 closed weeks, newest first), podiums }`; `trophies` holds `{ kind: 'event', event, title, rank, at }` and `{ kind: 'week', rank, at }` (a top-three closed week, `at` its Monday). See `LEADERBOARDS.md` §13 | 404 |
 | PATCH | `/api/v1/guilds/{slug}` | `UpdateGuildCommand` | — | 403, 409, 422 (including an emblem color above the guild's level) |
@@ -396,6 +396,15 @@ Fourteen days of cards, then one match (`VALENTINE.md`). While the game is off o
 | POST | `/api/v1/valentine/leave` | participant | own account | — | 204; deletes their answers, entry and match in every season, whether or not the game is on | 401,429 | `VALENTINE` §5 |
 | GET | `/api/v1/staff/valentine` | moderator | own university | — | `ValentineDesk` (counts, and how the pairing went; no names) | 401,403 | `VALENTINE` §8 |
 
+### 12.3a4 Afterclass: Blackout
+
+The launch week's event: every hall starts dark and whoever shows up lights it (`BLACKOUT.md`). Until it is on, and at a campus with none, every route answers `404`. A signed-in player reads and picks at their own campus. A visitor may read a campus named by slug (`campus`).
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/blackout` | participant, or a visitor with `?campus=` | own or named university | — | `BlackoutView` (soon, on or over; each side's players and lit windows; `mine` only for a signed-in player) | 404,429 | `BLACKOUT` §2 |
+| POST | `/api/v1/blackout/side` | participant | own university | `{zone}` | `BlackoutView` | 401,404,409 (`picked`, `over`),422,429 | `BLACKOUT` §3 |
+
 ### 12.3b Afterclass: the daily game
 
 Five prompts a day, scored by how rare each answer is and settled at the campus's midnight (`DAILY.md`). Until the game is on at the campus, every route answers `404`. A signed-in player plays at their own campus. A visitor names a campus by slug (`campus`) and holds a guest token (`guest`, 32 URL-safe characters, minted by `start`); there is no default campus.
@@ -464,28 +473,37 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | DELETE | `/api/v1/push` | account | self | — | `{available, publicKey, on, earned}` | 401,429 | `NOTIFICATIONS` §14 |
 | POST | `/api/v1/push/leave` | account | self | `{endpoint}` | 204 | 401,422,429 | `NOTIFICATIONS` §14 |
 | POST | `/api/v1/push/here` | account | self | `{endpoint}` | `{here}` | 401,422,429 | `NOTIFICATIONS` §14 |
+| GET | `/api/v1/passing` | account | self | — | `PassingState`: `{on, needs}`; `needs` is `age` until the player has said they are 18 or older, else null | 401,429 | `PASSING` §3 |
+| POST | `/api/v1/passing` | account | self | — | `PassingState`. Turns passing on | 401,409 `age`,429 | `PASSING` §3 |
+| DELETE | `/api/v1/passing` | account | self | — | `PassingState`. Turns it off and deletes the player's codes | 401,429 | `PASSING` §3 |
+| POST | `/api/v1/passing/codes` | account | self | — | `CodesResponse`: the two Bluetooth ids and 96 codes of 15 minutes each, the same ones when asked again. 30 an hour | 401,409 `off`,429 | `PASSING` §2 |
+| POST | `/api/v1/passing/heard` | account | self | `{heard: [{code, at}]}`, 200 at most | `204` whatever matched. 120 an hour | 401,422,429 | `PASSING` §2 |
+| GET | `/api/v1/passing/passed` | account | self | — | `PassedResponse`: `{passed: [{player, day, days}]}`, today's and yesterday's shown passes | 401,429 | `PASSING` §4 |
 | POST | `/api/v1/app/installed` | account | self | — | 204 | 401,429 | `NOTIFICATIONS` §14, `ANALYTICS` §13.1 |
 | GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`) | 401,429 | `FEED` §7 |
 | POST | `/api/v1/feed/mix/:id` | account | own card | `{ms?, done?, less?}` | 204 | 401,404,422,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/reset` | account | self | — | 204 | 401,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/sponsor/{id}/seen` | account | own served card | — | 204, adding one `sponsor_view` the first time. 120 a minute | 401,404,429 | `FEED` §11, `SPONSORS` §11 |
+| GET | `/api/v1/quick` | account | self | — | `QuickHome` (`open`, `left`: the hands left today). 120 a minute | 401,429 | `FEED` §7.6 |
 | POST | `/api/v1/quick` | account | self, own university | `{moves}` (three of `rock`, `paper`, `scissors`) | `QuickResponse` (`state`, `mine`, `left`; when `played` also `theirs`, `opponent`, `score`) | 401,404,409,422,429 | `FEED` §7.6 |
 | POST | `/api/v1/moments/:id/try` | account | self, own university | `{moves}` (three throws, or as many as the match has left), or `{}` | `TryResponse` (`outcome`, `tally`, `reveal`) | 401,404,409,422,429 | `MOMENTS`, `FEED` §7.14 |
 
 ### 12.3e Afterclass: the room
 
-A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`ROOM.md`).
+A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`ROOM.md`). A drawing here may be `fine: 2` (two of its cells to one of the room) and bring a `shadow` and a `light` (`ROOM` §2c, §3). Answers over 8 KB are gzipped for a caller that takes it.
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/room` | account | self | — | `RoomView` (made with the starter set on the first read). Each piece in `standing` has its `turn` and its size facing that way; furniture in `items` carries all four sides (`art.turns`), here and nowhere else (`ROOM` §3). `own.neighbors` is the friends in the building under the room, `{card, floor, lit}`, highest floor first (`ROOM` §2a); `own.party` the party on today and its favor (§9a); `own.showcase` and `own.week` the room of the week (§9b); `own.kept` the terms kept (§9c) | 401,404,429 | `ROOM` §1, §4 |
-| GET | `/api/v1/rooms/{handle}` | account | own university | — | `RoomView` (`instagram` when the owner shows one; `building` `{floor, me, home, neighbors}` when the room has a floor in the caller's own building: the floor, the caller's card and room as it stands, and the caller's friends by floor, `ROOM` §2a), or `RoomClosed` `{closed, owner}` when the caller may not come in | 401,404 (no such player, or blocked),429 | `ROOM` §7, §8 |
-| PUT | `/api/v1/room/placements/{itemId}` | account | own room | `{surface, x, y, turn?}` or `{auto: true}`. `x` and `y` are in tiles, in quarters of one on the floor and the loft and whole elsewhere; `turn` is 0 to 3, furniture only. Left out, a piece faces as it is sold | `{itemId, surface, x, y, turn}` | 401,404 (not owned),409 (taken, no loft, no space, listed on the market),422,429 | `ROOM` §2, §5 |
+| GET | `/api/v1/room` | account | self | — | `RoomView` (made with the starter set on the first read). Each piece in `standing` has its `turn` and its size facing that way; furniture in `items` carries all four sides (`art.turns`), here and nowhere else (`ROOM` §3). `own.neighbors` is the friends in the building under the room, `{card, floor, lit}`, highest floor first (`ROOM` §2a); `own.party` the party on today and its favor (§9a); `own.weekly` whether this room can be picked for room of the week and `own.week` whose it is (§9b); `own.kept` the terms kept (§9c); `own.hall` the hall picked (null until answered, `none` for rather not say) and `own.hallSeenBy` `friends` or `me`. `hall` `{id, name, zone, near?, look}` is the hall the building is drawn as, and `sky` the campus's own (`ROOM` §2b) | 401,404,429 | `ROOM` §1, §4 |
+| GET | `/api/v1/rooms/{handle}` | account | own university | — | `RoomView` (`instagram` when the owner shows one; `building` `{floor, me, home, neighbors}` when the room has a floor in the caller's own building: the floor, the caller's card and room as it stands, and the caller's friends by floor, `ROOM` §2a; `hall` is the owner's only for a friend of an owner who said they are 18 or over, and otherwise the caller's own), or `RoomClosed` `{closed, owner}` when the caller may not come in | 401,404 (no such player, or blocked),429 | `ROOM` §7, §8 |
+| PUT | `/api/v1/room/placements/{itemId}` | account | own room | `{surface, x, y, turn?}` or `{auto: true}`. `x` and `y` are in tiles, in quarters of one, and on the corkboard whole slots; `turn` is 0 to 3, furniture only. Left out, a piece faces as it is sold | `{itemId, surface, x, y, turn}` | 401,404 (not owned),409 (taken, no loft, no space, listed on the market),422,429 | `ROOM` §2, §5 |
+| GET | `/api/v1/room/shop` | account | self | — | `{items}`: what is for sale that a room can hold and the caller does not own, what leaves the shop soonest first and then the cheapest. Each has its `price` in tickets, all four sides (`art.turns`) so it can be tried, and `left` (a limited one) or `until` (a seasonal one). Buying is `POST /api/v1/shop/{id}/buy` | 401,429 | `ROOM` §5a |
 | DELETE | `/api/v1/room/placements/{itemId}` | account | own room | — | 204 | 401,404,429 | `ROOM` §5 |
 | POST | `/api/v1/room/clear` | account | own room | — | `{cleared}` | 401,404,429 | `ROOM` §5 |
 | PUT | `/api/v1/room/floor`, `/api/v1/room/wallpaper` | account | own room | `{itemId}` (null lifts it) | `{kind, itemId}` | 401,404 (not owned),422,429 | `ROOM` §2 |
 | PUT | `/api/v1/room/entry` | account | own room | `{entry}` (`friends`, `campus`, `nobody`) | `{entry}` | 401,404,422,429 | `ROOM` §7 |
-| PUT | `/api/v1/room/showcase` | account | own room | `{on}` (boolean) | `{on}`: the room is up for room of the week, or not | 401,404,422,429 | `ROOM` §9b |
+| GET | `/api/v1/room/halls` | account | own university | — | `{halls}`: every hall of the caller's campus, the same for everyone | 401,429 | `ROOM` §2b |
+| PUT | `/api/v1/room/hall` | account | own room | `{hall}` (an id from the list, or `none`) | `{hall}` | 401,404,422,429 | `ROOM` §2b |
 | GET | `/api/v1/room/kept/{term}` | account | self | — | `RoomView` of the room as it was kept for a term label (`S27`), with `keptOn` and `mine: false` | 401,404,429 | `ROOM` §9c |
 | POST | `/api/v1/room/loans` | account | own room | `{expansion}` (`loft`, then `nook`) | `RoomLoan` (201) | 401,404,409 (have it, a loan is open, loft first),422,429 | `ROOM` §6 |
 | POST | `/api/v1/rooms/{handle}/stamp` | account | a room the caller may enter | `{stamp}` | `{stamp}` (201) | 401,403 (may not come in),404,409 (own room, already stamped),422,429 | `ROOM` §8 |

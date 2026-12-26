@@ -112,7 +112,7 @@ describe('links players paste to each other', () => {
 
   it('an address that is not a username gets the Afterclass card and the root head', async () => {
     const { cardHandle } = await import('./cards');
-    for (const bad of ['', 'a b', '<script>', 'x'.repeat(33), '../etc']) expect(cardHandle(bad)).toBe('');
+    for (const bad of ['', 'a b', '<script>', 'x'.repeat(25), '../etc']) expect(cardHandle(bad)).toBe('');
     // Names no account may take: a branded card would vouch for whoever pasted the link.
     for (const taken of ['support', 'Admin', 'a_d_m_i_n']) expect(cardHandle(taken)).toBe('');
     expect(cardHandle('scarlet_knight.2029')).toBe('scarlet_knight.2029');
@@ -138,6 +138,7 @@ describe('links players paste to each other', () => {
       ['rps', () => import('@/app/(platform)/rps/opengraph-image')],
       ['drops', () => import('@/app/(platform)/drops/opengraph-image')],
       ['drop', () => import('@/app/(platform)/d/[code]/opengraph-image')],
+      ['blackout', () => import('@/app/(platform)/blackout/opengraph-image')],
     ] as const) {
       expect(await png(await (await load()).default(), name)).toEqual({ width: 1200, height: 630, type: 'image/png' });
     }
@@ -148,7 +149,7 @@ describe('links players paste to each other', () => {
     const titles = await Promise.all([
       import('@/app/(platform)/daily/page'), import('@/app/(platform)/feed/page'), import('@/app/(platform)/hunt/page'), import('@/app/(platform)/bracket/page'),
       import('@/app/(platform)/drops/page'), import('@/app/(platform)/wrapped/page'), import('@/app/(platform)/guilds/[slug]/layout'), import('@/app/(platform)/rps/layout'), import('@/app/(platform)/d/[code]/layout'),
-      import('@/app/(platform)/valentine/page'),
+      import('@/app/(platform)/valentine/page'), import('@/app/(platform)/blackout/page'),
     ]).then((pages) => pages.map((p) => String(p.metadata.openGraph?.title)));
     for (const title of titles) {
       expect(title).not.toMatch(/·|undefined/);
@@ -162,12 +163,14 @@ describe('page head', () => {
     vi.stubEnv('AFTERCLASS_PLATFORM_HOST', 'afterclass.lol');
     vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');
     try {
-      const { siteMetadata } = await import('./site-metadata');
+      const { siteMetadata, HOME_TITLE } = await import('./site-metadata');
       const platform = siteMetadata('afterclass.lol', 'http');
       expect(platform.metadataBase?.href).toBe('https://afterclass.lol/');
       // The shared title is the page's own name: the site's goes out once, as og:site_name.
       expect(platform.openGraph).toMatchObject({ siteName: 'Afterclass', title: 'New game every week' });
-      expect(platform.title).toMatchObject({ default: 'Afterclass · New game every week' });
+      // No default name on Afterclass: it would sit in front of the <title> each room sets, and win.
+      expect(HOME_TITLE).toBe('Afterclass · New game every week');
+      expect(platform.title).toEqual({ default: '', template: '%s · Afterclass' });
       expect(platform.twitter).toMatchObject({ card: 'summary_large_image' });
       const quad = siteMetadata('quad.afterclass.lol', null);
       expect(quad.metadataBase?.href).toBe('https://quad.afterclass.lol/');

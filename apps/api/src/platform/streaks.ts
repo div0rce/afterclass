@@ -3,7 +3,7 @@
 // buys freezes. Every ticket goes through the ledger under a key naming what paid it, so nothing is
 // paid twice however often a play is reported. Tickets only: no money is taken here (ADR-0015).
 import type { FastifyPluginAsync } from 'fastify';
-import { platform as contracts } from '@quad/core';
+import { platform as contracts, type tenant } from '@quad/core';
 import { listTenants } from '@quad/config';
 import type { LedgerInput } from '@quad/db';
 import { readIdempotencyKey } from '../routes/idempotency.js';
@@ -14,6 +14,11 @@ import type { Play } from './play.js';
 /** The campus clock a university's day follows. A tenant that names none runs on UTC. */
 export function campusZone(tenantId: string): string {
   return listTenants().find((t) => t.id === tenantId)?.timeZone ?? 'UTC';
+}
+
+/** Where the campus is, for its sunrise and sunset. A tenant that says nothing is put on the zero meridian, 40 degrees north. */
+export function campusPlace(tenantId: string): tenant.CampusPlace {
+  return listTenants().find((t) => t.id === tenantId)?.place ?? { lat: 40, lon: 0 };
 }
 
 const dailyLabel = (count: number): string => (count === 1 ? 'Play any Afterclass game' : `Score ${count} points today on any game`);
@@ -54,7 +59,10 @@ export function streakView(row: contracts.StreakState, tenantId: string, now: Da
     ...view,
     maxFreezes: rules.maxFreezes,
     freezePrice: rules.freezePrice,
+    freezeEvery: rules.freezeEvery,
     comebackTickets: rules.comeback,
+    comebackAfterDays: rules.comebackAfterDays,
+    comebackCooldownDays: rules.comebackCooldownDays,
     day,
     endsAt: contracts.nextMidnight(now, zone).toISOString(),
     timeZone: zone,

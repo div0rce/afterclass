@@ -44,6 +44,7 @@ The games and the player-facing systems around them.
 - [CHARACTER.md](CHARACTER.md): Characters (the person every player styles: the picks, the art, the maker, the icons put away)
 - [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
 - [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
+- [BLACKOUT.md](BLACKOUT.md): Blackout (launch week's event: dark halls, lit by whoever shows up that day)
 - [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, then one match; the pairing engine, what a match sees, and when it is deleted)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
@@ -144,4 +145,5 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0034-sentinel-staff-triage.md](adr/0034-sentinel-staff-triage.md): ADR-0034: Sentinel, Staff Triage on Versioned Policies, Measured against Staff Alone
 - [0035-playable-moments.md](adr/0035-playable-moments.md): ADR-0035: Playable Moments: What a Finished Game Leaves for the Next Player
 - [0036-valentine-opt-in-and-deleted.md](adr/0036-valentine-opt-in-and-deleted.md): ADR-0036: Valentine Matches Only Those Who Join, Shows a Match What They Chose, and Is Deleted
+- [0037-the-hall-a-player-lives-in.md](adr/0037-the-hall-a-player-lives-in.md): ADR-0037: The Hall a Player Lives In
 - [0045-the-brain.md](adr/0045-the-brain.md): ADR-0045: The Brain: Every Homepage Move Scored in Cents over Thirty Days

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { passing } from '@quad/core';
 
@@ -16,18 +17,25 @@ describe('beacon codes', () => {
     expect(() => passing.codeFrom(new Uint8Array(15))).toThrow(RangeError);
     for (const bad of ['', 'xyz', code(1).toUpperCase().replace('0', 'G'), code(1) + '0', 7, null]) expect(passing.isCode(bad)).toBe(false);
   });
-  it('are issued for this slot and the eleven after it', () => {
+  it('are issued for this slot and the rest of a day after it', () => {
     const slots = passing.issueSlots(now);
     expect(slots).toHaveLength(passing.CODES_PER_ISSUE);
     expect(slots[0]?.toISOString()).toBe('2027-02-01T15:00:00.000Z');
-    expect(slots[11]?.toISOString()).toBe('2027-02-01T16:50:00.000Z');
+    expect(slots[1]?.toISOString()).toBe('2027-02-01T15:15:00.000Z');
+    expect(slots.at(-1)?.toISOString()).toBe('2027-02-02T14:45:00.000Z');
   });
   it('count while their slot lasts and two minutes either side, and no longer', () => {
     const slot = at('2027-02-01T15:00:00Z');
     expect(passing.codeGoodAt(slot, at('2027-02-01T14:58:00Z'))).toBe(true);
     expect(passing.codeGoodAt(slot, at('2027-02-01T14:57:59Z'))).toBe(false);
-    expect(passing.codeGoodAt(slot, at('2027-02-01T15:11:59Z'))).toBe(true);
-    expect(passing.codeGoodAt(slot, at('2027-02-01T15:12:00Z'))).toBe(false);
+    expect(passing.codeGoodAt(slot, at('2027-02-01T15:16:59Z'))).toBe(true);
+    expect(passing.codeGoodAt(slot, at('2027-02-01T15:17:00Z'))).toBe(false);
+  });
+});
+
+describe('how long a code is kept', () => {
+  it('outlives every report that could name it', () => {
+    expect(passing.CODE_KEEP_MS).toBeGreaterThan(passing.HEARD_MAX_AGE_MS + passing.ROTATE_MS + passing.GRACE_MS);
   });
 });
 
@@ -65,6 +73,17 @@ describe('what a phone may report', () => {
   it('stops at the cap', () => {
     const many = Array.from({ length: 500 }, (_, i) => ({ code: code(i + 1), at: now.toISOString() }));
     expect(passing.cleanHeard(many, now)).toHaveLength(passing.MAX_HEARD);
+  });
+  it('still takes an earlier time for a kept code once the cap is reached', () => {
+    const full = Array.from({ length: passing.MAX_HEARD }, (_, i) => ({ code: code(i + 1), at: now.toISOString() }));
+    const kept = passing.cleanHeard([...full, { code: code(1), at: '2027-02-01T15:01:00Z' }, { code: code(9999), at: now.toISOString() }], now);
+    expect(kept).toHaveLength(passing.MAX_HEARD);
+    expect(kept?.[0]).toEqual({ code: code(1), at: at('2027-02-01T15:01:00Z') });
+  });
+  it('allows a phone clock two minutes ahead, and not a millisecond more', () => {
+    const ahead = (ms: number) => [{ code: code(1), at: now.getTime() + ms }];
+    expect(passing.cleanHeard(ahead(passing.GRACE_MS), now)).toHaveLength(1);
+    expect(passing.cleanHeard(ahead(passing.GRACE_MS + 1), now)).toHaveLength(0);
   });
 });
 
@@ -106,5 +125,20 @@ describe('when a pass is shown', () => {
       expect(gap).toBeGreaterThanOrEqual(passing.QUIET_MS);
       expect(gap).toBeLessThanOrEqual(passing.QUIET_MS + passing.BELL_MS);
     }
+  });
+});
+
+describe('the iPhone', () => {
+  const ios = (file: string) => readFileSync(new URL(`../../../ios/${file}`, import.meta.url), 'utf8');
+  it('offers and reads the same two ids as the server hands out', () => {
+    const swift = ios('Afterclass/Passing.swift');
+    expect(swift).toContain(`static let service = CBUUID(string: "${passing.SERVICE_UUID}")`);
+    expect(swift).toContain(`static let characteristic = CBUUID(string: "${passing.CODE_UUID}")`);
+    expect(swift).toContain(`static let most = ${passing.MAX_HEARD}`);
+  });
+  it('may use Bluetooth in the background, says why, and asks for no location', () => {
+    const plist = ios('Info.plist');
+    for (const key of ['bluetooth-central', 'bluetooth-peripheral', 'NSBluetoothAlwaysUsageDescription']) expect(plist).toContain(key);
+    expect(plist).not.toContain('NSLocation');
   });
 });

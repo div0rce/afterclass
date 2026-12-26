@@ -342,7 +342,7 @@
       "events": [
         "page_view"
       ],
-      "note": "Your dorm room: place the pieces you own, lay a floor and wallpaper, choose who can visit, take the loan for more room, see who stopped by (docs/ROOM.md)."
+      "note": "Your dorm room: place the pieces you own, lay a floor and wallpaper, pick the hall you live in, choose who can visit, take the loan for more room, see who stopped by (docs/ROOM.md)."
     },
     {
       "id": "room.visit",
@@ -454,6 +454,16 @@
         "page_view"
       ],
       "note": "The campus bracket: today's matchups to vote on, the field as a tree, the winner (docs/BRACKET.md). Shut until the game is released."
+    },
+    {
+      "id": "blackout",
+      "kind": "page",
+      "route": "/blackout",
+      "file": "apps/web/src/app/(platform)/blackout/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Launch week's event: one dark hall per part of campus, a window for everyone who showed up that day (docs/BLACKOUT.md). Shut until an operator turns it on."
     },
     {
       "id": "valentine",
@@ -772,7 +782,7 @@
       "evidence": [
         {
           "file": "apps/web/src/platform/start.tsx",
-          "has": "surface=\"start\""
+          "has": "shareLink('start'"
         }
       ]
     },

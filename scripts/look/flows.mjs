@@ -1,33 +1,27 @@
 // Afterclass — screens no address reaches (docs/TESTING.md §5.3): a step of first run, a game in play,
 // a menu open. Each flow opens `path` as one person and photographs the screens it walks to.
 //
-//   as:    'out' (a visitor), 'new', 'active', 'staff', or 'unnamed' (signed in, no name picked yet)
-//   walk:  ({ page, settle, shoot }) => ...; `await shoot('what this screen is')` takes the picture
+//   as:    'out' (a visitor), 'new', 'active', 'staff', 'app' (the active player in the iPhone app), or 'unnamed'
+//          (signed in, no name picked yet)
+//   walk:  ({ page, settle, shoot, db }) => ...; `await shoot('what this screen is')` takes the picture. `db` is
+//          the stack's own fresh database, for a state no player can walk to in a minute.
 //
 // A game that is still switched off is turned on for its own flow: `games({ name: { enabled: true } })` is
 // laid over the games file the stack reads, and taken off again when the flow ends. `db` and `tenant` are
 // the stack's own fresh database, for a state no player can walk to in a minute (scripts/look/valentine.mjs).
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
+import { withGames } from '../e2e-games-file.mjs';
+import { HOW_TOS } from '../how-tos.mjs';
+import { paintedPhoto } from '../painted-photo.mjs';
 import { LOOK, PEOPLE } from './seed.mjs';
 import { VALENTINE } from './valentine.mjs';
 
-/** Every card of the tour, with its scene played out. The reel scrolls inside itself, one card to a screen. */
-async function tour({ page, settle, shoot }, cards) {
-  await page.locator('.st-tour .fd-card').first().waitFor({ timeout: 10000 });
-  const words = await page.locator('.fd-card .fd-word').allTextContents();
-  if (words.length !== cards) throw new Error(`the tour has ${words.length} cards and ${cards} were expected: ${words.join(' > ')}`);
-  for (const [n, word] of words.entries()) {
-    await page.locator('.fd').evaluate((el, at) => el.scrollTo({ top: el.querySelectorAll('.fd-card')[at].offsetTop }), n);
-    // The scene starts when the card has arrived, a moment after the scroll.
-    await page.locator('.fd-card').nth(n).and(page.locator('[data-on]')).waitFor({ timeout: 5000 });
-    await settle(page);
-    await shoot(`tour, ${word.trim()}`);
-  }
-}
+/** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
+const step = (page, name) => page.locator('.st-slide:not([inert]) .st-title, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
 
-/** The step first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
-const step = (page, name) => page.locator('.st-head h1, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
+/** Whether first run is the one flow it is now; a commit from before that had a tour here, and is left alone. */
+const oneFlow = (page) => page.locator('.st-panel').waitFor({ timeout: 10000 }).then(() => true, () => false);
 
 // ---- Playable moments (docs/MOMENTS.md) --------------------------------------------------------------
 // Which card a player is dealt is a draw, so the reel is answered here with one of each: what is
@@ -49,9 +43,72 @@ const CAUGHT_UP = [
   { id: 'held:look', kind: 'held', game: 'daily', type: 'beat', facts: { score: 1240 }, play: {}, tried: 4, beat: 1, people: [PAL] },
   { id: 'tried:look', kind: 'tried', game: 'daily', type: 'beat', owner: PAL, facts: { score: 980 }, play: {}, outcome: 'beat' },
 ];
+/**
+ * Quad in play: a pixel picked, the color mixer open, then a hand of two power-ups beside a full battery and
+ * beside one that is counting down (the widest it gets). A hand takes dozens of pixels to earn, so it is dealt.
+ */
+async function quadInPlay({ page, settle, shoot, db }) {
+  const board = page.locator('canvas.quad-canvas');
+  await page.locator('canvas.quad-canvas[aria-busy="false"]').waitFor({ timeout: 15000 });
+  const box = await board.boundingBox();
+  // Inside the seeded picture, so the tag on a phone has a painter's color to name.
+  const [x, y] = [box.x + (19.5 / 40) * box.width, box.y + (14.5 / 30) * box.height];
+  if (page.viewportSize().width < 600) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await page.locator('.quad-color-grid > .quad-swatch').nth(3).click();
+  await page.locator('.quad-place[data-state="ready"]').waitFor({ timeout: 8000 });
+  await settle(page);
+  await shoot('a pixel picked');
+  await page.getByRole('button', { name: /Mix a color|Custom color editor/ }).click(); // the second name is from before December 25
+  await page.locator('#quad-mixer, #quad-custom-color-editor').waitFor({ timeout: 5000 });
+  await settle(page);
+  await shoot('the color mixer');
+
+  const me = `${PEOPLE.active}@rutgers.edu`;
+  try {
+    for (const charges of [3, 1]) {
+      await db.query(
+        `INSERT INTO quad_player_state(canvas_id, user_id, tenant_id, powerups, spent_at, refills, updated_at)
+         SELECT board.id, me.id, board."tenantId", ARRAY['second_wind', 'shield'], now(),
+                (SELECT COALESCE(jsonb_agg(jsonb_build_array(ms, ms + 3600000)), '[]'::jsonb)
+                 FROM (SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS ms FROM generate_series(1, 3 - $2::int)) AS spent), now()
+         FROM "User" me, "Canvas" board WHERE me.email = $1 AND board.id = 'look_now'
+         ON CONFLICT (canvas_id, user_id) DO UPDATE SET powerups = excluded.powerups, spent_at = excluded.spent_at, refills = excluded.refills`,
+        [me, charges],
+      );
+      await page.reload();
+      await page.locator('.quad-game-dock .quad-slot').nth(1).waitFor({ timeout: 10000 });
+      await settle(page);
+      await shoot(`two power-ups in hand, ${charges} of 3 charges`);
+    }
+  } finally {
+    await db.query(`DELETE FROM quad_player_state WHERE canvas_id = 'look_now' AND user_id = (SELECT id FROM "User" WHERE email = $1)`, [me]);
+  }
+}
+
 export const FLOWS = [
-  // A visitor's tour ends on the way in.
-  { path: '/start', as: 'out', walk: (at) => tour(at, 8) },
+  // A visitor: a pixel, the email and the code.
+  {
+    path: '/start',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      if (!(await oneFlow(page))) return;
+      await step(page, 'One pixel is yours.');
+      await settle(page);
+      await shoot('a pixel');
+      await page.getByRole('button', { name: 'Gold' }).click();
+      await step(page, 'Your seat is open.');
+      await settle(page);
+      await shoot('the email');
+      await page.getByLabel('University email').fill(`look${page.viewportSize().width}@rutgers.edu`);
+      await page.getByRole('button', { name: 'Email me a code' }).click();
+      await step(page, 'Check your email.');
+      await settle(page);
+      await shoot('the code');
+      await page.getByLabel('Six-digit code from the email').fill('123');
+      await shoot('the code, half typed');
+    },
+  },
   {
     path: '/feed',
     as: 'active',
@@ -94,25 +151,25 @@ export const FLOWS = [
       }
     },
   },
-  // A new account: the tour, setup, quitting halfway and coming back to the same step, and the seat at the end.
+  // A new account: setup, quitting halfway and coming back to the same step, and the seat at the end.
   {
     path: '/start',
     as: 'unnamed',
-    async walk(at) {
-      const { page, settle, shoot } = at;
-      await tour(at, 7);
-      await page.getByRole('button', { name: 'Pick your name' }).click();
-      await page.locator('.st-progress').waitFor({ timeout: 10000 });
+    async walk({ page, settle, shoot }) {
+      if (!(await oneFlow(page))) return;
+      await step(page, 'Pick your name');
       await settle(page);
       await shoot('name, empty');
       await page.locator('#st-handle').fill('W'.repeat(24));
-      await page.locator('#st-name-hint').filter({ hasText: /free|taken/ }).waitFor({ timeout: 8000 });
+      await page.locator('#st-name-hint').filter({ hasText: /yours|Taken/ }).waitFor({ timeout: 8000 });
+      await settle(page);
       await shoot('name, 24 characters');
       await page.locator('#st-handle').fill('lookactive');
-      await page.locator('#st-name-hint').filter({ hasText: 'taken' }).waitFor({ timeout: 8000 });
+      await page.locator('#st-name-hint').filter({ hasText: 'Taken' }).waitFor({ timeout: 8000 });
+      await settle(page);
       await shoot('name, taken');
       await page.locator('#st-handle').fill(`lookwalk${page.viewportSize().width}`);
-      await page.locator('#st-name-hint').filter({ hasText: 'is free' }).waitFor({ timeout: 8000 });
+      await page.locator('#st-name-hint').filter({ hasText: 'yours' }).waitFor({ timeout: 8000 });
       await page.getByRole('button', { name: 'Continue' }).click();
 
       await step(page, 'Pick your class');
@@ -127,21 +184,100 @@ export const FLOWS = [
       await page.locator('.st-year').last().click();
       await page.locator('.st-age-key').last().click();
       await shoot('Pick your class, answered');
-      await page.locator('.st-class-go').click();
+      await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
 
-      await step(page, /Make it you|Pick a look/); // "Pick a look" in a commit from before there were characters
+      await step(page, 'Make it you');
       await settle(page);
       await shoot('Make it you');
-      await page.locator('.st-step, .ch-top').getByRole('button', { name: /Skip|Continue/ }).first().click();
+      await page.locator('.ch-maker').getByRole('button', { name: 'Skip' }).click();
 
       // This stack sends no texts, so there is no phone step (the platform suite walks it).
-      await step(page, 'Bring friends?');
+      await step(page, 'Say what nobody else says.');
       await settle(page);
-      await shoot('Bring friends?');
+      await shoot('the daily, tried');
+      await page.getByRole('button', { name: 'Pepperoni' }).click();
+      await shoot('the daily, the answer everybody gave');
+      await page.getByRole('button', { name: 'Pineapple' }).click();
+      await shoot('the daily, an answer of your own');
+
+      await step(page, 'This room is yours.');
+      await settle(page);
+      await shoot('the room, empty');
+      await page.getByRole('button', { name: 'Desk' }).click();
+      await page.getByRole('button', { name: 'Fern' }).click();
+      await shoot('the room, two pieces in');
       await page.locator('.st-step').getByRole('button', { name: 'Done' }).click();
-      await page.locator('.st-tour-end').waitFor({ timeout: 10000 });
+
+      await step(page, "You're in");
       await settle(page);
       await shoot('the last screen');
+    },
+  },
+  // Each how-to: the picture cards behind the "?" key of its page.
+  ...HOW_TOS.map(({ title, page: path }) => ({
+    path,
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const key = page.getByRole('button', { name: title });
+      if ((await key.count()) === 0) return; // a commit from before there was a how-to
+      await key.click({ timeout: 8000 });
+      const cards = page.locator('dialog.ht[open] .fd-card');
+      await cards.first().waitFor({ timeout: 8000 });
+      for (let i = 0; i < (await cards.count()); i += 1) {
+        if (i > 0) await cards.nth(i - 1).locator('.fd-key').click();
+        await page.waitForTimeout(600);
+        await settle(page);
+        const word = await cards.nth(i).locator('.fd-word').textContent();
+        // One card to a screen: the one named has to fill the row it is in.
+        const off = await cards.nth(i).evaluate((el) => Math.round(el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left));
+        if (Math.abs(off) > 2) throw new Error(`the card "${word}" is not the one on the screen (${off}px off)`);
+        await shoot(`${title[0].toLowerCase()}${title.slice(1)}, ${word}`);
+      }
+    },
+  })),
+  {
+    // The arcade with each other game on its stage: before launch Quad is on top, so no address shows them.
+    path: '/',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      const off = { enabled: false };
+      const on = { enabled: true };
+      for (const [name, games] of [
+        ['Rock Paper Scissors', { quad: off, rps: on, bracket: off }],
+        ['The Bracket', { quad: off, rps: off, bracket: on }],
+      ]) {
+        const changed = await withGames(games, async () => {
+          await page.reload();
+          await settle(page);
+          await shoot(`${name} on top`);
+        });
+        if (!changed) throw new Error('AFTERCLASS_GAMES_FILE does not name a copy of the games file');
+      }
+    },
+  },
+  {
+    // Each "what next" card a player can get (ADR-0021). Which one is the server's choice, and a fresh
+    // database has nothing painted over and nothing on sale, so the flow answers for it.
+    path: '/arcade',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      let card = null;
+      await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ decisionId: 'look', card }) }));
+      const place = (x, y, cells, painters) => ({ x, y, w: 16, h: 16, cells, painters, latestAt: Date.now() - 30_000 });
+      for (const [name, next] of [
+        ['nothing to say', null],
+        ['no pixel today', { kind: 'play_quad' }],
+        ['pixels painted over', { kind: 'territory', cells: 1200 }],
+        ['Quad Pulse', { kind: 'territory', cells: 14, pulse: { regions: [place(104, 56, 8, 3), place(32, 192, 4, 2), place(224, 8, 1, 1)], more: 1 } }],
+        ['the Afterclass+ offer', { kind: 'plus_offer' }],
+        ['the store offer', { kind: 'store_offer' }],
+      ]) {
+        card = next;
+        await page.reload();
+        if (card) await page.locator('.ac-whatnext').waitFor({ timeout: 10000 });
+        await settle(page);
+        await shoot(name);
+      }
     },
   },
   {
@@ -166,20 +302,118 @@ export const FLOWS = [
     path: '/character',
     as: 'active',
     async walk({ page, settle, shoot }) {
-      const tabs = page.locator('.ch-tab');
-      if (!(await tabs.first().waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a maker
-      for (const tab of await tabs.all()) {
-        await tab.click();
-        await settle(page);
-        await shoot(`maker, ${((await tab.textContent()) ?? '').trim().toLowerCase()}`);
+      // The groups and their parts; one row of tabs in a commit from before there were groups.
+      const groups = page.locator('.ch-tabs > button');
+      if (!(await groups.first().waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a maker
+      const word = async (tab) => ((await tab.textContent()) ?? '').trim().toLowerCase();
+      for (const group of await groups.all()) {
+        await group.click();
+        const parts = await page.locator('.ch-parts > button').all();
+        if (parts.length === 0) {
+          await settle(page);
+          await shoot(`maker, ${await word(group)}`);
+        }
+        for (const part of parts) {
+          await part.click();
+          await settle(page);
+          await shoot(`maker, ${await word(group)}: ${await word(part)}`);
+        }
       }
-      await page.getByRole('tab', { name: 'Headwear' }).click();
+      const open = async (...names) => {
+        for (const name of names) await page.locator('.ch-tabs > button, .ch-parts > button').filter({ hasText: new RegExp(`^${name}$`) }).last().click();
+      };
+      const grouped = (await page.locator('.ch-parts').count()) > 0;
+      await open(...(grouped ? ['Face', 'Mouth'] : ['Face']));
+      const down = page.getByRole('button', { name: 'Mouth down' });
+      if ((await down.count()) > 0) {
+        await down.click();
+        await down.click();
+        await settle(page);
+        await shoot('maker, the mouth as low as it goes');
+      }
+      await open(...(grouped ? ['Hair', 'Headwear'] : ['Headwear']));
       await page.locator('.ch-option', { hasText: /^Hijab$/ }).click();
-      await page.getByRole('tab', { name: 'Hair' }).click();
+      await open('Hair');
       await settle(page);
       await shoot('maker, hair under a hijab');
+      await open('Start');
+      const own = page.getByRole('button', { name: 'Your photo' });
+      if ((await own.count()) === 0) return; // a commit from before a photo could start one
+      await own.click();
+      await page.locator('.ch-frame--ask').waitFor();
+      await settle(page);
+      await shoot('photo, the ask');
+      await page.locator('.ch-selfie input[type=file]').last().setInputFiles({ name: 'painted.png', mimeType: 'image/png', buffer: paintedPhoto() });
+      await page.locator('.ch-frame--fit').waitFor();
+      await settle(page);
+      await shoot('photo, in the oval');
+      await page.getByRole('button', { name: 'Use this' }).click();
+      await page.locator('.ch-offered').waitFor();
+      await settle(page);
+      await shoot('photo, who is closest');
     },
   },
+  // The shop, aisle by aisle, and its tray (docs/FRONTEND.md §9d-3). Nothing is bought.
+  {
+    path: '/shop',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const keys = page.locator('.sp-aisles [role=tab]');
+      if (!(await keys.first().waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before it had aisles
+      const goTo = async (key) => {
+        const aisle = await key.getAttribute('aria-controls');
+        await key.click();
+        await page.locator(`#${aisle}:not([inert])`).waitFor(); // the aisle at rest is the only one that can be reached
+        await settle(page);
+        return page.locator(`#${aisle} [data-item]`).first();
+      };
+      const tray = page.locator('.sp-tray[open]');
+      const away = async () => {
+        await page.keyboard.press('Escape');
+        await tray.waitFor({ state: 'hidden' });
+      };
+      for (const key of await keys.all()) {
+        const name = ((await key.textContent()) ?? '').trim();
+        const first = await goTo(key);
+        await shoot(name);
+        await first.click();
+        await tray.waitFor();
+        await settle(page);
+        await shoot(`${name}, the first thing up close`);
+        await away();
+      }
+      await goTo(keys.first());
+      await page.locator('[data-item="freezes"]').click();
+      await tray.waitFor();
+      await settle(page);
+      await shoot('the streak freeze');
+      await away();
+      // The two presses, up to the one that would spend.
+      await goTo(page.locator('#sp-key-paint'));
+      await page.locator('#sp-paint .sp-slot').filter({ has: page.locator('[data-tone="price"]') }).first().click();
+      await page.getByRole('button', { name: 'Buy', exact: true }).click();
+      await settle(page);
+      await shoot('asked before it spends');
+      await away();
+    },
+  },
+  // Blackout's card on the feed (docs/BLACKOUT.md): below the first screen, so the page's own picture never reaches it.
+  ...['new', 'active'].map((as) => ({
+    path: '/feed',
+    as,
+    async walk({ page, settle, shoot }) {
+      const card = page.locator('.fd-card[data-kind="blackout"]');
+      // The reel loads more cards as it is read.
+      for (let turn = 0; turn < 12 && (await card.count()) === 0; turn += 1) {
+        await page.locator('.fd').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+        await page.waitForTimeout(400);
+      }
+      await card.first().waitFor({ timeout: 5000 });
+      await card.first().evaluate((el) => el.closest('.fd').scrollTo({ top: el.offsetTop }));
+      await settle(page);
+      await shoot('Blackout card');
+    },
+  })),
   // The room behind its keys (docs/ROOM.md §12). Nothing here is saved: a piece is picked, not moved.
   {
     path: '/room',
@@ -187,10 +421,10 @@ export const FLOWS = [
     async walk({ page, settle, shoot }) {
       const dock = (name) => page.locator('.rm-dock-key', { hasText: name });
       await page.locator('.rm-view').waitFor({ timeout: 10000 });
-      for (const sheet of ['Pieces', 'Paint', 'Door', 'Grow']) {
-        await dock(sheet).click();
+      for (const row of ['Pieces', 'Paint', 'Door', 'Grow']) {
+        await dock(row).click();
         await settle(page);
-        await shoot(sheet);
+        await shoot(row);
         await page.getByRole('button', { name: 'Close' }).click();
       }
       await page.getByRole('button', { name: 'Desk Chair', exact: true }).click();
@@ -200,7 +434,32 @@ export const FLOWS = [
       await page.getByRole('button', { name: 'See under the loft' }).click();
       await settle(page);
       await shoot('under the loft');
+      await page.getByRole('button', { name: 'See under the loft' }).click();
+      // Something from the shop, tried and put back: nothing is bought.
+      await dock('Pieces').click();
+      await page.getByRole('button', { name: /^Try / }).first().click();
+      await settle(page);
+      await shoot('trying a piece from the shop');
+      await dock('Put back').click();
+      await page.getByRole('button', { name: 'Close' }).click();
+      await dock('Paint').click();
+      await page.getByRole('button', { name: /^Try / }).first().click();
+      await settle(page);
+      await shoot('trying a floor from the shop');
+      await page.getByRole('button', { name: 'Close' }).click();
+      await page.getByRole('button', { name: 'See under the loft' }).click();
+      await page.getByRole('button', { name: 'See the whole building' }).click();
+      await settle(page);
+      await shoot('the whole hall');
+      await page.getByRole('button', { name: 'See the whole building' }).click();
+      await dock('Door').click();
+      await page.locator('.rm-chip', { hasText: 'Tinsley Hall' }).click();
+      await page.locator('.hl-hall .hl-name').first().waitFor({ timeout: 10000 });
+      await settle(page);
+      await shoot('Where do you live?');
     },
   },
   ...VALENTINE,
+  { path: '/canvas', as: 'active', walk: quadInPlay },
+  { path: '/canvas', as: 'app', walk: quadInPlay },
 ];

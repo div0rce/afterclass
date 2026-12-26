@@ -1,0 +1,4 @@
+# Blackout, the launch week event, is new: its card is on the feed while it runs, and the privacy page says what is kept of a pick
+/blackout
+/feed
+/privacy

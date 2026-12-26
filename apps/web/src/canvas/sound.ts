@@ -7,7 +7,11 @@ export type Sound = 'place' | 'earn' | 'event';
 
 // Each sound is a few square-wave notes: [frequency Hz, starts at s, lasts s].
 const NOTES: Readonly<Record<Sound, ReadonlyArray<readonly [number, number, number]>>> = {
-  place: [[520, 0, 0.06]],
+  // The knock of it landing, then the pop.
+  place: [
+    [196, 0, 0.05],
+    [784, 0.05, 0.07],
+  ],
   earn: [
     [660, 0, 0.08],
     [880, 0.08, 0.08],
@@ -58,10 +62,11 @@ export function unlock(): void {
   }
 }
 
-export function play(sound: Sound): void {
+/** `after` holds it back that many milliseconds, for a sound that belongs to something still falling. */
+export function play(sound: Sound, after = 0): void {
   if (!context || !soundOn()) return; // no press yet, or switched off
   if (context.state === 'suspended') void context.resume().catch(() => undefined);
-  const start = context.currentTime;
+  const start = context.currentTime + after / 1000;
   for (const [frequency, at, length] of NOTES[sound]) {
     const tone = context.createOscillator();
     const level = context.createGain();

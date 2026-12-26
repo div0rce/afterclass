@@ -7,6 +7,7 @@ import './invite.css';
 import { useState, useSyncExternalStore, type ReactElement } from 'react';
 import type { platform } from '@quad/core';
 import { useApi } from './api';
+import { How } from './howto';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { copyLink, countShare, shareLink } from './share';
@@ -101,11 +102,7 @@ function Goal({ game, friends }: { readonly game: Game; readonly friends: Invite
           and {game.reward.label} in {game.name}
         </span>
       </p>
-      <p className="ac-dim ac-small">
-        {game.open
-          ? 'A friend counts when they follow your link and then play, new to Afterclass or not. The seats empty again every season.'
-          : `${game.name} is between seasons. Your link starts counting when the next one opens.`}
-      </p>
+      {game.open ? null : <p className="ac-dim ac-small">{game.name} is between seasons. Your link counts when the next one opens.</p>}
     </section>
   );
 }
@@ -148,7 +145,7 @@ function Track({ invites }: { readonly invites: Invites }): ReactElement {
           ))}
         </ol>
         <p className="ac-dim ac-small inv-each">
-          Every new player who joins through your link and plays: <Tickets amount={lifetime.perFriend} sign /> for you, <Tickets amount={lifetime.welcome} sign /> for them.
+          Each new player: <Tickets amount={lifetime.perFriend} sign /> you, <Tickets amount={lifetime.welcome} sign /> them
         </p>
       </div>
     </Section>
@@ -203,13 +200,7 @@ function YourLink({ invites }: { readonly invites: Invites }): ReactElement {
             ]}
           />
         ) : null}
-        <p className="ac-dim">
-          {useGame
-            ? `Drops a friend straight into ${name}. Fills a seat above, and moves your lifetime track when they are new.`
-            : 'Brings a friend to Afterclass itself. Moves your lifetime track when they are new and play any game.'}
-        </p>
         <ShareLink key={link} link={link} surface="invite" message={useGame ? `Play ${name} with me on Afterclass:` : 'Come play on Afterclass with me:'} />
-        <p className="ac-dim ac-small">Sharing is up to you. Nothing in any game is locked behind it, and we never see your contacts.</p>
         <Socials />
       </div>
     </Section>
@@ -221,7 +212,7 @@ export function Invite(): ReactElement {
   const invites = useApi<Invites>(player ? '/api/v1/invites' : null);
   const data = invites.data;
   return (
-    <Room room="invite" title="Invite three friends." lede="Unlock a reward. Every game.">
+    <Room room="invite" title="Invite three friends." lede="Unlock a reward. Every game." how={player ? <How id="invite" data={data ?? null} /> : null}>
       <Gate loading={player === undefined || (player !== null && data === undefined)} signedOut={player === null} error={invites.error}>
         {data ? (
           <>

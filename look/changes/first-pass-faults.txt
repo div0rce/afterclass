@@ -1,0 +1,4 @@
+# The visitor's feed card says "Join" on one line (it was "AFTERC / LASS"); a past term no longer prints the event log's numbering; the titles in Settings stand inside their cards.
+/feed
+/archives/*
+/settings

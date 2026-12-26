@@ -37,7 +37,7 @@ export interface MatchView {
 }
 
 /** The two halves of a quick match card: what stands in the scene, and what is under it. */
-export function useMatch(card: feed.MatchMixCard, onDone: (result: quick.QuickResponse) => void): MatchView {
+export function useMatch(card: Pick<feed.MatchMixCard, 'left'>, onDone: (result: quick.QuickResponse) => void): MatchView {
   const [hand, setHand] = useState<readonly rps.Move[]>([]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<quick.QuickResponse | null>(null);
