@@ -453,7 +453,7 @@ export const FLOWS = [
       await shoot('the whole hall');
       await page.getByRole('button', { name: 'See the whole building' }).click();
       await dock('Door').click();
-      await page.locator('.rm-chip', { hasText: 'Tinsley Hall' }).click();
+      await page.locator('.rm-slot--named', { hasText: 'Hall' }).click();
       await page.locator('.hl-hall .hl-name').first().waitFor({ timeout: 10000 });
       await settle(page);
       await shoot('Where do you live?');

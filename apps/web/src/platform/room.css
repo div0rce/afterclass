@@ -1023,12 +1023,14 @@ html:has(.rm-game) {
   background: var(--dim);
 }
 
-/* A slot that says its name: who can come in. */
+/* A slot that says its name: who can come in, and the hall. Four stand whole beside the row's way out on a phone. */
 .rm-slot--named {
   grid-template-rows: 24px auto;
   align-content: center;
   gap: 4px;
-  width: 72px;
+  width: auto;
+  min-width: 64px;
+  white-space: nowrap;
   padding: 4px;
   color: var(--paper);
   font: inherit;

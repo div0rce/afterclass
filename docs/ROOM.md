@@ -80,7 +80,7 @@ To add a hall: write it in the campus's file from the parts in `build.ts`, with 
 
 **Stepping back.** The key with a house on it, at the side of the board, moves the view out until the whole hall is on the screen with its block and the sky. A tap on the room, or the key again, goes back in.
 
-**Where you live.** The owner picks their hall from a list by part of campus, each with a small picture of its own corner. They are asked by one key over the room until they answer; "Rather not say" is an answer, is remembered, and keeps the made-up building. It can be changed or taken back in the Door sheet at any time.
+**Where you live.** The owner picks their hall from a list by part of campus, each with a small picture of its own corner. They are asked by one key over the room until they answer; "Rather not say" is an answer, is remembered, and keeps the made-up building. It can be changed or taken back at any time, by the **Hall** key in the Door row, which is as small as the doors beside it so that all four are whole on a phone.
 
 **Who sees it.** The owner. And a friend who visits, once the owner has said they are 18 or over: the sheet says which of the two holds. Everyone else (a campus visitor, the room of the week, staff, a friend of a player who has not given their age) sees their own hall round the room, or the made-up one, and nothing says that a hall was left out. A hall is on no profile, list, card, count or search, and no page or answer says how many live in one.
 

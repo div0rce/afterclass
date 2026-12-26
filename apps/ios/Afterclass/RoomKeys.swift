@@ -260,7 +260,7 @@ struct RoomKeys: View {
             }
             .disabled(play.busy)
             Rule()
-            Chip(says: "Where you live: \(hall ?? "pick your building")") { askHall() } label: { Pixels("home", size: 24); Text(hall ?? "Your building") }
+            Slot(says: "Hall, where you live: \(hall ?? "pick your building")", name: "Hall") { Native.feel("tap"); askHall() } label: { Pixels("home", size: 24) }
             if own.week?.mine == false || !own.visitors.isEmpty { Rule() }
             if let week = own.week, !week.mine {
                 Chip(says: "Room of the week: @\(week.card.handle)") { go(.visit(week.card.handle)) } label: {
@@ -648,7 +648,8 @@ extension RoomKeys {
                     if let name { Text(name).font(Look.text(.footnote)).lineLimit(1).minimumScaleFactor(0.8) }
                 }
                 .padding(name == nil ? 8 : 4)
-                .frame(width: name == nil ? 64 : 72, height: 64)
+                .frame(width: name == nil ? 64 : nil, height: 64)
+                .frame(minWidth: 64)
             }
             .buttonStyle(Press(cut: RoundedRectangle(cornerRadius: 12), face: face ?? (on ? Look.paper : Look.deck2), ink: ink, shade: .black))
             .accessibilityLabel(says)
