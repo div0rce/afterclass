@@ -14,7 +14,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('routePage on the platform root', () => {
   it('serves the homepage, the shared rooms and the legal pages', () => {
-    for (const path of ['/', '/signin', '/signin/confirm', '/shop', '/u/mira', '/guilds/owls', '/scores', '/settings', '/schools', '/schools/princeton', '/admin/schools', '/you', '/terms', '/privacy', '/policy']) {
+    for (const path of ['/', '/signin', '/signin/confirm', '/shop', '/u/mira', '/guilds/owls', '/scores', '/settings', '/schools', '/schools/princeton', '/admin/schools', '/you', '/terms', '/privacy', '/policy', '/passing']) {
       expect(route('afterclass.lol', path)).toEqual({ kind: 'next' });
     }
   });

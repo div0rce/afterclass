@@ -204,6 +204,15 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     made['/admin/events/[slug]'] = [cup.slug];
   });
 
+  // Passing on for three players, and two of them passed: one yesterday too. The iPhone app's pictures use it as well.
+  await step('passing', async () => {
+    for (const player of [active, pal, staff]) await send(player, 'post', '/api/v1/passing', {});
+    for (const [who, ago] of [[PEOPLE.pal, 0], [PEOPLE.pal, 1], [PEOPLE.staff, 0]]) {
+      const [low, high] = [`look_${PEOPLE.active}`, `look_${who}`].sort();
+      await db.query("INSERT INTO passes(tenant_id, low_user_id, high_user_id, day, source, shown_at) VALUES ($1, $2, $3, ((now() AT TIME ZONE 'America/New_York')::date - $4::int)::text, 'beacon', now() - interval '1 hour')", [tenant, low, high, ago]);
+    }
+  });
+
   await pal.close();
   return { contexts: { new: fresh, active, staff }, failed, made, signUp: (handle) => signIn(handle, false) };
 }

@@ -32,6 +32,7 @@ export const ROOMS = {
   bracket: { href: '/bracket', label: 'Bracket', icon: 'bracket', color: '#ffd635', ink: INK },
   blackout: { href: '/blackout', label: 'Blackout', icon: 'bolt', color: '#ffc94d', ink: INK },
   valentine: { href: '/valentine', label: 'Valentine', icon: 'heart', color: '#ff8fb1', ink: INK },
+  passing: { href: '/passing', label: 'Passing', icon: 'person', color: '#9dd1ff', ink: INK },
   achievements: { href: '/achievements', label: 'Achievements', icon: 'star', color: '#c77dff', ink: INK },
   invite: { href: '/invite', label: 'Invite', icon: 'mail', color: '#b6f03c', ink: INK },
   ambassadors: { href: '/ambassadors', label: 'Ambassadors', icon: 'crown', color: '#3ddc84', ink: INK },
@@ -66,7 +67,7 @@ export function arcadeHolds(pathname: string): boolean {
 }
 
 /** Rooms reached from the You hub: every room the tab bar does not hold. */
-const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'policy', 'wrapped'];
+const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'policy', 'wrapped', 'passing'];
 /** The You button stays lit in them. The bell lights itself, so the button leaves it alone. */
 export const AVATAR_YOU: readonly RoomKey[] = HUB.filter((k) => k !== 'notifications');
 

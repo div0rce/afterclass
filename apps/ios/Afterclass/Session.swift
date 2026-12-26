@@ -13,6 +13,12 @@ struct Account: Decodable, Equatable {
     var role: String?
     /// False until they make their own character; the site then asks them to.
     var characterMade: Bool?
+    let details: Details?
+
+    struct Details: Decodable, Equatable {
+        /// "adult", "minor", or nothing while the player has not said.
+        let age: String?
+    }
 }
 
 @MainActor
