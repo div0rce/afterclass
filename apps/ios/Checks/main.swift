@@ -105,6 +105,7 @@ showingChecks()
 dailyChecks()
 daysChecks()
 jsonChecks()
+crewChecks()
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

@@ -136,7 +136,7 @@ struct DailyRoom: View {
     private var stage: some View {
         if session.who == .nobody {
             DailyStart(scene: .crowd, line: "Say what nobody else says.") {
-                Button("Sign in") { router.open("/signin?next=/daily") }.buttonStyle(DailyKey(big: true))
+                Button("Sign in") { router.open("/signin?next=/daily") }.buttonStyle(DailyKey(big: true)).frame(maxWidth: .infinity, alignment: .trailing)
             }
         } else if game.missing {
             DailyStart(scene: .quiet, line: "Not open on this campus yet.") {}
@@ -155,6 +155,8 @@ struct DailyRoom: View {
                     Button("Start") { Native.feel("thud"); Task { await game.start() } }
                         .buttonStyle(DailyKey(big: true))
                         .disabled(game.busy)
+                        // At the end, clear of the way back in the other corner.
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
         } else if let refusal = game.refusal {
@@ -316,6 +318,8 @@ private struct DailyPlay: View {
             }
         }
         .background { Look.night.ignoresSafeArea() }
+        // The clock is white, and the room is mint.
+        .overlay(alignment: .top) { Shade(color: Look.night) }
     }
 
     /// The clock ran out and nothing was sent: the player was away.

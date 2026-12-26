@@ -393,8 +393,8 @@ struct Line: View {
     }
 }
 
-/// The sheet the settings type in: a title, its lines, one key.
-private struct Typing<Content: View>: View {
+/// A sheet to type in: a title, its lines, one key.
+struct Typing<Content: View>: View {
     let title: String
     let busy: Bool
     let error: String?

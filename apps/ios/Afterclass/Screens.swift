@@ -5,10 +5,10 @@ import SwiftUI
 
 enum Drawn {
     /// Exact paths on the platform root.
-    static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/daily", "/friends", "/scores", "/achievements", "/invite", "/settings"]
+    static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/daily", "/friends", "/scores", "/achievements", "/invite", "/settings", "/guilds"]
 
     /// Pages with a name at the end of their address, such as a player's "/u/<name>".
-    static let named: [String] = ["/u"]
+    static let named: [String] = ["/u", "/guilds"]
 
     static func has(_ path: String) -> Bool { paths.contains(path) || named.contains { Named.end(of: path, under: $0) != nil } }
 }
@@ -67,7 +67,10 @@ struct Screens: View {
         case "/achievements": Achievements()
         case "/invite": Invite()
         case "/settings": SettingsScreen()
-        default: if let name = Named.end(of: page.path, under: "/u") { Profile(handle: name) }
+        case "/guilds": Crews()
+        default:
+            if let name = Named.end(of: page.path, under: "/u") { Profile(handle: name) }
+            if let name = Named.end(of: page.path, under: "/guilds") { CrewPage(slug: name.lowercased()) }
         }
     }
 }

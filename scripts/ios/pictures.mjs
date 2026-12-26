@@ -30,7 +30,7 @@ const { Client } = createRequire(new URL('../../packages/db/package.json', impor
 const db = new Client({ connectionString: DATABASE_URL });
 await db.connect();
 const browser = await chromium.launch();
-const { contexts, failed } = await seed({ browser, web: WEB, apiLog: E2E_API_LOG, db, tenant: 'ten_rutgers', viewport: { width: 390, height: 844 } });
+const { contexts, failed, made } = await seed({ browser, web: WEB, apiLog: E2E_API_LOG, db, tenant: 'ten_rutgers', viewport: { width: 390, height: 844 } });
 for (const line of failed) console.log(`seed: ${line}`);
 
 const player = contexts.active;
@@ -50,6 +50,9 @@ const fresh = await cookie(contexts.new);
 const states = [
   { name: 'u-self', screen: `/u/${PEOPLE.active}`, as: session },
   { name: 'u-pal', screen: `/u/${PEOPLE.pal}`, as: session },
+  ...(made['/guilds/[slug]'] ?? []).map((slug) => ({ name: 'guilds-own', screen: `/guilds/${slug}`, as: session })),
+  // Without a crew: the way to start one, and the switch that lets crews find you.
+  { name: 'guilds-none', screen: '/guilds', as: fresh },
   { name: 'daily-start', screen: '/daily', as: fresh },
   // The clock is running: the picture is of the prompt, not of a game that ran out while the app opened.
   { name: 'daily-play', screen: '/daily', as: fresh, first: () => contexts.new.request.post(`${WEB}/api/v1/daily/start`, { data: {} }), wait: 6000 },

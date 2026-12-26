@@ -4,10 +4,13 @@ import SwiftUI
 
 struct Crew: Decodable, Hashable {
     struct Emblem: Decodable, Hashable {
-        let shape: String
-        let fg: String
-        let bg: String
-        let art: ItemArt?
+        var shape: String
+        var fg: String
+        var bg: String
+        var pattern: String?
+        /// One bought in the shop, in place of the shape.
+        var itemId: String?
+        var art: ItemArt?
     }
     let slug: String
     let name: String
