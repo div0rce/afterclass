@@ -14,6 +14,14 @@ import { PEOPLE, seed } from '../look/seed.mjs';
 const { PHONES, APP, CA, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const [PHONE, SMALL, LARGE] = PHONES.split(' ');
 const BUNDLE = 'lol.afterclass.app';
+/** A run for a few pictures: their names with commas between, such as `swift-passing,swift-notifications`. Nothing named is all of them. */
+const only = new Set((process.env.IOS_PICTURES_ONLY ?? '').split(',').map((name) => name.trim()).filter(Boolean));
+const missed = new Set(only);
+const wanted = (name) => {
+  missed.delete(name);
+  // The first launch on a fresh phone is slow, so it is always made.
+  return only.size === 0 || only.has(name) || name === 'first';
+};
 /** How long a screen has before its picture, in milliseconds. */
 const SCREEN = 9000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -85,6 +93,8 @@ const states = [
   ...(made['/guilds/[slug]'] ?? []).map((slug) => ({ name: 'guilds-own', screen: `/guilds/${slug}`, as: session })),
   // Without a crew: the way to start one, and the switch that lets crews find you.
   { name: 'guilds-none', screen: '/guilds', as: fresh },
+  // The game's own cards, one by one, then the door they lead to.
+  ...[1, 2, 3].map((card) => ({ name: `daily-how-${card}`, screen: '/daily', as: fresh, more: ['-rehearse-part', `how.${card}`] })),
   { name: 'daily-start', screen: '/daily', as: fresh },
   // The clock is running: the picture is of the prompt, not of a game that ran out while the app opened.
   { name: 'daily-play', screen: '/daily', as: fresh, first: () => contexts.new.request.post(`${WEB}/api/v1/daily/start`, { data: {} }), wait: 6000 },
@@ -107,6 +117,7 @@ const stop = (phone) => { try { simctl('terminate', phone, BUNDLE); } catch { /*
 const gone = (phone) => !simctl('spawn', phone, 'launchctl', 'list').includes(BUNDLE);
 /** Does one part of the run. What goes wrong in it is written down, and the rest still happens. */
 async function part(name, take) {
+  if (!wanted(name)) return;
   try { await take(); } catch (error) {
     // The phone's own words where it had any: the message of a command is the command, with the player's session on it.
     const why = error.code === 'ETIMEDOUT' ? 'the simulator stopped answering' : String(error.stderr ?? '').trim() || (error.status ? `it ended with ${error.status}` : error.message);
@@ -211,8 +222,9 @@ const taken = [];
 const bytes = (name) => { try { return readFileSync(path.join(OUT, `${name}.png`)); } catch { return Buffer.from(name); } };
 const twin = (screen, file) => taken.find((one) => one.screen === screen && bytes(one.file).equals(bytes(file)))?.file;
 for (const { name, screen, as, more = [], first, wait = SCREEN } of all) {
-  const views = asked(SLOT);
   const file = `${inSwift(screen) ? 'swift' : 'web'}-${name}`;
+  if (!wanted(file)) continue;
+  const views = asked(SLOT);
   await shoot(PHONE, file, wait, { as, first }, '-rehearse-open', screen, ...more);
   // The same picture as another place in the shop was taken before the app got there: once more, with time for a slow Mac.
   if (screen === '/shop' && twin(screen, file)) {
@@ -302,6 +314,7 @@ for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
 }
 await browser.close();
 await db.end();
+for (const name of missed) bad.push(`${name}: there is no such picture`);
 if (bad.length > 0) {
   why();
   console.error(bad.join('\n'));

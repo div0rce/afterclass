@@ -220,6 +220,7 @@ extension Start {
                         router.begin(at: ended.next)
                     } else {
                         done = ended
+                        How.startOver()
                         session.finish()
                         Native.feel("win")
                     }

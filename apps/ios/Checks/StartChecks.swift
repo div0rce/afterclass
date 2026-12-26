@@ -88,6 +88,11 @@ func startChecks(_ art: CharacterArt) {
     check("sign-in and first run hand on what they were to lead to", Setup.after("/signin?next=/u/a%20b") == "/u/a b" && Setup.after("/signin?next=https%3A%2F%2Fquad.school.edu%2Fcanvas") == "https://quad.school.edu/canvas")
     check("and by themselves lead nowhere, like the front door", Setup.after("/start") == nil && Setup.after("/signin") == nil && Setup.after("/") == nil)
 
+    // Room for a keyboard that is not up yet.
+    check("a keyboard is made room for as the last one stood", KeyRoom.expected(301, glass: 874, foot: 34) == 301 && KeyRoom.expected(260, glass: 667, foot: 0) == 260)
+    check("or as iOS's own does, when there was none, or none that can be here", KeyRoom.expected(nil, glass: 874, foot: 34) == 336 && KeyRoom.expected(nil, glass: 956, foot: 34) == 346 && KeyRoom.expected(55, glass: 667, foot: 0) == 260 && KeyRoom.expected(700, glass: 874, foot: 34) == 336)
+    check("the bar that stands in for one is not one", !KeyRoom.whole(0) && !KeyRoom.whole(69) && KeyRoom.whole(216))
+
     // The lounge.
     let book = lounge.book
     check("the screen flips through the same shows on the same beats", site.shows.count == 280 && site.shows.allSatisfy { one in
@@ -121,10 +126,19 @@ func startChecks(_ art: CharacterArt) {
     check("every show has its word and a line of two rows", book.shows.map(\.key) == ["sign", "quad", "daily", "room"] && book.shows.allSatisfy { !$0.label.isEmpty && $0.line.count == 2 })
     check("what is up on the wall is clear of the line of steps, or is not shown", [2.5, 8.0 / 3, 3].allSatisfy { cell in
         [LoungeRules.Hung.name, .lights].allSatisfy { hung in
-            let whole = Double(hung.rawValue) * cell
+            let whole = Double(hung.rawValue - LoungeRules.sunk) * cell
             return LoungeRules.shows(hung, cell: cell, height: whole + 28) && !LoungeRules.shows(hung, cell: cell, height: whole + 20)
         }
     } && LoungeRules.foot - (book.drawing("lights.even")?.y ?? 0) == LoungeRules.Hung.lights.rawValue && book.drawing("lights.odd")?.y == book.drawing("lights.even")?.y)
+    check("the couch goes down by what the name over it is short of, and no further", [2.5, 8.0 / 3, 3].allSatisfy { cell in
+        let (whole, most) = (Double(LoungeRules.Hung.name.rawValue) * cell + LoungeRules.steps, Double(LoungeRules.sunk) * cell)
+        return [(whole + 40, 0), (whole, 0), (whole - 10, 10), (whole - most, most), (0, most)].allSatisfy { abs(LoungeRules.lowered(cell: cell, height: $0) - $1) < 0.001 }
+    })
+    // What is under the clock and over the opening's panel, on each iPhone there is: the panel is 260 with the home bar,
+    // and 210 on the one without.
+    check("the name is up on the first screen of every iPhone", [(375.0, 667.0, 20.0, 2.0, 210.0), (375, 812, 50, 3, 260), (390, 844, 47, 3, 260), (393, 852, 59, 3, 260), (402, 874, 62, 3, 260), (440, 956, 62, 3, 260)].allSatisfy { wide, tall, clock, scale, panel in
+        LoungeRules.shows(.name, cell: LoungeRules.cell(across: wide, scale: scale), height: tall - clock - panel)
+    })
     check("a cell is whole pixels on every iPhone", [(320.0, 2.0), (375, 2), (375, 3), (390, 3), (402, 3), (440, 3)].allSatisfy { width, scale in
         let pixels = LoungeRules.cell(across: width, scale: scale) * scale
         return abs(pixels - pixels.rounded()) < 0.001

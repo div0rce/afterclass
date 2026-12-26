@@ -84,17 +84,19 @@
     2px 2px 0 var(--ink);
 }
 
-/* Where the player stands: a plate in the corner of the lawn. */
+/* Where the player stands: a plate in one corner of the lawn, clear of the "?" in the other. What does not
+   fit beside the rank goes under it. */
 .sq-rank {
   position: absolute;
   inset: 12px auto auto 12px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  max-width: calc(100% - 24px);
+  gap: 4px 8px;
+  max-width: calc(100% - 72px);
   padding: 4px 12px 4px 4px;
   border: var(--sq-edge);
-  border-radius: 999px;
+  border-radius: 22px;
   background: var(--paper);
   color: var(--ink);
   box-shadow: var(--sq-drop);
@@ -116,6 +118,7 @@
 }
 
 .sq-rank small {
+  padding-left: 4px;
   overflow: hidden;
   font-size: var(--sq-s);
   opacity: 0.7;

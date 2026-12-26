@@ -10,6 +10,7 @@ import type { ReactElement } from 'react';
 import Link from 'next/link';
 import type { drops } from '@quad/core';
 import { useApi } from './api';
+import { How } from './howto';
 import { ItemArt } from './pixels';
 import { usePlayer } from './player';
 import { Notice, SignInLink, roomStyle } from './ui';
@@ -128,6 +129,7 @@ export function SeasonRoom({ hunt }: { readonly hunt: boolean }): ReactElement {
               {foundStamp(season, data.signedIn) ? <span>{foundStamp(season, data.signedIn)}</span> : null}
             </p>
             <h1 className="hunt-name">{season.name}</h1>
+            {hunt && data.signedIn ? <How id="hunt" data={data} corner /> : null}
             <ol className="hunt-street">
               {season.spots.map((spot, i) => (
                 <Plinth key={i} item={spot.item} found={spot.found} label={spot.place} />

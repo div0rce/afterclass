@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { platform } from '@quad/core';
+import { quick, squirrels, type blackout, type daily, type drops, type platform, type valentine, type vote } from '@quad/core';
 
 let data: platform.StreakResponse | undefined;
 const asked: (string | null)[] = [];
@@ -15,6 +15,7 @@ vi.mock('./api', () => ({
 }));
 const { How, HowSheet, howSeen, markHowSeen, opensUnasked } = await import('./howto');
 const { TOPICS, crewCards, inviteCards, marketCards, streakCards } = await import('./howto-topics');
+const { GAME_TOPICS, blackoutCards, bracketCards, dailyCards, huntCards, rpsCards, squirrelsCards, valentineCards } = await import('./game-topics');
 type Cards = ReturnType<typeof streakCards>;
 
 const BASE: platform.StreakResponse = {
@@ -198,6 +199,99 @@ describe('the market how-to', () => {
   });
 });
 
+const DAILY = { status: 'ready', prompts: 5, seconds: 10, guest: false, pays: { play: 20, scoreMax: 40 } } as daily.DailyState;
+const HANDS = { open: true, left: 5 } as quick.QuickHome;
+const NIGHTS = { state: 'on', nights: 4, sides: [1, 2, 3, 4] } as unknown as blackout.BlackoutView;
+const HUNT = { signedIn: true, season: { hunt: true, state: 'live', spots: [1, 2, 3, 4, 5], bonus: { item: { name: 'Finder', art: { type: 'title', text: 'Finder' } } } } } as unknown as drops.SeasonResponse;
+const FIELD = { state: 'voting', entries: Array.from({ length: 16 }, () => ({})) } as unknown as vote.BracketView;
+const HEARTS = { phase: 'open', standing: 'player', season: { revealAt: '2027-02-14T15:00:00.000Z' } } as valentine.ValentineView;
+const GAMES: readonly (readonly [keyof typeof GAME_TOPICS, Cards])[] = [
+  ['daily', dailyCards(DAILY)],
+  ['rps', rpsCards()],
+  ['squirrels', squirrelsCards()],
+  ['blackout', blackoutCards(NIGHTS)],
+  ['hunt', huntCards(HUNT)],
+  ['bracket', bracketCards(FIELD)],
+  ['valentine', valentineCards(HEARTS)],
+];
+
+describe("a game's own first cards", () => {
+  it('are there for every game that has them', () => {
+    expect(GAMES.map(([id]) => id)).toEqual(Object.keys(GAME_TOPICS));
+  });
+
+  it.each(GAMES)('%s: three, read at a glance, with the reader in every picture', (_, cards) => {
+    expect(cards).toHaveLength(3);
+    readsAtAGlance(cards);
+    // Two wide letters more and the poster word breaks over two lines on a small phone.
+    for (const card of cards) expect(card.word.length, card.word).toBeLessThanOrEqual(6);
+  });
+
+  it.each(GAMES)('%s: what is pressed stands out from the ink around it, a card set at night too', (_, cards) => {
+    const light = (hex: string): number => {
+      const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+    };
+    const apart = (a: string, b: string): number => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+    for (const card of cards) {
+      const set = card.light as Record<string, string | undefined>;
+      const key = set['--ht-lamp'] ?? set['--room'] ?? '';
+      expect(apart(key, '#0b0d1c'), `${card.id}: the key on the counter`).toBeGreaterThanOrEqual(3);
+      expect(apart(key, set['--ht-lamp-ink'] ?? set['--room-ink'] ?? ''), `${card.id}: the word on the key`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('take their numbers from the server, or from the rules it plays by', () => {
+    const text = words(dailyCards({ ...DAILY, prompts: 7, seconds: 12, pays: { play: 1250, scoreMax: 60 } }));
+    expect(text).toContain('7 prompts, 12 seconds each.');
+    expect(text).toContain('1,250 tickets now, up to 60 more then.');
+    expect(drawn(dailyCards({ ...DAILY, pays: { ...DAILY.pays, play: 1250 } }), 'once')).toContain('+1,250');
+    expect(words(rpsCards())).toContain(`Pick ${quick.HAND} throws`);
+    expect(words(squirrelsCards())).toContain(`You each start with ${squirrels.FRIES}.`);
+    expect(words(squirrelsCards())).toContain(`Still going at ${squirrels.REGULATION_MS / 1000} seconds?`);
+    expect(words(blackoutCards({ ...NIGHTS, nights: 6 }))).toContain('6 nights.');
+    expect(words(huntCards(HUNT))).toContain('5 spots around campus.');
+    expect(words(bracketCards(FIELD))).toContain('16 things on campus.');
+    expect(words(valentineCards(HEARTS))).toContain('February 14.');
+  });
+
+  it('promise a guest no tickets, only a way to keep the score', () => {
+    const text = words(dailyCards({ ...DAILY, guest: true }));
+    expect(text).toContain('Sign in today to keep yours.');
+    expect(text).not.toContain('tickets');
+  });
+
+  it('open by themselves only while there is something in the game to do', () => {
+    expect(GAME_TOPICS.daily.due(DAILY)).toBe(true);
+    for (const status of ['playing', 'done', 'closed'] as const) expect(GAME_TOPICS.daily.due({ ...DAILY, status })).toBe(false);
+    expect(GAME_TOPICS.rps.due(HANDS)).toBe(true);
+    expect(GAME_TOPICS.rps.due({ ...HANDS, left: 0 })).toBe(false);
+    expect(GAME_TOPICS.blackout.due(NIGHTS)).toBe(true);
+    expect(GAME_TOPICS.blackout.due({ ...NIGHTS, state: 'over' })).toBe(false);
+    expect(GAME_TOPICS.hunt.due(HUNT)).toBe(true);
+    expect(GAME_TOPICS.hunt.due({ ...HUNT, season: null })).toBe(false);
+    expect(GAME_TOPICS.bracket.due(FIELD)).toBe(true);
+    expect(GAME_TOPICS.bracket.due({ ...FIELD, state: 'done' })).toBe(false);
+    expect(GAME_TOPICS.valentine.due(HEARTS)).toBe(true);
+    expect(GAME_TOPICS.valentine.due({ ...HEARTS, phase: 'waiting' } as unknown as valentine.ValentineView)).toBe(false);
+  });
+
+  it('end on "Play" where the key starts the game, and on "Got it" everywhere else', () => {
+    const last = (props: { last?: string }): string | undefined => [...renderToStaticMarkup(<HowSheet title="x" cards={rpsCards()} onClose={() => undefined} {...props} />).matchAll(/class="fd-key"[^>]*>([^<]+)</g)].at(-1)?.[1];
+    expect(last({})).toBe('Got it');
+    expect(last({ last: 'Play' })).toBe('Play');
+  });
+
+  it("wait behind the key for somebody with no account: a friend's link opens the game", async () => {
+    const { firstTime } = await import('./daily');
+    vi.stubGlobal('window', { localStorage: { getItem: () => null, setItem: () => undefined } });
+    expect(firstTime({ card: {} })).toBe(true); // a player: the cards come before the clock
+    expect(firstTime(null)).toBe(false);
+    vi.stubGlobal('window', { localStorage: { getItem: () => '1', setItem: () => undefined } });
+    expect(firstTime({ card: {} })).toBe(false);
+  });
+});
+
 describe('every how-to', () => {
   it('opens unasked only when its subject matters', () => {
     const card = { handle: 'nightbus' } as platform.PlayerCard;
@@ -218,7 +312,7 @@ describe('every how-to', () => {
 
   it('is named in the owning doc', () => {
     const doc = readFileSync(new URL('../../../../docs/FRONTEND.md', import.meta.url), 'utf8');
-    const rows = [...doc.matchAll(/^\| `([a-z]+)` \| .* \| `GET \/api\/v1\/([a-z]+)`/gm)].map(([, id, path]) => `${id} /api/v1/${path}`);
+    const rows = [...doc.matchAll(/^\| `([a-z]+)` \| .* \| `GET \/api\/v1\/([a-z/]+)`/gm)].map(([, id, path]) => `${id} /api/v1/${path}`);
     expect(rows).toEqual(expect.arrayContaining(Object.entries(TOPICS).map(([id, { path }]) => `${id} ${path}`)));
   });
 

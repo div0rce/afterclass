@@ -50,7 +50,7 @@ import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
-import { HOW_TOS, howTosSeen } from './how-tos.mjs';
+import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const GAME = WEB.replace('://', '://quad.');
@@ -247,6 +247,20 @@ try {
     return { back: [...document.querySelectorAll('[aria-label="Back"], .st-back, .ac-back, .quad-back')].filter(seen).length, out: [...document.querySelectorAll('a[href]')].filter(seen).map((a) => a.getAttribute('href')) };
   });
   check('its first screen is about Afterclass, with one key and nothing to choose', (await opening(page)) && (await page.locator('.st-panel button, .st-panel a').count()) === 1 && (await text(page.locator('.lg'))).includes('Afterclass'), await text(page.locator('.st-panel')));
+  for (const { width, height, top, bottom } of [{ width: 402, height: 874, top: 62, bottom: 34 }, { width: 375, height: 667, top: 20, bottom: 0 }]) {
+    // It says so in lights too, on the phones there are: the name whole, and clear of the line of steps over it.
+    const held = await browser.newContext({ viewport: { width, height } });
+    const phone = await held.newPage();
+    await (await held.newCDPSession(phone)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top, topMax: top, bottom, bottomMax: bottom, left: 0, leftMax: 0, right: 0, rightMax: 0 } });
+    await go(phone, `${WEB}/start`);
+    await opening(phone);
+    const sign = () => phone.evaluate(() => {
+      const [name, along] = ['.lg-sign:not(.lg-sign--back)', '.st-along'].map((what) => document.querySelector(what));
+      return `${getComputedStyle(name).opacity} ${name.getBoundingClientRect().top - along.getBoundingClientRect().bottom >= 6}`;
+    });
+    check(`its name hangs over them on a ${width}px phone`, (await until(sign, (s) => s === '1 true')) === '1 true', await sign());
+    await held.close();
+  }
   check('with no bar, no tabs and no way to wander off', (await page.locator('.ac-bar, .ac-tabs').count()) === 0 && (await page.getByText(/look around/i).count()) === 0);
   check('the people in the scene move', await moves(page));
   check('nothing on it is up or down', (await tall(page)) <= 0, `${await tall(page)}px`);
@@ -583,6 +597,43 @@ try {
   // The page notes "seen" when the sheet's close event arrives, a frame after the sheet is off the screen.
   // Whatever comes next (clearing the note, leaving the page) waits for it, or it lands on either side of it.
   const noted = (id) => until(() => page.evaluate((key) => window.localStorage.getItem(key), `ac.how.${id}.1`), (v) => v === '1');
+  /** Turn through the open cards on the smallest phone we fit: what they say, and whatever of one is off its screen or broken. */
+  const turnThrough = async (sheet, { stay = false } = {}) => {
+    const cards = sheet.locator('.fd-card');
+    const total = await cards.count();
+    const lines = [];
+    const cut = [];
+    for (let i = 0; i < total; i += 1) {
+      const card = cards.nth(i);
+      await until(() => card.evaluate((el) => Math.round(el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left)), (x) => x === 0);
+      lines.push(await text(card.locator('.fd-line')), await text(card.locator('.fd-word')));
+      if ((await card.locator('.fd-word').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; })) > 1) cut.push(`${i + 1} the word breaks`);
+      for (const part of ['.fd-line', '.ht-sub', '.fd-key']) {
+        const box = (await card.locator(part).count()) ? await card.locator(part).boundingBox() : null;
+        if (box && (box.x < 0 || box.y < 0 || box.x + box.width > 320 || box.y + box.height > 568)) cut.push(`${i + 1} ${part}`);
+      }
+      if (!stay || i < total - 1) await card.locator('.fd-key').click();
+    }
+    return { total, said: lines.join(' '), cut };
+  };
+  /** A game's own first cards (docs/FRONTEND.md §9b-3): there by themselves the first time a player opens it, and never again. */
+  const introduces = async (p, id) => {
+    const { title, page: path } = HOW_TOS.find((h) => h.id === id);
+    const sheet = p.locator('dialog.ht[open]');
+    await p.setViewportSize({ width: 320, height: 568 });
+    await go(p, `${WEB}${path}`);
+    const opened = await sheet.waitFor({ timeout: 8000 }).then(() => sheet.getAttribute('aria-label'), () => 'nothing');
+    check(`${title}: the first time the game is opened, it says what it is`, opened === title, opened);
+    if (opened !== title) return;
+    const { total, cut } = await turnThrough(sheet);
+    check(`${title}: three cards, all of each on a small phone`, total === 3 && cut.length === 0, `${total} cards ${cut.join(', ')}`);
+    await until(() => p.evaluate((key) => window.localStorage.getItem(key), `ac.how.${id}.1`), (v) => v === '1');
+    await go(p, `${WEB}${path}`);
+    await until(() => p.getByRole('button', { name: title }).isEnabled().catch(() => false), Boolean);
+    check(`${title}: the next time it is the game, with the cards behind the "?"`, (await sheet.count()) === 0 && (await p.getByRole('button', { name: title }).count()) === 1);
+    const hung = await cornerKey(p, title);
+    check(`${title}: the "?" is on the game, clear of the bar and of its words, and nothing covers it`, hung.ok, JSON.stringify(hung));
+  };
   check('with no streak yet, how streaks work waits behind its key', (await askHow.isEnabled()) && (await how.count()) === 0);
   await askHow.click();
   await how.waitFor();
@@ -1217,22 +1268,7 @@ try {
     const ask = page.getByRole('button', { name: title });
     await ask.click();
     await how.waitFor();
-    const cards = how.locator('.fd-card');
-    const total = await cards.count();
-    const lines = [];
-    const cut = [];
-    for (let i = 0; i < total; i += 1) {
-      const card = cards.nth(i);
-      await until(() => card.evaluate((el) => Math.round(el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left)), (x) => x === 0);
-      lines.push(await text(card.locator('.fd-line')), await text(card.locator('.fd-word')));
-      for (const part of ['.fd-line', '.ht-sub', '.fd-key']) {
-        const box = (await card.locator(part).count()) ? await card.locator(part).boundingBox() : null;
-        if (part === '.fd-line' && (await card.locator('.fd-word').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; })) > 1) cut.push(`${i + 1} the word breaks`);
-        if (box && (box.x < 0 || box.y < 0 || box.x + box.width > 320 || box.y + box.height > 568)) cut.push(`${i + 1} ${part}`);
-      }
-      await card.locator('.fd-key').click();
-    }
-    const told = lines.join(' ');
+    const { total, said: told, cut } = await turnThrough(how);
     const missing = (await rules[id]()).filter((n) => !told.includes(typeof n === 'number' ? n.toLocaleString('en-US') : n));
     check(`${title}: ${total} cards, the server's numbers, all of it on a small phone`, total >= 4 && missing.length === 0 && cut.length === 0, [...missing.map((n) => `no ${n}`), ...cut].join(', '));
     check(`${title}: the last key closes it, back on the "?"`, (await until(() => how.count(), (n) => n === 0)) === 0 && (await ask.evaluate((el) => el === document.activeElement)));
@@ -2308,6 +2344,9 @@ try {
   await go(page, schoolUrl);
   check('and the page shows what the server counted', (await until(tally, (t) => t === String(counted + 1))) === String(counted + 1));
 
+  // Somebody new, who has opened no game yet: each one introduces itself to them, below, where the run has it on.
+  const newcomerContext = await browser.newContext({ viewport: SIZES.phone });
+  const newcomer = await newcomerContext.newPage();
   // ---- The daily game: a visitor plays a whole game before signing in -----------------------------------
   const dailyOpen = (await playerContext.request.get(`${WEB}/api/v1/daily?campus=rutgers`)).status() !== 404;
   if (!dailyOpen) {
@@ -2420,6 +2459,30 @@ try {
     await box.waitFor({ state: 'detached' });
     check('closing it is the feed again, with the card done and its score', here.url() === from && (await text(here.locator('.fd-card[data-kind="today"] .fd-sub'))).startsWith(`${scored} so far`), await text(here.locator('.fd-card[data-kind="today"]')));
     await hereContext.close();
+
+    // ---- Each game says what it is at its own door, once (docs/FRONTEND.md §9b-3) --------------------------
+    await signInQuietly(newcomerContext, `new${run}`);
+    newcomer.on('pageerror', (err) => errors.push(String(err)));
+    newcomer.setDefaultTimeout(10000);
+    for (const id of ['rps', 'squirrels']) await introduces(newcomer, id);
+    // Today's game, pressed on the feed: its cards come before its clock, and their last key is the start.
+    await go(newcomer, `${WEB}/feed`);
+    const today = newcomer.locator('.fd-card[data-kind="today"] .fd-key');
+    await today.waitFor();
+    const feedAt = newcomer.url();
+    await today.click();
+    const intro = newcomer.locator('dialog.ht[open]');
+    await intro.waitFor();
+    const begunYet = async () => (await json(newcomerContext, '/api/v1/daily')).status;
+    check("a first daily opens on how it works, over the feed, and no clock is running", (await intro.getAttribute('aria-label')) === 'How Daily works' && newcomer.url() === feedAt && (await begunYet()) === 'ready', await begunYet());
+    const five = await turnThrough(intro, { stay: true });
+    const numbers = await json(newcomerContext, '/api/v1/daily');
+    check('its three cards say the numbers the server plays by, all of each on a small phone', five.total === 3 && five.cut.length === 0 && [`${numbers.prompts} prompts`, `${numbers.seconds} seconds`].every((n) => five.said.includes(n)), `${five.said} ${five.cut.join(', ')}`);
+    await intro.getByRole('button', { name: 'Play', exact: true }).click();
+    await newcomer.locator('dialog.daily-here').getByLabel('Prompt 1 of 5').waitFor();
+    check('"Play" on the last card is the start: the first prompt, with the keyboard, on the same screen', (await until(() => newcomer.evaluate(() => document.activeElement?.id), (id) => id === 'daily-answer')) === 'daily-answer' && newcomer.url() === feedAt && (await intro.count()) === 0);
+    await newcomer.goBack();
+    await newcomer.locator('dialog.daily-here').waitFor({ state: 'detached' });
   }
 
   // ---- The installed app: a manifest whose icons answer, and the service worker (docs/FRONTEND.md §9g) ----
@@ -2627,6 +2690,7 @@ try {
         await shots(scan, 'drop-set');
       }
     }
+    await introduces(newcomer, 'hunt');
     await unfurls(await browser.newContext(), `${WEB}/hunt`);
   }
   await scan.close();
@@ -2764,6 +2828,7 @@ try {
     await go(page, `${WEB}/bracket`);
     check('before its first day the page is the field as a tree, with one main heading', (await page.locator('.bk-tree svg').count()) === 1 && (await page.locator('h1').count()) === 1 && (await page.locator('button.bk-slab').count()) === 0);
     await shots(page, 'bracket-soon');
+    await introduces(newcomer, 'bracket');
     // Its first day is next Monday; move it to the campus's today so a round is open. The campus clock's
     // offset is read from what the server said (when the first day starts).
     // ponytail: within an hour of the campus's midnight in a week the clocks change, this picks the wrong day.
@@ -2800,6 +2865,7 @@ try {
     check('Blackout is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"blackout":{"enabled":true}} on the API and the web app');
   } else {
     const before = await blackout.json();
+    if (before.state !== 'over') await introduces(newcomer, 'blackout');
     await go(page, `${WEB}/blackout`);
     await page.locator('.bo-side').first().waitFor();
     check("every side's players on the page are the server's count", JSON.stringify(await page.locator('.bo-count').allTextContents()) === JSON.stringify(before.sides.map((s) => s.players.toLocaleString('en-US'))));

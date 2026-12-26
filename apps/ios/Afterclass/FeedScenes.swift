@@ -22,7 +22,7 @@ struct ReelPaint: Equatable {
 
     /// A card that is about nothing in particular.
     static let night = ReelPaint(room: 0x2A3070, ink: 0xF7F4EA)
-    private init(room: UInt32, ink: UInt32) { (self.room, self.ink) = (room, ink) }
+    init(room: UInt32, ink: UInt32) { (self.room, self.ink) = (room, ink) }
 }
 
 /// A card's whole scene, played or not.
@@ -157,11 +157,13 @@ struct PosterWord: View {
     let word: String
     /// A shop's name is as long as the shop wrote it, so its size follows its longest word.
     var shop = false
+    /// How tall its letters may be, of the scene's width.
+    var share: CGFloat = 0.44
     let color: Color
 
     var body: some View {
         Canvas { context, size in
-            var type = min(size.width * 0.44, size.height * 0.52)
+            var type = min(size.width * share, size.height * 0.52)
             if shop { type = min(type, size.width * 1.7 / CGFloat(Poster.span(word))) }
             func set(_ text: String) -> GraphicsContext.ResolvedText {
                 context.resolve(Text(text).font(.custom("LeagueGothic-Regular", fixedSize: type)).kerning(-0.01 * type).foregroundStyle(color))

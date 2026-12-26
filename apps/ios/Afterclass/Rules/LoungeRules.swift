@@ -102,8 +102,9 @@ struct LoungeRules {
     static let sky = 130
     /// The screen on the wall, in the lounge.
     static let screen = (x: -48, y: 22, w: 96, h: 54)
-    /// With a keyboard up half the scene is gone: the couch goes down this many cells, to the edge of what is left.
-    static let sunk = 14
+    /// How far down the couch goes, in cells, before it is behind the panel: all the way with a keyboard up, when half
+    /// the scene is gone, and as far as it takes when the name over it is short of room (`lowered`).
+    static let sunk = 15
     /// How many beats everybody laughs for something the player did.
     static let cheer = 5
 
@@ -216,7 +217,12 @@ struct LoungeRules {
     /// How far down the line of steps comes, and the air under it.
     static let steps = 28.0
 
-    /// Whether it shows: only while all of it is clear of the line of steps over it. `height` is as much of the scene
-    /// as is under the phone's own clock.
-    static func shows(_ hung: Hung, cell: Double, height: Double) -> Bool { height >= Double(hung.rawValue) * cell + steps }
+    /// How far the couch goes down, in points, to make room for the name over it. `height` is as much of the scene as is
+    /// under the phone's own clock.
+    static func lowered(cell: Double, height: Double) -> Double {
+        min(max(0, Double(Hung.name.rawValue) * cell + steps - height), Double(sunk) * cell)
+    }
+
+    /// Whether it shows: only while all of it is clear of the line of steps over it, with the couch down as far as it goes.
+    static func shows(_ hung: Hung, cell: Double, height: Double) -> Bool { height >= Double(hung.rawValue - sunk) * cell + steps }
 }

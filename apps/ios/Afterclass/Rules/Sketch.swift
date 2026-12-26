@@ -12,14 +12,19 @@ struct Sketch: Decodable, Equatable {
         var go: [Double]?
         /// `tall` is how much it grows in height, when that is not as much as in width.
         var turn, grow, tall, alpha, drawn, run: Double?
+        /// How the time from here to the next one is spent, when that is not how the move spends the rest.
+        var ease: Act.Ease?
     }
 
     struct Act: Decodable, Equatable {
-        enum Ease: String, Decodable { case io, o, step }
+        enum Ease: String, Decodable { case io, o, i, step }
         let ms: Double
         var wait: Double?
         var ease: Ease?
-        var ever, back, held: Int?
+        /// A curve of its own in place of `ease`: the two points of a browser's `cubic-bezier`.
+        var bend: [Double]?
+        /// `enters` comes on: off stage until it is asked.
+        var ever, back, held, enters: Int?
         var times: Double?
         var around: [Double]?
         let keys: [Moment]
@@ -97,6 +102,8 @@ extension Sketch.Act {
         if time <= 0 { return pose(0) }
         let round = time / ms
         if ever != 1 && round >= (times ?? 1) { return pose(1) }
+        // What goes on for ever has no end to rest at.
+        guard round.isFinite else { return rest }
         let part = round - round.rounded(.down)
         let backward = back == 1 && Int(round) % 2 == 1
         return pose(backward ? 1 - part : part)
@@ -107,7 +114,7 @@ extension Sketch.Act {
         guard next > 0 else { return pose(keys[0], keys[0], 0) }
         let (a, b) = (keys[next - 1], keys[next])
         let part = (t - a.t) / (b.t - a.t)
-        return pose(a, b, eased ? part : Self.curve(ease, part))
+        return pose(a, b, eased ? part : bend.map { Self.bezier(($0[0], $0[1]), ($0[2], $0[3]), part) } ?? Self.curve(a.ease ?? ease, part))
     }
 
     private func pose(_ a: Sketch.Moment, _ b: Sketch.Moment, _ p: Double) -> Pose {
@@ -123,27 +130,28 @@ extension Sketch.Act {
         return Pose(move: move, alpha: between(a.alpha, b.alpha, 1), drawn: between(a.drawn, b.drawn, 1), run: between(a.run, b.run, 0))
     }
 
-    /// The site's own timing: `ease-in-out`, `ease-out` and a hard step, as a browser works them out.
+    /// The site's own timing: `ease-in-out`, `ease-out`, `ease-in` and a hard step, as a browser works them out.
     static func curve(_ ease: Ease?, _ p: Double) -> Double {
         switch ease {
         case nil: return p
         case .step: return p < 0.5 ? 0 : 1
-        case .io: return bezier(0.42, 0.58, p)
-        case .o: return bezier(0, 0.58, p)
+        case .io: return bezier((0.42, 0), (0.58, 1), p)
+        case .o: return bezier((0, 0), (0.58, 1), p)
+        case .i: return bezier((0.42, 0), (1, 1), p)
         }
     }
 
-    /// A curve from (0, 0) by (x1, 0) and (x2, 1) to (1, 1).
-    private static func bezier(_ x1: Double, _ x2: Double, _ x: Double) -> Double {
+    /// A curve from (0, 0) by two points to (1, 1). They may lie past the end: it goes over and comes back.
+    private static func bezier(_ one: (x: Double, y: Double), _ two: (x: Double, y: Double), _ x: Double) -> Double {
         if x <= 0 { return 0 }
         if x >= 1 { return 1 }
+        func at(_ t: Double, _ a: Double, _ b: Double) -> Double { 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t }
         var (low, high, t) = (0.0, 1.0, x)
         for _ in 0 ..< 24 {
-            let here = 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t
-            if here < x { low = t } else { high = t }
+            if at(t, one.x, two.x) < x { low = t } else { high = t }
             t = (low + high) / 2
         }
-        return 3 * (1 - t) * t * t + t * t * t
+        return at(t, one.y, two.y)
     }
 }
 
@@ -151,6 +159,7 @@ extension Sketch.Part {
     /// How long the longest of its moves takes, once asked. Moves that never end do not count.
     var length: Double { (acts ?? []).filter { $0.ever != 1 }.map(\.length).max() ?? 0 }
     var loops: Bool { (acts ?? []).contains { $0.ever == 1 } }
+    var enters: Bool { (acts ?? []).contains { $0.enters == 1 } }
     var rest: Pose { posed { $0.rest } }
 
     func at(_ elapsed: Double, asked: Bool = true) -> Pose { posed { $0.at(elapsed, asked: asked) } }

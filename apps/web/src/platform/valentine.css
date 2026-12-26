@@ -14,6 +14,7 @@
 }
 
 .vl-stage {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -33,6 +34,11 @@
   line-height: 0.9;
   letter-spacing: -0.04em;
   text-transform: uppercase;
+}
+
+/* With the "?" in the stage's corner the name stops short of it. */
+.vl-stage:has(> .ht-key--corner) > .vl-name {
+  font-size: clamp(1.5rem, 8.2vw, 5rem);
 }
 
 .vl-art {

@@ -8,6 +8,14 @@ export const HOW_TOS = [
   { id: 'invite', version: 1, title: 'How invites work', page: '/invite' },
   { id: 'crew', version: 1, title: 'How crews work', page: '/guilds' },
   { id: 'market', version: 1, title: 'How the market works', page: '/market' },
+  // A game's own first cards, at its door (docs/FRONTEND.md §9b-3).
+  { id: 'daily', version: 1, title: 'How Daily works', page: '/daily' },
+  { id: 'rps', version: 1, title: 'How RPS works', page: '/rps' },
+  { id: 'squirrels', version: 1, title: 'How Squirrels works', page: '/squirrels' },
+  { id: 'blackout', version: 1, title: 'How Blackout works', page: '/blackout' },
+  { id: 'hunt', version: 1, title: 'How the Hunt works', page: '/hunt' },
+  { id: 'bracket', version: 1, title: 'How the bracket works', page: '/bracket' },
+  { id: 'valentine', version: 1, title: 'How Valentine works', page: '/valentine' },
 ];
 
 /** Every page this context opens finds the how-tos already seen, but for the ones named in `except`. */
@@ -20,4 +28,32 @@ export async function howTosSeen(context, { except = [] } = {}) {
       /* a page with no storage opens nothing by itself */
     }
   }, keys);
+}
+
+/**
+ * Where a game's "?" key hangs, on a small phone: in the corner of the game's own stage, off the bar over
+ * it, off the words beside it, and with nothing on top. A stage that did not hold its key let it hang over
+ * the player's face in the bar, and a long name ran under it.
+ */
+export async function cornerKey(page, title) {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const hung = await page.getByRole('button', { name: title }).evaluate((el) => {
+    const doc = globalThis.document;
+    const at = el.getBoundingClientRect();
+    const ring = el.firstElementChild.getBoundingClientRect();
+    const bar = doc.querySelector('.ac-bar')?.getBoundingClientRect();
+    const under = [];
+    const words = doc.createTreeWalker(el.offsetParent, globalThis.NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      const word = words.currentNode;
+      if (el.contains(word) || word.parentElement.closest('[aria-hidden="true"], .ac-sr, title, dialog')) continue;
+      const range = doc.createRange();
+      range.selectNodeContents(word);
+      if ([...range.getClientRects()].some((r) => r.width > 0 && r.left < ring.right && r.right > ring.left && r.top < ring.bottom && r.bottom > ring.top)) under.push(word.data.trim());
+    }
+    return { offBar: !bar || at.top >= bar.bottom - 1, pressable: el.contains(doc.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)), under };
+  });
+  await page.setViewportSize(size);
+  return { ok: hung.offBar && hung.pressable && hung.under.length === 0, ...hung };
 }
