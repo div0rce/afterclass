@@ -12,7 +12,10 @@ case "$URL" in *"@127.0.0.1:$PORT/$DB") ;; *) fail "not the test database";; esa
 [ -d "$M" ] || fail "no migrations in the tree"
 sql() { "$B/psql" "$URL" -Xq -tA -F ' ' -v ON_ERROR_STOP=1 "$@"; }
 
-mkdir -p "$T/dumps"
+# testsite.sh's own lock: never beside a build, or beside another run of this.
+mkdir -p "$T/dumps" "$T/run"
+exec 9> "$T/run/testsite.lock"
+flock -n 9 || fail "another testsite.sh command is running; nothing was changed"
 out="$T/dumps/$(date -u +%Y%m%dT%H%M%SZ)-$(cut -c1-12 "$T/release/REVISION" 2> /dev/null || echo none).dump"
 trap 'rm -f "$out.part"' EXIT
 "$B/pg_dump" -Fc -f "$out.part" "$URL"
@@ -42,6 +45,7 @@ while read -r name check; do
   to=${to% }
   if [[ "$to" =~ ^[0-9]{14}_[a-z0-9_]+$ ]]; then
     echo "renumbered: $name -> $to"
+    have[$to]=1 # one folder stands for one applied migration
     updates+="UPDATE _prisma_migrations SET migration_name = '$to' WHERE migration_name = '$name' AND checksum = '$check';"
   else
     stop+="applied here but not in this tree: $name"$'\n'

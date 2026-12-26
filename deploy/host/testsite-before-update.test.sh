@@ -48,6 +48,9 @@ rm -r "$M/20270109090000_second"; add 20270111090000_first_again 'SELECT 1;'; ru
 is "one that is gone from the tree stops it" "$rc $(says 'not in this tree: 20270109090000_second')" "1 1"
 mv "$M/20270101090000_first" "$M/20270112090000_first"; run
 is "two folders with the same text are not guessed between" "$rc $(says 'not in this tree: 20270101090000_first')" "1 1"
+rm -r "$M/20270111090000_first_again"; sql "INSERT INTO _prisma_migrations SELECT '20270103090000_twin', checksum, now(), NULL FROM _prisma_migrations WHERE migration_name = '20270101090000_first'"; run
+is "two applied migrations never share one folder" "$rc $(says 'not in this tree: 20270103090000_twin') $(says 'not in this tree: 20270101090000_first')" "1 1 0"
+sql "DELETE FROM _prisma_migrations WHERE migration_name = '20270103090000_twin'"
 is "and no stop changed the list" "$(names)" "$before"
 sql "UPDATE _prisma_migrations SET finished_at = NULL WHERE migration_name = '20270101090000_first'"; run
 is "a half applied migration stops it" "$rc $(says 'half applied')" "1 1"
@@ -62,6 +65,9 @@ mkdir "$T/bad"; for p in psql pg_restore; do ln -s "$B/$p" "$T/bad/$p"; done
 printf '#!/usr/bin/env bash\n"%s/pg_dump" "$@"\nf=$3; printf "%%0400d" 0 | dd of="$f" bs=1 seek=$(($(stat -c %%s "$f") / 2)) conv=notrunc 2> /dev/null\n' "$B" > "$T/bad/pg_dump"; chmod +x "$T/bad/pg_dump"
 n=$(dumps); real=$B; B="$T/bad"; run; B=$real
 is "a copy with damaged data is not kept" "$rc $(says 'does not read back') $(dumps) $(find "$T/dumps" -name '*.part' | wc -l)" "1 1 $n 0"
+
+n=$(dumps); exec 8> "$T/run/testsite.lock"; flock 8; run; exec 8>&-
+is "it waits its turn behind another command" "$rc $(says 'another testsite.sh command') $(dumps)" "1 1 $n"
 
 n=$(dumps); sed -i "s/$PORT/5432/" "$T/test.env"; run
 is "any other database is refused before a copy is made" "$rc $(says 'not the test database') $(dumps)" "1 1 $n"
