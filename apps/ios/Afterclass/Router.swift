@@ -132,6 +132,10 @@ final class Router: ObservableObject {
         opened.insert(next)
         tab = next
         wake(next)
+        Task {
+            if !drawn(next) { await browser(next).painted() }
+            motion.drawn(next)
+        }
     }
 
     private func wake(_ tab: MainTab) {

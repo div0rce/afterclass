@@ -113,6 +113,11 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
+    /// Back once the page has put a frame on the glass: a page draws none while its tab is away.
+    func painted() async {
+        _ = try? await view.callAsyncJavaScript("await new Promise(function (done) { requestAnimationFrame(function () { requestAnimationFrame(done); }); });", contentWorld: .defaultClient)
+    }
+
     /// The page changed its own address without a tap we could ask about (its script moved on). When that
     /// address is another tab's or a Swift screen's, it opens there and this page steps back.
     private func moved(to url: URL?) {

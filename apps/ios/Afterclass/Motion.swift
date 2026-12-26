@@ -24,7 +24,18 @@ final class Motion: ObservableObject {
         var side = Ride.Side.right
     }
 
+    /// The screen the player left, kept over the tab they went to until that one has drawn itself: a page of the
+    /// site is an empty night for a few frames after its tab comes up.
+    struct Hold {
+        let id = UUID()
+        let tab: MainTab
+        let last: UIView
+        /// The tab has drawn, and slides in over the picture.
+        var landing = false
+    }
+
     @Published private(set) var trip: Trip?
+    @Published private(set) var hold: Hold?
     /// The bus is driving off, and the tab it went to shows behind it.
     @Published private(set) var leaving = false
     @Published private(set) var steps: [MainTab: Step] = [:]
@@ -50,14 +61,18 @@ final class Motion: ObservableObject {
 
     /// The player changes tab. `campus` is the player's, by slug: with no buses there, or no player, there is no ride.
     func go(from: MainTab, to: MainTab, campus: String?) {
-        guard from != to, !UIAccessibility.isReduceMotionEnabled else {
+        guard from != to else { return }
+        hold = nil
+        guard !UIAccessibility.isReduceMotionEnabled else {
             trip = nil
+            keep(over: to)
             return
         }
         let side = Ride.side(from: from, to: to)
         guard from == .room || to == .room, let campus = campus.flatMap({ art?.campuses[$0] }) else {
             trip = nil
-            steps[to] = Step(count: (steps[to]?.count ?? 0) + 1, side: side)
+            steps[to] = Step(count: steps[to]?.count ?? 0, side: side)
+            keep(over: to)
             return
         }
         let now = Date()
@@ -67,6 +82,28 @@ final class Motion: ObservableObject {
         trip = made
         after(Ride.pullUp, made) { $0.pulledUp = true; $0.leave() }
         after(Ride.giveUp, made) { $0.leave(anyway: true) }
+    }
+
+    private func keep(over tab: MainTab) {
+        guard let last = Self.glass() else { return }
+        let made = Hold(tab: tab, last: last)
+        hold = made
+        // Whatever the page does, a tap is answered by now.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Ride.patience * Self.pace))
+            if self?.hold?.id == made.id { self?.drawn(tab) }
+        }
+    }
+
+    /// The tab that came up has drawn itself: it slides in over the picture, which then goes.
+    func drawn(_ tab: MainTab) {
+        guard let now = hold, now.tab == tab, !now.landing else { return }
+        hold?.landing = true
+        if !UIAccessibility.isReduceMotionEnabled { steps[tab]?.count += 1 }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Ride.step * Self.pace))
+            if self?.hold?.id == now.id { self?.hold = nil }
+        }
     }
 
     /// A tab has something to show: its page has loaded, or its Swift front has drawn its first picture.
@@ -214,32 +251,33 @@ private struct Still: UIViewRepresentable {
     func updateUIView(_ view: UIView, context: Context) {}
 }
 
-/// A tab comes up whole and only travels the last few points, from the side it sits on.
+/// A tab comes up whole and only travels the last few points, from the side it sits on. Until it has drawn
+/// itself the screen before it stays, so there is never an empty one between two tabs.
 struct TabStep: ViewModifier {
     let tab: MainTab
     @ObservedObject var motion: Motion
 
-    private struct Drift {
-        var x: CGFloat = 0
-        var light = 1.0
-    }
+    private struct Drift { var x: CGFloat = 0 }
 
     func body(content: Content) -> some View {
         let step = motion.steps[tab] ?? Motion.Step()
         let start: CGFloat = step.side == .right ? 18 : -18
-        content
-            .keyframeAnimator(initialValue: Drift(), trigger: step) { view, now in
-                view.offset(x: now.x).opacity(now.light)
-            } keyframes: { _ in
-                KeyframeTrack(\.x) {
-                    MoveKeyframe(start)
-                    CubicKeyframe(0, duration: 0.18)
-                }
-                KeyframeTrack(\.light) {
-                    MoveKeyframe(0.4)
-                    CubicKeyframe(1, duration: 0.18)
-                }
+        ZStack {
+            Look.night.ignoresSafeArea()
+            if let hold = motion.hold, hold.tab == tab {
+                // Over the page while it draws, under it while it slides.
+                Still(view: hold.last).id(hold.id).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true).zIndex(hold.landing ? 0 : 2)
             }
-            .background(Look.night.ignoresSafeArea())
+            content
+                .keyframeAnimator(initialValue: Drift(), trigger: step.count) { view, now in
+                    view.offset(x: now.x)
+                } keyframes: { _ in
+                    KeyframeTrack(\.x) {
+                        MoveKeyframe(start)
+                        CubicKeyframe(0, duration: Ride.step * Motion.pace)
+                    }
+                }
+                .zIndex(1)
+        }
     }
 }
