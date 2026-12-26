@@ -24,6 +24,10 @@ final class Session: NSObject, ObservableObject, WKHTTPCookieStoreObserver {
     }
 
     @Published private(set) var who: Who = .unknown
+    /// The player's campus, by slug.
+    var campus: String? {
+        if case .player(let account) = who { account.university?.slug } else { nil }
+    }
     /// Somebody else, or nobody, is playing now.
     var changed: () -> Void = {}
 

@@ -23,11 +23,12 @@ struct Shell: View {
         }
         .tint(Color(hex: room(router.tab).color))
         .sensoryFeedback(.selection, trigger: router.tab)
+        .overlay { RideOver(motion: router.motion) }
         .background(Counted(views: views, router: router, session: router.session, awake: phase == .active))
         .environmentObject(router)
         .environmentObject(router.session)
         #if DEBUG
-        .task { if let path = Rehearsal.open { router.open(path) } }
+        .task { await Rehearsal.play(on: router) }
         #endif
     }
 
@@ -58,6 +59,11 @@ private struct Stand: View {
     @EnvironmentObject private var session: Session
 
     var body: some View {
+        stand.modifier(TabStep(tab: tab, motion: router.motion))
+    }
+
+    @ViewBuilder
+    private var stand: some View {
         if router.opened.contains(tab) {
             NavigationStack(path: Binding(get: { router.trails[tab] ?? [] }, set: { router.trails[tab] = $0 })) {
                 front
@@ -125,9 +131,18 @@ struct WebStand: View {
                     .padding(.bottom, 24)
             }
         }
+        // Never taken back when the page goes off screen: a tab that asked for its bar again behind the player's back
+        // came up with it, dropped it a moment later, and the page jumped.
         .onAppear { router.bare(browser, bare) }
-        .onDisappear { router.bare(browser, false) }
+        #if DEBUG
+        .onDisappear {
+            if Rehearsal.still { router.bare(browser, false) }
+        }
+        #endif
         .onChange(of: bare) { _, now in router.bare(browser, now) }
+        .onChange(of: browser.ready || browser.lost, initial: true) { _, there in
+            if there { router.arrived(browser.tab) }
+        }
         .onChange(of: phase) { _, now in
             // Asks only whether a link is there; reading it waits for the tap.
             if now == .active { copiedLink = UIPasteboard.general.hasURLs }

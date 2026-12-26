@@ -32,7 +32,7 @@ final class Browser: NSObject, ObservableObject {
     private var saved: [ObjectIdentifier: URL] = [:]
 
     /// The page this one was opened for, over a front drawn in Swift. Nothing for a tab's own page.
-    private let over: URL?
+    let over: URL?
 
     init(site: Site, tab: MainTab, over: URL? = nil) {
         self.site = site
@@ -158,7 +158,11 @@ extension Browser: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         // A freshly loaded document starts over: a page that fills the screen, or has no tab bar, says so again.
-        bleed = false
+        // The room always does (room.tsx), so it is never laid out around a bar that then goes away.
+        bleed = webView.url?.host?.lowercased() == site.root && MainTab.standing(at: webView.url?.path ?? "") == .room
+        #if DEBUG
+        if Rehearsal.still { bleed = false }
+        #endif
         edge = webView.url.map(site.owns) ?? true
         // The platform's pages have the tab bar. A game on its own host, or a wall, does not.
         tabs = webView.url?.host?.lowercased() == site.root

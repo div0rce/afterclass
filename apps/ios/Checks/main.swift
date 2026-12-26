@@ -43,13 +43,21 @@ check("signing in from a screen leads back to it, with no sign-in left behind it
 check("and so when it leads to another screen", [you, site("/signin/confirm"), site("/start")].showing(shop) == [you, shop])
 check("a page that only looks like sign-in stays", [site("/signing")].showing(shop) == [site("/signing"), shop])
 check("the same screen asked for something else shows that", [you, shop].showing(Page(path: "/you", query: "a=1")) == [Page(path: "/you", query: "a=1")])
+// The tab bar steps aside for what is on top of a tab, whichever tab is up.
+let event = site("/events")
+func bare(_ tab: MainTab, _ top: Page?, drawn: Bool = false, asked: Set<String>) -> Bool { MainTab.bare(tab, top: top, drawn: drawn, asked: asked, fills: { $0 == "/shop" || $0 == "/room" }) }
+check("a front page that fills the glass has no bar", bare(.room, nil, asked: [Page.mark(nil)]))
+check("one that does not has it", !bare(.feed, nil, asked: []))
+check("a page over it is asked instead", !bare(.room, event, asked: [Page.mark(nil)]))
+check("and gets what it asked for", bare(.feed, event, asked: [Page.mark(event.web)]))
+check("a page put away leaves the front page as it was", !bare(.feed, nil, asked: [Page.mark(event.web)]))
+check("a Swift screen that fills the glass has none", bare(.feed, shop, asked: []))
+check("another one has it, over a page that did not want it", !bare(.room, you, asked: [Page.mark(nil)]))
+check("and one that wants it only while it is played", bare(.feed, you, asked: ["/you"]))
+check("a front page in Swift answers for itself", bare(.room, nil, drawn: true, asked: []) && !bare(.feed, nil, drawn: true, asked: [Page.mark(nil)]))
 check("the front door is no tab", MainTab.standing(at: "/") == nil)
 
-// The bar steps aside for a page that asks for the whole glass, and for a Swift screen that fills it.
-check("a tab has the bar", !MainTab.bare(page: false, screen: nil))
-check("a page that wants the whole glass has none", MainTab.bare(page: true, screen: nil))
-check("the character maker has none, though the page under it does", MainTab.bare(page: false, screen: "/character"))
-check("another Swift screen keeps it", !MainTab.bare(page: false, screen: "/shop"))
+check("the character maker has none, though the page under it does", MainTab.bare(.feed, top: Page(path: "/character"), drawn: false, asked: []))
 
 // Which cookie goes with a request: the session everywhere under the root, nothing to anyone else.
 func cookie(_ name: String, _ domain: String, path: String = "/", ends: Date? = nil) -> HTTPCookie {
@@ -108,6 +116,7 @@ dealChecks()
 showingChecks()
 makerChecks(art)
 photoChecks()
+rideChecks()
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)
