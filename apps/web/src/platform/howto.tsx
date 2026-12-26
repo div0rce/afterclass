@@ -84,7 +84,7 @@ function useRow(): { readonly ref: RefObject<HTMLDivElement | null>; readonly tu
  * The sheet itself: the how-to's cards in a row, over the whole screen. Closing it by any way (its last
  * key, the cross, Escape) calls `onClose`; the last key alone calls `onLast` first, inside the press.
  */
-export function HowSheet({ title, cards, last = 'Got it', onLast, onClose }: { readonly title: string; readonly cards: readonly HowCard[]; readonly last?: string | undefined; readonly onLast?: () => void; readonly onClose: () => void }): ReactElement {
+export function HowSheet({ title, cards, last = 'Got it', onLast, onClose }: { readonly title: string; readonly cards: readonly HowCard[]; readonly last?: string | undefined; readonly onLast?: (() => void) | undefined; readonly onClose: () => void }): ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
   const { ref, turn } = useRow();
   useEffect(() => {
@@ -202,18 +202,16 @@ export function How<K extends HowId>({ id, data: given, unasked = true, last, on
     if (!on.current) opener.current?.focus();
     on.current = false;
   }, [id]);
-  const into = onLast
-    ? () => {
-        on.current = true;
-        onLast();
-      }
-    : undefined;
+  const into = useCallback((): void => {
+    on.current = true;
+    onLast?.();
+  }, [onLast]);
   return (
     <>
       <button ref={opener} type="button" className={corner ? 'ht-key ht-key--corner' : 'ht-key'} aria-label={topic.title} aria-haspopup="dialog" disabled={!ready} onClick={() => setAsked(true)}>
         <span aria-hidden="true">?</span>
       </button>
-      {open ? <HowSheet title={topic.title} cards={topic.cards(data)} last={last} {...(into ? { onLast: into } : {})} onClose={closed} /> : null}
+      {open ? <HowSheet title={topic.title} cards={topic.cards(data)} last={last} onLast={onLast ? into : undefined} onClose={closed} /> : null}
     </>
   );
 }

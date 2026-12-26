@@ -100,6 +100,16 @@ describe('the world round a room in the iPhone app', () => {
     expect(read('apps/ios/Checks/main.swift')).toMatch(/^worldChecks\(\)$/m);
   });
 
+  // Dec 26: UserDefaults gave the app no text for words in braces, so all ten pictures were of the feed and the run called them good.
+  it('is photographed at halls there are, and a picture of another screen fails the run', () => {
+    const run = read('scripts/ios/pictures.mjs');
+    const named = [...run.matchAll(/hall: '([^']+)'/g)].map((m) => m[1]!);
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((id) => !HALLS.some((one) => one.id === id))).toEqual([]);
+    expect(run).toMatch(/\{ asks: 'GET \/api\/v1\/room\/halls' \}, '-rehearse-world'/);
+    expect(read('apps/ios/Afterclass/Rehearsal.swift')).not.toContain('forKey: "rehearse-world"');
+  });
+
   it('has the site\'s made-up hall, clouds, stars and weather', async () => {
     await expect(lines(WORLD)).toMatchFileSnapshot('../../../ios/Afterclass/World.json');
   });

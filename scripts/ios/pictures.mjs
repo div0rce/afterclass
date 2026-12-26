@@ -155,10 +155,12 @@ async function quiet() {
     if (asked() !== last) [last, since] = [asked(), Date.now()];
   }
 }
-/** Starts the app as this player with these words on its launch line and photographs what it shows after `wait`. `first`: what the player does just before. */
-const shoot = (phone, name, wait, { as = session, first }, ...words) => part(name, async () => {
+/** Starts the app as this player with these words on its launch line and photographs what it shows after `wait`. `first`: what the player does just before.
+ *  `asks`: what only this screen asks the server, so a picture of another screen fails the run. */
+const shoot = (phone, name, wait, { as = session, first, asks }, ...words) => part(name, async () => {
   stop(phone);
   const before = asked();
+  const wanted = asks && asked(asks);
   await first?.();
   simctl('launch', phone, BUNDLE, '-rehearse-session', as, ...words);
   await sleep(wait);
@@ -167,6 +169,7 @@ const shoot = (phone, name, wait, { as = session, first }, ...words) => part(nam
   const file = path.join(OUT, `${name}.png`);
   simctl('io', phone, 'screenshot', file);
   if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
+  if (asks && asked(asks) === wanted) bad.push(`${name}: never asked for ${asks}, so the picture is of another screen`);
   if (gone(phone)) bad.push(`${name}: the app is gone`);
   console.log(`${name} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
   inLog(file, 1400);
@@ -306,10 +309,11 @@ for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
     turn(phone);
     let first = true;
     for (const [name, shot] of Object.entries(WORLDS)) {
-      await shoot(phone, `swift-world-${name}-${size}`, first ? 25000 : 6000, {}, '-rehearse-world', JSON.stringify(shot));
+      await shoot(phone, `swift-world-${name}-${size}`, first ? 25000 : 12000, { asks: 'GET /api/v1/room/halls' }, '-rehearse-world', JSON.stringify(shot));
       first = false;
     }
-    for (const name of ['room-pieces', 'room-hold', 'room-friend']) await room(name, phone, SCREEN, `-${size}`);
+    // The room's art is worked out the first time it is opened on a phone, which a slow Mac takes a while over.
+    for (const [i, name] of ['room-pieces', 'room-hold', 'room-friend'].entries()) await room(name, phone, i === 0 ? 20000 : SCREEN, `-${size}`);
   });
 }
 await browser.close();
