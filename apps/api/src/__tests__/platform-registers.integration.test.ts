@@ -1,10 +1,10 @@
 // What a shop's register sold with its Afterclass discount (docs/SPONSORS.md §19), through the real app,
 // database and Square client, against a Square that lives in the test.
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { platform } from '@quad/core';
 import { planTokenHash } from '../platform/sponsor-plans.js';
 import { FakeSquare, type FakeOrder } from './fake-square.js';
-import { PLATFORM_HOST, call, makeWorld, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { PLATFORM_HOST, call, makeWorld, platformRepo, prisma, promote, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const NOW = '2027-02-10T18:00:00.000Z';
 const HOUR = 3_600_000;
@@ -126,12 +126,26 @@ describe('connecting a register', () => {
     square.orders = [sale('o1', 1000)];
     await pass();
     expect((await month())?.sales).toMatchObject({ orders: 1 });
-    // Two at the same moment: one is connected and the other is told, whichever comes first.
-    for (let i = 0; i < 5; i++) {
-      await prisma.sponsorRegister.deleteMany();
-      const [a, b] = [await start(), await start(other)];
-      const said = await Promise.all([a, b].map((s) => comeBack({ state: s.state, code: square.code() }, s.cookie)));
+    // Two at the same moment: both find the account free before either is kept. One is connected, the other told.
+    await prisma.sponsorRegister.deleteMany();
+    const both = [await start(), await start(other)];
+    const { taken } = platformRepo.registers;
+    const answers: boolean[] = [];
+    let release = (): void => undefined;
+    const asked = new Promise<void>((resolve) => { release = resolve; });
+    const held = vi.spyOn(platformRepo.registers, 'taken').mockImplementation(async (...of) => {
+      const already = await taken(...of);
+      answers.push(already);
+      if (answers.length === both.length) release();
+      await asked;
+      return already;
+    });
+    try {
+      const said = await Promise.all(both.map((s) => comeBack({ state: s.state, code: square.code() }, s.cookie)));
+      expect(answers).toEqual([false, false]);
       expect(said.map((to) => to.split('=')[1]).sort()).toEqual(['on', 'taken']);
+    } finally {
+      held.mockRestore();
     }
   });
 
