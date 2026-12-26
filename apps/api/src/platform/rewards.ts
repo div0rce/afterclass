@@ -141,6 +141,14 @@ export interface RewardsConfig {
     /** The campus day learning turns on for half of players, as a number: 20270201. Zero: the starting table for everyone. */
     readonly learnFrom: number;
   };
+  /** The brain (docs/adr/0045-the-brain.md). */
+  readonly brain: {
+    /**
+     * The campus day, as YYYYMMDD, from which the brain chooses the homepage card for its half of the
+     * players it may think about. 0: never, it only watches. Stays 0 until O-01 has been read.
+     */
+    readonly liveFrom: number;
+  };
   /** The quick match in the feed (docs/FEED.md §7.6). */
   readonly quick: {
     /** Hands one player may lock in a campus day. Zero: the quick match is off. */
@@ -219,6 +227,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
   schools: { reviewThreshold: 100 },
   pairing: { suggestions: 10, duo: 0, duoWaitSeconds: 120, duoRepeatHours: 24 },
   feed: { learnFrom: 20270201 },
+  brain: { liveFrom: 0 },
   quick: { perDay: 20 },
   room: { loft: 600, nook: 1200 },
 };
@@ -248,7 +257,7 @@ function overlay<T>(base: T, patch: unknown): T {
   return out as T;
 }
 
-/** `feed.learnFrom` as given: 0 (never) or a real calendar day written YYYYMMDD. Anything else is null. */
+/** `feed.learnFrom` or `brain.liveFrom` as given: 0 (never) or a real calendar day written YYYYMMDD. Anything else is null. */
 function learnDay(raw: unknown): number | null {
   if (raw === 0) return 0;
   if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 20000101 || raw > 99991231) return null;
@@ -285,6 +294,7 @@ export function mergeRewards(patch: unknown): RewardsConfig {
     // A loan of nothing would never close.
     room: { loft: Math.max(1, merged.room.loft), nook: Math.max(1, merged.room.nook) },
     feed: { learnFrom: learnDay(isRecord(patch) && isRecord(patch['feed']) ? patch['feed']['learnFrom'] : undefined) ?? DEFAULT_REWARDS.feed.learnFrom },
+    brain: { liveFrom: learnDay(isRecord(patch) && isRecord(patch['brain']) ? patch['brain']['liveFrom'] : undefined) ?? DEFAULT_REWARDS.brain.liveFrom },
   };
 }
 
