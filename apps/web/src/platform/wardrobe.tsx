@@ -34,8 +34,57 @@ export const KINDS: ReadonlyArray<{ readonly value: art.ItemKind; readonly label
   { value: 'wallpaper', label: 'Wallpaper' },
 ];
 
+/** How a thing in the locker was come by, from its `source`. */
+export const HOW: Readonly<Record<string, string>> = { purchase: 'Bought', reward: 'Earned', grant: 'A gift', creator: 'Made by you' };
+
+/** Kinds that are owned but not worn, and what happens with them instead. */
+export const NOT_WORN: Readonly<Partial<Record<art.ItemKind, string>>> = {
+  emblem: 'A crew flies an emblem. If you lead one, choose it on the crew page.',
+  collectible: 'Collectibles are for keeping. Pin them to the board in your room.',
+  furniture: 'Furniture goes in your room.',
+  wall: 'Wall pieces hang in your room.',
+  floor: 'Floors are laid in your room.',
+  wallpaper: 'Wallpaper goes up in your room.',
+};
+
+/** What stands before a ledger line's memo, by its kind. */
+export const LEDGER: Readonly<Record<string, string>> = {
+  'shop.purchase': 'Bought',
+  'shop.refund': 'Refund:',
+  'creator.sale': 'Sold',
+  'guild.create': 'Started the crew',
+  achievement: 'Unlocked',
+  adjustment: 'Adjustment:',
+};
+
+/** What a ledger line was, in a player's words (`Entry.words` in apps/ios/Afterclass/Locker.swift says the same). */
+export function lineTitle(line: Pick<platform.LedgerLine, 'kind' | 'memo'>): string {
+  const memo = line.memo ?? '';
+  if (line.kind === 'phone.verified') return 'Verified your phone';
+  if (line.kind === 'adjustment' && !memo) return 'Adjustment';
+  const before = LEDGER[line.kind];
+  // An entry with no words of its own never shows its internal key.
+  return before ? `${before} ${memo}` : memo || 'Tickets';
+}
+
+export type Shelf = platform.ShopShelf | 'all';
+
+export const SHELF_LABEL: Readonly<Record<Shelf, string>> = {
+  all: 'Everything',
+  featured: 'Featured',
+  new: 'New',
+  limited: 'Limited',
+  community: 'Made by students',
+  game: 'Game skins',
+  profile: 'Profile',
+  guild: 'Crew',
+  collectibles: 'Collectibles',
+};
+/** Shelves in the order they are offered. Featured items have the window to themselves. */
+export const SHELVES: readonly Shelf[] = ['all', 'new', 'limited', 'profile', 'game', 'guild', 'collectibles', 'community'];
+
 /** Rarity is said in a word and echoed in a color, never color alone. Unknown words read as common. */
-const RARITY: Readonly<Record<string, { readonly label: string; readonly color: string }>> = {
+export const RARITY: Readonly<Record<string, { readonly label: string; readonly color: string }>> = {
   common: { label: 'Common', color: '#a3a8c8' },
   uncommon: { label: 'Uncommon', color: '#3ddc84' },
   rare: { label: 'Rare', color: '#51e9f4' },

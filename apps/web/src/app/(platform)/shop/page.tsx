@@ -12,23 +12,7 @@ import { usePlayer, type Player } from '@/platform/player';
 import { useReport } from '@/platform/social';
 import { FreezeOffer } from '@/platform/streak';
 import { Empty, Gate, Notice, Pills, Room, Section, SignInLink, Tickets } from '@/platform/ui';
-import { BigCard, KIND_LABEL, KINDS, Tile, rarityOf, wearing } from '@/platform/wardrobe';
-
-type Shelf = platform.ShopShelf | 'all';
-
-const SHELF_LABEL: Readonly<Record<Shelf, string>> = {
-  all: 'Everything',
-  featured: 'Featured',
-  new: 'New',
-  limited: 'Limited',
-  community: 'Made by students',
-  game: 'Game skins',
-  profile: 'Profile',
-  guild: 'Crew',
-  collectibles: 'Collectibles',
-};
-/** Shelves in the order they are offered. Featured items have the window to themselves. */
-const SHELVES: readonly Shelf[] = ['all', 'new', 'limited', 'profile', 'game', 'guild', 'collectibles', 'community'];
+import { BigCard, KIND_LABEL, KINDS, SHELF_LABEL, SHELVES, Tile, rarityOf, wearing, type Shelf } from '@/platform/wardrobe';
 
 /** "Ends in 2 days", from the closing time the server sent. */
 function endsIn(until: string, now: number): string {

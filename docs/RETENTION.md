@@ -85,7 +85,8 @@ says "Welcome back" with the amount before the play that earns it, and only when
   deadlock, and plays reported at once cannot both extend the streak or both pay a task.
 - **Reads:** `GET /api/v1/streak` answers the view for the caller's own account: the count as it stands
   (0 once broken), freezes, whether today is played, the freezes a play today would spend, whether a
-  comeback is due, today's dailies, the end of the day, and the rules.
+  comeback is due, today's dailies, the end of the day, the rules, and one line on where the streak
+  stands (`standing`), which a screen reader hears on the card on the site and in the iPhone app.
 - **A play reported twice:** its points count twice toward the day's progress, as they do in
   `game_days`. No ticket is paid twice: every payment is keyed.
 

@@ -126,13 +126,10 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       const { items, unread } = await repo.progress.notifications(account.userId, intParam(query(request)['limit'], 50, 1, 100));
       const response: contracts.NotificationsResponse = {
-        items: items.map((n) => ({
-          id: n.id,
-          type: n.type,
-          at: n.createdAt.toISOString(),
-          read: n.read,
-          data: withoutSender(n.data) as contracts.NotificationEntry['data'],
-        })),
+        items: items.map((n) => {
+          const data = withoutSender(n.data) as contracts.NotificationEntry['data'];
+          return { id: n.id, type: n.type, at: n.createdAt.toISOString(), read: n.read, data, line: contracts.inboxLine(n.type, data) };
+        }),
         unread,
       };
       noStore(reply);

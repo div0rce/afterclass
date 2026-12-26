@@ -1,0 +1,73 @@
+# Pictures of the iPhone app itself, on every pull request that touches it (docs/IOS.md §4): the real
+# site and API with made-up players, the app in the simulator, one picture per screen. It fails when the
+# app does not start or falls over; how a screen looks is for the person reading the pictures.
+name: iPhone pictures
+
+on:
+  pull_request:
+    paths:
+      - 'apps/ios/**'
+      - 'scripts/ios/**'
+      - '.github/workflows/ios-pictures.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-pictures-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pictures:
+    name: iPhone app pictures
+    # The Xcode and iOS a phone gets today: iOS draws the same bar differently for an app built with an older one.
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Install
+        run: |
+          brew install postgresql@17 redis > "$RUNNER_TEMP/brew.log" 2>&1 || { tail -n 30 "$RUNNER_TEMP/brew.log"; exit 1; }
+          echo "$(brew --prefix postgresql@17)/bin" >> "$GITHUB_PATH"
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install chromium
+          echo "127.0.0.1 afterclass.localhost quad.afterclass.localhost rutgers.localhost" | sudo tee -a /etc/hosts
+
+      - name: A database and a cache
+        run: |
+          brew services start postgresql@17
+          brew services start redis
+          for _ in $(seq 1 30); do pg_isready -q -h 127.0.0.1 && break; sleep 1; done
+          psql -h 127.0.0.1 -d postgres -c "CREATE ROLE quad LOGIN SUPERUSER PASSWORD 'quad'"
+
+      - name: The newest Xcode here
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"
+          xcodebuild -version
+
+      - name: Photograph the app
+        env:
+          IOS_PICTURES_IN_LOG: "1"
+        run: bash scripts/ios/pictures.sh ios-pictures
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-pictures
+          path: ios-pictures
+          if-no-files-found: ignore
+          retention-days: 14

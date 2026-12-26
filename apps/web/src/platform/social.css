@@ -66,7 +66,7 @@
 /* What just happened, pinned where a thumb is not: above the tab bar on a phone. */
 .ac-toast {
   position: fixed;
-  inset: auto var(--pad) calc(96px + env(safe-area-inset-bottom)) var(--pad);
+  inset: auto var(--pad) calc(12px + var(--ac-tabs-h, 84px) + env(safe-area-inset-bottom)) var(--pad);
   z-index: 30;
   display: grid;
   justify-items: center;

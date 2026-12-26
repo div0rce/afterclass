@@ -1,7 +1,7 @@
 // What a page asks the iPhone app for, against a stand-in for the shell's bridge.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { push } from '@quad/core';
-import { bleed, feel, inShell, notifyState, pressAnswers, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, turnRemindOff, turnRemindOn } from './native';
+import { answerPresses, bleed, feel, inShell, notifyState, pressAnswers, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, turnRemindOff, turnRemindOn } from './native';
 
 type Message = Record<string, unknown>;
 const stored = new Map<string, string>();
@@ -76,6 +76,35 @@ describe('inside the app', () => {
     expect(pressAnswers(on(key, '.fd-room'), true)).toBe(true);
     expect(pressAnswers(on(key, '.fd-room'), false)).toBe(false);
     expect(pressAnswers(on('.fd-room'), true)).toBe(false);
+  });
+
+  it('a key that puts itself out of use as it is pressed still gives its tap', async () => {
+    const seen = shell(() => true);
+    // A document with the browser's order: listeners on the way down, the key's own handler, listeners on the way up.
+    type Hear = (event: { target: unknown }) => void;
+    const down = new Set<Hear>();
+    const up = new Set<Hear>();
+    const doc = {
+      addEventListener: (_: string, hear: Hear, capture?: boolean) => void (capture ? down : up).add(hear),
+      removeEventListener: (_: string, hear: Hear, capture?: boolean) => void (capture ? down : up).delete(hear),
+    };
+    let disabled = false;
+    const press = (): void => {
+      const event = { target: { closest: (selector: string) => (selector.includes(':disabled') && !disabled ? {} : null) } };
+      down.forEach((hear) => hear(event));
+      disabled = true; // Place, Buying…
+      up.forEach((hear) => hear(event));
+    };
+    const stop = answerPresses(doc as unknown as Document, () => true);
+    press();
+    await Promise.resolve();
+    expect(seen).toEqual([{ do: 'feel', kind: 'tap' }]);
+    press(); // out of use now: nothing to answer
+    stop();
+    disabled = false;
+    press();
+    await Promise.resolve();
+    expect(seen).toHaveLength(1);
   });
 
   it('a full-screen page asks for the whole screen and gives it back', async () => {

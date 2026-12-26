@@ -10,38 +10,20 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/platform/api';
 import { Avatar, Sprite } from '@/platform/pixels';
 import { usePlayer, type Player } from '@/platform/player';
-import { ROOMS, type RoomKey } from '@/platform/rooms';
+import { MAIN_DOORS, MORE_DOORS, WIDE_DOOR, type HubDoor } from '@/platform/hub';
+import { ROOMS } from '@/platform/rooms';
 import { leaveHere } from '@/platform/app-install';
 import { MyCoupons } from '@/platform/sponsor-line';
 import { StreakCard } from '@/platform/streak';
 import { SignInLink, roomStyle } from '@/platform/ui';
 
-/** The four doors a player opens most: each a full thumb, in its room's color. */
-const MAIN: readonly RoomKey[] = ['shop', 'locker', 'friends', 'scores'];
-
-/** Every other room, as a key with its name. The drop page lists what is out now; a tag opens /d. */
-const MORE: ReadonlyArray<readonly [RoomKey, string?]> = [
-  ['daily'],
-  ['rps'],
-  ['drop', '/drops'],
-  ['hunt'],
-  ['guilds'],
-  ['events'],
-  ['achievements'],
-  ['wrapped'],
-  ['invite'],
-  ['workshop'],
-  ['market'],
-  ['store'],
-];
-
-function Door({ room, href, big = false }: { readonly room: RoomKey; readonly href?: string | undefined; readonly big?: boolean }): ReactElement {
+function Door({ door, big = false }: { readonly door: HubDoor; readonly big?: boolean }): ReactElement {
   return (
-    <Link className={big ? 'ac-way ac-way--big' : 'ac-way'} href={href ?? ROOMS[room].href} style={roomStyle(room)}>
+    <Link className={big ? 'ac-way ac-way--big' : 'ac-way'} href={door.href} style={roomStyle(door.room)}>
       <span className="ac-way-icon">
-        <Sprite name={ROOMS[room].icon} size={big ? 24 : 20} />
+        <Sprite name={ROOMS[door.room].icon} size={big ? 24 : 20} />
       </span>
-      <span className="ac-way-name">{href === '/drops' ? 'Drops' : ROOMS[room].label}</span>
+      <span className="ac-way-name">{door.label}</span>
     </Link>
   );
 }
@@ -112,17 +94,17 @@ export default function YouPage(): ReactElement | null {
       {player ? <MyCoupons /> : null}
 
       <nav className="ac-ways" aria-label="Your rooms">
-        {MAIN.map((room) => (
-          <Door key={room} room={room} big />
+        {MAIN_DOORS.map((door) => (
+          <Door key={door.room} door={door} big />
         ))}
-        {MORE.map(([room, href]) => (
-          <Door key={room} room={room} href={href} />
+        {MORE_DOORS.map((door) => (
+          <Door key={door.room} door={door} />
         ))}
-        <Link className="ac-way ac-way--wide" href={ROOMS.plus.href} style={roomStyle('plus')}>
+        <Link className="ac-way ac-way--wide" href={WIDE_DOOR.href} style={roomStyle(WIDE_DOOR.room)}>
           <span className="ac-way-icon">
-            <Sprite name={ROOMS.plus.icon} size={24} />
+            <Sprite name={ROOMS[WIDE_DOOR.room].icon} size={24} />
           </span>
-          <span className="ac-way-name">{ROOMS.plus.label}</span>
+          <span className="ac-way-name">{WIDE_DOOR.label}</span>
         </Link>
       </nav>
 

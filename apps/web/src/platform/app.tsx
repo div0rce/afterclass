@@ -14,7 +14,7 @@ import { push } from '@quad/core';
 import { api, useApi } from './api';
 import { BLOCKED_LINE, INSTALLED_KEY, isStandalone, pushSupport, subscribedHere, turnOff, turnOn, WORKER_PATH, type PushSupport } from './app-install';
 import { pref } from './feed-juice';
-import { feel, inShell, notifyState, pressAnswers, REMIND_BLOCKED, REMIND_LINE, remindAfter, remindOn, turnRemindOff, turnRemindOn, type Allowed } from './native';
+import { answerPresses, feel, inShell, notifyState, REMIND_BLOCKED, REMIND_LINE, remindAfter, remindOn, turnRemindOff, turnRemindOn, type Allowed } from './native';
 import { SurfaceView } from './surface-view';
 import { Notice, Section } from './ui';
 
@@ -63,14 +63,11 @@ export function Installed(): null {
     window.addEventListener('appinstalled', done);
     if (isStandalone()) reportInstalled();
     // In the iPhone app a key answers the finger: one light tap per press of a button (docs/FEED.md §7.10 for the feed's).
-    const press = (event: Event): void => {
-      if (event.target instanceof Element && pressAnswers(event.target, pref('sound'))) feel('tap');
-    };
-    if (inShell()) document.addEventListener('click', press);
+    const quiet = inShell() ? answerPresses(document, () => pref('sound')) : undefined;
     return () => {
       window.removeEventListener('beforeinstallprompt', keep);
       window.removeEventListener('appinstalled', done);
-      document.removeEventListener('click', press);
+      quiet?.();
     };
   }, []);
   return null;

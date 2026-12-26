@@ -9,6 +9,7 @@ import type { TenantConfig } from '../tenant/index.js';
 import type { Paginated } from '../dto/index.js';
 import type { PredictionRecord } from '../rps/index.js';
 import type { SentinelView } from './sentinel.js';
+import type { InboxLine } from './inbox.js';
 
 /** How a player appears anywhere on the platform: name plus the cosmetics they have equipped. */
 export interface PlayerCard {
@@ -322,6 +323,8 @@ export interface NotificationEntry {
   readonly at: string;
   readonly read: boolean;
   readonly data: Readonly<Record<string, string | number | boolean>>;
+  /** How it reads, worded by the server (inbox.ts). */
+  readonly line: InboxLine;
 }
 
 /** GET /api/v1/notifications */
@@ -1279,6 +1282,7 @@ export * from './surfaces.js';
 export * from './sittings.js';
 export * from './money.js';
 export * from './activity.js';
+export * from './inbox.js';
 export * from './live.js';
 export * from './liveops.js';
 export * from './streaks.js';

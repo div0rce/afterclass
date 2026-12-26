@@ -1,8 +1,15 @@
 // The page and the iPhone shell agree on the bridge: what a page sends, the Swift answers. The two are
 // built apart, so a name changed on one side alone would fail silently on a phone; here it fails.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { TOP, WAKE } from './native';
+import { platform } from '@quad/core';
+import { SPRITES } from './pixels';
+import { ROOMS, TABS } from './rooms';
+import { REASONS } from './social';
+import { HOW, KINDS, KIND_LABEL, LEDGER, NOT_WORN, RARITY, SHELF_LABEL, SHELVES, lineTitle } from './wardrobe';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const shell = (file: string): string => read(`../../../ios/Afterclass/${file}`);
@@ -13,7 +20,7 @@ const cases = new Set([...native.matchAll(/case ((?:"[^"]+"(?:, )?)+):/g)].flatM
 describe('the iPhone bridge', () => {
   it('answers everything a page asks for', () => {
     const asked = [...page.matchAll(/do: '([^']+)'/g)].map((m) => m[1]);
-    expect(asked).toEqual(expect.arrayContaining(['feel', 'bleed', 'remind', 'notify.ask', 'notify.state']));
+    expect(asked).toEqual(expect.arrayContaining(['feel', 'bleed', 'tabs', 'remind', 'notify.ask', 'notify.state']));
     expect(asked.filter((name) => !cases.has(name))).toEqual([]);
   });
 
@@ -33,7 +40,7 @@ describe('the iPhone bridge', () => {
 
 describe('what the app tells the shell', () => {
   it('a press asks the feed\'s own Sound switch, on the class the feed wears', () => {
-    expect(read('./app.tsx')).toContain("pressAnswers(event.target, pref('sound'))");
+    expect(read('./app.tsx')).toContain("answerPresses(document, () => pref('sound'))");
     expect(read('./feed.tsx')).toContain('className="fd-room"');
   });
 
@@ -49,11 +56,38 @@ describe('the whole screen (docs/IOS.md §1)', () => {
     expect(room).toContain('bleed(false)');
   });
 
-  it('the shell widens the page and paints the strips in the page\'s own color', () => {
-    expect(shell('Shell.swift')).toContain('edges: browser.bleed ? .all : []');
+  it('the shell runs our pages to the edges and paints what shows behind them in the page\'s own color', () => {
+    expect(shell('Shell.swift')).toContain('edges: browser.edge ? .all : []');
+    // The page starts below the clock by itself; without this line it would sit under it.
+    expect(read('./rooms.css')).toContain('--ac-bar-top: calc(4px + env(safe-area-inset-top));');
     expect(shell('Shell.swift')).toContain('browser.tint');
     expect(shell('Browser.swift')).toContain('underPageBackgroundColor');
     expect(shell('Browser.swift')).toContain('Native.coverHook');
+  });
+
+  it('every viewport line covers the edges, the one the site adds when it starts included', () => {
+    const hook = /coverHook = "(.*)"\n/.exec(native)?.[1] ?? '';
+    const metas = [{ content: 'width=device-width, initial-scale=1' }];
+    let grown = (): void => undefined;
+    const document = { head: {}, querySelectorAll: (which: string) => (which === 'meta[name=viewport]' ? metas : []) };
+    class MutationObserver {
+      constructor(tell: () => void) {
+        grown = tell;
+      }
+      observe(): void {}
+    }
+    runInNewContext(hook, { document, MutationObserver });
+    metas.push({ content: 'width=device-width, initial-scale=1' });
+    grown();
+    grown();
+    expect(metas.map((meta) => meta.content)).toEqual(Array(2).fill('width=device-width, initial-scale=1, viewport-fit=cover'));
+  });
+
+  it('the tab bar goes and comes from one place, and stays while a page is lost', () => {
+    const file = shell('Shell.swift');
+    expect(file.match(/for: \.tabBar/g)).toHaveLength(2);
+    expect(file).toContain('.toolbar(router.isBare(tab) ? .hidden : .visible, for: .tabBar)');
+    expect(file).toContain('if browser.lost { return false }');
   });
 });
 
@@ -73,6 +107,180 @@ describe('signing in never leaves the app (docs/IOS.md §1)', () => {
   });
 
   it('CI runs the shell\'s own rules, not only its compiler', () => {
-    expect(read('../../../../.github/workflows/ci.yml')).toContain('apps/ios/Checks/main.swift');
+    expect(read('../../../../.github/workflows/ci.yml')).toContain('apps/ios/Checks/*.swift');
+  });
+});
+
+describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
+  const tabs = [...(/case ([a-z, ]+)\n/.exec(shell('Rules/MainTab.swift'))?.[1] ?? '').split(', ')];
+
+  it('has the site\'s tabs, and each opens at its room\'s address', () => {
+    const paths = TABS.map((key) => ROOMS[key].href).sort();
+    expect(tabs.map((tab) => `/${tab}`).sort()).toEqual(paths);
+  });
+
+  it('stands in one order: Feed, Arcade, Room', () => {
+    expect(tabs).toEqual(['feed', 'arcade', 'room']);
+  });
+
+  it('tells a page its tab is up again, or was tapped twice, in the words the page listens for', () => {
+    expect(native).toContain(`wakeHook = "window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('${WAKE}'))"`);
+    expect(native).toContain(`topHook = "window.dispatchEvent(new Event('${TOP}'))"`);
+    expect(shell('Browser.swift')).toContain('Native.wakeHook');
+    expect(shell('Browser.swift')).toContain('Native.topHook');
+  });
+
+  it('puts the site\'s bar away with the mark the shell makes, and keeps its measure', () => {
+    expect(native).toContain("setAttribute('data-shell', 'tabs')");
+    expect(shell('Browser.swift')).toContain('Native.tabsHook');
+    expect(read('./rooms.css')).toMatch(/:root\[data-shell~='tabs'\] \.ac-tabs \{\n {2}visibility: hidden;\n {2}height: env\(safe-area-inset-bottom\);/);
+  });
+
+  it('every screen drawn in Swift is a page the site has, with a view of its own', () => {
+    const screens = shell('Screens.swift');
+    const drawn = [...(/static let paths: \[String\] = \[([^\]]*)\]/.exec(screens)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? '');
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const path of drawn) {
+      expect(existsSync(fileURLToPath(new URL(`../app/(platform)${path}/page.tsx`, import.meta.url))), path).toBe(true);
+      expect(screens).toContain(`case "${path}":`);
+    }
+  });
+
+  it('a Swift screen has the same id in the counts as the page it stands for', async () => {
+    const swift = [
+      '// Written from the site\'s own list (packages/core/src/platform/surfaces.ts) by',
+      '// apps/web/src/platform/native-shell.test.ts. Do not edit: change it there, then run that test with `-u`.',
+      'import Foundation',
+      '',
+      'enum Surfaces {',
+      '    /// After this long away, coming back is a new visit.',
+      `    static let idle: TimeInterval = ${platform.SITTING_IDLE_MS / 1000}`,
+      '',
+      '    /// The id a page is counted under, or nothing for a path no page serves. "*" stands for any one part.',
+      '    static func of(_ path: String) -> String? {',
+      '        let parts = path.split(separator: "/").map(String.init)',
+      '        return pages.first { page in',
+      '            page.parts.count == parts.count && zip(page.parts, parts).allSatisfy { $0 == "*" || $0 == $1 }',
+      '        }?.id',
+      '    }',
+      '',
+      '    /// The fewest "*" first, so a page with a name of its own wins.',
+      '    private static let pages: [(id: String, parts: [String])] = [',
+      ...platform.PAGE_SURFACES
+        .map(({ id, route }) => ({ id, parts: route.split('/').filter(Boolean).map((part) => (part.startsWith('[') ? '*' : part)) }))
+        .sort((a, b) => a.parts.filter((part) => part === '*').length - b.parts.filter((part) => part === '*').length)
+        .map(({ id, parts }) => `        ("${id}", [${parts.map((part) => `"${part}"`).join(', ')}]),`),
+      '    ]',
+      '}',
+      '',
+    ].join('\n');
+    await expect(swift).toMatchFileSnapshot('../../../ios/Afterclass/Rules/Surfaces.swift');
+    expect(shell('Shell.swift')).toContain('views.turn(to: router.front, awake: awake)');
+    expect(shell('Views.swift')).toContain('"/api/v1/views/left"');
+  });
+
+  it('a page under a Swift screen looks again when it is back, and starts over for another player', () => {
+    const router = shell('Router.swift');
+    expect(router).toContain('if oldValue[tab]?.isEmpty == false, trails[tab]?.isEmpty != false { wake(tab) }');
+    expect(router).toContain('where key != tab || trails[key]?.isEmpty == false { browser.stale = true }');
+  });
+
+  it('an answer for the last player is dropped, and a page put away is let go', () => {
+    expect(shell('Session.swift')).toContain('asked == turn else { return }');
+    expect(shell('Browser.swift')).toContain('addScriptMessageHandler(Ear(self)');
+    expect(shell('Native.swift')).toContain('private weak var browser: Browser?');
+  });
+
+  it('a ticket line says what it was, and never its internal key', () => {
+    expect(lineTitle({ kind: 'shop.purchase', memo: 'Neon Frame' })).toBe('Bought Neon Frame');
+    expect(lineTitle({ kind: 'shop.refund', memo: 'Neon Frame' })).toBe('Refund: Neon Frame');
+    expect(lineTitle({ kind: 'creator.sale', memo: 'Neon Frame' })).toBe('Sold Neon Frame');
+    expect(lineTitle({ kind: 'guild.create', memo: 'Night Owls' })).toBe('Started the crew Night Owls');
+    expect(lineTitle({ kind: 'achievement', memo: 'First pixel' })).toBe('Unlocked First pixel');
+    expect(lineTitle({ kind: 'adjustment', memo: 'sorry' })).toBe('Adjustment: sorry');
+    expect(lineTitle({ kind: 'adjustment' })).toBe('Adjustment');
+    expect(lineTitle({ kind: 'phone.verified' })).toBe('Verified your phone');
+    expect(lineTitle({ kind: 'quad.place', memo: 'Placed a pixel' })).toBe('Placed a pixel');
+    expect(lineTitle({ kind: 'quad.place' })).toBe('Tickets');
+  });
+
+  it('the icons and room colors in Swift are the site\'s own', async () => {
+    const rows = Object.entries(SPRITES).map(([name, art]) => `        "${name}": [${art.map((row) => `"${row}"`).join(', ')}],`);
+    const hex = (color: string): string => `0x${(color.length === 4 ? [...color.slice(1)].map((c) => c + c).join('') : color.slice(1)).toUpperCase()}`;
+    const rooms = Object.entries(ROOMS).map(([key, room]) => `        "${key}": Room(label: "${room.label}", icon: "${room.icon}", color: ${hex(room.color)}, ink: ${hex(room.ink)}),`);
+    const named = (list: ReadonlyArray<readonly [string, string]>): string[] => list.map(([key, label]) => `        Named(key: "${key}", label: "${label}"),`);
+    const art = [
+      '// Written from the site\'s own icons, rooms and words by apps/web/src/platform/native-shell.test.ts. Do not',
+      '// edit: change them there (pixels.tsx, rooms.ts, wardrobe.tsx, social.tsx), then run that test with `-u`.',
+      '',
+      'enum Art {',
+      '    struct Room {',
+      '        let label: String',
+      '        let icon: String',
+      '        let color: UInt32',
+      '        let ink: UInt32',
+      '    }',
+      '',
+      '    /// Nine rows of nine cells; "#" is drawn.',
+      '    static let sprites: [String: [String]] = [',
+      ...rows,
+      '    ]',
+      '',
+      '    static let rooms: [String: Room] = [',
+      ...rooms,
+      '    ]',
+      '',
+      '    /// A key the server speaks and the word a player reads.',
+      '    struct Named: Identifiable {',
+      '        let key: String',
+      '        let label: String',
+      '        var id: String { key }',
+      '    }',
+      '',
+      '    /// One item\'s kind.',
+      '    static let kinds: [String: String] = [',
+      ...Object.entries(KIND_LABEL).map(([key, label]) => `        "${key}": "${label}",`),
+      '    ]',
+      '',
+      '    /// The kinds in the order shelves show them.',
+      '    static let kindOrder: [Named] = [',
+      ...named(KINDS.map((kind) => [kind.value, kind.label])),
+      '    ]',
+      '',
+      '    static let shelves: [Named] = [',
+      ...named(SHELVES.map((shelf) => [shelf, SHELF_LABEL[shelf]])),
+      '    ]',
+      '',
+      '    /// How a thing in the locker was come by.',
+      '    static let how: [String: String] = [',
+      ...Object.entries(HOW).map(([key, label]) => `        "${key}": "${label}",`),
+      '    ]',
+      '',
+      '    /// Kinds that are owned but not worn, and what happens with them instead.',
+      '    static let notWorn: [String: String] = [',
+      ...Object.entries(NOT_WORN).map(([key, label]) => `        "${key}": "${label}",`),
+      '    ]',
+      '',
+      '    /// What stands before a ticket line\'s memo.',
+      '    static let ledger: [String: String] = [',
+      ...Object.entries(LEDGER).map(([key, label]) => `        "${key}": "${label}",`),
+      '    ]',
+      '',
+      '    /// What can be wrong with something reported.',
+      '    static let reasons: [Named] = [',
+      ...named(REASONS),
+      '    ]',
+      '',
+      '    /// A rarity\'s word and color. One this copy of the app has not heard of reads as common.',
+      '    static func rarity(_ key: String) -> (label: String, color: UInt32) {',
+      '        switch key {',
+      ...Object.entries(RARITY).filter(([key]) => key !== 'common').map(([key, rarity]) => `        case "${key}": ("${rarity.label}", ${hex(rarity.color)})`),
+      `        default: ("${RARITY['common']?.label ?? ''}", ${hex(RARITY['common']?.color ?? '#000000')})`,
+      '        }',
+      '    }',
+      '}',
+      '',
+    ].join('\n');
+    await expect(art).toMatchFileSnapshot('../../../ios/Afterclass/Art.swift');
   });
 });

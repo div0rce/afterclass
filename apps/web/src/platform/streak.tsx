@@ -11,6 +11,8 @@ import type { platform } from '@quad/core';
 import { api, useApi } from './api';
 import { countdownParts } from './countdown';
 import { Sprite, runs } from './pixels';
+import { dueOf, iceLine, iceOf, stopsOf } from './streak-card';
+import { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W, fireStage } from './streak-fire';
 import { Notice, Tickets } from './ui';
 import { SurfaceView } from './surface-view';
 
@@ -43,20 +45,6 @@ function UntilMidnight({ endsAt, onEnd, seconds = true }: { readonly endsAt: str
   );
 }
 
-/** One line on where the streak stands, said plainly. */
-function standing(s: platform.StreakResponse): string {
-  if (s.playedToday) return `Today counts. Come back tomorrow to make it ${s.current + 1}.`;
-  if (s.freezesNeeded > 0) {
-    return `You missed ${s.freezesNeeded === 1 ? 'a day' : `${s.freezesNeeded} days`}. Play today and ${s.freezesNeeded === 1 ? 'a freeze covers it' : `${s.freezesNeeded} freezes cover them`}.`;
-  }
-  if (s.current > 0) return `Play any game before campus midnight to make it ${s.current + 1}.`;
-  return s.best > 0 ? `Your streak ended. Play today to start a new one.` : 'Play any game today to start a streak.';
-}
-
-/** Where a freeze stands: held, held and about to be spent on a missed day, or an empty place. */
-type Ice = 'held' | 'due' | 'empty';
-const iceOf = (i: number, held: number, due: number): Ice => (i >= held ? 'empty' : i < due ? 'due' : 'held');
-
 function Freezes({ held, max, due = 0 }: { readonly held: number; readonly max: number; readonly due?: number }): ReactElement {
   return (
     <span className="sk-freezes" aria-label={`${held} of ${max} freezes held`}>
@@ -74,10 +62,9 @@ function Freezes({ held, max, due = 0 }: { readonly held: number; readonly max: 
  * freeze counter. A freeze the next play will spend is marked, since it goes without asking.
  */
 function Ice({ s }: { readonly s: platform.StreakResponse }): ReactElement {
-  const due = s.playedToday ? 0 : s.freezesNeeded;
-  const said = `${s.freezes} of ${s.maxFreezes} freezes held${due > 0 ? `, ${due} used on your next play` : ''}. ${s.freezes < s.maxFreezes ? 'Get a freeze' : 'Open the shop'}`;
+  const due = dueOf(s);
   return (
-    <Link className="sk-ice" href="/shop#freezes" aria-label={said}>
+    <Link className="sk-ice" href="/shop#freezes" aria-label={iceLine(s)}>
       {Array.from({ length: s.maxFreezes }, (_, i) => (
         <span key={i} className="sk-block" data-ice={iceOf(i, s.freezes, due)} aria-hidden="true">
           <Sprite name="snow" size={20} />
@@ -92,40 +79,44 @@ function Ice({ s }: { readonly s: platform.StreakResponse }): ReactElement {
  * prize stands under its cut.
  */
 function Dailies({ s }: { readonly s: platform.StreakResponse }): ReactElement | null {
-  const stops = [...s.dailies].sort((a, b) => a.goal - b.goal);
+  const stops = stopsOf(s.dailies);
   if (stops.length === 0) return null;
-  const score = Math.max(...stops.map((d) => d.progress));
   return (
     <ol className="sk-stops">
-      {stops.map((d, i) => {
-        const from = stops[i - 1]?.goal ?? 0;
-        const span = Math.max(1, d.goal - from);
-        const fill = Math.min(1, Math.max(0, (score - from) / span));
-        return (
-          <li key={d.id} className="sk-stop" data-done={d.done ? 'true' : 'false'}>
-            <span className="sk-bar" role="progressbar" aria-valuemin={0} aria-valuemax={d.goal} aria-valuenow={d.progress} aria-label={`${d.label}: ${d.progress} of ${d.goal}`}>
-              <span style={{ width: `${100 * fill}%` }} />
+      {stops.map(({ daily: d, fill }) => (
+        <li key={d.id} className="sk-stop" data-done={d.done ? 'true' : 'false'}>
+          <span className="sk-bar" role="progressbar" aria-valuemin={0} aria-valuemax={d.goal} aria-valuenow={d.progress} aria-label={`${d.label}: ${d.progress} of ${d.goal}`}>
+            <span style={{ width: `${100 * fill}%` }} />
+          </span>
+          <span className="sk-prize">
+            <span className="sk-goal" aria-hidden="true">
+              {Math.min(d.progress, d.goal).toLocaleString('en-US')}/{d.goal.toLocaleString('en-US')}
             </span>
-            <span className="sk-prize">
-              <span className="sk-goal" aria-hidden="true">
-                {Math.min(d.progress, d.goal).toLocaleString('en-US')}/{d.goal.toLocaleString('en-US')}
-              </span>
-              {d.done ? <Sprite name="check" size={16} /> : null}
-              <Tickets amount={d.tickets} sign />
-              {d.done ? <span className="ac-sr"> paid</span> : null}
-            </span>
-          </li>
-        );
-      })}
+            {d.done ? <Sprite name="check" size={16} /> : null}
+            <Tickets amount={d.tickets} sign />
+            {d.done ? <span className="ac-sr"> paid</span> : null}
+          </span>
+        </li>
+      ))}
     </ol>
   );
 }
 
-/** The flame the count stands beside: full once there is a streak, an outline until then. */
-function BigFlame({ on }: { readonly on: boolean }): ReactElement {
+/** Each stage as one path per color, worked out once: the bar draws it on every page. */
+const FIRES = FIRE_STAGES.map(({ rows }) =>
+  Object.entries(FIRE_COLORS)
+    .map(([ch, color]) => ({ color, d: runs(rows, (c) => c === ch) }))
+    .filter(({ d }) => d !== ''),
+);
+
+/** The streak's fire: cold logs at 0, and a bigger, hotter flame at each stage the count reaches. */
+function Fire({ days, className }: { readonly days: number; readonly className: string }): ReactElement {
+  const stage = fireStage(days);
   return (
-    <svg className="sk-fire" viewBox="0 0 11 13" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-      <path d={runs(on ? FLAME : FLAME_EDGE, (ch) => ch === '#')} fill="currentColor" />
+    <svg className={className} data-stage={stage} viewBox={`0 0 ${FIRE_W} ${FIRE_H}`} shapeRendering="crispEdges" aria-hidden="true" focusable="false">
+      {(FIRES[stage] ?? []).map(({ color, d }) => (
+        <path key={color} d={d} fill={color} />
+      ))}
     </svg>
   );
 }
@@ -143,8 +134,8 @@ export function StreakCard(): ReactElement | null {
     <section className="ac-card sk-card" data-today={s.playedToday ? 'done' : 'open'} aria-labelledby="sk-title">
       <SurfaceView id="card.streak" />
       <div className="sk-head">
-        <span className={s.current > 0 ? 'sk-flame sk-flame--lit' : 'sk-flame'}>
-          <BigFlame on={s.current > 0} />
+        <span className="sk-flame">
+          <Fire days={s.current} className="sk-fire" />
           {s.playedToday ? (
             <span className="sk-today-done" aria-hidden="true">
               <Sprite name="check" size={16} />
@@ -152,7 +143,7 @@ export function StreakCard(): ReactElement | null {
           ) : null}
         </span>
         {/* The sentence is for a screen reader; the eye gets the number, the check and the ice. */}
-        <h2 id="sk-title" className="sk-count" aria-label={`${s.current} day streak. ${standing(s)}`}>
+        <h2 id="sk-title" className="sk-count" aria-label={`${s.current} day streak. ${s.standing}`}>
           <span className="sk-n">{s.current.toLocaleString('en-US')}</span>
           <span className="sk-unit">{s.current === 1 ? 'day' : 'days'}</span>
         </h2>
@@ -181,28 +172,6 @@ export function StreakCard(): ReactElement | null {
   );
 }
 
-// The bar's flame: 11x13 cells, so the count fits inside its body.
-const FLAME = [
-  '.....#.....',
-  '.....##....',
-  '....###....',
-  '....####.#.',
-  '...#####.##',
-  '..#########',
-  '.##########',
-  '###########',
-  '###########',
-  '###########',
-  '###########',
-  '.#########.',
-  '..#######..',
-];
-const lit = (x: number, y: number): boolean => FLAME[y]?.[x] === '#';
-/** The flame's edge: its cells with a side open to the outside. */
-const FLAME_EDGE = FLAME.map((row, y) =>
-  [...row].map((ch, x) => (ch === '#' && !(lit(x - 1, y) && lit(x + 1, y) && lit(x, y - 1) && lit(x, y + 1)) ? '#' : '.')).join(''),
-);
-
 /** Calls reload once the campus day has ended: on a timer, and when a tab hidden past it comes back. */
 export function watchDayEnd(endsAt: string, reload: () => void, doc: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'> = document): () => void {
   const end = Date.parse(endsAt);
@@ -217,7 +186,7 @@ export function watchDayEnd(endsAt: string, reload: () => void, doc: Pick<Docume
   };
 }
 
-/** The streak in the top bar: a flame with the day count inside, filled once there is a streak. */
+/** The streak in the top bar: the fire at its stage, with the day count. */
 export function StreakFlame(): ReactElement | null {
   const streak = useApi<platform.StreakResponse>('/api/v1/streak');
   const s = streak.data;
@@ -227,14 +196,11 @@ export function StreakFlame(): ReactElement | null {
   const endsAt = s?.endsAt;
   useEffect(() => (endsAt ? watchDayEnd(endsAt, reload) : undefined), [endsAt, reload]);
   if (!s) return null;
-  const on = s.current > 0;
   return (
-    <Link className={on ? 'sk-top sk-top--lit' : 'sk-top'} href="/you" aria-label={`${s.current} day streak${s.playedToday ? '' : ', play today to keep it'}`}>
-      <svg width="28" height="33" viewBox="0 0 11 13" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-        <path d={runs(on ? FLAME : FLAME_EDGE, (ch) => ch === '#')} fill="currentColor" />
-      </svg>
+    <Link className="sk-top" href="/you" aria-label={`${s.current} day streak${s.playedToday ? '' : ', play today to keep it'}`}>
+      <Fire days={s.current} className="sk-top-fire" />
       <span className="sk-top-n" aria-hidden="true">
-        {s.current}
+        {s.current.toLocaleString('en-US')}
       </span>
     </Link>
   );
