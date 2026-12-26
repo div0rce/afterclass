@@ -121,7 +121,10 @@ final class Router: ObservableObject {
         if drawn(tab) { wakes[tab, default: 0] += 1 } else { browser(tab).wake() }
     }
 
-    func isBare(_ tab: MainTab) -> Bool { bared[tab]?.isEmpty == false }
+    func isBare(_ tab: MainTab) -> Bool {
+        if let path = front(of: tab) { return Drawn.fills(path) }
+        return bared[tab]?.isEmpty == false
+    }
 
     func bare(_ page: Browser, _ on: Bool) {
         let id = ObjectIdentifier(page)
@@ -130,7 +133,9 @@ final class Router: ObservableObject {
     }
 
     /// The Swift screen the player is looking at, or nothing when it is a page of the site.
-    var front: String? {
+    var front: String? { front(of: tab) }
+
+    private func front(of tab: MainTab) -> String? {
         if let top = trails[tab]?.last { return top.web == nil ? top.path : nil }
         return Front.face(tab, session.who) == .swift ? tab.path : nil
     }

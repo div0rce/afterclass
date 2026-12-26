@@ -15,7 +15,7 @@ struct RoomScreen: View {
     var body: some View {
         ZStack {
             switch session.who {
-            case .unknown: Opening()
+            case .unknown: Unread(leave: leave)
             case .nobody: Knock(handle: handle, leave: leave)
             case .player(let account):
                 // Somebody else on this phone starts over.
@@ -23,10 +23,9 @@ struct RoomScreen: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
     }
 
-    /// The room has no tab bar over it, so it carries its own way out: to the tab the player came from.
+    /// The tab bar is away while a room is up (`Drawn.fills`), so it carries its own way out: to the tab the player came from.
     private func leave() {
         if handle == nil { router.select(router.before ?? .feed) } else { dismiss() }
     }
@@ -91,7 +90,24 @@ extension RoomScreen {
             .onChange(of: router.tops[.room]) { if handle == nil { away = false; _ = stay.home() } }
             .task(id: handle == nil ? router.wakes[.room] : nil) { await stay.play.again() }
             .task(id: phase) { await watch() }
+            #if DEBUG
+            .task(id: up) { if up, let shot = Rehearsal.room { pose(shot) } }
+            #endif
         }
+
+        #if DEBUG
+        /// For a picture of it (`Rehearsal`).
+        private func pose(_ shot: String) {
+            switch shot {
+            case "pieces": stay.play.toggle(.pieces)
+            case "paint": stay.play.toggle(.paint)
+            case "door": stay.play.toggle(.door)
+            case "hold": if let first = stay.play.view?.standing.first { stay.play.pick(first.itemId) }
+            case "back": away = true
+            default: break
+            }
+        }
+        #endif
 
         /// Out of the window again: soon after the room opens, since the first answer may come before the weather is known, then now and then.
         private func watch() async {
@@ -164,6 +180,26 @@ extension RoomScreen {
             }
             return Door(title: "Room", line: why.message, mark: .sign("!"), leave: leave) {
                 Button("Try again") { Task { await play.load() } }.buttonStyle(RoomKeys.Slab(shade: RoomLook.shade))
+            }
+        }
+    }
+
+    /// Who is playing is not known yet: the app has only just started, or there was no signal when it did.
+    private struct Unread: View {
+        let leave: () -> Void
+        @EnvironmentObject private var session: Session
+        @State private var lost = false
+
+        var body: some View {
+            if lost {
+                Door(title: "Room", line: "No signal.", mark: .sign("!"), leave: leave) {
+                    Button("Try again") { lost = false }.buttonStyle(RoomKeys.Slab(shade: RoomLook.shade))
+                }
+            } else {
+                Opening().task {
+                    await session.refresh()
+                    lost = session.who == .unknown
+                }
             }
         }
     }

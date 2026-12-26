@@ -226,7 +226,7 @@ The day's `room` counters (`ANALYTICS.md`): `opened` (a room was made), `placed`
 
 ## 12. The pages
 
-`/room` and `/room/<handle>` follow `DESIGN.md`, and here the room is the whole screen. The page covers the Afterclass bar and tabs (`.rm-game`), the room is the board, and everything else floats over it. The board is dragged to look around and pinched to zoom (the wheel, or the + and - keys, with a mouse); it opens with the whole room in view and cannot be lost off the screen. It can be dragged down to the lowest friend's floor and, in a visit, up to your own room.
+`/room` and `/room/<handle>` follow `DESIGN.md`, and here the room is the whole screen. The iPhone app draws both itself, to the same rules ([IOS.md](IOS.md) §1d). The page covers the Afterclass bar and tabs (`.rm-game`), the room is the board, and everything else floats over it. The board is dragged to look around and pinched to zoom (the wheel, or the + and - keys, with a mouse); it opens with the whole room in view and cannot be lost off the screen. It can be dragged down to the lowest friend's floor and, in a visit, up to your own room.
 
 Over the board:
 
@@ -266,6 +266,7 @@ With reduced motion the board does not ease between views.
 - `apps/api/src/platform/http.test.ts`: a big answer packed for whoever takes gzip, and as it is for whoever does not.
 - `apps/api/src/__tests__/platform-room.integration.test.ts`: the starter set, moves by quarters and turns and their refusals, who is sent every side of a piece, entry and blocks, visits, stamps, who is shown a hall and who is not, friends' floors (kept across days, shut doors, a friend leaving and a block, and an ending that waits its turn while a building gives a floor), the feed's room card for a friend past the last floor, a visit drawn in the visitor's own building, the shop inside the room (what is on it, bought once at the price shown, then placed), the loan from first earning to paid off.
 - `apps/web/src/platform/room.test.ts`: what the page works out for itself: where a tile and a piece are drawn facing each way, what is in front, where a chosen piece lands, a slide under a finger on the floor and the wall, a move shown before the server answers, something from the shop being tried, what the room opens with when the shop page sent it, the camera's limits and reach, the storeys friends get and what goes see-through over a visit, the glide between floors, when the loft is looked under, the tray and the line.
+- `apps/web/src/platform/native-room.test.ts` with `apps/ios/Checks/Room*.swift`: the iPhone app's room against this one, rule by rule and line by line, an evening of decorating against a made-up server, fingers on the glass, and its finished pictures by number.
 - `apps/web/src/platform/room-light.test.tsx`: a drawing's paths, shadows as one layer cut off at the floor's edge, the window's panes on the floor, the hour and the rings of a lamp, the light on while decorating and none from the room above a visit, the window and corkboard for every season and hour, and the owner's shadow under their soles.
 - `apps/web/src/platform/room-door.test.tsx`: what a room's door says to someone who is not signed in.
 - `apps/web/src/platform/room-keys.test.tsx`: where every key of the bar sits (Leave first, none beside a piece in hand, Spend never where Buy was) and what each row holds.

@@ -28,7 +28,7 @@ const { Client } = createRequire(new URL('../../packages/db/package.json', impor
 const db = new Client({ connectionString: DATABASE_URL });
 await db.connect();
 const browser = await chromium.launch();
-const { contexts, failed } = await seed({ browser, web: WEB, apiLog: E2E_API_LOG, db, tenant: 'ten_rutgers', viewport: { width: 390, height: 844 } });
+const { contexts, made, failed } = await seed({ browser, web: WEB, apiLog: E2E_API_LOG, db, tenant: 'ten_rutgers', viewport: { width: 390, height: 844 } });
 for (const line of failed) console.log(`seed: ${line}`);
 
 const player = contexts.active;
@@ -43,22 +43,39 @@ for (const kind of ['frame', 'title', 'banner']) {
 }
 const session = (await player.cookies()).find((c) => c.name === 'ac_session').value;
 
+const friend = made['/room/[handle]']?.[0];
+/** The room as it is lived in: something open in it, a view from across the street, and a friend's on their own floor. */
+const ROOMS = {
+  'room-pieces': ['/room', 'pieces'], 'room-paint': ['/room', 'paint'], 'room-door': ['/room', 'door'], 'room-hold': ['/room', 'hold'], 'room-back': ['/room', 'back'],
+  ...(friend ? { 'room-friend': [`/room/${friend}`] } : {}),
+};
+
 /** What the app asked the server so far, by its own name for itself. */
 const asked = () => readFileSync(EDGE_LOG, 'utf8').split('\n').filter((line) => line.includes('AfterclassApp/')).length;
-const bad = [];
-for (const [i, screen] of shots.entries()) {
-  try { simctl('terminate', PHONE, BUNDLE); } catch { /* not running yet */ }
+const bad = friend ? [] : ['no friend with a room was made'];
+/** Starts the app with these words on its launch line and photographs what it shows after `wait`. */
+async function shoot(phone, name, wait, ...words) {
+  try { simctl('terminate', phone, BUNDLE); } catch { /* not running yet */ }
   const before = asked();
-  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-open', screen);
-  // The first launch on a fresh phone is slow; a page on the site also has to load.
-  await sleep(i === 0 ? 25000 : 9000);
-  const file = path.join(OUT, `${drawn.includes(screen) ? 'swift' : 'web'}-${screen.slice(1).replaceAll('/', '-')}.png`);
-  simctl('io', PHONE, 'screenshot', file);
-  if (asked() === before) bad.push(`${screen}: the app never reached the server, so the picture is of its "no signal"`);
+  simctl('launch', phone, BUNDLE, '-rehearse-session', session, ...words);
+  await sleep(wait);
+  const file = path.join(OUT, `${name}.png`);
+  simctl('io', phone, 'screenshot', file);
+  if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
   // A crash leaves the home screen: the app has to be still there.
-  if (!simctl('spawn', PHONE, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${screen}: the app is gone`);
-  console.log(`${screen} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+  if (!simctl('spawn', phone, 'launchctl', 'list').includes(BUNDLE)) bad.push(`${name}: the app is gone`);
+  console.log(`${words.slice(1).join(' ')} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
 }
+for (const [i, screen] of shots.entries()) {
+  // The first launch on a fresh phone is slow; a page on the site also has to load.
+  await shoot(PHONE, `${drawn.includes(screen) ? 'swift' : 'web'}-${screen.slice(1).replaceAll('/', '-')}`, i === 0 ? 25000 : 9000, '-rehearse-open', screen);
+}
+/** One of the rooms above, on a phone of that size. */
+async function room(name, phone, wait, size = '') {
+  const [screen, open] = ROOMS[name] ?? [];
+  if (screen) await shoot(phone, `swift-${name}${size}`, wait, '-rehearse-open', screen, ...(open ? ['-rehearse-room', open] : []));
+}
+for (const name of Object.keys(ROOMS)) await room(name, PHONE, 9000);
 // The world round a room, under skies of our own choosing (WorldStage in Rehearsal.swift), and the halls to
 // pick from, on the smallest and the largest phone.
 const WORLDS = {
@@ -72,18 +89,11 @@ for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
   if (!phone) { bad.push(`no ${size} phone on this Mac`); continue; }
   let first = true;
   for (const [name, shot] of Object.entries(WORLDS)) {
-    try { simctl('terminate', phone, BUNDLE); } catch { /* not running yet */ }
-    const before = asked();
-    simctl('launch', phone, BUNDLE, '-rehearse-session', session, '-rehearse-world', JSON.stringify(shot));
     // A debug build takes about a sixth of a second for each square of ground.
-    await sleep(first ? 25000 : 12000);
+    await shoot(phone, `swift-world-${name}-${size}`, first ? 25000 : 12000, '-rehearse-world', JSON.stringify(shot));
     first = false;
-    const file = path.join(OUT, `swift-world-${name}-${size}.png`);
-    simctl('io', phone, 'screenshot', file);
-    if (asked() === before) bad.push(`world ${name} on the ${size} phone: the app never reached the server`);
-    if (!simctl('spawn', phone, 'launchctl', 'list').includes(BUNDLE)) bad.push(`world ${name} on the ${size} phone: the app is gone`);
-    console.log(`world ${name} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
   }
+  for (const name of ['room-pieces', 'room-hold', 'room-friend']) await room(name, phone, 12000, `-${size}`);
 }
 // A small copy of each in the log, for a reader who can open the log and not the artifact.
 if (process.env.IOS_PICTURES_IN_LOG) {

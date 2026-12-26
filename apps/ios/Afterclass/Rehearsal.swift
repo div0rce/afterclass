@@ -3,6 +3,8 @@
 //   simctl launch booted <bundle id> -rehearse-session <cookie> -rehearse-open /shop
 // or on the world round a room, under a sky of the caller's own choosing:
 //   … -rehearse-world '{"hall":"<id>","sky":{"season":"winter","light":"night"},"back":false}'
+// or with something open in the room (`RoomScreen`): pieces, paint, door, hold (a piece picked up), back (across the street)
+//   … -rehearse-open /room -rehearse-room pieces
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -10,6 +12,7 @@ import WebKit
 
 enum Rehearsal {
     static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
+    static var room: String? { UserDefaults.standard.string(forKey: "rehearse-room") }
     static var world: WorldStage.Shot? {
         UserDefaults.standard.string(forKey: "rehearse-world").flatMap { try? JSONDecoder().decode(WorldStage.Shot.self, from: Data($0.utf8)) }
     }

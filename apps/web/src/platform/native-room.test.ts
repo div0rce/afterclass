@@ -213,7 +213,7 @@ function answers(): object[] {
     ['your own, on a party', { ...base, standing, own: { ...OWN, party, loan: { expansion: 'loft', amount: 900, paid: 125 }, next: null } }, false],
     ['a friend, not stamped', visit, false],
     ['a friend, stamped', { ...visit, myStamp: 'crown' }, false],
-    ['a room staff look into', (({ myStamp: _, ...rest }) => rest)(visit), false],
+    ['a room staff look into', Object.fromEntries(Object.entries(visit).filter(([key]) => key !== 'myStamp')), false],
     ['a kept room', { ...visit, keptOn: '2026-12-22' }, false],
   ];
   return all.map(([name, view, first]) => ({
@@ -263,6 +263,16 @@ describe('the room in the iPhone app', () => {
     expect(read('.github/workflows/ci.yml')).toContain('swiftc -O apps/ios/Afterclass/Rules/*.swift apps/ios/Checks/*.swift -o "$RUNNER_TEMP/shell-checks"');
     expect(read('apps/ios/Checks/main.swift')).toMatch(/^await roomChecks\(\)$/m);
     expect(read('apps/ios/Checks/RoomReplay.swift')).toContain('RoomTold.read("apps/ios/Checks/room.json")');
+  });
+
+  it('is what every link to a room opens, a friend’s included, with the tab bar out of its way', () => {
+    const screens = read('apps/ios/Afterclass/Screens.swift');
+    expect(screens).toContain('case .room: .swift\n');
+    expect(screens).toContain('case .room: RoomScreen()\n');
+    expect(screens).toMatch(/static func has\(_ path: String\) -> Bool \{ .*Room\.visited\(path\) != nil \}/);
+    expect(screens).toMatch(/if let handle = Room\.visited\(path\) \{ RoomScreen\(handle: handle\)/);
+    expect(screens).toMatch(/static func fills\(_ path: String\) -> Bool \{ path == MainTab\.room\.path \|\| Room\.visited\(path\) != nil \}/);
+    expect(read('apps/ios/Afterclass/Router.swift')).toContain('return Drawn.fills(path)');
   });
 
   it('is held to the page’s own rules, places, windows, views and words', async () => {
