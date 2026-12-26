@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TOP, WAKE } from './native';
+import { platform } from '@quad/core';
 import { SPRITES } from './pixels';
 import { ROOMS, TABS } from './rooms';
 import { REASONS } from './social';
@@ -80,12 +81,12 @@ describe('signing in never leaves the app (docs/IOS.md §1)', () => {
   });
 
   it('CI runs the shell\'s own rules, not only its compiler', () => {
-    expect(read('../../../../.github/workflows/ci.yml')).toContain('apps/ios/Checks/main.swift');
+    expect(read('../../../../.github/workflows/ci.yml')).toContain('apps/ios/Checks/*.swift');
   });
 });
 
 describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
-  const tabs = [...(/case ([a-z, ]+)\n/.exec(shell('MainTab.swift'))?.[1] ?? '').split(', ')];
+  const tabs = [...(/case ([a-z, ]+)\n/.exec(shell('Rules/MainTab.swift'))?.[1] ?? '').split(', ')];
 
   it('has the site\'s tabs, and each opens at its room\'s address', () => {
     const paths = TABS.map((key) => ROOMS[key].href).sort();
@@ -117,6 +118,45 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
       expect(existsSync(fileURLToPath(new URL(`../app/(platform)${path}/page.tsx`, import.meta.url))), path).toBe(true);
       expect(screens).toContain(`case "${path}":`);
     }
+  });
+
+  it('a Swift screen has the same id in the counts as the page it stands for', async () => {
+    const swift = [
+      '// Written from the site\'s own list (packages/core/src/platform/surfaces.ts) by',
+      '// apps/web/src/platform/native-shell.test.ts. Do not edit: change it there, then run that test with `-u`.',
+      'import Foundation',
+      '',
+      'enum Surfaces {',
+      '    /// After this long away, coming back is a new visit.',
+      `    static let idle: TimeInterval = ${platform.SITTING_IDLE_MS / 1000}`,
+      '',
+      '    /// The id a page is counted under, or nothing for a path no page serves. "*" stands for any one part.',
+      '    static func of(_ path: String) -> String? {',
+      '        let parts = path.split(separator: "/").map(String.init)',
+      '        return pages.first { page in',
+      '            page.parts.count == parts.count && zip(page.parts, parts).allSatisfy { $0 == "*" || $0 == $1 }',
+      '        }?.id',
+      '    }',
+      '',
+      '    /// The fewest "*" first, so a page with a name of its own wins.',
+      '    private static let pages: [(id: String, parts: [String])] = [',
+      ...platform.PAGE_SURFACES
+        .map(({ id, route }) => ({ id, parts: route.split('/').filter(Boolean).map((part) => (part.startsWith('[') ? '*' : part)) }))
+        .sort((a, b) => a.parts.filter((part) => part === '*').length - b.parts.filter((part) => part === '*').length)
+        .map(({ id, parts }) => `        ("${id}", [${parts.map((part) => `"${part}"`).join(', ')}]),`),
+      '    ]',
+      '}',
+      '',
+    ].join('\n');
+    await expect(swift).toMatchFileSnapshot('../../../ios/Afterclass/Rules/Surfaces.swift');
+    expect(shell('Shell.swift')).toContain('views.turn(to: router.front, awake: awake)');
+    expect(shell('Views.swift')).toContain('"/api/v1/views/left"');
+  });
+
+  it('a page under a Swift screen looks again when it is back, and starts over for another player', () => {
+    const router = shell('Router.swift');
+    expect(router).toContain('if oldValue[tab]?.isEmpty == false, trails[tab]?.isEmpty != false { wake(tab) }');
+    expect(router).toContain('where key != tab || trails[key]?.isEmpty == false { browser.stale = true }');
   });
 
   it('a ticket line says what it was, and never its internal key', () => {

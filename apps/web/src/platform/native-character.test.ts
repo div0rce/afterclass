@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { character } from '@quad/core';
 import { describe, expect, it } from 'vitest';
 
-const swift = readFileSync(fileURLToPath(new URL('../../../ios/Afterclass/Figure.swift', import.meta.url)), 'utf8');
+const swift = readFileSync(fileURLToPath(new URL('../../../ios/Afterclass/Rules/Figure.swift', import.meta.url)), 'utf8');
 const second = (list: readonly (readonly [string, string | null])[]): readonly (string | null)[] => list.map((c) => c[1]);
 
 const ART = {
