@@ -47,7 +47,7 @@ struct Start: View {
             .overlay(alignment: .top) { if let along = flow.along { Along(at: along.at, of: along.of, calm: calm).opacity(typing ? 0 : 1) } }
             .accessibilityHidden(shown == .look)
             // A finger drawn down puts the keyboard away.
-            .simultaneousGesture(DragGesture(minimumDistance: 24).onChange { if typing, $0.translation.height > 36 { Self.settle() } })
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onChanged { if typing, $0.translation.height > 36 { Self.settle() } })
         }
         .background { Look.night.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { glass = $0 }.ignoresSafeArea() }
         .overlay { maker }
