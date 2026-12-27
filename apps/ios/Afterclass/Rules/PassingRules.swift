@@ -94,6 +94,21 @@ enum PassingStep: Equatable {
     }
 }
 
+/// Keep a copy with each request. Signing out and back in, even as the same player, ends the old session.
+struct PassingSession: Equatable {
+    private(set) var player: String?
+    private var turn = 0
+
+    /// True when the phone must stop and forget its book, including one restored on launch.
+    mutating func change(to next: String?, owner: String?) -> Bool {
+        if player != next {
+            turn += 1
+            player = next
+        }
+        return next == nil || (owner != nil && owner != next)
+    }
+}
+
 /// What the app does when it is opened, and every few minutes while it is: bring the phone and the server together.
 enum PassingPlan {
     enum Act: Equatable {

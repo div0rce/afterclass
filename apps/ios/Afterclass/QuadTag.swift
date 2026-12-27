@@ -1,4 +1,4 @@
-// The tag of a picked pixel: what color it is, which one it is, and everyone who painted it, newest first. It
+// The tag of a picked pixel: its color, its place and its latest thousand painters, newest first. It
 // stands on the board beside its pixel, and nothing in it waits for another press (the site's pixel-tag.tsx).
 import SwiftUI
 

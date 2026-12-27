@@ -171,6 +171,7 @@ extension Passing: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover phone: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
+        guard central === self.central else { return }
         meet(phone)
     }
 
@@ -199,6 +200,7 @@ extension Passing: CBPeripheralDelegate {
     }
 
     func peripheral(_ phone: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard asking[phone.identifier] === phone else { return }
         if error == nil, let code = characteristic.value.flatMap(PassingBook.hex) {
             asked[phone.identifier] = Date()
             book?.note(code, at: Date())
@@ -210,10 +212,12 @@ extension Passing: CBPeripheralDelegate {
 
 extension Passing: CBPeripheralManagerDelegate {
     func peripheralManager(_ manager: CBPeripheralManager, willRestoreState dict: [String: Any]) {
+        guard manager === peripheral else { return }
         offered = !((dict[CBPeripheralManagerRestoredStateServicesKey] as? [CBMutableService]) ?? []).isEmpty
     }
 
     func peripheralManagerDidUpdateState(_ manager: CBPeripheralManager) {
+        guard manager === peripheral else { return }
         guard manager.state == .poweredOn, book != nil else {
             if manager.state == .poweredOff { offered = false }
             return
@@ -226,7 +230,7 @@ extension Passing: CBPeripheralManagerDelegate {
     }
 
     func peripheralManager(_ manager: CBPeripheralManager, didAdd service: CBService, error: Error?) {
-        guard error == nil else { return }
+        guard manager === peripheral, book != nil, error == nil else { return }
         offered = true
         advertise(manager)
     }
@@ -238,7 +242,7 @@ extension Passing: CBPeripheralManagerDelegate {
     }
 
     func peripheralManager(_ manager: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
-        guard request.characteristic.uuid == Self.characteristic, let code = book?.code(at: Date()).flatMap(PassingBook.bytes) else {
+        guard manager === peripheral, request.characteristic.uuid == Self.characteristic, let code = book?.code(at: Date()).flatMap(PassingBook.bytes) else {
             return manager.respond(to: request, withResult: .attributeNotFound)
         }
         guard request.offset <= code.count else { return manager.respond(to: request, withResult: .invalidOffset) }

@@ -267,6 +267,21 @@ extension Quad {
 
         let data: [Entry]
         let page: Next?
+
+        /// The server sends the oldest first. Keep a moving window until the very last page.
+        @MainActor
+        static func recent(_ read: (String?) async throws -> Story) async throws -> [Entry] {
+            var painters: [Entry] = []
+            var cursor: String?
+            repeat {
+                try Task.checkCancellation()
+                let next = try await read(cursor)
+                painters += next.data
+                if painters.count > 1000 { painters.removeFirst(painters.count - 1000) }
+                cursor = next.page?.nextCursor
+            } while cursor != nil
+            return painters.reversed()
+        }
     }
 
     /// Whose pixel it was. Your own name is no news to you.

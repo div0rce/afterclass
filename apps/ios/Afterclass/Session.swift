@@ -86,6 +86,7 @@ final class Session: ObservableObject {
         }
         walled = false
         guard asked == turn else { return }
+        PassingLine.shared.signedIn(as: account.authenticated ? account.card?.handle : nil)
         who = account.authenticated ? .player(account) : .nobody
         unreached = false
         if account.authenticated, account.finished { remember(true) }
@@ -132,6 +133,8 @@ final class Session: ObservableObject {
         looked = true
         held = now
         turn += 1
+        // Stop before the tabs go away, even on a cold start with a saved book and no session.
+        if !first || now == nil { PassingLine.shared.signedIn(as: nil) }
         if !first { changed() }
         if now == nil && !walled { who = .nobody } else { Task { await refresh() } }
     }

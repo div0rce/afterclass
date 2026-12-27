@@ -29,6 +29,7 @@ final class PassingLine {
     }
 
     private let phone = Passing.shared
+    private var session = PassingSession()
     private var running: Task<Void, Never>?
     /// A tap on "Turn it on" or "Turn off" is being carried out: the timer keeps out of its way.
     private var turning = false
@@ -40,14 +41,25 @@ final class PassingLine {
         set { UserDefaults.standard.set(newValue, forKey: "passing.refused") }
     }
 
+    /// Called by Session itself. The tabs and their periodic task can disappear on sign-out.
+    func signedIn(as player: String?) {
+        let before = session
+        if session.change(to: player, owner: phone.owner) { quiet() }
+        guard before != session else { return }
+        running?.cancel()
+        running = nil
+        turning = false
+    }
+
     /// Bring the phone and the server together. Calls made while one is under way share it.
     func carry() async {
-        guard !turning else { return }
+        guard !turning, session.player != nil else { return }
         if running == nil {
             running = Task {
+                guard !Task.isCancelled else { return }
                 // No signal, or a server in trouble, says nothing about the player: the phone carries on as it is.
                 try? await meet()
-                running = nil
+                if !Task.isCancelled { running = nil }
             }
         }
         await running?.value
@@ -58,15 +70,18 @@ final class PassingLine {
         guard PassingPlan.asks(phone: phone.phone, refused: refused != nil) else { return }
         // Asked here and not read off a screen: the session may have changed a moment ago.
         let account: Account = try await API.shared.get("/api/v1/account")
+        try Task.checkCancellation()
         let player = account.authenticated ? account.card?.handle : nil
+        guard player == session.player else { return quiet() }
         var serverOn = false
         if player != nil { serverOn = try await state().on }
+        try Task.checkCancellation()
         // The server has it off already, so there is no "no" left to deliver.
         if !serverOn, refused == player { refused = nil }
         let age = codesAt.map { Date().timeIntervalSince($0) }
         for act in PassingPlan.acts(player: player, owner: phone.owner, refused: refused, serverOn: serverOn, phone: phone.phone, codesAge: age) {
             // The player turned it on or off meanwhile, and that is the newer word.
-            guard !turning else { return }
+            guard !turning, !Task.isCancelled else { return }
             switch act {
             case .stop: quiet()
             case .refuse: try await tellOff()
@@ -80,8 +95,10 @@ final class PassingLine {
 
     /// The player said yes: on at the server, then on this phone, where iOS asks its own question.
     func turnOn(_ player: String) async throws {
-        try await turn {
+        try await turn(player) {
+            let asked = self.session
             let _: PassingState = try await API.shared.send("POST", "/api/v1/passing")
+            guard asked == self.session else { return }
             self.refused = nil
             try await self.fetchCodes(for: player)
         }
@@ -89,18 +106,21 @@ final class PassingLine {
 
     /// The player said no. The phone goes quiet first, whatever the server answers.
     func turnOff(_ player: String) async throws {
-        try await turn {
+        try await turn(player) {
             self.quiet()
             self.refused = player
             try await self.tellOff()
         }
     }
 
-    private func turn(_ work: @MainActor () async throws -> Void) async throws {
+    private func turn(_ player: String, _ work: @MainActor () async throws -> Void) async throws {
+        guard session.player == player, !turning else { return }
+        let asked = session
         turning = true
-        defer { turning = false }
+        defer { if asked == session { turning = false } }
         // One already under way stops at its next step.
         await running?.value
+        guard asked == session else { return }
         try await work()
     }
 
@@ -110,19 +130,23 @@ final class PassingLine {
     }
 
     private func tellOff() async throws {
+        let asked = session
         let _: PassingState = try await API.shared.send("DELETE", "/api/v1/passing")
-        refused = nil
+        if asked == session { refused = nil }
     }
 
     private func report() async throws {
         let heard = phone.heard
         guard !heard.isEmpty else { return }
         let _: Nothing = try await API.shared.send("POST", "/api/v1/passing/heard", body: Report(heard: heard.map { .init(code: $0.code, at: Self.iso.string(from: $0.at)) }))
+        try Task.checkCancellation()
         phone.forget(Set(heard.map(\.code)))
     }
 
     private func fetchCodes(for player: String, unlessTurning: Bool = false) async throws {
+        let asked = session
         let issued: Issued = try await API.shared.send("POST", "/api/v1/passing/codes")
+        guard asked == session, session.player == player else { return }
         if unlessTurning, turning { return }
         let codes = issued.codes.compactMap { item -> PassingBook.Code? in
             guard PassingBook.bytes(item.code) != nil, let from = Self.iso.date(from: item.from), let until = Self.iso.date(from: item.until) else { return nil }

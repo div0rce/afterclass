@@ -277,6 +277,24 @@ describe('M-01', () => {
     expect(read?.numbers).toMatchObject({ test: { units: 960, metric: { value: 0.6 }, guards: { 'back the next day': back } }, control: { units: 960, metric: { value: 0.2 }, guards: { 'back the next day': back } } });
   });
 
+  it('excludes old feed cards first seen after the read, both as exposures and as returns', async () => {
+    const [first, later] = (await crowd(2)).sort() as [string, string];
+    const at = on(14);
+    const after = new Date(at.getTime() + 1);
+    const card = (userId: string, day: string, slot: number, shownAt: Date) => ({
+      userId, tenantId: TENANT_ID, day, slot, kind: 'board', item: `b${slot}`, random: false, arm: 'start', situation: 'day-new', servedAt: on(0), shownAt,
+    });
+    await prisma.feedShow.createMany({ data: [
+      card(first, FROM, 0, at),
+      card(first, FROM, 1, after),
+      card(first, '2027-03-02', 0, after),
+      card(later, FROM, 0, after),
+    ] });
+    const rows = (when: Date) => platformRepo.judge.feedArms({ from: FROM, until: '2027-03-02', backFrom: FROM, at: when, zones: new Map([[TENANT_ID, 'America/New_York']]) });
+    expect(await rows(at)).toMatchObject([{ shown: 1, days: 1, back: 0 }]);
+    expect(await rows(after)).toMatchObject([{ shown: 2, days: 1, back: 1 }, { shown: 1, days: 1, back: 0 }]);
+  });
+
   it('counts a visit late in the evening on the campus day, not the UTC one', async () => {
     const [id] = await crowd(1) as [string];
     await shows('start', [id], 1, false); // March 1 and 3

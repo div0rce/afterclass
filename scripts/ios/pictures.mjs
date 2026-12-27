@@ -262,17 +262,17 @@ const { rowCount: moved } = await db.query("UPDATE sponsor_placements SET slot =
 if (!moved) bad.push('arcade-offer: the seed made no deal to show');
 // The arcade is longer than the glass. A visitor meets first run, whatever they asked for.
 for (const [name, ...args] of [
-  ['arcade-shelf', session, '-rehearse-at', 'shelf'],
-  ['arcade-foot', session, '-rehearse-at', 'foot'],
-  ['start', 'none'],
-  ['arcade-offer', session, '-rehearse-at', 'slot'],
-  ['arcade-deal', session, '-rehearse-at', 'slot', '-rehearse-part', 'deal'],
+  ['swift-arcade-shelf', session, '-rehearse-at', 'shelf'],
+  ['swift-arcade-foot', session, '-rehearse-at', 'foot'],
+  ['swift-start', 'none'],
+  ['swift-arcade-offer', session, '-rehearse-at', 'slot'],
+  ['swift-arcade-deal', session, '-rehearse-at', 'slot', '-rehearse-part', 'deal'],
 ]) {
   await part(name, async () => {
     stop(PHONE);
     simctl('launch', PHONE, BUNDLE, '-rehearse-open', '/arcade', '-rehearse-session', ...args);
     await sleep(9000);
-    const file = path.join(OUT, `swift-${name}.png`);
+    const file = path.join(OUT, `${name}.png`);
     simctl('io', PHONE, 'screenshot', file);
     inLog(file, 1400);
     if (gone(PHONE)) bad.push(`${name}: the app is gone`);

@@ -70,6 +70,21 @@ struct Daily: Decodable, Equatable {
 
     // MARK: The clock
 
+    /// One press at a time. The clock may send once per prompt. If that fails too, retry by hand.
+    struct Attempt {
+        private(set) var sending = false
+        private(set) var expired = false
+
+        mutating func begin(automatic: Bool) -> Bool {
+            guard !sending, !automatic || !expired else { return false }
+            sending = true
+            if automatic { expired = true }
+            return true
+        }
+
+        mutating func retry() { sending = false }
+    }
+
     /// A time as the server writes it.
     static func time(_ text: String) -> Date? {
         let exact = ISO8601DateFormatter()

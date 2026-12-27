@@ -70,17 +70,20 @@ final class DailyGame: ObservableObject {
         guard !busy else { return }
         turn += 1
         let mine = turn
+        let previous = state?.prompt
         busy = true
+        refusal = nil
         do {
             let next = try await ask()
             guard mine == turn else { return }
             (state, refusal, busy) = (next, nil, false)
         } catch {
             guard mine == turn else { return }
-            busy = false
             // The prompt closed before the answer landed, or the game went on elsewhere: show where it is.
             await load()
-            if mine == turn, let said = error as? Refusal, said.status != 409 { refusal = said }
+            guard mine == turn else { return }
+            busy = false
+            if state?.prompt == previous, let said = error as? Refusal, said.status != 409 { refusal = said }
         }
     }
 }
@@ -326,7 +329,11 @@ private struct DailyPlay: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if game.late { Notice(text: Self.late).padding(.horizontal, 16).padding(.top, 8) }
+            if let refusal = game.refusal {
+                Notice(text: refusal.message, tone: .bad).padding(.horizontal, 16).padding(.top, 8)
+            } else if game.late {
+                Notice(text: Self.late).padding(.horizontal, 16).padding(.top, 8)
+            }
             if let prompt = state.prompt {
                 DailyAsk(prompt: prompt, game: game).id(prompt.position)
             } else {
@@ -361,7 +368,7 @@ private struct DailyAsk: View {
     @ObservedObject var game: DailyGame
     @State private var text = ""
     @State private var left: Int
-    @State private var sent = false
+    @State private var attempt = Daily.Attempt()
     @FocusState private var typing: Bool
     @Environment(\.accessibilityReduceMotion) private var still
     private let deadline: Date
@@ -422,8 +429,11 @@ private struct DailyAsk: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .background { drain.ignoresSafeArea() }
         .sensoryFeedback(.warning, trigger: low) { _, now in now }
-        .onAppear { typing = true }
-        .task { await run() }
+        .task(id: attempt.sending) {
+            guard !attempt.sending, !attempt.expired else { return }
+            typing = true
+            await run()
+        }
     }
 
     private var dots: some View {
@@ -452,15 +462,15 @@ private struct DailyAsk: View {
                 .submitLabel(.send)
                 .onSubmit { if empty { typing = true } else { lock() } }
                 .onChange(of: text) { _, now in if now.count > DailyGame.longest { text = String(now.prefix(DailyGame.longest)) } }
-                .disabled(sent)
+                .disabled(attempt.sending || attempt.expired)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 56)
                 .background { bubble }
                 .accessibilityLabel("Your answer")
-            Button("Lock in") { lock() }
+            Button(attempt.expired ? "Again" : "Lock in") { lock() }
                 .buttonStyle(DailyPress(face: Look.ink, ink: .white, shade: low ? Green.redShade : Green.shade))
                 .fixedSize()
-                .disabled(sent || empty)
+                .disabled(attempt.sending || (empty && !attempt.expired))
         }
     }
 
@@ -483,19 +493,23 @@ private struct DailyAsk: View {
         }
     }
 
-    private func lock() {
-        guard !sent else { return }
-        sent = true
+    private func lock(automatic: Bool = false) {
+        guard !game.busy, game.state?.prompt == prompt, attempt.begin(automatic: automatic) else { return }
         Native.feel("tap")
-        Task { await game.answer(prompt.position, text) }
+        Task {
+            await game.answer(prompt.position, text)
+            // A failed send can come back to this very prompt. Keep the answer and its original deadline.
+            guard game.state?.prompt == prompt else { return }
+            attempt.retry()
+        }
     }
 
     /// Time is up: whatever is typed goes in. The server decides whether it made it.
     private func run() async {
-        while !Task.isCancelled, !sent {
+        while !Task.isCancelled, !attempt.sending {
             let now = Daily.left(until: deadline, now: Date(), of: prompt.seconds)
             if now != left { left = now }
-            if now == 0 { return lock() }
+            if now == 0 { return lock(automatic: true) }
             try? await Task.sleep(for: .milliseconds(100))
         }
     }

@@ -66,6 +66,8 @@ These five are started, read and settled by the server (ADR-0046, `apps/api/src/
 | `C-01` | brain | rules | net cents paid per player | difference above 0 | visit days (below the range) | 300 players, 300 counted | 56 days, then 84 |
 | `W-01` | sent | held | net cents paid within 14 days per player | difference above 0 | back within 14 days (below the range) | 100 players, 100 counted | 56 days, then 84 |
 
+M-01 uses the scheduled time of the read even when the judge runs late. A card first seen after that time counts neither as a view nor as a return the next day, even if the feed served it earlier.
+
 C-01 starts by itself when O-01 is over, because both use the same players. It is also looked at every week: if the 99% range of the difference in visit days is wholly below zero, with at least 100 players a half, it stops and the rules choose for everyone. A weekly look can never win it.
 
 `experiments.act` in the reward table, 0, makes the judge only write down what it finds. `GET /api/v1/staff/experiments` shows every plan, every read and its numbers.

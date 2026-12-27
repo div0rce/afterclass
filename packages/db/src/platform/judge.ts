@@ -71,15 +71,15 @@ export function judge(db: Db) {
       cards AS (
         SELECT f.arm, f.user_id, f.tenant_id, f.day, count(*) AS shown, count(*) FILTER (WHERE f.done_at <= ${input.at}) AS done
         FROM feed_shows f
-        WHERE f.day >= ${input.from} AND f.day < ${input.until} AND f.shown_at IS NOT NULL AND NOT f.random AND ${realPlayer('f.user_id')}
+        WHERE f.day >= ${input.from} AND f.day < ${input.until} AND f.shown_at <= ${input.at} AND NOT f.random AND ${realPlayer('f.user_id')}
         GROUP BY f.arm, f.user_id, f.tenant_id, f.day
       )
       SELECT c.arm, sum(c.shown)::int AS shown, sum(c.done)::int AS done, count(*)::int AS days,
         (count(*) FILTER (WHERE c.day >= ${input.backFrom}))::int AS "backDays",
         (count(*) FILTER (WHERE c.day >= ${input.backFrom} AND (
-          EXISTS (SELECT 1 FROM feed_shows n WHERE n.user_id = c.user_id AND n.day = (c.day::date + 1)::text AND n.shown_at IS NOT NULL)
-          OR EXISTS (SELECT 1 FROM sittings x WHERE x.user_id = c.user_id AND x.started_at >= c.day::date + 1 AND x.started_at < c.day::date + 3 AND (x.started_at AT TIME ZONE 'UTC' AT TIME ZONE coalesce(z.zone, 'UTC'))::date = c.day::date + 1)
-          OR EXISTS (SELECT 1 FROM decisions x WHERE x.user_id = c.user_id AND x.created_at >= c.day::date + 1 AND x.created_at < c.day::date + 3 AND (x.created_at AT TIME ZONE 'UTC' AT TIME ZONE coalesce(z.zone, 'UTC'))::date = c.day::date + 1))))::int AS back,
+          EXISTS (SELECT 1 FROM feed_shows n WHERE n.user_id = c.user_id AND n.day = (c.day::date + 1)::text AND n.shown_at <= ${input.at})
+          OR EXISTS (SELECT 1 FROM sittings x WHERE x.user_id = c.user_id AND x.started_at >= c.day::date + 1 AND x.started_at < c.day::date + 3 AND x.started_at <= ${input.at} AND (x.started_at AT TIME ZONE 'UTC' AT TIME ZONE coalesce(z.zone, 'UTC'))::date = c.day::date + 1)
+          OR EXISTS (SELECT 1 FROM decisions x WHERE x.user_id = c.user_id AND x.created_at >= c.day::date + 1 AND x.created_at < c.day::date + 3 AND x.created_at <= ${input.at} AND (x.created_at AT TIME ZONE 'UTC' AT TIME ZONE coalesce(z.zone, 'UTC'))::date = c.day::date + 1))))::int AS back,
         (count(*) FILTER (WHERE EXISTS (SELECT 1 FROM daily_runs r WHERE r.user_id = c.user_id AND r.tenant_id = c.tenant_id AND r.day = c.day::date AND r.finished_at <= ${input.at})))::int AS finished
       FROM cards c LEFT JOIN zones z ON z.id = c.tenant_id GROUP BY c.arm, c.user_id ORDER BY c.arm, c.user_id`;
   }

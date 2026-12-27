@@ -68,6 +68,19 @@ private func all<Item>(_ what: String, _ items: [Item], _ same: (Item) -> Bool) 
     check(what + (wrong.map { ": not number \($0), \(String(describing: items[$0]).prefix(300))" } ?? " (\(items.count))"), wrong == nil && !items.isEmpty)
 }
 
+@MainActor
+func quadHistoryChecks() async {
+    var requests = 0
+    let newest = try? await Quad.Story.recent { cursor in
+        let from = Int(cursor ?? "0") ?? 0
+        requests += 1
+        let end = min(1023, from + 200)
+        let entries = (from ..< end).map { Quad.Story.Entry(color: 1, seq: $0 + 1, owner: nil, placedAt: "") }
+        return Quad.Story(data: entries, page: .init(nextCursor: end == 1023 ? nil : String(end)))
+    }
+    check("a busy pixel includes the last page and keeps its newest thousand painters first", requests == 6 && newest?.map(\.seq) == Array((24 ... 1023).reversed()))
+}
+
 func quadChecks() {
     let site: Answers = read("apps/ios/Checks/quad.json")
     let same = { (mix: Quad.Mix, hsv: Answers.Hsv) in near(mix.h, hsv.h) && near(mix.s, hsv.s) && near(mix.v, hsv.v) }

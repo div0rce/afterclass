@@ -56,6 +56,15 @@ describe('today\'s game in the iPhone app', () => {
     expect(rules).toContain(`static let path = "${REMINDER.path}"`);
   });
 
+  it('shows a failed answer and resumes the same clock when the server still has that prompt open', () => {
+    const play = swift.split('private struct DailyPlay: View')[1]?.split('private struct DailyBubble')[0] ?? '';
+    expect(play).toContain('Notice(text: refusal.message, tone: .bad)');
+    expect(play).toMatch(/await game\.answer[\s\S]*guard game\.state\?\.prompt == prompt else \{ return \}\s+attempt\.retry\(\)/);
+    expect(play).toContain('.task(id: attempt.sending)');
+    expect(play).toContain('Daily.left(until: deadline, now: Date(), of: prompt.seconds)');
+    expect(play).toContain('lock(automatic: true)');
+  });
+
   it('takes an answer no longer than the server does', () => {
     expect(swift).toContain(`static let longest = ${daily.MAX_ANSWER_LENGTH}`);
   });

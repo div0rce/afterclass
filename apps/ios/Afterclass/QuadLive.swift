@@ -209,17 +209,12 @@ final class QuadLive: ObservableObject {
         throw Refusal.unread
     }
 
-    /// Who painted a cell, newest first: every page of it, and the same pixel's own color with each.
+    /// Who painted a cell, newest first, with the pixel's own color each time.
     func story(of cell: Quad.Cell) async -> [Quad.Story.Entry]? {
-        var all: [Quad.Story.Entry] = []
-        var cursor: String?
-        repeat {
+        try? await Quad.Story.recent { cursor in
             let more = cursor.map { "&cursor=\($0.escaped)" } ?? ""
-            guard let page: Quad.Story = try? await api.get(Self.path + "/pixels/\(cell.x)/\(cell.y)/history?limit=200\(more)") else { return nil }
-            all += page.data
-            cursor = page.page?.nextCursor
-        } while cursor != nil && all.count < 1000
-        return all.reversed()
+            return try await api.get(Self.path + "/pixels/\(cell.x)/\(cell.y)/history?limit=200\(more)")
+        }
     }
 
     // MARK: The player

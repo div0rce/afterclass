@@ -22,6 +22,14 @@ func passingChecks() {
     check("what is not a code is not sent", PassingBook.bytes("xyz") == nil && PassingBook.bytes(code("g")) == nil && PassingBook.hex(Data([1, 2])) == nil)
     check("the book is read back as it was saved", (try? JSONDecoder().decode(PassingBook.self, from: JSONEncoder().encode(book))) == book)
 
+    var session = PassingSession()
+    check("the same player can resume a saved book", !session.change(to: "ada", owner: "ada"))
+    let asked = session
+    check("refreshing the account keeps its requests", !session.change(to: "ada", owner: "ada") && session == asked)
+    check("signing out drops the book and invalidates requests", session.change(to: nil, owner: "ada") && session != asked)
+    check("signing back in cannot revive a late answer", !session.change(to: "ada", owner: nil) && session != asked)
+    check("changing player drops the old book too", session.change(to: "ben", owner: "ada"))
+
     func phone(_ on: Bool, _ bluetooth: PassingPhone.Bluetooth = .on) -> PassingPhone { PassingPhone(on: on, bluetooth: bluetooth) }
     func step(age: Bool = false, minor: Bool = false, server: Bool = true, _ phone: PassingPhone) -> PassingStep { .now(needsAge: age, minor: minor, serverOn: server, phone: phone) }
     check("a player under 18 is never asked", step(age: true, minor: true, server: false, phone(false, .ask)) == .minor)

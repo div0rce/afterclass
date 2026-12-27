@@ -88,6 +88,22 @@ describe('the iPhone\'s screen', () => {
     expect(ios('Afterclass/AfterclassApp.swift')).toContain('Passing.shared.resume()');
   });
 
+  it('stops when the session ends even if the tabs disappear and a request answers later', () => {
+    const session = ios('Afterclass/Session.swift');
+    const line = ios('Afterclass/PassingLine.swift');
+    expect(session).toMatch(/PassingLine\.shared\.signedIn\(as: nil\)[\s\S]*?changed\(\)/);
+    expect(session).toContain('PassingLine.shared.signedIn(as: account.authenticated ? account.card?.handle : nil)');
+    const change = line.split('func signedIn(')[1]?.split('\n    }')[0];
+    expect(change).toContain('quiet()');
+    expect(change).toContain('running?.cancel()');
+    expect(line).toMatch(/func quiet\(\) \{\s+phone\.stop\(\)\s+codesAt = nil/);
+    const codes = line.split('func fetchCodes(')[1]?.split('\n    }')[0];
+    expect(codes).toMatch(/await API\.shared\.send[\s\S]*guard asked == session[\s\S]*phone\.start/);
+    const phone = ios('Afterclass/Passing.swift');
+    expect(phone).toContain('guard manager === peripheral, book != nil, error == nil');
+    expect(phone).toContain('guard asking[phone.identifier] === phone');
+  });
+
   it('draws the same hallway (-u writes it again)', async () => {
     const hex = (color: string): string => `0x${color.slice(1).toUpperCase()}`;
     const swift = [

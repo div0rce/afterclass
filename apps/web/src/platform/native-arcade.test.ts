@@ -144,6 +144,16 @@ describe('the arcade in the iPhone app', () => {
     }
   });
 
+  it('selects each extra arcade and visitor picture by its saved name', () => {
+    const pictures = read('../../../../scripts/ios/pictures.mjs');
+    const shots = pictures.split('for (const [name, ...args] of [')[1]?.split('\n}')[0] ?? '';
+    for (const name of ['arcade-shelf', 'arcade-foot', 'start', 'arcade-offer', 'arcade-deal']) {
+      expect(shots).toContain(`['swift-${name}',`);
+    }
+    expect(shots).toContain('await part(name,');
+    expect(shots).toContain('path.join(OUT, `${name}.png`)');
+  });
+
   it('counts the campus standing being shown, as the page does', () => {
     const cards = [...read('rivalry.tsx').matchAll(/<SurfaceView id="([^"]+)"/g)].map((m) => m[1]);
     expect(cards).toEqual(['card.rivalry']);
