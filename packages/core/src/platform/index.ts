@@ -1288,6 +1288,7 @@ export * from './money.js';
 export * from './activity.js';
 export * from './inbox.js';
 export * from './live.js';
+export * from './arcade.js';
 export * from './liveops.js';
 export * from './streaks.js';
 export * from './ambassadors.js';

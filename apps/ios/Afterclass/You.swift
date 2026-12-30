@@ -205,8 +205,8 @@ struct You: View {
         do {
             let _: Nothing = try await API.shared.send("POST", "/api/v1/auth/signout")
             error = nil
+            // Nobody is playing now, so first run comes up, on signing in.
             await session.refresh()
-            router.open("/")
         } catch let said as Refusal {
             error = said.message
         } catch {}
@@ -385,9 +385,9 @@ struct StreakCard: View {
             .accessibilityHidden(true)
     }
 
-    /// Every place a freeze can sit, stacked no taller than the fire. The whole stack is one key to the shop.
+    /// Every place a freeze can sit, stacked no taller than the fire. The whole stack is one key to the freeze in the shop.
     private var freezes: some View {
-        Button { router.open("/shop") } label: {
+        Button { router.open("/shop#freezes") } label: {
             VStack(spacing: 8) {
                 ForEach(Array(streak.ice.enumerated()), id: \.offset) { _, ice in
                     Block(ice: ice, color: Self.ice, frost: Self.frost)

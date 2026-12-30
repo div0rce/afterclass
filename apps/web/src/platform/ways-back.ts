@@ -66,7 +66,13 @@ export interface Trail {
   entries(): readonly { readonly url: string | null }[];
 }
 
-/** The path of the entry before this one on this site, or null: no entry, or a browser that keeps no trail. */
+/** Whether this tab was on another page of ours before this one, whichever it was. */
+export const hasBefore = (trail: Trail | undefined): boolean => (trail?.currentEntry?.index ?? 0) > 0;
+
+/**
+ * The path of the entry before this one on this site, or null: no entry, a browser that keeps no trail, or a
+ * page left by a full load, whose address the browser keeps to itself (our Referrer-Policy is no-referrer).
+ */
 export function previousPath(trail: Trail | undefined): string | null {
   const index = trail?.currentEntry?.index ?? 0;
   const url = index > 0 ? trail?.entries()[index - 1]?.url : null;
@@ -87,6 +93,9 @@ export function withCampus(href: string, search: string): string {
 /** What pressing the key does: step back through history, or take the screen it hangs from. */
 export type WayBack = { readonly step: 'back' } | { readonly step: 'up'; readonly href: string };
 
+/** What anybody stops to read, halfway through first run too. Nothing on it bounces: back is where they were. */
+const READ = ['/terms', '/privacy', '/policy'];
+
 /**
  * Where the key goes from `pathname`, or null where there is no key. Going up takes this screen's place
  * in history (a replace, never a push): pushed, the screen just left would be the one behind the new one,
@@ -95,5 +104,7 @@ export type WayBack = { readonly step: 'back' } | { readonly step: 'up'; readonl
 export function wayBack(pathname: string, search: string, trail: Trail | undefined): WayBack | null {
   const parent = parentOf(pathname);
   if (parent === null) return null;
-  return stepsBack(previousPath(trail), pathname) ? { step: 'back' } : { step: 'up', href: withCampus(parent, search) };
+  const previous = previousPath(trail);
+  const back = READ.includes(pathname) ? hasBefore(trail) && previous !== pathname : stepsBack(previous, pathname);
+  return back ? { step: 'back' } : { step: 'up', href: withCampus(parent, search) };
 }

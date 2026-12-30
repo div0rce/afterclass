@@ -52,6 +52,7 @@ export const SHAPES: Readonly<Record<string, Shape>> = {
   '/moderation/': ['title', 'rows 6 72'],
   '/notifications': ['rows 6 74'],
   '/partners/plan/': ['poster'],
+  '/passing': ['poster'],
   '/plus': ['cols 64 340'],
   '/rps': ['card 200', 'title', 'rows 3 72'],
   '/rps/': ['card 260', 'rows 3 72'],

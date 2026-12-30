@@ -60,7 +60,7 @@ It plays under the player's rules: the same squirrels, the same acorns, one tap 
 
 ## 5. The live match
 
-`GET /api/v1/duels/:game/ws` (`WEBSOCKETS.md` §29). The server's clock is the match's clock; a page works out the difference from pings.
+`GET /api/v1/duels/:game/ws` (`WEBSOCKETS.md` §29). The server's clock is the match's clock; a page works out the difference from pings, and until the first one is answered it goes by the time that came with the match.
 
 - A tap shows the moment it lands: the page applies it, sends it with its time, and the server files it or refuses it. If the server's answer differs, the page folds the match again from the log.
 - A command is filed at the time the page says, held to at most 400 ms behind the server's clock and never before the same seat's last one. So a slow connection does not turn a hit into a miss.
@@ -79,7 +79,7 @@ A visitor with no account can play the computer. That match runs in their browse
 - `duel_ratings`: one row for each player and game: rating, matches played, won and lost, wins in a row, and the run against the computer.
 - `duel_matches`: one row for each finished match: the seats, the seed, what each player brought, the log, the result, and the computer's level when it played.
 
-A finished match is deleted after 30 days, by an hourly pass. Both go with an account: a match is deleted when either player deletes theirs (`PRIVACY.md` §6).
+A finished match is deleted after 30 days, by an hourly pass that runs whether or not the game is on. Both go with an account: a match is deleted when either player deletes theirs (`PRIVACY.md` §6).
 
 ## 8. Adding a game
 

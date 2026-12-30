@@ -196,7 +196,7 @@ export function makeRegisterRoutes(platform: Platform, deps: RegisterRouteDeps):
         // Another account in its place: the old one is signed out first.
         if (had && had.merchantId !== merchantId) await drop(platform, had);
         const now = platform.now();
-        await repo.registers.connect({ sponsorId: plan.sponsor.id, tenantId: plan.tenantId, kind: reader.kind, merchantId, ...sealed(ring, tokens), now });
+        if (!(await repo.registers.connect({ sponsorId: plan.sponsor.id, tenantId: plan.tenantId, kind: reader.kind, merchantId, ...sealed(ring, tokens), now }))) return to('taken');
         // Read at once, so the page can say whether the discount is there.
         const row = await repo.registers.get(plan.sponsor.id);
         if (row) await read(platform, platform.registers, row).catch((err: unknown) => platform.warn('registers: the first read failed and will be tried again', err));

@@ -5,34 +5,13 @@
 // their heights and the card says whether the call was right. Nothing is staked or paid, so the
 // counts came with the card and the answer is there the moment it is asked for.
 import { useEffect, useState, type CSSProperties, type ReactElement } from 'react';
-import type { feed } from '@quad/core';
+import { feed as words, type feed } from '@quad/core';
+
+// The words are the server's too (packages/core/src/feed/words.ts): the iPhone app is sent the same ones.
+export const { CLOSE, callOutcome, CALL_WORD, callLine } = words;
+
 
 const n = (value: number): string => value.toLocaleString('en-US');
-
-/** A miss this near (the gap as a share of both counts) is said as close: it was. */
-export const CLOSE = 0.1;
-
-export type CallOutcome = 'right' | 'close' | 'wrong';
-
-/** How a call went. The two counts of a card always differ, so there is always a right side. */
-export function callOutcome(card: Pick<feed.CallMixCard, 'sides'>, picked: string): CallOutcome {
-  const [a, b] = card.sides;
-  const mine = a.id === picked ? a : b;
-  const other = a.id === picked ? b : a;
-  if (mine.count > other.count) return 'right';
-  return (other.count - mine.count) / Math.max(1, other.count + mine.count) <= CLOSE ? 'close' : 'wrong';
-}
-
-/** The poster word of a call, before and after. */
-export const CALL_WORD: Readonly<Record<CallOutcome | 'open', string>> = { open: 'Call it', right: 'Right', close: 'Close', wrong: 'Miss' };
-
-/** "Right. 74 said Pizza, 61 said Wings." The small line once the call is made: both real counts. */
-export function callLine(card: Pick<feed.CallMixCard, 'sides'>, picked: string): string {
-  const [a, b] = card.sides;
-  const [top, low] = a.count > b.count ? [a, b] : [b, a];
-  const lead = { right: 'Right', close: `Off by ${n(top.count - low.count)}`, wrong: 'Not this time' }[callOutcome(card, picked)];
-  return `${lead}. ${n(top.count)} said ${top.answer}, ${n(low.count)} said ${low.answer}.`;
-}
 
 /** A number that runs up to its value once it is shown. With reduced motion it is just there. */
 function CountUp({ to }: { readonly to: number }): ReactElement {

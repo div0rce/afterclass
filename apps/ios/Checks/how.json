@@ -1,0 +1,178 @@
+[
+ {
+  "day": {
+   "status": "ready",
+   "day": "2026-12-26",
+   "closesAt": "2026-12-27T05:00:00.000Z",
+   "campus": "Example",
+   "guest": false,
+   "prompts": 5,
+   "seconds": 10,
+   "prompt": null,
+   "result": null,
+   "pays": {
+    "play": 30,
+    "scoreMax": 20
+   }
+  },
+  "due": true,
+  "cards": [
+   {
+    "id": "prompts",
+    "word": "10s",
+    "line": "5 prompts, 10 seconds each.",
+    "sub": "Type fast. The clock does not stop.",
+    "room": "#7cf29a",
+    "lamp": "#7cf29a"
+   },
+   {
+    "id": "rare",
+    "word": "Rare",
+    "line": "Say what nobody else says.",
+    "sub": "The fewer who said it, the more points.",
+    "room": "#a98bff",
+    "lamp": "#a98bff"
+   },
+   {
+    "id": "once",
+    "word": "Once",
+    "line": "One go a day. Scores land at campus midnight.",
+    "sub": "30 tickets now, up to 20 more then.",
+    "room": "#2a3070",
+    "lamp": "#ffd635"
+   }
+  ]
+ },
+ {
+  "day": {
+   "status": "ready",
+   "day": "2026-12-26",
+   "closesAt": "2026-12-27T05:00:00.000Z",
+   "campus": "Example",
+   "guest": false,
+   "prompts": 5,
+   "seconds": 60,
+   "prompt": null,
+   "result": null,
+   "pays": {
+    "play": 1250,
+    "scoreMax": 2000
+   }
+  },
+  "due": true,
+  "cards": [
+   {
+    "id": "prompts",
+    "word": "60s",
+    "line": "5 prompts, 60 seconds each.",
+    "sub": "Type fast. The clock does not stop.",
+    "room": "#7cf29a",
+    "lamp": "#7cf29a"
+   },
+   {
+    "id": "rare",
+    "word": "Rare",
+    "line": "Say what nobody else says.",
+    "sub": "The fewer who said it, the more points.",
+    "room": "#a98bff",
+    "lamp": "#a98bff"
+   },
+   {
+    "id": "once",
+    "word": "Once",
+    "line": "One go a day. Scores land at campus midnight.",
+    "sub": "1,250 tickets now, up to 2,000 more then.",
+    "room": "#2a3070",
+    "lamp": "#ffd635"
+   }
+  ]
+ },
+ {
+  "day": {
+   "status": "playing",
+   "day": "2026-12-26",
+   "closesAt": "2026-12-27T05:00:00.000Z",
+   "campus": "Example",
+   "guest": false,
+   "prompts": 5,
+   "seconds": 10,
+   "prompt": null,
+   "result": null,
+   "pays": {
+    "play": 30,
+    "scoreMax": 20
+   }
+  },
+  "due": false,
+  "cards": [
+   {
+    "id": "prompts",
+    "word": "10s",
+    "line": "5 prompts, 10 seconds each.",
+    "sub": "Type fast. The clock does not stop.",
+    "room": "#7cf29a",
+    "lamp": "#7cf29a"
+   },
+   {
+    "id": "rare",
+    "word": "Rare",
+    "line": "Say what nobody else says.",
+    "sub": "The fewer who said it, the more points.",
+    "room": "#a98bff",
+    "lamp": "#a98bff"
+   },
+   {
+    "id": "once",
+    "word": "Once",
+    "line": "One go a day. Scores land at campus midnight.",
+    "sub": "30 tickets now, up to 20 more then.",
+    "room": "#2a3070",
+    "lamp": "#ffd635"
+   }
+  ]
+ },
+ {
+  "day": {
+   "status": "closed",
+   "day": "2026-12-26",
+   "closesAt": "2026-12-27T05:00:00.000Z",
+   "campus": "Example",
+   "guest": false,
+   "prompts": 5,
+   "seconds": 10,
+   "prompt": null,
+   "result": null,
+   "pays": {
+    "play": 30,
+    "scoreMax": 20
+   }
+  },
+  "due": false,
+  "cards": [
+   {
+    "id": "prompts",
+    "word": "10s",
+    "line": "5 prompts, 10 seconds each.",
+    "sub": "Type fast. The clock does not stop.",
+    "room": "#7cf29a",
+    "lamp": "#7cf29a"
+   },
+   {
+    "id": "rare",
+    "word": "Rare",
+    "line": "Say what nobody else says.",
+    "sub": "The fewer who said it, the more points.",
+    "room": "#a98bff",
+    "lamp": "#a98bff"
+   },
+   {
+    "id": "once",
+    "word": "Once",
+    "line": "One go a day. Scores land at campus midnight.",
+    "sub": "30 tickets now, up to 20 more then.",
+    "room": "#2a3070",
+    "lamp": "#ffd635"
+   }
+  ]
+ }
+]

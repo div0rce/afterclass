@@ -164,6 +164,16 @@ describe('wayBack', () => {
     expect(wayBack('/you', '', undefined)).toBeNull();
   });
 
+  it('comes back from the Terms to the step of first run they were read from', () => {
+    for (const from of ['/start', '/signin']) for (const read of ['/terms', '/privacy']) expect(pressed([from, read]).at(0), `${from} > ${read}`).toBe(from);
+    // The browser keeps the address of a page left by a full load to itself: it was ours all the same.
+    const hidden = { currentEntry: { index: 1 }, entries: () => [{ url: null }, { url: 'https://afterclass.example/terms' }] };
+    expect(wayBack('/terms', '', hidden)).toEqual({ step: 'back' });
+    // Opened cold, or moved about in by its own links, it goes up like any other.
+    expect(wayBack('/terms', '', { currentEntry: { index: 0 }, entries: () => [] })).toEqual({ step: 'up', href: '/you' });
+    expect(wayBack('/terms', '', undefined)).toEqual({ step: 'up', href: '/you' });
+  });
+
   it('keeps the campus on the way up', () => {
     expect(wayBack('/daily', '?campus=rutgers', undefined)).toEqual({ step: 'up', href: '/arcade?campus=rutgers' });
   });

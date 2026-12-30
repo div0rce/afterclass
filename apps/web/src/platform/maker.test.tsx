@@ -9,7 +9,7 @@ vi.mock('./player', () => ({ usePlayer: () => ({ player: null, refresh: () => Pr
 
 import { Face, Whole, picksOf, tileOf } from './character';
 import { Maker } from './maker';
-import { GROUPS, STEPS_KEPT, back, draft, keep, now, nudged, opened, parts, picked, step, type Part } from './maker-rules';
+import { GROUPS, STEPS_KEPT, back, draft, keep, now, nudged, opened, parts, picked, settle, step, type Part } from './maker-rules';
 import { Avatar } from './pixels';
 
 const LOOK = character.STARTERS[1]!;
@@ -160,6 +160,18 @@ describe('the steps a player takes', () => {
     expect(draft('ana')).toBeNull();
     store.set('afterclass.character.ana', 'from another year');
     expect(draft('ana')).toBeNull();
+  });
+
+  // A save answered after the player left and came back took what they had changed since with it.
+  it('are let go once saved, unless something was changed after that was sent', () => {
+    const sent = picked(LOOK, 'hair', 3);
+    keep('ana', sent);
+    settle('ana', sent);
+    expect(draft('ana')).toBeNull();
+    keep('ana', picked(sent, 'eyes', 5));
+    settle('ana', sent);
+    expect(draft('ana')).toBe(picked(sent, 'eyes', 5));
+    keep('ana', null);
   });
 
   it('work without storage', () => {

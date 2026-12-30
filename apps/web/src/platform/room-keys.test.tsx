@@ -155,6 +155,14 @@ describe('the rows', () => {
     expect(html).toContain('href="/room/theo"');
     expect(html).not.toMatch(/room of the week/i);
   });
+
+  it('keeps the hall a key as small as the doors, whatever the hall is called, so it is whole on a phone', () => {
+    const row = (hall: string | null) => renderToStaticMarkup(<DoorStrip own={own()} hall={hall} busy={false} onEntry={nothing} onHall={nothing} onClose={nothing} />);
+    const words = (html: string) => [...html.matchAll(/<button[^>]*rm-slot--named[^>]*>.*?<\/button>/g)].map(([key]) => key.replace(/<[^>]*>/g, ''));
+    expect(words(row('Honors College'))).toEqual(['Friends', 'Campus', 'Nobody', 'Hall']);
+    expect(words(row(null))).toEqual(['Friends', 'Campus', 'Nobody', 'Hall']);
+    expect(row('Honors College')).toContain('aria-label="Hall, where you live: Honors College"');
+  });
 });
 
 describe('the lines over a row', () => {

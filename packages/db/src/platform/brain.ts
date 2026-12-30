@@ -174,21 +174,22 @@ export function brain(db: Db) {
 
   /**
    * C-01, one row per player from their first thought while it was choosing (never before `since`): what
-   * they paid less what was taken back, and their days here on any page from `visitsSince` on.
+   * they paid less what was taken back, and their days here on any page from `visitsSince` on. Nothing after
+   * `until`, the read's own date, counts, however late it is taken.
    */
-  async function halves(input: { since: Date; visitsSince: Date }): Promise<Array<{ arm: 'brain' | 'rules'; cents: number; visits: number }>> {
+  async function halves(input: { since: Date; visitsSince: Date; until: Date }): Promise<Array<{ arm: 'brain' | 'rules'; cents: number; visits: number }>> {
     return db.$queryRaw`
       WITH mine AS (
         SELECT d.user_id, min(d.thought->>'arm') AS arm, min(d.created_at) AS first_at
         FROM decisions d
-        WHERE d.created_at >= ${input.since} AND d.thought IS NOT NULL AND (d.thought->>'live')::boolean AND ${realPlayer('d.user_id')}
+        WHERE d.created_at >= ${input.since} AND d.created_at <= ${input.until} AND d.thought IS NOT NULL AND (d.thought->>'live')::boolean AND ${realPlayer('d.user_id')}
         GROUP BY d.user_id
       )
       SELECT arm,
-        coalesce((SELECT sum(m.amount_cents) FROM money_events m WHERE m.user_id = mine.user_id AND m.currency = 'usd' AND m.at >= mine.first_at), 0)::int AS cents,
+        coalesce((SELECT sum(m.amount_cents) FROM money_events m WHERE m.user_id = mine.user_id AND m.currency = 'usd' AND m.at >= mine.first_at AND m.at <= ${input.until}), 0)::int AS cents,
         (SELECT count(*) FROM (
-          SELECT d.created_at::date FROM decisions d WHERE d.user_id = mine.user_id AND d.created_at >= greatest(mine.first_at, ${input.visitsSince})
-          UNION SELECT s.started_at::date FROM sittings s WHERE s.user_id = mine.user_id AND s.started_at >= greatest(mine.first_at, ${input.visitsSince})
+          SELECT d.created_at::date FROM decisions d WHERE d.user_id = mine.user_id AND d.created_at >= greatest(mine.first_at, ${input.visitsSince}) AND d.created_at <= ${input.until}
+          UNION SELECT s.started_at::date FROM sittings s WHERE s.user_id = mine.user_id AND s.started_at >= greatest(mine.first_at, ${input.visitsSince}) AND s.started_at <= ${input.until}
         ) x)::int AS visits
       FROM mine ORDER BY mine.user_id`;
   }

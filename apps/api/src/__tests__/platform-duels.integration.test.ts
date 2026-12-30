@@ -199,6 +199,24 @@ describe('head-to-head games', () => {
     expect(await cards(await signIn(world, 'dan'))).toEqual([]);
   });
 
+  it('start no match on a page that stayed open after a ban, a sign-out or the game being turned off', async () => {
+    process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+    const [ben, cat] = [await signIn(world, 'ben'), await signIn(world, 'cat')];
+    const pages = [open(ana), open(ben), open(cat)] as const;
+    await Promise.all(pages.map((p) => p.next('idle')));
+    const refused = async (page: Page): Promise<void> => {
+      page.say({ t: 'queue', computer: true });
+      expect(await page.next('error')).toEqual({ t: 'error', code: 'closed' });
+      await page.closed;
+    };
+    await prisma.membership.updateMany({ where: { userId: ana.userId }, data: { status: 'banned' } });
+    await refused(pages[0]);
+    await world.sessions.revokeAllForUser(ben.userId);
+    await refused(pages[1]);
+    delete process.env['AFTERCLASS_GAMES_FILE'];
+    await refused(pages[2]);
+  });
+
   it('delete a finished match after a month and keep the standing', async () => {
     process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
     const at = new Date(world.clock.now);
@@ -206,6 +224,8 @@ describe('head-to-head games', () => {
       tenantId: TENANT_ID, game: 'squirrels', seats: [ana.userId, null], computerSkill: 0.3, seed: 1, loadouts: [sq.DEFAULT_DECK, sq.DEFAULT_DECK], log: [], winnerSeat: 0, reason: 'empty',
       lengthMs: 60_000, startedAt: at, finishedAt: at, standings: [{ userId: ana.userId, ...duel.standingAfter(duel.NEW_STANDING, 960, 1, true) }],
     });
+    // The game is turned off meanwhile. What the privacy page promises does not depend on that.
+    delete process.env['AFTERCLASS_GAMES_FILE'];
     world.clock.now += (KEEP_DAYS - 1) * 86_400_000;
     await world.app.runDuels?.();
     expect(await prisma.duelMatch.count()).toBe(1);

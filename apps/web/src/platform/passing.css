@@ -1,0 +1,77 @@
+/* apps/web — passing (pg-*). Art first (docs/DESIGN.md): the hallway is the page, with the count or
+   the line on the ink counter under it. Three type sizes (number, line, small); gaps are multiples of 4. */
+
+.pg {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.pg > * {
+  width: min(100%, 640px);
+}
+
+.pg-stage {
+  border-radius: clamp(20px, 2.4vw, 32px);
+  background: var(--deck);
+  overflow: hidden;
+}
+
+.pg-hall {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pg-front {
+  display: grid;
+  gap: 24px;
+  padding: 24px clamp(20px, 4vw, 40px) clamp(24px, 4vw, 40px);
+}
+
+.pg-say {
+  display: grid;
+  gap: 8px;
+}
+
+.pg-count {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+}
+
+.pg-number {
+  color: var(--room);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 5rem;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+}
+
+.pg-line {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.pg-small {
+  margin: 0;
+  max-width: 44ch;
+  color: var(--dim);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.pg-key {
+  justify-self: start;
+}
+
+.pg-who {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

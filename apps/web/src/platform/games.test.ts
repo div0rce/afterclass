@@ -5,8 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
 import { valentineStatus } from '@quad/config/games';
-import { announced, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openDuels, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
+import { announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openDuels, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
+import { coverOf } from './covers';
 
 const WEEK1 = '2026-12-01T22:00:00.000Z';
 const env = { AFTERCLASS_WEEK1_AT: WEEK1, AFTERCLASS_PLATFORM_HOST: 'afterclass.lol' };
@@ -334,6 +335,50 @@ describe('shelf', () => {
   });
 });
 
+describe('arcade: the page in the server\'s words, for the site and the iPhone app', () => {
+  const week1 = Date.parse(WEEK1);
+  const page = (now: number, on: readonly string[] = ['quad'], env: Record<string, string> = { AFTERCLASS_WEEK1_AT: WEEK1 }) =>
+    arcade(lineup(loadGames(env).map((g) => ({ ...g, enabled: on.includes(g.id) })), now, loadWeeks(env), announced(now, env)), now, false);
+  /** From two weeks before launch to well past the last week, twice a week. */
+  const season = Array.from({ length: 60 }, (_, i) => week1 + (i * 3.5 - 14) * 86_400_000);
+
+  it('names a drawing the site has for every cover, whatever the week', () => {
+    for (const now of season) for (const on of [['quad'], ['quad', 'rps', 'bracket']]) {
+      const shown = page(now, on);
+      for (const c of [...(shown.top ? [shown.top] : []), ...shown.shelf]) expect(coverOf(c.cover)?.Art, c.cover).toBeDefined();
+      expect(new Set(shown.shelf.map((c) => c.key)).size).toBe(shown.shelf.length);
+    }
+  });
+
+  it('counts down to one thing at most: the game on top while it is not out, else the first week ahead', () => {
+    for (const now of season) {
+      const shown = page(now);
+      const counted = [shown.top?.opensAt, ...shown.shelf.map((c) => c.opensAt)].filter(Boolean);
+      expect(counted.length).toBeLessThanOrEqual(1);
+      for (const day of counted) expect(Date.parse(day!)).toBeGreaterThan(now);
+    }
+    expect(page(week1 - 1000).top).toMatchObject({ cover: 'quad', opensAt: WEEK1 });
+    expect(page(week1 + 1000).shelf.findIndex((c) => c.opensAt)).toBe(0);
+  });
+
+  it('gives an address only to a game that can be played, and never says "out" before launch', () => {
+    expect(page(week1 - 1000).top).not.toHaveProperty('url');
+    const early = page(week1, ['quad', 'rps'], {});
+    expect(early.top).toMatchObject({ cover: 'quad', when: 'Early access' });
+    expect(early.shelf[0]).toMatchObject({ cover: 'rps', when: 'Early access' });
+    expect(early.shelf[0]).toHaveProperty('url');
+    for (const c of early.shelf.slice(1)) expect(c, c.key).not.toHaveProperty('url');
+  });
+
+  it('says where each game stands', () => {
+    const later = page(at('2027-03-30T12:00:00Z'), ['quad', 'rps', 'bracket']);
+    expect(new Set(later.shelf.filter((c) => c.url).map((c) => c.when))).toEqual(new Set(['Still open']));
+    expect(page(at('2027-03-30T12:00:00Z'), []).shelf.filter((c) => c.when === 'Still open')).toEqual([]);
+    const encore = page(week1 + 1000).shelf.find((c) => c.cover === 'encore');
+    expect(encore).toMatchObject({ name: 'ENCORE', tagline: 'One of these comes back.' });
+  });
+});
+
 describe('head-to-head games', () => {
   const on = (games: object) => {
     const at = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
@@ -353,6 +398,16 @@ describe('head-to-head games', () => {
     expect(shelf(l).map((s) => (s.kind === 'week' ? `week ${s.week.week}` : `${s.kind}: ${s.game.id}`))).toEqual(['played: quad', 'played: rps', 'duel: squirrels', 'week 4', 'week 5']);
     expect(l.featured?.id).toBe('bracket');
     for (const list of [l.games, l.past]) expect(list.map((g) => g.id)).not.toContain('squirrels');
+  });
+
+  it('are a cover that opens the game, in the words the site and the iPhone app share', () => {
+    const e = on({ squirrels: { enabled: true } });
+    const shown = (duels: ReturnType<typeof openDuels>) => arcade(lineup(loadGames(e), at('2026-12-15T12:00:00Z'), loadWeeks(e), [], duels), at('2026-12-15T12:00:00Z'), false).shelf;
+    expect(shown(openDuels(e)).find((c) => c.cover === 'squirrels')).toEqual({ key: 'squirrels', cover: 'squirrels', name: 'SQUIRRELS', tagline: 'Guard your fries. Send squirrels.', when: '1v1', url: '/squirrels' });
+    expect(coverOf('squirrels')?.Art).toBeDefined();
+    // It stands in a full row like any other, and a game for later makes room.
+    for (const shelf of [shown(openDuels(e)), shown([])]) expect(shelf.length % 2).toBe(0);
+    expect(shown([]).map((c) => c.cover)).not.toContain('squirrels');
   });
 });
 

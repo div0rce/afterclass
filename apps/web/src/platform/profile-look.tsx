@@ -14,11 +14,11 @@ import { Notice } from './ui';
 
 const { PROFILE_CARDS, PROFILE_COLORS } = platform;
 
-const COLOR_NAME: Record<platform.ProfileColor, string> = {
+export const COLOR_NAME: Record<platform.ProfileColor, string> = {
   ticket: 'Ticket gold', ice: 'Ice', rose: 'Rose', cobalt: 'Cobalt', teal: 'Teal', ember: 'Ember',
   mint: 'Mint', red: 'Red', grape: 'Grape', lime: 'Lime', paper: 'Paper',
 };
-const CARD_NAME: Record<platform.ProfileCard, string> = { ticket: 'Ticket stub', photo: 'Photo corners', marquee: 'Marquee' };
+export const CARD_NAME: Record<platform.ProfileCard, string> = { ticket: 'Ticket stub', photo: 'Photo corners', marquee: 'Marquee' };
 
 /** The page's color: the look's when one is picked, otherwise the player's own. */
 export function lookAccent(look: platform.ProfileLook | undefined, own: string): string {

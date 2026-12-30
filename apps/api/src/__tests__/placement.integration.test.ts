@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { domain } from '@quad/core';
-import { encodeCustomColor } from '@quad/config';
+import { encodeCustomColor, TENANTS } from '@quad/config';
 import { createPrismaClient, createPlacementRepository } from '@quad/db';
 import { InMemoryRealtimeBus } from '@quad/realtime';
 import { buildApp } from '../app.js';
@@ -354,7 +354,7 @@ describe('canvas read endpoints (HTTP)', () => {
     try {
       const res = await app.inject({ method: 'GET', url: '/api/v1/canvas/current', headers: { host: 'rutgers.localhost' } });
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ term: 'F26', status: 'active', width: 10, height: 10, palette: 'default' });
+      expect(res.json()).toMatchObject({ term: 'F26', status: 'active', width: 10, height: 10, palette: 'default', accent: TENANTS.find((t) => t.slug === 'rutgers')?.theme.primary });
     } finally {
       await app.close();
     }

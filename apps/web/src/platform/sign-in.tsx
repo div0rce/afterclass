@@ -3,12 +3,13 @@
 // apps/web — the front door: two screens of first run (first.tsx), so signing in and getting started are
 // the same thing. One university email, one emailed code typed here (a browser's mail also carries a link),
 // and you are signed in to every Afterclass game. No password exists to steal or forget.
+import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import type { platform } from '@quad/core';
 import { afterSignIn, cleanCode, codeMessage, confirmMessage, isLikelyEmail, PENDING_KEY, pendingSince, requestMessage, retainSignInToken } from '@/auth/auth-client';
 import { api } from './api';
 import { feel } from './feed-juice';
-import { Bones, First, Keys } from './first';
+import { Bones, First, Keys, useBack } from './first';
 import { Notice } from './ui';
 
 const PENDING_EVENT = 'signin:pending';
@@ -47,11 +48,10 @@ async function request(address: string, next: string | null): Promise<string> {
   return res.status === 202 ? '' : requestMessage(res.status);
 }
 
-export function EmailStep({ email, placeholder, next, back, onEmail, onSent }: {
+export function EmailStep({ email, placeholder, next, onEmail, onSent }: {
   readonly email: string;
   readonly placeholder: string;
   readonly next: string | null;
-  readonly back: (() => void) | string;
   readonly onEmail: (value: string) => void;
   readonly onSent: () => void;
 }): ReactElement {
@@ -92,13 +92,13 @@ export function EmailStep({ email, placeholder, next, back, onEmail, onSent }: {
         required
       />
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
-      <Keys back={back}>
+      <Keys>
         <button type="submit" className="st-key" disabled={busy}>
           {busy ? 'Sending…' : 'Email me a code'}
         </button>
       </Keys>
       <p className="st-fine">
-        By going on you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
+        By going on you agree to the <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.
       </p>
     </form>
   );
@@ -133,14 +133,14 @@ function CodeField({ code, busy, onCode }: { readonly code: string; readonly bus
   );
 }
 
-export function CodeStep({ sentTo, next, onBack, onIn }: {
+export function CodeStep({ sentTo, next, onIn }: {
   /** Where the code went, when this page still knows. */
   readonly sentTo: string;
   readonly next: string | null;
-  readonly onBack: () => void;
   /** Signed in. The step stays as it is, busy, until the next one takes its place. */
   readonly onIn: (answer: platform.ConfirmSignInResponse) => void;
 }): ReactElement {
+  const back = useBack();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'in' | 'again' | null>(null);
   const [problem, setProblem] = useState('');
@@ -199,7 +199,7 @@ export function CodeStep({ sentTo, next, onBack, onIn }: {
         }}
       />
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
-      <Keys back={onBack}>
+      <Keys>
         <button type="submit" className="st-key" disabled={busy !== null}>
           {busy === 'in' ? 'One moment…' : 'Sign in'}
         </button>
@@ -211,7 +211,7 @@ export function CodeStep({ sentTo, next, onBack, onIn }: {
             {busy === 'again' ? 'Sending…' : 'Send it again'}
           </button>
         ) : (
-          <button type="button" className="st-link" onClick={onBack}>
+          <button type="button" className="st-link" onClick={back}>
             Use a different email
           </button>
         )}
@@ -251,7 +251,7 @@ export function ConfirmSignIn({ fallback }: { readonly fallback: string }): Reac
       view={{
         screen: 'link',
         title: problem ? 'That link is spent.' : 'Signing you in.',
-        lounge: { channel: { on: 'boards' }, seat: problem ? 'open' : 'nobody' },
+        lounge: { channel: { on: 'sign' }, seat: problem ? 'open' : 'nobody' },
         body: problem ? (
           <div className="st-step">
             <Notice tone="bad">{problem}</Notice>

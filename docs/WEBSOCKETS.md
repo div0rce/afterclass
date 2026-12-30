@@ -397,17 +397,17 @@ flowchart LR
 | --- | --- |
 | `ping {c}` | What time is it? `c` comes back as sent |
 | `queue {loadout?, computer?}` | Find a match; `computer: true` skips the wait. A loadout the game refuses becomes its default |
-| `leave` | Stop waiting |
+| `leave` | Stop waiting. It takes back a `queue` still being read, and does nothing once a match has begun |
 | `cmd {n, at, c}` | The page's command number `n`, done at `at`; `c` is the game's own |
 
 | From the server | Means |
 | --- | --- |
 | `pong {c, s}` | `s` is the server's clock |
 | `idle` · `queued {since, computerAt}` | Not waiting · waiting, and when the computer steps in |
-| `match {id, seat, seed, loadouts, sides, startsAt, log}` | A match, whole: also what a page that comes back is sent. A side with `computer: true` has no card |
+| `match {id, seat, seed, loadouts, sides, startsAt, now, log}` | A match, whole: also what a page that comes back is sent. `now` is the server's clock as it was sent. A side with `computer: true` has no card |
 | `cmd {c}` | The other seat's command, filed |
 | `ack {n, c}` | The page's command `n` as it was filed, or null: refused |
 | `over {outcome, rating}` | The result; `rating` is null when it was not stored |
-| `error {code}` | `closed`: not signed in, not from this site, or the game is off. `busy`: another page took over, or no room. `bad`: not a message. `slow`: too many a second |
+| `error {code}` | `closed`: not signed in (any more), banned, not from this site, or the game is off. `busy`: another page took over, or no room. `bad`: not a message. `slow`: too many a second |
 
-A visitor, a page from another site and a game that is off are told `closed` and hung up on. A page gets 30 connects a minute, 40 messages a second and 512 characters a message.
+A visitor, a page from another site and a game that is off are told `closed` and hung up on. All but the page's site are checked again at every `queue`, so a page left open starts no match after a sign-out, a ban or the game being turned off; a match under way is played out. A page gets 30 connects a minute, 40 messages a second and 512 characters a message.

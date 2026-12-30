@@ -72,9 +72,12 @@ enum Cast {
         (look ?? "") + over.map { "|\($0.key.rawValue)=\($0.value)" }.sorted().joined()
     }
 
-    static func image(_ who: Figure, _ kind: Figure.Kind, key: String) -> UIImage {
-        keep("\(kind.rawValue) \(key)") { who.picture(kind) }
+    static func image(_ who: Figure, _ kind: Figure.Kind, _ pose: Figure.Pose = .stand, key: String) -> UIImage {
+        keep("\(kind.rawValue) \(pose.rawValue) \(key)") { who.picture(kind, pose) }
     }
+
+    /// A picture worked out somewhere else, kept under a name of its own.
+    static func image(named name: String, _ draw: () -> Picture) -> UIImage { keep(name, draw) }
 
     /// An item's own grid of colors: "." is clear, anything else a base-36 place in its palette.
     static func image(_ grid: ItemArt.Grid) -> UIImage {

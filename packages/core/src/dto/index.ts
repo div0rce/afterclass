@@ -93,6 +93,8 @@ export interface CanvasMetaResponse {
   readonly height: number;
   /** The tenant's active palette key (colors resolved client-side from @quad/config). */
   readonly palette: string;
+  /** The campus's own color, `#RRGGBB`: what the site paints the game's plate with. For a client that draws the screen itself. */
+  readonly accent?: string;
 }
 
 /** A single placed cell in a snapshot (compact; attribution is fetched per-cell, not here). */

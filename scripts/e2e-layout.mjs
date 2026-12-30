@@ -439,7 +439,7 @@ async function wayBack(page, name, press) {
     // First run and sign-in are one screen at a time with no bar: the way back is the round key at the
     // thumb, and a first screen has nothing behind it.
     check(`${name}: first run has no bar and no tabs over it`, !found.tabs && !found.name);
-    if (found.path === '/signin') check(`${name}: the back key is thumb-sized, in the bottom left corner`, Boolean(found.back?.href) && found.back.width >= 44 && found.back.height >= 44 && found.back.left < 96 && found.back.top > found.first.height / 2, JSON.stringify(found.back));
+    if (found.path === '/signin') check(`${name}: the back key is thumb-sized, in the bottom left corner`, Boolean(found.back) && !found.back.href && found.back.width >= 44 && found.back.height >= 44 && found.back.left < 96 && found.back.top > found.first.height / 2, JSON.stringify(found.back));
     return;
   }
   if (!found.key) {
@@ -705,14 +705,21 @@ try {
         await sleep(200);
         const over = await on.locator('.st-panel').evaluate((el) => el.scrollHeight - el.clientHeight);
         check(`/start: ${name}: nothing to scroll to @${viewport.width}x${viewport.height}`, over <= 0, `${over}px`);
+        const slid = await on.locator('.st').evaluate((el) => [el.scrollLeft, el.scrollTop].join());
+        check(`/start: ${name}: its frame stands where it belongs @${viewport.width}x${viewport.height}`, slid === '0,0', slid);
       }
       if (was) await on.setViewportSize(was);
     };
     const visitor = await guest.newPage();
     await open(visitor, `${WEB}/start`);
-    await visitor.getByRole('heading', { name: 'One pixel is yours.' }).waitFor();
-    await screen(visitor, 'the pixel');
-    await visitor.getByRole('button', { name: 'I have an account' }).click();
+    await visitor.getByRole('button', { name: 'Take your seat' }).waitFor();
+    // Every line the opening says, each with what is on the screen on the wall.
+    const lines = await visitor.locator('.st-line').count();
+    for (let i = 0; i < lines; i += 1) {
+      await visitor.locator('.st-line').nth(i).and(visitor.locator('[data-on]')).waitFor({ timeout: 45000 });
+      await screen(visitor, `the opening, ${(await visitor.locator('.st-line').nth(i).textContent()) ?? ''}`);
+    }
+    await visitor.getByRole('button', { name: 'Take your seat' }).click();
     await visitor.getByRole('heading', { name: 'Your seat is open.' }).waitFor();
     await screen(visitor, 'the email');
     await visitor.getByLabel('University email').fill('not an address');
@@ -811,10 +818,6 @@ try {
         await page.locator('.ch-offered').waitFor();
         await fits(page, '/start: Who is closest?', [auditWayOut], sizes);
         await page.locator('.ch-selfie').getByRole('button', { name: 'Close' }).click();
-      }
-      if (here === 'Say what nobody else says.') {
-        await page.getByRole('button', { name: 'Pepperoni' }).click();
-        await screen(page, 'the daily (the answer everybody gave)');
       }
       await page.locator('.st-slide:not([inert]) .st-step, .ch-lead').getByRole('button', { name: /Skip|Continue/ }).first().click();
     }

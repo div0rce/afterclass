@@ -21,7 +21,7 @@ import { chromium } from 'playwright';
 import { howTosSeen } from '../how-tos.mjs';
 import { addresses, countsFirst, pages, partsFor, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
-import { UNDRAWN, hangTheSky } from './drawn.mjs';
+import { UNDRAWN, hangTheSky, steadyShot } from './drawn.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
@@ -174,15 +174,8 @@ async function shoot(page, name, facts, missingPictures) {
     await still(page);
     return page.screenshot(options);
   };
-  let last = await take();
-  let steady = false;
-  for (let i = 0; i < 5 && !steady; i += 1) {
-    await sleep(250);
-    const next = await take();
-    steady = next.equals(last);
-    last = next;
-  }
-  writeFileSync(path.join(OUT, file), last);
+  const { shot, steady } = await steadyShot(take, () => sleep(250));
+  writeFileSync(path.join(OUT, file), shot);
   // An <img>, an SVG <image> and a CSS background alike: whatever was asked for and did not arrive as a picture.
   const broken = await missingPictures().catch((err) => [`the pictures could not be checked: ${String(err?.message ?? err).split('\n')[0].slice(0, 160)}`]);
   screens.push({ name, file, steady, broken, ...facts });

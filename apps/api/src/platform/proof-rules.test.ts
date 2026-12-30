@@ -126,6 +126,16 @@ describe('a shop’s month', () => {
     expect(why(pair)).toEqual([null, null, null, null]);
   });
 
+  it('judges this month’s activations by who took the deal in an earlier one, and counts only this month', () => {
+    const ring = Array.from({ length: 4 }, (_, i) => act({ kind: 'took', ref: 'offer', userId: `r${i}`, inviterId: 'boss', played: false, minutes: i }));
+    const honest = act({ kind: 'took', ref: 'offer', userId: 'u1', minutes: 5 });
+    const later = [...ring, honest].map((a, i) => ({ ...a, kind: 'activated' as const, at: new Date(T0 + (30 + i) * 86_400_000) }));
+    const month = counts({ claimed: 0, redeemed: 5, visits: 0, repeats: 0 });
+    // Days apart, the four look like anybody: only the evening they took it shows what they are.
+    expect(platform.monthProof([month], later)[0]).toMatchObject({ redeemed: 5, setAside: {} });
+    expect(platform.monthProof([month], later, [...ring, honest])[0]).toEqual({ ...month, redeemed: 1, tapped: 0, setAside: { farm: 4 } });
+  });
+
   it('never goes below zero when a count was missed', () => {
     const [row] = platform.monthProof([counts({ visits: 0, repeats: 0 })], [act({ staff: true })]);
     expect(row).toMatchObject({ visits: 0, repeats: 0, tapped: 0 });

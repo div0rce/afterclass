@@ -74,6 +74,7 @@ enum Art {
         "bracket": Room(label: "Bracket", icon: "bracket", color: 0xFFD635, ink: 0x0B0D1C),
         "blackout": Room(label: "Blackout", icon: "bolt", color: 0xFFC94D, ink: 0x0B0D1C),
         "valentine": Room(label: "Valentine", icon: "heart", color: 0xFF8FB1, ink: 0x0B0D1C),
+        "passing": Room(label: "Passing", icon: "person", color: 0x9DD1FF, ink: 0x0B0D1C),
         "achievements": Room(label: "Achievements", icon: "star", color: 0xC77DFF, ink: 0x0B0D1C),
         "invite": Room(label: "Invite", icon: "mail", color: 0xB6F03C, ink: 0x0B0D1C),
         "ambassadors": Room(label: "Ambassadors", icon: "crown", color: 0x3DDC84, ink: 0x0B0D1C),
@@ -127,17 +128,6 @@ enum Art {
         Named(key: "wall", label: "Wall pieces"),
         Named(key: "floor", label: "Floors"),
         Named(key: "wallpaper", label: "Wallpaper"),
-    ]
-
-    static let shelves: [Named] = [
-        Named(key: "all", label: "Everything"),
-        Named(key: "new", label: "New"),
-        Named(key: "limited", label: "Limited"),
-        Named(key: "profile", label: "Profile"),
-        Named(key: "game", label: "Game skins"),
-        Named(key: "guild", label: "Crew"),
-        Named(key: "collectibles", label: "Collectibles"),
-        Named(key: "community", label: "Made by students"),
     ]
 
     /// How a thing in the locker was come by.

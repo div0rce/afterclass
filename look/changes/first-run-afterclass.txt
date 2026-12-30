@@ -1,0 +1,4 @@
+# First run opens on Afterclass and teaches no game: the pixel and the daily steps are gone, the friends play on their phones with no hands up, there is one back key, and the screen makes room for a keyboard (asked for Dec 25: "instead of the onboarding explaining all the games, like through the onboarding explains after class", "They really just shouldn't throw their hands up", "there's two back buttons at the bottom left")
+/start
+/signin
+/signin/confirm

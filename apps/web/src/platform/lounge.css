@@ -1,6 +1,7 @@
 /* apps/web — the lounge first run happens in (lounge.tsx, docs/FRONTEND.md §9b). One cell of the drawing
    is --lg-c on screen, always a whole number of the screen's own pixels, so the picture stays sharp. The
-   world is wider and taller than any screen it is seen through and is held by the middle of its floor. */
+   world is wider and taller than any screen it is seen through and is held by the middle of its floor; the
+   frame it is in cuts it off, so there is more of it to see while the scene slides. */
 
 .lg {
   --lg-c: 3px;
@@ -9,15 +10,21 @@
 
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  background: #3a2f9e;
+  box-sizing: border-box;
+  /* Nothing in here is moved by it. The sizes asked about below are of what is left under the phone's clock. */
+  padding-top: env(safe-area-inset-top);
   container-type: size;
 }
 
 .lg-world {
+  /* The name over the lights needs 224 cells of wall over the floor and 28px for the line of steps. Where there is
+     less, the couch goes down to make room for it, as far as it goes for a keyboard and no further. */
+  --lg-low: clamp(0px, (224 - var(--lg-floor)) * var(--lg-c) + 28px - 100cqh, 15 * var(--lg-c));
+  --lg-far: 1;
+
   position: absolute;
   left: 50%;
-  bottom: calc(var(--lg-floor) * -1 * var(--lg-c));
+  bottom: calc(var(--lg-floor) * -1 * var(--lg-c) - var(--lg-low));
   width: calc(400 * var(--lg-c));
   height: calc(330 * var(--lg-c));
   max-width: none;
@@ -27,11 +34,24 @@
 
 /* Going up to the seat: the face in it comes to the middle, and the friends stay at its shoulders. */
 .lg-camera {
+  transform: translate(calc(-16px * (1 - var(--lg-far))), calc(37px * (1 - var(--lg-far)))) scale(var(--lg-far));
   transform-origin: 16px 102px;
 }
 
 .lg[data-near] .lg-camera {
   transform: translate(-16px, 4px) scale(var(--lg-near));
+}
+
+/* Half the scene is under the keyboard: the couch goes down to the edge of what is left, and their faces with it. */
+.st[data-keyboard] .lg {
+  --lg-floor: 61;
+}
+
+/* It is down already, or gone up to somebody's face. */
+.st[data-keyboard] .lg-world,
+.lg[data-near] .lg-world {
+  --lg-low: 0px;
+  --lg-far: 1;
 }
 
 /* Close up they would hang over how far along you are. */
@@ -42,6 +62,7 @@
 .lg-sign,
 .lg-label,
 .lg-word,
+.lg-a,
 .lg-ha {
   font-family: var(--font-display), 'Arial Black', sans-serif;
   text-anchor: middle;
@@ -84,10 +105,85 @@
   font-size: 9px;
 }
 
-/* The name is up there only when all of it is in view, clear of the line of steps over it. */
-@container (max-height: 614px) {
+/* Afterclass's own A, on the screen. */
+.lg-a {
+  fill: #f7f4ea;
+  font-size: 42px;
+}
+
+/* What is up on the wall shows only while all of it is clear of the line of steps, which comes 18px down with
+   10px of air under it. With the couch down, the top of the name is 163 cells over the bottom of the scene, ink and
+   all, and the top of the lights 142. A half shown bulb, or a letter touching the line, reads as a mistake
+   (first-run.test.tsx). */
+@container (max-height: 516px) {
   .lg-sign {
     opacity: 0;
+  }
+}
+
+@container (max-height: 453px) {
+  .lg-string {
+    opacity: 0;
+  }
+}
+
+/* Over a tall panel the TV is in the way of the line of steps as well, even with the couch down: its top is then 126
+   cells over the edge of the panel, and the line comes 26px down with a little air under it. So the camera goes back,
+   a whole screen pixel to a cell at a time and not under two (what --lg-far is a part of is --lg-c), and holds the
+   middle of the couch's edge where it was. */
+@media (min-width: 381px) and (max-width: 859px) {
+  @container (max-height: 403px) {
+    .lg-world {
+      --lg-far: calc(2.5 / 3);
+    }
+  }
+
+  @container (max-height: 340px) {
+    .lg-world {
+      --lg-far: calc(2 / 3);
+    }
+  }
+}
+
+@media (min-width: 381px) and (max-width: 859px) and (min-resolution: 2.5dppx) {
+  @container (max-height: 403px) {
+    .lg-world {
+      --lg-far: calc(8 / 9);
+    }
+  }
+
+  @container (max-height: 361px) {
+    .lg-world {
+      --lg-far: calc(7 / 9);
+    }
+  }
+
+  @container (max-height: 319px) {
+    .lg-world {
+      --lg-far: calc(6 / 9);
+    }
+  }
+}
+
+@media (max-width: 380px) {
+  @container (max-height: 340px) {
+    .lg-world {
+      --lg-far: calc(2 / 2.5);
+    }
+  }
+}
+
+@media (max-width: 380px) and (min-resolution: 2.5dppx) {
+  @container (max-height: 361px) {
+    .lg-world {
+      --lg-far: calc(7 / 8);
+    }
+  }
+
+  @container (max-height: 319px) {
+    .lg-world {
+      --lg-far: calc(6 / 8);
+    }
   }
 }
 
@@ -97,8 +193,14 @@
     --lg-near: 1.6;
   }
 
-  @container (min-height: 480px) {
+  @container (min-height: 436px) {
     .lg-sign {
+      opacity: 1;
+    }
+  }
+
+  @container (min-height: 383px) {
+    .lg-string {
       opacity: 1;
     }
   }
@@ -109,6 +211,18 @@
   .lg {
     --lg-c: 2.6667px;
   }
+
+  @container (max-height: 462px) {
+    .lg-sign {
+      opacity: 0;
+    }
+  }
+
+  @container (max-height: 406px) {
+    .lg-string {
+      opacity: 0;
+    }
+  }
 }
 
 @media (min-width: 860px) {
@@ -118,8 +232,14 @@
     --lg-near: 1.5;
   }
 
-  @container (max-height: 830px) {
+  @container (max-height: 767px) {
     .lg-sign {
+      opacity: 0;
+    }
+  }
+
+  @container (max-height: 683px) {
+    .lg-string {
       opacity: 0;
     }
   }
@@ -131,19 +251,24 @@
     --lg-near: 1.4;
   }
 
-  @container (max-height: 1030px) {
+  @container (max-height: 952px) {
     .lg-sign {
+      opacity: 0;
+    }
+  }
+
+  @container (max-height: 847px) {
+    .lg-string {
       opacity: 0;
     }
   }
 }
 
-/* Seen only while they fly. */
-.lg-chip {
-  opacity: 0;
-}
-
 @media (prefers-reduced-motion: no-preference) {
+  .lg-world {
+    transition: bottom 260ms cubic-bezier(0.3, 0.9, 0.3, 1);
+  }
+
   .lg-camera {
     transition: transform 420ms cubic-bezier(0.3, 0.9, 0.3, 1);
   }
@@ -154,36 +279,24 @@
   }
 
   .lg-land {
-    animation: lg-land 260ms steps(4, end);
+    animation: lg-land 240ms steps(3, end);
   }
 
   .lg-drop {
     animation: lg-drop 320ms steps(6, end);
   }
 
-  .lg-pop,
   .lg-score {
     transform-box: fill-box;
     transform-origin: 50% 100%;
     animation: lg-pop 240ms cubic-bezier(0.2, 1.6, 0.4, 1);
   }
-
-  .lg-mine {
-    animation: lg-mine 160ms cubic-bezier(0.6, 0, 1, 0.8);
-  }
-
-  .lg-chip {
-    animation: lg-chip 520ms 150ms steps(1, end);
-  }
 }
 
+/* Down into the cushion, and up to where a seat holds them. Nobody hops. */
 @keyframes lg-land {
-  0% {
-    transform: translateY(-8px);
-  }
-
-  70% {
-    transform: translateY(1px);
+  from {
+    transform: translateY(3px);
   }
 }
 
@@ -196,64 +309,5 @@
 @keyframes lg-pop {
   from {
     transform: scale(0.2);
-  }
-}
-
-@keyframes lg-mine {
-  from {
-    transform: translateY(-30px);
-  }
-}
-
-/* Up, over, and down past where it started, from place to place: chips step, they never slide. */
-@keyframes lg-chip {
-  0% {
-    opacity: 1;
-    transform: translate(calc(var(--far) * 0.0), calc(var(--toss) * 0.0 + 0px));
-  }
-
-  10% {
-    opacity: 1;
-    transform: translate(calc(var(--far) * 0.19), calc(var(--toss) * 0.36 + 0px));
-  }
-
-  20% {
-    opacity: 1;
-    transform: translate(calc(var(--far) * 0.36), calc(var(--toss) * 0.64 + 0px));
-  }
-
-  30% {
-    opacity: 1;
-    transform: translate(calc(var(--far) * 0.51), calc(var(--toss) * 0.84 + 1px));
-  }
-
-  40% {
-    opacity: 1;
-    transform: translate(calc(var(--far) * 0.64), calc(var(--toss) * 0.96 + 1px));
-  }
-
-  50% {
-    opacity: 1;
-    transform: translate(calc(var(--far) * 0.75), calc(var(--toss) * 1.0 + 2px));
-  }
-
-  60% {
-    opacity: 1;
-    transform: translate(calc(var(--far) * 0.84), calc(var(--toss) * 0.96 + 3px));
-  }
-
-  70% {
-    opacity: 1;
-    transform: translate(calc(var(--far) * 0.91), calc(var(--toss) * 0.84 + 4px));
-  }
-
-  80% {
-    opacity: 1;
-    transform: translate(calc(var(--far) * 0.96), calc(var(--toss) * 0.64 + 6px));
-  }
-
-  90% {
-    opacity: 1;
-    transform: translate(calc(var(--far) * 0.99), calc(var(--toss) * 0.36 + 7px));
   }
 }

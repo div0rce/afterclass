@@ -49,3 +49,12 @@ test('no workflow deploys, and none holds a hosting token', () => {
     assert.doesNotMatch(text, /vercel|netlify|wrangler|flyctl|release\.sh|ship\.sh/i, `${name} deploys nowhere`);
   }
 });
+
+// Main's run of 26 December passed every browser suite and was cut off while it put its tools away: 25 minutes,
+// for a job that takes 23 on a good day. A job that is cut off reads as a failure.
+test('the jobs that open every page have room to finish on a slow runner', () => {
+  for (const [name, least] of [['browser suites (Quad and Afterclass)', 40], ['look check (every screen, before and after)', 35]]) {
+    const job = workflow.slice(workflow.indexOf(`name: ${name}`));
+    assert.ok(Number(/timeout-minutes: (\d+)/.exec(job)[1]) >= least, `${name} is cut off before it can finish`);
+  }
+});

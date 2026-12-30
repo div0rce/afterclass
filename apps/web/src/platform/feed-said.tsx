@@ -4,8 +4,11 @@
 // as long as its share of the campus, with a key beside it: one upvote for each split, and it stands.
 // Every number is one the API sent: how many gave the answer, and how many upvoted it since.
 import { useState, type CSSProperties, type ReactElement } from 'react';
-import type { feed } from '@quad/core';
+import { feed as words, type feed } from '@quad/core';
 import { api } from './api';
+
+// The words are the server's too (packages/core/src/feed/words.ts): the iPhone app is sent the same ones.
+export const { backedLine } = words;
 
 const n = (value: number): string => value.toLocaleString('en-US');
 
@@ -14,12 +17,6 @@ export function upLabel(row: feed.SaidRow, mine: string | null): string {
   const votes = `${n(row.votes)} ${row.votes === 1 ? 'upvote' : 'upvotes'}`;
   if (mine === row.id) return `You upvoted ${row.answer}. ${votes}`;
   return mine === null ? `Upvote ${row.answer}. ${votes}` : `${row.answer}: ${votes}`;
-}
-
-/** The line under a split once the reader has upvoted: what they backed, in the card's own words. */
-export function backedLine(split: readonly feed.SaidRow[], mine: string | null): string | null {
-  const row = split.find((r) => r.id === mine);
-  return row ? `You backed ${row.answer}` : null;
 }
 
 export interface SaidState {

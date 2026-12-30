@@ -279,3 +279,15 @@ struct MakerSteps {
         if canUndo { looks.removeLast() }
     }
 }
+
+/// What a player has changed and not saved stays on this phone, so leaving halfway loses nothing.
+enum MakerDraft {
+    private static func key(_ handle: String) -> String { "afterclass.character.\(handle.lowercased())" }
+    static func read(_ handle: String) -> String? { UserDefaults.standard.string(forKey: key(handle)) }
+    static func keep(_ handle: String, _ look: String?) { UserDefaults.standard.set(look, forKey: key(handle)) }
+
+    /// `look` is on the server, so it need not be kept. Something changed since it was sent still is.
+    static func settle(_ handle: String, _ look: String) {
+        if read(handle) == look { keep(handle, nil) }
+    }
+}

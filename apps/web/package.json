@@ -18,6 +18,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "sharp": "0.35.6",
     "@types/three": "^0.188.0",
     "vitest": "^3.2.7"
   },

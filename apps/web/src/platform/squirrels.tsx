@@ -15,6 +15,7 @@ import { duel, squirrels as sq } from '@quad/core';
 import { useApi } from './api';
 import { Duel, duelUrl } from './duel-client';
 import { feel, play } from './feed-juice';
+import { How } from './howto';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
 import type { LawnScene, SceneEvent } from './squirrels-scene';
@@ -117,6 +118,9 @@ function AcornIcon(): ReactElement {
     </svg>
   );
 }
+
+/** The game's own cards need to know one thing: that it can be played here (docs/FRONTEND.md §9b-3). */
+const OPEN = { open: true } as const;
 
 export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElement {
   const { player } = usePlayer();
@@ -475,6 +479,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
               <h1>Squirrels</h1>
               <p>Guard your fries. Send squirrels.</p>
             </div>
+            {mode === 'practice' || mode === 'ranked' ? <How id="squirrels" data={OPEN} unasked={mode === 'ranked' && phase === 'idle'} corner /> : null}
           </>
         )}
 

@@ -9,6 +9,7 @@
 import { memo, useEffect, useId, useMemo, useRef, type CSSProperties, type ReactElement } from 'react';
 import type { hall, room as rules } from '@quad/core';
 import { LIGHTS, MARGIN, drawing, groundColor, prepare, type Kit, type Scene } from './draw';
+import { CLOUDS, FALLS, GLINT, LARGE, PAINT, PUFFS, RAYS, SEAS, SMALL, puffOf, type Kind } from './sky';
 import './world.css';
 
 /** The ground meets the sky this many art cells over the room's back corner. */
@@ -154,9 +155,9 @@ function Sun({ at, span, low }: { readonly at: number; readonly span: number; re
   const { x, y } = skySpot(at, span);
   return (
     <svg className="hs-body" style={{ left: x - 16, top: y - 16 }} width="32" height="32" viewBox="-6 -6 32 32" shapeRendering="crispEdges" data-look="live">
-      <path d={SUN_DISC} fill={low ? '#ffb347' : '#ffe27a'} />
-      <path d="M5 4h4v1h2v1h-5v2h-1zM4 8h1v3h-1z" fill={low ? '#ffd48a' : '#fff6c9'} />
-      <path className="hs-rays" d="M9 -5h2v3h-2zM9 22h2v3h-2zM-5 9h3v2h-3zM22 9h3v2h-3zM-1 -1h2v2h-2zM19 -1h2v2h-2zM-1 19h2v2h-2zM19 19h2v2h-2z" fill={low ? '#ffb347' : '#ffe27a'} />
+      <path d={SUN_DISC} fill={low ? PAINT.lowSun : PAINT.sun} />
+      <path d={GLINT} fill={low ? PAINT.lowGlint : PAINT.glint} />
+      <path className="hs-rays" d={RAYS} fill={low ? PAINT.lowSun : PAINT.sun} />
     </svg>
   );
 }
@@ -165,48 +166,26 @@ function Moon({ at, span, phase }: { readonly at: number; readonly span: number;
   const { x, y } = skySpot(at, span);
   return (
     <svg className="hs-body" style={{ left: x - MOON_R, top: y - MOON_R }} width={MOON_R * 2} height={MOON_R * 2} viewBox={`0 0 ${MOON_R * 2} ${MOON_R * 2}`} shapeRendering="crispEdges" data-look="live">
-      <path d={MOON_DISC} fill="#2b3767" />
-      <path d={moonRows(phase, MOON_R).map((r) => `M${r.from} ${r.y}h${r.to - r.from}v1h-${r.to - r.from}z`).join('')} fill="#f4f1dc" />
-      {phase > 0.3 && phase < 0.7 ? <path d="M5 5h3v2h-3zM11 10h2v2h-2zM7 13h2v1h-2z" fill="#d9d5bb" /> : null}
+      <path d={MOON_DISC} fill={PAINT.dark} />
+      <path d={moonRows(phase, MOON_R).map((r) => `M${r.from} ${r.y}h${r.to - r.from}v1h-${r.to - r.from}z`).join('')} fill={PAINT.moon} />
+      {phase > 0.3 && phase < 0.7 ? <path d={SEAS} fill={PAINT.seas} /> : null}
     </svg>
   );
 }
-
-/** Four clouds, each a stack of rows: where it starts, how long it is. The rows under it are its shade. */
-const CLOUDS = [
-  { x: -250, y: 34, rows: [[14, 16], [8, 30], [3, 44], [0, 54], [2, 48]], slow: 190 },
-  { x: -40, y: 58, rows: [[20, 12], [10, 28], [4, 40], [0, 46]], slow: 240 },
-  { x: 130, y: 26, rows: [[8, 14], [4, 30], [0, 38], [3, 30]], slow: 170 },
-  { x: 300, y: 48, rows: [[18, 20], [10, 40], [4, 56], [0, 66], [4, 56]], slow: 210 },
-  { x: -420, y: 62, rows: [[10, 18], [4, 34], [0, 44], [2, 38]], slow: 230 },
-] as const;
-
-/** Stars: the same ones every night, in cells from the horizon up. */
-const STARS = Array.from({ length: 150 }, (_, i) => {
-  const a = Math.imul(i + 1, 374761393) >>> 0;
-  const b = Math.imul(i + 7, 668265263) >>> 0;
-  return { x: (a % 1400) - 700, y: 14 + (b % 520), big: i % 9 === 0 };
-});
-const starPath = (big: boolean): string =>
-  STARS.filter((s) => s.big === big)
-    .map((s) => (big ? `M${s.x} ${-s.y - 1}h1v1h1v1h-1v1h-1v-1h-1v-1h1z` : `M${s.x} ${-s.y}h1v1h-1z`))
-    .join('');
-const SMALL = starPath(false);
-const LARGE = starPath(true);
 
 /** The sky, up from the horizon: four flat bands, with stars, sun or moon, and clouds. */
 const SkyBack = memo(function SkyBack({ sky, span }: { readonly sky: rules.Sky; readonly span: number }): ReactElement {
   const weather = sky.weather ?? 'clear';
   const bands = (weather === 'clear' ? LIGHTS[sky.light].sky : LIGHTS[sky.light].dull) as readonly [string, string, string, string];
   const [high, upper, lower, low] = bands;
-  const cloud = sky.light === 'night' ? ['#26305c', '#1c2549'] : weather === 'clear' ? (sky.light === 'day' ? ['#ffffff', '#dcecf6'] : ['#ffe3d6', '#e7a9b0']) : sky.light === 'day' ? ['#d3dae1', '#b3bec9'] : ['#9d97a8', '#807c93'];
+  const cloud = PUFFS[puffOf(sky.light, weather)];
   return (
     <div className="hs-sky" style={{ '--hs-high': high, '--hs-upper': upper, '--hs-lower': lower, '--hs-low': low } as CSSProperties}>
       <span className="hs-bands" />
       {weather === 'clear' && (sky.light === 'night' || sky.light === 'dusk') ? (
         <svg className="hs-stars" width="1400" height="540" viewBox="-700 -540 1400 540" shapeRendering="crispEdges" data-dim={sky.light === 'dusk' ? '' : undefined}>
-          <path d={SMALL} fill="#c9d2ff" />
-          <path className="hs-twinkle" d={LARGE} fill="#fffbe6" />
+          <path d={SMALL} fill={PAINT.star} />
+          <path className="hs-twinkle" d={LARGE} fill={PAINT.bright} />
         </svg>
       ) : null}
       <div className="hs-bodies" style={{ top: HORIZON }}>
@@ -277,24 +256,6 @@ export function World({ look, depth, under, homes, sky, seen }: WorldProps): Rea
     </div>
   );
 }
-
-type Kind = 'rain' | 'snow' | 'petals' | 'leaves';
-
-/** One tile of what falls, in screen pixels: how large it is, what is in it, and how long it takes to come down its own height. */
-const FALLS: Readonly<Record<Kind, { readonly w: number; readonly h: number; readonly near: string; readonly far: string; readonly ink: readonly [string, string]; readonly slow: readonly [number, number] }>> = {
-  rain: {
-    w: 160, h: 240, ink: ['#cfe2ff', '#a9c6f2'], slow: [0.75, 1.1],
-    near: 'M22 10h2v14h-2zM98 52h2v14h-2zM54 118h2v14h-2zM136 150h2v14h-2zM12 188h2v14h-2zM82 214h2v14h-2z',
-    far: 'M44 30h1v9h-1zM120 14h1v9h-1zM70 80h1v9h-1zM8 96h1v9h-1zM146 92h1v9h-1zM104 130h1v9h-1zM30 150h1v9h-1zM64 180h1v9h-1zM126 204h1v9h-1zM40 222h1v9h-1z',
-  },
-  snow: {
-    w: 200, h: 260, ink: ['#ffffff', '#e4edff'], slow: [9, 15],
-    near: 'M30 20h4v4h-4zM150 60h4v4h-4zM84 110h4v4h-4zM178 170h4v4h-4zM18 190h4v4h-4zM112 232h4v4h-4z',
-    far: 'M60 10h2v2h-2zM118 34h2v2h-2zM8 70h2v2h-2zM190 96h2v2h-2zM50 134h2v2h-2zM138 150h2v2h-2zM96 180h2v2h-2zM70 214h2v2h-2zM164 224h2v2h-2zM24 246h2v2h-2z',
-  },
-  petals: { w: 420, h: 520, ink: ['#fbc7d8', '#f6a6c1'], slow: [22, 30], near: 'M60 60h4v2h-4zM62 62h4v2h-4zM300 210h4v2h-4zM302 212h4v2h-4zM170 400h4v2h-4zM172 402h4v2h-4z', far: 'M220 110h3v2h-3zM380 330h3v2h-3zM40 290h3v2h-3zM260 480h3v2h-3z' },
-  leaves: { w: 420, h: 520, ink: ['#f0b03c', '#d9482f'], slow: [18, 26], near: 'M80 50h4v4h-4zM84 54h2v2h-2zM310 240h4v4h-4zM314 244h2v2h-2zM150 420h4v4h-4zM154 424h2v2h-2z', far: 'M230 130h3v3h-3zM390 350h3v3h-3zM30 300h3v3h-3zM270 470h3v3h-3z' },
-};
 
 /** What is falling, if anything: the weather's rain or snow, and in a clear spring or fall a few petals or leaves. */
 export function fallingIn(sky: rules.Sky): Kind | null {

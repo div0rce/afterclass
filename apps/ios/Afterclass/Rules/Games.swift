@@ -1,0 +1,20 @@
+// Written from the site's game registry by apps/web/src/platform/native-social.test.ts. Do not edit: change it there,
+// then run that test with `-u`.
+
+enum Games {
+    /// The game friends are invited to.
+    static let current = "quad"
+    static let names: [String: String] = [
+        "quad": "QUAD",
+        "rps": "RPS",
+        "bracket": "THE BRACKET",
+        "daily": "CAMPUS RARITY",
+        "hunt": "THE HUNT",
+        "valentine": "VALENTINE",
+        "squirrels": "SQUIRRELS",
+    ]
+    /// The campuses a visitor can look at.
+    static let campuses: [(slug: String, title: String)] = [
+        ("rutgers", "Rutgers Quad"),
+    ]
+}

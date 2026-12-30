@@ -6,10 +6,10 @@
 // is nothing left the scroll says so and stops: it never repeats a card to look endless.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
-import { moments, type feed, type platform } from '@quad/core';
+import { feed as words, moments, type feed, type platform } from '@quad/core';
 import { api } from './api';
 import { BoardScene, DoorScene, DropScene, EventScene, PixelScene, QuietScene } from './feed-art';
-import { eventPage, eventWhen } from './feed-stored';
+import { eventPage, eventWhen, readerZone } from './feed-stored';
 import { CALL_WORD, CallScene, callLine, callOutcome } from './feed-call';
 import { Card, NIGHT } from './feed-card';
 import { feel } from './feed-juice';
@@ -22,8 +22,8 @@ import { Sponsored } from './feed-sponsor';
 import type { RoomKey } from './rooms';
 import { GuildEmblem } from './social';
 
-/** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<feed.MixCard['kind'], RoomKey>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', moment: 'games', hint: 'drop', room: 'room', sponsor: 'feed' };
+// The words are the server's too (packages/core/src/feed/words.ts): the iPhone app is sent the same ones.
+export const { MIX_ROOM, boardLine, seatsLine, until } = words;
 
 /** Quad's own red, for the card about its canvas. */
 const QUAD = { '--room': '#cc0033', '--room-ink': '#fff' } as CSSProperties;
@@ -35,25 +35,6 @@ const EMPTY_PAGES = 6;
 const FLICK_MS = 200;
 
 const n = (value: number): string => value.toLocaleString('en-US');
-
-/** "3 pixels behind @ben" / "25 pixels ahead of @ben" / "Level with @ben". One unit is said in the singular. */
-export function boardLine(card: Pick<feed.BoardMixCard, 'gap' | 'ahead' | 'other' | 'board'>): string {
-  if (card.gap === 0) return `Level with @${card.other.handle}`;
-  const unit = card.gap === 1 ? card.board.unit.replace(/s$/, '') : card.board.unit;
-  return `${n(card.gap)} ${unit} ${card.ahead ? 'ahead of' : 'behind'} @${card.other.handle}`;
-}
-
-/** "4 open seats" / "1 open seat". */
-export function seatsLine(guild: { readonly members: number; readonly capacity: number }): string {
-  const open = Math.max(0, guild.capacity - guild.members);
-  return `${n(open)} open ${open === 1 ? 'seat' : 'seats'}`;
-}
-
-/** "in 6h" / "in 20m": how long until the campus day turns over. */
-export function until(iso: string, now: number): string {
-  const minutes = Math.max(1, Math.ceil((Date.parse(iso) - now) / 60_000));
-  return minutes >= 60 ? `in ${Math.round(minutes / 60)}h` : `in ${minutes}m`;
-}
 
 /**
  * The cards to draw, of the cards the mix has sent. A quick match nobody has thrown yet holds back
@@ -287,6 +268,91 @@ function MomentSlot({ card, quadUrl, onLess, tag }: { readonly card: feed.Moment
  */
 export type NewsFrame = (parts: Omit<SlotProps, 'card' | 'onLess'>) => ReactElement;
 
+/** What every card of the mix is drawn with, besides itself. */
+export interface MixDraw {
+  readonly quadUrl: string | null;
+  readonly saidLine: (card: feed.SaidCard) => string;
+  readonly renderNews: (news: feed.NewsCard, frame: NewsFrame) => ReactElement;
+  readonly onLess: () => void;
+  readonly onPlayed: () => void;
+  readonly tag?: string | undefined;
+}
+
+/** One card of the mix. */
+export function mixCard(card: feed.MixCard, { quadUrl, saidLine, renderNews, onLess, onPlayed, tag }: MixDraw): ReactElement {
+  if (card.kind === 'sponsor') return <Sponsored key={card.id} card={card} />;
+  if (card.kind === 'call') return <CallSlot key={card.id} card={card} onLess={onLess} tag={tag} />;
+  if (card.kind === 'match') return <MatchSlot key={card.id} card={card} onLess={onLess} tag={tag} onPlayed={onPlayed} />;
+  if (card.kind === 'moment') return <MomentSlot key={card.id} card={card} quadUrl={quadUrl} onLess={onLess} tag={tag} />;
+  if (card.kind === 'said') return <SaidSlot key={card.id} card={card} onLess={onLess} tag={tag} line={saidLine(card.said)} />;
+  if (card.kind === 'earlier') return renderNews(card.news, (parts) => <Slot key={card.id} card={card} onLess={onLess} tag={tag} {...parts} />);
+  if (card.kind === 'pixel') {
+    return (
+      <Slot key={card.id} card={card} room="games" word="Quad" scene={<PixelScene />} onLess={onLess} tag={tag} style={QUAD}>
+        <h2 className="fd-line">Your pixel is ready.</h2>
+        <a className="fd-key" href={quadUrl ? new URL('/canvas', quadUrl).toString() : '/arcade'} data-done>
+          Place it
+        </a>
+      </Slot>
+    );
+  }
+  if (card.kind === 'board') {
+    return (
+      <Slot key={card.id} card={card} room="scores" word={`#${n(card.rank)}`} scene={<BoardScene other={card.other} ahead={card.ahead} />} people={[card.other]} onLess={onLess} tag={tag}>
+        <h2 className="fd-line">{boardLine(card)}</h2>
+        <p className="fd-sub">
+          #{n(card.rank)} on {card.board.name}
+        </p>
+        <Link className="fd-key" href="/scores" data-done>
+          See the board
+        </Link>
+      </Slot>
+    );
+  }
+  if (card.kind === 'room') {
+    return (
+      <Slot key={card.id} card={card} room="room" word="Room" scene={<DoorScene owner={card.owner} lit={card.lit} />} people={[card.owner]} onLess={onLess} tag={tag}>
+        <h2 className="fd-line">{card.lit ? `@${card.owner.handle} is in` : `@${card.owner.handle}'s door is open`}</h2>
+        <p className="fd-sub">{card.lit ? 'They played today. Go leave a stamp.' : 'Go see the place.'}</p>
+        <Link className="fd-key" href={`/room/${encodeURIComponent(card.owner.handle)}`} data-done>
+          Visit
+        </Link>
+      </Slot>
+    );
+  }
+  if (card.kind === 'hint') {
+    return (
+      <Slot key={card.id} card={card} room="drop" word="Hint" scene={<DropScene people={[]} count={0}><b className="fx-mystery" aria-hidden="true">?</b></DropScene>} onLess={onLess} tag={tag}>
+        <h2 className="fd-line">{card.drop.hint}</h2>
+        <p className="fd-sub">{card.drop.name} is out there. Find it and tap or scan it.</p>
+        <Link className="fd-key" href="/drops" data-done>
+          See the drops
+        </Link>
+      </Slot>
+    );
+  }
+  if (card.kind === 'event') {
+    return (
+      <Slot key={card.id} card={card} room="events" scene={<EventScene {...eventPage(card.event.startsAt, readerZone())} />} onLess={onLess} tag={tag}>
+        <h2 className="fd-line">{card.event.title}</h2>
+        <p className="fd-sub">{eventWhen(card.event.startsAt, readerZone())}</p>
+        <Link className="fd-key" href={`/events/${encodeURIComponent(card.event.slug)}`} data-done>
+          {card.event.open ? 'Sign up' : 'See it'}
+        </Link>
+      </Slot>
+    );
+  }
+  return (
+    <Slot key={card.id} card={card} room="guilds" word="Crew" scene={<span className="fd-emblem"><GuildEmblem emblem={card.guild.emblem} size={160} /></span>} onLess={onLess} tag={tag}>
+      <h2 className="fd-line">{card.guild.name}</h2>
+      <p className="fd-sub">{seatsLine(card.guild)}</p>
+      <Link className="fd-key" href={`/guilds/${encodeURIComponent(card.guild.slug)}`} data-done>
+        Meet them
+      </Link>
+    </Slot>
+  );
+}
+
 export function Mix({ quadUrl, saidLine, renderNews, firstTag }: {
   readonly quadUrl: string | null;
   /** A sticker for the first card below the news: the catch-up is behind the reader. */
@@ -355,81 +421,9 @@ export function Mix({ quadUrl, saidLine, renderNews, firstTag }: {
 
   return (
     <>
-      {shown.map((card, at) => {
-        const onLess = (): void => less(card);
-        const tag = at === 0 ? firstTag : undefined;
-        if (card.kind === 'sponsor') return <Sponsored key={card.id} card={card} />;
-        if (card.kind === 'call') return <CallSlot key={card.id} card={card} onLess={onLess} tag={tag} />;
-        if (card.kind === 'match') return <MatchSlot key={card.id} card={card} onLess={onLess} tag={tag} onPlayed={() => setPlayed((have) => new Set(have).add(card.id))} />;
-        if (card.kind === 'moment') return <MomentSlot key={card.id} card={card} quadUrl={quadUrl} onLess={onLess} tag={tag} />;
-        if (card.kind === 'said') return <SaidSlot key={card.id} card={card} onLess={onLess} tag={tag} line={saidLine(card.said)} />;
-        if (card.kind === 'earlier') return renderNews(card.news, (parts) => <Slot key={card.id} card={card} onLess={onLess} tag={tag} {...parts} />);
-        if (card.kind === 'pixel') {
-          return (
-            <Slot key={card.id} card={card} room="games" word="Quad" scene={<PixelScene />} onLess={onLess} tag={tag} style={QUAD}>
-              <h2 className="fd-line">Your pixel is ready.</h2>
-              <a className="fd-key" href={quadUrl ? new URL('/canvas', quadUrl).toString() : '/arcade'} data-done>
-                Place it
-              </a>
-            </Slot>
-          );
-        }
-        if (card.kind === 'board') {
-          return (
-            <Slot key={card.id} card={card} room="scores" word={`#${n(card.rank)}`} scene={<BoardScene other={card.other} ahead={card.ahead} />} people={[card.other]} onLess={onLess} tag={tag}>
-              <h2 className="fd-line">{boardLine(card)}</h2>
-              <p className="fd-sub">
-                #{n(card.rank)} on {card.board.name}
-              </p>
-              <Link className="fd-key" href="/scores" data-done>
-                See the board
-              </Link>
-            </Slot>
-          );
-        }
-        if (card.kind === 'room') {
-          return (
-            <Slot key={card.id} card={card} room="room" word="Room" scene={<DoorScene owner={card.owner} lit={card.lit} />} people={[card.owner]} onLess={onLess} tag={tag}>
-              <h2 className="fd-line">{card.lit ? `@${card.owner.handle} is in` : `@${card.owner.handle}'s door is open`}</h2>
-              <p className="fd-sub">{card.lit ? 'They played today. Go leave a stamp.' : 'Go see the place.'}</p>
-              <Link className="fd-key" href={`/room/${encodeURIComponent(card.owner.handle)}`} data-done>
-                Visit
-              </Link>
-            </Slot>
-          );
-        }
-        if (card.kind === 'hint') {
-          return (
-            <Slot key={card.id} card={card} room="drop" word="Hint" scene={<DropScene people={[]} count={0}><b className="fx-mystery" aria-hidden="true">?</b></DropScene>} onLess={onLess} tag={tag}>
-              <h2 className="fd-line">{card.drop.hint}</h2>
-              <p className="fd-sub">{card.drop.name} is out there. Find it and tap or scan it.</p>
-              <Link className="fd-key" href="/drops" data-done>
-                See the drops
-              </Link>
-            </Slot>
-          );
-        }
-        if (card.kind === 'event') {
-          return (
-            <Slot key={card.id} card={card} room="events" scene={<EventScene {...eventPage(card.event.startsAt)} />} onLess={onLess} tag={tag}>
-              <h2 className="fd-line">{card.event.title}</h2>
-              <p className="fd-sub">{eventWhen(card.event.startsAt)}</p>
-              <Link className="fd-key" href={`/events/${encodeURIComponent(card.event.slug)}`} data-done>
-                {card.event.open ? 'Sign up' : 'See it'}
-              </Link>
-            </Slot>
-          );
-        }
-        return (
-          <Slot key={card.id} card={card} room="guilds" word="Crew" scene={<span className="fd-emblem"><GuildEmblem emblem={card.guild.emblem} size={160} /></span>} onLess={onLess} tag={tag}>
-            <h2 className="fd-line">{card.guild.name}</h2>
-            <p className="fd-sub">{seatsLine(card.guild)}</p>
-            <Link className="fd-key" href={`/guilds/${encodeURIComponent(card.guild.slug)}`} data-done>
-              Meet them
-            </Link>
-          </Slot>
-        );
-      })}
+      {shown.map((card, at) => mixCard(card, {
+        quadUrl, saidLine, renderNews, onLess: () => less(card), onPlayed: () => setPlayed((have) => new Set(have).add(card.id)), tag: at === 0 ? firstTag : undefined,
+      }))}
       {end === null && !failed && !held ? <div ref={more} className="fd-more-mark" aria-hidden="true" /> : null}
       {failed ? (
         <Card room="feed" kind="retry" style={NIGHT} scene={<QuietScene />}>

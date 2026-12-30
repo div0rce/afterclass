@@ -134,7 +134,7 @@ describe('the iPhone', () => {
     const swift = ios('Afterclass/Passing.swift');
     expect(swift).toContain(`static let service = CBUUID(string: "${passing.SERVICE_UUID}")`);
     expect(swift).toContain(`static let characteristic = CBUUID(string: "${passing.CODE_UUID}")`);
-    expect(swift).toContain(`static let most = ${passing.MAX_HEARD}`);
+    expect(ios('Afterclass/Rules/PassingRules.swift')).toContain(`static let most = ${passing.MAX_HEARD}`);
   });
   it('may use Bluetooth in the background, says why, and asks for no location', () => {
     const plist = ios('Info.plist');

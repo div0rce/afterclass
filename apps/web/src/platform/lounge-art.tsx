@@ -2,7 +2,7 @@
 // grid: one unit here is one cell of a person (docs/CHARACTER.md §3), so the people, the couch and what is
 // on the screen are one picture. x runs from the middle of the couch and y down from the string lights.
 // These are the parts, each drawn still; lounge.tsx says who does what, and when.
-import { memo, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { memo, type ReactElement, type ReactNode } from 'react';
 import { DEFAULT_PALETTE } from '@quad/config';
 import { character } from '@quad/core';
 import { RoomPerson } from './character';
@@ -66,22 +66,20 @@ function Block({ x, y, w, h, fill, light, dark }: { readonly x: number; readonly
 /* ---- The board on the screen ------------------------------------------------------------------------------ */
 
 /** Quad's own colors, by the names its palette gives them. */
-export const quad = (name: string): string => DEFAULT_PALETTE.colors.find((c) => c.name === name)!.hex;
-const BOARD: Paints = { R: quad('Red'), C: quad('Coral'), W: quad('White'), K: quad('Black'), O: quad('Orange'), P: quad('Pink'), Y: quad('Gold'), G: quad('Green'), L: quad('Lime'), S: quad('Sky'), V: quad('Violet'), B: quad('Brown') };
+const quad = (name: string): string => DEFAULT_PALETTE.colors.find((c) => c.name === name)!.hex;
+export const BOARD: Paints = { R: quad('Red'), C: quad('Coral'), W: quad('White'), K: quad('Black'), O: quad('Orange'), P: quad('Pink'), Y: quad('Gold'), G: quad('Green'), L: quad('Lime'), S: quad('Sky'), V: quad('Violet'), B: quad('Brown') };
 
-/** What the campus draws: boards of 16 by 9 pixels. The first is the one you finish. */
+/** What the campus draws: boards of 16 by 9 pixels. */
 export const PICTURES = [
   ['S..............Y', 'SS..RR....RR..YY', '...RCCR..RRRR...', '...RCRRRRRRRR...', '...RRRRRRRRRR...', 'V...RRRRRRRR...V', 'VV...RRRRRR...VV', 'LLL...RRRR...LLL', 'GGGGG..RR..GGGGG'],
   ['....O......O....', '....OO....OO....', '....OOOOOOOO....', '....OKOOOOKO....', 'S...OOOPPOOO...S', 'SS..WWOKKOWW..SS', '.....OOOOOO.....', 'LL.OOOOOOOOOO.LL', 'GGGGGGGGGGGGGGGG'],
   ['P....YYYYYY....P', '....YYYYYYYY....', '...YYYKYYKYYY...', '...YYYKYYKYYY...', '...YYYYYYYYYY...', '...YKYYYYYYKY...', '...YYKKKKKKYY...', 'V...YYYYYYYY...V', 'VV...YYYYYY...VV'],
 ] as const;
-/** The pixel left for you: the middle of the heart. */
-export const HOLE = { x: 7, y: 4 } as const;
 const BOARD_W = 16;
 const PIXEL = 6;
 
 /** The order a picture's pixels land in: scattered, as a campus places them, and always the same. */
-const ORDER: readonly (readonly number[])[] = PICTURES.map((rows) =>
+export const ORDER: readonly (readonly number[])[] = PICTURES.map((rows) =>
   [...rows.join('')]
     .flatMap((c, i) => (c === '.' ? [] : [i]))
     .sort((a, b) => ((a * 7919 + 13) % 101) - ((b * 7919 + 13) % 101) || a - b),
@@ -89,85 +87,54 @@ const ORDER: readonly (readonly number[])[] = PICTURES.map((rows) =>
 /** How many pixels a picture takes. */
 export const pixelsOf = (picture: number): number => ORDER[picture]!.length;
 
-/** What your pixel knocks loose as it lands, the way Quad's own does: how far each chip goes, how high it is tossed, half its width. */
-const CHIPS = [
-  [-16, 10, 2],
-  [-11, 16, 3],
-  [-6, 8, 2],
-  [-3, 19, 2],
-  [3, 14, 3],
-  [7, 20, 2],
-  [12, 9, 3],
-  [17, 13, 2],
-] as const;
-
 const GRID = [...Array.from({ length: BOARD_W - 1 }, (_, i) => `M${(i + 1) * PIXEL} 0v54h1v-54z`), ...Array.from({ length: 8 }, (_, i) => `M0 ${(i + 1) * PIXEL}h96v1h-96z`)].join('');
 
-/** A board with its first `placed` pixels down. With `hole`, one is left for you: `mine` fills it, and without one it waits, empty. */
-export function Board({ picture, placed, hole = false, mine, beat = 0 }: { readonly picture: number; readonly placed: number; readonly hole?: boolean; readonly mine?: string | null; readonly beat?: number }): ReactElement {
+/** A board with its first `placed` pixels down. */
+export function Board({ picture, placed }: { readonly picture: number; readonly placed: number }): ReactElement {
   const down = new Set(ORDER[picture]!.slice(0, placed));
-  const at = HOLE.y * BOARD_W + HOLE.x;
-  // The pixel you gave the first picture stays yours every time it comes round.
-  const yours = picture === 0 && mine ? '*' : null;
-  const board = PICTURES[picture]!.map((row, y) =>
-    [...row]
-      .map((c, x) => {
-        const i = y * BOARD_W + x;
-        if (!down.has(i) || (hole && i === at)) return '.';
-        return i === at ? (yours ?? c) : c;
-      })
-      .join(''),
-  );
-  const [hx, hy] = [HOLE.x * PIXEL, HOLE.y * PIXEL];
+  const board = PICTURES[picture]!.map((row, y) => [...row].map((c, x) => (down.has(y * BOARD_W + x) ? c : '.')).join(''));
   return (
     <>
       <path d="M0 0h96v54h-96z" fill="#fff" />
       <path d={GRID} fill="#e4e7f0" />
-      <At of={drawn(board, mine ? { ...BOARD, '*': mine } : BOARD)} x={0} y={0} k={PIXEL} />
-      {hole ? (
-        // A new color is a new pixel: it falls again.
-        <g key={mine ?? 'open'} className={mine ? 'lg-mine' : undefined}>
-          <path d={`M${hx - 2} ${hy - 2}h${PIXEL + 4}v${PIXEL + 4}h-${PIXEL + 4}z`} fill={INK} />
-          <path d={`M${hx - 1} ${hy - 1}h${PIXEL + 2}v${PIXEL + 2}h-${PIXEL + 2}z`} fill={beat % 2 ? YELLOW : PAPER} />
-          <path d={`M${hx} ${hy}h${PIXEL}v${PIXEL}h-${PIXEL}z`} fill={mine ?? (beat % 2 ? '#fff' : '#d5d9e6')} />
-        </g>
-      ) : null}
-      {hole && mine ? (
-        <g key={`${mine} chips`} transform={`translate(${hx + PIXEL / 2} ${hy + PIXEL / 2})`}>
-          {CHIPS.map(([far, toss, size], i) => (
-            <g key={far} className="lg-chip" style={{ '--far': `${far}px`, '--toss': `${-toss}px` } as CSSProperties}>
-              <path d={`M-${size} -${size}h${2 * size}v${2 * size}h-${2 * size}z`} fill={INK} />
-              <path d={`M${1 - size} ${1 - size}h${2 * size - 2}v${2 * size - 2}h-${2 * size - 2}z`} fill={i % 3 === 1 ? '#fff' : mine} />
-            </g>
-          ))}
-        </g>
-      ) : null}
+      <At of={drawn(board, BOARD)} x={0} y={0} k={PIXEL} />
+    </>
+  );
+}
+
+/* ---- Between shows ------------------------------------------------------------------------------------------ */
+
+/** Afterclass itself: its A, and the pixel at its shoulder that is never quite still. */
+export function SignScreen({ beat }: { readonly beat: number }): ReactElement {
+  return (
+    <>
+      <path d="M0 0h96v54h-96z" fill={INK} />
+      <path d="M0 0h96v3h-96zM0 51h96v3h-96z" fill={PINK} />
+      <path d="M0 3h96v2h-96zM0 49h96v2h-96z" fill={CYAN} />
+      <text x="46" y="42" className="lg-a">
+        A
+      </text>
+      <path d={`M64 ${beat % 2 ? 11 : 12}h7v7h-7z`} fill={YELLOW} />
+    </>
+  );
+}
+
+const SNOW = ['#17113f', '#46509e', '#a7add8', PAPER] as const;
+/** The moment between two channels: snow, never the same twice running. */
+export function Snow({ beat }: { readonly beat: number }): ReactElement {
+  const rows = Array.from({ length: 9 }, (_, y) => Array.from({ length: 24 }, (_, x) => ((x * 31 + y * 57 + beat * 43 + x * y * 7) % 11) % SNOW.length));
+  return (
+    <>
+      {SNOW.map((color, n) => (
+        <path key={color} fill={color} d={rows.flatMap((row, y) => row.flatMap((c, x) => (c === n ? [`M${x * 4} ${y * 6}h4v6h-4z`] : []))).join('')} />
+      ))}
     </>
   );
 }
 
 /* ---- The daily on the screen ------------------------------------------------------------------------------ */
 
-const FOOD: Paints = { k: INK, c: '#e39a3b', y: '#ffd976', r: '#e2402f', d: '#b52c22', w: '#fff7e4', b: '#c98b52', s: '#8c5a31', g: '#3fae4e', e: '#217a35', o: '#ffb52e', h: '#ffdf6b' };
-/** The three answers to the practice question, 14 cells square: what goes on a pizza. */
-const TOPPINGS = {
-  pepperoni: ['..............', '....kkkkkk....', '..kkrrrrrrkk..', '.krrrrddrrrrk.', '.krrrrrrrrrrk.', 'krrdrrrrrddrrk', 'krrrrrrrrrrrrk', 'krrrrddrrrrrrk', 'krrrrrrrrrdrrk', 'krdrrrrrrrrrrk', '.krrrrrrddrrk.', '.krrrdrrrrrrk.', '..kkrrrrrrkk..', '....kkkkkk....'],
-  mushroom: ['..............', '....kkkkkk....', '..kkwwwwwwkk..', '.kwwwwwwwwwwk.', 'kwwbbwwwwbbwwk', 'kwwbbwwwwbbwwk', 'kwwwwwbbwwwwwk', 'kbwwwwbbwwwwbk', '.kkkkkkkkkkkk.', '....kwwwwk....', '....kwwwbk....', '....kwwwbk....', '....kwwbbk....', '.....kkkk.....'],
-  pineapple: ['...k.kggk.k...', '..kgkkggkkgk..', '..kggkggkggk..', '...kkgggekk...', '....kkeekk....', '...kkkkkkkk...', '..khohohohok..', '.kohohohohohk.', '.khohohohohok.', '.kohohohohohk.', '.khohohohohok.', '.kohohohohohk.', '..khohohohok..', '...kkkkkkkk...'],
-} as const;
-export type Topping = keyof typeof TOPPINGS;
-export const TOPPING_NAMES: Readonly<Record<Topping, string>> = { pepperoni: 'Pepperoni', mushroom: 'Mushroom', pineapple: 'Pineapple' };
-const FOODS = Object.fromEntries(Object.entries(TOPPINGS).map(([k, rows]) => [k, drawn(rows, FOOD)])) as Record<Topping, Drawn>;
-
-/** One topping on its own, for the key that picks it. */
-export function ToppingArt({ kind }: { readonly kind: Topping }): ReactElement {
-  return (
-    <svg className="ac-pixels" viewBox="0 0 14 14" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
-      <Cells of={FOODS[kind]} />
-    </svg>
-  );
-}
-
+const FOOD: Paints = { k: INK, c: '#e39a3b', y: '#ffd976', r: '#e2402f', s: '#8c5a31' };
 const PIZZA = drawn(
   [
     '..........kkkkkkkk..........',
@@ -193,7 +160,7 @@ const PIZZA = drawn(
   FOOD,
 );
 
-/** The daily's question, or what your answer was worth: a hundred when nobody else gave it, ten when everybody did. */
+/** The daily's kind of question, and what an answer nobody else gave is worth. */
 export function DailyScreen({ score }: { readonly score: number | null }): ReactElement {
   return (
     <>
@@ -212,18 +179,6 @@ export function DailyScreen({ score }: { readonly score: number | null }): React
         </text>
       )}
     </>
-  );
-}
-
-/** What somebody said, over their head: their answer in a paper bubble. */
-export function Said({ x, y, kind }: { readonly x: number; readonly y: number; readonly kind: Topping }): ReactElement {
-  return (
-    <g className="lg-pop">
-      <Block x={x - 11} y={y - 26} w={22} h={20} fill={PAPER} />
-      <path d={`M${x - 3} ${y - 7}h6v2h-1v2h-1v2h-2v-2h-1v-2h-1z`} fill={INK} />
-      <path d={`M${x - 2} ${y - 8}h4v3h-1v2h-2v-2h-1z`} fill={PAPER} />
-      <At of={FOODS[kind]} x={x - 7} y={y - 23} />
-    </g>
   );
 }
 
@@ -329,6 +284,7 @@ const PIECES = {
 export type Piece = keyof typeof PIECES;
 export const PIECE_KEYS = Object.keys(PIECES) as readonly Piece[];
 export const pieceName = (piece: Piece): string => PIECES[piece].name;
+export const pieceAt = (piece: Piece): readonly number[] => PIECES[piece].at;
 /** The fern is drawn flat and stood here; the others are built where they stand. */
 const FERN_AT = { x: 25, y: 39 } as const;
 
@@ -522,6 +478,9 @@ export function Confetti({ beat }: { readonly beat: number }): ReactElement {
     </>
   );
 }
+
+/** How far from the middle a laugh is spelled out: beside whoever laughs at that end of the couch, and whole on the narrowest phone. */
+export const HA_AT = 53;
 
 /** A laugh, spelled out beside whoever is laughing. */
 export function Ha({ x, y, tilt }: { readonly x: number; readonly y: number; readonly tilt: number }): ReactElement {

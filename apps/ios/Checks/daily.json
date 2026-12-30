@@ -1,0 +1,677 @@
+{
+ "deadline": "2026-12-25T18:00:10.250Z",
+ "clock": [
+  {
+   "now": "2026-12-25T18:00:15.250Z",
+   "left": 0
+  },
+  {
+   "now": "2026-12-25T18:00:10.250Z",
+   "left": 0
+  },
+  {
+   "now": "2026-12-25T18:00:10.249Z",
+   "left": 1
+  },
+  {
+   "now": "2026-12-25T18:00:09.251Z",
+   "left": 1
+  },
+  {
+   "now": "2026-12-25T18:00:09.250Z",
+   "left": 1
+  },
+  {
+   "now": "2026-12-25T18:00:05.750Z",
+   "left": 5
+  },
+  {
+   "now": "2026-12-25T18:00:00.251Z",
+   "left": 10
+  },
+  {
+   "now": "2026-12-25T18:00:00.000Z",
+   "left": 10
+  },
+  {
+   "now": "2026-12-25T17:59:10.250Z",
+   "left": 10
+  }
+ ],
+ "low": [
+  {
+   "seconds": 5,
+   "low": 2
+  },
+  {
+   "seconds": 7,
+   "low": 2
+  },
+  {
+   "seconds": 10,
+   "low": 3
+  },
+  {
+   "seconds": 15,
+   "low": 5
+  },
+  {
+   "seconds": 60,
+   "low": 18
+  }
+ ],
+ "tiers": [
+  {
+   "points": 0,
+   "tier": 0
+  },
+  {
+   "points": 1,
+   "tier": 1
+  },
+  {
+   "points": 39,
+   "tier": 1
+  },
+  {
+   "points": 40,
+   "tier": 2
+  },
+  {
+   "points": 69,
+   "tier": 2
+  },
+  {
+   "points": 70,
+   "tier": 3
+  },
+  {
+   "points": 89,
+   "tier": 3
+  },
+  {
+   "points": 90,
+   "tier": 4
+  },
+  {
+   "points": 100,
+   "tier": 4
+  }
+ ],
+ "answers": [
+  {
+   "view": {
+    "position": 1,
+    "kind": "fact",
+    "prompt": "Name a bus stop.",
+    "typed": "scott hall",
+    "answer": "Scott Hall",
+    "unlisted": false,
+    "addedLate": false,
+    "points": 40
+   },
+   "note": ""
+  },
+  {
+   "view": {
+    "position": 1,
+    "kind": "fact",
+    "prompt": "Name a bus stop.",
+    "typed": "scott hall",
+    "answer": "Scott Hall",
+    "unlisted": false,
+    "addedLate": false,
+    "points": 40,
+    "count": 3,
+    "players": 41
+   },
+   "note": "3 of 41 said this"
+  },
+  {
+   "view": {
+    "position": 1,
+    "kind": "fact",
+    "prompt": "Name a bus stop.",
+    "typed": null,
+    "answer": null,
+    "unlisted": false,
+    "addedLate": false,
+    "points": 0
+   },
+   "note": "Time ran out."
+  },
+  {
+   "view": {
+    "position": 1,
+    "kind": "fact",
+    "prompt": "Name a bus stop.",
+    "typed": "scott hall",
+    "answer": null,
+    "unlisted": true,
+    "addedLate": false,
+    "points": 0
+   },
+   "note": "Not on the list yet. We check before midnight."
+  },
+  {
+   "view": {
+    "position": 1,
+    "kind": "fact",
+    "prompt": "Name a bus stop.",
+    "typed": "scott hall",
+    "answer": "Scott Hall",
+    "unlisted": true,
+    "addedLate": true,
+    "points": 40
+   },
+   "note": "You were right. We added it."
+  }
+ ],
+ "link": "https://afterclass.lol/daily?campus=rutgers&utm_source=daily&utm_medium=share",
+ "reminders": [
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T05:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T05:10:00.000Z",
+   "due": "2026-12-26T05:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T05:50:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T08:30:00.000Z",
+   "due": "2026-12-26T05:50:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T14:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T12:00:00.000Z",
+   "due": "2026-12-26T14:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T17:30:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T18:00:00.000Z",
+   "due": "2026-12-26T17:30:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-27T05:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": "2026-12-27T10:00:00.000Z",
+   "due": "2026-12-27T10:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": "2026-12-26T03:59:00.000Z",
+   "due": "2026-12-27T05:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": null,
+   "due": "2026-03-09T13:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": "2026-03-09T10:00:00.000Z",
+   "due": "2026-03-09T10:00:00.000Z"
+  },
+  {
+   "zone": "America/New_York",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": "2026-03-08T04:00:00.000Z",
+   "due": "2026-03-09T13:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T05:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T05:10:00.000Z",
+   "due": "2026-12-26T05:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T08:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T08:30:00.000Z",
+   "due": "2026-12-26T08:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T11:30:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T12:00:00.000Z",
+   "due": "2026-12-26T11:30:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T15:50:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T18:00:00.000Z",
+   "due": "2026-12-26T15:50:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-27T05:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": "2026-12-27T10:00:00.000Z",
+   "due": "2026-12-27T10:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": "2026-12-26T03:59:00.000Z",
+   "due": "2026-12-27T05:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": null,
+   "due": "2026-03-09T05:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": "2026-03-09T10:00:00.000Z",
+   "due": "2026-03-09T10:00:00.000Z"
+  },
+  {
+   "zone": "Asia/Tokyo",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": "2026-03-08T04:00:00.000Z",
+   "due": "2026-03-09T05:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T09:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T05:10:00.000Z",
+   "due": "2026-12-26T09:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T09:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T08:30:00.000Z",
+   "due": "2026-12-26T09:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T11:30:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T12:00:00.000Z",
+   "due": "2026-12-26T11:30:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T17:30:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T18:00:00.000Z",
+   "due": "2026-12-26T17:30:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-27T09:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": "2026-12-27T10:00:00.000Z",
+   "due": "2026-12-27T10:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": "2026-12-26T03:59:00.000Z",
+   "due": "2026-12-27T09:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": null,
+   "due": "2026-03-09T09:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": "2026-03-09T10:00:00.000Z",
+   "due": "2026-03-09T10:00:00.000Z"
+  },
+  {
+   "zone": "Europe/London",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": "2026-03-08T04:00:00.000Z",
+   "due": "2026-03-09T09:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T05:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T05:10:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T05:10:00.000Z",
+   "due": "2026-12-26T05:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T08:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T08:30:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T08:30:00.000Z",
+   "due": "2026-12-26T08:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T10:50:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T12:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T12:00:00.000Z",
+   "due": "2026-12-26T10:50:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-26T19:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-26T10:00:00.000Z",
+   "due": "2026-12-26T10:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-25T18:00:00.000Z",
+   "opens": "2026-12-26T05:00:00.000Z",
+   "held": "2026-12-25T18:00:00.000Z",
+   "due": "2026-12-26T19:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": null,
+   "due": "2026-12-27T05:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": "2026-12-27T10:00:00.000Z",
+   "due": "2026-12-27T10:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-12-26T03:59:00.000Z",
+   "opens": "2026-12-27T05:00:00.000Z",
+   "held": "2026-12-26T03:59:00.000Z",
+   "due": "2026-12-27T05:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": null,
+   "due": "2026-03-09T05:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": "2026-03-09T10:00:00.000Z",
+   "due": "2026-03-09T10:00:00.000Z"
+  },
+  {
+   "zone": "Pacific/Honolulu",
+   "finished": "2026-03-08T04:00:00.000Z",
+   "opens": "2026-03-09T05:00:00.000Z",
+   "held": "2026-03-08T04:00:00.000Z",
+   "due": "2026-03-09T05:00:00.000Z"
+  }
+ ]
+}

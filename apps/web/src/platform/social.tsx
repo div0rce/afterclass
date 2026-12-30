@@ -22,6 +22,11 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** "Nov 2026" from a YYYY-MM-DD day. */
+export function monthOf(day: string): string {
+  return new Date(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
 /** A day the server sent (YYYY-MM-DD, counted in UTC) as "today", "yesterday" or "Nov 28". */
 export function dayLabel(day: string, now: number = Date.now()): string {
   const days = Math.round((Date.parse(new Date(now).toISOString().slice(0, 10)) - Date.parse(day)) / DAY_MS);

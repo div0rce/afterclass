@@ -12,7 +12,7 @@
 // driving left, seen from its street side. A bus is saved as the pixels it changes, so its shadow, its lamps and its
 // reflection in the wet road drive along with it. The street is drawn once: driving left it is mirrored.
 import { execFile } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { cpus } from 'node:os';
 import path from 'node:path';
@@ -20,11 +20,13 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = fileURLToPath(import.meta.url);
 const OUT = path.join(path.dirname(HERE), '..', 'apps', 'web', 'src', 'platform', 'ride');
+/** The iPhone app carries the phone's drawings itself, the very same files (docs/IOS.md §1c). */
+const IOS = path.join(path.dirname(HERE), '..', 'apps', 'ios', 'Afterclass', 'Ride');
 const SIZES = { phone: [440, 956, 390], wide: [960, 600, 430] };
 const SKIES = ['day', 'dusk', 'night'];
 
 if (!process.env.RIDE_ART) {
-  mkdirSync(OUT, { recursive: true });
+  for (const folder of [OUT, IOS]) mkdirSync(folder, { recursive: true });
   const jobs = SKIES.filter((s) => !process.argv[2] || s === process.argv[2]).flatMap((sky) => Object.keys(SIZES).map((size) => ({ sky, size })));
   const next = async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
@@ -277,6 +279,7 @@ const { default: sharp } = await import(createRequire(createRequire(new URL('../
 /** Few enough colors to be an indexed PNG, which is what makes a full-screen drawing a small file. */
 const save = async (name, rgba) => {
   const { size: bytes } = await sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).png({ palette: true, colours: 64, dither: 0, compressionLevel: 9, effort: 10 }).toFile(path.join(OUT, `${name}.png`));
+  if (size === 'phone') copyFileSync(path.join(OUT, `${name}.png`), path.join(IOS, `ride-${name}.png`));
   console.log(`${name}.png ${Math.round(bytes / 1024)} KB`);
 };
 EMPTY = true;

@@ -5,9 +5,12 @@ import SwiftUI
 
 enum Drawn {
     /// Exact paths on the platform root.
-    static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/character"]
+    static let paths: [String] = ["/notifications", "/shop", "/locker", "/you", "/character", "/daily", "/friends", "/scores", "/achievements", "/invite", "/settings", "/guilds", "/passing"]
 
-    static func has(_ path: String) -> Bool { paths.contains(path) }
+    /// Pages with a name at the end of their address, such as a player's "/u/<name>".
+    static let named: [String] = ["/u", "/guilds", "/room"]
+
+    static func has(_ path: String) -> Bool { paths.contains(path) || named.contains { Named.end(of: path, under: $0) != nil } }
 }
 
 /// A tab whose front page is drawn in Swift. To draw one: its view in `Fronts`, and here when it shows.
@@ -21,11 +24,18 @@ enum Front {
     }
 
     /// The feed is only for a player past first run; the arcade is for a visitor too. Each tab has its own rule.
-    static func face(_ tab: MainTab, _ who: Session.Who) -> Face {
+    /// When the session could not be read (`unreached`), the site's page comes up: it says there is no signal, or shows the wall.
+    static func face(_ tab: MainTab, _ who: Session.Who, unreached: Bool) -> Face {
         switch tab {
-        case .feed: .web
-        case .arcade: .web
-        case .room: .web
+        case .feed:
+            switch who {
+            case .unknown: unreached ? .web : .wait
+            case .nobody: .web
+            case .player(let account): account.finished ? .swift : .web
+            }
+        case .arcade: .swift
+        // For everyone, and from the start: signed out it is a shut door with the way in on it, and until the session is read a floor on its way.
+        case .room: .swift
         }
     }
 }
@@ -36,10 +46,15 @@ enum Front {
 /// a query or a fragment brought the tab up.
 struct Fronts: View {
     let tab: MainTab
+    @EnvironmentObject private var session: Session
 
     var body: some View {
         switch tab {
-        case .feed, .arcade, .room: EmptyView()
+        case .arcade: ArcadeFront()
+        case .feed:
+            // Another player's feed is another feed: nothing of the last one is left on screen.
+            if case .player(let account) = session.who { FeedFront(account: account).id(account.card?.handle) }
+        case .room: RoomScreen()
         }
     }
 }
@@ -55,11 +70,23 @@ struct Screens: View {
     private var drawn: some View {
         switch page.path {
         case "/notifications": Inbox()
-        case "/shop": Shop()
+        case "/shop": Shop(spot: page.spot)
         case "/locker": Locker()
         case "/you": You()
         case "/character": CharacterScreen()
-        default: EmptyView()
+        case "/passing": PassingRoom()
+        case "/daily": DailyRoom()
+        case "/friends": Friends()
+        case "/scores": Scores(query: page.query)
+        case "/achievements": Achievements()
+        case "/invite": Invite()
+        case "/settings": SettingsScreen()
+        case "/guilds": Crews()
+        case "/canvas": if let host = page.host { QuadScreen(host: host, query: page.query) }
+        default:
+            if let name = Named.end(of: page.path, under: "/u") { Profile(handle: name) }
+            if let name = Named.end(of: page.path, under: "/guilds") { CrewPage(slug: name.lowercased()) }
+            if let name = Room.visited(page.path) { RoomScreen(handle: name).background(SwipeBack()) }
         }
     }
 }
@@ -79,7 +106,7 @@ struct Screen<Head: View, Content: View>: View {
                 head
                 VStack(alignment: .leading, spacing: 28) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Lane.margin)
             }
             // The last row clears the way back.
             .padding(.bottom, 84)
@@ -88,7 +115,7 @@ struct Screen<Head: View, Content: View>: View {
         .background(Look.night.ignoresSafeArea())
         .overlay(alignment: .top) { Shade(color: Look.night) }
         .overlay(alignment: .bottomLeading) {
-            BackKey { dismiss() }.padding(16)
+            BackKey { dismiss() }.padding(Lane.edge)
         }
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
@@ -103,7 +130,7 @@ struct BackKey: View {
         Button(action: action) {
             Pixels("undo", size: 21)
                 .foregroundStyle(Look.paper)
-                .frame(width: 52, height: 52)
+                .frame(width: Lane.key, height: Lane.key)
                 .background(Look.deck2, in: Circle())
                 .overlay(Circle().strokeBorder(Look.line, lineWidth: 2))
         }
@@ -112,8 +139,13 @@ struct BackKey: View {
     }
 }
 
-/// A page of the site opened over a front drawn in Swift, with its own history and the way back.
-private struct WebPage: View {
+extension View {
+    /// For a wide button that can come to rest at the foot of a screen: it stops short of the back key (`Rules/Lane.swift`).
+    func besideBack() -> some View { multilineTextAlignment(.center).padding(.horizontal, Lane.beside) }
+}
+
+/// A page of the site opened over something drawn in Swift, with its own history and the way back.
+struct WebPage: View {
     let url: URL
     @EnvironmentObject private var router: Router
     @Environment(\.dismiss) private var dismiss
@@ -124,15 +156,26 @@ private struct WebPage: View {
             Look.night.ignoresSafeArea()
             if let browser {
                 WebStand(browser: browser)
-                    .overlay(alignment: .bottomLeading) {
-                        BackKey { if browser.view.canGoBack { browser.view.goBack() } else { dismiss() } }.padding(16)
-                    }
+                    .overlay(alignment: .bottomLeading) { WebBack(browser: browser) { dismiss() } }
             }
         }
         // Again when a Swift screen opened over it is put away.
         .onAppear { if let browser { browser.wake() } else { browser = router.page(url) } }
         .toolbar(.hidden, for: .navigationBar)
-        .background(SwipeBack())
+    }
+}
+
+/// The way back from a page over a Swift front, by key and by swipe. First run and signing in draw their own,
+/// so ours stands aside there, unless the page is lost and so is its key.
+private struct WebBack: View {
+    @ObservedObject var browser: Browser
+    let leave: () -> Void
+
+    var body: some View {
+        if browser.lost || !browser.passing {
+            BackKey { if browser.view.canGoBack { browser.view.goBack() } else { leave() } }.padding(16)
+        }
+        SwipeBack(on: browser.lost || !browser.passing).frame(width: 0, height: 0)
     }
 }
 
@@ -176,10 +219,13 @@ struct Bare: View {
 
 /// iOS turns its own swipe from the left edge off when the navigation bar is hidden. This keeps it.
 struct SwipeBack: UIViewControllerRepresentable {
+    var on = true
     func makeUIViewController(context: Context) -> Holder { Holder() }
-    func updateUIViewController(_ holder: Holder, context: Context) {}
+    func updateUIViewController(_ holder: Holder, context: Context) { holder.on = on }
 
     final class Holder: UIViewController, UIGestureRecognizerDelegate {
+        var on = true
+
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             navigationController?.interactivePopGestureRecognizer?.delegate = self
@@ -187,7 +233,7 @@ struct SwipeBack: UIViewControllerRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-            (navigationController?.viewControllers.count ?? 0) > 1
+            on && (navigationController?.viewControllers.count ?? 0) > 1
         }
     }
 }

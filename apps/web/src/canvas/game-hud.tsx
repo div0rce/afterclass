@@ -23,7 +23,7 @@ export function Battery({ me, now }: { readonly me: Me; readonly now: number }):
 }
 
 /** What each power-up looks like in the hand: a bolt, a block of pixels, a shield. */
-const SLOT_ART: Readonly<Record<gameplay.PowerupKind, readonly string[]>> = {
+export const SLOT_ART: Readonly<Record<gameplay.PowerupKind, readonly string[]>> = {
   second_wind: ['......###..', '.....###...', '....###....', '...###.....', '..#######..', '.....###...', '....###....', '...###.....', '..###......', '..#........', '...........'],
   burst: ['###.###.###', '###.###.###', '###.###.###', '...........', '###.###.###', '###.###.###', '###.###.###', '...........', '###.###.###', '###.###.###', '###.###.###'],
   shield: ['.#########.', '.#########.', '.####.####.', '.####.####.', '.##.....##.', '.####.####.', '.####.####.', '..#######..', '..#######..', '...#####...', '.....#.....'],

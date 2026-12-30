@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { DRAWN, UNDRAWN, hangTheSky } from './drawn.mjs';
+import { DRAWN, UNDRAWN, hangTheSky, steadyShot } from './drawn.mjs';
 
 const SRC = fileURLToPath(new URL('../../apps/web/src', import.meta.url));
 const files = readdirSync(SRC, { recursive: true }).filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'));
@@ -40,4 +40,14 @@ test('the sun and the moon are photographed in one place, whatever the time', ()
   assert.deepEqual(early, late);
   const world = source('platform/world/world.tsx');
   assert.equal(world.match(/<svg className="hs-body"[^\n]*data-look="live"/g)?.length, 2, 'the sun and the moon are both .hs-body, and both painted over');
+});
+
+test('a screen caught out of place twice running is not the photograph', async () => {
+  const film = (...frames) => { let i = 0; return async () => Buffer.from(frames[Math.min(i++, frames.length - 1)]); };
+  const wait = async () => {};
+  const caught = await steadyShot(film('next door', 'next door', 'home'), wait);
+  assert.equal(caught.shot.toString(), 'home');
+  assert.equal(caught.steady, true);
+  let n = 0;
+  assert.equal((await steadyShot(async () => Buffer.from(String((n += 1))), wait)).steady, false, 'a screen that never holds still is said to');
 });

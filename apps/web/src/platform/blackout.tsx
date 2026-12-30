@@ -12,15 +12,13 @@ import { blackout as rules } from '@quad/core';
 import { api } from './api';
 import { usePlayer } from './player';
 import { HallPicture, drawnHall } from './blackout-hall';
+import { sideColor } from './blackout-sides';
 import { campusOf, timeLeft } from './bracket';
+import { How } from './howto';
 import { Sprite } from './pixels';
 import { Gate, Notice, SignInLink, roomStyle } from './ui';
 
 type View = rules.BlackoutView;
-
-/** The sides' colors, in the order a campus lists them. */
-export const SIDE_COLORS = ['#ff7a1a', '#51e9f4', '#ff4d8f', '#7cf29a'] as const;
-export const sideColor = (index: number): string => SIDE_COLORS[index % SIDE_COLORS.length]!;
 
 /** How often an open page asks for tonight's count. */
 const POLL_MS = 60_000;
@@ -213,6 +211,7 @@ export function BlackoutRoom(): ReactElement {
               </p>
             ) : null}
           </header>
+          {view && player ? <How id="blackout" data={view} corner /> : null}
           {view ? (
             <div
               ref={strip}

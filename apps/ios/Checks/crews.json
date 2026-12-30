@@ -1,0 +1,787 @@
+{
+ "can": [
+  {
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "invite",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "approve",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "kick",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "edit",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "invite",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "approve",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "kick",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "edit",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "invite",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "approve",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "kick",
+   "can": false
+  },
+  {
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "edit",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "invite",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "approve",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "kick",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "edit",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "invite",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "approve",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "kick",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "edit",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "invite",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "approve",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "kick",
+   "can": false
+  },
+  {
+   "role": "member",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "edit",
+   "can": false
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "invite",
+   "can": true
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "approve",
+   "can": true
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "kick",
+   "can": true
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "edit",
+   "can": true
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "invite",
+   "can": false
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "approve",
+   "can": false
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "kick",
+   "can": false
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "edit",
+   "can": false
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "invite",
+   "can": true
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "approve",
+   "can": true
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "kick",
+   "can": false
+  },
+  {
+   "role": "officer",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "edit",
+   "can": false
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "invite",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "approve",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "kick",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": true,
+    "edit": true
+   },
+   "what": "edit",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "invite",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "approve",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "kick",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": false,
+    "approve": false,
+    "kick": false,
+    "edit": false
+   },
+   "what": "edit",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "invite",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "approve",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "kick",
+   "can": true
+  },
+  {
+   "role": "owner",
+   "permissions": {
+    "invite": true,
+    "approve": true,
+    "kick": false,
+    "edit": false
+   },
+   "what": "edit",
+   "can": true
+  }
+ ],
+ "xp": [
+  0,
+  500,
+  1500,
+  3000,
+  5000,
+  7500,
+  10500
+ ],
+ "log": [
+  {
+   "type": "created",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada started the crew"
+  },
+  {
+   "type": "created",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada started the crew"
+  },
+  {
+   "type": "created",
+   "line": "Someone started the crew"
+  },
+  {
+   "type": "joined",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@bo joined on @ada’s invitation"
+  },
+  {
+   "type": "joined",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada joined"
+  },
+  {
+   "type": "joined",
+   "line": "a player joined"
+  },
+  {
+   "type": "approved",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada let @bo in"
+  },
+  {
+   "type": "approved",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada let @ada in"
+  },
+  {
+   "type": "approved",
+   "line": "Someone let a player in"
+  },
+  {
+   "type": "invited",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada invited @bo"
+  },
+  {
+   "type": "invited",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada invited @ada"
+  },
+  {
+   "type": "invited",
+   "line": "Someone invited a player"
+  },
+  {
+   "type": "left",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada left"
+  },
+  {
+   "type": "left",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada left"
+  },
+  {
+   "type": "left",
+   "line": "Someone left"
+  },
+  {
+   "type": "removed",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada removed @bo"
+  },
+  {
+   "type": "removed",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada removed @ada"
+  },
+  {
+   "type": "removed",
+   "line": "Someone removed a player"
+  },
+  {
+   "type": "promoted",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada made @bo an officer"
+  },
+  {
+   "type": "promoted",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada made @ada an officer"
+  },
+  {
+   "type": "promoted",
+   "line": "Someone made a player an officer"
+  },
+  {
+   "type": "demoted",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada made @bo a member again"
+  },
+  {
+   "type": "demoted",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada made @ada a member again"
+  },
+  {
+   "type": "demoted",
+   "line": "Someone made a player a member again"
+  },
+  {
+   "type": "transferred",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada handed the crew to @bo"
+  },
+  {
+   "type": "transferred",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada handed the crew to @ada"
+  },
+  {
+   "type": "transferred",
+   "line": "Someone handed the crew to a player"
+  },
+  {
+   "type": "edited",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada changed the crew"
+  },
+  {
+   "type": "edited",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada changed the crew"
+  },
+  {
+   "type": "edited",
+   "line": "Someone changed the crew"
+  },
+  {
+   "type": "suspended",
+   "actor": "ada",
+   "target": "bo",
+   "line": "A moderator suspended the crew"
+  },
+  {
+   "type": "suspended",
+   "actor": "ada",
+   "target": "ada",
+   "line": "A moderator suspended the crew"
+  },
+  {
+   "type": "suspended",
+   "line": "A moderator suspended the crew"
+  },
+  {
+   "type": "restored",
+   "actor": "ada",
+   "target": "bo",
+   "line": "A moderator restored the crew"
+  },
+  {
+   "type": "restored",
+   "actor": "ada",
+   "target": "ada",
+   "line": "A moderator restored the crew"
+  },
+  {
+   "type": "restored",
+   "line": "A moderator restored the crew"
+  },
+  {
+   "type": "member_carried_over",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@bo came over from Quad’s crews"
+  },
+  {
+   "type": "member_carried_over",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada came over from Quad’s crews"
+  },
+  {
+   "type": "member_carried_over",
+   "line": "a player came over from Quad’s crews"
+  },
+  {
+   "type": "membership_kept_as_history",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@bo was in this crew on Quad and moved on to another"
+  },
+  {
+   "type": "membership_kept_as_history",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada was in this crew on Quad and moved on to another"
+  },
+  {
+   "type": "membership_kept_as_history",
+   "line": "a player was in this crew on Quad and moved on to another"
+  }
+ ],
+ "overlap": [
+  {
+   "days": 0,
+   "games": 0,
+   "line": "No shared play days yet"
+  },
+  {
+   "days": 1,
+   "games": 1,
+   "line": "1 shared play day"
+  },
+  {
+   "days": 4,
+   "games": 1,
+   "line": "4 shared play days"
+  },
+  {
+   "days": 6,
+   "games": 3,
+   "line": "6 shared play days · 3 shared games"
+  }
+ ],
+ "weeks": [
+  {
+   "at": "2026-11-23T00:00:00.000Z",
+   "title": "Week of Nov 23, 2026"
+  },
+  {
+   "at": "2025-12-29T00:00:00.000Z",
+   "title": "Week of Dec 29, 2025"
+  }
+ ]
+}

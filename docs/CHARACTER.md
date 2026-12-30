@@ -50,7 +50,7 @@ Every part is drawn once, as shapes, in `scripts/character/parts.mjs`. The build
 - **A nose and a mouth never touch**, with any glasses, whichever two are picked and wherever the mouth is moved: there is always a row of skin between them. When the mouth goes up, the nose, its rings and a mustache go up with it. A lip ring, a mole by the lip and dimples go where the mouth goes. A mouth that is only a line is drawn light on a dark beard, so it can be seen.
 - The ink is one cell wide and one color, `#0b0d1c`, the room's.
 - A face is the top 40 rows of the big picture. In a room the person stands on the middle of the tile, lit from the upper left; the room draws their shadow (`ROOM.md` §2c).
-- The big picture has five **poses**: `stand`, `sit`, `play` (a game controller in both hands), `laugh` and `cheer`, given as `pose` to `character.figure`, `Whole` and `Person`. The head stays in the same columns in all of them. Whoever sits has the seat's top edge at row 46 (`character.SEAT`) and their soles at row 53, tall or short, so one couch fits everybody; a player in a wheelchair keeps their own chair. The room picture only stands.
+- The big picture has five **poses**: `stand`, `sit`, `play` (a phone in both hands, held sideways), `laugh` and `cheer`, given as `pose` to `character.figure`, `Whole` and `Person`. The head stays in the same columns in all of them. Whoever sits has the seat's top edge at row 46 (`character.SEAT`) and their soles at row 53, tall or short, so one couch fits everybody; a player in a wheelchair keeps their own chair. The room picture only stands.
 - To change a drawing: edit `parts.mjs`, run `node scripts/build-character-art.mjs`, commit both. A unit test fails when the built file is not what the drawings make.
 - To add an option: put it at the end of its list, in the drawing and in the test's copy of the lists.
 
@@ -76,7 +76,7 @@ Every part is drawn once, as shapes, in `scripts/character/parts.mjs`. The build
 - **It cannot be got wrong.** Undo goes back a step at a time, up to 60. Shuffle makes a whole person. What has not been saved is kept in the browser until it is, so a closed tab costs nothing.
 - **When headwear covers the hair** Hair says so and keeps the color, with a key to Headwear.
 - **The way out** is a cross at the bottom left on a phone, standing on the sheet's corner, because that is where every way back is (`FRONTEND.md` §9c), and at the top left on a wide screen. First run puts its Skip there. The photo's screens have theirs in the same corner.
-- **Save** is the only write: `PUT /api/v1/account/character` with the look. The page shows Done instead when there is nothing to save.
+- **Save** is the only write: `PUT /api/v1/account/character` with the look. The page shows Done instead when there is nothing to save. The way out works while a save is on its way: the answer then moves nobody, and takes away nothing that was changed since.
 - The person blinks, hops when something changes and cheers when saved. With reduced motion they stand still.
 - **In the iPhone app** it is the same maker drawn in Swift ([IOS.md](IOS.md) §1c). What it offers is written from this one, and its rules are held to this one's answers.
 

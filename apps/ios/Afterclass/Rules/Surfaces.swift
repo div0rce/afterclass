@@ -72,6 +72,7 @@ enum Surfaces {
         ("canvas", ["canvas"]),
         ("moderation", ["moderation"]),
         ("moderation.quad", ["moderation", "quad"]),
+        ("passing", ["passing"]),
         ("policy", ["policy"]),
         ("desk.section", ["admin", "*"]),
         ("desk.event", ["admin", "events", "*"]),

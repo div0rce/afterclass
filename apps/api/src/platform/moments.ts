@@ -51,8 +51,7 @@ export interface MomentGame {
 
 /**
  * A relation between a moment's owner and its reader that another feature knows about: of these
- * owners, the ones it holds for. Passing (docs/PASSING.md) registers `passed` when its table exists;
- * until then the relation is never set.
+ * owners, the ones it holds for. Passing (docs/PASSING.md) registers `passed` with its routes.
  */
 export type RelationRead = (input: { tenantId: string; readerId: string; ownerIds: readonly string[] }) => Promise<ReadonlySet<string>>;
 const RELATIONS = new Map<'passed', RelationRead>();

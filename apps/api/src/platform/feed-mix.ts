@@ -27,6 +27,7 @@ import { feedArm } from './judge.js';
 import { quickPerDay } from './quick.js';
 import { rank } from './ranking.js';
 import { BOARDS } from './scores.js';
+import { asReel, reelContext } from './reel.js';
 import { campusZone } from './streaks.js';
 
 const DAY_MS = 86_400_000;
@@ -358,9 +359,10 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
         if (ad) cards.push({ ...ad, slot });
       }
       noStore(reply);
-      return reply.send({
+      const mix = {
         cards, next, opensAt: next === null ? contracts.nextMidnight(now, zone).toISOString() : null,
-      } satisfies rules.MixResponse);
+      } satisfies rules.MixResponse;
+      return reply.send(asReel(request) ? rules.reelMixOf(mix, reelContext(request, tenantId, now).ctx) : mix);
     });
 
     app.post('/api/v1/feed/mix/:id', write, async (request, reply) => {

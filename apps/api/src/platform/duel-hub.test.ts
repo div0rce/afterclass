@@ -21,6 +21,8 @@ let standings: Map<string, DuelStanding>;
 let finished: DuelFinished[];
 let blocks: Map<string, Set<string>>;
 let synthetic: Set<string>;
+/** Players whose sign-in ended, or who were banned, after their page opened. */
+let out: Set<string>;
 let failStore = false;
 let hub: Duels;
 /** What wins left for others to beat, newest last, and the ones a newer win replaced. */
@@ -36,6 +38,7 @@ function fresh(): void {
   finished = [];
   blocks = new Map();
   synthetic = new Set();
+  out = new Set();
   failStore = false;
   [left, replaced, tries, decided] = [[], [], [], []];
   plays.length = 0;
@@ -88,6 +91,7 @@ function open(userId: string, tenantId = 'ten_a'): Page {
   const page = { userId, got, dropped: false } as { userId: string; got: typeof got; dropped: boolean };
   const player: DuelPlayer = {
     userId, tenantId, game: 'squirrels',
+    mayPlay: async () => !out.has(userId),
     send: (m) => got.push(m as duel.ServerMsg<sq.Cmd, sq.Deck>),
     drop: () => {
       page.dropped = true;
@@ -205,6 +209,55 @@ describe('duels: the queue', () => {
     const skill = duel.computerSkill({ rating: 1300, played: 12, computerStreak: -2 });
     expect(skill).toBeLessThan(duel.skillOf(1300));
     expect(ana.last('match')?.sides[1]).toMatchObject({ computer: true, rating: duel.ratingOf(skill) });
+  });
+
+  it('drops a request that was cancelled while it was still being read, and answers only the newest one', async () => {
+    const ana = open('ana');
+    ana.say({ t: 'queue' });
+    ana.say({ t: 'leave' });
+    await settle();
+    expect(hub.waiting()).toBe(0);
+    // Two quick presses, then Cancel, against the computer: no match begins behind the player's back.
+    ana.say({ t: 'queue', computer: true });
+    ana.say({ t: 'queue', computer: true });
+    ana.say({ t: 'leave' });
+    await run(duel.COMPUTER_AFTER_MS + TICK_MS);
+    expect([hub.live(), begun]).toEqual([0, []]);
+    expect(ana.got.every((m) => m.t === 'idle')).toBe(true);
+    // Cancelled and pressed again: the new request counts, once.
+    ana.say({ t: 'queue' });
+    ana.say({ t: 'leave' });
+    ana.say({ t: 'queue', computer: true });
+    await settle();
+    expect([hub.live(), hub.waiting(), begun]).toEqual([1, 0, ['ana squirrels']]);
+  });
+
+  it('keeps a match that began before Cancel arrived', async () => {
+    const [ana, ben] = [open('ana'), open('ben')];
+    await queued(ana);
+    await queued(ben);
+    const heard = ana.got.length;
+    ana.say({ t: 'leave' }); // sent while the match was on its way to her
+    expect(ana.got.length).toBe(heard);
+    expect(ana.got.at(-1)?.t).toBe('match');
+    expect(hub.live()).toBe(1);
+  });
+
+  it('starts nothing for a player who was signed out or banned after the page opened, and closes the page', async () => {
+    const ana = open('ana');
+    await queued(ana, { computer: true });
+    out.add('ana');
+    ana.say({ t: 'cmd', n: 1, at: 0, c: { t: 'forfeit' } });
+    expect(ana.dropped).toBe(false); // a match under way is played out: the other player is owed its result
+    now = (ana.last('match')?.startsAt ?? 0) + 1000;
+    ana.say({ t: 'cmd', n: 2, at: 1000, c: { t: 'forfeit' } });
+    await run(duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    expect([hub.live(), finished.length]).toEqual([0, 1]);
+    for (const over of [{}, { computer: true }]) {
+      await queued(ana, over);
+      expect(ana.got.at(-1)).toEqual({ t: 'error', code: 'closed' });
+    }
+    expect([ana.dropped, hub.live(), hub.waiting(), begun.length]).toEqual([true, 0, 0, 1]);
   });
 
   it('gives the seat to the newest page of the same player', async () => {

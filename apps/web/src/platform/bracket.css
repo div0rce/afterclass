@@ -56,6 +56,11 @@
   gap: 8px;
 }
 
+/* The "?" key has the corner; the name keeps out of it. */
+.bk-stage:has(> .ht-key--corner) .bk-name {
+  padding-inline-end: 40px;
+}
+
 .bk-name {
   font-family: var(--font-display), 'Arial Black', sans-serif;
   font-size: clamp(2.5rem, 11vw, 5rem);

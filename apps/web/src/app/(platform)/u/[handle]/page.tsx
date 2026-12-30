@@ -15,15 +15,10 @@ import { Face, tileOf } from '@/platform/character';
 import { Avatar, Pixels, Sprite, patternStyle } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { LookTray, lookAccent } from '@/platform/profile-look';
-import { FriendButton, Menu, MenuItem, Toast, dayLabel, inkOn, seg, useAct, useConfirm, useReport } from '@/platform/social';
+import { FriendButton, Menu, MenuItem, Toast, dayLabel, inkOn, monthOf, seg, useAct, useConfirm, useReport } from '@/platform/social';
 import { Empty, Gate, Section } from '@/platform/ui';
 
 const GUILD_ROLE = { owner: 'Owner', officer: 'Officer', member: 'Member' } as const;
-
-/** "Nov 2026" from a YYYY-MM-DD day. */
-function monthOf(day: string): string {
-  return new Date(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-}
 
 /** A profile's own color: its banner's when it flies one, otherwise the color its character stands on. */
 function accentOf(profile: platform.PlayerProfile): string {

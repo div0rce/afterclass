@@ -264,6 +264,8 @@ export type ServerMsg<C = unknown, L = unknown> =
       readonly sides: readonly [DuelSide, DuelSide];
       /** When play starts, on the server's clock. */
       readonly startsAt: number;
+      /** The server's clock as this was sent: a page that has just opened has no other way to know the time yet. */
+      readonly now: number;
       /** Everything accepted so far (a page that joins late or comes back). */
       readonly log: readonly C[];
     }

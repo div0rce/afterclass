@@ -123,7 +123,7 @@ export function experiments(db: Db) {
    * O-01's read (ADR-0023, docs/EXPERIMENTS.md): per arm, real players shown an offer while enrolled; the
    * player-days with an offer decision made under that arm's policy and closed, and how many had one
    * followed (the registered metric; a player-day, not a decision, so reloads are not independent trials); and day 7 return: each player first exposed in the window once, from the UTC day of their first exposure (over all their exposures, never rebased onto the window), counted when a
-   * `game_days` row exists exactly 7 days later, only once that day has ended (as G-01 counts D7).
+   * `game_days` row exists exactly 7 days later, only once that day has ended (as G-01 counts D7). Nothing after `now` counts: the judge gives a read's own date, however late it runs.
    */
   async function offerRead(input: { experiment: string; since: Date; now: Date; tenantId: string | null; policies: Readonly<Record<string, string>> }): Promise<OfferArmRow[]> {
     const arms = Object.keys(input.policies);
@@ -133,7 +133,7 @@ export function experiments(db: Db) {
       firsts AS (
         SELECT x.arm, x.tenant_id, x.user_id, min(x.created_at)::date AS first_day
         FROM experiment_exposures x
-        WHERE x.experiment = ${input.experiment}
+        WHERE x.experiment = ${input.experiment} AND x.created_at <= ${input.now}
           AND (${input.tenantId}::text IS NULL OR x.tenant_id = ${input.tenantId}) AND ${realPlayer('x.user_id')}
         GROUP BY x.arm, x.tenant_id, x.user_id
         -- The cohort is players first exposed in the window; their first day is never rebased onto it.
@@ -141,7 +141,7 @@ export function experiments(db: Db) {
       ),
       player_days AS (
         SELECT a.arm, d.tenant_id, d.user_id, d.created_at::date AS day, bool_or(d.outcome = 'acted') AS acted
-        FROM arms a JOIN decisions d ON d.policy = a.policy AND d.outcome IS NOT NULL AND d.created_at >= ${input.since}
+        FROM arms a JOIN decisions d ON d.policy = a.policy AND d.outcome IS NOT NULL AND d.outcome_at <= ${input.now} AND d.created_at >= ${input.since} AND d.created_at <= ${input.now}
           AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId}) AND ${realPlayer('d.user_id')}
         GROUP BY a.arm, d.tenant_id, d.user_id, day
       ),

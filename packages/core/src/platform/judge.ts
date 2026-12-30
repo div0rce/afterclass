@@ -7,6 +7,8 @@
 // anything runs and never edited after, and a missing measure that stays missing instead of becoming 0.
 import { fnv1a } from './pulse.js';
 import { seeded } from './offers.js';
+import { BRAIN_LEARN_DAYS } from './brain.js';
+import { SITTING_KEEP_DAYS } from './sittings.js';
 
 const DAY_MS = 86_400_000;
 
@@ -204,6 +206,17 @@ export function due(plan: ExperimentPlan, startedAt: Date, reads: readonly Store
   const week = Math.floor((now.getTime() - startedAt.getTime()) / (7 * DAY_MS)) * 7;
   if (week < 7 || week === plan.readAfterDays || week >= plan.againAfterDays) return null;
   return has(day(week)) ? null : { kind: 'check', at: day(week), last: false };
+}
+
+/**
+ * From when visits are counted for the read of `at`, taken at `now`: the 28 whole days before it, never
+ * before the start. Sittings are deleted after 30 days, so a late read counts only the whole days still
+ * stored: both arms lose the same days. Null: none of them are left, and the guard was not measured.
+ */
+export function visitsSince(startedAt: Date, at: Date, now: Date): Date | null {
+  const day = (t: Date): number => Math.floor(t.getTime() / DAY_MS);
+  const since = new Date(Math.max(startedAt.getTime(), Math.max(day(at) - BRAIN_LEARN_DAYS, day(now) - SITTING_KEEP_DAYS + 1) * DAY_MS));
+  return since < at ? since : null;
 }
 
 /** The next date something is read, for the staff page. Null once it is over. */

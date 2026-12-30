@@ -6,7 +6,7 @@ const KEY = 'quad:sound:v1';
 export type Sound = 'place' | 'earn' | 'event';
 
 // Each sound is a few square-wave notes: [frequency Hz, starts at s, lasts s].
-const NOTES: Readonly<Record<Sound, ReadonlyArray<readonly [number, number, number]>>> = {
+export const NOTES: Readonly<Record<Sound, ReadonlyArray<readonly [number, number, number]>>> = {
   // The knock of it landing, then the pop.
   place: [
     [196, 0, 0.05],

@@ -51,7 +51,7 @@ function day(x: number, y: number, size: number, state: 'played' | 'frozen' | 'o
 }
 
 /** A ticket stub with something printed on it. */
-function ticket(x: number, y: number, w: number, h: number, tilt: number, children?: ReactNode): ReactElement {
+export function ticket(x: number, y: number, w: number, h: number, tilt: number, children?: ReactNode): ReactElement {
   const notch = h * 0.18;
   const edge = `M${-w / 2 + 10} ${-h / 2}H${w / 2 - 10}A10 10 0 0 1 ${w / 2} ${-h / 2 + 10}V${-notch}A${notch} ${notch} 0 0 0 ${w / 2} ${notch}V${h / 2 - 10}A10 10 0 0 1 ${w / 2 - 10} ${h / 2}H${-w / 2 + 10}A10 10 0 0 1 ${-w / 2} ${h / 2 - 10}V${notch}A${notch} ${notch} 0 0 0 ${-w / 2} ${-notch}V${-h / 2 + 10}A10 10 0 0 1 ${-w / 2 + 10} ${-h / 2}Z`;
   return (
@@ -289,7 +289,7 @@ export function SeatsScene({ goal }: { readonly goal: number }): ReactElement {
 }
 
 /** A ticket with an amount on it. */
-function amount(x: number, y: number, n: number, tilt: number): ReactElement {
+export function amount(x: number, y: number, n: number, tilt: number): ReactElement {
   const text = `+${n.toLocaleString('en-US')}`;
   return ticket(
     x,

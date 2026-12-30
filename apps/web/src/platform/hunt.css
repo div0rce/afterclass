@@ -54,6 +54,12 @@
   text-transform: uppercase;
 }
 
+/* The "?" key has the corner; the count keeps out of it. */
+.hunt-stage:has(> .ht-key--corner) .hunt-stamp {
+  box-sizing: border-box;
+  padding-inline-end: 36px;
+}
+
 .hunt .hunt-name {
   font-family: var(--font-display), 'Arial Black', sans-serif;
   font-size: clamp(2rem, 9vw, 3.5rem);

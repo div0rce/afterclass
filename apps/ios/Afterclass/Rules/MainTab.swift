@@ -38,10 +38,15 @@ enum MainTab: String, CaseIterable, Identifiable {
         return .here
     }
 
-    /// Swift screens that fill the glass, so the bar steps aside for them.
-    static let whole: Set<String> = ["/character"]
+    /// Swift screens that fill the glass, so the bar steps aside for them and they carry their own way out: these, and every player's room.
+    static let whole: Set<String> = ["/canvas", "/character", "/room"]
+    static func fills(_ path: String) -> Bool { whole.contains(path) || Room.visited(path) != nil }
 
-    /// Whether a tab stands without the bar: `page` is a page of the site that asked for the whole glass, `screen` the
-    /// Swift screen on top of the tab's trail, if one is.
-    static func bare(page: Bool, screen: String?) -> Bool { page || screen.map(whole.contains) == true }
+    /// Whether a tab stands without the bar. Only what is on top of it is asked: the last step of its trail, or its
+    /// front page. `drawn` is a front page in Swift; `asked` holds what wants no bar over it just now: pages of the
+    /// site by `Page.mark`, Swift screens by path (a game being played). A tab keeps its answer while another one is up, so the bar never has to change after it is back.
+    static func bare(_ tab: MainTab, top: Page?, drawn: Bool, asked: Set<String>, fills: (String) -> Bool = MainTab.fills) -> Bool {
+        if let top { return top.web == nil ? fills(top.path) || asked.contains(top.path) : asked.contains(Page.mark(top.web)) }
+        return drawn ? fills(tab.path) || asked.contains(tab.path) : asked.contains(Page.mark(nil))
+    }
 }

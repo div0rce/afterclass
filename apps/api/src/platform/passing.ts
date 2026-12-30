@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import { passing as rules, platform as contracts } from '@quad/core';
 import type { Platform } from './platform.js';
+import { registerMomentRelation } from './moments.js';
 import { body, cardsOf, fail, noStore, requireAccount } from './http.js';
 import { campusZone } from './streaks.js';
 
@@ -52,6 +53,8 @@ export function createPassingSweep(platform: Platform): () => Promise<void> {
 
 export function makePassingRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
+  // The feed's "You passed @ana." (docs/MOMENTS.md §4): only a pass whose bell has rung.
+  registerMomentRelation('passed', async ({ tenantId, readerId, ownerIds }) => new Set(await repo.passing.passedAmong(tenantId, readerId, ownerIds, platform.now())));
   const read = { preHandler: platform.limit('passing', 120, 60) };
   const write = { preHandler: platform.limit('passing-write', 20, 3600) };
   const codes = { preHandler: platform.limit('passing-codes', 30, 3600) };

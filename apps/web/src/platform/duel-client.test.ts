@@ -79,6 +79,9 @@ describe('the server’s clock', () => {
     const clock = new ServerClock();
     expect(clock.synced).toBe(false);
     expect(clock.at(500)).toBe(500);
+    // What a message says of the server's time does until a ping is answered, and never after.
+    clock.hint(10_480, 500);
+    expect([clock.at(500), clock.synced]).toEqual([10_480, false]);
     // The server is 10 000 ahead. A slow answer (held up on the way back) reads it wrong by half the delay.
     clock.sample(1000, 1400, 11_100);
     expect(clock.at(2000)).toBe(11_900);
@@ -90,6 +93,8 @@ describe('the server’s clock', () => {
     expect(clock.synced).toBe(true);
     // Until the quick one is old: then the latest is taken.
     clock.sample(30_000, 30_100, 40_050);
+    expect(clock.at(31_000)).toBe(41_000);
+    clock.hint(1, 31_000);
     expect(clock.at(31_000)).toBe(41_000);
   });
 });
@@ -136,7 +141,7 @@ function timers(): { set: (fn: () => void, ms: number) => unknown; clear: (id: u
 
 describe('a page in a live match', () => {
   const side: duel.DuelSide = { card: null, computer: false, rating: 1000, tier: 'freshman' };
-  const match = (startsAt: number, log: sq.Cmd[] = []): duel.ServerMsg<sq.Cmd, sq.Deck> => ({ t: 'match', id: 'm1', seat: 0, seed: 5, loadouts: DECKS, sides: [side, { ...side, computer: true }], startsAt, log });
+  const match = (startsAt: number, now: number, log: sq.Cmd[] = []): duel.ServerMsg<sq.Cmd, sq.Deck> => ({ t: 'match', id: 'm1', seat: 0, seed: 5, loadouts: DECKS, sides: [side, { ...side, computer: true }], startsAt, now, log });
 
   function page(): { d: Duel<sq.State, sq.Cmd, sq.Deck>; net: ReturnType<typeof wired>; t: ReturnType<typeof timers>; clock: { now: number }; changes: { n: number } } {
     const net = wired();
@@ -160,7 +165,7 @@ describe('a page in a live match', () => {
     expect(net.sent.at(-1)).toEqual({ t: 'queue', loadout: sq.DEFAULT_DECK, computer: false });
     net.tell({ t: 'queued', since: 51_020, computerAt: 57_020 });
     expect([d.phase, d.queued]).toEqual(['queued', { since: 51_020, computerAt: 57_020 }]);
-    net.tell(match(d.now() + duel.COUNT_IN_MS));
+    net.tell(match(d.now() + duel.COUNT_IN_MS, d.now()));
     expect(d.phase).toBe('playing');
     expect(d.act({ t: 'forfeit' })).toBe(false); // the count-in
     clock.now += duel.COUNT_IN_MS + sq.FIRST_WAVE_MS + sq.WAVE_JITTER_MS + 40;
@@ -195,12 +200,12 @@ describe('a page in a live match', () => {
     // Still wanted a match: it asks again.
     net.tell({ t: 'idle' });
     expect(net.sent.at(-1)).toEqual({ t: 'queue', computer: false });
-    net.tell(match(clock.now - 5000));
+    net.tell(match(clock.now - 5000, clock.now));
     net.drop();
     expect([d.phase, d.away]).toEqual(['playing', true]);
     t.run();
     await Promise.resolve();
-    net.tell(match(clock.now - 5000, [{ t: 'send', seat: 1, at: 100, send: 'sprinter' }]));
+    net.tell(match(clock.now - 5000, clock.now, [{ t: 'send', seat: 1, at: 100, send: 'sprinter' }]));
     expect([d.phase, d.away]).toEqual(['playing', false]);
     // It ended while the page was away: back to the lobby, and it says so.
     net.drop();
@@ -208,6 +213,24 @@ describe('a page in a live match', () => {
     await Promise.resolve();
     net.tell({ t: 'idle' });
     expect([d.phase, d.match, d.missed]).toEqual(['idle', null, true]);
+  });
+
+  it('comes back into a match at the server’s time when the phone’s clock is wrong, before any ping is answered', async () => {
+    for (const wrong of [3_600_000, 25_000, -25_000]) {
+      const { d, net, clock } = page();
+      await Promise.resolve();
+      // Five seconds in, by the server. This phone's clock is `wrong` off.
+      const server = clock.now - wrong;
+      net.tell(match(server - 5000, server));
+      expect(d.at()).toBe(5000);
+      expect((d.frame() as sq.State).outcome).toBeNull();
+      expect(sorted(d.frame() as sq.State)).toEqual(sorted(duel.replay(sq.RULES, 5, DECKS, [], 5000)));
+      // The first answered ping is better still, and takes over.
+      clock.now += 40;
+      net.tell({ t: 'pong', c: 1, s: server + 30 });
+      expect(d.at()).toBe(5050);
+      expect(d.act({ t: 'forfeit' })).toBe(true);
+    }
   });
 
   it('stops for a closed game and for a seat taken elsewhere, and says when the server is full', async () => {

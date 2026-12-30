@@ -206,6 +206,7 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | POST | `/api/v1/platform/tenants` | operator | cross-tenant | `OnboardTenantCommand` | `TenantMetaResponse` | 401,403,422 | `MULTI_TENANCY` |
 | GET | `/api/v1/platform/tenants` | operator | cross-tenant | `ListTenantsQuery` | `TenantListResponse` | 401,403 | `MULTI_TENANCY` |
 | GET | `/api/v1/games/live` | public | optional (none: every campus) | — | `LiveGamesResponse` | — | `GAMEPLAY` §11a |
+| GET | `/api/v1/arcade` | public | none | — | `ArcadeResponse`: the server's clock, the week's game on top, whether the Daily is on, and the shelf in order, each with its words and, only when it can be played, its address | — | the arcade in the iPhone app; the site's `/arcade` is drawn from the same function ([IOS.md](IOS.md) §1j) |
 | GET | `/api/v1/schools` | public | none | `q` | `SchoolsResponse` | 429 | `MULTI_TENANCY` §14a |
 | GET | `/api/v1/schools/{slug}` | public | none | — | `SchoolResponse` | 404 | `MULTI_TENANCY` §14a |
 | POST | `/api/v1/schools/interest` | public | none | `{ school, email, notify }`⁵ | `202 { status: 'sent' }` | 404,409,422,429,503 | `MULTI_TENANCY` §14a |
@@ -467,11 +468,11 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 
 | Method | Path | Who | Scope | Body | Returns | Errors | Rules |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `until`, `hidden`, `tailor`) | 404 (no campus named),429 | `FEED` §1–§4 |
+| GET | `/api/v1/feed` | anyone | own university, or `?campus=<slug>` signed out | — | `FeedResponse` (`cards`, `since`, `until`, `hidden`, `tailor`); `?as=reel`: `ReelResponse` | 404 (no campus named),429 | `FEED` §1–§4, §12 |
 | POST | `/api/v1/feed/seen` | account | self | `{until?}` | 204 | 401,422,429 | `FEED` §3.6 |
 | GET | `/api/v1/feed/me` | account | self | — | `{hidden, tailor}` | 401,429 | `FEED` §4, §7.3 |
 | PUT | `/api/v1/feed/me` | account | self | `{hidden?, tailor?}` | `{hidden, tailor}` | 401,422,429 | `FEED` §4, §7.3 |
-| POST | `/api/v1/feed/said` | account | self | `{day, answer}` | `{day, mine, split}` | 401,404,422,429 | `FEED` §7.9 |
+| POST | `/api/v1/feed/said` | account | self | `{day, answer}` | `{day, mine, split}`; `?as=reel` adds `told` | 401,404,422,429 | `FEED` §7.9, §12 |
 | GET | `/api/v1/feed/timelapse/:term` | public | the site's or the named university | `?campus` for a visitor | `TimelapseResponse` | 404,429 | `FEED` §3a |
 | GET | `/api/v1/staff/feed/notes` | moderator | own university | — | `{notes: NoteRow[]}` | 401,403,429 | `FEED` §3a |
 | POST | `/api/v1/staff/feed/notes` | admin | own university | `{line, href?, startsAt?, endsAt}` | `{note}` | 401,403,422,429 | `FEED` §3a |
@@ -488,13 +489,13 @@ What a campus did since the reader last looked, public by handle (`FEED.md`, ADR
 | POST | `/api/v1/passing/heard` | account | self | `{heard: [{code, at}]}`, 200 at most | `204` whatever matched. 120 an hour | 401,422,429 | `PASSING` §2 |
 | GET | `/api/v1/passing/passed` | account | self | — | `PassedResponse`: `{passed: [{player, day, days}]}`, today's and yesterday's shown passes | 401,429 | `PASSING` §4 |
 | POST | `/api/v1/app/installed` | account | self | — | 204 | 401,429 | `NOTIFICATIONS` §14, `ANALYTICS` §13.1 |
-| GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`) | 401,429 | `FEED` §7 |
+| GET | `/api/v1/feed/mix` | account | self, own university | `?from=<slot>` | `MixResponse` (`cards`, `next`, `opensAt`); `?as=reel`: `ReelMixResponse` | 401,429 | `FEED` §7, §12 |
 | POST | `/api/v1/feed/mix/:id` | account | own card | `{ms?, done?, less?}` | 204 | 401,404,422,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/reset` | account | self | — | 204 | 401,429 | `FEED` §7.2 |
 | POST | `/api/v1/feed/sponsor/{id}/seen` | account | own served card | — | 204, adding one `sponsor_view` the first time. 120 a minute | 401,404,429 | `FEED` §11, `SPONSORS` §11 |
 | GET | `/api/v1/quick` | account | self | — | `QuickHome` (`open`, `left`: the hands left today). 120 a minute | 401,429 | `FEED` §7.6 |
-| POST | `/api/v1/quick` | account | self, own university | `{moves}` (three of `rock`, `paper`, `scissors`) | `QuickResponse` (`state`, `mine`, `left`; when `played` also `theirs`, `opponent`, `score`) | 401,404,409,422,429 | `FEED` §7.6 |
-| POST | `/api/v1/moments/:id/try` | account | self, own university | `{moves}` (three throws, or as many as the match has left), or `{}` | `TryResponse` (`outcome`, `tally`, `reveal`) | 401,404,409,422,429 | `MOMENTS`, `FEED` §7.14 |
+| POST | `/api/v1/quick` | account | self, own university | `{moves}` (three of `rock`, `paper`, `scissors`) | `QuickResponse` (`state`, `mine`, `left`; when `played` also `theirs`, `opponent`, `score`); `?as=reel` adds `told` | 401,404,409,422,429 | `FEED` §7.6, §12 |
+| POST | `/api/v1/moments/:id/try` | account | self, own university | `{moves}` (three throws, or as many as the match has left), or `{}` | `TryResponse` (`outcome`, `tally`, `reveal`); `?as=reel` adds `told` | 401,404,409,422,429 | `MOMENTS`, `FEED` §7.14, §12 |
 
 ### 12.3e Afterclass: the room
 
@@ -631,7 +632,7 @@ The desk's Guilds room (`/admin/guilds`) looks a guild up by its address through
 - **Store**: `GET /store`, `POST /store/checkout` and `POST /store/claim` (`PAYMENTS.md` §11). The same webhook settles store purchases (payment-mode sessions) and takes them back on a full refund or a dispute. With the `store` money gate closed, checkout answers 503 and `GET /store` shows no prices. A profile carries `prestige` (`ECONOMY.md` §9): the rank for others, the rank, amount and next rank for its owner.
 - **First run**: `GET /account/onboarding` lists what first run offers (its reward and the graduation years). The character is made with `PUT /account/character`, there and any time after (`CHARACTER.md` §4). `POST /account/onboarding/complete` marks first run done whether its optional steps were finished or skipped (never without a picked name, §12a "A name first"), pays `rewards.onboarding` once however often it is called, and returns `next`: the caller's `next` when it passes the same allow-list as sign-in return URLs, otherwise the current game. A bad `next` is replaced, not refused.
 - **Tutorials**: `GET /tutorials/{gameId}` returns the game's current tutorial version and whether the caller has completed it. `POST /tutorials/{gameId}/complete` with that version records it and pays `rewards.tutorial` once per game and version; an unknown game is 404, a version that is not the current one is 409, a missing or non-integer version is 422.
-- **Canvas snapshot/metadata**: `GET /canvas/current` returns term/state/dimensions/palette ref; `GET /canvas/current/snapshot` returns the current projection for initial paint (then the client subscribes via WS for deltas, `§16`).
+- **Canvas snapshot/metadata**: `GET /canvas/current` returns term/state/dimensions/palette ref, and the campus's own color as `accent` when it has one (the iPhone app paints Quad's key with it, [IOS.md](IOS.md) §1e); `GET /canvas/current/snapshot` returns the current projection for initial paint (then the client subscribes via WS for deltas, `§16`).
 - **Placement command**: `POST /canvas/current/pixels` accepts `PlacePixelCommand` (x, y, color, and `use: "burst"` to spend a held Burst) + `Idempotency-Key`; the server validates, judges the placement by the rules in force (a banked charge, a free event placement, shields: `GAMEPLAY.md`), appends one `PixelPlaced` per painted cell, updates the projection, and publishes via WS; returns `PlacePixelResultResponse` (with `cells` and, under the arcade rules, `game`: whether it was free, power-ups earned or lost, and the caller's battery), `429 COOLDOWN_ACTIVE` with `retryAfterMs` when no charge is available, or `409` with `details.reason` (`shielded`, `no_powerup`, `nothing_to_paint`) (`§8/§9`).
 - **Arcade state and power-ups**: `GET /canvas/current/game` returns the rules in force, the cooldown in force, the events announced or running, the shields up, and for a signed-in caller their battery (`charges`, `cap`, `refills` as `{ from, until }` per charge on its way back, `nextChargeAt`, `fullAt`), power-ups and Rally. Every instant is the server's. `POST /canvas/current/powerups/second-wind` and `POST /canvas/current/shields` spend a held power-up; both need an `Idempotency-Key`, and a refusal says why in `details.reason` (`no_powerup`, `full`, `overlap`, `relock`, `area`).
 - **Quad admin**: `GET /admin/quad` returns the stored rules, the defaults, the bounds, what is running and upcoming, recent events with how many took part, and the director's recent decisions. Every change (`rules`, `emergency`, `events`, `events/{id}/cancel`, `season-end`, `rally`) is admin-only within the university, needs an `Idempotency-Key`, is checked against the bounds on the server, and writes an audit entry. With `QUAD_ARCADE=off` these routes do not exist.

@@ -120,6 +120,17 @@ describe('when it looks', () => {
     expect(rules.due(C1, START, [read(56, 'short')], day(63))?.kind).toBe('check');
   });
 
+  it('counts visits over the 28 days before the read, and only the whole days still stored when it is late', () => {
+    const midnight = (n: number): Date => new Date(Math.floor(day(n).getTime() / DAY) * DAY);
+    expect(rules.visitsSince(START, day(56), day(56))).toEqual(midnight(28));
+    expect(rules.visitsSince(START, day(56), day(57))).toEqual(midnight(28));
+    // Two weeks late: visits go after 30 days, so the oldest whole day left is day 41.
+    expect(rules.visitsSince(START, day(56), day(70))).toEqual(midnight(41));
+    expect(rules.visitsSince(START, day(14), day(14))).toEqual(START);
+    // So late that none are left: not measured, never 0.
+    expect(rules.visitsSince(START, day(56), day(90))).toBeNull();
+  });
+
   it('says when it reads next', () => {
     expect(rules.nextRead(O1, START, [])).toEqual(day(56));
     expect(rules.nextRead(O1, START, [read(56, 'short')])).toEqual(day(84));

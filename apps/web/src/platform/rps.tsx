@@ -15,6 +15,7 @@ import { MatchScene } from './feed-art';
 import { Card } from './feed-card';
 import { feel } from './feed-juice';
 import { leftLine, useMatch } from './feed-match';
+import { How } from './howto';
 import { usePlayer } from './player';
 import { Empty, Gate, Notice, Room, Section, roomStyle } from './ui';
 
@@ -167,7 +168,12 @@ export function RpsHomeRoom(): ReactElement {
   };
   const data = home.data;
   const waiting = player === undefined || (!!player && (data === undefined || hands.data === undefined));
-  const match = hands.data?.open ? <QuickMatch key={hands.data.left} left={hands.data.left} /> : null;
+  const match = hands.data?.open ? (
+    <div className="rps-door">
+      <QuickMatch key={hands.data.left} left={hands.data.left} />
+      <How id="rps" data={hands.data} last="Play" corner />
+    </div>
+  ) : null;
   const brackets = data?.open ? (
     <>
       {note ? <Notice tone="bad">{note}</Notice> : null}

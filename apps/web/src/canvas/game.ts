@@ -206,7 +206,7 @@ export function armedRect(game: Game, armed: gameplay.PowerupKind | null, cell: 
   return { x, y, w: Math.min(width, cell.x + half + 1) - x, h: Math.min(height, cell.y + half + 1) - y };
 }
 
-const REFUSALS: Readonly<Record<string, string>> = {
+export const REFUSALS: Readonly<Record<string, string>> = {
   shielded: 'That spot is shielded. Nobody can paint there until it drops.',
   no_powerup: "You don't have that power-up any more.",
   nothing_to_paint: 'Every cell there is shielded. Pick another spot.',

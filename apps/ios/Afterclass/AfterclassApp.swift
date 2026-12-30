@@ -5,6 +5,11 @@ import SwiftUI
 
 @main
 struct AfterclassApp: App {
+    init() {
+        // iOS may have started the app only because another player came near: carry on listening at once.
+        Passing.shared.resume()
+    }
+
     var body: some Scene {
         WindowGroup {
             whole.preferredColorScheme(.dark)

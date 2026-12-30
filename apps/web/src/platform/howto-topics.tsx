@@ -3,6 +3,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { platform } from '@quad/core';
 import { CrewScene } from './first-art';
+import { GAME_TOPICS, type GameData } from './game-topics';
 import {
   BackScene,
   BothScene,
@@ -188,7 +189,7 @@ export function marketCards(m: platform.MarketResponse): readonly HowCard[] {
 }
 
 /** Each how-to and the answer its numbers come from. */
-export interface HowData {
+export interface HowData extends GameData {
   readonly streak: platform.StreakResponse;
   readonly invite: platform.InvitesResponse;
   readonly crew: platform.GuildsResponse;
@@ -207,4 +208,6 @@ export const TOPICS: { readonly [K in HowId]: Topic<HowData[K]> } = {
   crew: { title: 'How crews work', version: 1, path: '/api/v1/guilds', due: (g) => g.mine !== undefined, cards: crewCards },
   // Nothing to buy and nothing to sell needs no rules.
   market: { title: 'How the market works', version: 1, path: '/api/v1/market', due: (m) => m.books.length > 0 || m.sellable.length > 0, cards: marketCards },
+  // A game's own first cards, at its door (game-topics.tsx).
+  ...GAME_TOPICS,
 };

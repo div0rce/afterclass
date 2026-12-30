@@ -86,6 +86,11 @@ export class ServerClock {
     }
   }
 
+  /** What a message sent just now says the server's time is. It stands in until a ping has been answered. */
+  hint(server: number, local: number): void {
+    if (!this.synced) this.offset = server - local;
+  }
+
   /** The server's time at this page's `local`. */
   at(local: number): number {
     return local + this.offset;
@@ -396,6 +401,9 @@ export class Duel<S, C extends duel.Timed, L> {
       case 'match':
         this.want = null;
         this.queued = null;
+        // A page that just came back has no answered ping yet, and a match cannot be played backwards: a phone
+        // whose clock runs ahead must not play this one past its end.
+        this.clock.hint(m.now, this.local());
         return this.begin({ id: m.id, seat: m.seat, seed: m.seed, loadouts: m.loadouts, sides: m.sides, startsAt: m.startsAt, practice: false }, m.log);
       case 'cmd':
         this.timeline?.remote(m.c, this.at());

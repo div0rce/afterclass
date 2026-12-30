@@ -6,24 +6,14 @@
 // The words come from `@quad/core` `moments`; what the other side threw arrives only with the result.
 import { useState, type ReactElement } from 'react';
 import { useRouter } from 'next/navigation';
-import { moments, rps } from '@quad/core';
+import { feed as words, moments, rps } from '@quad/core';
 import { api } from './api';
 import { MomentScene, Throw, TurfScene } from './feed-art';
-import type { RoomKey } from './rooms';
+
+// The words are the server's too (packages/core/src/feed/words.ts): the iPhone app is sent the same ones.
+export const { momentRoom, momentHref, throwsOf, plateOf } = words;
 
 const NAME: Readonly<Record<rps.Move, string>> = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' };
-
-/** The room each game's moments borrow their color from. A game not listed is one of the arcade's. */
-const ROOM: Readonly<Record<string, RoomKey>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games', squirrels: 'squirrels' };
-export const momentRoom = (game: string): RoomKey => ROOM[game] ?? 'games';
-
-/** Where a moment that is played in its own game leads. Null: that game cannot be opened from here. */
-export function momentHref(game: string, quadUrl: string | null): string | null {
-  if (game === 'daily') return '/daily';
-  if (game === 'squirrels') return '/squirrels';
-  if (game === 'quad') return quadUrl ? new URL('/canvas', quadUrl).toString() : null;
-  return null;
-}
 
 /**
  * Take the try, then leave for the game that decides it. The game is opened only once the try is
@@ -38,21 +28,6 @@ export async function leaveFor(path: string, open: () => void): Promise<{ readon
 
 /** Refused for good: the hand moved on, the day is over, or the try was had. Anything else can be sent again. */
 const refused = (status: number): boolean => status === 404 || status === 409;
-
-/** Throws a card asks for: a hand of three, or as many as the match has left. Zero: played elsewhere. */
-export function throwsOf(card: Pick<moments.MomentCard, 'game' | 'type' | 'play'>): number {
-  if (card.type === 'ghost' && card.game === 'quick') return 3;
-  const left = card.play['throws'];
-  return card.type === 'replay' && typeof left === 'number' && Number.isInteger(left) ? Math.min(moments.REPLAY_MAX_THROWS, Math.max(0, left)) : 0;
-}
-
-/** The number on the plate: the score to beat, the run to end, or where the match stands. */
-export function plateOf(card: Pick<moments.MomentCard, 'facts' | 'play' | 'type'>): string | null {
-  if (card.type === 'replay') return `${String(card.play['mine'] ?? 0)}-${String(card.play['theirs'] ?? 0)}`;
-  const { score, streak } = card.facts;
-  if (score !== undefined) return score.toLocaleString('en-US');
-  return streak !== undefined ? `x${streak.toLocaleString('en-US')}` : null;
-}
 
 type ArtCard = Pick<moments.MomentCard, 'type' | 'owner' | 'facts' | 'play'>;
 

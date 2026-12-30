@@ -23,8 +23,10 @@ const COLOR_NAMES: Readonly<Record<string, string>> = {
   ...Object.fromEntries(GUILD_UNLOCK_COLORS.map((u) => [u.color, u.name])),
 };
 
+export const colorName = (color: string): string => COLOR_NAMES[color] ?? color;
+
 /** Every emblem color with the guild level that unlocks it (1 for the stock ones). */
-const SWATCHES = [...GUILD_COLORS.map((color) => ({ color, level: 1 })), ...GUILD_UNLOCK_COLORS];
+export const SWATCHES = [...GUILD_COLORS.map((color) => ({ color, level: 1 })), ...GUILD_UNLOCK_COLORS];
 
 export type Emblem = Pick<platform.GuildEmblem, 'shape' | 'fg' | 'bg' | 'pattern' | 'itemId' | 'art'>;
 
@@ -55,7 +57,7 @@ function Swatches({ legend, value, other, level, onChange }: { readonly legend: 
         {SWATCHES.map(({ color, level: needs }) => {
           // The server refuses a locked color too; this only shows what the guild is working towards.
           const locked = needs > level && value !== color;
-          const name = COLOR_NAMES[color] ?? color;
+          const name = colorName(color);
           return (
             <label key={color} className={locked ? 'ac-pick ac-pick--locked' : 'ac-pick'} title={locked ? `${name}: unlocks at crew level ${needs}` : name}>
               {/* The two colors must differ, or the emblem would vanish into its banner. */}

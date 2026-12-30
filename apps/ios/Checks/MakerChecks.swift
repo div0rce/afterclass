@@ -157,4 +157,14 @@ func makerChecks(_ art: CharacterArt) {
     for look in book.starters.dropFirst(1).prefix(5) { steps.step(to: look) }
     for _ in 0 ..< 9 { steps.back() }
     check("undo goes back only as far as is kept", steps.now == book.starters[3] && !steps.canUndo)
+
+    // A save answered after the player left and came back must not take what they changed since.
+    let (sent, later) = (book.starters[0], book.starters[1])
+    MakerDraft.keep("Checks", sent)
+    MakerDraft.settle("checks", sent)
+    check("a saved draft is let go", MakerDraft.read("checks") == nil)
+    MakerDraft.keep("checks", later)
+    MakerDraft.settle("checks", sent)
+    check("a newer one is still there", MakerDraft.read("checks") == later)
+    MakerDraft.keep("checks", nil)
 }

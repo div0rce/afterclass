@@ -18,6 +18,7 @@ import type { UCompute } from './services/ucompute.js';
 import { fixedWeather, type WeatherSource } from './platform/weather.js';
 import tenantPlugin from './plugins/tenant.js';
 import tenantCorsPlugin from './plugins/tenant-cors.js';
+import { resolveAccount } from './auth/principal.js';
 import { makeIdentityPlugin, type IdentityResolver } from './plugins/identity.js';
 import { makeHealthRoutes, type ReadinessCheck } from './routes/health.js';
 import { makePixelRoutes } from './routes/pixels.js';
@@ -25,6 +26,7 @@ import { makeGameAdminRoutes, makeGameRoutes } from './routes/game.js';
 import { rulesLoader } from './services/game-facts.js';
 import { createGame, type Game } from './services/gameplay.js';
 import { makeWsRoutes } from './routes/ws.js';
+import { makeArcadeRoutes } from './routes/arcade.js';
 import { makeLiveRoutes } from './routes/live.js';
 import { makeSessionRoutes } from './routes/session.js';
 import { makeModerationRoutes } from './routes/moderation.js';
@@ -278,6 +280,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   const cookieSecure = opts.auth?.cookieSecure ?? true;
   await app.register(makeIdentityPlugin(resolver, { secure: cookieSecure, maxAgeSeconds: sessionTtlSeconds }));
   await app.register(makeHealthRoutes(opts.readinessChecks ?? []));
+  await app.register(makeArcadeRoutes());
 
   let platform: Platform | undefined;
   let sittings: Sittings | undefined;
@@ -379,7 +382,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       if (contracts.isViewSurface(game)) sittings?.signal(who, { kind: 'did', surface: game, did: 'duel.play' });
     });
     app.decorate('runDuels', duels.sweep);
-    await app.register(makeDuelRoutes(platform, duels));
+    await app.register(makeDuelRoutes(platform, duels, async (sessionId) => (resolver ? resolveAccount(resolver.store, resolver.memberships, sessionId) : null)));
     // The campus bracket (docs/BRACKET.md): behind its game registry entry; the listener closes ended rounds each minute.
     const campusBracket = createCampusBracket(platform);
     app.decorate('runBracket', campusBracket.sweep);

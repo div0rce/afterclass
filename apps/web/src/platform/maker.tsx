@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
 import { character, type platform } from '@quad/core';
 import { api } from './api';
 import { Face, Whole, picksOf, tileOf, type Over } from './character';
-import { BLINK, CHEER, GROUPS, SHUT, back, draft, keep, now, nudged, opened, parts, picked, step, type GroupKey, type Nudge, type Part, type Steps } from './maker-rules';
+import { BLINK, CHEER, GROUPS, SHUT, back, draft, keep, now, nudged, opened, parts, picked, settle, step, type GroupKey, type Nudge, type Part, type Steps } from './maker-rules';
 import { bleed } from './native';
 import { Sprite } from './pixels';
 import { Selfie } from './selfie';
@@ -260,6 +260,15 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
     return () => bleed(false);
   }, []);
 
+  // The way out works during a save. Whoever took it is somewhere else by the time the answer comes.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+
   function go(next: Steps): void {
     setProblem('');
     setSteps(next);
@@ -278,10 +287,10 @@ export function Maker({ player, title, lead, heading, onDone }: { readonly playe
       setProblem(res.message);
       return;
     }
-    keep(handle, null);
+    settle(handle, look);
     setCheer(true);
     await Promise.all([refresh(), wait(calm() ? 0 : CHEER_MS)]);
-    onDone();
+    if (here.current) onDone();
   }
 
   return (

@@ -10,6 +10,10 @@ on:
       - 'scripts/ios/**'
       - '.github/workflows/ios-pictures.yml'
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only these pictures, by name with commas between (swift-passing,swift-notifications). Empty: all of them.'
+        default: ''
 
 permissions:
   contents: read
@@ -23,7 +27,8 @@ jobs:
     name: iPhone app pictures
     # The Xcode and iOS a phone gets today: iOS draws the same bar differently for an app built with an older one.
     runs-on: xcode-27
-    timeout-minutes: 40
+    # About 130 pictures after ten minutes of building. A picture takes 13 seconds, and 28 on average on a day the Mac stalls (Dec 26).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -40,7 +45,7 @@ jobs:
 
       - name: Install
         run: |
-          brew install postgresql@17 redis > "$RUNNER_TEMP/brew.log" 2>&1 || { tail -n 30 "$RUNNER_TEMP/brew.log"; exit 1; }
+          brew install postgresql@17 redis ffmpeg > "$RUNNER_TEMP/brew.log" 2>&1 || { tail -n 30 "$RUNNER_TEMP/brew.log"; exit 1; }
           echo "$(brew --prefix postgresql@17)/bin" >> "$GITHUB_PATH"
           pnpm install --frozen-lockfile
           pnpm exec playwright install chromium
@@ -61,6 +66,7 @@ jobs:
       - name: Photograph the app
         env:
           IOS_PICTURES_IN_LOG: "1"
+          IOS_PICTURES_ONLY: ${{ inputs.only }}
         run: bash scripts/ios/pictures.sh ios-pictures
 
       - name: Keep the pictures
