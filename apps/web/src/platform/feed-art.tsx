@@ -293,11 +293,12 @@ export function QuietScene({ tomorrow = false }: { readonly tomorrow?: boolean }
 export function BoardScene({ other, ahead }: { readonly other: Who; readonly ahead: boolean }): ReactElement {
   const you = ahead ? 250 : 320;
   const them = ahead ? 320 : 250;
+  // Whoever is on the step stands left of the keys, which lie over the right edge.
   return (
     <Board>
-      <path d={`M0 ${H}V340H200V270H400V${H}Z`} fill="var(--fd-far)" />
-      {player(other, ahead ? 96 : 300, them - 60, 54, ahead ? 'plain' : 'glad')}
-      <You x={ahead ? 300 : 96} y={you - 60} r={54} mood="plain" look={ahead ? -1 : 1} className="fd-a-bob" />
+      <path d={`M0 ${H}V340H165V270H400V${H}Z`} fill="var(--fd-far)" />
+      {player(other, ahead ? 92 : 238, them - 60, 42, ahead ? 'plain' : 'glad')}
+      <You x={ahead ? 238 : 92} y={you - 60} r={42} mood="plain" look={ahead ? -1 : 1} className="fd-a-bob" />
     </Board>
   );
 }

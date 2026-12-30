@@ -42,6 +42,11 @@ const MOMENTS = [
   ['a winning hand', moment('m-quick', { game: 'quick', type: 'ghost', owner: { handle: 'W'.repeat(24), look: LOOK }, facts: { streak: 12 }, hook: { kind: 'streak', n: 12 } })],
   ['a match with seven throws left', moment('m-rps', { game: 'rps', type: 'replay', facts: { behind: 2 }, hook: { kind: 'comeback', behind: 2 }, play: { mine: 0, theirs: 2, need: 3, throws: 7 } })],
 ];
+// The place on Quad's board, from below the other player and from above: whoever is higher stands beside the keys.
+const RANKS = [
+  ['the next place up', { id: 'b-behind', kind: 'board', board: { id: 'quad.placed', name: 'Quad this week', unit: 'pixels' }, rank: 14, score: 90, gap: 3, ahead: false, other: PAL }],
+  ['the first place kept', { id: 'b-ahead', kind: 'board', board: { id: 'quad.placed', name: 'Quad this week', unit: 'pixels' }, rank: 1, score: 90, gap: 1, ahead: true, other: PAL }],
+];
 const TRIES = {
   'm-quick': { outcome: 'beat', tally: { tried: 1, beat: 1 }, reveal: { theirs: ['rock', 'scissors', 'paper'] } },
   'm-rps': { outcome: 'missed', tally: { tried: 21, beat: 2 }, reveal: { met: ['rock', 'scissors', 'paper', 'rock', 'paper', 'rock', 'rock'] } },
@@ -124,7 +129,7 @@ export const FLOWS = [
     path: '/feed',
     as: 'active',
     async walk({ page, settle, shoot }) {
-      await page.route('**/api/v1/feed/mix**', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { cards: MOMENTS.map(([, card], slot) => ({ ...card, slot })), next: null, opensAt: null } }) : route.fulfill({ status: 204 })));
+      await page.route('**/api/v1/feed/mix**', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { cards: [...MOMENTS, ...RANKS].map(([, card], slot) => ({ ...card, slot })), next: null, opensAt: null } }) : route.fulfill({ status: 204 })));
       // The daily one is refused: a try that was not stored keeps the reader on the card, told why.
       await page.route('**/api/v1/moments/m-daily/try', (route) => route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED', message: 'Too fast. Wait a moment and try again.' } } }));
       await page.route('**/api/v1/moments/*/try', (route) => route.request().url().includes('m-daily') ? route.fallback() : route.fulfill({ json: TRIES[route.request().url().split('/').at(-2)] ?? { outcome: 'open', tally: { tried: 0, beat: 0 } } }));
@@ -159,6 +164,10 @@ export const FLOWS = [
         await card.locator('.fx-met').waitFor({ timeout: 8000 });
         await settle(page);
         await shoot(`${name}, played`);
+      }
+      for (const [i, [name]] of RANKS.entries()) {
+        await onto(page.locator('.fd-card[data-kind="board"]').nth(i));
+        await shoot(name);
       }
     },
   },
