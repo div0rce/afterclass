@@ -37,8 +37,14 @@ struct ArcadeFront: View {
                 .onChange(of: router.tops[.arcade]) { withAnimation(still ? nil : .snappy) { reader.scrollTo(Self.top, anchor: .top) } }
                 #if DEBUG
                 .task {
-                    guard let at = Rehearsal.at, (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+                    guard let at = Rehearsal.at else { return }
+                    // The page has its parts once the games are here, and they stay put once the slot has its line.
+                    while floor.page == nil || !floor.slotAsked {
+                        guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
+                    }
+                    guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
                     reader.scrollTo(at, anchor: .top)
+                    Rehearsal.reached(at)
                 }
                 #endif
             }

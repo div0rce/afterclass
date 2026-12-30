@@ -270,8 +270,17 @@ for (const [name, ...args] of [
 ]) {
   await part(name, async () => {
     stop(PHONE);
+    // The app says when it is at the part of the page that was asked for: before that the picture is of the top.
+    const to = args[args.indexOf('-rehearse-at') + 1 || args.length];
+    const there = path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'at.txt');
+    const came = () => existsSync(there) && readFileSync(there, 'utf8') === to;
+    rmSync(there, { force: true });
     simctl('launch', PHONE, BUNDLE, '-rehearse-open', '/arcade', '-rehearse-session', ...args);
     await sleep(9000);
+    for (const end = Date.now() + 45000; to && !came() && Date.now() < end;) await sleep(500);
+    if (to && !came()) bad.push(`${name}: the page never got to its ${to}, so the picture is of its top`);
+    // What was scrolled to is drawn, and a deal asked for on the ticket is answered.
+    if (to) await sleep(3000);
     const file = path.join(OUT, `${name}.png`);
     simctl('io', PHONE, 'screenshot', file);
     inLog(file, 1400);

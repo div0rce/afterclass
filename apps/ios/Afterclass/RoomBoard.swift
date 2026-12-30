@@ -35,15 +35,6 @@ final class RoomBoardView: UIView {
     /// The view stepped back, or came home by itself.
     var stepped: (Bool) -> Void = { _ in }
 
-    /// Everything a picture of the board is made of.
-    private struct Shot: Equatable {
-        /// Whose room, and which term's.
-        let room: String
-        let scene: Room.Scene
-        let around: Room.Around
-        let sky: Sky
-    }
-
     private let backdrop = BackdropView()
     /// The drawing: a point to a cell, from the room's back corner. The camera moves and sizes it.
     private let world = CALayer()
@@ -55,8 +46,8 @@ final class RoomBoardView: UIView {
     private var play: Room.Play?
     private var home: Room.Home?
     /// The last shot asked for, and the one on the glass.
-    private var wanted: Shot?
-    private var shown: Shot?
+    private var wanted: Room.Shot?
+    private var shown: Room.Shot?
     private var painting = false
     private let painter = RoomPainter()
 
@@ -118,8 +109,7 @@ final class RoomBoardView: UIView {
     }
 
     private func ask(_ scene: Room.Scene, _ home: Room.Home) {
-        let name = home.mine && home.keptOn == nil ? "" : "\(home.owner.handle) \(home.keptOn ?? "")"
-        let shot = Shot(room: name, scene: scene, around: Room.Around(home, plain: SkyArt.kept.plain, person: RoomCast.whole), sky: home.sky)
+        let shot = Room.Shot(home, scene, Room.Around(home, plain: SkyArt.kept.plain, person: RoomCast.whole))
         if shot == wanted { return }
         wanted = shot
         start()
@@ -136,6 +126,12 @@ final class RoomBoardView: UIView {
         painting = true
         defer { painting = false }
         while let shot = wanted, shot != shown {
+            // The sun and the moon are not in the picture, so nothing is painted for them.
+            if shown?.painted(as: shot) == true {
+                shown = shot
+                outside(shot)
+                continue
+            }
             let grain = grain(shot)
             let made = await painter.paint(shot.scene, shot.around, grain: grain, heads: RoomCast.heads(shot.around))
             put(shot, made)
@@ -143,12 +139,12 @@ final class RoomBoardView: UIView {
     }
 
     /// Pixels to a cell: as many as the screen has for one when the room is at rest, in pairs, since a piece is drawn twice as fine as the room.
-    private func grain(_ shot: Shot) -> Int {
+    private func grain(_ shot: Room.Shot) -> Int {
         let k = Room.fit(Room.Size(w: bounds.width, h: bounds.height), Room.World(shot.scene.layout))
         return min(6, max(4, Int((k * traitCollection.displayScale / 2).rounded()) * 2))
     }
 
-    private func put(_ shot: Shot, _ made: RoomPainter.Made) {
+    private func put(_ shot: Room.Shot, _ made: RoomPainter.Made) {
         let was = shown
         shown = shot
         if was?.scene.see != shot.scene.see, was?.room == shot.room, !still {
@@ -171,11 +167,15 @@ final class RoomBoardView: UIView {
             fill(floors, made.floors)
             fill(above, made.above)
         }
-        backdrop.show(look: shot.around.hall, depth: Int(shot.around.depth * Room.tile), under: shot.around.under, homes: Set(shot.around.below.keys), sky: shot.sky, still: still)
+        outside(shot)
         CATransaction.commit()
         settle(was)
         if was == nil { ready() }
         if was?.scene.standing.map(\.itemId) != shot.scene.standing.map(\.itemId) { UIAccessibility.post(notification: .layoutChanged, argument: nil) }
+    }
+
+    private func outside(_ shot: Room.Shot) {
+        backdrop.show(look: shot.around.hall, depth: Int(shot.around.depth * Room.tile), under: shot.around.under, homes: Set(shot.around.below.keys), sky: shot.sky, still: still)
     }
 
     private func lay(_ sheet: RoomPainter.Picture, on layer: CALayer) {
@@ -221,7 +221,7 @@ final class RoomBoardView: UIView {
     }
 
     /// The board for the shot on the glass. A new size keeps the view where it was, a new room has it travel there.
-    private func settle(_ was: Shot?) {
+    private func settle(_ was: Room.Shot?) {
         guard let shown, bounds.width > 0 else { return }
         let around = shown.around
         let made = Room.Board(

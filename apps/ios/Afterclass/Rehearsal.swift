@@ -22,6 +22,11 @@ import WebKit
 
 enum Rehearsal {
     static var at: String? { UserDefaults.standard.string(forKey: "rehearse-at") }
+    /// The page is at that part of it. Said in a file of the app's own, so no picture is taken before (Dec 27: the shelf's and
+    /// the foot's were both of the top).
+    static func reached(_ part: String) {
+        try? part.write(to: URL.documentsDirectory.appending(path: "at.txt"), atomically: true, encoding: .utf8)
+    }
 
     /// The one card asked for, and the one after it.
     static var cards: [ReelCard]? {

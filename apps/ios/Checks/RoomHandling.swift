@@ -106,6 +106,22 @@ private func building(_ mine: Room.Home, _ friend: Room.Home) {
     check("three sheets stand over it, the room at the top two storeys up", made.above.count == 3 && made.above[1].from.y == Room.paint(around.ghost ?? Room.Scene()).sheet.from.y - 2 * Room.storey)
     let own = Room.Around(mine, plain: hall) { _ in person }
     check("over the viewer's own room there is only sky", own.ghost == nil && Room.paint(own) { _ in nil }.above.isEmpty && Room.paint(own) { _ in nil }.floors.count == own.below.count && own.below.count == 2)
+    func shot(_ home: Room.Home, _ change: (inout Room.Scene) -> Void = { _ in }) -> Room.Shot {
+        var scene = home.scene(person: person, icons: [:])
+        change(&scene)
+        return Room.Shot(home, scene, Room.Around(home, plain: hall) { _ in person })
+    }
+    func under(_ home: Room.Home, _ sky: String) -> Room.Home {
+        var home = home
+        home.sky = try! JSONDecoder().decode(Sky.self, from: Data(sky.utf8))
+        return home
+    }
+    let night = under(mine, #"{"season":"winter","light":"night","weather":"clear","moon":{"at":0.4,"phase":0.5}}"#)
+    let later = under(mine, #"{"season":"winter","light":"night","weather":"clear","moon":{"at":0.41,"phase":0.5}}"#)
+    let snow = under(mine, #"{"season":"winter","light":"night","weather":"snow","moon":{"at":0.4,"phase":0.5}}"#)
+    check("a moon a little further on is another sky over the same picture", shot(later) != shot(night) && shot(later).painted(as: shot(night)))
+    check("snow past the window is painted", !shot(snow).painted(as: shot(night)))
+    check("so is a piece in hand, and a friend's room", !shot(night) { $0.picked = "bed" }.painted(as: shot(night)) && !shot(friend).painted(as: shot(night)))
     check("a building that did not change is the same building", Room.Around(mine, plain: hall) { _ in person } == own && around != own)
 }
 
