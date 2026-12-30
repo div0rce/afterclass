@@ -154,6 +154,20 @@ describe('the arcade in the iPhone app', () => {
     expect(shots).toContain('path.join(OUT, `${name}.png`)');
   });
 
+  it('photographs a part of the page only once the app has scrolled to it', () => {
+    // Dec 27: scrolled after a fixed five seconds, a page still on its way had no shelf and no foot, and both pictures were of its top.
+    const app = swift('Arcade');
+    const shots = read('../../../../scripts/ios/pictures.mjs').split('for (const [name, ...args] of [')[1]?.split('\n}')[0] ?? '';
+    const parts = [...shots.matchAll(/'-rehearse-at', '(\w+)'/g)].map((m) => m[1]!);
+    expect(new Set(parts)).toEqual(new Set(['shelf', 'foot', 'slot']));
+    for (const part of parts) expect(app).toContain(`.id("${part}")`);
+    expect(app).toMatch(/while floor\.page == nil \|\| !floor\.slotAsked \{[\s\S]*?reader\.scrollTo\(at, anchor: \.top\)\n\s*Rehearsal\.reached\(at\)/);
+    // The run forgets the last picture's word before the app starts, waits for this one's, and fails without it.
+    expect(shots).toMatch(/rmSync\(there, \{ force: true \}\);\n\s*simctl\('launch'/);
+    expect(shots).toContain('if (to && !came()) bad.push(');
+    expect(swift('Rehearsal')).toContain('appending(path: "at.txt")');
+  });
+
   it('counts the campus standing being shown, as the page does', () => {
     const cards = [...read('rivalry.tsx').matchAll(/<SurfaceView id="([^"]+)"/g)].map((m) => m[1]);
     expect(cards).toEqual(['card.rivalry']);
