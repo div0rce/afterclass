@@ -2181,6 +2181,16 @@ try {
     const said = await text(card.locator('.fd-line'));
     check(`${size}: the try is judged against the hand really locked, and says how it went`, size === 'phone' ? said === `You ended @${holder}'s streak.` : said === `@${holder} holds.`, said);
     await shots(reel, `moment-${size}-played`);
+    if (size === 'phone') {
+      // The one who won has a run: its sticker is pinned to the reel, which is a narrow column on a wide screen.
+      for (const [name, at] of [['desktop', SIZES.desktop], ['phone', SIZES.phone]]) {
+        await reel.setViewportSize(at);
+        await sleep(300);
+        const [run, column] = [await reel.locator('.fx-run').boundingBox(), await reel.locator('.fd').boundingBox()];
+        const on = run !== null && column !== null && run.x >= column.x && run.x + run.width <= column.x + column.width && run.y >= column.y;
+        check(`the run's sticker is on the reel (${name})`, on, JSON.stringify({ run, column }));
+      }
+    }
     const [row] = await sql('SELECT t.outcome FROM moment_tries t JOIN "User" u ON u.id = t.user_id WHERE t.moment_id = $1 AND u."publicHandle" = $2', [`mom${run}`, reader]);
     check(`${size}: the try is stored as it was told`, row?.outcome === (size === 'phone' ? 'beat' : 'missed'), row?.outcome);
     check(`${size}: a second try is refused`, (await context.request.post(`${WEB}/api/v1/moments/mom${run}/try`, { data: { moves: ['paper', 'paper', 'paper'] } })).status() === 404);

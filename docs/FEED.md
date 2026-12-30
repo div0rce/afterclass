@@ -206,7 +206,7 @@ A reel that answers a thumb feels alive; one that does not feels like a page. Ev
 
 ### 7.11 The run and the next card
 
-- **A run** is how many calls and quick matches the reader has got right in a row this visit. A miss or a lost match sets it back to zero; a vote or a drawn match leaves it as it is. It shows as a sticker on the reel's top corner from the first one, with pips to the next mark (3, 5, 10, 15, 20, 30, then every ten). It is counted on the page from results the reader has just been shown, lives for the visit and is stored nowhere: it is no streak, closing the page costs nothing that is kept, and it pays nothing.
+- **A run** is how many calls and quick matches the reader has got right in a row this visit. A miss or a lost match sets it back to zero; a vote or a drawn match leaves it as it is. It shows as a sticker on the top corner of the reel (the column of cards, not the page, on a wide screen) from the first one, with pips to the next mark (3, 5, 10, 15, 20, 30, then every ten). It is counted on the page from results the reader has just been shown, lives for the visit and is stored nowhere: it is no streak, closing the page costs nothing that is kept, and it pays nothing.
 - **The next card comes by itself** 1.8 seconds after a card is played (`AUTO_MS`), with a thin line across the card's foot showing the time left. Touching the card stops it. It never moves a card that was not played, never starts a game, and is off with reduce motion.
 - **One switch, "Next card by itself"**, beside Sound, kept on the device (`ac.feed.auto`). Off, a played card shows a "Next" key instead.
 
