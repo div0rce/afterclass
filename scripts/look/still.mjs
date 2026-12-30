@@ -19,29 +19,23 @@ function stillTheClocks() {
     [/\/r\/[0-9A-Z]{2,}/g, (m) => `/r/${'0'.repeat(m.length - 3)}`],
     [/\blocalhost:\d{2,5}/g, 'localhost'], // the port this stack happens to run on
   ];
-  const ruled = (text) => rules.reduce((said, [pattern, to]) => said.replace(pattern, to), text);
-  // Only what changed is written: writing the same words again would wake the watch below without end.
+  // A <time> is a clock or a date by its own word, however its pieces are nested. One write says both, so a page already stilled is left alone.
+  const ruled = (text, el) => {
+    const said = rules.reduce((so, [pattern, to]) => so.replace(pattern, to), text);
+    return el?.closest('time') ? said.replace(/\d+/g, '00') : said;
+  };
   const words = () => {
     const walker = document.createTreeWalker(document.body, 4);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (!/\d|just now/i.test(node.nodeValue) || node.parentElement?.closest('script, style, [data-look="live"]')) continue;
-      const text = ruled(node.nodeValue);
+      // Text by text: writing a whole element would flatten a countdown's boxes into one line of words.
+      const text = ruled(node.nodeValue, node.parentElement);
       if (text !== node.nodeValue) node.nodeValue = text;
-    }
-    // A <time> is a clock or a date by its own word, however its pieces are nested.
-    for (const el of document.body.querySelectorAll('time')) {
-      if (el.closest('[data-look="live"]')) continue;
-      // Text by text: writing the whole element would flatten a countdown's boxes into one line of words.
-      const pieces = document.createTreeWalker(el, 4);
-      for (let node = pieces.nextNode(); node; node = pieces.nextNode()) {
-        const text = node.nodeValue.replace(/\d+/g, '00');
-        if (text !== node.nodeValue) node.nodeValue = text;
-      }
     }
     // A framework writes "5h 18m 21s" as several pieces of text in one element: read them as the one line they are.
     for (const el of document.body.querySelectorAll('*')) {
       if (el.childNodes.length < 2 || el.childElementCount > 0 || !/\d/.test(el.textContent) || el.closest('script, style, [data-look="live"]')) continue;
-      const text = ruled(el.textContent);
+      const text = ruled(el.textContent, el);
       if (text !== el.textContent) el.textContent = text;
     }
   };
@@ -56,7 +50,10 @@ function stillTheClocks() {
     if (value !== input.value) input.value = value;
   }
   if (!window.lookStill) {
-    window.lookStill = new MutationObserver(words);
+    window.lookStill = new MutationObserver((changes, watch) => {
+      words();
+      watch.takeRecords(); // its own writes are no news: they would wake it without end
+    });
     window.lookStill.observe(document.body, { characterData: true, childList: true, subtree: true });
   }
   return before - boxes();
@@ -98,7 +95,7 @@ export const liftTheMouse = (page) => page.mouse.move(-10, -10);
 export async function holdsStill(browser) {
   const page = await browser.newPage({ viewport: { width: 300, height: 200 } });
   try {
-    await page.setContent('<style>button{position:absolute;inset:80px 20px;background:#fff}button:hover{background:#f00}</style><time>9 days <b>59</b></time><p>Ends in 9:59</p><button>Next</button>');
+    await page.setContent('<style>button{position:absolute;inset:80px 20px;background:#fff}button:hover{background:#f00}</style><time>9 days <b>59</b></time><p>Ends in 9:59</p><time>just now</time><time>5 minutes ago</time><time>5<!-- --> minutes ago</time><button>Next</button>');
     await page.evaluate(() => {
       let n = 0;
       window.setInterval(() => {
@@ -116,6 +113,8 @@ export async function holdsStill(browser) {
     const { steady } = await steadyShot(take, () => new Promise((done) => setTimeout(done, 20)), { same: 5, most: 5 });
     if (!steady) throw new Error('the look check cannot hold a ticking clock still (scripts/look/still.mjs)');
     if ((await page.locator('button:hover').count()) > 0) throw new Error('the look check leaves the mouse on the page (scripts/look/still.mjs)');
+    const said = await page.locator('time').allTextContents();
+    if (said.join() !== '00 days 00,00 minutes ago,00 minutes ago,00 minutes ago') throw new Error(`the look check stills a clock as "${said.join()}" (scripts/look/still.mjs)`);
     await letGo(page);
     await page.waitForFunction(() => document.querySelector('b').textContent !== '00', undefined, { timeout: 2000 });
   } finally {
