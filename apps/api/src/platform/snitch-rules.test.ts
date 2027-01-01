@@ -115,6 +115,6 @@ describe('Snitch', () => {
   it('asks for nothing with a drink, a touch or a lie that hurts in it, in few enough words', () => {
     expect(new Set(n.MISSIONS).size).toBe(n.MISSIONS.length);
     for (const m of n.MISSIONS) expect(m.length, m).toBeLessThanOrEqual(60);
-    expect(n.MISSIONS.filter((m) => /drink|drunk|beer|shot|kiss|touch|hit|steal/i.test(m))).toEqual([]);
+    expect(n.MISSIONS.filter((m) => /drink|drunk|beer|shot|kiss|touch|hit|steal|high.?five|fist.?bump|hug|handshake|shake hands|hold hands|poke|tickle|pinch|lean on|piggyback/i.test(m))).toEqual([]);
   });
 });

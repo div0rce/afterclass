@@ -11,6 +11,25 @@ import { useServerNow } from './passback-clock';
 export type Room = party.RoomView;
 export type Move = (move: unknown) => Promise<string>;
 
+/**
+ * A key that answers the moment a finger lands, and still answers a keyboard, a switch or a screen reader, which
+ * only ever click. The click that ends a finger's own press is not a second one.
+ */
+export function useAtOnce(act: () => void): { readonly onPointerDown: () => void; readonly onClick: (e: { readonly detail: number }) => void } {
+  const landed = useRef(false);
+  return {
+    onPointerDown: () => {
+      landed.current = true;
+      act();
+    },
+    onClick: (e) => {
+      const again = landed.current && e.detail > 0;
+      landed.current = false;
+      if (!again) act();
+    },
+  };
+}
+
 /** Whole seconds left, never below nothing. */
 export const seconds = (ms: number): number => Math.max(0, Math.ceil(ms / 1000));
 

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { party } from '@quad/core';
 import { feel } from './feed-juice';
 import { useServerNow } from './passback-clock';
-import { People, Throwable, type Move, type Room } from './pregame-kit';
+import { People, Throwable, type Move, type Room, useAtOnce } from './pregame-kit';
 
 type View = party.project.DueView;
 type You = NonNullable<View['you']>;
@@ -165,6 +165,11 @@ function Pips({ have }: { readonly have: number }): ReactElement {
 function Submit({ room, view, you, move }: { readonly room: Room; readonly view: View; readonly you: You; readonly move: Move }): ReactElement {
   const now = useServerNow(room.now, 200);
   const sent = view.group[you.seat]?.pressed ?? false;
+  const press = useAtOnce(() => {
+    if (sent) return;
+    feel('mark');
+    void move({ t: 'submit' });
+  });
   return (
     <div className="gk du du--submit">
       <span className="du-clock" role="timer" data-look="live">
@@ -175,12 +180,7 @@ function Submit({ room, view, you, move }: { readonly room: Room; readonly view:
         type="button"
         className="du-submit"
         disabled={sent}
-        onPointerDown={() => {
-          if (sent) return;
-          feel('mark');
-          void move({ t: 'submit' });
-        }}
-        onKeyDown={(e) => e.key === 'Enter' && !e.repeat && void move({ t: 'submit' })}
+        {...press}
       >
         Submit
       </button>

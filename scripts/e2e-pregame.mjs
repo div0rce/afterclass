@@ -210,8 +210,17 @@ export async function walkPregame(t) {
     await p.getByRole('button', { name: `Throw it to @${handles[left.of]}` }).click();
     await Promise.all(phones.map((q) => q.locator('.du-submit').waitFor()));
     await fits(p, 'due submit');
-    await Promise.all(phones.map((q) => q.locator('.du-submit').dispatchEvent('pointerdown')));
+    // One with the space bar and one the way a screen reader does it; the rest with a finger. A press is one press.
+    const sends = [];
+    phones.forEach((q) => q.on('request', (r) => r.url().endsWith('/move') && sends.push(r.postData())));
+    await phones[0].locator('.du-submit').focus();
+    const tapped = (el) => {
+      el.dispatchEvent(new globalThis.PointerEvent('pointerdown', { bubbles: true }));
+      el.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true, detail: 1 }));
+    };
+    await Promise.all(phones.map((q, i) => (i === 0 ? q.keyboard.press('Space') : i === 1 ? q.locator('.du-submit').evaluate((el) => el.click()) : q.locator('.du-submit').evaluate(tapped))));
     check('everybody pressing at once hands it in', (await phase('grade')) === 'grade' && (await now()).grades[0] !== 'F', JSON.stringify((await now()).grades));
+    check('each of them pressed once', sends.length === phones.length, String(sends.length));
     await host.locator('.du-paper').waitFor();
     await fits(host, 'due grade');
     await turnTo((x, at) => Object.assign(x, { round: 4, grades: ['A', 'B', 'C', 'D', 'F'], endsAt: at - 1 }));

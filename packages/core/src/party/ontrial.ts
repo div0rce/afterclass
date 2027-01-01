@@ -190,7 +190,8 @@ export const ontrial: PartyGame<TrialState> = {
   /** A case that loses one of its three people is called again with the next person in their place. */
   drop(s, userId, at) {
     const at_ = s.order.indexOf(userId);
-    const votes = Object.fromEntries(Object.entries(s.votes).filter(([p]) => p !== userId));
+    // A verdict that is in has paid its points, so the votes that made it stay, whoever leaves after.
+    const votes = s.phase === 'verdict' ? s.votes : Object.fromEntries(Object.entries(s.votes).filter(([p]) => p !== userId));
     const left = { ...s, players: s.players.filter((p) => p !== userId), order: s.order.filter((p) => p !== userId), votes };
     // Cases already called keep their number: one fewer before this one, one fewer to come, or neither.
     const now = at_ < s.cases ? { ...left, cases: s.cases - 1, n: at_ < s.n - 1 ? s.n - 1 : s.n } : left;

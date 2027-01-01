@@ -48,6 +48,17 @@ describe('On Trial', () => {
     expect(g.tick(s, s.endsAt)).toMatchObject({ phase: 'verdict', scores: {}, walked: { [accused]: true } });
   });
 
+  it('keeps a verdict that is in, whoever leaves while it is on the screen', () => {
+    const s = vote(until(begin(), 'vote'), [true, true, false]);
+    const said = g.view(s, null, name) as V;
+    expect(said.verdict).toEqual({ guilty: true, yes: 2, no: 1 });
+    for (const p of s.players) expect((g.view(g.drop(s, p, s.endsAt - 1), null, name) as V).verdict).toEqual(said.verdict);
+    // Before it is in, a vote still goes with whoever cast it.
+    const open = until(begin(), 'vote');
+    const voter = jury(open)[0]!;
+    expect(g.drop(g.move(open, voter, { t: 'vote', guilty: true }, open.endsAt - 1)!, voter, open.endsAt - 1).votes).toEqual({});
+  });
+
   it('only lets the jury vote, once, and keeps the count to itself until it is in', () => {
     let s = until(begin(), 'vote');
     for (const p of [s.now.accused, s.now.roast, s.now.defend, 'x']) expect(g.move(s, p, { t: 'vote', guilty: true }, 1)).toBeNull();

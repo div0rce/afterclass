@@ -32,7 +32,7 @@ export const MISSIONS: readonly string[] = [
   'Get somebody to sing one line of a song',
   'Sit in three different seats',
   'Call somebody by the wrong name and keep going',
-  'Get a high five for no reason',
+  'Give a ten second speech about nothing',
   'Tell the same story twice',
   'Whisper something to somebody that is not a secret',
   'Get somebody to stand up',

@@ -10,7 +10,7 @@ import { getTenantBySlug } from '@quad/config';
 import { feel } from './feed-juice';
 import { useServerNow } from './passback-clock';
 import { usePlayer } from './player';
-import { Countdown, type Move, type Room } from './pregame-kit';
+import { Countdown, type Move, type Room, useAtOnce } from './pregame-kit';
 
 type View = party.stops.WrongStopView;
 type Duty = party.stops.Duty;
@@ -276,16 +276,12 @@ function List({ view }: { readonly view: View }): ReactElement {
 }
 
 function Horn({ move }: { readonly move: Move }): ReactElement {
+  const press = useAtOnce(() => {
+    feel('mark');
+    void move({ t: 'honk' });
+  });
   return (
-    <button
-      type="button"
-      className="rs-horn"
-      onPointerDown={() => {
-        feel('mark');
-        void move({ t: 'honk' });
-      }}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && void move({ t: 'honk' })}
-    >
+    <button type="button" className="rs-horn" {...press}>
       <b>Honk</b>
     </button>
   );
