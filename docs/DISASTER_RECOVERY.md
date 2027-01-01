@@ -28,9 +28,9 @@ DR ensures Quad's **permanence promise survives disasters** (`PRIN-PERMANENCE`).
 - **Secrets:** **metadata/rotation posture only**: secrets live in the secrets manager (`DEPLOYMENT.md`), never in backups in plaintext; DR documents how to re-provision, not the secrets themselves.
 
 ## 5a. Where the backups live today (operator host)
-Production runs on one home machine (`deploy/host/README.md`). Its 2 TB hard drive holds Ubuntu on one partition; the rest of that drive and the machine's NVMe drive are BitLocker-encrypted Windows that Ubuntu does not use. **Every backup is on the same disk as the production database:** the nightly `pg_dump` files (`~/quad/backups`, 14 days), the weekly base backups (`~/quad/base`, newest 2) and the WAL archive (`~/quad/wal`, each finished segment gzipped by the health check). Nothing is copied off the machine. That one disk filling is itself an outage: on 2026-12-11 the uncompressed WAL archive (118 GB in 11 days) filled it and Postgres stopped for about 17 hours. The health check now compresses the archive and emails below 10% free (`deploy/host/README.md`).
+Production runs on one home machine (`deploy/host/README.md`). Its 2 TB hard drive holds Ubuntu on one partition; the rest of that drive and the machine's NVMe drive are BitLocker-encrypted Windows that Ubuntu does not use. **Every backup is on the same disk as the production database:** the nightly `pg_dump` files (`~/quad/backups`, 14 days), the weekly base backups (`~/quad/base`, newest 2) and the WAL archive (`~/quad/wal`, each finished segment gzipped by the health check). One thing leaves the machine: the encrypted copy on the operator's Mac described below. That one disk filling is itself an outage: on 2026-12-11 the uncompressed WAL archive (118 GB in 11 days) filled it and Postgres stopped for about 17 hours. The health check now compresses the archive and emails below 10% free (`deploy/host/README.md`).
 
-**Owner decision, 2026-12-06:** backups stay on that disk. The risk below is accepted.
+**Owner decision, 2026-12-31**, after programs on the host had kept crashing in a way that points to failing hardware: a small encrypted copy of the newest nightly dump is also kept on the operator's Mac, every couple of days. It replaces the decision of 2026-12-06 to keep backups on that disk only. The table is about the backups on the host itself.
 
 | Protects against | Does not protect against |
 | --- | --- |
@@ -38,7 +38,14 @@ Production runs on one home machine (`deploy/host/README.md`). Its 2 TB hard dri
 | A data mistake (a wrong delete or update): restore a dump, or recover to a point in time from the base backup + WAL | Theft of the machine, fire, flood or a power surge that destroys it |
 | Corruption that a restore exposes: the weekly restore check (§8a) restores the newest dump and compares it with live | Anything that wipes or encrypts the whole Ubuntu partition (ransomware, a mistaken reformat) |
 
-Revisit this decision before real money or a second school depends on the data: an encrypted off-machine copy of the nightly dump and the WAL is the upgrade.
+**The copy on the Mac** is `deploy/mac/pull-backup.sh`, started by launchd every four hours while the Mac is awake; it copies when its newest copy is about two days old. The dump is encrypted on its way to the disk (AES-256, a key made on the Mac and kept only in its login keychain), read back and compared with the host's checksum before it counts, and only the newest two stay, in `~/Library/Application Support/Afterclass Backups`, never more than 50 MB together. It reads one dump on the host and writes nothing there. A failed run is in the `log` beside the copies; with no fresh copy for six days the Mac shows a notification. What it cannot do: recover the last day or two before a loss, or help if the Mac and the host are lost together.
+
+- Set up: write `SSH_HOST=<a host in ~/.ssh/config>` to `settings` in that folder, then `bash deploy/mac/pull-backup.sh install`.
+- Look: `pull-backup.sh status`. Stop: `pull-backup.sh uninstall` (the copies stay).
+- Restore when the host is gone: `pull-backup.sh restore <copy> <new file>`, then hand that file to `pg_restore` as in §8a step 4. It is readable player data: delete it afterwards.
+- `bash deploy/mac/pull-backup.test.sh` walks it against a stand-in host and keychain (CI runs it).
+
+Before real money or a second school depends on the data, revisit this: a daily off-machine copy of the nightly dump and the WAL that needs no one's laptop awake is the upgrade.
 
 ## 6. Restore Strategy
 1. **Restore Postgres** (event log + audit + relational data) to target RPO.

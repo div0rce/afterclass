@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Keeps an encrypted copy of production's newest nightly dump on the operator's Mac, so losing the
+# operator host's one disk does not lose everything (docs/DISASTER_RECOVERY.md §5a). Runs on the Mac,
+# bash 3.2 and its own openssl; launchd calls it a few times a day and it copies every second day.
+#   pull-backup.sh run                copy if the newest copy is older than two days
+#   pull-backup.sh run --now          copy now
+#   pull-backup.sh status             what is here
+#   pull-backup.sh restore <copy> <new file>   decrypt one, checked, to hand to pg_restore
+#   pull-backup.sh install | uninstall          the launchd job (uninstall leaves the copies)
+# Settings, in <folder>/settings: SSH_HOST, a host in ~/.ssh/config that reaches the operator host
+# without a question; READY, optionally, a command that fails when a sign-in is needed first.
+set -euo pipefail
+umask 077
+D="${AFTERCLASS_BACKUP_DIR:-$HOME/Library/Application Support/Afterclass Backups}"
+KEEP=2                 # copies that stay
+EVERY_HOURS=44         # under two days, so a check that comes a little early still counts
+MAX_MB=50              # the folder never grows past this
+STALE_DAYS=6           # say something when the newest copy is older
+OPENSSL="${OPENSSL:-/usr/bin/openssl}"
+JOB=lol.afterclass.backup
+SERVICE="Afterclass backup"
+NAME='^quad-[0-9]{8}-[0-9]{6}\.dump$'
+
+say() { echo "$(date '+%Y-%m-%d %H:%M') $*"; }
+copies() { find "$D" -maxdepth 1 -name 'quad-*.dump.enc' 2> /dev/null | sort; }
+newest() { copies | tail -1; }
+age_hours() { # file
+  local at; at=$(stat -c %Y "$1" 2> /dev/null || stat -f %m "$1")
+  echo $((($(date +%s) - at) / 3600))
+}
+notify() { # once a day at most
+  local mark="$D/.told"
+  [ ! -f "$mark" ] || [ "$(age_hours "$mark")" -ge 24 ] || return 0
+  touch "$mark"
+  osascript -e "display notification \"$1\" with title \"Afterclass backup\"" > /dev/null 2>&1 || true
+}
+fail() {
+  say "FAILED $*" >&2
+  local last; last=$(newest)
+  if [ -n "$last" ] && [ "$(age_hours "$last")" -ge $((STALE_DAYS * 24)) ]; then
+    notify "No fresh copy of Afterclass for $STALE_DAYS days or more. Ask Claude to look at it."
+  fi
+  exit 1
+}
+# The key is made by install and lives in the login keychain only: not in the folder, not on the host.
+key() { security find-generic-password -s "$SERVICE" -w 2> /dev/null; }
+# It goes in on a file descriptor, never on a command line that ps shows.
+crypt() {
+  local k; k=$(key) || return 1
+  [ -n "$k" ] || return 1
+  "$OPENSSL" enc "$@" -aes-256-cbc -pbkdf2 -iter 300000 -salt -pass fd:3 3<<< "$k"
+}
+sha() { shasum -a 256 | cut -d' ' -f1; }
+
+settings() {
+  [ -f "$D/settings" ] || fail "no settings in $D"
+  # shellcheck source=/dev/null
+  . "$D/settings"
+  [ -n "${SSH_HOST:-}" ] || fail "SSH_HOST is not set"
+}
+host() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$SSH_HOST" "$1" < /dev/null; }
+
+run() {
+  settings
+  local last meta name size sum out part="$D/unfinished"
+  last=$(newest)
+  if [ "${1:-}" != --now ] && [ -n "$last" ] && [ "$(age_hours "$last")" -lt "$EVERY_HOURS" ]; then return 0; fi
+  # Two at once would write one file. A lock older than an hour is a run that died.
+  [ ! -d "$D/.lock" ] || [ "$(age_hours "$D/.lock")" -lt 1 ] || rmdir "$D/.lock"
+  mkdir "$D/.lock" 2> /dev/null || { say "another run is going"; return 0; }
+  trap 'rmdir "$D/.lock" 2> /dev/null || true' EXIT
+  [ -z "${READY:-}" ] || bash -c "$READY" > /dev/null 2>&1 || fail "the way to the host needs a sign-in"
+  [ -n "$(key || true)" ] || fail "the key is not in the keychain"
+
+  meta=$(host 'cd ~/quad/backups && f=$(ls -1 quad-*.dump | sort | tail -1) && echo "$f $(stat -c %s "$f") $(sha256sum "$f" | cut -d" " -f1)"') || fail "the host did not answer"
+  read -r name size sum <<< "$meta"
+  # What the host says becomes a file name and a command: nothing but a dump's own name passes.
+  [[ "$name" =~ $NAME && "$size" =~ ^[0-9]+$ && "$sum" =~ ^[0-9a-f]{64}$ ]] || fail "the host's answer is not a dump"
+  [ $((size * (KEEP + 1))) -le $((MAX_MB * 1024 * 1024)) ] || fail "the dump is $((size / 1048576)) MB: $KEEP copies no longer fit in $MAX_MB MB"
+  out="$D/$name.enc"
+  [ ! -f "$out" ] || fail "the host has no dump newer than $name"
+
+  # Encrypted on its way to the disk: the readable dump is never a file on this Mac. An unfinished
+  # copy stays under one name, which the next run writes over.
+  host "cat ~/quad/backups/$name" | crypt -e > "$part" || fail "the copy broke off"
+  [ "$(crypt -d -in "$part" 2> /dev/null | sha)" = "$sum" ] || fail "the copy does not read back"
+  echo "$sum" > "$out.sha256"
+  mv "$part" "$out"
+  # Older copies go only after a good new one.
+  copies | awk -v keep="$KEEP" '{ f[NR] = $0 } END { for (i = 1; i <= NR - keep; i++) print f[i] }' | while IFS= read -r old; do rm -f "$old" "$old.sha256"; done
+  say "copied $name ($((size / 1024)) KB); $(copies | wc -l | tr -d ' ') kept"
+}
+
+restore() { # copy, new file
+  local from="$1" to="$2"
+  [ -f "$from" ] && [ -n "$to" ] || fail "restore <copy> <new file>"
+  [ ! -e "$to" ] || fail "$to is already there"
+  [ "$(crypt -d -in "$from" 2> /dev/null | sha)" = "$(cat "$from.sha256")" ] || fail "it does not open, or it is not the dump that was copied"
+  crypt -d -in "$from" > "$to"
+  say "restored to $to: readable player data, delete it when done"
+}
+
+status() {
+  copies | while IFS= read -r f; do echo "$(basename "$f") $(($(wc -c < "$f") / 1024)) KB, $(age_hours "$f") hours old"; done
+  du -sh "$D" | cut -f1
+}
+
+install() {
+  local plist="$HOME/Library/LaunchAgents/$JOB.plist"
+  settings
+  [ -n "$(key || true)" ] || security add-generic-password -a "$USER" -s "$SERVICE" -w "$("$OPENSSL" rand -hex 32)"
+  [ "$0" -ef "$D/pull-backup.sh" ] || cp "$0" "$D/pull-backup.sh"
+  chmod 700 "$D/pull-backup.sh"
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat > "$plist" <<P
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$JOB</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>$D/pull-backup.sh</string><string>run</string></array>
+  <key>StartInterval</key><integer>14400</integer>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>StandardOutPath</key><string>$D/log</string>
+  <key>StandardErrorPath</key><string>$D/log</string>
+</dict></plist>
+P
+  launchctl bootout "gui/$(id -u)/$JOB" 2> /dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$plist"
+  say "installed: checks every four hours, copies every second day"
+}
+uninstall() {
+  launchctl bootout "gui/$(id -u)/$JOB" 2> /dev/null || true
+  rm -f "$HOME/Library/LaunchAgents/$JOB.plist"
+  say "stopped; the copies are still in $D"
+}
+
+mkdir -p "$D"
+# launchd appends to the log for good; it stays small.
+if [ -f "$D/log" ] && [ "$(wc -c < "$D/log")" -gt 65536 ]; then : > "$D/log"; fi
+case "${1:-}" in
+  run) run "${2:-}" ;;
+  restore) restore "${2:-}" "${3:-}" ;;
+  status | install | uninstall) "$1" ;;
+  *) echo "usage: pull-backup.sh run [--now] | status | restore <copy> <new file> | install | uninstall" >&2; exit 2 ;;
+esac

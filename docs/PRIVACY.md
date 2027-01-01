@@ -284,7 +284,9 @@ without an account, a random token for that game, so the game can be found again
   confirm, or your school is already open, when you agreed is deleted with the address.
 - **Backups:** a copy of the database every night, kept 14 days, and a full copy every week, the last two
   kept, plus a continuous log of database changes kept back to the older weekly copy, so the database can be
-  restored to any moment in that time. Deleted data can stay in backups for about three weeks.
+  restored to any moment in that time. Every couple of days the newest nightly copy is also kept, encrypted,
+  on the operator's own computer, where only the newest two stay. Deleted data can stay in backups for
+  about three weeks.
 
 ## 6. Your choices and rights
 
@@ -426,6 +428,7 @@ notice in the app or email you. When a new game opens, this policy will say what
     alert records.
   - `deploy/host/` (README, `backup.sh`, `basebackup.sh`, the Redis and tunnel units) and `deploy/Caddyfile`:
     Cloudflare Tunnel, IP handling, backups.
+  - `deploy/mac/pull-backup.sh`: the encrypted copy on the operator's own computer.
   - `apps/web/src/proxy.ts` and `apps/web/package.json`: the referral and campaign cookies; no third-party scripts.
   - `ANALYTICS.md` §13, `apps/api/src/platform/growth.ts` and `apps/web/src/components/arrival.tsx`: visit,
     invite-link open and share counts, the account's campaign tags, and the staff Growth report.
