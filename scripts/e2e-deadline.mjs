@@ -250,6 +250,8 @@ export async function walkDeadline(t) {
     await go(page, `${WEB}/deadline`);
     await dealt(page, 'Play');
     await sql("UPDATE solo_runs SET began_at = began_at - interval '3 minutes' WHERE user_id = $1 AND score IS NULL", [ana.id]);
+    // From here time passes only when told to. The game waits where it was through the jump.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
     await page.clock.runFor(91_000);
     check('after midnight there is one email to send', (await stepOf(page)) === 'email' && (await cueOf(page)).startsWith('Email the professor'), `${await stepOf(page)}: ${await cueOf(page)}`);
     await shots(page, 'deadline-email');

@@ -39,7 +39,7 @@ const door = (path, as, name, home) => ({
 /** Time passes only when told to: the game is drawn from the page's clock. */
 const held = async (page) => {
   await page.clock.install({ time: new Date('2027-01-15T17:00:00Z') });
-  await page.clock.pauseAt(new Date('2027-01-15T17:00:01Z'));
+  await page.clock.pauseAt(new Date('2027-01-15T17:01:00Z'));
   // In hops the game catches up on in one drawing (it waits where it was after a quarter of a second), with a moment
   // after each for the page to say what changed: the next press is then decided by the same words every time.
   return async (ms) => {
