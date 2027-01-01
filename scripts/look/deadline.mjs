@@ -18,7 +18,9 @@ const answer = (page, home) => page.route('**/api/v1/runs/deadline', (route) => 
 /** The flow, unless this is a commit from before there was a game. */
 const opened = (walk) => async (tools) => {
   const { page } = tools;
-  if ((await page.request.get(new URL('/deadline', page.url()).href)).status() === 404) return;
+  // An address the site does not have is sent somewhere else, not answered with a 404.
+  const there = await page.request.get(new URL('/deadline', page.url()).href);
+  if (!there.ok() || new URL(there.url()).pathname !== '/deadline') return;
   if (!(await withGames({ deadline: { enabled: true } }, () => walk(tools)))) throw new Error('AFTERCLASS_GAMES_FILE does not name a copy of the games file');
 };
 
@@ -64,9 +66,7 @@ const round = (name, play) => ({
     };
     const key = page.getByRole('button', { name: 'Play', exact: true });
     await until(key);
-    const answered = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/runs/deadline'));
-    await key.click();
-    await answered;
+    await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/runs/deadline')), key.click()]);
     await page.waitForTimeout(400); // the round is set up, and not a tick of it has passed
     await pass(200);
     await page.locator('.dl-cue').waitFor();
