@@ -61,7 +61,7 @@ export async function walkRide(t) {
     for (const viewport of SIZES) {
       await page.setViewportSize(viewport);
       // The bar over every page is the shell's, not this game's: at 320 its name is cut on all of them.
-      const problems = (await auditLayout(page)).filter((p) => !p.includes('ac-bar-mark'));
+      const problems = (await auditLayout(page)).filter((p) => viewport.width > 320 || !p.includes('ac-bar-mark'));
       check(`the bus, ${name}, fits ${viewport.width}x${viewport.height}`, problems.length === 0, problems.slice(0, 3).join(' | '));
       // The smallest phone may scroll. From there up every key of a moment is above the tabs.
       if (viewport.height > 600 && name !== 'who') {
