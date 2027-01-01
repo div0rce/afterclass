@@ -41,7 +41,21 @@ export function useGameHost(): void {
   process.env['QUAD_TENANT_HOSTS'] = `rutgers=${GAME_HOST}`;
 }
 
+/**
+ * Empty every table. What a test left behind may still be writing as the next one starts (a phone that hung up
+ * as its room closed), and Postgres then makes one of the two give up. When it is this one, it goes again.
+ */
 export async function reset(): Promise<void> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await empty();
+    } catch (err) {
+      if (tries === 5 || !String(err).includes('40P01')) throw err;
+    }
+  }
+}
+
+async function empty(): Promise<void> {
   await prisma.$executeRawUnsafe('ALTER TABLE "pixel_events" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_actions" DISABLE TRIGGER USER');
   await prisma.$executeRawUnsafe('ALTER TABLE "moderation_suggestions" DISABLE TRIGGER USER');

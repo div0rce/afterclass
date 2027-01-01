@@ -29,9 +29,7 @@ const pass = async (ms: number): Promise<void> => {
 beforeEach(async () => {
   process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
   release('party', ...GAMES);
-  // The phones of the test before hang up as it ends, and the room may still be writing that down. Postgres then
-  // picks one of the two to give up; when it is the emptying of the tables, they are emptied again.
-  await reset().catch((err: unknown) => (/40P01/.test(String(err)) ? reset() : Promise.reject(err)));
+  await reset();
   await seedWorld();
   world = await makeWorld({ at: '2027-01-22T02:00:00.000Z', sessionTtlSeconds: 24 * 3600 });
   players = [];
