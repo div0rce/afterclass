@@ -129,7 +129,9 @@ export const DEADLINE = [
   // What is wrong on each of the five nights, at the step where it matters.
   ...NIGHTS.map((trouble, i) => round(`the night of the ${trouble}`, async ({ page, pass, shoot, playWithMouse }) => {
     const seed = 10 + i;
-    await playWithMouse(page, seed, { sleep: pass, until: { cat: 'write', dark: 'write', fan: 'file', tabs: 'tabs', phone: 'write' }[trouble] });
+    const until = { cat: 'write', dark: 'write', fan: 'file', tabs: 'tabs', phone: 'write' }[trouble];
+    const steps = await playWithMouse(page, seed, { sleep: pass, until });
+    if (steps.at(-1) !== until) throw new Error(`the night of the ${trouble} never got to ${until}: ${steps.join(', ')}`);
     if (trouble === 'dark') for (let n = 0; n < 40 && !(await page.locator('.dl-stage[data-dark]').count()); n += 1) await pass(200);
     if (trouble === 'phone') for (let n = 0; n < 40 && !/phone/.test((await page.locator('.dl-cue').textContent()) ?? ''); n += 1) await pass(200);
     await pass(400);

@@ -101,7 +101,11 @@ export async function playWithMouse(page, seed, { until = null, seen = async () 
         if (/head/.test(await cueOf(page))) await page.keyboard.press('Space');
         await wait(90);
       }
-      await wait(200);
+      // The lid comes up at its own speed, so the hand stays there until it is open. The other slides off its corner after six seconds.
+      for (let i = 0; i < 20 && (await stepOf(page)) === 'lid'; i += 1) {
+        if (/head/.test(await cueOf(page))) await page.keyboard.press('Space');
+        await wait(90);
+      }
       await mouse.up();
     } else if (step === 'write') await slap(...middle(dl.KEYS, [1, 3, 0, 4, 2, 6, 8][(key += 1) % 7]));
     else if (step === 'tabs') await slap(...middle(dl.TILES, await classPage()));
