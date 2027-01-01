@@ -1,17 +1,17 @@
-// Solo runs over the real routes and tables (docs/RUNS.md), with Last Bus as the game: who may play,
+// Solo runs over the real routes and tables (docs/RUNS.md), with Last Bus as the game and Eyes Down beside it: who may play,
 // that the server works the score out itself, that a run counts once and only for its player, today's
 // board, and the card a score leaves in the feed.
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { bus, runs, type feed, type moments, type platform } from '@quad/core';
+import { bus, exam, runs, type feed, type moments, type platform } from '@quad/core';
 import { LOG_DAYS, sweepRuns } from '../platform/runs.js';
 import { call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, TENANT_ID, type Player, type World } from './harness.js';
 
 const NOW = '2026-11-04T17:00:00Z'; // a Wednesday noon in New Jersey
 const gamesFile = join(mkdtempSync(join(tmpdir(), 'runs-')), 'games.json');
-writeFileSync(gamesFile, JSON.stringify({ bus: { enabled: true } }));
+writeFileSync(gamesFile, JSON.stringify({ bus: { enabled: true }, exam: { enabled: true } }));
 
 let world: World;
 let ana: Player;
@@ -162,6 +162,27 @@ describe('solo runs', () => {
     // Turned off, nobody is sent to a game that is closed.
     delete process.env['AFTERCLASS_GAMES_FILE'];
     expect(await cards(await signIn(world, 'dan'))).toEqual([]);
+  });
+
+  it('mark an exam themselves, on a board of its own, in grade points', async () => {
+    const { body } = await deal(ana, 'exam');
+    const { log, state } = exam.botRun(body.seed);
+    world.clock.now += Math.ceil((state.at * 1000) / runs.TPS);
+    // What was done in one game is no run of another.
+    expect((await send(ana, body.id, log, 'bus')).status).toBe(404);
+    const out = await send(ana, body.id, log, 'exam');
+    const gpa = exam.RULES.score(state);
+    expect(out.body).toEqual({ score: gpa, before: null, place: 1, of: 1 });
+    expect((await home(ana, 'exam')).body).toMatchObject({ open: true, best: gpa });
+    expect((await home(ana)).body).toMatchObject({ best: null, top: [] });
+    const board = await call<platform.ScoresResponse>(world, ana, 'GET', '/api/v1/scores?board=exam.best&period=week');
+    expect(board.body).toMatchObject({ rows: [{ score: gpa }] });
+    expect(await prisma.moment.findFirst()).toMatchObject({ game: 'exam', type: 'beat', facts: { score: gpa } });
+    // A paper nobody wrote on is four Fs, and nothing for anybody to beat.
+    const { body: blank } = await deal(ana, 'exam');
+    world.clock.now += Math.ceil((exam.RULES.maxTicks * 1000) / runs.TPS);
+    expect((await send(ana, blank.id, [], 'exam')).body).toMatchObject({ score: 0, before: gpa });
+    expect(await prisma.moment.count()).toBe(1);
   });
 
   it('keep the score and drop the touches after a week, and sweep runs nobody finished', async () => {

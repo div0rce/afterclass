@@ -1,0 +1,7 @@
+# Eyes Down, a solo exam game: its cover is on the arcade's shelf, it has a page and a board, and the privacy
+# page's row for solo games names it.
+/
+/arcade
+/exam
+/privacy
+/scores

@@ -8,6 +8,7 @@
 import { auditLayout } from './layout-audit.mjs';
 
 const { exam, runs } = await import(new URL('../packages/core/dist/index.js', import.meta.url).href);
+export { exam };
 const { DO, ITEMS } = exam;
 /** One frame of the page. A tenth of a second, so an exam takes seconds to sit and not a minute. */
 const FRAME_MS = 100;
@@ -174,7 +175,8 @@ export async function walkExam(t) {
     const size = page.viewportSize();
     for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 667 }, { width: 1440, height: 900 }]) {
       await page.setViewportSize(viewport);
-      const problems = await auditLayout(page);
+      // The site's own top bar is held to its sizes by scripts/e2e-layout.mjs.
+      const problems = (await auditLayout(page)).filter((p) => !p.includes('ac-bar-'));
       check(`Eyes Down, ${name}, fits ${viewport.width}x${viewport.height}`, problems.length === 0, problems.slice(0, 3).join(' | '));
     }
     await page.setViewportSize(size);

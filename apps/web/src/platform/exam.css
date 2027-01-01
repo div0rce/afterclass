@@ -567,6 +567,11 @@ html:has(.ex[data-live]) {
   min-width: 0;
 }
 
+/* Clear of the thing, which is half as big again in the hand. */
+.ex-key[data-held] .ex-key-text {
+  transform: translateX(16px);
+}
+
 .ex-key-text small {
   font-size: var(--ex-m);
 }
@@ -623,11 +628,12 @@ html:has(.ex[data-live]) {
   background: color-mix(in srgb, var(--room) 70%, transparent);
 }
 
+/* What was just copied rises off the paper's top edge, clear of the next question. */
 .ex-fx {
   position: absolute;
-  inset: 0;
+  inset: -32px 0 auto;
   display: grid;
-  place-items: center;
+  justify-items: center;
   pointer-events: none;
 }
 

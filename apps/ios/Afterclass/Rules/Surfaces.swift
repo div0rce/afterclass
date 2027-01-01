@@ -53,6 +53,7 @@ enum Surfaces {
         ("blackout", ["blackout"]),
         ("squirrels", ["squirrels"]),
         ("bus", ["bus"]),
+        ("exam", ["exam"]),
         ("valentine", ["valentine"]),
         ("schools", ["schools"]),
         ("schools.confirm", ["schools", "confirm"]),

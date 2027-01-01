@@ -2040,6 +2040,38 @@
       "deployed": null
     },
     {
+      "id": "eyes-down",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for the exam cheating game with the other campus games: four exams in a few minutes, one player, one GPA. It is a second game on the solo runs that Last Bus brought, so it adds rules, a page and a line in each list, and no table or route. It ships behind its game registry entry, off in production; the first weeks read runs finished, how many reach the final, and players who come back the next day.",
+      "evidence": [
+        {
+          "file": "docs/EYES_DOWN.md"
+        },
+        {
+          "file": "docs/RUNS.md",
+          "has": "never a score"
+        },
+        {
+          "file": "apps/api/src/platform/exam-rules.test.ts"
+        },
+        {
+          "file": "scripts/e2e-exam.mjs"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "exam"
+        ],
+        "modules": [],
+        "metadata": [
+          "(platform)/exam/opengraph-image.tsx",
+          "(platform)/exam/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "solo-runs",
       "kind": "feature",
       "decision": "test",

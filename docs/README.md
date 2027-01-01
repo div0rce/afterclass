@@ -51,6 +51,7 @@ The games and the player-facing systems around them.
 - [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
 - [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
 - [RUNS.md](RUNS.md): Solo Runs (the seed, the log, the server's own replay, boards)
+- [EYES_DOWN.md](EYES_DOWN.md): Eyes Down (cheat four exams without getting caught: a solo game scored as a GPA)
 - [LAST_BUS.md](LAST_BUS.md): Last Bus (shove through the crowd before the doors shut: the first solo game)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar

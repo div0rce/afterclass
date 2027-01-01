@@ -18,6 +18,7 @@ import { feel, play } from './feed-juice';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
 import { Solo } from './run-client';
+import { ordinal } from './social';
 import { Notice, SignInLink, roomStyle } from './ui';
 
 const { DO, ITEMS } = exam;
@@ -44,10 +45,6 @@ const TEACH: Readonly<Record<exam.ExamId, string>> = {
 };
 const WHO: Readonly<Record<exam.WatcherKind, string>> = { prof: 'The professor', ta: 'A TA', snitch: 'The student beside you' };
 
-const nth = (n: number): string => {
-  const ten = n % 100;
-  return `${n}${ten > 10 && ten < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
-};
 const clock = (ticks: number): string => {
   const s = Math.max(0, Math.ceil(ticks / runs.TPS));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -675,7 +672,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
 
         {live && v && over ? (
           <div className="ex-over" data-result={passed ? 'passed' : 'caught'}>
-            <p className="ex-dim">{passed ? 'You got away with it.' : v.caught}</p>
+            <p className="ex-dim">{passed ? (v.score > 0 ? 'You got away with it.' : 'You got away with it. It did not help.') : v.caught}</p>
             <p className="ex-gpa">
               <b>{exam.gpaText(v.score)}</b>
               <small>GPA</small>
@@ -691,12 +688,12 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
             <p className="ex-sum">{v.cheated === 1 ? '1 answer cheated' : `${v.cheated} answers cheated`}</p>
             {v.practice ? (
               <p className="ex-dim">
-                Practice. <SignInLink className="ac-link" /> to put it on the board.
+                Practice. {player ? 'It counts nowhere.' : <><SignInLink className="ac-link" /> to put it on the board.</>}
               </p>
             ) : v.done?.place ? (
               <p className="ex-dim">
                 {best ? 'Your best yet. ' : ''}
-                {nth(v.done.place)} of {v.done.of} today.
+                {ordinal(v.done.place)} of {v.done.of} today.
               </p>
             ) : (
               <p className="ex-dim">{v.run === 'sending' ? 'Handing it in…' : v.problem || 'Handed in.'}</p>
@@ -731,10 +728,11 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
           ) : (
             <>
               {v?.problem ? <Notice tone="bad">{v.problem}</Notice> : null}
+              {home.error ? <Notice tone="bad">{home.error}</Notice> : null}
               <button type="button" className="ac-btn ex-play" disabled={mode === 'wait' || !drawn} onClick={go}>
                 Play
               </button>
-              {mode === 'practice' ? (
+              {mode === 'practice' && !player ? (
                 <p className="ex-foot">
                   This is practice. <SignInLink className="ac-link" /> to get on the board.
                 </p>

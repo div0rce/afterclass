@@ -11,6 +11,7 @@
 // the stack's own fresh database, for a state no player can walk to in a minute (scripts/look/valentine.mjs).
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
+import { deal, exam, holdClock } from '../e2e-exam.mjs';
 import { withGames } from '../e2e-games-file.mjs';
 import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
@@ -97,6 +98,37 @@ async function quadInPlay({ page, settle, shoot, db }) {
     await db.query(`DELETE FROM quad_player_state WHERE canvas_id = 'look_now' AND user_id = (SELECT id FROM "User" WHERE email = $1)`, [me]);
   }
 }
+
+/**
+ * Eyes Down, one moment of a run at a time (docs/EYES_DOWN.md §6). Each is the same run to the tick, played
+ * beside the page by the game's own rules, and then the page's loop is stopped where it stands.
+ */
+const EXAM = [
+  ['the quiz, seen', (s) => s.exam === 1 && s.phase === 'write' && exam.anyOut(s) && exam.watched(s), { bold: true }],
+  ['a mark', (s) => s.phase === 'graded' && s.wait < exam.GRADED / 2, { rush: () => 4 }],
+  ['the second midterm', (s) => s.exam === 3 && s.marks.length === 1 && s.at % 30 === 0, { rush: () => 1 }],
+  ['the final, the phone on its box', (s) => s.exam === 4 && s.held.phone && exam.linedUp(s), { rush: () => 1 }],
+  ['caught', null, { bold: true }],
+].map(([name, until, how]) => ({
+  path: '/exam',
+  as: 'out',
+  async walk({ page, settle, shoot }) {
+    const play = page.getByRole('button', { name: 'Play', exact: true });
+    if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
+    await holdClock(page);
+    await page.reload();
+    await play.waitFor({ timeout: 10000 });
+    const run = await deal(page, play);
+    if (!(await run.play(until, how))) throw new Error(`Eyes Down never got to ${name}`);
+    await run.frame();
+    if (!until) await page.locator('.ex-gpa').waitFor({ timeout: 5000 });
+    await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; });
+    await page.clock.runFor(1000); // a word on its way up is gone
+    await page.clock.resume();
+    await settle(page);
+    await shoot(name);
+  },
+}));
 
 export const FLOWS = [
   // A visitor: the opening, the email and the code.
@@ -559,6 +591,7 @@ export const FLOWS = [
       await shoot('a missed bus');
     },
   },
+  ...EXAM,
   // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
   {
     path: '/partners/deal',
