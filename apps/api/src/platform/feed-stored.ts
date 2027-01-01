@@ -80,6 +80,8 @@ export interface StoredInput {
   /** The start of the catch-up's window. */
   readonly since: Date;
   readonly now: Date;
+  /** Asked for by the iPhone app, which is told of no game for adults (ADR-0050). */
+  readonly inApp: boolean;
 }
 
 export function storedCards(platform: Platform) {

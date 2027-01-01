@@ -34,12 +34,12 @@ export interface PartyRepository {
   create(input: { tenantId: string; hostId: string; now: Date; random: () => number }): Promise<{ id: string; code: string } | null>;
   byCode(tenantId: string, code: string): Promise<PartyRoomRow | null>;
   get(id: string): Promise<PartyRoomRow | null>;
-  mutate<T>(id: string, now: Date, step: (room: PartyRoomRow) => PartyStep<T>): Promise<{ result: T; room: PartyRoomRow } | null>;
+  /** Null when there is no open room, and, with `joining`, when a block stands between that player and anyone in it. */
+  mutate<T>(id: string, now: Date, step: (room: PartyRoomRow) => PartyStep<T>, joining?: string): Promise<{ result: T; room: PartyRoomRow } | null>;
   due(now: Date): Promise<string[]>;
   closeIdle(before: Date, now: Date): Promise<string[]>;
   purge(before: Date): Promise<number>;
   mine(userId: string): Promise<Array<{ code: string; host: string; members: number }>>;
-  blockedAny(userId: string, others: readonly string[]): Promise<boolean>;
 }
 
 type Stored = Omit<party.RoomState, 'members'>;
@@ -113,12 +113,15 @@ export function partyRooms(db: Db): PartyRepository {
    * Run `step` on the room with its row locked, then write what it returns. Null when there is no such
    * open room. The room handed back is the one after the write.
    */
-  async function mutate<T>(id: string, now: Date, step: (room: PartyRoomRow) => PartyStep<T>): Promise<{ result: T; room: PartyRoomRow } | null> {
+  async function mutate<T>(id: string, now: Date, step: (room: PartyRoomRow) => PartyStep<T>, joining?: string): Promise<{ result: T; room: PartyRoomRow } | null> {
     return db.$transaction(
       async (tx) => {
         const found = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM party_rooms WHERE id = ${id} AND closed_at IS NULL FOR UPDATE`;
         if (!found[0]) return null;
         const before = toRow(await tx.partyRoom.findUniqueOrThrow({ where: { id }, select: SELECT }));
+        // Under the lock: two players who come in at the same moment are each checked against the other.
+        const others = before.state.members.map((m) => m.userId);
+        if (joining !== undefined && !others.includes(joining) && (await blockedAny(tx, joining, others))) return null;
         const out = step(before);
         if (!out.state && !out.closed) return { result: out.result, room: before };
         await write(tx, before, out.state ?? before.state, out.deadline ?? null, out.closed === true, now);
@@ -173,11 +176,11 @@ export function partyRooms(db: Db): PartyRepository {
   }
 
   /** True when a block stands, either way, between `userId` and any of `others`. */
-  async function blockedAny(userId: string, others: readonly string[]): Promise<boolean> {
+  async function blockedAny(tx: Tx, userId: string, others: readonly string[]): Promise<boolean> {
     if (others.length === 0) return false;
     const list = [...others];
-    return (await db.block.count({ where: { OR: [{ blockerUserId: userId, blockedUserId: { in: list } }, { blockedUserId: userId, blockerUserId: { in: list } }] } })) > 0;
+    return (await tx.block.count({ where: { OR: [{ blockerUserId: userId, blockedUserId: { in: list } }, { blockedUserId: userId, blockerUserId: { in: list } }] } })) > 0;
   }
 
-  return { create, byCode, get, mutate, due, closeIdle, purge, mine, blockedAny };
+  return { create, byCode, get, mutate, due, closeIdle, purge, mine };
 }

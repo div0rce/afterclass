@@ -8,7 +8,7 @@
 // is never named, and a player's own place in their hall is sent to that player alone.
 import type { FastifyPluginAsync } from 'fastify';
 import { clubs as rules, platform as contracts, type domain } from '@quad/core';
-import { GAMES, campusOffers, getTenantBySlug, rejectName } from '@quad/config';
+import { GAMES, campusOffers, forAdults, getTenantBySlug, rejectName } from '@quad/config';
 import { arcadeGameEnabled, campusPartEnabled, type CampusPart } from '@quad/config/games';
 import { currentAcademicTerm } from '@quad/config';
 import { hallOf, hallsOf } from '@quad/config/halls';
@@ -28,9 +28,9 @@ export function onCampusClock(raw: unknown, zone: string): Date | null {
   if (!m || Number.isNaN(Date.parse(`${m[1]}T00:00:00Z`)) || new Date(`${m[1]}T00:00:00Z`).toISOString().slice(0, 10) !== m[1]) return null;
   const minutes = Number(m[2]) * 60 + Number(m[3]);
   const guess = new Date(contracts.dayStarts(m[1] as string, zone).getTime() + minutes * 60_000);
-  // The night the clocks change, midnight and the event are on different offsets.
-  const [h, min] = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(guess).split(':').map(Number) as [number, number];
-  return new Date(guess.getTime() + (minutes - (h * 60 + min)) * 60_000);
+  // The night the clocks change, midnight and the event are on different offsets, and the guess can land on the next day.
+  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(guess);
+  return new Date(guess.getTime() + Date.parse(`${raw as string}:00Z`) - Date.parse(`${contracts.localDay(guess, zone)}T${clock}:00Z`));
 }
 
 /** The week an event falls in, as two instants on the campus clock. */
@@ -155,10 +155,13 @@ export function createClubs(platform: Platform) {
     return { title, place, startsAt, picture: input['picture'] };
   }
 
-  /** The campus's top games this week; empty until three have twenty players each. Only games that campus can play. */
+  /**
+   * The campus's top games this week; empty until three have twenty players each. Only games that campus can play,
+   * and none for adults: everybody is sent this one row, and not everybody may be told those exist (ADR-0050).
+   */
   async function top(tenantId: string): Promise<rules.Played[]> {
     if (!campusPartEnabled('top')) return [];
-    const offered = GAMES.filter((g) => campusOffers(tenantId, g.id)).map((g) => g.id);
+    const offered = GAMES.filter((g) => campusOffers(tenantId, g.id) && !forAdults(g.id)).map((g) => g.id);
     return rules.topPlayed(await repo.clubs.playersByGame(tenantId, weekStart(platform.now(), campusZone(tenantId))), offered);
   }
 

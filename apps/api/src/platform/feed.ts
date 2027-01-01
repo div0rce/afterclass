@@ -9,6 +9,7 @@ import { feed as rules, platform as contracts, type art } from '@quad/core';
 import { getTenantBySlug } from '@quad/config';
 import type { FeedEventRow } from '@quad/db';
 import type { Platform } from './platform.js';
+import { fromApp } from './adults.js';
 import { addedCard, fitStored, storedCards, type StoredInput } from './feed-stored.js';
 import type { Moments } from './moments-feed.js';
 import { dailyOpen, type DailyGame } from './daily.js';
@@ -225,7 +226,7 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame, moments?: Pi
       const [rows, first, daily] = await Promise.all([
         repo.feed.recent({ tenantId, since: from, until: now, readerId: userId, limit: READ_LIMIT, dropDelayMs: rules.DROP_DELAY_MS }),
         today(tenantId, userId, now),
-        storedFor({ tenantId, userId, reader, since: from, now }),
+        storedFor({ tenantId, userId, reader, since: from, now, inApp: fromApp(request) }),
       ]);
       const byId = new Map(rows.map((r) => [r.id, r]));
       // The cap counts every card: today, the stored cards, then the news.

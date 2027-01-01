@@ -123,6 +123,21 @@ describe('the iPhone app', () => {
     expect(await cards(eve)).toHaveLength(1);
     expect(await cards(eve, APP)).toEqual([]);
   });
+
+  it('is not told how a try ended either, and nor is a player who no longer says 18 or over', async () => {
+    await play(ana);
+    const eve = await signIn(world, 'eve');
+    await says(eve, true);
+    const [card] = await cards(eve);
+    expect((await call(world, eve, 'POST', `/api/v1/moments/${card?.moment}/try`, {})).status).toBe(200);
+    await play(eve);
+    const told = async (p: Player, headers = {}): Promise<string[]> =>
+      (await call<feed.FeedResponse>(world, p, 'GET', '/api/v1/feed', undefined, headers)).body.cards.filter((c) => 'game' in c && c.game === 'deadline').map((c) => c.kind);
+    expect([await told(ana), await told(eve)]).toEqual([['held'], ['tried']]);
+    expect([await told(ana, APP), await told(eve, APP)]).toEqual([[], []]);
+    await prisma.user.updateMany({ where: { id: { in: [ana.userId, eve.userId] } }, data: { adultAttestedAt: null } });
+    expect([await told(ana), await told(eve)]).toEqual([[], []]);
+  });
 });
 
 describe('a player who has said 18 or over', () => {

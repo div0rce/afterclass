@@ -206,11 +206,11 @@ const asStanding = (rows: readonly HouseholdPieceRow[]): (roomRules.Standing & {
 
 export function household(db: Db): HouseholdRepository {
   /** Do something in the player's household, with at least two people living in it. */
-  const atHome = <T>(userId: string, today: string, act: (tx: Tx, home: Home) => Promise<T>): Promise<T | 'none' | 'alone'> =>
+  const atHome = <T>(userId: string, today: string, act: (tx: Tx, home: Home) => Promise<T>, alone = false): Promise<T | 'none' | 'alone'> =>
     db.$transaction(async (tx) => {
       const home = await homeOf(tx, userId);
       if (!home) return 'none';
-      if (home.people.length < rules.MIN_PEOPLE) return 'alone';
+      if (home.people.length < rules.MIN_PEOPLE) return alone ? act(tx, home) : 'alone';
       await dealWeek(tx, home, today);
       return act(tx, home);
     });
@@ -529,7 +529,7 @@ export function household(db: Db): HouseholdRepository {
       return 'ok';
     });
 
-  /** Write down that one person paid another back: one of the two says so, and somebody who moved out can still be the other. */
+  /** Write down that one person paid another back: one of the two says so, and somebody who moved out can still be the other, also when that leaves one. */
   const payBack = (input: { userId: string; key: string; from: string; to: string; cents: number; today: string; now: Date }) =>
     atHome(input.userId, input.today, async (tx, home): Promise<'ok' | 'gone'> => {
       if (await tx.householdCost.count({ where: { householdId: home.id, key: input.key } })) return 'ok';
@@ -542,7 +542,7 @@ export function household(db: Db): HouseholdRepository {
         data: { householdId: home.id, paidById: input.from, addedById: input.userId, what: '', jar: null, cents: input.cents, day: input.today, key: input.key, createdAt: input.now, shares: { create: { userId: input.to, cents: input.cents } } },
       });
       return 'ok';
-    });
+    }, true);
 
   /** Take a cost off, by who paid it or who wrote it down. */
   const removeCost = (userId: string, id: string, today: string) =>

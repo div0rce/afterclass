@@ -35,6 +35,9 @@ describe('a time typed by an officer', () => {
     expect(read('2027-03-14T19:00')).toBe('2027-03-14T23:00:00.000Z');
     expect(read('2027-11-07T19:30')).toBe('2027-11-08T00:30:00.000Z');
     expect(read('2027-11-07T00:00')).toBe('2027-11-07T04:00:00.000Z');
+    // The last hour of each of those days, when counting from midnight lands on another day.
+    expect(read('2027-03-14T23:30')).toBe('2027-03-15T03:30:00.000Z');
+    expect(read('2027-11-07T23:30')).toBe('2027-11-08T04:30:00.000Z');
     for (const bad of ['', '2027-02-30T10:00', '2027-01-22', '2027-01-22T25:00', '2027-01-22T19:00Z', 5, null]) expect(read(bad), String(bad)).toBeNull();
   });
 });

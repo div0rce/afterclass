@@ -13,9 +13,11 @@ export interface Payment {
   readonly cents: number;
 }
 
-/** The most one cost, payment or jar may be: $10,000. */
+/** The most one cost or jar may be: $10,000. */
 export const MAX_CENTS = 1_000_000;
 export const isCents = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= MAX_CENTS;
+/** A payment back settles many costs at once, so it may be more than any one of them: as much as the column holds. */
+export const isPayback = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2_147_483_647;
 
 /** A cost split as evenly as cents allow: the shares add up to it exactly, and no two differ by more than one. */
 export function split(cents: number, people: readonly string[]): { readonly who: string; readonly cents: number }[] {

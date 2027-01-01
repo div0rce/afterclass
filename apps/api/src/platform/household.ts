@@ -356,7 +356,7 @@ export function makeHouseholdRoutes(platform: Platform): FastifyPluginAsync {
       const rows = await home.read(account.userId, todayOf(account));
       if (!rows) return refuse(reply, request, 'none');
       const pair = await named([from, to], everyone(rows).filter((id) => !rows.asked.includes(id) || rows.members.includes(id)));
-      if (!pair || !rules.isCents(cents) || typeof key !== 'string' || !KEY.test(key)) return invalid(reply, request, 'Say who paid whom, and how much.');
+      if (!pair || !rules.isPayback(cents) || typeof key !== 'string' || !KEY.test(key)) return invalid(reply, request, 'Say who paid whom, and how much.');
       return answer(reply, request, account, await home.payBack({ userId: account.userId, key, from: pair[0]!, to: pair[1]!, cents, today: todayOf(account), now: platform.now() }));
     }));
 

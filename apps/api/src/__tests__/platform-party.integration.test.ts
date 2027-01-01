@@ -149,6 +149,12 @@ describe('a room', () => {
     const bens = await open(ben);
     expect((await post(ana, bens, 'join')).status).toBe(404);
     expect((await post(cat, code, 'join')).status).toBe(200);
+    // Both at the door of somebody else's room at the same moment: one gets in, never both.
+    for (let i = 0; i < 5; i++) {
+      const cats = await open(cat);
+      const both = await Promise.all([post(ana, cats, 'join'), post(ben, cats, 'join')]);
+      expect(both.map((r) => r.status).sort()).toEqual([200, 404]);
+    }
   });
 
   it('lets the host remove a player, who then finds no room there', async () => {

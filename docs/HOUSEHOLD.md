@@ -57,7 +57,7 @@ One room for everybody, drawn by the dorm room's own code ([ROOM.md](ROOM.md)). 
 ## 6. Groceries and money
 
 1. One shopping list. What was bought twice or more in 60 days and is not on the list is offered as a tap, six at most. A bought thing shows until the day ends and can be unticked.
-2. A cost is what it was, which jar, how much (to $10,000), who paid and who it was for. It is split evenly to the cent. Each cost and each payback carries a key from the page, so a second press writes it once.
+2. A cost is what it was, which jar, how much (to $10,000), who paid and who it was for. It is split evenly to the cent. Each cost and each payback carries a key from the page, so a second press writes it once. A payback may be more than one cost can, since it settles many, and the last person living there can still write one down.
 3. What everyone owes is worked out from all of it and shown as the fewest payments that settle it (`settleUp`). "Paid" is pressed by one of the two people in it.
 4. Three jars, food, bills and fun, each with a monthly budget. They empty as the month's costs go in, and start over on the first.
 5. **Afterclass never moves the money. It only keeps the count.** There is no pay button and no link to one.

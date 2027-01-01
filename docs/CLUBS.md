@@ -35,7 +35,7 @@ Who counted is deleted once the result comes down. The hall is read from the acc
 
 ## 4. Top played this week
 
-A row on the arcade: the campus's games by how many different people played them this campus week. It appears once three games have had twenty people each, and is not there before that. It counts people and not plays, names nobody, and only holds games that campus can play. The iPhone app draws the same row ([IOS.md](IOS.md) §1j).
+A row on the arcade: the campus's games by how many different people played them this campus week. It appears once three games have had twenty people each, and is not there before that. It counts people and not plays, names nobody, and only holds games that campus can play. A game for adults is never on it, since everybody is sent the same row ([ADR-0050](adr/0050-games-for-adults.md)). The iPhone app draws the same row ([IOS.md](IOS.md) §1j).
 
 Each campus has its own games and its own words for its buses and dining halls (`TenantConfig.words` in `packages/config/src/tenants.ts`).
 

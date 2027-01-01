@@ -18,7 +18,7 @@ Rooms sit behind their registry entry (`party` in `@quad/config` `GAMES`, cadenc
 
 1. A player who is signed in and not yet in the room sees its **door**: the code, the host's username, how many are in it and whether a game is on. No other player is named at the door.
 2. Joining is one tap. A player in the room sees every member by **username and avatar only**: never a real name, an email, a phone number or an account id.
-3. A player who blocked a member, or is blocked by one, is told the room does not exist.
+3. A player who blocked a member, or is blocked by one, is told the room does not exist. This is checked under the room's lock, so two such players who come in at the same moment never both get in.
 4. The host can remove a player. A removed player cannot come back to that room and is told what a wrong code is told.
 5. Anyone can leave. When the host leaves, the player who joined next is the host. When the last player leaves, the room closes.
 6. A member whose account is deleted leaves the room with it: the host passes on, and a game in play drops them.

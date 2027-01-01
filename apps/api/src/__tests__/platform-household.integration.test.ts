@@ -411,6 +411,18 @@ describe('money', () => {
     expect((await at(ana, 'POST', '/paybacks', { from: 'cat', to: 'ben', cents: 500, key: key() })).status).toBe(404); // not one of the two
   });
 
+  it('takes what it says is owed, however many costs that is, and from the last one living there', async () => {
+    for (let i = 0; i < 4; i++) await spend(ana, 1_000_000, { for: ['ana', 'ben'] });
+    const owed = { from: 'ben', to: 'ana', cents: 2_000_000 };
+    expect((await home(ben)).money.settle).toEqual([owed]);
+    await at(ben, 'POST', '/leave');
+    await at(cat, 'POST', '/leave');
+    expect((await home(ana)).money.settle).toEqual([owed]);
+    for (const cents of [0, 1.5, 2_147_483_648]) expect((await at(ana, 'POST', '/paybacks', { ...owed, cents, key: key() })).status, String(cents)).toBe(422);
+    expect((await at(ana, 'POST', '/paybacks', { ...owed, key: key() })).status).toBe(200);
+    expect((await home(ana)).money.settle).toEqual([]);
+  });
+
   it('writes a cost sent twice once, and takes it off only for who paid or wrote it', async () => {
     const k = key();
     await spend(ana, 999, { key: k });

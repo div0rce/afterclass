@@ -336,6 +336,9 @@ describe('top played this week', () => {
     await players('rps', 20, '2027-02-09');
     expect(await top()).toEqual([{ id: 'quad', players: 25 }, { id: 'daily', players: 22 }, { id: 'rps', players: 20 }]);
     expect(await top('/api/v1/arcade/top?campus=nowhere')).toEqual([]);
+    // Everybody is sent this row, so a game for adults is not on it, however many played (ADR-0050).
+    await players('deadline', 30);
+    expect((await top()).map((g) => g.id)).toEqual(['quad', 'daily', 'rps']);
     later(7 * DAY);
     expect(await top()).toEqual([]);
   });

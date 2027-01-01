@@ -239,7 +239,7 @@ export function makePartyRoutes(platform: Platform, game: Party): FastifyPluginA
   }
 
   /** Run one command on the room and tell everyone watching. Answers the refusal, or null when it went through. */
-  async function command(request: FastifyRequest, reply: FastifyReply, make: (userId: string, room: PartyRoomRow, at: number) => party.RoomCmd | null): Promise<{ room: PartyRoomRow; userId: string; closed: boolean } | null> {
+  async function command(request: FastifyRequest, reply: FastifyReply, make: (userId: string, room: PartyRoomRow, at: number) => party.RoomCmd | null, joining = false): Promise<{ room: PartyRoomRow; userId: string; closed: boolean } | null> {
     const at = await enter(request, reply);
     if (!at) return null;
     const now = platform.now();
@@ -253,7 +253,7 @@ export function makePartyRoutes(platform: Platform, game: Party): FastifyPluginA
       closed = out.closed;
       if (out.state === room.state && !out.closed) return { result: out.verdict };
       return { state: out.state, deadline: party.deadlineOf(out.state, game.games), closed: out.closed, result: out.verdict };
-    });
+    }, joining ? at.userId : undefined);
     if (!done) {
       void fail(reply, request, 404, 'NOT_FOUND', NO_ROOM, { reason: 'no_room' });
       return null;
@@ -307,14 +307,8 @@ export function makePartyRoutes(platform: Platform, game: Party): FastifyPluginA
     });
 
     app.post('/api/v1/party/rooms/:code/join', doors, async (request, reply) => {
-      const account = request.account;
       // A block either way keeps two players out of one room, and neither is told why.
-      const code = party.readCode(param(request, 'code'));
-      const before = account && code && partyOpen(account.tenantId) ? await repo.party.byCode(account.tenantId, code) : null;
-      if (account && before && !inRoom(before, account.userId) && (await repo.party.blockedAny(account.userId, before.state.members.map((m) => m.userId)))) {
-        return fail(reply, request, 404, 'NOT_FOUND', NO_ROOM, { reason: 'no_room' });
-      }
-      const done = await command(request, reply, (userId, _room, at) => ({ t: 'join', userId, at }));
+      const done = await command(request, reply, (userId, _room, at) => ({ t: 'join', userId, at }), true);
       return done ? reply.send({ room: await viewOf(done.room, done.userId) }) : reply;
     });
 
