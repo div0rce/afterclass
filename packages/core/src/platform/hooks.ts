@@ -105,6 +105,7 @@ export const FIXED_HOOKS = {
   release: { ...PLAY, does: 'An email when a new game is out', personal: false, stop: 'setting', proof: `${API}releases.integration.test.ts` },
   school: { ...PLAY, does: 'One email when a school somebody asked for opens', personal: false, stop: 'setting', proof: `${API}schools.integration.test.ts` },
   plus: { ...PLAY, does: 'Afterclass+, which renews until it is cancelled, and a notice when a card fails', sells: true, personal: false, prize: 'cosmetic', stop: 'cancel', proof: `${API}plus.integration.test.ts` },
+  camp: { ...PLAY, does: 'One bell line when the other player in your camp has taken their turn and the night fell, never two unread', proof: `${API}ground.integration.test.ts` },
   store: { ...PLAY, does: 'The starter pack, the season pass and limited items', sells: true, personal: false, prize: 'cosmetic', proof: `${API}store.integration.test.ts` },
   sponsor: { ...PLAY, does: 'A shop’s card in the feed or line on a page, drawn by the shares it bought', numbers: 'none', ad: 'labelled', personal: false, proof: `${API}sponsor-feed.integration.test.ts` },
 } as const satisfies Readonly<Record<string, Hook>>;

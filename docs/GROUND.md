@@ -8,7 +8,8 @@ The reasons behind the rules are in [ADR-0053](adr/0053-common-ground.md). The g
 
 Code:
 - `packages/core/src/ground/index.ts`: the rules, every number here, and what a page is sent (`viewOf`). Pure.
-- `packages/core/src/ground/clearing.ts`: the twenty seconds in the clearing. Pure, whole numbers only.
+- `packages/core/src/ground/days.ts`: what makes one day unlike the last: skies, visitors, wolves, what gets built, a player's word. Pure.
+- `packages/core/src/ground/clearing.ts`: the twenty seconds in the clearing, in four places. Pure, whole numbers only.
 - `packages/db/src/platform/ground.ts`, `apps/api/src/platform/ground.ts`: matching, one act at a time, the sweep.
 - `apps/web/src/platform/ground.tsx`, `ground-scene.ts`, `ground-words.ts`, `ground.css`: the page.
 
@@ -17,10 +18,10 @@ Code:
 A day is a turn of about a minute. It is never a date: nothing moves until both players have taken theirs, however long that is, and missing a real day costs nothing.
 
 1. **Morning.** What the other one said and what they did, and what the night cost.
-2. **Gather.** Twenty seconds in the clearing (§3).
+2. **Gather.** Pick a place, then twenty seconds in it (§3). Whoever is at the fire can be dealt with any time before the last step.
 3. **They ask.** "I need 6 wood." Okay, No, or Say nothing. It locks, and they are told at once.
 4. **You find out.** Two options, drawn by the server the moment the answer locks (§4). Pick one.
-5. **You ask.** Wood or food, 1 to 12.
+5. **You ask.** Wood or food, 1 to 12. The evening before the wolves there is one thing to ask for, and it is asked for you.
 6. **Night.** It falls once both are done. Live through it and the day counts.
 
 What is asked at the end of one day is answered on the next. On the first day the asks are fixed: 3 wood one way, 2 food the other.
@@ -36,13 +37,45 @@ What is asked at the end of one day is answered on the next. On the first day th
 | A night with enough | 1 health back |
 | A kept promise | 1 health to both |
 | Silence | no promise, so nothing to keep and no health |
-| One evening alone | brings back about 80% of what the night costs |
+| One evening alone | brings back about 80% of what the night costs, and 4% less after every ten days |
 
 Costs and storms go by each player's own day, so two people who met midway can have different nights.
 
+## 2a. No two days alike
+
+A long run used to be one day over and over. Four things change it, and a plain day still comes up often enough that they stay news.
+
+**Places.** Each is the same thumb and another problem.
+
+| Place | Opens on your day | What it asks |
+| --- | --- | --- |
+| The woods | 1 | nothing |
+| The river | 3 | it pushes you along and slows you by 35%; the fish in it swim |
+| The bear's den | 5 | the most to take. Taking what lies near the bear wakes it; if it reaches you it keeps what you hold. It never comes to the fire |
+| The deep woods | 10 | dark from the first step |
+
+Two are offered each day, with what there is most of in each. A new place is always one of them on the day it opens. Day 20 opens the watchtower.
+
+**The day itself.** At most one thing out of the ordinary at a time:
+
+| | How often | |
+| --- | --- | --- |
+| Wolves | every 4th night together | One has to keep watch, or they take 4 from each of you (2 with a dog). Alone costs 2 health, or none from a tower. Both watching gives 1 each |
+| A storm | every 7th day of a run | the night costs double |
+| Fog, wind, a cold snap, plenty | half of the plain days from day 2, never the same twice running | fog hides what lies there and there is a fifth more; wind pushes; a cold snap takes 2 more wood each; plenty is half as much again |
+| A trader, or a stray dog | three in ten of the plain days | one swap each, always worth more than it costs; or 2 food for the dog, which then stays |
+
+**What you build stays.** Huts, and from the day given: a sled (4 wood, day 3; a full load slows you 30%, not 60%), a lit path (4, day 5; 4 more seconds of light), a smokehouse (6, day 10; 1 less food a night) and a watchtower (8, day 20). They belong to the camp, and go with whoever stays when the other one leaves.
+
+**Your word.** Every okay hangs over your fire as a lantern: lit when kept, half lit when kept in part, dark when broken, small and green when made good later. Both of you see the last twelve, five of them drawn. An okay you did not keep is owed. Paying it back can come up as an option, heals you both, and turns the lantern green. After three kept in a row, keeping the next heals one more.
+
+The woods thin by 4% for every ten days, down to 40%, so a run gets harder and ends. Two who keep their word last some seventy days; two who do not, nine (simulated, half of them longer and half shorter).
+
+**Coming back.** In the next minute there is the next place to pick and the lanterns over the other fire. Tomorrow there is the bell: one line when the other one took their turn and the night fell, sent only to somebody who had gone, never two unread, no push and no email ([HOOKS.md](HOOKS.md), `fixed.camp`). Over a month there is the next place, the tower and your own best, one of them named under the day. Missing a day costs nothing.
+
 ## 3. The clearing
 
-The whole clearing is on the screen. Drag anywhere to walk, or use the arrow keys or WASD. Walking over a pile picks it up; the more you hold, the slower you walk, down to 40% of full speed. Coming back to the fire puts everything down, safe. At twenty seconds it is dark, and whoever is not at the fire drops half of what they hold.
+The whole clearing is on the screen. Drag anywhere to walk, or use the arrow keys or WASD. Walking over a pile picks it up; the more you hold, the slower you walk, down to 40% of full speed (70% with a sled). Coming back to the fire puts everything down, safe. At twenty seconds it is dark, and whoever is not at the fire drops half of what they hold.
 
 The page plays the evening with the same rules the server has and sends the walk, never the haul: when it turned, and when it ended. The server walks it again from its own layout. A walk that could not have been finished yet is refused, and one that arrives more than 15 seconds after dark has to be walked again in the same clearing.
 
@@ -53,10 +86,13 @@ From two of three kinds, drawn from what is possible tonight. From day 5 togethe
 | | Option | What it does |
 | --- | --- | --- |
 | Trust | Send | what they asked for, part of it, or the other good, out of your own store |
+| | Pay back | what you still owe from a promise you did not keep |
+| | Keep watch | on the wolves' night, four times in five |
 | Dependence | Sleep at their fire | burns their wood, not yours |
 | | Rest | 2 health |
 | | Look for more wood | tomorrow's clearing is nearly all wood |
 | Common ground | Build a hut | 5 wood; each of up to three takes 1 wood off both nights, and stays when somebody leaves |
+| | Build something | the sled, the path, the smokehouse, the tower (§2a) |
 | | Share one fire | 85% of two fires, half from each |
 | Betrayal | Take everything and go | from day 5 together, about once in five days |
 
@@ -76,7 +112,7 @@ Whoever takes everything keeps their day count and up to 12 of what they can car
 
 The next player looking on your campus. After eight seconds, the computer, which the page calls the computer everywhere. While you wait there is a fire and a clearing to walk around, so a player is moving within five seconds of Play.
 
-Partners see a username and a character and nothing else. Nobody can type anything. Block and Report are on the partner's card; people who have blocked each other never meet, and a block mid-run parts them.
+Partners see a username, a character and how the last promises made in this camp turned out, and nothing else. Nobody can type anything. Block and Report are on the partner's card; people who have blocked each other never meet, and a block mid-run parts them.
 
 The campus hears about a pair at every tenth day they last, about a betrayal from day 5 on, and about a run of ten days or more that ended. The card names its owner and never the other one ([MOMENTS.md](MOMENTS.md) §5.6).
 
@@ -100,12 +136,12 @@ On a phone held sideways the plate stands at the right and the wood has the rest
 
 ## 9. Changing it
 
-Every number is a constant at the top of `ground/index.ts` or `clearing.ts`; the page and the API read the same ones. Whether a day should be a real day is open: a turn is a day because nothing in the rules reads a clock to move a camp on. A rule that ties days to dates would go in `nightfall` and nowhere else.
+Every number is a constant in `ground/index.ts`, `days.ts` or `clearing.ts`; the page and the API read the same ones. Whether a day should be a real day is open: a turn is a day because nothing in the rules reads a clock to move a camp on. A rule that ties days to dates would go in `nightfall` and nowhere else.
 
 ## 10. Tests
 
-- `apps/api/src/platform/ground-rules.test.ts`: every number above, a hundred random evenings that come out the same on both sides, nothing hidden behind a tree, refused walks, and that a view carries no options before the answer and nothing of the other seat's.
-- `apps/api/src/__tests__/platform-ground.integration.test.ts`: two players against a real database: the same wood asked for many times at once and spent once, matching, blocks, betrayal, a partner who stops, deletion, the sweep.
+- `apps/api/src/platform/ground-rules.test.ts`: every number above, a hundred random evenings in every place that come out the same on both sides, whole runs played by the computer so a change to a number that makes them endless or hopeless fails, nothing hidden behind a tree, refused walks, and that a view carries no options before the answer and nothing of the other seat's.
+- `apps/api/src/__tests__/platform-ground.integration.test.ts`: two players against a real database: the same wood asked for many times at once and spent once, matching, blocks, betrayal, one swap for many taps, the place held once set out for, the wolves' night, the bell line (once, and only to somebody away), a partner who stops, deletion, the sweep.
 - `apps/web/src/platform/ground.test.tsx`: each state of the page, and every sentence it can put together.
-- `scripts/e2e-ground.mjs`: a day played in two browsers, one by thumb and one by keyboard alone, a loss and a new run, every state checked for fit on small phones and a desk.
-- `scripts/look/`: the states compared with `main` on every pull request.
+- `scripts/e2e-ground.mjs`: a day played in two browsers, one by thumb and one by keyboard alone, the morning a place opens and the wolves are due, a loss and a new run, every state checked for fit on small phones and a desk.
+- `scripts/look/ground.mjs`: every state above and an evening in each place, compared with `main` on every pull request.

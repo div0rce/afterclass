@@ -6,7 +6,8 @@
 // camp's row; everything that looks for a partner holds the campus's meadow lock. So the same wood is
 // never spent by two requests at once, and nobody is given two partners.
 import { randomUUID } from 'node:crypto';
-import type { ground as rules } from '@quad/core';
+import { ground as rules } from '@quad/core';
+import { notify } from './progress.js';
 import type { Db, Tx } from './shared.js';
 import { Prisma } from '../generated/prisma/client.js';
 
@@ -55,13 +56,16 @@ export interface GroundChange {
   readonly leaving?: ReadonlyArray<{ readonly userId: string; readonly pack: rules.Pack | null; readonly ending: Omit<GroundEnding, 'newBest' | 'campId'> }>;
 }
 
+/** The bell line for a night that fell while its player was away. */
+const DAWN = 'ground.dawn';
 const json = (value: unknown): Prisma.InputJsonValue => value as Prisma.InputJsonValue;
 const LIFE = { status: true, campId: true, runId: true, pack: true, ending: true, best: true, waitingSince: true, seenAt: true } as const;
 const meadow = (tx: Tx, tenantId: string): Promise<number> => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ground:${tenantId}`}))`;
 
 const toCamp = (row: { id: string; tenantId: string; seatA: string | null; seatB: string | null; state: unknown; endedAt: Date | null }): GroundCampRow => ({
-  id: row.id, tenantId: row.tenantId, seats: [row.seatA, row.seatB], state: row.state as rules.Camp, endedAt: row.endedAt,
+  id: row.id, tenantId: row.tenantId, seats: [row.seatA, row.seatB], state: rules.thaw(row.state as rules.Camp), endedAt: row.endedAt,
 });
+const toPack = (raw: unknown): rules.Pack | null => (raw ? rules.thawPack(raw as rules.Pack) : null);
 
 export interface GroundRepository {
   life(userId: string): Promise<GroundLifeRow | null>;
@@ -85,6 +89,10 @@ export interface GroundRepository {
   act<T>(userId: string, now: Date, run: (camp: GroundCampRow, seat: rules.SeatNo) => { readonly change: GroundChange | null; readonly value: T }): Promise<T | null>;
   /** The run each of these players is on, for what it is told as. */
   runs(userIds: readonly string[]): Promise<Map<string, string>>;
+  /** One bell line that a night has fallen without this player there, unless one is waiting to be read already. */
+  tell(userId: string, line: { readonly handle: string | null; readonly day: number }): Promise<void>;
+  /** They have come to see: the line has done its work. */
+  saw(userId: string, now: Date): Promise<void>;
   /**
    * The timed pass: camps that ended before `before` go, with their days, and so do camps nobody is in.
    * How they ended goes with them. A best number and a run that is still going stay.
@@ -103,7 +111,8 @@ export interface GroundMatch {
 
 export function ground(db: Db): GroundRepository {
   async function life(userId: string): Promise<GroundLifeRow | null> {
-    return (await db.groundLife.findUnique({ where: { userId }, select: LIFE })) as unknown as GroundLifeRow | null;
+    const row = (await db.groundLife.findUnique({ where: { userId }, select: LIFE })) as unknown as GroundLifeRow | null;
+    return row && { ...row, pack: toPack(row.pack) };
   }
 
   async function camp(id: string): Promise<GroundCampRow | null> {
@@ -150,7 +159,7 @@ export function ground(db: Db): GroundRepository {
         await tx.groundLife.update({ where: { userId }, data: { seenAt: now } });
         return 'waiting';
       }
-      const state = input.meet([me.pack as unknown as rules.Pack | null, (them?.pack ?? null) as rules.Pack | null], them === null);
+      const state = input.meet([toPack(me.pack), toPack(them?.pack)], them === null);
       const made = await tx.groundCamp.create({ data: { tenantId, seatA: userId, seatB: them?.user_id ?? null, state: json(state), startedAt: now }, select: { id: true } });
       await tx.groundLife.updateMany({
         where: { userId: { in: [userId, ...(them ? [them.user_id] : [])] } },
@@ -196,6 +205,17 @@ export function ground(db: Db): GroundRepository {
     return new Map(rows.flatMap((r) => (r.runId ? [[r.userId, r.runId] as const] : [])));
   }
 
+  async function tell(userId: string, line: { readonly handle: string | null; readonly day: number }): Promise<void> {
+    await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ground-dawn:${userId}`}))`;
+      if ((await tx.notification.count({ where: { userId, type: DAWN, readAt: null } })) === 0) await notify(tx, userId, DAWN, { ...line });
+    });
+  }
+
+  async function saw(userId: string, now: Date): Promise<void> {
+    await db.notification.updateMany({ where: { userId, type: DAWN, readAt: null }, data: { readAt: now } });
+  }
+
   async function sweep(before: Date): Promise<number> {
     await db.groundLife.updateMany({
       where: { status: { in: ['idle', 'over'] }, updatedAt: { lt: before }, NOT: { ending: { equals: Prisma.DbNull } } },
@@ -204,5 +224,5 @@ export function ground(db: Db): GroundRepository {
     return (await db.groundCamp.deleteMany({ where: { OR: [{ endedAt: { lt: before } }, { seatA: null, seatB: null, startedAt: { lt: before } }] } })).count;
   }
 
-  return { life, camp, days, look, rest, match, act, runs, sweep };
+  return { life, camp, days, look, rest, match, act, runs, tell, saw, sweep };
 }

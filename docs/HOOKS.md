@@ -38,6 +38,7 @@ The first word of a name says what picks it: `next` is the homepage card (the br
 | `fixed.release` | An email when a new game is out | No | No | Same as anyone | Settings, or the link in it |
 | `fixed.school` | One email when a school somebody asked for opens | No | No | Same as anyone | Settings, or the link in it |
 | `fixed.plus` | Afterclass+, which renews until it is cancelled, and a notice when a card fails | Yes | No | Same as anyone | Cancel |
+| `fixed.camp` | One bell line when the other player in your camp has taken their turn and the night fell, never two unread | No | Yes | Same as anyone | Pass it by |
 | `fixed.store` | The starter pack, the season pass and limited items | Yes | No | Same as anyone | Pass it by |
 | `fixed.sponsor` | A shop’s card in the feed or line on a page, drawn by the shares it bought | A shop paid, and it says so | No | Same as anyone | Pass it by |
 
