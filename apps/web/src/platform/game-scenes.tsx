@@ -301,6 +301,60 @@ export function TraysScene(): ReactElement {
   );
 }
 
+// ---- Last Bus ---------------------------------------------------------------------------------------
+
+/** Lines off a hit, from its middle out. */
+const smack = (x: number, y: number, k = 1): ReactElement => (
+  <g transform={`translate(${x} ${y}) scale(${k})`} fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round">
+    <path d="M0 -26V-48M-22 -14L-40 -28M22 -14L40 -28M-28 8H-50M28 8H50" />
+  </g>
+);
+
+/** Going through: the reader, arms out, and two friends on their way down. */
+export function ShoveScene(): ReactElement {
+  return (
+    <Board>
+      {crowd(214, 26)}
+      {enter('rise', 0, <You x={200} y={330} r={50} over={GRIN} />)}
+      {enter('pop', 4, <g transform="rotate(-38 108 250)">{friend(0, { x: 108, y: 250, r: 38, over: OOPS, still: true })}</g>)}
+      {enter('pop', 5, <g transform="rotate(38 292 250)">{friend(1, { x: 292, y: 250, r: 38, over: OOPS, still: true })}</g>)}
+      {enter('pop', 7, smack(200, 218))}
+    </Board>
+  );
+}
+
+/** One shove, three people: each tips the next. */
+export function ChainScene(): ReactElement {
+  return (
+    <Board>
+      {crowd(214, 26)}
+      {enter('rise', 0, <You x={106} y={336} r={44} over={LAUGH} />)}
+      {([0, 1, 2] as const).map((i) => enter('pop', 4 + i * 2, <g transform={`rotate(${24 + i * 14} ${186 + i * 54} ${322 - i * 46})`}>{friend(i, { x: 186 + i * 54, y: 322 - i * 46, r: 34, over: OOPS, still: true })}</g>, `c${i}`))}
+      {enter('pop', 11, <g className="fd-a-bob">{print(262, 156, 74, '×3', '#fff')}</g>)}
+    </Board>
+  );
+}
+
+/** In the doors as they shut. */
+export function DoorsScene(): ReactElement {
+  const leaf = (x: number): ReactElement => (
+    <g stroke={INK} strokeWidth="6" strokeLinejoin="round">
+      <rect x={x - 62} y="120" width="124" height="330" fill="#d8402c" />
+      <rect x={x - 42} y="146" width="84" height="262" rx="10" fill="#8fd0e6" />
+      <path d={`M${x - 24} 320L${x + 22} 190M${x - 24} 364L${x + 22} 234`} stroke="#d5f1fa" strokeWidth="10" strokeLinecap="round" />
+    </g>
+  );
+  return (
+    <Board>
+      <rect x="40" y="120" width="320" height="330" fill="#ffe3a3" />
+      {enter('rise', 1, <You x={200} y={286} r={56} over={OOPS} />)}
+      {enter('pop', 4, leaf(92))}
+      {enter('pop', 4, leaf(308))}
+      {enter('pop', 7, smack(200, 168, 0.9))}
+    </Board>
+  );
+}
+
 // ---- Blackout --------------------------------------------------------------------------------------
 
 const PANES = [2, 3, 0, 5, 1, 4] as const;

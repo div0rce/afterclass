@@ -437,6 +437,16 @@ Two players, a match a minute or two long (`DUELS.md`). The queue and the match 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/duels/{game}` | signed in | own university | — | `DuelHome` `{open, color, rating, tier, next, played, won, lost, streak}`: `open` false while the game is off or not offered here; `next` is the next lobby up and how far away it is. `no-store` | 401,404 (no such game),429 | `DUELS` §3 |
 
+### 12.3b-1a Afterclass: solo runs
+
+A game one player plays alone for a score (`RUNS.md`). The score is never in a request: the server plays the run again from its log.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/runs/{game}` | signed in | own university | — | `RunHome` `{open, best, today, color, words, top}`: `top` is today's five best, each player once. `no-store` | 401,404 (no such game),429 | `RUNS` §5 |
+| POST | `/api/v1/runs/{game}` | signed in | own university | — | 201 `RunDeal` `{id, seed, version}`: the last run of this game that was not finished is dropped | 401,404 (not open),429 | `RUNS` §1 |
+| POST | `/api/v1/runs/{game}/{id}` | signed in, own run | own university | `{log}`: each touch as `[tick, ...numbers]`; 128 KB at most | `RunDone` `{score, before, place, of}` | 401,404,409 (counted already),422 (`reason`: `version`, `late`, `log`, `unfinished`, `early`),429 | `RUNS` §2 |
+
 ### 12.3b-2 Afterclass: Semester Wrapped
 
 One player's term, a number to a card (`WRAPPED.md`).

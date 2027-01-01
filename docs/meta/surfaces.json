@@ -476,6 +476,16 @@
       "note": "Squirrels, the first head-to-head game: the deck, the queue, a live match and its result (docs/SQUIRRELS.md). Shut until the game is on."
     },
     {
+      "id": "bus",
+      "kind": "page",
+      "route": "/bus",
+      "file": "apps/web/src/app/(platform)/bus/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Last Bus, the first solo game: the lobby with today's board, a run and its result (docs/LAST_BUS.md). Shut until the game is on."
+    },
+    {
       "id": "valentine",
       "kind": "page",
       "route": "/valentine",

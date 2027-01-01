@@ -151,6 +151,7 @@ export class Solo<S> {
     this.turn += 1;
     this.phase = 'idle';
     this.state = null;
+    this.problem = '';
     this.opts.onChange();
   }
 

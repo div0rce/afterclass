@@ -1,0 +1,7 @@
+# Last Bus, the first solo game: its cover is on the arcade's shelf as "Play anytime", it has a page and a board,
+# and the privacy page says what a run keeps.
+/
+/arcade
+/bus
+/privacy
+/scores

@@ -82,6 +82,10 @@ Winning a match leaves the fries that were left on the winner's tray, for seven 
 
 A win because the other side left is not a win to beat, and decides nothing. Leaving a match is a loss like any other.
 
+### 5.6 Solo games: `beat`
+
+A finished run that scored leaves its score for seven days. A run as good as the player's best that day replaces the one before it; a worse one does not, so a poor run never takes a good score off the feed (`RUNS.md` §4). A try is decided by the first run the reader was dealt after they took it: more points beats it, the same is level, fewer misses. Every solo game gets this from `soloBeat` in `moments-games.ts`; it brings only its words.
+
 The rest of the head-to-head games (`DUELS.md`) need only their words and their judge: what a player has left is part of every game's rules (`duel.Rules.left`), and the match server hands it over for all of them.
 
 ## 6. Adding a game

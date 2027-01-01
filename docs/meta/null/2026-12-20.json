@@ -1965,7 +1965,9 @@
         }
       ],
       "covers": {
-        "surfaces": ["passing"],
+        "surfaces": [
+          "passing"
+        ],
         "modules": [
           "makePassingRoutes"
         ]
@@ -2033,6 +2035,43 @@
         "metadata": [
           "(platform)/squirrels/opengraph-image.tsx",
           "(platform)/squirrels/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "solo-runs",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for the quick campus games to be built, Last Bus first: a run of about a minute that one player plays alone, for a score the server works out itself. The shared half (the deal, the replay, the boards) carries the solo games after it. It ships behind its game registry entry, off in production, so it costs nothing until it is turned on; the first weeks read runs finished, runs per player in a sitting, and players who came back the next day.",
+      "evidence": [
+        {
+          "file": "docs/RUNS.md",
+          "has": "never a score"
+        },
+        {
+          "file": "docs/LAST_BUS.md"
+        },
+        {
+          "file": "docs/adr/0048-solo-runs.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-runs.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/bus-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "bus"
+        ],
+        "modules": [
+          "makeRunRoutes"
+        ],
+        "metadata": [
+          "(platform)/bus/opengraph-image.tsx",
+          "(platform)/bus/twitter-image.tsx"
         ]
       },
       "deployed": null
