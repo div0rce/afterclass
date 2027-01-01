@@ -5,6 +5,8 @@
 import { LOOK } from './seed.mjs';
 
 const CODE = 'ZZZZ';
+/** What the room calls itself in every picture: the widest letters a code can have. */
+const WIDE = 'WMWM';
 const person = (handle, more = {}) => ({ handle, card: { handle, look: LOOK }, host: false, here: true, playing: true, ...more });
 const MEMBERS = [person('lookactive', { host: true }), person('W'.repeat(24)), person('lookpal', { here: false }), person('lookmate')];
 const ENDING = { gameId: 'kitchen', n: 1, together: true, results: MEMBERS.map((m) => ({ handle: m.handle, score: 1350, place: 1 })), ending: { round: 4, served: 11, walked: ['deluxe', 'float', 'combo'], closed: true } };
@@ -27,7 +29,7 @@ function room(game, last = null, you = { host: true, playing: true }) {
     phase: 'cook', round: 2, endsAt: at(119_000), problem: 'fire', score: 450, served: 4, walkouts: 1, lightsUntil: 0, said: null, ...game,
     you: game.you === null ? null : { ...YOU, ...game.you, orders: (game.you?.orders ?? []).map((dish, i) => order(i + 1, dish)) },
   };
-  return { code: CODE, seq: now, now, you: { handle: 'lookactive', ...you }, members: MEMBERS, room: 12, games: [{ id: 'kitchen', minPlayers: 2, maxPlayers: 8 }], game: view ? { id: 'kitchen', n: 2, deadline: null, view } : null, last };
+  return { code: WIDE, seq: now, now, you: { handle: 'lookactive', ...you }, members: MEMBERS, room: 12, games: [{ id: 'kitchen', minPlayers: 2, maxPlayers: 8 }], game: view ? { id: 'kitchen', n: 2, deadline: null, view } : null, last };
 }
 
 const FULL = Array.from({ length: 12 }, (_, i) => person(i % 2 ? `${'W'.repeat(22)}${10 + i}` : i ? `lookperson${10 + i}` : 'lookactive', { host: i === 0 }));
@@ -50,13 +52,18 @@ const SCREENS = [
   ['watching', () => room({ you: null }, null, { host: false, playing: false })],
 ];
 
-/** On the smallest phone too: no name at the table runs off the screen, and no picture on a ticket is cut, since an order nobody can read whole cannot be made. */
+/** On the smallest phone too: no name at the table runs off the screen, and no letter of the room's code spills out of its tile or its dialog, and no picture on a ticket is cut, since an order nobody can read whole cannot be made. */
 async function allWhole(page, name) {
   const size = page.viewportSize();
   for (const viewport of [{ width: 320, height: 568 }, size]) {
     await page.setViewportSize(viewport);
-    const off = await page.locator('.pty-handle').evaluateAll((names) => names.filter((name) => name.getBoundingClientRect().left < 0 || name.getBoundingClientRect().right > globalThis.innerWidth).map((name) => name.textContent));
+    const off = await page.locator('.pty-handle').evaluateAll((names) => names.filter((name) => name.getBoundingClientRect().left < 0 || name.getBoundingClientRect().right > globalThis.innerWidth).map((name) => `${name.textContent} (${Math.round(name.getBoundingClientRect().left)} to ${Math.round(name.getBoundingClientRect().right)})`));
     if (off.length) throw new Error(`"${name}" at ${viewport.width} px runs off the screen with ${off.join(', ')}`);
+    const spilt = await page.locator('.pty-code:visible').evaluateAll((codes) => codes.filter((code) => {
+      const room = (code.closest('dialog') ?? code.parentElement).getBoundingClientRect();
+      return code.scrollWidth > code.clientWidth || [...code.children].some((tile) => tile.scrollWidth > tile.clientWidth || tile.getBoundingClientRect().left < room.left || tile.getBoundingClientRect().right > room.right);
+    }).length);
+    if (spilt) throw new Error(`"${name}" at ${viewport.width} px spills the room's code`);
     const cut = await page.locator('.kt-ticket').evaluateAll((tickets) =>
       tickets.filter((ticket) => {
         const wait = ticket.querySelector('.kt-wait').getBoundingClientRect();
@@ -91,9 +98,16 @@ export const PARTY = [
         await settle(page);
         await allWhole(page, name);
         await shoot(name);
+        if (name !== SCREENS[0][0]) continue;
+        await page.locator('button:has(.pty-qr), button.pty-qr').first().click();
+        await page.locator('dialog.pty-sheet[open]').waitFor();
+        await settle(page);
+        await allWhole(page, 'the code, big');
+        await shoot('the code, big');
       }
       await page.getByRole('button', { name: 'Menu' }).click();
       await settle(page);
+      await allWhole(page, 'the menu in a game');
       await shoot('the menu in a game');
     },
   },
