@@ -52,6 +52,15 @@ describe('link previews', () => {
     expect(state.asked).toEqual([]);
   });
 
+  it.each(['list', 'whats-on'] as const)('%s answers its own card, drawn without asking the API', async (page) => {
+    state.host = PLATFORM;
+    const { default: image, size } = page === 'list' ? await import('@/app/(platform)/list/opengraph-image') : await import('@/app/(platform)/whats-on/opengraph-image');
+    const { default: twitter } = page === 'list' ? await import('@/app/(platform)/list/twitter-image') : await import('@/app/(platform)/whats-on/twitter-image');
+    expect(await png(await image(), page)).toEqual({ ...size, type: 'image/png' });
+    expect(twitter).toBe(image);
+    expect(state.asked).toEqual([]);
+  });
+
   it('Valentine answers its own card, drawn without asking the API', async () => {
     state.host = PLATFORM;
     const { default: image, size } = await import('@/app/(platform)/valentine/opengraph-image');

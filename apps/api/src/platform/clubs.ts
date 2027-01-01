@@ -67,7 +67,7 @@ export function createClubs(platform: Platform) {
     return {
       kind, officer: mayAct, door: list && kind === 'house' ? club.doorOpen : null,
       ...(rules.isClubKind(club.kindAsked) && (mayAct || isStaff(account)) ? { asked: club.kindAsked } : {}),
-      events: rows.map((r) => view(r, mine, mayAct)), left: Math.max(0, rules.EVENTS_A_WEEK - used),
+      events: rows.map((r) => view(r, mine, mayAct)), today: contracts.localDay(now, campusZone(account.tenantId)), zone: campusZone(account.tenantId), left: Math.max(0, rules.EVENTS_A_WEEK - used),
     };
   }
 
@@ -127,7 +127,7 @@ export function createClubs(platform: Platform) {
       : [[], null];
     const mine = await repo.clubs.goingTo(userId, rows.map((r) => r.id));
     return {
-      today, days: on ? rules.byDay(rows.map((r) => view(r, mine, club?.id === r.guildId)), (at) => contracts.localDay(at, zone), today) : null,
+      today, zone, days: on ? rules.byDay(rows.map((r) => view(r, mine, club?.id === r.guildId)), (at) => contracts.localDay(at, zone), today) : null,
       race: await race(account, now), post: club && club.kind !== 'crew' ? { slug: club.slug, name: club.name } : null,
     };
   }

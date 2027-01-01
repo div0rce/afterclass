@@ -103,8 +103,11 @@ describe('a visitor at a made-up house', () => {
     for (const [spot, choice] of [[0, 3], [0, -1], [0, '1'], [0, null], [1, 0], [4, 0], [undefined, 0]]) expect((await pick(ana, id, spot, choice)).status, `${spot} ${choice}`).toBe(409);
     const res = await call<rules.ListRun>(world, ana, 'POST', `/api/v1/list/runs/${id}/pick`, { spot: 0, choice: 0, score: 1000, result: 'in' });
     expect(res.body.score).toBeLessThanOrEqual(100);
-    // The second tap of a double tap is for a spot already settled.
-    expect((await pick(ana, id, 0, 0)).status).toBe(409);
+    // The second tap of a double tap is for a spot already settled: refused, or, when that spot ended the
+    // run, answered with the same finished run. Either way nothing is played or scored again.
+    const twice = await pick(ana, id, 0, 0);
+    expect(twice.status).toBe(res.body.result === null ? 409 : 200);
+    expect((await look(ana, id)).body).toMatchObject({ score: res.body.score, trail: res.body.trail, result: res.body.result });
   });
 
   it('is sent home after ten seconds at one spot, and the late tap does nothing', async () => {

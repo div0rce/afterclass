@@ -119,7 +119,7 @@ export function createHouses(platform: Platform) {
   const settle = (id: string) => change(id, (run) => ({ run }));
 
   async function visitorView({ row, mark }: Pick<HouseChange, 'row' | 'mark'>): Promise<rules.ListRun> {
-    return { ...rules.walkerView(row.run), id: row.id, house: { id: row.house, name: await nameOf(row) }, tries: mark.tries, best: mark.best };
+    return { ...rules.walkerView(row.run, platform.now().getTime()), id: row.id, house: { id: row.house, name: await nameOf(row) }, tries: mark.tries, best: mark.best };
   }
 
   async function list(account: domain.Account): Promise<rules.ListResponse> {
@@ -181,11 +181,11 @@ export function createHouses(platform: Platform) {
     seen(guildId, account.userId, now.getTime());
     const mine = await repo.houses.guarding(account.userId, new Date(now.getTime() - AFTER_MS));
     const at = mine ? await settle(mine.id) : null;
-    const run = at && at !== 'refused' ? { id: at.row.id, ...rules.houseView(at.row.run) } : null;
+    const run = at && at !== 'refused' ? { id: at.row.id, ...rules.houseView(at.row.run, now.getTime()) } : null;
     if (run && run.result === null) return { waiting: null, run };
     const blocked = await repo.social.blockedWith(account.userId);
     const first = (await repo.houses.atDoor(guildId)).find((r) => r.userId !== account.userId && !blocked.has(r.userId) && rules.advance(r.run, now.getTime()).phase === 'door');
-    return { waiting: first ? { id: first.id, endsAt: rules.walkerView(first.run).endsAt as string } : null, run };
+    return { waiting: first ? { id: first.id, left: rules.walkerView(first.run, now.getTime()).left ?? 0 } : null, run };
   }
 
   /** A member's tap: the door itself, where to watch, or whether to move. */
@@ -208,7 +208,7 @@ export function createHouses(platform: Platform) {
       const to = what === 'post' ? (rules.isChoice(choice) ? rules.post(run, choice, now) : null) : choice === null || rules.isChoice(choice) ? rules.move(run, choice, now) : null;
       return to ? { run: to } : null;
     });
-    return done === null || done === 'refused' ? done : { id, ...rules.houseView(done.row.run) };
+    return done === null || done === 'refused' ? done : { id, ...rules.houseView(done.row.run, platform.now().getTime()) };
   }
 
   /** The timed pass: runs whose visitor left end as the clock says, and old ones are deleted. */

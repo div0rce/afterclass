@@ -16,7 +16,7 @@ import { GuildEmblem } from './social';
 /** The reader's own time zone: the rules in core are told whose clock to use, never left to find one. */
 export const readerZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-export const { territoryLine, territorySub, sharedLine, stampedLine, stampedSub, bracketLine, bracketSub, wrappedLine, wrappedSub, roomWeekLine, blackoutLine, blackoutSub, huntLine, huntSub, resultLine, eventWhen, eventPage, standingLine, standingShort, archiveHref, dayWord } = words;
+export const { territoryLine, territorySub, sharedLine, stampedLine, stampedSub, bracketLine, bracketSub, wrappedLine, wrappedSub, roomWeekLine, blackoutLine, blackoutSub, huntLine, huntSub, resultLine, eventWhen, eventPage, clubSub, standingLine, standingShort, archiveHref, dayWord } = words;
 
 const n = (v: number): string => v.toLocaleString('en-US');
 const some = (v: number, one: string, many: string): string => `${n(v)} ${v === 1 ? one : many}`;
@@ -248,6 +248,17 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
         <p className="fd-sub">{eventWhen(card.startsAt, readerZone())}</p>
         <Link className="fd-key" href={`/events/${encodeURIComponent(card.slug)}`}>
           {card.open ? 'Sign up' : 'See it'}
+        </Link>
+      </Card>
+    );
+  }
+  if (card.kind === 'club') {
+    return (
+      <Card room="events" kind="club" scene={<EventScene {...eventPage(card.startsAt, readerZone())} />}>
+        <h2 className="fd-line">{card.title}</h2>
+        <p className="fd-sub">{clubSub(card, readerZone())}</p>
+        <Link className="fd-key" href="/whats-on">
+          See what&apos;s on
         </Link>
       </Card>
     );

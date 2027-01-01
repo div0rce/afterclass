@@ -199,8 +199,8 @@ export function broughtIn(run: Pick<Run, 'trail'>): Item | null {
 
 interface Shared {
   readonly phase: Phase;
-  /** When the phase ends, ISO. Absent once over. */
-  readonly endsAt?: string;
+  /** How much of the phase is left, in ms. A length and not a time, so a phone whose clock is wrong still draws it right. Absent once over. */
+  readonly left?: number;
   readonly spot: number;
   readonly open: readonly number[];
   readonly items: readonly Item[];
@@ -222,12 +222,12 @@ export interface HouseView extends Shared {
   readonly canMove: boolean;
 }
 
-const shared = (run: Run): Shared => ({
-  phase: run.phase, ...(run.by === null ? {} : { endsAt: new Date(run.by - GRACE_MS).toISOString() }),
+const shared = (run: Run, now: number): Shared => ({
+  phase: run.phase, ...(run.by === null ? {} : { left: Math.max(0, run.by - (run.phase === 'door' ? 0 : GRACE_MS) - now) }),
   spot: run.spot, open: openChoices(run), items: run.items, trail: run.trail, score: scoreOf(run), result: run.result,
 });
-export const walkerView = (run: Run): WalkerView => ({ ...shared(run), guard: run.guard, hint: run.phase === 'pick' ? hint(run, 'walker', run.post as number) : null });
-export const houseView = (run: Run): HouseView => ({ ...shared(run), post: run.post, hint: run.phase === 'move' ? hint(run, 'house', run.pick as number) : null, canMove: !run.spent });
+export const walkerView = (run: Run, now: number): WalkerView => ({ ...shared(run, now), guard: run.guard, hint: run.phase === 'pick' ? hint(run, 'walker', run.post as number) : null });
+export const houseView = (run: Run, now: number): HouseView => ({ ...shared(run, now), post: run.post, hint: run.phase === 'move' ? hint(run, 'house', run.pick as number) : null, canMove: !run.spent });
 
 // ---- Words -----------------------------------------------------------------------------------------
 
@@ -270,6 +270,6 @@ export interface ListRun extends WalkerView {
 /** What a member of a real house is shown when someone is at its door, or while they have it. */
 export interface DoorResponse {
   /** A visitor nobody has taken yet. Never who. */
-  readonly waiting: { readonly id: string; readonly endsAt: string } | null;
+  readonly waiting: { readonly id: string; readonly left: number } | null;
   readonly run: (HouseView & { readonly id: string }) | null;
 }

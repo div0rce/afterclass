@@ -238,3 +238,98 @@
     grid-template-columns: repeat(calc(var(--shelf, 4) * 2), minmax(0, 1fr));
   }
 }
+
+/* ---- Top played this week, and the way to What's on (docs/CLUBS.md) -------------------------------- */
+
+.ar-top,
+.ar-whats-on {
+  max-width: var(--w);
+  margin: 32px auto 0;
+}
+
+.ar-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ar-top h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.ar-top-row {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+
+.ar-top-row li {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  width: min(36vw, 160px);
+  scroll-snap-align: start;
+}
+
+.ar-top-players {
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.ar-whats-on {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 72px;
+  color: var(--paper);
+  font-size: 1.25rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.ar-whats-on svg {
+  width: 180px;
+  height: auto;
+  transition: transform 120ms ease;
+}
+
+.ar-whats-on:hover svg {
+  transform: translateY(-4px);
+}
+
+/* The daily game's cover in this row: its crowd under its name. */
+.ar-top-row a {
+  text-decoration: none;
+}
+
+.ar-daily {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--game);
+  color: var(--game-ink);
+  container: daily-cover / inline-size;
+}
+
+.ar-daily-name {
+  padding: 8cqi 7cqi 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 21cqi;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+}
+
+.ar-daily svg {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  aspect-ratio: auto;
+}

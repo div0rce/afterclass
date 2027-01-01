@@ -298,6 +298,37 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     ),
   );
 
+  // What a club has on (docs/CLUBS.md): the active player's crew is a club staff checked, with tonight's event and a
+  // later one, and another crew is asking to be. Straight into the tables, so the hours are the same on every run.
+  await step("a club's events", async () => {
+    if (!(await db.query("SELECT to_regclass('club_events') AS t")).rows[0].t) return; // the base may not have it yet
+    await db.query("UPDATE guilds SET kind = 'club' WHERE slug = 'look-crew' AND tenant_id = $1", [tenant]);
+    for (const [id, days, hour, title, place, picture] of [
+      ['look_ev1', 0, '23:59', 'Dumpling night', 'The courtyard', 'food'],
+      ['look_ev2', 2, '19:30', 'Open mic, bring a friend', 'Student center, room 120', 'music'],
+      ['look_ev3', 2, '20:00', 'Chess on the lawn', 'Front lawn', 'games'],
+      ['look_ev4', 5, '18:00', 'Five a side', 'The turf field', 'sport'],
+    ]) {
+      await db.query(
+        `INSERT INTO club_events(id, tenant_id, guild_id, created_by_user_id, title, place, starts_at, picture, created_at)
+         SELECT $1, $2, g.id, g.created_by_user_id, $3, $4, (((now() AT TIME ZONE 'America/New_York')::date + $5::int + $6::time) AT TIME ZONE 'America/New_York') AT TIME ZONE 'UTC', $7, now() FROM guilds g WHERE g.slug = 'look-crew' AND g.tenant_id = $2`,
+        [id, tenant, title, place, days, hour, picture],
+      );
+    }
+    await db.query("INSERT INTO club_replies(event_id, user_id, at) SELECT 'look_ev1', id, now() FROM \"User\" WHERE email LIKE 'lookcrowd1x%@rutgers.edu'");
+    await send(active, 'put', '/api/v1/clubs/events/look_ev2/going', { going: true });
+    await send(pal, 'post', '/api/v1/guilds', { name: 'Look House', tag: 'HOUSE', description: 'A house asking to be checked.', visibility: 'public' });
+    await send(pal, 'post', '/api/v1/clubs/look-house/ask', { kind: 'house' });
+  });
+
+  // Enough players on three games for the arcade's row of them (docs/CLUBS.md).
+  await step('games played this week', () =>
+    db.query(
+      `INSERT INTO campus_days(tenant_id, game_id, day, user_id) SELECT $1, g.id, (now() AT TIME ZONE 'America/New_York')::date, u.id FROM (VALUES ('squirrels', 'lookcrowd1x%'), ('list', 'lookcrowd0x%'), ('daily', 'lookcrowd2x%')) g(id, who) JOIN "User" u ON u.email LIKE g.who ON CONFLICT DO NOTHING`,
+      [tenant],
+    ),
+  );
+
   // Passing on for three players, and two of them passed: one yesterday too. The iPhone app's pictures use it as well.
   await step('passing', async () => {
     for (const player of [active, pal, staff]) await send(player, 'post', '/api/v1/passing', {});

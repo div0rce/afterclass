@@ -12,6 +12,9 @@ import { RIVAL_CELLS, WORDMARK_CELLS, fryThief } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
 import { identicon } from './mark';
+import { house } from '@quad/core';
+import { PICTURE } from '@/platform/club-art';
+import { HouseFront } from '@/platform/house-art';
 import { BracketTree, blankField } from '@/platform/bracket-art';
 import { heartHalves } from '@/platform/valentine-art';
 import { ROOMS } from '@/platform/rooms';
@@ -218,6 +221,31 @@ export function squirrelsCard(): ReactElement {
         {fryThief()}
       </svg>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 50, top: 18, fontSize: 145, lineHeight: 1, letterSpacing: -4, color: INK }}>SQUIRRELS</div>
+    </div>
+  );
+}
+
+/** Not on the List's link preview: a house party at night, and its name on the lawn. */
+export function listCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#16204a', position: 'relative' }}>
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 440, width: 1200, height: 190, background: '#2c6b45' }} />
+      <div style={{ display: 'flex', position: 'absolute', left: 290, top: 158 }}>{HouseFront({ id: house.HOUSES[0]!.id, width: 620 })}</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 30, fontSize: 103, lineHeight: 1, letterSpacing: -4, color: ROOMS.list.color }}>NOT ON THE LIST</div>
+    </div>
+  );
+}
+
+/** What's on's link preview: its name over a row of event posters. No club and no event: those are a campus's. */
+export function whatsOnCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: ROOMS['whats-on'].color, position: 'relative' }}>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 40, fontSize: 148, lineHeight: 1, letterSpacing: -6, color: INK }}>WHAT’S ON</div>
+      {(['food', 'music', 'sport', 'film'] as const).map((id, i) => (
+        <div key={id} style={{ display: 'flex', position: 'absolute', left: 52 + i * 280, top: 250, width: 256, height: 256, borderRadius: 28, border: `8px solid ${INK}`, background: PICTURE[id].color, transform: `rotate(${[-4, 3, -2, 5][i]}deg)`, alignItems: 'center', justifyContent: 'center' }}>
+          <svg width={220} height={213} viewBox="0 0 120 116">{PICTURE[id].art}</svg>
+        </div>
+      ))}
     </div>
   );
 }

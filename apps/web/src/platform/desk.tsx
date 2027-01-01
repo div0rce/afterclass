@@ -8,7 +8,7 @@ import './admin.css';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { platform } from '@quad/core';
+import { platform, type clubs as clubRules } from '@quad/core';
 import { api, useApi, type Loaded } from './api';
 import { ItemArt, Sprite, type SpriteName } from './pixels';
 import { usePlayer } from './player';
@@ -278,6 +278,7 @@ interface Door {
 const DOORS: readonly Door[] = [
   { key: 'reports', href: '/admin/reports', label: 'Reports', what: 'Players, crews and shop items someone flagged.', icon: 'eye', room: 'friends' },
   { key: 'guilds', href: '/admin/guilds', label: 'Crews', what: 'Look up any crew to suspend, restore or disband it.', icon: 'banner', room: 'guilds' },
+  { key: 'clubs', href: '/admin/clubs', label: 'Clubs', what: 'Crews that say they are a real club or house. Check, then mark.', icon: 'flag', room: 'whats-on' },
   { key: 'workshop', href: '/admin/workshop', label: 'Workshop', what: 'Drawings waiting to go on sale, and what is on the shelf.', icon: 'pencil', room: 'workshop' },
   { key: 'events', href: '/admin/events', label: 'Events', what: 'Set one up, run it, make its results final.', icon: 'flag', room: 'events' },
   { key: 'tickets', href: '/admin/tickets', label: 'Tickets', what: "A player's ledger. Grant, take back, refund.", icon: 'ticket', room: 'shop', admin: true },
@@ -307,9 +308,11 @@ function Doors({ admin }: { readonly admin: boolean }): ReactElement {
   const queue = useApi<platform.StaffWorkshopResponse>('/api/v1/staff/workshop');
   const sponsors = useApi<platform.StaffSponsorsResponse>(admin ? '/api/v1/staff/sponsors' : null);
   const events = useApi<platform.StaffEventsResponse>('/api/v1/staff/events');
+  const clubs = useApi<ClubAsks>('/api/v1/staff/clubs');
   // What is waiting behind a door, when the door has a queue.
   const waiting: Readonly<Record<string, readonly [number, string] | undefined>> = {
     reports: reports.data ? [reports.data.reports.length, 'open'] : undefined,
+    clubs: clubs.data ? [clubs.data.asks.length, 'to check'] : undefined,
     workshop: queue.data ? [queue.data.items.length, 'to review'] : undefined,
     events: events.data ? [events.data.events.filter((e) => e.state === 'ended').length, 'need results'] : undefined,
     ambassadors: applications.data ? [applications.data.ambassadors.length, 'to review'] : undefined,
@@ -492,9 +495,66 @@ function GuildsDesk(): ReactElement {
   );
 }
 
+// ---- Crews that say they are a real club or house (docs/CLUBS.md) ----------------------------------------
+
+interface ClubAsks {
+  readonly asks: readonly clubRules.ClubAsk[];
+}
+
+function ClubsDesk(): ReactElement {
+  const queue = useApi<ClubAsks>('/api/v1/staff/clubs');
+  const { busy, said, act } = useAct(queue.reload);
+  const { ask, dialog } = useAsk();
+  const mark = (crew: clubRules.ClubAsk, kind: clubRules.ClubKind | 'crew'): void =>
+    ask({
+      title: kind === 'crew' ? `Say no to ${crew.name}?` : `Mark ${crew.name} as a real ${kind}?`,
+      body: kind === 'crew' ? 'It stays a crew. Its officers can ask again.' : kind === 'house' ? 'Its officers can post events and open its door in Not on the List.' : 'Its officers can post events the whole campus sees.',
+      action: kind === 'crew' ? 'Say no' : 'Mark it',
+      ...(kind === 'crew' ? { tone: 'bad' as const } : {}),
+      reason: kind === 'crew' ? 'Why not' : 'How you checked',
+      run: (reason) => act(crew.slug, 'POST', `/api/v1/staff/clubs/${seg(crew.slug)}`, { kind, reason }, `${crew.name}: done.`),
+    });
+  return (
+    <Gate loading={queue.data === undefined} error={queue.error}>
+      {queue.data?.asks.length ? (
+        <ul className="ad-stack">
+          {queue.data.asks.map((crew) => (
+            <li key={crew.slug} className="ac-card ad-report">
+              <span className="ad-shown-text">
+                <strong>{crew.name}</strong>
+                <span className="ac-dim ac-small">
+                  Says it is a {crew.kind} · {crew.members === 1 ? '1 member' : `${count(crew.members)} members`} · asked {timeAgo(crew.at)}
+                </span>
+                {crew.description ? <span>{crew.description}</span> : null}
+              </span>
+              <div className="ac-actions">
+                <button type="button" className="ac-btn ac-btn--small" disabled={busy !== null} onClick={() => mark(crew, crew.kind)}>
+                  It’s a real {crew.kind}
+                </button>
+                <button type="button" className="ac-btn ac-btn--small ac-btn--quiet" disabled={busy !== null} onClick={() => mark(crew, 'crew')}>
+                  Say no
+                </button>
+                <Link className="ac-btn ac-btn--small ac-btn--quiet" href={`/guilds/${seg(crew.slug)}`}>
+                  Open crew
+                </Link>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty icon="flag" title="Nobody is asking">
+          A crew that says it is a real club or house waits here until someone checks.
+        </Empty>
+      )}
+      <Toast said={said} />
+      {dialog}
+    </Gate>
+  );
+}
+
 /** The reported thing itself, so staff judge what they can see and not a name. */
 function ReportThing({ report }: { readonly report: platform.StaffReport }): ReactElement {
-  const { item, guild, card } = report;
+  const { item, guild, card, event } = report;
   return (
     <div className="ad-shown">
       {item ? (
@@ -517,6 +577,14 @@ function ReportThing({ report }: { readonly report: platform.StaffReport }): Rea
           </strong>
           <span className="ac-dim ac-small">Crew{guild.status ? ` · ${guild.status}` : ''}</span>
           {guild.description ? <span>{guild.description}</span> : null}
+        </span>
+      ) : event ? (
+        <span className="ad-shown-text">
+          <strong>{event.title}</strong>
+          <span className="ac-dim ac-small">
+            Event by {event.club} · {event.place} · {new Date(event.startsAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+            {event.status && event.status !== 'live' ? ' · already down' : ''}
+          </span>
         </span>
       ) : card ? (
         <PlayerChip card={card} size={48} />
@@ -673,7 +741,7 @@ function OpenReports({ admin }: { readonly admin: boolean }): ReactElement {
       ) : (
         <ul className="ad-stack">
           {list.map((report) => {
-            const { item, guild, card } = report;
+            const { item, guild, card, event } = report;
             const live = item !== undefined && item.source === 'community' && (item.status === 'active' || item.status === 'retired');
             return (
               <li key={report.id} className="ac-card ad-report" data-reason={report.reason}>
@@ -698,6 +766,21 @@ function OpenReports({ admin }: { readonly admin: boolean }): ReactElement {
                           ...takeDown(item.name, admin),
                           run: (note, checked) =>
                             act(report.id, 'POST', `/api/v1/staff/workshop/${seg(report.target)}/remove`, { note, hide: checked.has('hide'), refund: checked.has('refund') }, `${item.name} is down.`),
+                        })
+                      }
+                    >
+                      Take it down
+                    </button>
+                  ) : null}
+                  {event && event.status === 'live' ? (
+                    <button
+                      type="button"
+                      className="ac-btn ac-btn--small ac-btn--bad"
+                      disabled={busy !== null}
+                      onClick={() =>
+                        ask({
+                          title: `Take ${event.title} down?`, body: 'It leaves What’s on and the feed. Open reports about it are closed.', action: 'Take it down', tone: 'bad', reason: 'Why',
+                          run: (reason) => act(report.id, 'POST', `/api/v1/staff/club-events/${seg(report.target)}/remove`, { reason }, `${event.title} is down.`),
                         })
                       }
                     >
@@ -1446,6 +1529,7 @@ const platformTerm = (label: string): string => platform.termByLabel(label)?.nam
 const ROOMS_OF_DESK: Readonly<Record<string, { readonly title: string; readonly lede: string; readonly icon: SpriteName; readonly adminOnly?: boolean; readonly body: () => ReactElement }>> = {
   reports: { title: 'Reports', lede: 'What players flagged, with the thing itself in front of you.', icon: 'eye', body: Reports },
   guilds: { title: 'Crews', lede: 'Any crew by its address, reported or not. Each step needs a reason.', icon: 'banner', body: GuildsDesk },
+  clubs: { title: 'Clubs', lede: 'A mark says staff checked. Ask for proof before you give one.', icon: 'flag', body: ClubsDesk },
   workshop: { title: 'Workshop review', lede: 'Look at every drawing before it is sold. You cannot review your own.', icon: 'pencil', body: WorkshopQueue },
   tickets: { title: 'Tickets', lede: 'Every ticket a player earned or spent. Each change needs a reason.', icon: 'ticket', adminOnly: true, body: TicketsDesk },
   scores: { title: 'Scores', lede: 'Take a player off a board, or put them back. Their plays are never deleted.', icon: 'trophy', body: ScoresDesk },

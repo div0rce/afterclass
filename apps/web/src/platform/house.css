@@ -1,0 +1,546 @@
+/* apps/web — Not on the List (hs-*): a street at night, then one stage for the five spots. The ways are the
+   page: three drawings wide, as tall as the screen leaves, with the eyes over them (docs/DESIGN.md). Four
+   type sizes (name, line, label, small); gaps are multiples of 4. */
+
+.hs {
+  --shade: color-mix(in srgb, var(--room) 62%, #000);
+
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hs :focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+
+/* ---- The street ------------------------------------------------------------------------------------ */
+
+.hs-street {
+  display: grid;
+  gap: 20px;
+}
+
+.hs-head {
+  display: grid;
+  gap: 4px;
+}
+
+.hs-name {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2rem, 9vw, 3.5rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.hs-line {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.hs-small {
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.hs-houses {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 24px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hs-house {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.hs-try {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font: inherit;
+  text-align: left;
+}
+
+button.hs-try {
+  cursor: pointer;
+}
+
+.hs-try:disabled {
+  cursor: default;
+}
+
+.hs-front {
+  display: block;
+  grid-column: 1 / -1;
+  width: 100%;
+  height: auto;
+  max-height: 260px;
+  padding-top: 20px;
+  border-radius: 20px;
+  background: linear-gradient(#141a4a, #2c3f8f 70%, #3f9b52 70%);
+  transition: transform 120ms ease;
+}
+
+button.hs-try:hover:enabled .hs-front {
+  transform: translateY(-4px);
+}
+
+.hs-house-name {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.hs-try .hs-small {
+  grid-column: 1;
+}
+
+.hs-go {
+  grid-area: 2 / 2 / span 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  max-width: 160px;
+  padding: 4px 16px;
+  border-radius: 14px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 5px 0 var(--shade);
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.hs-try:active:enabled .hs-go {
+  transform: translateY(5px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.hs-porch {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #232849;
+}
+
+.hs-porch .hs-line {
+  font-size: 0.875rem;
+}
+
+.hs-porch[data-knock] {
+  background: var(--paper);
+  color: var(--room-ink);
+}
+
+.hs-porch[data-knock] .hs-line {
+  font-size: 1.25rem;
+}
+
+/* ---- The stage ------------------------------------------------------------------------------------- */
+
+.hs-stage {
+  --sky: #141a4a;
+  --floor: #3a4170;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(150px, 1fr) auto;
+  height: max(460px, calc(100svh - 128px));
+  width: calc(100% + 2 * var(--pad));
+  margin-inline: calc(-1 * var(--pad));
+  background: linear-gradient(var(--sky) 0 62%, var(--floor) 62%);
+  color: var(--paper);
+  overflow: hidden;
+}
+
+.hs-stage[data-spot='yard'] {
+  --sky: #17224f;
+  --floor: #2b7a3e;
+}
+
+.hs-stage[data-spot='way'] {
+  --sky: #2f5f9e;
+  --floor: #8a5a2f;
+}
+
+.hs-stage[data-spot='stairs'] {
+  --sky: #7a3350;
+  --floor: #57243c;
+}
+
+.hs-stage[data-spot='basement'] {
+  --sky: #3b1f73;
+  --floor: #23124a;
+}
+
+.hs-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px 8px;
+}
+
+.hs-steps {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  max-width: 280px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hs-steps li {
+  flex: 1;
+  height: 12px;
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  background: rgb(255 255 255 / 24%);
+}
+
+.hs-steps li[data-at='past'] {
+  background: var(--room);
+}
+
+.hs-steps li[data-at='here'] {
+  background: var(--paper);
+}
+
+.hs-score {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.hs-door {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0 20px;
+}
+
+.hs-eyes {
+  width: min(78%, 380px);
+  height: auto;
+  max-height: 20svh;
+}
+
+.hs-pupils {
+  transition: transform 260ms cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+
+.hs-who {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.hs-ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 900px;
+  min-height: 0;
+  margin-inline: auto;
+  padding: 12px;
+}
+
+.hs-way {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 44px;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px 4px;
+  border: 4px solid transparent;
+  border-radius: 16px;
+  background: rgb(5 7 26 / 28%);
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+  transition: transform 80ms ease, background 120ms ease;
+}
+
+.hs-way:hover:enabled {
+  background: rgb(255 255 255 / 18%);
+}
+
+.hs-way:active:enabled {
+  transform: translateY(4px);
+}
+
+.hs-way:disabled {
+  cursor: default;
+}
+
+.hs-way[data-shut] {
+  opacity: 0.35;
+}
+
+.hs-way[data-eyed],
+.hs-way[data-post] {
+  border-color: #c98b1e;
+}
+
+.hs-way[data-heard] {
+  border-color: var(--paper);
+  border-style: dashed;
+}
+
+.hs-way[data-end='past'] {
+  border-color: #7cf29a;
+}
+
+.hs-way[data-end='caught'] {
+  border-color: #ff7a1a;
+}
+
+.hs-way-box {
+  position: relative;
+  display: block;
+  min-height: 0;
+}
+
+.hs-way-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hs-label {
+  display: grid;
+  place-items: center;
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* Who was where, standing in front of the way. */
+.hs-doorman,
+.hs-guest {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(68%, 120px);
+  animation: hs-step 260ms cubic-bezier(0.3, 1.5, 0.6, 1) both;
+}
+
+.hs-doorman svg,
+.hs-guest svg {
+  display: block;
+  width: 100%;
+}
+
+.hs-doorman {
+  translate: -50%;
+}
+
+.hs-guest {
+  translate: -50%;
+}
+
+/* The same way: nose to nose, side by side. */
+.hs-way[data-end] .hs-doorman {
+  width: min(54%, 96px);
+  translate: -92%;
+}
+
+.hs-way[data-end] .hs-doorman + .hs-guest {
+  width: min(54%, 96px);
+  translate: -8%;
+}
+
+@keyframes hs-step {
+  from {
+    transform: translateY(30%);
+    opacity: 0;
+  }
+}
+
+/* ---- Under the ways -------------------------------------------------------------------------------- */
+
+.hs-front-desk {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  min-height: 156px;
+  padding: 16px 20px 20px;
+  background: var(--ink);
+}
+
+.hs-items {
+  position: absolute;
+  right: 16px;
+  top: -24px;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hs-items li {
+  width: 48px;
+  height: 48px;
+  padding: 4px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: var(--room);
+}
+
+.hs-item {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hs-say,
+.hs-end {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+}
+
+.hs-big {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.5rem, 7vw, 2rem);
+  font-weight: 400;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.hs-left {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: #232849;
+  overflow: hidden;
+}
+
+.hs-left span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--room);
+  transform-origin: left;
+  animation: hs-down linear both;
+}
+
+.hs-porch[data-knock] .hs-left {
+  background: #d9d5c5;
+}
+
+@keyframes hs-down {
+  from {
+    transform: scaleX(var(--from, 1));
+  }
+
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.hs-keys {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.hs-keys .hs-key:only-child {
+  grid-column: 1 / -1;
+}
+
+.hs-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 0.875rem;
+  line-height: 1.1;
+  text-decoration: none;
+  text-transform: uppercase;
+  box-shadow: 0 6px 0 var(--shade);
+  cursor: pointer;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.hs-key--quiet {
+  --shade: #05071a;
+
+  background: #2f3563;
+  color: var(--paper);
+}
+
+.hs-key:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 var(--shade);
+}
+
+.hs-key:active {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.hs-key:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (min-width: 900px) {
+  .hs-stage {
+    height: max(560px, calc(100svh - 152px));
+    width: min(100%, 1360px);
+    margin-inline: 0;
+    border-radius: 28px;
+  }
+
+  .hs-top {
+    padding: 24px 32px 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-doorman,
+  .hs-guest {
+    animation: none;
+  }
+
+  .hs-pupils,
+  .hs-front,
+  .hs-way {
+    transition: none;
+  }
+}

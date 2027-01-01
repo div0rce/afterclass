@@ -8,7 +8,7 @@ const begin = (seed: number, member = false, nerve = 0.5): h.Run => h.start({ se
 function walk(seed: number, nerve: number, prefer: readonly number[] = [0, 1, 2]): h.Run {
   let run = begin(seed, false, nerve);
   while (run.phase !== 'over') {
-    const v = h.walkerView(run);
+    const v = h.walkerView(run, NOW);
     const way = prefer.find((i) => v.open.includes(i) && i !== v.hint) as number;
     run = h.pick(run, way, NOW) as h.Run;
   }
@@ -83,9 +83,9 @@ describe('hints', () => {
   it('are true two times out of three, for each side, and always an open way', () => {
     const runs = Array.from({ length: 6000 }, (_, i) => begin(i, true));
     const posted = runs.map((r) => h.post(h.take(r, NOW) as h.Run, 1, NOW) as h.Run);
-    expect(share(6000, (i) => h.walkerView(posted[i] as h.Run).hint === 1)).toBeCloseTo(2 / 3, 1);
+    expect(share(6000, (i) => h.walkerView(posted[i] as h.Run, NOW).hint === 1)).toBeCloseTo(2 / 3, 1);
     const picked = posted.map((r) => h.pick(r, 2, NOW) as h.Run);
-    expect(share(6000, (i) => h.houseView(picked[i] as h.Run).hint === 2)).toBeCloseTo(2 / 3, 1);
+    expect(share(6000, (i) => h.houseView(picked[i] as h.Run, NOW).hint === 2)).toBeCloseTo(2 / 3, 1);
   });
 });
 
@@ -94,18 +94,18 @@ describe('who may know what', () => {
   it("a house can't see the pick before it has chosen", () => {
     const at = h.post(h.take(begin(5, true), NOW) as h.Run, 0, NOW) as h.Run;
     for (const way of [0, 1, 2]) {
-      const view = h.houseView(h.pick(at, way, NOW) as h.Run);
+      const view = h.houseView(h.pick(at, way, NOW) as h.Run, NOW);
       expect(view.phase).toBe('move');
-      expect(Object.keys(view).sort()).toEqual(['canMove', 'endsAt', 'hint', 'items', 'open', 'phase', 'post', 'result', 'score', 'spot', 'trail']);
+      expect(Object.keys(view).sort()).toEqual(['canMove', 'hint', 'items', 'left', 'open', 'phase', 'post', 'result', 'score', 'spot', 'trail']);
       expect(view.trail).toEqual([]);
     }
   });
   it("a visitor can't see the post, the house's hint or the seed", () => {
     const at = h.post(h.take(begin(5, true), NOW) as h.Run, 0, NOW) as h.Run;
     for (const run of [at, h.pick(at, 1, NOW) as h.Run]) {
-      expect(Object.keys(h.walkerView(run)).sort()).toEqual(['endsAt', 'guard', 'hint', 'items', 'open', 'phase', 'result', 'score', 'spot', 'trail']);
+      expect(Object.keys(h.walkerView(run, NOW)).sort()).toEqual(['guard', 'hint', 'items', 'left', 'open', 'phase', 'result', 'score', 'spot', 'trail']);
     }
-    expect(h.walkerView(h.pick(at, 1, NOW) as h.Run).hint).toBeNull();
+    expect(h.walkerView(h.pick(at, 1, NOW) as h.Run, NOW).hint).toBeNull();
   });
 });
 
@@ -113,7 +113,7 @@ describe('time', () => {
   it('gives the door to the Computer after six seconds, and says so', () => {
     const run = begin(3, true);
     expect(h.advance(run, NOW + 5999).phase).toBe('door');
-    expect(h.walkerView(h.advance(run, NOW + 6000))).toMatchObject({ phase: 'pick', guard: 'computer' });
+    expect(h.walkerView(h.advance(run, NOW + 6000), NOW + 6000)).toMatchObject({ phase: 'pick', guard: 'computer' });
     expect(h.take(h.advance(run, NOW + 6000), NOW + 6000)).toBeNull();
   });
   it('gives the door to the Computer when a member lets a spot go by', () => {
@@ -126,7 +126,8 @@ describe('time', () => {
   });
   it('catches a visitor who stands there too long, and never sooner than the page said', () => {
     const run = begin(3);
-    expect(Date.parse(h.walkerView(run).endsAt as string)).toBe(NOW + h.PICK_MS);
+    expect(h.walkerView(run, NOW).left).toBe(h.PICK_MS);
+    expect(h.walkerView(run, NOW + h.PICK_MS + 1).left).toBe(0);
     expect(h.advance(run, NOW + h.PICK_MS).phase).toBe('pick');
     const over = h.advance(run, NOW + h.PICK_MS + h.GRACE_MS);
     expect(over).toMatchObject({ result: 'slow', phase: 'over' });

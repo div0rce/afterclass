@@ -15,6 +15,7 @@ import { usePlayer } from '@/platform/player';
 import { GuildEmblem, Menu, MenuItem, Toast, guildBanner, inkOn, lit, seg, timeAgo, useAct, useConfirm, useReport, type Act } from '@/platform/social';
 import { Empty, Gate, Notice, PlayerChip, Section } from '@/platform/ui';
 import { Bones } from '@/platform/bones';
+import { ClubCorner } from '@/platform/clubs';
 
 const { guildCan } = platform;
 
@@ -248,6 +249,7 @@ export default function GuildPage(): ReactElement {
                   <h1>
                     {guild.name}
                     {guild.tag ? <span className="ac-tag">{guild.tag}</span> : null}
+                    {guild.club && guild.club.kind !== 'crew' ? <span className="ac-tag">{guild.club.kind === 'house' ? 'House' : 'Club'}</span> : null}
                   </h1>
                   <p className="ac-crest-sub">
                     <span>
@@ -352,6 +354,8 @@ export default function GuildPage(): ReactElement {
                 does not win by being bigger.
               </p>
             </section>
+
+            {guild.club ? <ClubCorner slug={guild.slug} club={guild.club} act={act} busy={busy} ask={ask} report={report} reload={loaded.reload} /> : null}
 
             <Section title="Progress">
               <GuildProgress progression={guild.progression} />

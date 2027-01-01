@@ -35,6 +35,8 @@ export interface ClubStanding {
   /** Its door is on in Not on the List. Null where a door is not its to have: it is no house, or the game is off. */
   readonly door: boolean | null;
   readonly events: readonly ClubEvent[];
+  readonly today: string;
+  readonly zone: string;
   /** Events it may still post this week. */
   readonly left: number;
 }
@@ -133,6 +135,8 @@ export interface HallRace {
 /** GET /api/v1/whats-on. A part that is switched off is null. */
 export interface WhatsOnResponse {
   readonly today: string;
+  /** The campus's own clock: every time on the page is read on it. */
+  readonly zone: string;
   readonly days: ReadonlyArray<{ readonly day: string; readonly events: readonly ClubEvent[] }> | null;
   readonly race: HallRace | null;
   /** The club the reader can post for. */
