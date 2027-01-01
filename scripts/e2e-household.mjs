@@ -82,6 +82,16 @@ export async function walkHousehold(t) {
     for (const turn of (await homeOf(0)).list.turns) shares[names.indexOf(turn.who)] += 1;
     check('the chores are shared out evenly', shares.join() === '4,4', shares.join());
 
+    // A window squeezed shut for a moment (as a picture of the whole page does) leaves the room drawn, not gray and drawn again.
+    await one.locator('.hh-room .hs-ground[data-drawn]').waitFor({ state: 'attached', timeout: 10_000 });
+    await one.evaluate(() => globalThis.document.querySelector('.hh-room .hs-ground canvas').setAttribute('data-first', ''));
+    const size = one.viewportSize();
+    await one.setViewportSize({ width: 4, height: 4 });
+    const shut = await until(() => one.evaluate(() => globalThis.document.querySelector('.hh-room .rm-view').clientWidth), (w) => w === 0);
+    await one.evaluate(() => new Promise((done) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(done))));
+    await one.setViewportSize(size);
+    check('the room stays drawn through a window squeezed shut', shut === 0 && (await one.locator('.hh-room .hs-ground canvas[data-first]').count()) === 1, `width ${shut}`);
+
     // ---- A photo -----------------------------------------------------------------------------------------
     await one.reload();
     await settled(one);

@@ -981,6 +981,9 @@ function RoomArt({ room, people = [room.owner], extra, picked = null, target = n
 
 const EMPTY_ROOM: rules.RoomPicture = { layout: { loft: false, nook: false }, floor: null, wallpaper: null, standing: [], items: [] };
 
+/** The size to draw at. A box with no size (hidden, or a window squeezed shut for a moment) keeps the last one, or the whole building would be drawn again on the way back. */
+export const sizeKept = (was: Size | null, now: Size): Size | null => (now.w > 0 && now.h > 0 ? now : was);
+
 /**
  * A room as a picture on a page: all of it, in the block of the building it is in, as large as its box
  * lets it be. Nothing in it answers a press; the page puts its own key over it.
@@ -991,7 +994,7 @@ export function RoomPicture({ room, people, extra, sides = 0 }: { readonly room:
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return undefined;
-    const fit = (): void => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const fit = (): void => setSize((was) => sizeKept(was, { w: el.clientWidth, h: el.clientHeight }));
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(el);
