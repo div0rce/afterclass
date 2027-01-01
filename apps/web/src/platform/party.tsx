@@ -153,7 +153,7 @@ function Table({ members, taken = 0, you, room, waving, onPress, children }: { r
   const seated = fromYou(members, you);
   const count = seatCount(Math.max(seated.length, taken), room);
   return (
-    <div className="pty-table">
+    <div className="pty-table" data-crowd={members.length > 8}>
       <ol className="pty-seats">
         {Array.from({ length: count }, (_, i) => {
           const m = seated[i] ?? null;

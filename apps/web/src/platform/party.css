@@ -191,6 +191,8 @@ button.pty-tap {
 }
 
 .pty-handle {
+  position: relative;
+  z-index: 1; /* a name is never under the next phone */
   max-width: 88px;
   overflow: hidden;
   padding: 0 4px;
@@ -202,6 +204,21 @@ button.pty-tap {
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Nine and more: smaller phones and shorter names, so twelve still lie side by side. */
+.pty-table[data-crowd='true'] .pty-phone {
+  margin: -6px 0;
+  scale: 0.75;
+}
+
+.pty-table[data-crowd='true'] .pty-tap {
+  gap: 0;
+  margin-top: -28px;
+}
+
+.pty-table[data-crowd='true'] .pty-handle {
+  max-width: 64px;
 }
 
 button.pty-tap:hover .pty-phone {

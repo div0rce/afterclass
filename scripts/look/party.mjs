@@ -52,7 +52,7 @@ const SCREENS = [
   ['watching', () => room({ you: null }, null, { host: false, playing: false })],
 ];
 
-/** On the smallest phone too: every phone lies on its seat, no name runs off the screen, and no letter of the room's code spills out of its tile or its dialog, and no picture on a ticket is cut, since an order nobody can read whole cannot be made. */
+/** On the smallest phone too: every phone lies on its seat, no name runs off the screen or onto another, and no letter of the room's code spills out of its tile or its dialog, and no picture on a ticket is cut, since an order nobody can read whole cannot be made. */
 async function allWhole(page, name) {
   const size = page.viewportSize();
   for (const viewport of [{ width: 320, height: 568 }, size]) {
@@ -64,6 +64,11 @@ async function allWhole(page, name) {
       return Math.abs(lies.left + lies.width / 2 - seat.left) > 2;
     }).length);
     if (askew) throw new Error(`"${name}" at ${viewport.width} px has ${askew} phones beside their seats`);
+    const over = await page.locator('.pty-handle').evaluateAll((names) => {
+      const boxes = names.map((each) => each.getBoundingClientRect());
+      return names.filter((_, i) => boxes.some((b, j) => j > i && Math.min(b.right, boxes[i].right) - Math.max(b.left, boxes[i].left) > 1 && Math.min(b.bottom, boxes[i].bottom) - Math.max(b.top, boxes[i].top) > 1)).map((each) => each.textContent);
+    });
+    if (over.length) throw new Error(`"${name}" at ${viewport.width} px has names on top of each other: ${over.join(', ')}`);
     const spilt = await page.locator('.pty-code:visible').evaluateAll((codes) => codes.filter((code) => {
       const room = (code.closest('dialog') ?? code.parentElement).getBoundingClientRect();
       return code.scrollWidth > code.clientWidth || [...code.children].some((tile) => tile.scrollWidth > tile.clientWidth || tile.getBoundingClientRect().left < room.left || tile.getBoundingClientRect().right > room.right);
