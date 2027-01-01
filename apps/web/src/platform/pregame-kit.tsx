@@ -3,7 +3,7 @@
 // apps/web — what the seven pregame games share on a page (docs/PARTY.md §6b): the clock, a player's face
 // and name, a wall of faces to throw at or tap, and the list a game ends on. Nothing here knows any rules.
 import './pregame-kit.css';
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactElement, type ReactNode } from 'react';
 import type { party } from '@quad/core';
 import { Avatar } from './pixels';
 import { useServerNow } from './passback-clock';
@@ -29,6 +29,18 @@ export function useAtOnce(act: () => void): { readonly onPointerDown: () => void
     },
   };
 }
+
+/**
+ * Tells a screen reader's click, which comes with no finger and no key, from the one a browser adds after either.
+ * `mark` notes a finger or a key; `alone` is true for a click that nothing came before.
+ */
+function useMarked(): { readonly mark: () => void; readonly alone: () => boolean } {
+  const at = useRef(-Infinity);
+  return { mark: () => void (at.current = performance.now()), alone: () => performance.now() - at.current > 500 };
+}
+
+/** How long a secret stays open when a screen reader opened it: nobody is holding it, so it shuts itself. */
+const OPEN_MS = 8_000;
 
 /** Whole seconds left, never below nothing. */
 export const seconds = (ms: number): number => Math.max(0, Math.ceil(ms / 1000));
@@ -128,8 +140,10 @@ export function aimAt(from: Spot, to: Spot, faces: ReadonlyArray<{ readonly seat
 export function Throwable({ name, held, faces, onThrow, onHold, children, className, ...rest }: { readonly name: string; readonly held: boolean; readonly faces: () => ReadonlyMap<number, HTMLElement>; readonly onThrow: (seat: number) => void; readonly onHold: () => void; readonly children: ReactNode; readonly className: string } & Readonly<Record<`data-${string}`, string | number | boolean | undefined>>): ReactElement {
   const from = useRef<Spot | null>(null);
   const [by, setBy] = useState<Spot | null>(null);
+  const hand = useMarked();
   const up = (e: PointerEvent): void => {
     const start = from.current;
+    hand.mark();
     from.current = null;
     setBy(null);
     if (!start) return;
@@ -163,28 +177,60 @@ export function Throwable({ name, held, faces, onThrow, onHold, children, classN
       onPointerMove={(e) => from.current && setBy({ x: e.clientX - from.current.x, y: e.clientY - from.current.y })}
       onPointerUp={up}
       onPointerCancel={stop}
-      onKeyDown={(e: KeyboardEvent) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        onHold();
-      }}
+      onClick={(e) => (e.detail === 0 || hand.alone()) && onHold()}
     >
       {children}
     </button>
   );
 }
 
-/** A secret on a phone that lies in the open: it shows only under a finger, or a held key. */
+/** A secret on a phone that lies in the open: it shows only under a finger or a held key. A screen reader, which can't hold, opens and shuts it. */
 export function Peek({ className, shut, open }: { readonly className: string; readonly shut: ReactNode; readonly open: ReactNode }): ReactElement {
   const [up, setUp] = useState(false);
-  const off = (): void => setUp(false);
+  const [left, setLeft] = useState(false);
+  const hand = useMarked();
+  const off = (): void => {
+    setUp(false);
+    setLeft(false);
+  };
+  useEffect(() => {
+    if (!left) return undefined;
+    const t = setTimeout(off, OPEN_MS);
+    return () => clearTimeout(t);
+  }, [left]);
   useEffect(() => {
     // A phone put down mid-hold shows nothing when it is picked up again.
     document.addEventListener('visibilitychange', off);
     return () => document.removeEventListener('visibilitychange', off);
   }, []);
+  const down = (): void => {
+    hand.mark();
+    setUp(true);
+  };
+  const lift = (): void => {
+    hand.mark();
+    off();
+  };
   return (
-    <button type="button" className={className} data-open={up} onPointerDown={() => setUp(true)} onPointerUp={off} onPointerCancel={off} onPointerLeave={off} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setUp(true)} onKeyUp={off} onBlur={off} onContextMenu={(e) => e.preventDefault()}>
+    <button
+      type="button"
+      className={className}
+      data-open={up}
+      aria-live="polite"
+      onPointerDown={down}
+      onPointerUp={lift}
+      onPointerCancel={off}
+      onPointerLeave={off}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && down()}
+      onKeyUp={lift}
+      onBlur={off}
+      onClick={() => {
+        if (!hand.alone()) return;
+        setUp(!up);
+        setLeft(!up);
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       {up ? open : shut}
     </button>
   );

@@ -56,7 +56,7 @@ export async function walkPregame(t) {
   }
   const by = (id) => phones.find((p) => p.id === id);
   const others = (...some) => phones.filter((p) => !some.includes(p));
-  const row = async () => (await sql('SELECT id, state FROM party_rooms WHERE code = $1 AND closed_at IS NULL', [code]))[0];
+  const row = async () => (await sql('SELECT id, state, seq FROM party_rooms WHERE code = $1 AND closed_at IS NULL', [code]))[0];
   const now = async () => (await row()).state.game?.state ?? null;
   /** What a phone would be told, worked out here: the route has a limit, and waiting asks many times a second. */
   const peeks = async (some) => {
@@ -67,8 +67,8 @@ export async function walkPregame(t) {
   /** Changes the game as if time had passed. The pass that runs each second then plays whatever is due. */
   const turnTo = async (change) => {
     for (;;) {
-      const { id, state } = await row();
-      const [{ seq }] = await sql('SELECT seq FROM party_rooms WHERE id = $1', [id]);
+      // Read together: a pass between two reads would be written over.
+      const { id, state, seq } = await row();
       change(state.game.state, Date.now());
       const done = await sql('UPDATE party_rooms SET state = $2, seq = seq + 1, deadline_at = now() WHERE id = $1 AND seq = $3 RETURNING id', [id, JSON.stringify(state), seq]);
       if (done.length) return;
@@ -205,7 +205,14 @@ export async function walkPregame(t) {
     const left = (await now()).pieces.find((q) => q.on !== null);
     const p = by(left.on);
     await until(() => p.locator('.du-piece').count(), (n) => n === 1);
-    await p.locator('.du-piece').focus();
+    // A screen reader only clicks; a finger's tap ends in a click too. Each picks it up or puts it down once.
+    const last = p.locator('.du-piece');
+    const held = () => last.getAttribute('aria-pressed');
+    await last.evaluate((el) => el.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true, detail: 1 })));
+    check('a click with no finger picks a piece up', (await until(held, (h) => h === 'true')) === 'true');
+    await last.click();
+    check('a tap puts it down once', (await until(held, (h) => h === 'false')) === 'false');
+    await last.focus();
     await p.keyboard.press('Enter');
     await p.getByRole('button', { name: `Throw it to @${handles[left.of]}` }).click();
     await Promise.all(phones.map((q) => q.locator('.du-submit').waitFor()));
@@ -248,6 +255,14 @@ export async function walkPregame(t) {
     await doer.keyboard.down('Enter');
     check('until it is held', (await text(note)) === words, words);
     await doer.keyboard.up('Enter');
+    check('and shuts when it is let go', (await text(note)) !== words);
+    await doer.waitForTimeout(600);
+    await note.evaluate((el) => el.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true, detail: 1 })));
+    check('a screen reader, which cannot hold, opens it with a click', (await until(() => text(note), (t) => t === words)) === words);
+    await note.evaluate((el) => el.click());
+    check('and shuts it with another', (await until(() => text(note), (t) => t !== words)) !== words);
+    await note.click();
+    check("a finger's tap leaves it shut", (await text(note)) !== words);
     const accuse = async (w, who) => {
       await w.getByRole('button', { name: 'Saw it' }).click();
       await w.getByRole('button', { name: `It was @${who.handle}` }).click();
@@ -448,6 +463,8 @@ export async function walkPregame(t) {
     const bigs = (p) => p.locator('.nc-drum circle[r="15"]').count();
     const counts = await Promise.all(phones.map(bigs));
     check("the faker's drum looks as busy as everybody else's", new Set(counts).size === 1 && counts[0] > 2, counts.join());
+    const drawn = await Promise.all(phones.map((p) => p.locator('.nc-drum circle[r="15"]').evaluateAll((all) => all.map((c) => `${Math.round(c.getAttribute('cx'))},${Math.round(c.getAttribute('cy'))}`).sort().join(' '))));
+    check('it is not the only one that looks different', new Set(drawn.filter((_, i) => phones[i] !== faker)).size > 1, drawn.join(' | '));
     await end();
     await Promise.all(phones.map((p) => p.getByText('Who had no beat?').waitFor()));
     await fits(host, 'noise vote');

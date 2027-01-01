@@ -7,7 +7,7 @@ import { party } from '@quad/core';
 import { percent, wall } from './due';
 import { FirealarmScreen, beepMs } from './firealarm';
 import { BUZZ_SAYS, holdBuzzes } from './native';
-import { dummy, stepAt, verdict } from './noise';
+import { dummy, stepAt, turnOf, verdict } from './noise';
 import { lineFor as courtLine } from './ontrial';
 import { ENDINGS, GAME_NAMES, SCREENS, startLabel } from './party';
 import { aimAt, seconds, wonBy, type Room } from './pregame-kit';
@@ -200,6 +200,22 @@ describe('Noise Complaint', () => {
       expect(new Set(hits).size).toBe(taps);
       expect(hits.every((h) => h >= 0 && h < party.beat.STEPS)).toBe(true);
     }
+  });
+  it("turns every phone's drum its own way, so the faker's is not the odd one out", () => {
+    for (let round = 0; round < 10; round += 1) expect(new Set(Array.from({ length: party.beat.STEPS }, (_, seat) => turnOf(seat, round))).size).toBe(party.beat.STEPS);
+    for (let i = 0; i < 40; i += 1) {
+      const state = party.GAMES['noise']!.start({ players: IDS, seed: `s${i}`, at: NOW });
+      const real = IDS.filter((who) => !(party.GAMES['noise']!.view(state, who, (x) => x) as party.beat.NoiseView).you?.fake);
+      const drawn = real.map((who) => [...on('noise', state, who).matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="15"/g)].map((m) => `${Math.round(Number(m[1]))},${Math.round(Number(m[2]))}`).sort().join(' '));
+      expect(drawn[0]).not.toBe('');
+      expect(new Set(drawn).size).toBeGreaterThan(1);
+    }
+  });
+  it('makes no sound when a drum is hit: the table is the drum', () => {
+    const src = readFileSync(new URL('./noise.tsx', import.meta.url), 'utf8');
+    const hit = src.slice(src.indexOf('const hit ='), src.indexOf('const taps ='));
+    expect(hit).toContain("buzz('thud')");
+    expect(hit).not.toMatch(/play\(|feel\(/);
   });
   it('says what the vote came to', () => {
     const reveal = { beat: [0], votes: [], stole: null };

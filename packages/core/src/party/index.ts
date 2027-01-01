@@ -193,7 +193,9 @@ function dropPlayer(state: RoomState, userId: string, at: number, games: GameTab
   // Below the game's minimum there is no game left to play: back to the lobby, with no results.
   if (!def || players.length < def.minPlayers) return { ...state, game: null, played: g.n };
   const away = Object.fromEntries(Object.entries(g.away ?? {}).filter(([p]) => p !== userId));
-  return land({ ...state, game: { ...g, players, away, state: def.drop(g.state, userId, at) } }, games);
+  // What ran out before they left is settled first, as it is for a move: leaving can't finish something already too late.
+  const now = def.tick(g.state, at);
+  return land({ ...state, game: { ...g, players, away, state: def.results(now) ? now : def.drop(now, userId, at) } }, games);
 }
 
 /** Players who have been away for longer than `BACK_MS` are dropped. They stay in the room and play the next game. */
@@ -281,7 +283,9 @@ export function apply(state: RoomState, cmd: RoomCmd, games: GameTable): Applied
       const away = Object.fromEntries(g.players.filter((p) => !cmd.here.includes(p)).map((p) => [p, was[p] ?? cmd.at]));
       const ids = Object.keys(away);
       if (ids.length === Object.keys(was).length && ids.every((p) => was[p] !== undefined)) return same('idle');
-      return { state: land({ ...state, game: { ...g, away, state: def.dark ? def.dark(g.state, ids, cmd.at) : g.state } }, games), verdict: 'ok', closed: false };
+      // Settled first here too: a phone that goes dark after a deadline can't make what missed it count.
+      const now = def.tick(g.state, cmd.at);
+      return { state: land({ ...state, game: { ...g, away, state: def.dark && !def.results(now) ? def.dark(now, ids, cmd.at) : now } }, games), verdict: 'ok', closed: false };
     }
     case 'tick': {
       const late = overdue(state, cmd.at, games);
