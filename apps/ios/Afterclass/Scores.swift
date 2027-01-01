@@ -84,9 +84,9 @@ struct Scores: View {
         static let how = [
             "quad.placed": "Place a pixel",
             "quad.standing": "Place a pixel and keep it standing",
+            "bus.best": "Catch the last bus",
             "points": "Unlock an achievement",
             "invites": "Invite a friend",
-            "bus.best": "Catch the last bus",
             "exam.best": "Cheat your way to a 4.00",
             "guilds": "Play with your crew",
         ]

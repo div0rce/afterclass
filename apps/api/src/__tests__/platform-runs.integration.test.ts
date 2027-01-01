@@ -16,11 +16,18 @@ writeFileSync(gamesFile, JSON.stringify({ bus: { enabled: true }, exam: { enable
 let world: World;
 let ana: Player;
 const home = (p: Player | null, game = 'bus') => call<runs.RunHome>(world, p, 'GET', `/api/v1/runs/${game}`);
+/** The seed every run here is played from, so the players always do equally well: 14 beats 24, which beats 40, and doing nothing scores nothing. */
+const SEED = 3;
 const deal = (p: Player | null, game = 'bus') => call<runs.RunDeal>(world, p, 'POST', `/api/v1/runs/${game}`, {});
 const send = (p: Player | null, id: string, log: unknown, game = 'bus') => call<runs.RunDone>(world, p, 'POST', `/api/v1/runs/${game}/${id}`, { log });
+const dealt = async (p: Player, game = 'bus'): Promise<runs.RunDeal> => {
+  const { body } = await deal(p, game);
+  await prisma.soloRun.update({ where: { id: body.id }, data: { seed: SEED } });
+  return { ...body, seed: SEED };
+};
 /** Deal and play a whole run, as well as somebody who thinks every `every` ticks. */
 async function play(p: Player, every = 14): Promise<{ id: string; score: number; done: runs.RunDone }> {
-  const { body } = await deal(p);
+  const body = await dealt(p);
   const { log, state } = bus.botRun(body.seed, every);
   world.clock.now += Math.ceil((state.at * 1000) / runs.TPS);
   const out = await send(p, body.id, log);
@@ -51,10 +58,17 @@ afterAll(() => prisma.$disconnect());
 
 describe('solo runs', () => {
   it('are closed until an operator turns the game on, and need an account', async () => {
+    // Off, its board is not on the scores page either: an empty board would announce a game nobody can play.
+    const boards = async () => (await call<platform.ScoreBoardsResponse>(world, null, 'GET', '/api/v1/scores/boards')).body.boards.map((b) => b.id);
+    const board = () => call(world, ana, 'GET', '/api/v1/scores?board=bus.best');
     delete process.env['AFTERCLASS_GAMES_FILE'];
+    expect(await boards()).not.toContain('bus.best');
+    expect((await board()).status).toBe(404);
     expect((await home(ana)).body).toMatchObject({ open: false, best: null, today: null, top: [], color: '#CC0033' });
     expect((await deal(ana)).status).toBe(404);
     process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+    expect(await boards()).toContain('bus.best');
+    expect((await board()).status).toBe(200);
     expect((await home(ana)).body).toMatchObject({ open: true, words: { lastBus: expect.any(String) as string } });
     expect((await home(null)).status).toBe(401);
     expect((await deal(null)).status).toBe(401);
@@ -80,7 +94,7 @@ describe('solo runs', () => {
   });
 
   it('count once when the same run is sent twice at the same moment', async () => {
-    const { body } = await deal(ana);
+    const body = await dealt(ana);
     const { log, state } = bus.botRun(body.seed);
     world.clock.now += Math.ceil((state.at * 1000) / runs.TPS);
     const both = await Promise.all([send(ana, body.id, log), send(ana, body.id, log)]);
@@ -90,7 +104,7 @@ describe('solo runs', () => {
 
   it('refuse what could not have been played', async () => {
     const ben = await signIn(world, 'ben');
-    const { body } = await deal(ana);
+    const body = await dealt(ana);
     const { log, state } = bus.botRun(body.seed);
     const early = await call<{ error: { details: unknown } }>(world, ana, 'POST', `/api/v1/runs/bus/${body.id}`, { log });
     expect([early.status, early.body.error.details]).toEqual([422, { reason: 'early' }]);
@@ -114,7 +128,7 @@ describe('solo runs', () => {
     expect(best).toBeGreaterThan(slow.score);
     const { body } = await home(ben);
     expect(body).toMatchObject({ best: slow.score, today: slow.score });
-    expect(body.top.map((r) => [r.place, r.player.handle, r.score, r.you])).toEqual([[1, 'ana', best, false], ...(slow.score > 0 ? [[2, 'ben', slow.score, true]] : [])]);
+    expect(body.top.map((r) => [r.place, r.player.handle, r.score, r.you])).toEqual([[1, 'ana', best, false], [2, 'ben', slow.score, true]]);
     const board = await call<platform.ScoresResponse>(world, cat, 'GET', '/api/v1/scores?board=bus.best&period=week');
     expect(board.body.rows.map((r) => r.score)[0]).toBe(best);
 
@@ -149,10 +163,10 @@ describe('solo runs', () => {
     expect(card).toMatchObject({ type: 'beat', owner: { handle: 'ana' }, facts: { score: hers.score } });
     expect(await cards(ana)).toEqual([]);
     // A worse run the same day is counted and changes nothing for anybody else.
-    const { body: poor } = await deal(ana);
+    const poor = await dealt(ana);
     const nothing = idle(poor.seed);
     world.clock.now += Math.ceil((nothing * 1000) / runs.TPS);
-    expect((await send(ana, poor.id, [])).body).toMatchObject({ before: hers.score });
+    expect((await send(ana, poor.id, [])).body).toMatchObject({ score: 0, before: hers.score });
     expect((await cards(cat))[0]).toMatchObject({ facts: { score: hers.score } });
     expect((await call<moments.TryResponse>(world, cat, 'POST', `/api/v1/moments/${card?.moment}/try`, {})).body).toMatchObject({ outcome: 'open' });
     world.clock.now += 1000;
@@ -165,13 +179,14 @@ describe('solo runs', () => {
   });
 
   it('mark an exam themselves, on a board of its own, in grade points', async () => {
-    const { body } = await deal(ana, 'exam');
+    const body = await dealt(ana, 'exam');
     const { log, state } = exam.botRun(body.seed);
     world.clock.now += Math.ceil((state.at * 1000) / runs.TPS);
     // What was done in one game is no run of another.
     expect((await send(ana, body.id, log, 'bus')).status).toBe(404);
     const out = await send(ana, body.id, log, 'exam');
     const gpa = exam.RULES.score(state);
+    expect(gpa).toBeGreaterThan(0);
     expect(out.body).toEqual({ score: gpa, before: null, place: 1, of: 1 });
     expect((await home(ana, 'exam')).body).toMatchObject({ open: true, best: gpa });
     expect((await home(ana)).body).toMatchObject({ best: null, top: [] });
@@ -179,7 +194,7 @@ describe('solo runs', () => {
     expect(board.body).toMatchObject({ rows: [{ score: gpa }] });
     expect(await prisma.moment.findFirst()).toMatchObject({ game: 'exam', type: 'beat', facts: { score: gpa } });
     // A paper nobody wrote on is four Fs, and nothing for anybody to beat.
-    const { body: blank } = await deal(ana, 'exam');
+    const blank = await dealt(ana, 'exam');
     world.clock.now += Math.ceil((exam.RULES.maxTicks * 1000) / runs.TPS);
     expect((await send(ana, blank.id, [], 'exam')).body).toMatchObject({ score: 0, before: gpa });
     expect(await prisma.moment.count()).toBe(1);
