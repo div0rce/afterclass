@@ -128,14 +128,21 @@ export async function holdsStill(browser) {
         document.querySelector('p').firstChild.nodeValue = `Ends in 9:${10 + (n % 50)}`;
       }, 3);
     });
+    // Which of the pictures were the same, by number: "1 2 2 2 2 2" is a page that settled, "1 2 3 4" a clock that ticks.
+    const seen = [];
     const take = async () => {
       await still(page);
-      return page.screenshot();
+      const shot = await page.screenshot();
+      const known = seen.find((one) => one.shot.equals(shot));
+      seen.push({ shot, as: known?.as ?? new Set(seen.map((one) => one.as)).size + 1 });
+      return shot;
     };
     await page.mouse.move(150, 100);
     await liftTheMouse(page);
-    const { steady } = await steadyShot(take, () => new Promise((done) => setTimeout(done, 20)), { same: 5, most: 5 });
-    if (!steady) throw new Error('the look check cannot hold a ticking clock still (scripts/look/still.mjs)');
+    // Stricter than the camera, which wants three the same in ten: a first picture taken while a busy machine is still
+    // drawing the page is no fault (Jan 1), and a clock that ticks never gives five.
+    const { steady } = await steadyShot(take, () => new Promise((done) => setTimeout(done, 20)), { same: 5 });
+    if (!steady) throw new Error(`the look check cannot hold a ticking clock still: pictures ${seen.map((one) => one.as).join(' ')} (scripts/look/still.mjs)`);
     if ((await page.locator('button:hover').count()) > 0) throw new Error('the look check leaves the mouse on the page (scripts/look/still.mjs)');
     const said = await page.locator('time').allTextContents();
     if (said.join() !== '00 days 00,00 minutes ago,00 minutes ago,00 minutes ago') throw new Error(`the look check stills a clock as "${said.join()}" (scripts/look/still.mjs)`);
