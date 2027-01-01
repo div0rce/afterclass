@@ -30,7 +30,7 @@ DR ensures Quad's **permanence promise survives disasters** (`PRIN-PERMANENCE`).
 ## 5a. Where the backups live today (operator host)
 Production runs on one home machine (`deploy/host/README.md`). Its 2 TB hard drive holds Ubuntu on one partition; the rest of that drive and the machine's NVMe drive are BitLocker-encrypted Windows that Ubuntu does not use. **Every backup is on the same disk as the production database:** the nightly `pg_dump` files (`~/quad/backups`, 14 days), the weekly base backups (`~/quad/base`, newest 2) and the WAL archive (`~/quad/wal`, each finished segment gzipped by the health check). One thing leaves the machine: the encrypted copy on the operator's Mac described below. That one disk filling is itself an outage: on 2026-12-11 the uncompressed WAL archive (118 GB in 11 days) filled it and Postgres stopped for about 17 hours. The health check now compresses the archive and emails below 10% free (`deploy/host/README.md`).
 
-**Owner decision, 2026-12-31**, after programs on the host had kept crashing in a way that points to failing hardware: a small encrypted copy of the newest nightly dump is also kept on the operator's Mac, every couple of days. It replaces the decision of 2026-12-06 to keep backups on that disk only. The table is about the backups on the host itself.
+**Owner decision, 2026-12-31:** a small encrypted copy of the newest nightly dump is also kept on the operator's Mac, every couple of days. It replaces the decision of 2026-12-06 to keep backups on that disk only. The table is about the backups on the host itself.
 
 | Protects against | Does not protect against |
 | --- | --- |
