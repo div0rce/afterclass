@@ -3049,6 +3049,8 @@ try {
     check('taking less off brings the answer back', (await deal()) === '10% off $27 or more', await deal());
     check('and the email with it', (await mailed()).includes('10% off $27 or more.'), await mailed());
     await shots(page, 'shop-deal');
+  }
+
   // ---- A party room and the game in it, on as many phones as it has players --------------------------------
   await walkParty({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, page, playerContext, staff, boss, errors });
 
