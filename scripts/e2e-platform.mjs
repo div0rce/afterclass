@@ -814,10 +814,10 @@ try {
   }
 
   // ---- The arcade moves: by itself on a phone, under the pointer with a mouse, never for less motion ------
-  // The page's clock is stepped by hand, so twenty seconds of turns take about one. A piece counts as moved
+  // The page's clock is stepped by hand, so half a minute of turns takes about one. A piece counts as moved
   // when a part of its drawing is animating while it has its turn, not only the cover it is on.
   const moved = async (options) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 2600 }, ...options });
+    const context = await browser.newContext({ viewport: { width: 390, height: 3600 }, ...options });
     const arcade = await context.newPage();
     await arcade.clock.install();
     await arcade.goto(`${WEB}/`);
@@ -828,7 +828,8 @@ try {
       covers: [...document.querySelectorAll('.ac-shelf .ac-game h3')].map((h) => h.textContent),
     }));
     const seen = new Set();
-    for (let i = 0; i < 44; i += 1) {
+    // One round: two seconds for each piece (beatMs), and two turns over for the start.
+    for (let i = 0; i < (names.covers.length + 3) * 4; i += 1) {
       await arcade.clock.runFor(500);
       const now = await arcade.evaluate(() =>
         [...document.querySelectorAll('[data-play]')]
