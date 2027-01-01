@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { withGames } from '../e2e-games-file.mjs';
 import { PEOPLE, seed } from '../look/seed.mjs';
 
 const { PHONES, APP, CA, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
@@ -271,8 +272,9 @@ for (const [name, ...args] of [
   ['swift-start', 'none'],
   ['swift-arcade-offer', session, '-rehearse-at', 'slot'],
   ['swift-arcade-deal', session, '-rehearse-at', 'slot', '-rehearse-part', 'deal'],
+  ['swift-arcade-adults', session, '-rehearse-at', 'shelf'],
 ]) {
-  await part(name, async () => {
+  const picture = async () => part(name, async () => {
     stop(PHONE);
     // The app says when it is at the part of the page that was asked for: before that the picture is of the top.
     const to = args[args.indexOf('-rehearse-at') + 1 || args.length];
@@ -290,6 +292,14 @@ for (const [name, ...args] of [
     inLog(file, 1400);
     if (gone(PHONE)) bad.push(`${name}: the app is gone`);
   });
+  if (name !== 'swift-arcade-adults') await picture();
+  else {
+    // The shelf of a player who said 18 or over, with Deadline switched on for the app (ADR-0062).
+    const says = (at) => db.query(`UPDATE "User" SET "adultAttestedAt" = ${at} WHERE id = $1`, [`look_${PEOPLE.active}`]);
+    await says('now()');
+    if (!(await withGames({ deadline: { enabled: true, app: true } }, picture))) bad.push(`${name}: the site reads no copy of the games file`);
+    await says('NULL');
+  }
 }
 // Every kind of card the feed can show, from the cards the site's own test writes for the app's checks.
 if (fronts.includes('/feed')) {
