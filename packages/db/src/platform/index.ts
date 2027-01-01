@@ -23,6 +23,8 @@ import { rooms } from './rooms.js';
 import { blackout } from './blackout.js';
 import { bracket } from './bracket.js';
 import { valentine } from './valentine.js';
+import { clubs } from './clubs.js';
+import { houses } from './houses.js';
 import { catalogue } from './catalogue.js';
 import { decisions } from './decisions.js';
 import { economy } from './economy.js';
@@ -111,6 +113,8 @@ export function createPlatformRepository(db: Db) {
     texts: texts(db),
     tutorials: tutorials(db),
     workshop: workshop(db),
+    houses: houses(db),
+    clubs: clubs(db),
   };
 }
 
@@ -180,3 +184,5 @@ export type { RoomHolding, RoomLoanRow, RoomRow, RoomStanding, RoomsRepository, 
 export type { BlackoutRepository, KeptBlackout } from './blackout.js';
 export type { BracketRepository, BracketTallies, CampusBracketResult, CampusBracketRow } from './bracket.js';
 export type { ValentineEntryRow, ValentineOutcome, ValentineRepository, ValentineResultRow, ValentineRunRow } from './valentine.js';
+export type { HouseChange, HouseMarkRow, HouseRunRow, HousesRepository } from './houses.js';
+export type { ClubEventRow, ClubResult, ClubRow, ClubsRepository } from './clubs.js';

@@ -64,6 +64,8 @@ import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
+import { createClubs, makeClubRoutes } from './platform/clubs.js';
+import { createHouses, makeHouseRoutes } from './platform/house.js';
 import { createBlackout, makeBlackoutRoutes } from './platform/blackout.js';
 import { createDuels, makeDuelRoutes } from './platform/duel.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
@@ -354,7 +356,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const sessionStore = opts.auth?.sessionStore;
     await app.register(makeAccountRoutes(platform, sessionStore ? { endAll: (userId) => sessionStore.revokeAllForUser(userId), clearCookies: clearSessionCookies } : undefined));
     await app.register(makeSocialRoutes(platform));
-    await app.register(makeGuildRoutes(platform));
+    const clubs = createClubs(platform);
+    await app.register(makeGuildRoutes(platform, clubs));
     await app.register(makePairingRoutes(platform));
     await app.register(makeStaffRoutes(platform));
     await app.register(makeMoneyGateRoutes(platform));
@@ -393,6 +396,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeValentineRoutes(platform, valentineGame));
     // Blackout (docs/BLACKOUT.md), the launch week's event: off until an operator enables it.
     await app.register(makeBlackoutRoutes(platform, createBlackout(platform)));
+    // Not on the List (docs/HOUSE.md), clubs, what's on, the hall race and the top played row (docs/CLUBS.md): each off until an operator enables it.
+    const houses = createHouses(platform);
+    await app.register(makeHouseRoutes(platform, houses));
+    await app.register(makeClubRoutes(platform, clubs));
     await app.register(makeDropsRoutes(platform));
     await app.register(makeRoomRoutes(platform));
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
@@ -434,6 +441,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepRooms(events);
       await sweepDeletedAccounts(events);
       await sweepPassing();
+      await houses.sweep();
+      await clubs.sweep();
       await sittings?.sweep();
       await postMoney();
       await writeProof();

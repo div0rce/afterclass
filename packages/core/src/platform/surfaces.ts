@@ -79,6 +79,9 @@ export const PAGE_SURFACES = [
   { id: 'moderation.quad', route: '/moderation/quad' },
   { id: 'passing', route: '/passing' },
   { id: 'policy', route: '/policy' },
+  { id: 'list', route: '/list' },
+  { id: 'whats-on', route: '/whats-on' },
+  { id: 'desk.clubs', route: '/admin/clubs' },
 ] as const;
 
 /**

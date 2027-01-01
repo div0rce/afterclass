@@ -13,6 +13,7 @@ import type { Platform } from './platform.js';
 import { readResult } from './drops.js';
 import { eventState } from './events.js';
 import { guildSummaries } from './guilds.js';
+import { createClubs } from './clubs.js';
 import { createBlackout } from './blackout.js';
 import { bracketReleased } from './campus-bracket.js';
 import { wrappedFor, wrappedOpen } from './wrapped.js';
@@ -84,6 +85,7 @@ export interface StoredInput {
 export function storedCards(platform: Platform) {
   const { repo } = platform;
   const dark_ = createBlackout(platform);
+  const clubs_ = createClubs(platform);
 
   /** The reader's cells on the current canvas painted over since they last caught up. */
   async function territory({ tenantId, userId, since }: StoredInput): Promise<rules.TerritoryCard | null> {
@@ -257,7 +259,10 @@ export function storedCards(platform: Platform) {
     return (await repo.feed.openNotes(tenantId, now, rules.NOTES_SHOWN)).map((n) => ({ id: `note:${n.id}`, kind: 'note', line: n.line, href: n.href, at: n.startsAt.toISOString() }));
   }
 
-  return { territory, stamped, shared, standing, wrapped, result, hunt, dark, bracket, roomWeek, event, events, notes };
+  /** What the reader's own club or house has on today or tomorrow (docs/CLUBS.md). */
+  const club = ({ tenantId, userId, now }: StoredInput): Promise<rules.ClubCard[]> => clubs_.tell(tenantId, userId, now);
+
+  return { club, territory, stamped, shared, standing, wrapped, result, hunt, dark, bracket, roomWeek, event, events, notes };
 }
 
 /** One moment of a canvas as a timelapse frame: a byte for each kept cell, numbered into `palette` as colors are met. */

@@ -79,7 +79,7 @@ interface Opened {
 }
 
 /** Lock a guild row for the rest of the transaction and read it with the actor's role. */
-async function open(tx: Tx, tenantId: string, slug: string, actorId: string | null): Promise<Opened | null> {
+export async function lockGuild(tx: Tx, tenantId: string, slug: string, actorId: string | null): Promise<Opened | null> {
   const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM guilds WHERE tenant_id = ${tenantId} AND slug = ${slug} FOR UPDATE`;
   const id = locked[0]?.id;
   if (!id) return null;
@@ -91,7 +91,7 @@ async function open(tx: Tx, tenantId: string, slug: string, actorId: string | nu
   return { id, tenantId, name: g.name, slug: g.slug, status: g.status, visibility: g.visibility, permissions: g.permissions, members: g._count.roster, role: member?.role ?? null };
 }
 
-async function record(tx: Tx, g: Pick<Opened, 'id' | 'tenantId'>, type: string, actorUserId: string | null, targetUserId?: string, data?: Record<string, unknown>): Promise<void> {
+export async function recordGuild(tx: Tx, g: Pick<Opened, 'id' | 'tenantId'>, type: string, actorUserId: string | null, targetUserId?: string, data?: Record<string, unknown>): Promise<void> {
   await tx.guildEvent.create({ data: { tenantId: g.tenantId, guildId: g.id, actorUserId, targetUserId: targetUserId ?? null, type, ...(data ? { data: data as object } : {}) } });
 }
 
@@ -103,7 +103,7 @@ async function admit(tx: Tx, g: Opened, userId: string, actorUserId: string, typ
   await tx.guildRequest.updateMany({ where: { guildId: g.id, userId, status: 'pending' }, data: { status: 'accepted', decidedAt: now } });
   // Requests to join other guilds are moot now; invitations from them stay, in case the player moves.
   await tx.guildRequest.updateMany({ where: { userId, kind: 'request', status: 'pending' }, data: { status: 'cancelled', decidedAt: now } });
-  await record(tx, g, type, actorUserId, userId);
+  await recordGuild(tx, g, type, actorUserId, userId);
 }
 
 async function inAnyGuild(tx: Tx, tenantId: string, userId: string): Promise<boolean> {
@@ -128,7 +128,7 @@ async function openRequest(tx: Tx, g: Opened, userId: string, kind: 'invite' | '
 export async function departGuild(tx: Tx, userId: string, now: Date): Promise<void> {
   const mine = await tx.guildMember.findMany({ where: { userId }, select: { tenantId: true, guild: { select: { slug: true } } } });
   for (const m of mine) {
-    const g = await open(tx, m.tenantId, m.guild.slug, userId);
+    const g = await lockGuild(tx, m.tenantId, m.guild.slug, userId);
     if (!g || !g.role) continue;
     if (g.role === 'owner' && g.members > 1) {
       const rest = await tx.guildMember.findMany({ where: { guildId: g.id, userId: { not: userId } }, orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }], select: { id: true, userId: true, role: true } });
@@ -138,16 +138,16 @@ export async function departGuild(tx: Tx, userId: string, now: Date): Promise<vo
       const heir = able.find((r) => r.role === 'officer') ?? able[0] ?? rest.find((r) => r.role === 'officer') ?? rest[0];
       if (heir) {
         await tx.guildMember.update({ where: { id: heir.id }, data: { role: 'owner' } });
-        await record(tx, g, 'transferred', userId, heir.userId);
+        await recordGuild(tx, g, 'transferred', userId, heir.userId);
         await notify(tx, heir.userId, 'guild.role', { guild: g.name, slug: g.slug, role: 'owner' });
       }
     }
     await tx.guildMember.deleteMany({ where: { guildId: g.id, userId } });
-    await record(tx, g, 'left', userId);
+    await recordGuild(tx, g, 'left', userId);
     if (g.role === 'owner' && g.members <= 1) {
       await tx.guildRequest.updateMany({ where: { guildId: g.id, status: 'pending' }, data: { status: 'cancelled', decidedAt: now } });
       await tx.guild.update({ where: { id: g.id }, data: { status: 'disbanded', tag: null } });
-      await record(tx, g, 'disbanded', userId);
+      await recordGuild(tx, g, 'disbanded', userId);
     }
   }
 }
@@ -372,7 +372,7 @@ export function guilds(db: Db) {
         await tx.guildMember.create({ data: { tenantId: input.tenantId, guildId: id, userId: input.userId, role: 'owner' } });
         await tx.guildSeeker.deleteMany({ where: { userId: input.userId } }); // found one: no longer looking
         await tx.guildRequest.updateMany({ where: { userId: input.userId, kind: 'request', status: 'pending' }, data: { status: 'cancelled', decidedAt: new Date() } });
-        await record(tx, { id, tenantId: input.tenantId }, 'created', input.userId);
+        await recordGuild(tx, { id, tenantId: input.tenantId }, 'created', input.userId);
         return { kind: 'ok' as const, slug: input.slug };
       });
     } catch (e) {
@@ -392,7 +392,7 @@ export function guilds(db: Db) {
   async function join(input: { tenantId: string; userId: string; slug: string; max: number; now: Date }): Promise<GuildResult> {
     try {
       return await db.$transaction(async (tx) => {
-        const g = await open(tx, input.tenantId, input.slug, input.userId);
+        const g = await lockGuild(tx, input.tenantId, input.slug, input.userId);
         if (!g || g.status !== 'active') return 'not_found';
         if (g.role) return 'already';
         if (await ownerBlocks(tx, g.id, input.userId)) return 'not_found';
@@ -412,7 +412,7 @@ export function guilds(db: Db) {
   /** Ask to join a guild that approves its members. */
   async function requestJoin(input: { tenantId: string; userId: string; handle: string; slug: string; now: Date }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
-      const g = await open(tx, input.tenantId, input.slug, input.userId);
+      const g = await lockGuild(tx, input.tenantId, input.slug, input.userId);
       if (!g || g.status !== 'active' || g.visibility === 'invite') return 'not_found';
       if (g.role) return 'already';
       if (await ownerBlocks(tx, g.id, input.userId)) return 'not_found';
@@ -430,7 +430,7 @@ export function guilds(db: Db) {
   async function decide(input: { tenantId: string; actorId: string; slug: string; targetId: string; accept: boolean; max: number; allow: GuildAllow; now: Date }): Promise<GuildResult> {
     try {
       return await db.$transaction(async (tx) => {
-        const g = await open(tx, input.tenantId, input.slug, input.actorId);
+        const g = await lockGuild(tx, input.tenantId, input.slug, input.actorId);
         if (!g || g.status !== 'active') return 'not_found';
         if (!input.allow(g.role, g.permissions)) return 'forbidden';
         const pending = await tx.guildRequest.findFirst({ where: { guildId: g.id, userId: input.targetId, kind: 'request', status: 'pending' }, select: { id: true } });
@@ -466,7 +466,7 @@ export function guilds(db: Db) {
    */
   async function invite(input: { tenantId: string; actorId: string; actorHandle: string; slug: string; targetId: string; allow: GuildAllow; now: Date }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
-      const g = await open(tx, input.tenantId, input.slug, input.actorId);
+      const g = await lockGuild(tx, input.tenantId, input.slug, input.actorId);
       if (!g || g.status !== 'active') return 'not_found';
       if (!input.allow(g.role, g.permissions)) return 'forbidden';
       if (await blockedEither(tx, input.actorId, input.targetId)) return 'not_friends';
@@ -478,7 +478,7 @@ export function guilds(db: Db) {
       if (await inAnyGuild(tx, input.tenantId, input.targetId)) return 'in_guild';
       if ((await tx.guildRequest.count({ where: { guildId: g.id, kind: 'invite', status: 'pending' } })) >= GUILD_PENDING_INVITES) return 'too_many';
       if (!(await openRequest(tx, g, input.targetId, 'invite', input.actorId, input.now))) return 'already';
-      await record(tx, g, 'invited', input.actorId, input.targetId);
+      await recordGuild(tx, g, 'invited', input.actorId, input.targetId);
       await notify(tx, input.targetId, 'guild.invite', { from: input.actorId, handle: input.actorHandle, guild: g.name, slug: g.slug });
       return 'ok';
     });
@@ -487,7 +487,7 @@ export function guilds(db: Db) {
   /** Close a waiting invitation or request: the invited player declines, an officer withdraws it, or the asker gives up. */
   async function closeRequest(input: { tenantId: string; slug: string; userId: string; kind: 'invite' | 'request'; status: 'declined' | 'cancelled'; actorId: string; allow?: GuildAllow; now: Date }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
-      const g = await open(tx, input.tenantId, input.slug, input.actorId);
+      const g = await lockGuild(tx, input.tenantId, input.slug, input.actorId);
       if (!g) return 'not_found';
       if (input.allow && !input.allow(g.role, g.permissions)) return 'forbidden';
       const res = await tx.guildRequest.updateMany({
@@ -503,11 +503,11 @@ export function guilds(db: Db) {
     const mine = await db.guildMember.findUnique({ where: { tenantId_userId: { tenantId: input.tenantId, userId: input.userId } }, select: { guild: { select: { slug: true } } } });
     if (!mine) return 'not_member';
     return db.$transaction(async (tx) => {
-      const g = await open(tx, input.tenantId, mine.guild.slug, input.userId);
+      const g = await lockGuild(tx, input.tenantId, mine.guild.slug, input.userId);
       if (!g || !g.role) return 'not_member';
       if (g.role === 'owner' && g.members > 1) return 'owner_must_transfer';
       await tx.guildMember.deleteMany({ where: { guildId: g.id, userId: input.userId } });
-      await record(tx, g, 'left', input.userId);
+      await recordGuild(tx, g, 'left', input.userId);
       if (g.role === 'owner') await close(tx, g, input.userId, 'disbanded', input.now);
       return 'ok';
     });
@@ -518,12 +518,12 @@ export function guilds(db: Db) {
     await tx.guildMember.deleteMany({ where: { guildId: g.id } });
     await tx.guildRequest.updateMany({ where: { guildId: g.id, status: 'pending' }, data: { status: 'cancelled', decidedAt: now } });
     await tx.guild.update({ where: { id: g.id }, data: { status: 'disbanded', tag: null } });
-    await record(tx, g, type, actorId, undefined, data);
+    await recordGuild(tx, g, type, actorId, undefined, data);
   }
 
   async function kick(input: { tenantId: string; actorId: string; slug: string; targetId: string; allow: GuildAllow }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
-      const g = await open(tx, input.tenantId, input.slug, input.actorId);
+      const g = await lockGuild(tx, input.tenantId, input.slug, input.actorId);
       if (!g) return 'not_found';
       const target = await tx.guildMember.findFirst({ where: { guildId: g.id, userId: input.targetId }, select: { role: true } });
       if (!target) return 'not_member';
@@ -531,7 +531,7 @@ export function guilds(db: Db) {
       if (input.targetId === input.actorId || target.role === 'owner') return 'forbidden';
       if (!input.allow(g.role, g.permissions) || (g.role !== 'owner' && target.role !== 'member')) return 'forbidden';
       await tx.guildMember.deleteMany({ where: { guildId: g.id, userId: input.targetId } });
-      await record(tx, g, 'removed', input.actorId, input.targetId);
+      await recordGuild(tx, g, 'removed', input.actorId, input.targetId);
       await notify(tx, input.targetId, 'guild.removed', { guild: g.name, slug: g.slug });
       return 'ok';
     });
@@ -540,7 +540,7 @@ export function guilds(db: Db) {
   /** The owner makes a member an officer, or an officer a member again. */
   async function setRole(input: { tenantId: string; actorId: string; slug: string; targetId: string; role: 'officer' | 'member' }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
-      const g = await open(tx, input.tenantId, input.slug, input.actorId);
+      const g = await lockGuild(tx, input.tenantId, input.slug, input.actorId);
       if (!g) return 'not_found';
       if (g.role !== 'owner') return 'forbidden';
       const target = await tx.guildMember.findFirst({ where: { guildId: g.id, userId: input.targetId }, select: { id: true, role: true } });
@@ -548,7 +548,7 @@ export function guilds(db: Db) {
       if (target.role === 'owner') return 'forbidden';
       if (target.role === input.role) return 'ok';
       await tx.guildMember.update({ where: { id: target.id }, data: { role: input.role } });
-      await record(tx, g, input.role === 'officer' ? 'promoted' : 'demoted', input.actorId, input.targetId);
+      await recordGuild(tx, g, input.role === 'officer' ? 'promoted' : 'demoted', input.actorId, input.targetId);
       await notify(tx, input.targetId, 'guild.role', { guild: g.name, slug: g.slug, role: input.role });
       return 'ok';
     });
@@ -557,7 +557,7 @@ export function guilds(db: Db) {
   /** Hand the guild to another member. The old owner stays on as an officer. */
   async function transfer(input: { tenantId: string; actorId: string; slug: string; targetId: string }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
-      const g = await open(tx, input.tenantId, input.slug, input.actorId);
+      const g = await lockGuild(tx, input.tenantId, input.slug, input.actorId);
       if (!g) return 'not_found';
       if (g.role !== 'owner' || input.targetId === input.actorId) return 'forbidden';
       const target = await tx.guildMember.findFirst({ where: { guildId: g.id, userId: input.targetId }, select: { id: true } });
@@ -566,7 +566,7 @@ export function guilds(db: Db) {
       // with two owners or with none.
       await tx.guildMember.updateMany({ where: { guildId: g.id, userId: input.actorId }, data: { role: 'officer' } });
       await tx.guildMember.update({ where: { id: target.id }, data: { role: 'owner' } });
-      await record(tx, g, 'transferred', input.actorId, input.targetId);
+      await recordGuild(tx, g, 'transferred', input.actorId, input.targetId);
       await notify(tx, input.targetId, 'guild.role', { guild: g.name, slug: g.slug, role: 'owner' });
       return 'ok';
     });
@@ -576,7 +576,7 @@ export function guilds(db: Db) {
     const { patch } = input;
     try {
       return await db.$transaction(async (tx) => {
-        const g = await open(tx, input.tenantId, input.slug, input.actorId);
+        const g = await lockGuild(tx, input.tenantId, input.slug, input.actorId);
         if (!g || g.status === 'disbanded') return 'not_found';
         if (!input.allow(g.role, g.permissions)) return 'forbidden';
         if (patch.tag !== undefined) {
@@ -592,8 +592,14 @@ export function guilds(db: Db) {
           if (patch[key] !== undefined) data[key] = patch[key];
         }
         if (Object.keys(data).length === 0) return 'ok';
+        const fields = Object.keys(data);
+        // Staff checked the name it had (docs/CLUBS.md): under a new one the mark waits for them again and the door shuts.
+        if (patch.name !== undefined && patch.name.toLowerCase() !== g.name.toLowerCase()) {
+          const { kind, kindAsked } = await tx.guild.findUniqueOrThrow({ where: { id: g.id }, select: { kind: true, kindAsked: true } });
+          if (kind !== 'crew') Object.assign(data, { kind: 'crew', kindAsked: kindAsked ?? kind, kindAskedAt: new Date(), doorOpen: false });
+        }
         await tx.guild.update({ where: { id: g.id }, data });
-        await record(tx, g, 'edited', input.actorId, undefined, { fields: Object.keys(data) });
+        await recordGuild(tx, g, 'edited', input.actorId, undefined, { fields });
         return 'ok';
       });
     } catch (e) {
@@ -614,7 +620,7 @@ export function guilds(db: Db) {
    */
   async function disband(input: { tenantId: string; actorId: string; slug: string; allow: GuildAllow; reason?: string; now: Date; staffAction?: string }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
-      const g = await open(tx, input.tenantId, input.slug, input.actorId);
+      const g = await lockGuild(tx, input.tenantId, input.slug, input.actorId);
       if (!g || g.status === 'disbanded') return 'not_found';
       if (!input.allow(g.role, g.permissions)) return 'forbidden';
       const members = await tx.guildMember.findMany({ where: { guildId: g.id }, select: { userId: true } });
@@ -633,11 +639,11 @@ export function guilds(db: Db) {
    */
   async function setStatus(input: { tenantId: string; actorId: string; slug: string; status: 'active' | 'suspended'; reason: string; staffAction?: string }): Promise<GuildResult> {
     return db.$transaction(async (tx) => {
-      const g = await open(tx, input.tenantId, input.slug, null);
+      const g = await lockGuild(tx, input.tenantId, input.slug, null);
       if (!g || g.status === 'disbanded') return 'not_found';
       if (g.status === input.status) return 'ok';
       await tx.guild.update({ where: { id: g.id }, data: { status: input.status } });
-      await record(tx, g, input.status === 'suspended' ? 'suspended' : 'restored', input.actorId, undefined, { reason: input.reason });
+      await recordGuild(tx, g, input.status === 'suspended' ? 'suspended' : 'restored', input.actorId, undefined, { reason: input.reason });
       await staffRecord(tx, input, g);
       return 'ok';
     });

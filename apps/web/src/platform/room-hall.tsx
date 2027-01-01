@@ -117,7 +117,7 @@ function Halls({ own, season, busy, onPick }: { readonly own: NonNullable<rules.
         ))}
       </div>
       <div className="hl-grid">
-        {(zones.find((z) => z.zone === open)?.halls ?? []).map((h) => card(h.id, h.name, h.look))}
+        {halls.hallsIn(data.halls, open).map((h) => card(h.id, h.name, h.look))}
         {card(halls.NO_HALL, 'Rather not say', PLAIN_HALL)}
       </div>
     </>

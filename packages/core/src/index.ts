@@ -31,3 +31,5 @@ export * as blackout from './blackout/index.js';
 export * as hall from './hall/index.js';
 export * as duel from './duel/index.js';
 export * as squirrels from './squirrels/index.js';
+export * as house from './house/index.js';
+export * as clubs from './clubs/index.js';

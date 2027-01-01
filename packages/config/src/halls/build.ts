@@ -24,6 +24,7 @@ export const WALLS = {
   charcoal: wall('panel', '#464a57', '#525766', '#3b3f4b', '#2f323d'),
   slate: wall('panel', '#6b7280', '#78808f', '#5d6472', '#4d5360'),
   ochre: wall('panel', '#c08a4b', '#cf9a5b', '#ad7a3f', '#8f6432'),
+  clapboard: wall('siding', '#8fb0ad', '#a0bfbc', '#7c9d9a', '#688886'),
   copper: wall('siding', '#bd6a42', '#cc7b52', '#a95c37', '#8f4b2c'),
   salmon: wall('smooth', '#c65f50', '#cd6a5b', '#c65f50', '#a94e41'),
   paint: wall('smooth', '#cf6243', '#d76e4f', '#cf6243', '#b05237'),

@@ -40,6 +40,8 @@ export const DID_ROUTES = [
   { method: 'POST', route: '/api/v1/market/buy', did: 'market.buy', surface: 'market' },
   { method: 'POST', route: '/api/v1/workshop', did: 'workshop.submit', surface: 'workshop' },
   { method: 'POST', route: '/api/v1/shares', did: 'share', surface: 'invite' },
+  { method: 'POST', route: '/api/v1/list/runs', did: 'list.play', surface: 'list' },
+  { method: 'PUT', route: '/api/v1/clubs/events/:id/going', did: 'club.going', surface: 'whats-on' },
 ] as const satisfies ReadonlyArray<{ method: string; route: string; did: string; surface: ViewSurface; when?: string }>;
 
 /** Things done over a socket, which no finished request carries: the server signals them itself. */

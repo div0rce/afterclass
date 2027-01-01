@@ -2,6 +2,7 @@
 // Everything here is DC2: a public handle, cosmetics and counts. An email address or a phone
 // number is never a field of any type in this file. All a player is ever shown about their own
 // phone is whether it is verified and a masked form with its last four numbers.
+import type { ClubStanding } from '../clubs/index.js';
 import type { ItemArt, ItemKind } from '../art/index.js';
 import type { Prestige } from './catalogue.js';
 import type { Role } from '../domain/identity.js';
@@ -492,6 +493,8 @@ export interface GuildDetail extends GuildSummary {
   /** Podium finishes: in finished events (`event`), and in closed weeks of the guild board (`week`, `at` is the week's start). */
   readonly trophies: readonly GuildTrophy[];
   readonly progression: GuildProgression;
+  /** Whether staff checked it is a real club or house, and what it has on (docs/CLUBS.md). Absent while that is switched off. */
+  readonly club?: ClubStanding;
   readonly viewer: {
     readonly role?: GuildRole;
     /** The viewer has a pending invitation to, or a pending request to join, this guild. */
@@ -534,7 +537,7 @@ export interface UpdateGuildCommand {
 
 // ---- Reports ---------------------------------------------------------------------------------------
 
-export type ReportTarget = 'item' | 'guild' | 'player';
+export type ReportTarget = 'item' | 'guild' | 'player' | 'club_event';
 /** `name`: the player's username or the guild's name itself, as opposed to what they did (U-01 counts only these). */
 export type ReportReason = 'name' | 'abuse' | 'impersonation' | 'copyright' | 'spam' | 'other';
 
@@ -562,6 +565,7 @@ export interface StaffReport {
   /** `status` is absent on a second look: it would say how staff decided. */
   readonly guild?: { readonly name: string; readonly tag?: string; readonly description?: string; readonly status?: string };
   readonly item?: { readonly kind: ItemKind; readonly name: string; readonly description?: string; readonly art: ItemArt; readonly status?: string; readonly source: string; readonly creator?: string };
+  readonly event?: { readonly title: string; readonly place: string; readonly startsAt: string; readonly club: string; readonly status?: string };
   /**
    * Sentinel on this report, with its policy version (docs/SENTINEL.md §4). On every report of the open and
    * closed lists; a closed report shows the version only. Absent on a second look.

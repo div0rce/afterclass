@@ -23,41 +23,41 @@ model Tenant {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  memberships       Membership[]
-  canvases          Canvas[]
-  pixelEvents       PixelEvent[]
-  pixels            Pixel[]
-  moderationActions ModerationAction[]
-  reports           Report[]
-  friendships       Friendship[]
-  guilds            Guild[]
-  guildMemberships  GuildMembership[]
-  guildMembers      GuildMember[]
-  guildWeeks        GuildWeek[]
-  events            Event[]
-  exclusions        LeaderboardExclusion[]
-  quadRules         QuadRules?
-  rpsTournaments    RpsTournament[]
-  suggestions       ModerationSuggestion[]
-  reportViews       ReportView[]
-  dailyPrompts      DailyPrompt[]
-  dailyDays         DailyDay[]
-  dailyRuns         DailyRun[]
-  dailyVotes        DailyVote[]
-  drops             Drop[]
-  dropSeasons       DropSeason[]
-  feedEvents FeedEvent[]
-  feedNotes  FeedNote[]
-  feedShows  FeedShow[]
-  feedCounts FeedCount[]
-  quickPlays   QuickPlay[]
-  sittings     Sitting[]
-  moneyEvents  MoneyEvent[]
-  passes Pass[]
-  winbacks     Winback[]
-  rooms        Room[]
-  quickMatches QuickMatch[]
-  moments      Moment[]
+  memberships        Membership[]
+  canvases           Canvas[]
+  pixelEvents        PixelEvent[]
+  pixels             Pixel[]
+  moderationActions  ModerationAction[]
+  reports            Report[]
+  friendships        Friendship[]
+  guilds             Guild[]
+  guildMemberships   GuildMembership[]
+  guildMembers       GuildMember[]
+  guildWeeks         GuildWeek[]
+  events             Event[]
+  exclusions         LeaderboardExclusion[]
+  quadRules          QuadRules?
+  rpsTournaments     RpsTournament[]
+  suggestions        ModerationSuggestion[]
+  reportViews        ReportView[]
+  dailyPrompts       DailyPrompt[]
+  dailyDays          DailyDay[]
+  dailyRuns          DailyRun[]
+  dailyVotes         DailyVote[]
+  drops              Drop[]
+  dropSeasons        DropSeason[]
+  feedEvents         FeedEvent[]
+  feedNotes          FeedNote[]
+  feedShows          FeedShow[]
+  feedCounts         FeedCount[]
+  quickPlays         QuickPlay[]
+  sittings           Sitting[]
+  moneyEvents        MoneyEvent[]
+  passes             Pass[]
+  winbacks           Winback[]
+  rooms              Room[]
+  quickMatches       QuickMatch[]
+  moments            Moment[]
   campusBrackets     CampusBracket[]
   blackoutSides      BlackoutSide[]
   blackoutResults    BlackoutResult[]
@@ -68,6 +68,10 @@ model Tenant {
   valentineResults   ValentineResult[]
   duelRatings        DuelRating[]
   duelMatches        DuelMatch[]
+  houseRuns          HouseRun[]
+  houseMarks         HouseMark[]
+  clubEvents         ClubEvent[]
+  hallCounts         HallCount[]
 }
 
 model User {
@@ -158,101 +162,107 @@ model User {
   guildsCreated        Guild[]            @relation("guildCreator")
   guildMemberships     GuildMembership[]
 
-  wallet            Wallet?
-  streak            Streak?
-  rivalNotices      RivalNotice[]
-  sponsorCoupons    SponsorCouponCode[]
+  wallet             Wallet?
+  streak             Streak?
+  rivalNotices       RivalNotice[]
+  sponsorCoupons     SponsorCouponCode[]
   dealUses           SponsorDealUse[]
-  sponsorShows      SponsorShow[]
-  dropClaims        DropClaim[]
-  dropHolds         DropHold[]
-  dropSetClaims     DropSetClaim[]
-  feedActs          FeedEvent[]          @relation("feedActor")
-  feedMentions      FeedEvent[]          @relation("feedSubject")
-  feedPref          FeedPref?
-  feedShows         FeedShow[]
-  feedMutes         FeedMute[]
-  quickPlays        QuickPlay[]
-  sittings          Sitting[]
-  moneyEvents       MoneyEvent[]
-  passingPref       PassingPref?
-  passingCodes      PassingCode[]
-  passesLow         Pass[]               @relation("passLow")
-  passesHigh        Pass[]               @relation("passHigh")
-  rooms             Room[]
-  roomStamps        RoomStamp[]
-  roomFloors        RoomFloor[]          @relation("roomFloorOwner")
-  roomFloorsIn      RoomFloor[]          @relation("roomFloorFriend")
-  roomKeptStamps    RoomSnapshotStamp[]
-  roomVisits        RoomVisit[]
-  roomLoans         RoomLoan[]
-  quickChallenges   QuickMatch[]         @relation("quickChallenger")
-  quickDefences     QuickMatch[]         @relation("quickDefender")
-  moments           Moment[]
-  momentTries       MomentTry[]
+  sponsorShows       SponsorShow[]
+  dropClaims         DropClaim[]
+  dropHolds          DropHold[]
+  dropSetClaims      DropSetClaim[]
+  feedActs           FeedEvent[]          @relation("feedActor")
+  feedMentions       FeedEvent[]          @relation("feedSubject")
+  feedPref           FeedPref?
+  feedShows          FeedShow[]
+  feedMutes          FeedMute[]
+  quickPlays         QuickPlay[]
+  sittings           Sitting[]
+  moneyEvents        MoneyEvent[]
+  passingPref        PassingPref?
+  passingCodes       PassingCode[]
+  passesLow          Pass[]               @relation("passLow")
+  passesHigh         Pass[]               @relation("passHigh")
+  rooms              Room[]
+  roomStamps         RoomStamp[]
+  roomFloors         RoomFloor[]          @relation("roomFloorOwner")
+  roomFloorsIn       RoomFloor[]          @relation("roomFloorFriend")
+  roomKeptStamps     RoomSnapshotStamp[]
+  roomVisits         RoomVisit[]
+  roomLoans          RoomLoan[]
+  quickChallenges    QuickMatch[]         @relation("quickChallenger")
+  quickDefences      QuickMatch[]         @relation("quickDefender")
+  moments            Moment[]
+  momentTries        MomentTry[]
   blackoutSides      BlackoutSide[]
+  houseRuns          HouseRun[]           @relation("houseVisitor")
+  houseDoors         HouseRun[]           @relation("houseGuard")
+  houseMarks         HouseMark[]
+  clubEvents         ClubEvent[]
+  clubReplies        ClubReply[]
+  hallCounts         HallCount[]
   campusBracketVotes CampusBracketVote[]
   valentineEntry     ValentineEntry[]
   valentineAnswers   ValentineAnswer[]
-  valentineResults   ValentineResult[]   @relation("valentineResultOf")
-  valentineMatchOf   ValentineResult[]   @relation("valentineResultPartner")
-  releaseAlerts     ReleaseAlert[]
-  winbacks          Winback[]
-  ledgerEntries     LedgerEntry[]
-  itemsCreated      Item[]               @relation("itemCreator")
-  inventory         InventoryItem[]
-  equipped          EquippedItem[]
-  achievements      UserAchievement[]
-  notifications     Notification[]
-  blocksMade        Block[]              @relation("blockBlocker")
-  blocksReceived    Block[]              @relation("blockBlocked")
-  guildMember       GuildMember[]
-  guildRequests     GuildRequest[]
-  referralsMade     PlatformReferral[]   @relation("platformReferrer")
-  referredBy        PlatformReferral?    @relation("platformReferred")
-  gameReferralsMade GameReferral[]       @relation("gameReferrer")
-  gameReferredBy    GameReferral[]       @relation("gameReferred")
-  participation     GameParticipation[]
-  buffs             GameBuff[]
-  tutorials         TutorialCompletion[]
-  eventEntries      EventEntry[]
-  eventRosters      EventEntryMember[]
-  contentReports    ContentReport[]
-  releaseNotices    ReleaseNotice[]
-  gameDays          GameDay[]
-  activeDays        ActiveDay[]
-  campusDays        CampusDay[]
-  phoneVerification PhoneVerification?
-  staffActions      StaffAction[]
-  textPreference    TextPreference?
-  pushSubscriptions PushSubscription[]
-  pushSends         PushSend[]
-  textConsents      TextConsent[]
-  textMessages      TextMessage[]
-  quadStates        QuadPlayerState[]
-  guildSeeker       GuildSeeker?
-  duoEntry          DuoEntry?
-  duoPairsA         DuoPair[]            @relation("duoA")
-  duoPairsB         DuoPair[]            @relation("duoB")
-  quadShields       QuadShield[]
-  quadPowerupUses   QuadPowerupUse[]
-  ambassadorTerms   Ambassador[]
-  plusSubscriptions PlusSubscription[]
-  marketListings    MarketListing[]      @relation("marketSeller")
-  marketBuys        MarketListing[]      @relation("marketBuyer")
+  valentineResults   ValentineResult[]    @relation("valentineResultOf")
+  valentineMatchOf   ValentineResult[]    @relation("valentineResultPartner")
+  releaseAlerts      ReleaseAlert[]
+  winbacks           Winback[]
+  ledgerEntries      LedgerEntry[]
+  itemsCreated       Item[]               @relation("itemCreator")
+  inventory          InventoryItem[]
+  equipped           EquippedItem[]
+  achievements       UserAchievement[]
+  notifications      Notification[]
+  blocksMade         Block[]              @relation("blockBlocker")
+  blocksReceived     Block[]              @relation("blockBlocked")
+  guildMember        GuildMember[]
+  guildRequests      GuildRequest[]
+  referralsMade      PlatformReferral[]   @relation("platformReferrer")
+  referredBy         PlatformReferral?    @relation("platformReferred")
+  gameReferralsMade  GameReferral[]       @relation("gameReferrer")
+  gameReferredBy     GameReferral[]       @relation("gameReferred")
+  participation      GameParticipation[]
+  buffs              GameBuff[]
+  tutorials          TutorialCompletion[]
+  eventEntries       EventEntry[]
+  eventRosters       EventEntryMember[]
+  contentReports     ContentReport[]
+  releaseNotices     ReleaseNotice[]
+  gameDays           GameDay[]
+  activeDays         ActiveDay[]
+  campusDays         CampusDay[]
+  phoneVerification  PhoneVerification?
+  staffActions       StaffAction[]
+  textPreference     TextPreference?
+  pushSubscriptions  PushSubscription[]
+  pushSends          PushSend[]
+  textConsents       TextConsent[]
+  textMessages       TextMessage[]
+  quadStates         QuadPlayerState[]
+  guildSeeker        GuildSeeker?
+  duoEntry           DuoEntry?
+  duoPairsA          DuoPair[]            @relation("duoA")
+  duoPairsB          DuoPair[]            @relation("duoB")
+  quadShields        QuadShield[]
+  quadPowerupUses    QuadPowerupUse[]
+  ambassadorTerms    Ambassador[]
+  plusSubscriptions  PlusSubscription[]
+  marketListings     MarketListing[]      @relation("marketSeller")
+  marketBuys         MarketListing[]      @relation("marketBuyer")
   cataloguePurchases CataloguePurchase[]
-  seasonClaims      SeasonClaim[]
-  decisions         Decision[]
-  exposures         ExperimentExposure[]
-  rpsEntries        RpsEntry[]
-  rpsSeatsA         RpsMatch[]           @relation("rpsSeatA")
-  rpsSeatsB         RpsMatch[]           @relation("rpsSeatB")
-  duelRatings       DuelRating[]
-  duelSeatsA        DuelMatch[]          @relation("duelSeatA")
-  duelSeatsB        DuelMatch[]          @relation("duelSeatB")
-  rpsPredictions    RpsPrediction[]
-  dailyRuns         DailyRun[]
-  dailyVotes        DailyVote[]
+  seasonClaims       SeasonClaim[]
+  decisions          Decision[]
+  exposures          ExperimentExposure[]
+  rpsEntries         RpsEntry[]
+  rpsSeatsA          RpsMatch[]           @relation("rpsSeatA")
+  rpsSeatsB          RpsMatch[]           @relation("rpsSeatB")
+  duelRatings        DuelRating[]
+  duelSeatsA         DuelMatch[]          @relation("duelSeatA")
+  duelSeatsB         DuelMatch[]          @relation("duelSeatB")
+  rpsPredictions     RpsPrediction[]
+  dailyRuns          DailyRun[]
+  dailyVotes         DailyVote[]
 
   @@index([identityKey])
 }
@@ -437,31 +447,39 @@ model Friendship {
 // advantage (fairness invariant); it is a team badge + directory. A user may belong to several and
 // mark one as their active guild (attribution).
 model Guild {
-  id              String   @id @default(cuid())
-  tenantId        String   @map("tenant_id")
+  id              String    @id @default(cuid())
+  tenantId        String    @map("tenant_id")
   slug            String
   name            String
   description     String?
-  createdByUserId String   @map("created_by_user_id")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  createdByUserId String    @map("created_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
   // Afterclass guild fields (ADR-0011). A guild belongs to the platform, not to one game.
   tag             String? // 2-5 characters shown beside member names; unique per university
-  visibility      String   @default("public") // public (anyone joins) | request (approval) | invite (invite only, unlisted)
+  visibility      String    @default("public") // public (anyone joins) | request (approval) | invite (invite only, unlisted)
   emblem          Json? // { shape, fg, bg } from the emblem presets
-  status          String   @default("active") // active | suspended | disbanded
+  status          String    @default("active") // active | suspended | disbanded
   // What officers may do, set by the owner: { invite, approve, kick, edit }. null = the defaults.
   permissions     Json?
+  // Staff checked it is real (docs/CLUBS.md): crew | club | house. `kind_asked` is what its officers asked for and
+  // nobody has decided yet. `door_open`: a house whose officers let visitors try its door in Not on the List.
+  kind            String    @default("crew")
+  kindAsked       String?   @map("kind_asked")
+  kindAskedAt     DateTime? @map("kind_asked_at")
+  doorOpen        Boolean   @default(false) @map("door_open")
 
-  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdBy User              @relation("guildCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy  User              @relation("guildCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
   // Legacy multi-guild memberships: kept as the historical record, no longer read (see GuildMember).
-  members   GuildMembership[]
-  roster    GuildMember[]
-  requests  GuildRequest[]
-  events    GuildEvent[]
-  entries   EventEntry[]
-  weeks     GuildWeek[]
+  members    GuildMembership[]
+  roster     GuildMember[]
+  requests   GuildRequest[]
+  events     GuildEvent[]
+  entries    EventEntry[]
+  weeks      GuildWeek[]
+  clubEvents ClubEvent[]
+  houseRuns  HouseRun[]
 
   @@unique([tenantId, slug])
   @@unique([tenantId, tag])
@@ -552,23 +570,23 @@ model Ambassador {
 // by its webhook. Stripe is the record; this row is what the API reads to decide `isPlus`. One row per
 // Stripe subscription: subscribing again after one ends makes a new row on the same customer.
 model PlusSubscription {
-  id                 String   @id // Stripe's subscription id, "sub_..."
-  userId             String   @map("user_id")
-  customerId         String   @map("customer_id") // Stripe's customer id, "cus_..."
+  id                 String    @id // Stripe's subscription id, "sub_..."
+  userId             String    @map("user_id")
+  customerId         String    @map("customer_id") // Stripe's customer id, "cus_..."
   status             String // Stripe's status: active | trialing | past_due | canceled | unpaid | incomplete | incomplete_expired | paused
-  currentPeriodStart DateTime @map("current_period_start")
-  currentPeriodEnd   DateTime @map("current_period_end")
+  currentPeriodStart DateTime  @map("current_period_start")
+  currentPeriodEnd   DateTime  @map("current_period_end")
   // Cancelled by the subscriber: it stays on until `current_period_end` and does not renew.
-  cancelAtPeriodEnd  Boolean  @default(false) @map("cancel_at_period_end")
+  cancelAtPeriodEnd  Boolean   @default(false) @map("cancel_at_period_end")
   // What this subscription renews at, as Stripe has it (a price change for new subscribers leaves it alone).
-  amountCents        Int?     @map("amount_cents")
+  amountCents        Int?      @map("amount_cents")
   currency           String?
   // When the renewal payment now being retried first failed; null whenever the status is not past_due.
   pastDueSince       DateTime? @map("past_due_since")
   // How many failed-payment emails went out for this failure (docs/PAYMENTS.md §6a).
   remindersSent      Int       @default(0) @map("reminders_sent")
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @default(now()) @map("updated_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @default(now()) @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
@@ -652,20 +670,20 @@ model StripeEvent {
 // admin's name (or the M6 migration's 'pre-gate launch' marker). History is the staff record
 // (staff_actions, target_type money_gate); this row is only the current decision.
 model MoneyGate {
-  surface           String    @id // plus | store | market | sponsors | ads
-  state             String // proposed | approved | revoked
-  evidenceKind      String    @map("evidence_kind") // active-users | experiment | pre-gate launch
-  evidenceValue     Int?      @map("evidence_value")
-  evidenceSource    String?   @map("evidence_source")
-  experimentId      String?   @map("experiment_id")
-  experimentGrade   String?   @map("experiment_grade")
-  reason            String
-  proposedByUserId  String?   @map("proposed_by_user_id")
-  proposedAt        DateTime  @default(now()) @map("proposed_at")
-  approvedByUserId  String?   @map("approved_by_user_id")
-  approvedAt        DateTime? @map("approved_at")
-  revokedByUserId   String?   @map("revoked_by_user_id")
-  revokedAt         DateTime? @map("revoked_at")
+  surface          String    @id // plus | store | market | sponsors | ads
+  state            String // proposed | approved | revoked
+  evidenceKind     String    @map("evidence_kind") // active-users | experiment | pre-gate launch
+  evidenceValue    Int?      @map("evidence_value")
+  evidenceSource   String?   @map("evidence_source")
+  experimentId     String?   @map("experiment_id")
+  experimentGrade  String?   @map("experiment_grade")
+  reason           String
+  proposedByUserId String?   @map("proposed_by_user_id")
+  proposedAt       DateTime  @default(now()) @map("proposed_at")
+  approvedByUserId String?   @map("approved_by_user_id")
+  approvedAt       DateTime? @map("approved_at")
+  revokedByUserId  String?   @map("revoked_by_user_id")
+  revokedAt        DateTime? @map("revoked_at")
 
   @@map("money_gates")
 }
@@ -674,35 +692,35 @@ model MoneyGate {
 // contact details are kept here. A sponsor's category is required and a banned one is refused by a
 // CHECK. Staff ids are plain text, like the staff record.
 model Sponsor {
-  id              String   @id @default(cuid())
-  name            String
-  category        String
-  notes           String   @default("")
-  createdAt       DateTime @default(now()) @map("created_at")
-  createdByUserId String   @map("created_by_user_id")
+  id               String   @id @default(cuid())
+  name             String
+  category         String
+  notes            String   @default("")
+  createdAt        DateTime @default(now()) @map("created_at")
+  createdByUserId  String   @map("created_by_user_id")
   // The shop's customer at Stripe, once it has been invoiced. Its billing address lives there only.
-  stripeCustomerId String? @unique @map("stripe_customer_id")
+  stripeCustomerId String?  @unique @map("stripe_customer_id")
   // The shop's own look wherever it is drawn (docs/SPONSORS.md §15). Null: the default from its name.
-  artKind  String? @map("art_kind")
-  artColor String? @map("art_color")
-  logoUrl  String? @map("logo_url")
+  artKind          String?  @map("art_kind")
+  artColor         String?  @map("art_color")
+  logoUrl          String?  @map("logo_url")
   // How often one player may use its deal: day | week | month | once (docs/SPONSORS.md §9.1). The owner decides.
   dealEvery        String   @default("week") @map("deal_every")
   dealEveryPlus    String   @default("any") @map("deal_every_plus") // the same for an Afterclass+ member: any | day | week | month | once
 
-  placements SponsorPlacement[]
-  invoices   SponsorInvoice[]
-  drops      Drop[]
-  plan       SponsorPlan?
-  dealUses    SponsorDealUse[]
-  register       SponsorRegister?
-  registerSales  SponsorRegisterSale[]
+  placements      SponsorPlacement[]
+  invoices        SponsorInvoice[]
+  drops           Drop[]
+  plan            SponsorPlan?
+  dealUses        SponsorDealUse[]
+  register        SponsorRegister?
+  registerSales   SponsorRegisterSale[]
   registerReturns SponsorRegisterReturn[]
-  registerMonths SponsorRegisterMonth[]
-  registerTotals SponsorRegisterTotal[]
-  moneyEvents MoneyEvent[]
-  proofs     ShopProof[]
-  slotBids   SlotLog[]
+  registerMonths  SponsorRegisterMonth[]
+  registerTotals  SponsorRegisterTotal[]
+  moneyEvents     MoneyEvent[]
+  proofs          ShopProof[]
+  slotBids        SlotLog[]
 
   @@map("sponsors")
 }
@@ -1013,21 +1031,21 @@ model SponsorShow {
 // CHECKs keep the action and outcome to known values and set outcome and its time together. Deleted with
 // the account, and DECISION_KEEP_DAYS after delivery.
 model Decision {
-  id         String    @id @default(cuid())
-  tenantId   String    @map("tenant_id")
-  userId     String    @map("user_id")
-  surface    String // home
-  policy     String
-  action     String // territory | play_quad | sponsor_offer | plus_offer | store_offer | none
-  candidates Json
-  thought    Json? // the brain's view of the same options (ADR-0045); null: not asked
-  createdAt  DateTime  @map("created_at")
-  outcome    String? // acted | none
-  outcomeAt  DateTime? @map("outcome_at")
+  id             String    @id @default(cuid())
+  tenantId       String    @map("tenant_id")
+  userId         String    @map("user_id")
+  surface        String // home
+  policy         String
+  action         String // territory | play_quad | sponsor_offer | plus_offer | store_offer | none
+  candidates     Json
+  thought        Json? // the brain's view of the same options (ADR-0045); null: not asked
+  createdAt      DateTime  @map("created_at")
+  outcome        String? // acted | none
+  outcomeAt      DateTime? @map("outcome_at")
   // The policy versions that produced it (docs/SENTINEL.md §2). A trigger refuses an insert with none, or
   // with an id that is not in policy_versions. The default is the legacy version decisions stored before
   // M18 carry (and an app rolled back past M18 keeps writing).
-  policyVersions String[] @default(["next-baseline@3bda3a1f2cfd"]) @map("policy_versions")
+  policyVersions String[]  @default(["next-baseline@3bda3a1f2cfd"]) @map("policy_versions")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1266,12 +1284,12 @@ model Item {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  creator  User?           @relation("itemCreator", fields: [creatorUserId], references: [id], onDelete: Restrict)
-  owners   InventoryItem[]
-  drops    Drop[]
-  rareDrops    Drop[]       @relation("dropRareItem")
-  dropSeasons  DropSeason[] @relation("dropSeasonBonus")
-  listings MarketListing[]
+  creator     User?           @relation("itemCreator", fields: [creatorUserId], references: [id], onDelete: Restrict)
+  owners      InventoryItem[]
+  drops       Drop[]
+  rareDrops   Drop[]          @relation("dropRareItem")
+  dropSeasons DropSeason[]    @relation("dropSeasonBonus")
+  listings    MarketListing[]
 
   @@index([status, kind])
   @@index([creatorUserId])
@@ -1287,8 +1305,8 @@ model InventoryItem {
   refId      String?  @map("ref_id")
   acquiredAt DateTime @default(now()) @map("acquired_at")
 
-  user     User           @relation(fields: [userId], references: [id], onDelete: Restrict)
-  item     Item           @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  item     Item            @relation(fields: [itemId], references: [id], onDelete: Restrict)
   equipped EquippedItem[]
   placed   RoomPlacement[]
 
@@ -2763,18 +2781,18 @@ model PushSend {
 // floor and wall. One row per player and term; the newest is the room they live in. Deleted with the
 // account.
 model Room {
-  id              String   @id @default(cuid())
-  userId          String   @map("user_id")
-  tenantId        String   @map("tenant_id")
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  tenantId        String    @map("tenant_id")
   term            String // a term label: "S27"
-  entry           String   @default("friends") // friends | campus | nobody
-  floorItemId     String?  @map("floor_item_id")
-  wallpaperItemId String?  @map("wallpaper_item_id")
+  entry           String    @default("friends") // friends | campus | nobody
+  floorItemId     String?   @map("floor_item_id")
+  wallpaperItemId String?   @map("wallpaper_item_id")
   // No longer read. It was the owner's switch for room of the week; every room is up for it now (docs/ROOM.md §9b).
-  showcase        Boolean  @default(false)
+  showcase        Boolean   @default(false)
   // When the owner's own third piece went up: the hit bar's "room setup" is counted from it, once.
   setupAt         DateTime? @map("setup_at")
-  createdAt       DateTime @default(now()) @map("created_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
 
   user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -2867,8 +2885,8 @@ model RoomStamp {
 // The wall of a kept room: who had stamped it when it was kept. Rows, not part of the picture, so a
 // visitor's stamp goes with their account as the live one does. Deleted with the kept room too.
 model RoomSnapshotStamp {
-  snapshotId    String @map("snapshot_id")
-  visitorUserId String @map("visitor_user_id")
+  snapshotId    String   @map("snapshot_id")
+  visitorUserId String   @map("visitor_user_id")
   stamp         String
   day           String // the campus day it was left, YYYY-MM-DD
   at            DateTime // when it was left: the wall keeps its order
@@ -2951,9 +2969,9 @@ model CampusBracket {
   createdAt     DateTime  @default(now()) @map("created_at")
   settledAt     DateTime? @map("settled_at")
 
-  tenant    Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  entries   CampusBracketEntry[]
-  ballots   CampusBracketVote[]
+  tenant  Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entries CampusBracketEntry[]
+  ballots CampusBracketVote[]
 
   @@index([tenantId, status, startDay])
   @@map("campus_brackets")
@@ -3131,15 +3149,15 @@ model ValentineRun {
 // the cards the two answered the same way. A partner who deletes their account leaves the row with
 // no partner.
 model ValentineResult {
-  userId        String  @map("user_id")
+  userId        String   @map("user_id")
   season        Int
-  tenantId      String  @map("tenant_id")
-  runId         String  @map("run_id")
+  tenantId      String   @map("tenant_id")
+  runId         String   @map("run_id")
   matched       Boolean
-  partnerUserId String? @map("partner_user_id")
+  partnerUserId String?  @map("partner_user_id")
   reason        String?
-  shared        Int     @default(0)
-  agreed        Int     @default(0)
+  shared        Int      @default(0)
+  agreed        Int      @default(0)
   alike         String[]
 
   tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -3278,4 +3296,104 @@ model DuelMatch {
   @@index([seatA, finishedAt])
   @@index([seatB, finishedAt])
   @@map("duel_matches")
+}
+
+// Not on the List (docs/HOUSE.md). One visitor's walk through one house, as the rules keep it. `house` is a
+// made-up house's id, or `crew:<guild id>` for a real one that switched its door on. Deleted after 30 days.
+model HouseRun {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  userId      String    @map("user_id")
+  house       String
+  guildId     String?   @map("guild_id")
+  // The member who has the door. Null: the Computer, or nobody yet.
+  guardUserId String?   @map("guard_user_id")
+  run         Json
+  // When its phase ends by itself. Null once it is over.
+  byAt        DateTime? @map("by_at")
+  startedAt   DateTime  @map("started_at")
+  endedAt     DateTime? @map("ended_at")
+  result      String? // in | caught | slow
+  score       Int?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation("houseVisitor", fields: [userId], references: [id], onDelete: Cascade)
+  guard  User?  @relation("houseGuard", fields: [guardUserId], references: [id], onDelete: SetNull)
+  guild  Guild? @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, house, endedAt])
+  @@index([guildId, endedAt])
+  @@index([guardUserId, endedAt])
+  @@index([endedAt])
+  @@map("house_runs")
+}
+
+// How one player stands with one house: tries since they last got in, and their best.
+model HouseMark {
+  userId   String  @map("user_id")
+  house    String
+  tenantId String  @map("tenant_id")
+  tries    Int     @default(0)
+  best     Int     @default(0)
+  // The last try got in: the next one counts from one again.
+  gotIn    Boolean @default(false) @map("got_in")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, house])
+  @@map("house_marks")
+}
+
+// What a club or a house has on (docs/CLUBS.md). `picture` is one of our own drawings by name.
+model ClubEvent {
+  id              String   @id @default(cuid())
+  tenantId        String   @map("tenant_id")
+  guildId         String   @map("guild_id")
+  createdByUserId String   @map("created_by_user_id")
+  title           String
+  place           String
+  startsAt        DateTime @map("starts_at")
+  picture         String
+  status          String   @default("live") // live | cancelled (the club) | removed (staff)
+  createdAt       DateTime @map("created_at")
+
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  guild     Guild       @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdBy User        @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  replies   ClubReply[]
+
+  @@index([tenantId, startsAt])
+  @@index([guildId, startsAt])
+  @@map("club_events")
+}
+
+// Who said Going. Only the number is ever shown. Deleted 30 days after the event.
+model ClubReply {
+  eventId String   @map("event_id")
+  userId  String   @map("user_id")
+  at      DateTime
+
+  event ClubEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+  @@index([userId])
+  @@map("club_replies")
+}
+
+// A player who chose to count for their hall in one semester's race (ADR-0056). The hall itself is read from
+// the account when the board is added up, never copied here. Deleted with the race's result.
+model HallCount {
+  userId   String   @map("user_id")
+  firstDay String   @map("first_day")
+  tenantId String   @map("tenant_id")
+  at       DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, firstDay])
+  @@index([tenantId, firstDay])
+  @@map("hall_counts")
 }

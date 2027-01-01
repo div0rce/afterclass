@@ -58,6 +58,7 @@ const LINES: Readonly<Record<string, (data: Data) => InboxLine>> = {
   'guild.invite': (d) => ({ room: 'guilds', text: `${who(d)} invited you to ${guildOf(d)}`, href: guildPage(d), action: 'Join' }),
   'guild.removed': (d) => ({ room: 'guilds', text: `You were removed from ${guildOf(d)}`, href: '/guilds' }),
   'guild.role': (d) => ({ room: 'guilds', icon: 'crown', text: `You are now ${GUILD_ROLE[text(d, 'role')] ?? 'a member'} of ${guildOf(d)}`, href: guildPage(d) }),
+  'club.decided': (d) => ({ room: 'guilds', text: d['kind'] === 'crew' ? `Staff could not confirm ${guildOf(d)} is a real club or house` : `${guildOf(d)} is marked as a ${d['kind'] === 'house' ? 'house' : 'club'}. You can post events now`, href: guildPage(d) }),
   'guild.disbanded': (d) => ({ room: 'guilds', text: `${guildOf(d)} was disbanded`, href: '/guilds' }),
   'invite.welcome': (d) => ({ room: 'invite', text: `Welcome. ${who(d)} invited you${tickets(d)}`, href: '/locker' }),
   'invite.joined': (d) => ({ room: 'invite', text: `${who(d)} joined through your link and played${tickets(d)}`, href: '/invite' }),

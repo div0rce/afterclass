@@ -12,6 +12,7 @@ import { campusZone } from './streaks.js';
 import { body, cardsOf, campusMidnight, cleanText, fail, isStaff, noStore, param, query, requireAccount, toCard, weekStart } from './http.js';
 import { guildInvite } from './texts/messages.js';
 import { ACHIEVEMENTS, checkAchievements } from './achievements.js';
+import type { Clubs } from './clubs.js';
 import { fileFlag, prescreen, type Checked } from './prescreen.js';
 
 const {
@@ -119,7 +120,7 @@ export function permissionsOf(raw: unknown): contracts.GuildPermissions {
 const may = (action: contracts.GuildAction): GuildAllow => (role, permissions) =>
   guildCan(role as contracts.GuildRole | null, permissionsOf(permissions), action);
 
-function emblemOf(raw: unknown): contracts.GuildEmblem {
+export function emblemOf(raw: unknown): contracts.GuildEmblem {
   const e = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const one = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback);
   return {
@@ -178,7 +179,7 @@ export async function guildSummaries(platform: Platform, rows: readonly GuildRow
   );
 }
 
-export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
+export function makeGuildRoutes(platform: Platform, clubs?: Pick<Clubs, 'standing'>): FastifyPluginAsync {
   const { repo, rewards } = platform;
   // Both guild reads rank the whole university's guilds, so they get a budget like the scoreboards.
   const read = { preHandler: platform.limit('guild-read', 120, 60) };
@@ -368,8 +369,10 @@ export function makeGuildRoutes(platform: Platform): FastifyPluginAsync {
         { id: 'front-runners', name: 'Front runners', description: 'Top three this week.', earned: rank !== null && rank <= 3 },
         { id: 'silverware', name: 'Silverware', description: 'Finished on an event podium.', earned: trophies.length > 0 },
       ];
+      const club = await clubs?.standing(account, g.id, role);
       const response: contracts.GuildDetail = {
         ...summary,
+        ...(club ? { club } : {}),
         status: g.status as contracts.GuildDetail['status'],
         foundedAt: g.createdAt.toISOString(),
         roster: cardsOf(roster, cards)

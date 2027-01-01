@@ -6,11 +6,13 @@
 //   quick  ghost    a player on a run of wins, met hand against hand in the card
 //   rps    replay   a bracket match from the point its winner was one round from out
 //   quad   turf     a ninth of the canvas one player holds; decided by what the reader paints
+//   list   beat     how far a player got at a house; decided by the reader's next try at it
 //   squirrels  beat  the fries a player had left when they won; decided by the reader's next match
-import { moments as rules, platform as contracts, quick, rps } from '@quad/core';
+import { house, moments as rules, platform as contracts, quick, rps } from '@quad/core';
 import { campusOffers } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
+import { listOpen } from './house.js';
 import { dailyOpen } from './daily.js';
 import { duelOpen } from './duel.js';
 import { beatOutcome, endMoments, factsOf, offerMoment, playOf, type MomentCtx, type MomentGame, type OpenTry } from './moments.js';
@@ -167,5 +169,17 @@ const squirrelsBeat: MomentGame = {
   own: { hours: rules.DUEL_HOURS, decide: async (_platform, attempt, now) => (now.getTime() - attempt.at.getTime() >= rules.DUEL_HOURS * HOUR_MS ? 'missed' : null) },
 };
 
+/** A run at a house: decided when the reader's next try at that same house ends (house.ts). A door shut since is not offered. */
+const listBeat: MomentGame = {
+  game: 'list', type: 'beat',
+  open: async ({ platform, tenantId }, moment) => {
+    const id = String(playOf(moment)['house'] ?? '');
+    return listOpen(tenantId) && (house.madeUp(id) !== undefined || (await platform.repo.clubs.doors(tenantId)).some((g) => `crew:${g.id}` === id));
+  },
+  parse: () => ({}),
+  judge: async () => ({ outcome: 'open' }),
+  own: { hours: rules.DUEL_HOURS, decide: async (_platform, attempt, now) => (now.getTime() - attempt.at.getTime() >= rules.DUEL_HOURS * HOUR_MS ? 'missed' : null) },
+};
+
 /** Every game that makes moments today. A new game adds itself here (docs/MOMENTS.md §6). */
-export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat];
+export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat, listBeat];

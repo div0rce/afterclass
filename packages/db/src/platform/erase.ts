@@ -123,6 +123,13 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'StaffAction.actorId': 'keep',
   'TextConsent.userId': 'keep',
   'TextMessage.userId': 'keep',
+  // ---- Houses, clubs and the hall race (docs/HOUSE.md, docs/CLUBS.md) -----------------------------------
+  'HouseRun.userId': 'delete',
+  'HouseRun.guardUserId': 'special', // another player's run keeps its score; who had the door is blanked
+  'HouseMark.userId': 'delete',
+  'ClubReply.userId': 'delete',
+  'HallCount.userId': 'delete',
+  'ClubEvent.createdByUserId': 'keep', // the club's event, by a nameless account
 };
 
 /** The address a deleted account's row holds: never deliverable, never a campus address, unique. */
@@ -154,6 +161,7 @@ async function scrub(tx: Tx, userId: string): Promise<void> {
       status = CASE WHEN cardinality(array_remove(about, ${userId}::text)) = 0 THEN 'expired' ELSE status END
     WHERE status = 'queued' AND ${userId}::text = ANY(about) AND cardinality(about) = cardinality(names)`;
   await tx.valentineResult.updateMany({ where: { partnerUserId: userId }, data: { partnerUserId: null } });
+  await tx.houseRun.updateMany({ where: { guardUserId: userId }, data: { guardUserId: null } });
   for (const [column, how] of Object.entries(ERASE_PLAN)) {
     if (how !== 'delete') continue;
     const [model, field] = column.split('.') as [string, string];

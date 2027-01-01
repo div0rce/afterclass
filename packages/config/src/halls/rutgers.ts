@@ -3,7 +3,7 @@
 // (https://ruoncampus.rutgers.edu/living-on-campus, read 2026-12-25) and, off campus, from the
 // buildings' own pages and photographs. Towers over 12 storeys are drawn 12 high, so the street under
 // them is not a long way off the screen. Off-campus buildings are places students live, not partners.
-import type { hall } from '@quad/core';
+import { hall } from '@quad/core';
 import { FLAT, NIGHT, SLATE, STONE, WALLS as W, WHITE, bar, corner, ell, hedge, lawn, riverside, skin, street, unit, win, woods } from './build.js';
 
 type Skins = { readonly [name: string]: hall.Skin; readonly main: hall.Skin; readonly ground?: hall.Skin; readonly top?: hall.Skin };
@@ -352,5 +352,13 @@ const offCampus: hall.Hall[] = [
   ),
 ];
 
+/** For a player whose building is not here: a made-up three-floor student house with a porch, like many near campus and none in particular. */
+const somewhereElse = hallOf(
+  hall.OTHER_HALL, 'Somewhere else', OFF, 3,
+  { main: skin(W.clapboard, win(44, 20, 28, 11, 'sash', WHITE, { head: WHITE, foot: WHITE }), { bands: [{ at: 0, h: 3, color: '#f1efe6' }] }) },
+  [{ x0: -140, y0: -190, x1: 0, y1: 0, roof: 'gable-y' }, { x0: -230, y0: -150, x1: -130, y1: -40, floors: 2, roof: 'gable-x' }], SLATE({ dormers: 80, edge: '#f1efe6' }), street(),
+  { features: [{ wing: 0, face: 0, at: 62, w: 24, h: 38, z: 0, kind: 'door', color: '#b5532f' }], blocks: [{ x: -126, y: 0, w: 112, d: 24, h: 4, z: 42, color: '#f1efe6' }, { x: -124, y: 20, w: 3, d: 3, h: 42, color: '#f1efe6' }, { x: -74, y: 20, w: 3, d: 3, h: 42, color: '#f1efe6' }, { x: -20, y: 20, w: 3, d: 3, h: 42, color: '#f1efe6' }] },
+);
+
 /** By part of campus, in the order the page lists them. */
-export const RUTGERS_HALLS: readonly hall.Hall[] = [...collegeAve, ...busch, ...livingston, ...cookDouglass, ...offCampus];
+export const RUTGERS_HALLS: readonly hall.Hall[] = [...collegeAve, ...busch, ...livingston, ...cookDouglass, ...offCampus, somewhereElse];
