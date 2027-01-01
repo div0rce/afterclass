@@ -3103,6 +3103,11 @@ try {
     await device.close();
   }
 
+  // A run waits when a frame takes over a quarter of a second, as if the player had looked away (AWAY_MS in
+  // run-client.ts). Every page still open draws its own scene, and on a machine with no graphics card the games
+  // below then stand still until the suite gives up. So whatever the walks above left open is put away first.
+  for (const context of browser.contexts()) for (const left of context.pages()) if (left !== page) await left.goto('about:blank');
+
   // ---- Last Bus: a visitor practises, and a student's run is scored by the server (docs/LAST_BUS.md) ----------
   const busHome = await playerContext.request.get(`${WEB}/api/v1/runs/bus`);
   if (!busHome.ok() || !(await busHome.json()).open) {
