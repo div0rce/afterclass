@@ -1,0 +1,21 @@
+/* apps/web — covers that join the arcade's shelf once the player is known (adult-covers.tsx). */
+
+/* The shelf is an even number of covers in full rows, so for each one that joins, one of the games for
+   later steps out. */
+.ac-shelf:has(> [data-adult]) > [data-later]:last-of-type {
+  display: none;
+}
+
+.ac-d-nod {
+  transition: transform 200ms ease-in;
+}
+
+@media (hover: hover) {
+  .ac-game:hover .ac-d-nod {
+    transform: translateY(-16px);
+  }
+}
+
+.ac-game[data-play] .ac-d-nod {
+  transform: translateY(-16px);
+}

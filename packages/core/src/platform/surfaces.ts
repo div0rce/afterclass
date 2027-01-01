@@ -53,6 +53,7 @@ export const PAGE_SURFACES = [
   { id: 'blackout', route: '/blackout' },
   { id: 'squirrels', route: '/squirrels' },
   { id: 'bus', route: '/bus' },
+  { id: 'deadline', route: '/deadline' },
   { id: 'valentine', route: '/valentine' },
   { id: 'rps.tournament', route: '/rps/[id]' },
   { id: 'schools', route: '/schools' },

@@ -12,6 +12,7 @@ import { feed as feedRules, moments as rules, platform as contracts } from '@qua
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount, toCard } from './http.js';
 import { factsOf, playOf, relationRead, typeOf, type MomentCtx, type MomentGame, type OpenMomentRow } from './moments.js';
+import { fromApp } from './adults.js';
 import { asReel } from './reel.js';
 import { campusZone } from './streaks.js';
 
@@ -35,7 +36,7 @@ export interface MomentSource {
 }
 
 export interface Moments {
-  readonly sources: (input: { tenantId: string; reader: feedRules.Reader; now: Date; minor: boolean; passedItems: ReadonlySet<string> }) => Promise<MomentSource[]>;
+  readonly sources: (input: { tenantId: string; reader: feedRules.Reader; now: Date; minor: boolean; inApp?: boolean; passedItems: ReadonlySet<string> }) => Promise<MomentSource[]>;
   readonly held: (input: { tenantId: string; userId: string | null; since: Date }) => Promise<rules.HeldCard | null>;
   readonly tried: (input: { tenantId: string; userId: string | null; since: Date }) => Promise<rules.TriedCard | null>;
   readonly sweep: () => Promise<void>;
@@ -69,11 +70,11 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
    * other moment is told that way, so the card cannot be used to list who a player passed
    * (docs/PASSING.md). A reader who said they are under 18 is never told about a pass.
    */
-  async function sources(input: { tenantId: string; reader: feedRules.Reader; now: Date; minor: boolean; passedItems: ReadonlySet<string> }): Promise<MomentSource[]> {
+  async function sources(input: { tenantId: string; reader: feedRules.Reader; now: Date; minor: boolean; inApp?: boolean; passedItems: ReadonlySet<string> }): Promise<MomentSource[]> {
     const { tenantId, reader, now } = input;
     const userId = reader.userId;
     if (userId === null) return [];
-    const ctx: MomentCtx = { platform, tenantId, userId, now };
+    const ctx: MomentCtx = { platform, tenantId, userId, now, inApp: input.inApp === true };
     // What a game makes lazily, and the reader's own tries that can be decided now. Never fails the feed.
     await Promise.all(games.map((g) => g.refresh?.(ctx).catch((err: unknown) => platform.warn(`a ${g.game} moment refresh failed`, err))));
     const rows = await repo.moments.open({ tenantId, readerId: userId, now, limit: POOL });
@@ -156,7 +157,7 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
       if (!account) return reply;
       const { tenantId, userId } = account;
       const now = platform.now();
-      const ctx: MomentCtx = { platform, tenantId, userId, now };
+      const ctx: MomentCtx = { platform, tenantId, userId, now, inApp: fromApp(request) };
       // The same read the feed uses: a moment this player may not be shown cannot be tried by its id either.
       const row = (await repo.moments.open({ tenantId, readerId: userId, now, limit: 1, id: param(request, 'id') }))[0];
       const game = row ? gameOf(row) : null;

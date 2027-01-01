@@ -9,11 +9,12 @@
 // ponytail: the whole board is ranked per request (one grouped query plus an in-memory sort), which
 // is fine to tens of thousands of scorers; past that, cache the ranked list per board for a few
 // seconds or move ranking into SQL.
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { platform as contracts } from '@quad/core';
-import { currentGame, getGame, getTenantBySlug } from '@quad/config';
+import { currentGame, forAdults, getGame, getTenantBySlug } from '@quad/config';
 import type { ScoreRow } from '@quad/db';
 import type { Platform } from './platform.js';
+import { fromApp, mayKnow } from './adults.js';
 import { campusZone } from './streaks.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireStaff, toCard, weekStart } from './http.js';
 import { ACHIEVEMENT_POINTS } from './achievements.js';
@@ -59,10 +60,10 @@ function playsBoard(gameId: string, id: string, name: string, unit: string, seas
   };
 }
 
-/** A solo game's best run a player, by campus week and all time (docs/RUNS.md §5). */
+/** A solo game's best run a player, by campus week and all time (docs/RUNS.md §5). A game for adults has no public board. */
 function runBoard(gameId: string, name: string): Board {
   return {
-    id: `${gameId}.best`, name, unit: 'points', kind: 'players', gameId: () => gameId, periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: true,
+    id: `${gameId}.best`, name, unit: 'points', kind: 'players', gameId: () => gameId, periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: !forAdults(gameId),
     scores: (platform, tenantId, period) => platform.repo.runs.bests(tenantId, gameId, period === 'week' ? weekStart(platform.now(), campusZone(tenantId)).toISOString().slice(0, 10) : null),
   };
 }
@@ -77,6 +78,7 @@ export const BOARDS: readonly Board[] = [
     },
   },
   runBoard('bus', 'Last Bus'),
+  runBoard('deadline', 'Drunk Deadline'),
   {
     id: 'points', name: 'Achievement points', unit: 'points', kind: 'players', periods: ['all'], scopes: PLAYER_SCOPES, public: false,
     scores: (platform, tenantId) => platform.repo.scores.points(tenantId, ACHIEVEMENT_POINTS),
@@ -112,14 +114,21 @@ export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
   const act = { preHandler: platform.limit('staff-act', 60, 60) };
 
   return async (app) => {
-    app.get('/api/v1/scores/boards', read, async (_request, reply) => {
-      return reply.send({ boards: BOARDS.map(describe) } satisfies contracts.ScoreBoardsResponse);
+    /** A board of a game for adults is not there for anyone who may not see the game (ADR-0050). */
+    const mayRead = async (request: FastifyRequest, board: Board): Promise<boolean> => {
+      const game = board.gameId?.();
+      return !game || mayKnow(platform, game, { userId: request.account?.userId ?? null, inApp: fromApp(request) });
+    };
+
+    app.get('/api/v1/scores/boards', read, async (request, reply) => {
+      const may = await Promise.all(BOARDS.map((b) => mayRead(request, b)));
+      return reply.send({ boards: BOARDS.filter((_, i) => may[i]).map(describe) } satisfies contracts.ScoreBoardsResponse);
     });
 
     app.get('/api/v1/scores', read, async (request, reply) => {
       const q = query(request);
       const board = BOARDS.find((b) => b.id === q['board']);
-      if (!board) return fail(reply, request, 404, 'NOT_FOUND', 'No such board.');
+      if (!board || !(await mayRead(request, board))) return fail(reply, request, 404, 'NOT_FOUND', 'No such board.');
       const scope = (q['scope'] ?? 'university') as contracts.ScoreScope;
       const period = (q['period'] ?? board.periods[0]) as contracts.ScorePeriod;
       if (!board.scopes.includes(scope) || !board.periods.includes(period)) {

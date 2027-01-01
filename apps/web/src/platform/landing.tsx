@@ -9,6 +9,7 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import type { platform } from '@quad/core';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
+import { AdultCovers } from './adult-covers';
 import { ArcadeMotion } from './arcade-motion';
 import { coverOf } from './covers';
 import { PlayHere } from './daily-here';
@@ -70,7 +71,7 @@ function ShelfCover({ game, now }: { readonly game: platform.ArcadeCover; readon
   const Art = coverOf(cover)?.Art;
   if (!Art) return null; // a game without cover art is not ready to be shown
   return (
-    <li className="ac-game" style={gameColor(cover)}>
+    <li className="ac-game" style={gameColor(cover)} {...(when === 'Later' ? { 'data-later': '' } : {})}>
       {/* Only a game that can be played is a link. */}
       {url ? (
         <a href={url} className="ac-cover" aria-label={`Play ${name}`}>
@@ -97,6 +98,8 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
   // The page as the server words it, the same answer the iPhone app draws (GET /api/v1/arcade).
   const { top, shelf } = arcade(lineup, now, daily);
   const quad = lineup.games.find((g) => g.id === 'quad' && g.playable);
+  const open = shelf.filter((game) => game.when !== 'Later');
+  const later = shelf.filter((game) => game.when === 'Later');
   // Two rows at any width past a phone's: the shelf is as many covers across as half of them.
   const columns = Math.max(1, Math.ceil(shelf.length / 2));
   return (
@@ -129,7 +132,11 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
         ) : null}
 
         <ol className="ac-shelf" aria-label="This season's games">
-          {shelf.map((game) => (
+          {open.map((game) => (
+            <ShelfCover key={game.key} game={game} now={now} />
+          ))}
+          <AdultCovers />
+          {later.map((game) => (
             <ShelfCover key={game.key} game={game} now={now} />
           ))}
         </ol>

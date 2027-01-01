@@ -218,6 +218,9 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
   bus: {
     beat: { base: (c) => `@${c.owner.handle} caught the last bus with ${many(c.facts.score ?? 0, 'point', 'points')}.`, key: 'Beat it', poster: 'Shove' },
   },
+  deadline: {
+    beat: { base: (c) => `@${c.owner.handle} submitted at ${String(c.play['clock'] ?? '11:59:59')}. Nobody read it. ${many(c.facts.score ?? 0, 'point', 'points')}.`, key: 'Beat it', poster: 'Late' },
+  },
 };
 
 export const wordsOf = (game: string, type: MomentType): GameWords | null => GAMES[game]?.[type] ?? null;
