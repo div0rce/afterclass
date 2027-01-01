@@ -15,6 +15,7 @@ import { api, remember, useApi, type ApiResult } from './api';
 import { feel, play, useCalm } from './feed-juice';
 import type { Painter, Scene } from './ground-scene';
 import { deedOf, endingLine, morningLine, optionWords, shortLine, shortName, some, truthLine, whoOf, whomOf } from './ground-words';
+import { bleed } from './native';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
 import { Menu, MenuItem, seg, useConfirm, useReport } from './social';
@@ -107,6 +108,13 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
 
   /** Out in the clearing: for an evening that counts, or for a walk while a partner is found. */
   const out = away ? { idle: false } : at === 'looking' ? { idle: true } : null;
+
+  // In the iPhone app the stage is the whole screen too, and the app's own tab bar steps aside.
+  useEffect(() => {
+    if (!live) return undefined;
+    bleed(true);
+    return () => bleed(false);
+  }, [live]);
 
   const take = useCallback((res: ApiResult<g.View>): boolean => {
     if (res.ok && res.data) {

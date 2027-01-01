@@ -196,6 +196,20 @@ export async function walkGround(t) {
     check('after eight seconds the computer plays, and says so', (await text(ana.locator('.gr-who b'))) === 'Computer' && (await ana.locator('.gr-who button').count()) === 0);
     await look(ana, 'computer');
     check('the way out leads to the arcade', (await ana.locator('.gr-back').getAttribute('href')) === '/arcade');
+
+    // Inside the iPhone app: its tab bar would lie over the plate, so the page asks for the whole screen.
+    const app = await ana.context().newPage();
+    await app.addInitScript(() => {
+      window.asked = [];
+      window.webkit = { messageHandlers: { afterclass: { postMessage: (message) => { window.asked.push(message); return Promise.resolve(true); } } } };
+    });
+    const screen = () => app.evaluate(() => window.asked.filter((m) => m.do === 'bleed').map((m) => m.on).join(' '));
+    await go(app, `${WEB}/ground`);
+    await app.locator('.gr-dock').waitFor();
+    check('in the iPhone app a camp has the whole screen', (await until(screen, (s) => s === 'true')) === 'true', await screen());
+    await app.locator('.gr-back').click();
+    await app.waitForURL('**/arcade');
+    check('and gives it back on the way out', (await until(screen, (s) => s === 'true false')) === 'true false', await screen());
   } finally {
     for (const context of contexts) await context.close();
   }
