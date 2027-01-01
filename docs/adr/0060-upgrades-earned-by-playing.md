@@ -41,7 +41,7 @@ It breaks two things unless they are settled first. A score made with upgrades s
 
 ### Eyes Down
 
-`docs/EYES_DOWN.md`.
+`docs/EYES_DOWN.md` §5. Credits buy a harder year that pays more, a quicker camera, friends who block the view, a cough and a steadier face. Today's exam brings the same one cough and one favor for everybody.
 
 ## 6. Affected Docs / Contracts
 

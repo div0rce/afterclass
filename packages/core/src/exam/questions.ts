@@ -1,14 +1,10 @@
 // @quad/core — what the papers in Eyes Down ask (docs/EYES_DOWN.md §3). Written for the game, from no
-// real exam. A sum is made up fresh from the run's own dice; the rest come from the list below, which
-// says for each question the one right answer and seven wrong ones. Hard on purpose, and true.
+// real exam. The list below says for each question the one right answer and seven wrong ones. Hard on
+// purpose, and true.
 import { roll, type Dice } from '../runs/index.js';
-
-/** What answers a question without knowing it: the calculator, the cheat sheet, or some of each. */
-export type Needs = 'calc' | 'sheet' | 'both';
 
 export interface Question {
   readonly ask: string;
-  readonly needs: Needs;
   readonly choices: readonly string[];
   /** Which choice is right. */
   readonly right: number;
@@ -68,67 +64,17 @@ export const FACTS: readonly Raw[] = [
   ['When was the Magna Carta sealed?', '1215', '1066', '1189', '1204', '1225', '1265', '1295', '1314'],
 ];
 
-const said = (n: number): string => (n < 0 ? '−' : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+$)/g, ',');
+/** Choices under a question. */
+export const CHOICES = 4;
 
-/** Wrong answers near a right one. Most end in the same digit, so the last digit alone gives nothing away. */
-function near(right: number): string[] {
-  const out: string[] = [];
-  for (const d of [10, -10, 20, -20, 100, 1, 30, -2, -30, 40, 50]) if (right + d > 0 && out.length < 7) out.push(said(right + d));
-  return out;
-}
-
-/** A sum for the calculator. */
-function sum(s: Dice): Raw {
-  const kind = roll(s, 3);
-  if (kind === 0) {
-    const a = 23 + roll(s, 70);
-    const b = 34 + roll(s, 60);
-    return [`${a} × ${b}`, said(a * b), ...near(a * b)];
-  }
-  if (kind === 1) {
-    const a = 17 + roll(s, 70);
-    const b = 12 + roll(s, 80);
-    const c = 103 + roll(s, 800);
-    return [`${a} × ${b} + ${c}`, said(a * b + c), ...near(a * b + c)];
-  }
-  const a = 41 + roll(s, 56);
-  const b = 13 + roll(s, 26);
-  return [`${a}² − ${b}²`, said(a * a - b * b), ...near(a * a - b * b)];
-}
-
-/** A problem that wants a formula and then the arithmetic. */
-function problem(s: Dice): Raw {
-  const kind = roll(s, 4);
-  if (kind === 0) {
-    const m = 2 * (4 + roll(s, 20));
-    const v = 7 + roll(s, 18);
-    const e = (m / 2) * v * v;
-    return [`Kinetic energy of ${m} kg at ${v} m/s, in joules?`, said(e), ...near(e)];
-  }
-  if (kind === 1) {
-    const n = 37 + roll(s, 60);
-    const t = (n * (n + 1)) / 2;
-    return [`Add every whole number from 1 to ${n}.`, said(t), ...near(t)];
-  }
-  if (kind === 2) {
-    const a = 11 + roll(s, 30);
-    const b = a + 2 * (3 + roll(s, 9));
-    const h = 7 + roll(s, 20);
-    const area = ((a + b) / 2) * h;
-    return [`Area of a trapezoid: sides ${a} and ${b}, height ${h}?`, said(area), ...near(area)];
-  }
-  const t = 4 + roll(s, 15);
-  return [`Dropped for ${t} seconds at 10 m/s². How far, in meters?`, said(5 * t * t), ...near(5 * t * t)];
-}
-
-/** Deal a question's choices: the right one and as many wrong ones as there is room for, in any order. */
-function deal(s: Dice, [ask, right, ...wrong]: Raw, needs: Needs, size: number): Question {
+/** Deal a question's choices: the right one and some of the wrong ones, in any order. */
+function deal(s: Dice, [ask, right, ...wrong]: Raw): Question {
   const rest = [...wrong];
   const choices: string[] = [];
-  while (choices.length < size - 1 && rest.length > 0) choices.push(rest.splice(roll(s, rest.length), 1)[0] as string);
+  while (choices.length < CHOICES - 1 && rest.length > 0) choices.push(rest.splice(roll(s, rest.length), 1)[0] as string);
   const at = roll(s, choices.length + 1);
   choices.splice(at, 0, right);
-  return { ask, needs, choices, right: at };
+  return { ask, choices, right: at };
 }
 
 /** The facts in an order of the run's own, so no run asks one twice. */
@@ -139,10 +85,9 @@ export function shuffled(s: Dice): number[] {
   return out;
 }
 
-/** A paper: one question for each of `needs`, in that order. Facts are taken off the front of `facts`. */
-export function paper(s: Dice, needs: readonly Needs[], size: number, facts: number[]): Question[] {
-  return needs.map((need) => {
-    const raw = need === 'calc' ? sum(s) : need === 'both' ? problem(s) : (FACTS[facts.shift() ?? 0] as Raw);
-    return deal(s, raw, need, size);
-  });
+/** The next question, taken off the front of `facts`. The list goes round again if a run ever gets through it all. */
+export function ask(s: Dice, facts: number[]): Question {
+  const next = facts.shift() ?? 0;
+  facts.push(next);
+  return deal(s, FACTS[next] as Raw);
 }

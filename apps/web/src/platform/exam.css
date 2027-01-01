@@ -1,6 +1,6 @@
 /* apps/web — the Eyes Down room (ex-*). In the lobby the hall is a window onto somebody else's exam.
-   Once Play is pressed it is the whole screen: the hall above, your desk and paper below it, and the
-   thing in your hand at the bottom under the thumb. Flat plates, ink edges, hard shadows.
+   Once Play is pressed it is the whole screen: the hall above, your paper below it, and the ways to
+   cheat at the bottom under the thumb. Flat plates, ink edges, hard shadows.
    Four type sizes: the mark, a heading, a label, a note. Gaps are multiples of 4. */
 
 .ex {
@@ -123,6 +123,111 @@
   text-transform: uppercase;
 }
 
+.ex-play small {
+  display: block;
+  font: 800 var(--ex-s) / 1.2 var(--font-text), system-ui, sans-serif;
+  text-transform: none;
+}
+
+.ex-doors {
+  display: grid;
+  gap: 12px;
+}
+
+.ex-doors .ex-play {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  min-height: 72px;
+}
+
+.ex-bag {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ex-bag h2 {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--ex-m);
+  font-weight: 800;
+}
+
+.ex-bag h2 b {
+  color: var(--room);
+}
+
+.ex-bag ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ex-bag li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 64px;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  border-top: 2px solid var(--line);
+}
+
+.ex-bag li > span:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.ex-bag small {
+  color: var(--dim);
+  font-size: var(--ex-s);
+}
+
+.ex-bag em {
+  color: var(--dim);
+  font-size: var(--ex-s);
+  font-style: normal;
+  font-weight: 800;
+  text-align: center;
+}
+
+.ex-pips {
+  display: flex;
+  gap: 4px;
+}
+
+.ex-pips i {
+  width: 8px;
+  height: 20px;
+  border: 2px solid var(--dim);
+  border-radius: 4px;
+}
+
+.ex-pips i[data-has] {
+  border-color: var(--room);
+  background: var(--room);
+}
+
+.ex-buy {
+  min-height: 44px;
+  border: var(--ex-edge);
+  border-radius: 12px;
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: 0 3px 0 var(--ink);
+  font: 800 var(--ex-m) / 1 var(--font-text), system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.ex-buy:disabled {
+  border-color: var(--line);
+  background: none;
+  color: var(--dim);
+  box-shadow: none;
+  cursor: default;
+}
+
 .ex-foot,
 .ex-dim {
   color: var(--dim);
@@ -140,8 +245,7 @@
 }
 
 .ex-board ol,
-.ex-grades,
-.ex-marks {
+.ex-grades {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -202,18 +306,25 @@ html:has(.ex[data-live]) {
   height: auto;
 }
 
-/* Somebody is looking and something is out: the hall's edge says so, not the whole screen. */
-.ex[data-live] .ex-room::after {
+/* Eyes down, the room is out of sight. What is left of it is the shadow that falls on the desk. */
+.ex-shadow {
   position: absolute;
   inset: 0;
-  border: 0 solid var(--bad);
-  content: '';
+  border: 0 solid transparent;
+  opacity: 0;
   pointer-events: none;
-  transition: border-width 90ms ease-out;
+  transition: opacity 90ms ease-out;
 }
 
-.ex-stage[data-seen] .ex-room::after {
-  border-width: 6px;
+.ex-stage[data-dark='1'] .ex-shadow {
+  background: radial-gradient(circle at 50% 70%, transparent 24%, color-mix(in srgb, var(--ink) 82%, transparent) 78%);
+  opacity: 1;
+}
+
+.ex-stage[data-dark='2'] .ex-shadow {
+  border: 10px solid var(--bad);
+  background: color-mix(in srgb, var(--bad) 24%, transparent);
+  opacity: 1;
 }
 
 .ex-top {
@@ -247,28 +358,33 @@ html:has(.ex[data-live]) {
   white-space: nowrap;
 }
 
-.ex-sat {
-  display: flex;
-  gap: 4px;
+.ex-name b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-weight: 400;
 }
 
-.ex-sat i {
-  flex: 1;
-  height: 4px;
+.ex-climb {
+  height: 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 20%, transparent);
+  overflow: hidden;
 }
 
-.ex-sat i[data-at='now'] {
+.ex-climb i {
+  display: block;
+  height: 100%;
+  background: #2aa583;
+  transform: scaleX(var(--ex-part, 0));
+  transform-origin: left;
+}
+
+.ex-clock[data-rush] {
   background: #e0432f;
-}
-
-.ex-sat i[data-at='done'] {
-  background: var(--ink);
+  color: #fff;
 }
 
 .ex-clock {
-  min-width: 76px;
+  min-width: 56px;
   padding: 8px;
   font-family: var(--font-display), 'Arial Black', sans-serif;
   font-size: 1.25rem;
@@ -352,7 +468,7 @@ html:has(.ex[data-live]) {
   }
 }
 
-/* A classmate in front: two dots for the two times they will move. */
+/* A friend in front: a dot for each time they will lean over. */
 .ex-friend {
   position: absolute;
   inset: 0 auto auto 0;
@@ -380,11 +496,11 @@ html:has(.ex[data-live]) {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--room) 30%, var(--ink));
+  background: var(--room);
 }
 
-.ex-friend i[data-left] {
-  background: var(--room);
+.ex-friend[data-busy] {
+  border-style: dashed;
 }
 
 .ex-friend[data-moved] {
@@ -395,9 +511,112 @@ html:has(.ex[data-live]) {
   opacity: 0;
 }
 
+/* The cough: one more thing within reach of the other thumb. */
+.ex-cough {
+  position: absolute;
+  inset: auto 8px 8px auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px 0 12px;
+  border: var(--ex-edge);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--ex-drop);
+  font: 800 var(--ex-m) / 1 var(--font-text), system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.ex-cough b {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--room);
+}
+
+/* The phone under the desk: the line to follow, and the frame that has to stay on it. */
+.ex-phone {
+  position: absolute;
+  inset: auto 0 56px;
+  display: grid;
+  gap: 8px;
+  width: min(92%, 440px);
+  margin: 0 auto;
+  padding: 12px 20px 16px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #1e2456;
+  box-shadow: 5px 5px 0 var(--ink);
+  color: var(--paper);
+  pointer-events: none;
+}
+
+.ex-rec {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 800;
+}
+
+.ex-rec > b {
+  color: var(--room);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.ex-view {
+  position: relative;
+  height: 76px;
+  border-radius: 8px;
+  background: repeating-linear-gradient(#fff 0 15px, #c9d6ee 15px 17px);
+  overflow: hidden;
+}
+
+.ex-line,
+.ex-aim {
+  position: absolute;
+  top: 50%;
+  translate: -50% -50%;
+}
+
+.ex-line {
+  width: 15%;
+  height: 20px;
+  border-radius: 4px;
+  background: #e0432f;
+}
+
+.ex-aim {
+  width: 24%;
+  height: 52px;
+  border: 5px solid var(--ink);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.ex-aim[data-on] {
+  border-color: #2aa583;
+}
+
+.ex-aim i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 8px;
+  background: #2aa583;
+  transform: scaleX(var(--ex-part, 0));
+  transform-origin: left;
+}
+
 .ex-tip {
   position: absolute;
-  inset: auto 0 8px;
+  inset: auto 0 40px;
   justify-self: center;
   width: max-content;
   max-width: calc(100% - 32px);
@@ -423,6 +642,11 @@ html:has(.ex[data-live]) {
   visibility: hidden;
 }
 
+/* A thumb on a cheat is not writing. */
+.ex-stage:not([data-act='none']) .ex-paper {
+  opacity: 0.45;
+}
+
 .ex-paper {
   position: relative;
   display: grid;
@@ -436,38 +660,6 @@ html:has(.ex[data-live]) {
   box-shadow: var(--ex-drop);
 }
 
-.ex-marks {
-  display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.ex-marks li {
-  height: 12px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.ex-marks li[data-mark='cheat'] {
-  background: var(--room);
-}
-
-.ex-marks li[data-mark='right'] {
-  background: var(--good);
-}
-
-.ex-marks li[data-mark='wrong'] {
-  background: #e0432f;
-}
-
-.ex-marks i {
-  display: block;
-  height: 100%;
-  background: #2aa583;
-  transform: scaleX(var(--ex-part, 0));
-  transform-origin: left;
-}
 
 .ex-ask {
   display: grid;
@@ -509,129 +701,148 @@ html:has(.ex[data-live]) {
 
 .ex-hand {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
-.ex-hand[data-two] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-/* The pocket. What is in it peeks out, and comes up over the paper while it is held. */
+/* A way to cheat. It is held down for as long as the eyes are. */
 .ex-key {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 76px;
-  padding: 0 12px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  height: 84px;
+  padding: 0;
   border: var(--ex-edge);
   border-radius: 16px;
-  background: var(--deck-2);
-  color: var(--paper);
-  box-shadow: 0 4px 0 var(--ink);
-  font: 800 var(--ex-m) / 1.15 var(--font-text), system-ui, sans-serif;
-  text-align: left;
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: 0 5px 0 var(--ink);
+  font: 800 var(--ex-m) / 1 var(--font-text), system-ui, sans-serif;
   cursor: pointer;
   touch-action: none;
   -webkit-touch-callout: none;
 }
 
-.ex-key[data-want]:not(:disabled) {
-  background: var(--room);
-  color: var(--room-ink);
+.ex-key[data-down] {
+  box-shadow: none;
+  transform: translateY(5px);
+}
+
+.ex-key:disabled {
+  background: var(--deck-2);
+  color: var(--dim);
+}
+
+.ex-key:disabled .ex-thing,
+.ex-key[data-off] {
+  opacity: 0.45;
+}
+
+.ex-key[data-cheat='peek0'] .ex-thing {
+  transform: scaleX(-1);
 }
 
 .ex-thing {
-  flex: none;
-  width: 44px;
-  height: 61px;
-  transform-origin: 50% 100%;
-  transition: transform 110ms ease-out;
+  width: 56px;
+  height: 42px;
   pointer-events: none;
 }
 
-.ex-key[data-held] .ex-thing {
-  z-index: 3;
-  transform: translateY(-20px) scale(1.5) rotate(-4deg);
-}
-
-.ex-key[data-held] {
-  box-shadow: none;
-  transform: translateY(4px);
-}
-
-.ex-key-text {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-/* Clear of the thing, which is half as big again in the hand. */
-.ex-key[data-held] .ex-key-text {
-  transform: translateX(16px);
-}
-
-.ex-key-text small {
-  font-size: var(--ex-m);
-}
-
-.ex-key-text em {
-  display: none;
-  font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: var(--ex-l);
-  font-style: normal;
-  font-weight: 400;
-  line-height: 1;
-}
-
-.ex-stage[data-seen] .ex-key[data-held] {
+.ex-stage[data-dark='2'] .ex-key[data-down] {
   background: var(--bad);
   color: var(--ink);
 }
 
-.ex-stage[data-seen] .ex-key[data-held] .ex-key-text em {
-  display: block;
-}
-
-.ex-stage[data-seen] .ex-key[data-held] .ex-key-text :is(b, small) {
-  display: none;
-}
-
-/* The phone over the paper: where the picture has to be taken, and where the phone is. */
-.ex-spot,
-.ex-aim {
+/* Somebody's answers, lying on your desk for anybody to see. */
+.ex-mail {
   position: absolute;
-  width: 84px;
-  height: 84px;
+  inset: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  border: var(--ex-edge);
+  border-radius: 12px;
+  background: #fff3b0;
+  color: var(--ink);
+  font: 800 var(--ex-l) / 1 var(--font-text), system-ui, sans-serif;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.ex-mail > i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 12px;
+  background: #e0432f;
+  transform: scaleX(var(--ex-part, 0));
+  transform-origin: left;
+}
+
+/* Keeping a straight face takes the whole desk, so the thumb can come down anywhere. */
+/* With the professor in your face, your own paper is the last thing you see. */
+.ex-desk[data-phase='face'] > :is(.ex-paper, .ex-hand) {
+  visibility: hidden;
+}
+
+.ex-face {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  align-content: center;
+  gap: 16px;
+  padding: 16px 24px;
+  background: #1e2456;
+  color: var(--paper);
+  font-weight: 800;
+  text-align: center;
+  touch-action: none;
+  cursor: grab;
+}
+
+.ex-level {
+  position: relative;
+  height: 52px;
+  border: var(--ex-edge);
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e0432f 0 22%, var(--ticket) 22% 36%, #2aa583 36% 64%, var(--ticket) 64% 78%, #e0432f 78%);
+}
+
+.ex-slip {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 64px;
+  border: 4px solid var(--ink);
   border-radius: 16px;
+  background: #fff;
   translate: -50% -50%;
-  pointer-events: none;
 }
 
-.ex-spot {
-  border: 4px dashed #e0432f;
+.ex-slip[data-bad] {
+  background: var(--bad);
 }
 
-.ex-aim {
-  display: none;
-  border: 6px solid var(--ink);
-  background: color-mix(in srgb, #9dd1ff 45%, transparent);
-  box-shadow: inset 0 0 0 3px #fff;
-}
-
-.ex-aim[data-up] {
-  display: block;
-}
-
-.ex-aim[data-on] {
-  background: color-mix(in srgb, var(--room) 70%, transparent);
+.ex-lean {
+  position: absolute;
+  top: 100%;
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--room);
+  translate: -50% -4px;
 }
 
 /* What was just copied rises off the paper's top edge, clear of the next question. */
 .ex-fx {
   position: absolute;
   inset: -32px 0 auto;
+  z-index: 4;
   display: grid;
   justify-items: center;
   pointer-events: none;
@@ -712,6 +923,10 @@ html:has(.ex[data-live]) {
   animation: ex-in 220ms ease-out;
 }
 
+.ex-letter[data-long] {
+  font-size: 4rem;
+}
+
 .ex-letter[data-good] {
   color: var(--room);
 }
@@ -747,7 +962,7 @@ html:has(.ex[data-live]) {
 
 .ex-grades {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
 }
@@ -784,6 +999,22 @@ html:has(.ex[data-live]) {
   white-space: nowrap;
 }
 
+.ex-earned {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.ex-earned p {
+  margin: 0;
+}
+
+.ex-earned p > b {
+  color: var(--room);
+  font-size: var(--ex-l);
+}
+
 .ex-keys {
   display: grid;
   grid-auto-columns: 1fr;
@@ -798,12 +1029,12 @@ html:has(.ex[data-live]) {
 /* A short phone: the hall keeps what it can, so the paper and the pocket give a little. */
 @media (max-height: 620px) and (max-width: 859px) {
   .ex-key {
-    height: 60px;
+    height: 64px;
   }
 
   .ex-thing {
-    width: 34px;
-    height: 48px;
+    width: 44px;
+    height: 33px;
   }
 
   .ex-paper {
@@ -838,6 +1069,12 @@ html:has(.ex[data-live]) {
   }
 }
 
+@media (min-width: 860px), (orientation: landscape) and (max-height: 500px) {
+  .ex-fx {
+    inset: 16px 0 auto;
+  }
+}
+
 @media (min-width: 860px) {
   .ex[data-live] .ex-desk {
     gap: 24px;
@@ -860,11 +1097,6 @@ html:has(.ex[data-live]) {
   .ex-key {
     height: 96px;
   }
-
-  .ex-thing {
-    width: 56px;
-    height: 78px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -877,8 +1109,7 @@ html:has(.ex[data-live]) {
     animation-timing-function: step-start;
   }
 
-  .ex-thing,
-  .ex[data-live] .ex-room::after {
+  .ex-shadow {
     transition: none;
   }
 }

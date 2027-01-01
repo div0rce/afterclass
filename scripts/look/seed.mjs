@@ -188,6 +188,8 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     for (const [game, who, score] of [['bus', PEOPLE.active, 2310], ['bus', PEOPLE.pal, 2945], ['exam', PEOPLE.active, 308], ['exam', PEOPLE.pal, 370]]) {
       await db.query(`INSERT INTO solo_runs(id, tenant_id, user_id, game, seed, version, began_at, ended_at, day, score, ticks) SELECT $1, $2, id, $5, 1, 1, now(), now(), to_char(now() AT TIME ZONE 'America/New_York', 'YYYY-MM-DD'), $3, 1500 FROM "User" WHERE "publicHandle" = $4`, [`lookrun-${game}-${who}`, tenant, score, who, game]);
     }
+    // A bookbag with something in it and something to get.
+    if ((await db.query("SELECT to_regclass('solo_progress') AS t")).rows[0].t) await db.query(`INSERT INTO solo_progress(user_id, game, earned, kit, reach) SELECT id, 'exam', 145, '{"year":1,"lens":1}', 1 FROM "User" WHERE "publicHandle" = $1 ON CONFLICT DO NOTHING`, [PEOPLE.active]);
   });
   // Blackout's second night (run.sh turns it on): a crowd that showed up today, straight into the tables, more for
   // some campuses than others. They are on both sides of a comparison, the event or not. The active player has picked

@@ -2,17 +2,18 @@
 
 // apps/web — the Eyes Down room (docs/EYES_DOWN.md): the lobby, an exam and the marks, on one page.
 // The hall is drawn by `exam-scene` and the run is kept by `run-client`; this file is the screen
-// around them: the paper, the thing in your hand, and who is looking. React renders when the question,
-// the exam or the run's phase changes. Everything that moves is written straight to the page.
+// around them: the paper, the three ways to cheat, and the face you have to keep. React renders when the
+// question, the exam or what the thumb is doing changes. Everything that moves is written straight to the page.
 //
-// There is no rules page: each exam says one line, on the thing to hold (docs/EYES_DOWN.md §5).
-// Keyboard: Space holds the item this question wants, A and S the left and the right one, the arrows
-// move the phone, 1 to 8 answer, Q W E ask a classmate, Enter goes on.
+// Every cheat is one held thumb, and letting go always means eyes up.
+// Keyboard: A and D lean to a neighbor, S films (the left and right arrows follow the line), W aims a note
+// (all four arrows), each for as long as it is held. 1 to 4 answer, E picks a note up, Q coughs, Z X C ask a
+// friend to lean over, the left and right arrows keep a straight face, Enter goes on.
 import './exam.css';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import Link from 'next/link';
 import { exam, runs } from '@quad/core';
-import { useApi } from './api';
+import { api, useApi } from './api';
 import type { HallScene } from './exam-scene';
 import { feel, play } from './feed-juice';
 import { Avatar } from './pixels';
@@ -21,71 +22,82 @@ import { Solo } from './run-client';
 import { ordinal } from './social';
 import { Notice, SignInLink, roomStyle } from './ui';
 
-const { DO, ITEMS } = exam;
+const { DO } = exam;
 /** A campus with no color on file, and a visitor with no campus. */
 const ANY_CAMPUS = '#2743ff';
 /** Where the lobby's exam is held for a player who asked for less motion. */
 const HELD_TICKS = 330;
 
-const NAME: Readonly<Record<exam.ExamId, string>> = { quiz: 'Quiz', midterm: 'Midterm', second: 'Midterm 2', final: 'Final' };
-/** What this exam brings, said before it starts. */
-const BRINGS: Readonly<Record<exam.ExamId, string>> = {
-  quiz: 'You brought a calculator.',
-  midterm: 'You brought a cheat sheet.',
-  second: 'You brought both. Use one at a time.',
-  final: 'You brought your phone.',
-};
-const THING: Readonly<Record<exam.Item, string>> = { calc: 'Calculator', sheet: 'Cheat sheet', phone: 'Phone' };
-/** What the key says until it has worked once in this exam. */
-const TEACH: Readonly<Record<exam.ExamId, string>> = {
-  quiz: 'Hold to cheat',
-  midterm: 'Hold. Hide it from every cone',
-  second: 'Hold to cheat',
-  final: 'Hold, drag to the box, keep still',
-};
-const WHO: Readonly<Record<exam.WatcherKind, string>> = { prof: 'The professor', ta: 'A TA', snitch: 'The student beside you' };
+const NAME: Readonly<Record<exam.ExamId, string>> = { quiz: 'Quiz', midterm: 'Midterm', final: 'Final' };
+const YEAR: readonly string[] = ['Freshman', 'Sophomore', 'Junior', 'Senior'];
+/** What to watch for in each year's room. */
+const ROOM: readonly string[] = ['The professor looks away a lot.', 'This one turns straight back round.', "The one with the ears can hear your camera.", "Nobody reads a newspaper that long."];
+/** The newest way to cheat on a freshman's paper, said before it starts. */
+const BRINGS: Readonly<Record<exam.ExamId, string>> = { quiz: 'Copy off your neighbors.', midterm: 'You brought your phone.', final: 'Your friends in front take notes.' };
+const KEY: Readonly<Record<exam.Cheat, string>> = { peek: 'Peek', film: 'Film', note: 'Note' };
+const TEACH: Readonly<Record<exam.Cheat, string>> = { peek: 'Let go when the arm moves', film: 'Keep it on the line', note: 'Drag to a friend, let go' };
+const WHO: Readonly<Record<exam.WatcherKind, string>> = { prof: 'The professor', ta: 'A TA', ear: 'The one with the ears', snitch: 'The student beside you' };
+const SAW: Readonly<Record<exam.Cheat, string>> = { peek: 'saw you copying', film: 'saw your phone', note: 'saw the note' };
+export const caughtLine = (s: Pick<exam.State, 'by' | 'saw'>): string => (s.by === 'ear' ? `${WHO.ear} heard you.` : `${WHO[s.by ?? 'prof']} ${SAW[s.saw]}.`);
 
-const clock = (ticks: number): string => {
-  const s = Math.max(0, Math.ceil(ticks / runs.TPS));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const GEAR: Readonly<Record<exam.GearId, { readonly name: string; readonly does: string }>> = {
+  year: { name: 'Next year', does: 'A harder room that pays more' },
+  lens: { name: 'Better camera', does: 'Films an answer faster' },
+  cover: { name: 'Good friends', does: 'Tap one to block the view' },
+  cough: { name: 'Fake cough', does: 'Everybody looks the wrong way' },
+  poker: { name: 'Poker face', does: 'A straight face is easier to keep' },
 };
-/** What a caught player had in their hand. */
-const holding = (s: exam.State): exam.Item => ITEMS.find((i) => exam.isOut(s, i)) ?? (exam.levelOf(s).items[0] as exam.Item);
-export const caughtLine = (s: exam.State): string => `${WHO[s.by ?? 'prof']} saw your ${THING[holding(s)].toLowerCase()}.`;
+/** What a level of something is called. Each year has its own name. */
+export const gearName = (id: string, kit: runs.Kit): string => (id === 'year' ? `${YEAR[Math.min(3, (kit['year'] ?? 0) + 1)]} year` : GEAR[id as exam.GearId].name);
+/** The upgrade a player is nearest to: the cheapest next level there is. */
+export function nextUp(kit: runs.Kit): { readonly id: string; readonly cost: number } | null {
+  const left = exam.GEAR.flatMap(({ id }) => {
+    const cost = runs.nextCost(exam.RULES.shop as runs.Shop<exam.State>, kit, id);
+    return cost === null ? [] : [{ id, cost }];
+  });
+  return left.sort((a, b) => a.cost - b.cost)[0] ?? null;
+}
+
+const clock = (ticks: number): string => String(Math.max(0, Math.ceil(ticks / runs.TPS)));
 
 /** What React shows of a run. Copied off it when one of these changes, and not before. */
 interface View {
   readonly run: Solo<exam.State>['phase'];
+  readonly kind: runs.RunKind;
   readonly practice: boolean;
   readonly done: runs.RunDone | null;
   readonly problem: string;
   readonly unsent: boolean;
   readonly score: number;
+  readonly credits: number;
+  readonly year: number;
   readonly exam: number;
   readonly phase: exam.Phase;
+  readonly act: exam.Act;
+  readonly side: number;
+  readonly cheats: readonly exam.Cheat[];
   readonly question: exam.Question | null;
-  readonly marks: readonly exam.Mark[];
   readonly grades: readonly exam.Grade[];
   readonly cheated: number;
   readonly caught: string;
   /** The mark has been up long enough to be tapped past. */
   readonly seen: boolean;
-  /** Favors left with each classmate in front. */
+  /** Times each friend in front will still lean over. */
   readonly favors: readonly number[];
+  readonly coughs: number;
+  readonly mail: boolean;
+  readonly rush: boolean;
 }
 
 function look(solo: Solo<exam.State>): { readonly key: string; readonly view: View } {
   const s = solo.state;
-  const seen = s?.phase === 'graded' && exam.GRADED - s.wait >= exam.SEEN_GRADE;
-  const favors = s?.friends.map((f) => f.left) ?? [];
-  return {
-    key: [solo.phase, solo.problem, solo.done?.place, s?.exam, s?.phase, s?.marks.length, seen, favors].join('|'),
-    view: {
-      run: solo.phase, practice: solo.practice, done: solo.done, problem: solo.problem, unsent: solo.unsent, score: solo.score,
-      exam: s?.exam ?? 1, phase: s?.phase ?? 'ready', question: s ? exam.current(s) : null, marks: s ? [...s.marks] : [], grades: s ? [...s.grades] : [],
-      cheated: s?.cheated ?? 0, caught: s?.by ? caughtLine(s) : '', seen, favors,
-    },
+  const view: View = {
+    run: solo.phase, kind: solo.kind, practice: solo.practice, done: solo.done, problem: solo.problem, unsent: solo.unsent, score: solo.score, credits: s ? exam.creditsOf(s) : 0,
+    year: s?.bag.year ?? 0, exam: s?.exam ?? 1, phase: s?.phase ?? 'ready', act: s?.act ?? 'none', side: s?.side ?? 0, cheats: s ? exam.cheatsOf(s) : [], question: s?.question ?? null, grades: s ? [...s.grades] : [],
+    cheated: s?.cheated ?? 0, caught: s?.by ? caughtLine(s) : '', seen: s?.phase === 'graded' && exam.GRADED - s.wait >= exam.SEEN_GRADE,
+    favors: s?.friends.map((f) => f.left) ?? [], coughs: s?.coughs ?? 0, mail: (s?.mail ?? 0) > 0, rush: s?.phase === 'write' && exam.rushing(s),
   };
+  return { key: [view.run, view.problem, view.done?.score, view.exam, view.phase, view.act, view.question?.ask, view.seen, view.favors, view.coughs, view.mail, view.rush].join('|'), view };
 }
 
 /** Somebody else's exam, for the hall behind the lobby. It starts over when it ends. */
@@ -107,34 +119,70 @@ function attract(): (now: number) => exam.State {
   };
 }
 
-// ---- What is in your hand, as plain shapes ------------------------------------------------------------
+// ---- The three ways to cheat, as plain shapes -----------------------------------------------------------
 
 const Ink = '#0b0d1c';
-function Thing({ item }: { readonly item: exam.Item }): ReactElement {
-  if (item === 'calc')
+function Thing({ cheat }: { readonly cheat: exam.Cheat }): ReactElement {
+  if (cheat === 'peek')
     return (
-      <svg className="ex-thing" viewBox="0 0 72 100" aria-hidden="true">
-        <rect x="3" y="3" width="66" height="96" rx="10" fill="#3a4470" stroke={Ink} strokeWidth="4" />
-        <rect x="12" y="12" width="48" height="28" rx="3" fill="#bfe3a1" stroke={Ink} strokeWidth="3" />
-        <path d="M15 32C24 32 24 18 34 18S44 34 57 22" fill="none" stroke={Ink} strokeWidth="3" strokeLinecap="round" />
-        {[0, 1, 2, 3].flatMap((y) => [0, 1, 2, 3].map((x) => <rect key={`${x}${y}`} x={12 + x * 12.6} y={48 + y * 12} width="10" height="8" rx="2" fill={x === 3 ? '#ffd635' : y === 0 ? '#ff7a59' : '#f7f4ea'} />))}
+      <svg className="ex-thing" viewBox="0 0 80 60" aria-hidden="true">
+        <path d="M4 30C18 8 62 8 76 30C62 52 18 52 4 30Z" fill="#fff" stroke={Ink} strokeWidth="5" strokeLinejoin="round" />
+        <circle cx="54" cy="30" r="12" fill="#2743ff" stroke={Ink} strokeWidth="5" />
+        <circle cx="57" cy="27" r="4" fill="#fff" />
       </svg>
     );
-  if (item === 'sheet')
+  if (cheat === 'film')
     return (
-      <svg className="ex-thing" viewBox="0 0 72 100" aria-hidden="true">
-        <path d="M5 8L66 3L69 92L9 97Z" fill="#fff3b0" stroke={Ink} strokeWidth="4" strokeLinejoin="round" />
-        <path d="M14 20L36 18M14 29L58 26M15 38L50 36M15 47L40 45M16 56L60 53M16 65L34 64M17 74L56 71M17 83L44 81" stroke="#2743ff" strokeWidth="3.4" strokeLinecap="round" />
-        <path d="M44 15L60 14L60 20M46 41L62 40L61 48" fill="none" stroke="#e0432f" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+      <svg className="ex-thing" viewBox="0 0 80 60" aria-hidden="true">
+        <rect x="5" y="9" width="70" height="42" rx="9" fill="#1e2456" stroke={Ink} strokeWidth="5" />
+        <rect x="14" y="16" width="46" height="28" rx="3" fill="#9dd1ff" />
+        <path d="M20 30H54" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
+        <circle cx="67" cy="30" r="3.6" fill="#e0432f" />
       </svg>
     );
   return (
-    <svg className="ex-thing" viewBox="0 0 72 100" aria-hidden="true">
-      <rect x="5" y="3" width="62" height="96" rx="13" fill="#1e2456" stroke={Ink} strokeWidth="4" />
-      <rect x="12" y="11" width="48" height="80" rx="6" fill="#9dd1ff" />
-      <path d="M19 30V19H30M42 19H53V30M53 72V83H42M30 83H19V72" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="36" cy="51" r="8" fill="#fff" />
+    <svg className="ex-thing" viewBox="0 0 80 60" aria-hidden="true">
+      <path d="M8 52L40 7L72 52Z" fill="#fff3b0" stroke={Ink} strokeWidth="5" strokeLinejoin="round" />
+      <path d="M24 30L56 52M56 30L40 41" fill="none" stroke={Ink} strokeWidth="4" strokeLinecap="round" />
+      <path d="M34 20H46" stroke="#e0432f" strokeWidth="5" strokeLinecap="round" />
     </svg>
+  );
+}
+
+/** The bookbag: what credits buy, each with what it does, how much there is of it and what the next level costs. */
+function Bookbag({ gear, busy, onBuy }: { readonly gear: runs.Gear; readonly busy: string; readonly onBuy: (id: string) => void }): ReactElement {
+  return (
+    <section className="ex-bag" aria-label="Bookbag">
+      <h2>
+        Bookbag <b>{gear.coins === 1 ? '1 credit' : `${gear.coins} credits`}</b>
+      </h2>
+      <ul>
+        {exam.GEAR.map(({ id, costs }) => {
+          const has = gear.kit[id] ?? 0;
+          const cost = costs[has];
+          return (
+            <li key={id}>
+              <span>
+                <b>{cost === undefined && id === 'year' ? 'Senior year' : gearName(id, gear.kit)}</b>
+                <small>{GEAR[id].does}</small>
+              </span>
+              <span className="ex-pips" aria-label={`${has} of ${costs.length}`} role="img">
+                {costs.map((c, i) => (
+                  <i key={c} data-has={i < has ? '' : undefined} />
+                ))}
+              </span>
+              {cost === undefined ? (
+                <em>All yours</em>
+              ) : (
+                <button type="button" className="ex-buy" disabled={gear.coins < cost || busy !== ''} onClick={() => onBuy(id)} aria-label={`${gearName(id, gear.kit)}: ${cost} credits`}>
+                  {cost}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -149,26 +197,39 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   const [v, setV] = useState<View | null>(null);
   const [drawn, setDrawn] = useState(true);
   const [quitting, setQuitting] = useState(false);
+  /** What was bought since the page last heard from the server. */
+  const [bought, setBought] = useState<runs.Gear | null>(null);
+  const [buying, setBuying] = useState('');
+  const [trouble, setTrouble] = useState('');
+  /** Ways to cheat that have worked at least once on this page. */
+  const [knows, setKnows] = useState<readonly exam.Cheat[]>([]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
-  const paperRef = useRef<HTMLDivElement>(null);
   const fxRef = useRef<HTMLDivElement>(null);
   const clockRef = useRef<HTMLElement>(null);
   const meterRef = useRef<HTMLElement>(null);
-  const fillRef = useRef<HTMLElement>(null);
-  const spotRef = useRef<HTMLDivElement>(null);
-  const aimRef = useRef<HTMLDivElement>(null);
-  const keyRefs = useRef<Partial<Record<exam.Item, HTMLButtonElement | null>>>({});
+  const gradeRef = useRef<HTMLElement>(null);
+  const climbRef = useRef<HTMLElement>(null);
+  const lineRef = useRef<HTMLElement>(null);
+  const aimRef = useRef<HTMLElement>(null);
+  const shotRef = useRef<HTMLElement>(null);
+  const potRef = useRef<HTMLElement>(null);
+  const slipRef = useRef<HTMLElement>(null);
+  const leanRef = useRef<HTMLElement>(null);
+  const mailRef = useRef<HTMLButtonElement>(null);
+  const keyRefs = useRef<Partial<Record<string, HTMLButtonElement | null>>>({});
   const friendRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const sceneRef = useRef<HallScene | null>(null);
   const soloRef = useRef<Solo<exam.State> | null>(null);
   const modeRef = useRef(mode);
   const reload = useRef(home.reload);
-  /** The phone: where the thumb is, where it and the phone were when it took hold, and where it wants the phone. */
-  const grip = useRef<{ x: number; y: number; px: number; py: number; ax: number; ay: number } | null>(null);
+  /** The thumb that is down: where it is, where it landed, and how wide its stage is. */
+  const grip = useRef<{ x: number; y: number; readonly px: number; readonly py: number; readonly wide: number; moved: boolean } | null>(null);
   const arrows = useRef(new Set<string>());
+  /** Where a note is being aimed. The rules hear of it when it is thrown. */
+  const target = useRef({ x: 400, y: 540 });
 
   useEffect(() => {
     modeRef.current = mode;
@@ -176,6 +237,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   });
 
   const live = v !== null && v.run !== 'idle';
+  const gear = bought ?? home.data?.gear ?? null;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -199,28 +261,38 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   }, [campus]);
 
   // ---- The hand ----
-  function takeOut(item: exam.Item): boolean {
-    return soloRef.current?.act([DO.use, ITEMS.indexOf(item)]) ?? false;
-  }
-  function hide(item: exam.Item): void {
-    if (item === 'phone') grip.current = null;
-    soloRef.current?.act([DO.hide, ITEMS.indexOf(item)]);
-  }
-  const hideAll = useCallback((): void => {
-    arrows.current.clear();
+  const act = useCallback((...nums: readonly number[]): boolean => soloRef.current?.act(nums) ?? false, []);
+  const dive = useCallback(
+    (cheat: exam.Cheat, side = 0): boolean => {
+      target.current = { x: 400, y: 540 };
+      return cheat === 'peek' ? act(DO.peek, side) : act(cheat === 'film' ? DO.film : DO.note);
+    },
+    [act],
+  );
+  /** Eyes up. A note that was aimed anywhere goes there; one that was only picked up is put down again. */
+  const up = useCallback((toss = true): void => {
+    const solo = soloRef.current;
+    const s = solo?.state;
+    const moved = grip.current?.moved ?? target.current.y < 530;
     grip.current = null;
-    ITEMS.forEach((_, i) => soloRef.current?.act([DO.hide, i]));
+    if (!solo || !s || s.act === 'none') return;
+    if (s.act === 'note' && toss && moved) solo.act([DO.toss, Math.round(target.current.x), Math.round(target.current.y)]);
+    else solo.act([DO.up]);
   }, []);
-  function answer(i: number): void {
-    soloRef.current?.act([DO.answer, i]);
-  }
-  function ask(i: number): void {
-    if (soloRef.current?.act([DO.ask, i])) play('tap');
-  }
-  function go(): void {
+  function go(kind: runs.RunKind): void {
     setQuitting(false);
+    setTrouble('');
     grip.current = null;
-    void soloRef.current?.play();
+    void soloRef.current?.play(kind, kind === 'kit' ? (gear?.kit ?? {}) : {});
+  }
+  async function buy(item: string): Promise<void> {
+    setBuying(item);
+    const { data, message } = await api<runs.GearResponse>('POST', '/api/v1/runs/exam/gear', { item });
+    setBuying('');
+    if (!data) return setTrouble(message);
+    setTrouble('');
+    setBought(data.gear);
+    feel('mark');
   }
 
   // ---- The run, and every frame of it ----
@@ -233,6 +305,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
       key = now.key;
       if (solo.phase === 'over' && was !== 'over') {
         feel((solo.state?.grades.length ?? 0) === exam.EXAMS ? 'mark' : 'wrong');
+        if (solo.done?.gear) setBought(solo.done.gear);
         reload.current();
       }
       was = solo.phase;
@@ -246,7 +319,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
     let held: exam.State | null = null;
     if (still) for (let i = 0; i <= HELD_TICKS; i += 1) held = demo(i * runs.TICK_MS);
     let heard: exam.Fx | undefined;
-    let aimedAt = -1;
+    let steered = -1;
     let drawnTimes = 0;
     let drawnFor = '';
     let raf = 0;
@@ -272,45 +345,56 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
         else delete el.dataset[name];
       }
     };
+    const learned = (cheat: exam.Cheat): void => setKnows((had) => (had.includes(cheat) ? had : [...had, cheat]));
     const hear = (s: exam.State): void => {
       const from = heard ? s.fx.lastIndexOf(heard) + 1 : 0;
       const news = s.fx.slice(from);
       heard = s.fx[s.fx.length - 1];
-      const right = (e: exam.Fx): string => s.questions[e.n]?.choices[s.questions[e.n]?.right ?? 0] ?? '';
-      const copied = news.filter((e) => e.t === 'cheat').map(right);
-      if (copied.length) float(copied.join(', '), 'cheat');
       for (const e of news) {
-        if (e.t === 'right') float('Lucky', 'good');
-        else if (e.t === 'wrong') float(`No. ${right(e)}`, 'bad');
+        if (e.t === 'peek' || e.t === 'film' || e.t === 'note' || e.t === 'clean' || e.t === 'right') float(`${e.t === 'clean' ? 'Word for word ' : ''}+${e.n}`, e.t === 'right' ? 'good' : 'cheat');
+        else if (e.t === 'nerve') float(`They bought it +${e.n}`, 'good');
+        else if (e.t === 'lost') float(`Seen. ${e.n} gone`, 'bad');
+        else if (e.t === 'missed') float('Covered', 'bad');
+        else if (e.t === 'floor') float('Hit the floor', 'bad');
+        else if (e.t === 'wrong') float('Nope', 'bad');
+        else if (e.t === 'heard') float('They heard that', 'bad');
         else if (e.t === 'stand') float('The professor stood up', 'bad');
-        else if (e.t === 'photo' && grip.current) {
-          // The next box is somewhere else, and the phone starts from the bottom again under the same thumb.
-          grip.current = { ...grip.current, px: grip.current.x, py: grip.current.y, ax: s.aim.x, ay: s.aim.y };
-        }
+        else if (e.t === 'landed') float('Got it', 'good');
+        else if (e.t === 'rush') float('Everything counts double', 'cheat');
+        if (e.t === 'peek' || e.t === 'clean') learned('peek');
+        else if (e.t === 'film') learned('film');
+        else if (e.t === 'landed') learned('note');
       }
-      const has = (t: exam.Fx['t']): boolean => news.some((e) => e.t === t);
-      if (has('caught') || has('seen') || has('stand')) feel('wrong');
-      else if (has('photo') || has('cheat') || has('right')) feel('right');
-      else if (has('wrong')) play('wrong');
-      else if (has('bell') || has('exam')) play('turn');
+      const has = (...t: ReadonlyArray<exam.Fx['t']>): boolean => news.some((e) => t.includes(e.t));
+      if (has('caught', 'face', 'seen', 'stand', 'lost', 'heard')) feel('wrong');
+      else if (has('clean', 'film', 'note', 'nerve')) feel('mark');
+      else if (has('peek', 'right', 'landed')) feel('right');
+      else if (has('wrong', 'missed', 'floor')) play('wrong');
+      else if (has('shot')) play('tap');
+      else if (has('bell', 'exam', 'mail', 'rush')) play('turn');
     };
-    /** The phone follows the thumb, or the arrows. Once a tick, which is as often as it can matter. */
-    const aim = (s: exam.State): void => {
-      const since = Math.min(4, s.at - aimedAt);
-      aimedAt = s.at;
-      if (!s.held.phone || since === 0) return;
+    /** The thumb or the arrows, once a tick, which is as often as it can matter. */
+    const steer = (s: exam.State): void => {
+      const since = Math.min(4, s.at - steered);
+      steered = s.at;
+      if (since === 0) return;
+      const on = (k: string): number => (arrows.current.has(k) ? since : 0);
       const g = grip.current;
-      const sheet = paperRef.current;
-      let { x, y } = s.aim;
-      if (g && sheet) {
-        x = g.ax + ((g.x - g.px) / Math.max(1, sheet.clientWidth)) * exam.PAGE;
-        y = g.ay + ((g.y - g.py) / Math.max(1, sheet.clientHeight)) * exam.PAGE;
+      const fit = (n: number, most: number): number => Math.max(0, Math.min(most, n));
+      const across = on('ArrowRight') - on('ArrowLeft');
+      if (s.phase === 'face') {
+        // The thumb leans from wherever it came down; with nothing held, the face is level.
+        const to = g ? 50 + ((g.x - g.px) / (g.wide * 0.4)) * 50 : 50 + Math.sign(across) * 38;
+        solo.act([DO.lean, Math.round(fit(to, exam.PAGE))]);
+      } else if (s.act === 'film') {
+        const to = g ? 50 + ((g.x - g.px) / (g.wide * 0.7)) * 100 : s.aim + across * 3;
+        solo.act([DO.aim, Math.round(fit(to, exam.PAGE))]);
+      } else if (s.act === 'note') {
+        const k = sceneRef.current?.scale() ?? 0.5;
+        // A short pull goes a long way: the back row is as far as a thumb moves without letting go.
+        if (g) target.current = { x: fit(400 + ((g.x - g.px) / k) * 1.3, exam.WIDE), y: fit(540 + ((g.y - g.py) / k) * 1.3, exam.DEEP) };
+        else target.current = { x: fit(target.current.x + across * 9, exam.WIDE), y: fit(target.current.y + (on('ArrowDown') - on('ArrowUp')) * 9, exam.DEEP) };
       }
-      const on = (k: string): number => (arrows.current.has(k) ? 2 * since : 0);
-      x += on('ArrowRight') - on('ArrowLeft');
-      y += on('ArrowDown') - on('ArrowUp');
-      const fit = (n: number): number => Math.round(Math.max(0, Math.min(exam.PAGE, n)));
-      solo.act([DO.aim, fit(x), fit(y)]);
     };
 
     const frame = (): void => {
@@ -319,41 +403,48 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
       const playing = solo.phase !== 'idle' ? solo.frame(now) : null;
       const scene = sceneRef.current;
       const state = playing ?? held ?? demo(now);
+      if (playing && solo.phase === 'playing') steer(playing);
       const size = `${canvasRef.current?.clientWidth}x${canvasRef.current?.clientHeight}`;
       if (playing || !held || size !== drawnFor) drawnTimes = 0;
       drawnFor = size;
       drawnTimes += 1;
+      const aimed = state.act === 'note' ? { x: (playing ? target.current.x : 400) + state.shake.x, y: (playing ? target.current.y : 365) + state.shake.y } : null;
       // A held moment is drawn while it settles, and then once a second: a phone can drop a canvas.
-      if (drawnTimes <= 60 || drawnTimes % 60 === 0) scene?.frame({ now: playing || !held ? now : 0, state, top: playing ? (topRef.current?.offsetHeight ?? 0) : 0, bottom: 0, still: !playing && held !== null });
+      if (drawnTimes <= 60 || drawnTimes % 60 === 0) scene?.frame({ now: playing || !held ? now : 0, state, top: playing ? (topRef.current?.offsetHeight ?? 0) : 0, bottom: 0, still: !playing && held !== null, target: aimed });
       if (!playing) return;
 
       show();
-      if (solo.phase === 'playing') aim(playing);
       hear(playing);
       const s = playing;
-      const seen = s.phase === 'write' && exam.anyOut(s) && exam.watched(s);
-      write(clockRef.current, clock(exam.EXAM - s.t));
+      const writing = s.phase === 'write';
+      const stage = stageRef.current;
+      const dark = writing && s.act !== 'none' ? exam.shadow(s) : 0;
+      if (stage && stage.dataset['dark'] !== String(dark)) stage.dataset['dark'] = String(dark);
+      write(clockRef.current, clock(exam.paperOf(s).ticks - s.t));
       part(meterRef.current, s.suspicion / exam.FULL);
-      part(fillRef.current, exam.filled(s));
-      mark(stageRef.current, 'seen', seen || s.phase === 'caught');
-      const want = exam.wants(s);
-      for (const item of exam.levelOf(s).items) {
-        const el = keyRefs.current[item];
-        mark(el, 'held', s.held[item]);
-        mark(el, 'want', item === 'phone' || (item === 'calc' ? want.calc : want.sheet) > 0);
+      const grade = exam.gradeOf(s.points, exam.targetOf(s));
+      write(gradeRef.current, grade.letter);
+      part(climbRef.current, Math.min(1, grade.points / 400));
+      for (const cheat of ['peek', 'film', 'note'] as const) mark(keyRefs.current[cheat === 'peek' ? 'peek0' : cheat], 'off', writing && s.act === 'none' && !exam.ready(s, cheat));
+      const along = (el: HTMLElement | null, n: number): void => el?.style.setProperty('left', `${n}%`);
+      if (s.act === 'film') {
+        along(lineRef.current, s.line);
+        along(aimRef.current, s.aim);
+        mark(aimRef.current, 'on', Math.abs(s.aim - s.line) <= exam.NEAR);
+        part(shotRef.current, s.film / exam.shotTicks(s));
+        write(potRef.current, String(s.pot));
       }
-      const at = (el: HTMLElement | null, p: { x: number; y: number }): void => {
-        el?.style.setProperty('left', `${p.x}%`);
-        el?.style.setProperty('top', `${p.y}%`);
-      };
-      at(spotRef.current, s.spot);
-      at(aimRef.current, s.aim);
-      mark(aimRef.current, 'up', s.held.phone);
-      mark(aimRef.current, 'on', exam.linedUp(s));
+      if (s.phase === 'face') {
+        along(slipRef.current, 50 + s.slip / 2);
+        along(leanRef.current, s.lean);
+        mark(slipRef.current, 'bad', Math.abs(s.slip) > 55);
+      }
+      part(mailRef.current, s.mail / exam.MAIL);
       friendRefs.current.forEach((el, i) => {
         const p = scene?.friend(i);
         if (el && p) el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -50%)`;
         mark(el, 'moved', (s.friends[i]?.hold ?? 0) > 0);
+        mark(el, 'busy', (s.friends[i]?.busy ?? 0) > 0);
       });
     };
     raf = requestAnimationFrame(frame);
@@ -367,7 +458,8 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   // A hand that is somewhere else holds nothing, and a page out of sight does not run on.
   useEffect(() => {
     const away = (): void => {
-      hideAll();
+      arrows.current.clear();
+      up(false);
       if (document.hidden) soloRef.current?.hold(true);
     };
     const back = (): void => {
@@ -380,7 +472,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
       window.removeEventListener('blur', away);
       document.removeEventListener('visibilitychange', back);
     };
-  }, [hideAll]);
+  }, [up]);
 
   // On a phone a drag in from the screen's edge goes back a page, and a long press picks text. Not mid-exam.
   useEffect(() => {
@@ -394,40 +486,33 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   }, []);
 
   useEffect(() => {
-    /** What a key holds: the item itself for A and S, the one the question wants for Space. */
-    const itemFor = (s: exam.State, key: string): exam.Item | undefined => {
-      const { items } = exam.levelOf(s);
-      if (key === 'a') return items[0];
-      if (key === 's') return items[1];
-      const want = exam.wants(s);
-      return items.length === 1 ? items[0] : want.calc > 0 ? 'calc' : 'sheet';
-    };
-    let down: { readonly key: string; readonly item: exam.Item } | null = null;
+    const CHEATS: Readonly<Record<string, readonly [exam.Cheat, number]>> = { a: ['peek', 0], d: ['peek', 1], s: ['film', 0], w: ['note', 0] };
+    let down = '';
     const onDown = (e: KeyboardEvent): void => {
       const s = soloRef.current?.state;
       if (!s || soloRef.current?.phase !== 'playing' || e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
-      if (key === ' ' || key === 'a' || key === 's') {
+      const cheat = CHEATS[key];
+      if (cheat) {
         e.preventDefault();
-        const item = itemFor(s, key);
-        if (e.repeat || down || !item || !takeOut(item)) return;
-        down = { key, item };
+        if (!e.repeat && dive(...cheat)) down = key;
       } else if (e.key.startsWith('Arrow')) {
         e.preventDefault();
         arrows.current.add(e.key);
-      } else if ('12345678'.includes(key)) answer(Number(key) - 1);
-      else if ('qwe'.includes(key)) ask('qwe'.indexOf(key));
+      } else if ('1234'.includes(key)) act(DO.answer, Number(key) - 1);
+      else if (key === 'e') act(DO.take);
+      else if (key === 'q') act(DO.cough);
+      else if ('zxc'.includes(key)) act(DO.cover, 'zxc'.indexOf(key));
       else if (key === 'enter' && s.phase === 'graded') {
         e.preventDefault();
-        soloRef.current.act([DO.next]);
+        act(DO.next);
       }
     };
     const onUp = (e: KeyboardEvent): void => {
       arrows.current.delete(e.key);
-      if (e.key === ' ' && soloRef.current?.phase === 'playing') e.preventDefault();
-      if (down?.key !== e.key.toLowerCase()) return;
-      hide(down.item);
-      down = null;
+      if (!down || down !== e.key.toLowerCase()) return;
+      down = '';
+      up();
     };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
@@ -435,36 +520,64 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
     };
-  }, []);
+  }, [act, dive, up]);
 
-  const level = exam.LEVELS[(v?.exam ?? 1) - 1] as (typeof exam.LEVELS)[number];
-  const next = exam.LEVELS[v?.exam ?? 1];
-  const phone = level.items.includes('phone');
-  const q = v?.question ?? null;
+  const paper = exam.PAPERS[(v?.exam ?? 1) - 1] as (typeof exam.PAPERS)[number];
+  const next = exam.PAPERS[v?.exam ?? 1];
   const grade = v?.phase === 'graded' ? v.grades[v.grades.length - 1] : undefined;
-  const cheatedHere = v?.marks.filter((m) => m === 'cheat').length ?? 0;
   const over = v?.run === 'sending' || v?.run === 'over' || (v?.run === 'dealing' && v.phase === 'over');
   const passed = v?.grades.length === exam.EXAMS;
-  const best = v?.done && (v.done.before === null || v.done.score > v.done.before) && v.done.score > 0;
-  const said = !live || !v ? '' : over ? `${passed ? 'Passed them all' : v.caught} GPA ${exam.gpaText(v.score)}.` : v.phase === 'graded' ? `${NAME[level.id]}: ${grade?.letter}.` : v.phase === 'caught' ? v.caught : `${NAME[level.id]}. ${v.phase === 'ready' ? BRINGS[level.id] : ''}`;
+  const best = v?.done && v.kind === 'plain' && (v.done.before === null || v.done.score > v.done.before) && v.done.score > 0;
+  const act_ = v?.act ?? 'none';
+  const says = v && v.exam === 1 ? ROOM[v.year] : v && v.year === 0 ? BRINGS[paper.id] : 'Same room. Longer paper.';
+  const said = !live || !v ? '' : over ? `${passed ? 'Passed them all' : v.caught} GPA ${exam.gpaText(v.score)}.` : v.phase === 'graded' ? `${NAME[paper.id]}: ${grade?.letter}.` : v.phase === 'caught' ? v.caught : v.phase === 'face' ? 'The professor is in your face. Keep a straight one.' : `${NAME[paper.id]}. ${v.phase === 'ready' ? says : ''}`;
+  const want = gear ? nextUp(gear.kit) : null;
 
-  function grab(e: ReactPointerEvent<HTMLButtonElement>, item: exam.Item): void {
-    e.preventDefault();
-    if (!takeOut(item)) return;
+  const hold = (e: ReactPointerEvent<HTMLElement>): void => {
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // The finger is already up. The release that follows hides it.
+      // The finger is already up. The release that follows comes back up.
     }
-    const aim = soloRef.current?.state?.aim;
-    if (item === 'phone' && aim) grip.current = { x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, ax: aim.x, ay: aim.y };
-  }
-  /** Enter on a focused key takes it out and puts it away, for somebody who cannot hold one down. */
-  function toggle(e: ReactKeyboardEvent, item: exam.Item): void {
-    if (e.key !== 'Enter' || e.repeat) return;
-    e.preventDefault();
-    if (!takeOut(item)) hide(item);
-  }
+    grip.current = { x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, wide: stageRef.current?.clientWidth ?? 375, moved: false };
+  };
+  const drag = (e: ReactPointerEvent): void => {
+    const g = grip.current;
+    if (!g) return;
+    Object.assign(g, { x: e.clientX, y: e.clientY });
+    if (Math.hypot(g.x - g.px, g.y - g.py) > 16) g.moved = true;
+  };
+  const key = (cheat: exam.Cheat, side = 0): ReactElement => {
+    const id = cheat === 'peek' ? `peek${side}` : cheat;
+    const has = v?.cheats.includes(cheat) ?? false;
+    return (
+      <button
+        key={id}
+        type="button"
+        className="ex-key"
+        data-cheat={id}
+        ref={(el) => {
+          keyRefs.current[id] = el;
+        }}
+        data-down={act_ === cheat && (cheat !== 'peek' || v?.side === side) ? '' : undefined}
+        disabled={v?.phase !== 'write' || !has}
+        aria-label={cheat === 'peek' ? `Peek ${side ? 'right' : 'left'}: hold, and let go when the arm moves` : cheat === 'film' ? 'Film: hold, and follow the line' : 'Note: hold, drag to a friend in front, and let go'}
+        aria-keyshortcuts={cheat === 'peek' ? 'AD'[side] : cheat === 'film' ? 'S' : 'W'}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          if (dive(cheat, side)) hold(e);
+        }}
+        onPointerMove={drag}
+        onPointerUp={() => up()}
+        onPointerCancel={() => up(false)}
+        onLostPointerCapture={() => up()}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <Thing cheat={cheat} />
+        <b>{KEY[cheat]}</b>
+      </button>
+    );
+  };
 
   return (
     <div className="ex" style={roomStyle('exam')} {...(live ? { 'data-live': '' } : {})}>
@@ -472,29 +585,30 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
       <p className="ac-sr" role="status">
         {said}
       </p>
-      <div className="ex-stage" ref={stageRef}>
+      <div className="ex-stage" ref={stageRef} data-act={live ? act_ : undefined}>
         <div className="ex-room">
           <canvas className="ex-canvas" ref={canvasRef} aria-hidden="true" data-look="live" />
           {drawn ? null : <p className="ex-blank">This device can&apos;t draw the exam hall.</p>}
           {live && v ? (
             <>
+              <div className="ex-shadow" aria-hidden="true" />
               <div className="ex-top" ref={topRef}>
                 <span className="ex-name">
-                  {NAME[level.id]}
-                  <span className="ex-sat" aria-hidden="true">
-                    {exam.LEVELS.map((l, i) => (
-                      <i key={l.id} data-at={i + 1 < v.exam ? 'done' : i + 1 === v.exam ? 'now' : undefined} />
-                    ))}
+                  <span>
+                    {NAME[paper.id]} <b ref={gradeRef}>F</b>
+                  </span>
+                  <span className="ex-climb" aria-hidden="true">
+                    <i ref={climbRef} />
                   </span>
                 </span>
-                <b className="ex-clock" role="timer" ref={clockRef} />
+                <b className="ex-clock" role="timer" ref={clockRef} data-rush={v.rush ? '' : undefined} />
                 <button
                   type="button"
                   className="ex-quit"
                   data-tap=""
                   onClick={() => {
                     if (!quitting) return setQuitting(true);
-                    hideAll();
+                    up(false);
                     setQuitting(false);
                     soloRef.current?.leave();
                   }}
@@ -512,7 +626,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                   </span>
                 </span>
               </div>
-              {phone && v.phase === 'write' ? (
+              {v.phase === 'write' && act_ === 'none' ? (
                 <>
                   {exam.SEATS.map((seat, i) => (
                     <button
@@ -523,32 +637,53 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                         friendRefs.current[i] = el;
                       }}
                       disabled={(v.favors[i] ?? 0) === 0}
-                      aria-label={`Classmate ${i + 1}: lean over. ${v.favors[i] ?? 0} left`}
-                      aria-keyshortcuts={'QWE'[i]}
+                      aria-label={`Friend ${i + 1}: lean over. ${v.favors[i] ?? 0} left`}
+                      aria-keyshortcuts={'ZXC'[i]}
                       onPointerDown={(e) => {
                         e.preventDefault();
-                        ask(i);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key !== 'Enter') return;
-                        e.preventDefault();
-                        ask(i);
+                        if (act(DO.cover, i)) play('tap');
                       }}
                     >
                       <span aria-hidden="true">
-                        {Array.from({ length: exam.FAVORS }, (_, n) => (
-                          <i key={n} data-left={n < (v.favors[i] ?? 0) ? '' : undefined} />
+                        {Array.from({ length: v.favors[i] ?? 0 }, (_, n) => (
+                          <i key={n} />
                         ))}
                       </span>
                     </button>
                   ))}
-                  {v.favors.every((n) => n === exam.FAVORS) ? <p className="ex-tip">Tap a classmate to block a cone</p> : null}
+                  {v.coughs > 0 ? (
+                    <button
+                      type="button"
+                      className="ex-cough"
+                      aria-keyshortcuts="Q"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        act(DO.cough);
+                      }}
+                    >
+                      Cough <b>{v.coughs}</b>
+                    </button>
+                  ) : null}
                 </>
               ) : null}
+              {act_ === 'film' ? (
+                <div className="ex-phone" aria-hidden="true">
+                  <span className="ex-rec">
+                    REC <b>+<b ref={potRef}>0</b></b>
+                  </span>
+                  <span className="ex-view">
+                    <i className="ex-line" ref={lineRef} />
+                    <i className="ex-aim" ref={aimRef}>
+                      <i ref={shotRef} />
+                    </i>
+                  </span>
+                </div>
+              ) : null}
+              {act_ !== 'none' && !knows.includes(act_) ? <p className="ex-tip">{TEACH[act_]}</p> : null}
               {v.phase === 'ready' ? (
                 <div className="ex-card" key={v.exam}>
-                  <p className="ex-big">{NAME[level.id]}</p>
-                  <p className="ex-plate">{BRINGS[level.id]}</p>
+                  <p className="ex-big">{NAME[paper.id]}</p>
+                  <p className="ex-plate">{says}</p>
                 </div>
               ) : null}
               {v.phase === 'caught' ? (
@@ -575,95 +710,91 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
         </div>
 
         {live && v ? (
-          <div className="ex-desk" inert={over || v.phase === 'graded'}>
-            <div className="ex-paper" ref={paperRef} data-phone={phone ? '' : undefined} data-blank={v.phase === 'ready' ? '' : undefined}>
-              <ol className="ex-marks" aria-label={`${v.marks.length} of ${exam.QUESTIONS} answered`}>
-                {Array.from({ length: exam.QUESTIONS }, (_, i) => (
-                  <li key={i} data-mark={v.marks[i]} data-now={i === v.marks.length ? '' : undefined}>
-                    {i === v.marks.length ? <i ref={fillRef} /> : null}
-                  </li>
-                ))}
-              </ol>
-              <p className="ex-ask">{v.phase === 'ready' ? 'Eyes on your own paper.' : (q?.ask ?? 'Pencils down.')}</p>
-              <div className="ex-choices" data-many={(q?.choices.length ?? 0) > 4 ? '' : undefined}>
-                {(q?.choices ?? []).map((c, i) => (
+          <div className="ex-desk" data-phase={v.phase} inert={over || v.phase === 'graded' || v.phase === 'caught'}>
+            <div className="ex-fx" ref={fxRef} aria-hidden="true" />
+            <div className="ex-paper" data-blank={v.phase === 'ready' ? '' : undefined}>
+              <p className="ex-ask">{v.phase === 'ready' ? 'Eyes on your own paper.' : v.question?.ask}</p>
+              <div className="ex-choices">
+                {(v.question?.choices ?? []).map((c, i) => (
                   <button
-                    key={`${v.marks.length}-${c}`}
+                    key={`${v.question?.ask}-${c}`}
                     type="button"
                     className="ex-choice"
                     disabled={v.phase !== 'write'}
                     aria-keyshortcuts={String(i + 1)}
                     onPointerDown={(e) => {
                       e.preventDefault();
-                      answer(i);
+                      act(DO.answer, i);
                     }}
                     onKeyDown={(e) => {
-                      if (e.key !== 'Enter') return;
-                      e.preventDefault();
-                      answer(i);
+                      if (e.key === 'Enter') act(DO.answer, i);
                     }}
                   >
                     {c}
                   </button>
                 ))}
               </div>
-              {phone && v.phase === 'write' ? (
-                <>
-                  <div className="ex-spot" ref={spotRef} aria-hidden="true" />
-                  <div className="ex-aim" ref={aimRef} aria-hidden="true" />
-                </>
-              ) : null}
-              <div className="ex-fx" ref={fxRef} aria-hidden="true" />
-            </div>
-            <div className="ex-hand" data-two={level.items.length > 1 ? '' : undefined}>
-              {level.items.map((item, i) => (
+              {v.mail ? (
                 <button
-                  key={item}
                   type="button"
-                  className="ex-key"
-                  ref={(el) => {
-                    keyRefs.current[item] = el;
+                  className="ex-mail"
+                  ref={mailRef}
+                  aria-keyshortcuts="E"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    act(DO.take);
                   }}
-                  disabled={v.phase !== 'write'}
-                  aria-label={`${THING[item]}: hold to cheat`}
-                  aria-keyshortcuts={level.items.length > 1 ? 'AS'[i] : 'Space'}
-                  onPointerDown={(e) => grab(e, item)}
-                  onPointerMove={(e) => {
-                    if (grip.current) grip.current = { ...grip.current, x: e.clientX, y: e.clientY };
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') act(DO.take);
                   }}
-                  onPointerUp={() => hide(item)}
-                  onPointerCancel={() => hide(item)}
-                  onLostPointerCapture={() => hide(item)}
-                  onContextMenu={(e) => e.preventDefault()}
-                  onKeyDown={(e) => toggle(e, item)}
                 >
-                  <Thing item={item} />
-                  <span className="ex-key-text">
-                    <b>{THING[item]}</b>
-                    {cheatedHere === 0 && level.items.length === 1 ? <small>{TEACH[level.id]}</small> : null}
-                    <em>Let go!</em>
-                  </span>
+                  <Thing cheat="note" />
+                  <b>Hide the note +{exam.NOTE}</b>
+                  <i aria-hidden="true" />
                 </button>
-              ))}
+              ) : null}
             </div>
+            <div className="ex-hand">
+              {key('peek', 0)}
+              {key('film')}
+              {key('note')}
+              {key('peek', 1)}
+            </div>
+            {v.phase === 'face' ? (
+              <div
+                className="ex-face"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  hold(e);
+                }}
+                onPointerMove={drag}
+                onPointerUp={() => {
+                  grip.current = null;
+                }}
+                onPointerCancel={() => {
+                  grip.current = null;
+                }}
+              >
+                <p className="ex-big">Straight face</p>
+                <span className="ex-level" aria-hidden="true">
+                  <i className="ex-slip" ref={slipRef} />
+                  <i className="ex-lean" ref={leanRef} />
+                </span>
+                <p>Drag against the laugh. Keep it in the middle.</p>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
         {live && v && grade && !over ? (
           <div className="ex-over">
-            <p className="ex-letter" data-good={grade.points >= 200 ? '' : undefined}>
+            <p className="ex-letter" data-good={grade.points >= 200 ? '' : undefined} data-long={grade.letter.length > 1 ? '' : undefined}>
               {grade.letter}
             </p>
-            <p className="ex-sum">
-              {v.marks.filter((m) => m !== 'wrong').length} of {exam.QUESTIONS}, {cheatedHere} cheated
-            </p>
-            {next ? (
-              <p className="ex-dim">
-                {cheatedHere > 2 ? `You learned nothing, so the ${NAME[next.id].toLowerCase()} has ${exam.choicesAfter(cheatedHere)} choices a question.` : `Next is the ${NAME[next.id].toLowerCase()}.`}
-              </p>
-            ) : null}
+            <p className="ex-sum">{exam.gpaText(grade.points)}</p>
+            {next ? <p className="ex-dim">Next is the {NAME[next.id].toLowerCase()}.</p> : null}
             <div className="ex-keys">
-              <button type="button" className="ac-btn ex-play" data-tap="" disabled={!v.seen} onClick={() => soloRef.current?.act([DO.next])}>
+              <button type="button" className="ac-btn ex-play" data-tap="" disabled={!v.seen} onClick={() => act(DO.next)}>
                 {next ? 'Next' : 'See your GPA'}
               </button>
             </div>
@@ -672,24 +803,38 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
 
         {live && v && over ? (
           <div className="ex-over" data-result={passed ? 'passed' : 'caught'}>
-            <p className="ex-dim">{passed ? (v.score > 0 ? 'You got away with it.' : 'You got away with it. It did not help.') : v.caught}</p>
+            <p className="ex-dim">{passed ? 'You got away with it.' : v.caught}</p>
             <p className="ex-gpa">
               <b>{exam.gpaText(v.score)}</b>
               <small>GPA</small>
             </p>
             <ol className="ex-grades">
-              {exam.LEVELS.map((l, i) => (
-                <li key={l.id} data-sat={v.grades[i] ? '' : undefined} data-caught={!passed && i === v.grades.length ? '' : undefined}>
+              {exam.PAPERS.map((p, i) => (
+                <li key={p.id} data-sat={v.grades[i] ? '' : undefined} data-caught={!passed && i === v.grades.length ? '' : undefined}>
                   <b>{v.grades[i]?.letter ?? (i === v.grades.length ? '✕' : '–')}</b>
-                  <small>{NAME[l.id]}</small>
+                  <small>{NAME[p.id]}</small>
                 </li>
               ))}
             </ol>
-            <p className="ex-sum">{v.cheated === 1 ? '1 answer cheated' : `${v.cheated} answers cheated`}</p>
             {v.practice ? (
               <p className="ex-dim">
                 Practice. {player ? 'It counts nowhere.' : <><SignInLink className="ac-link" /> to put it on the board.</>}
               </p>
+            ) : v.kind === 'kit' && v.done?.gear ? (
+              <div className="ex-earned">
+                <p>
+                  <b>+{v.done.earned}</b> credits
+                </p>
+                {!gear || !want ? null : gear.coins >= want.cost ? (
+                  <button type="button" className="ac-btn ac-btn--quiet" data-tap="" disabled={buying !== ''} onClick={() => void buy(want.id)}>
+                    Get {gearName(want.id, gear.kit)} for {want.cost}
+                  </button>
+                ) : (
+                  <p className="ex-dim">
+                    {want.cost - gear.coins} more for {gearName(want.id, gear.kit)}
+                  </p>
+                )}
+              </div>
             ) : v.done?.place ? (
               <p className="ex-dim">
                 {best ? 'Your best yet. ' : ''}
@@ -698,13 +843,14 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
             ) : (
               <p className="ex-dim">{v.run === 'sending' ? 'Handing it in…' : v.problem || 'Handed in.'}</p>
             )}
+            {trouble ? <p className="ex-dim">{trouble}</p> : null}
             <div className="ex-keys">
               {v.unsent ? (
                 <button type="button" className="ac-btn" data-tap="" onClick={() => void soloRef.current?.finish()}>
                   Send it again
                 </button>
               ) : (
-                <button type="button" className="ac-btn" data-tap="" disabled={v.run !== 'over'} onClick={go}>
+                <button type="button" className="ac-btn" data-tap="" disabled={v.run !== 'over'} onClick={() => go(v.kind)}>
                   Again
                 </button>
               )}
@@ -728,15 +874,23 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
           ) : (
             <>
               {v?.problem ? <Notice tone="bad">{v.problem}</Notice> : null}
-              {home.error ? <Notice tone="bad">{home.error}</Notice> : null}
-              <button type="button" className="ac-btn ex-play" disabled={mode === 'wait' || !drawn} onClick={go}>
-                Play
-              </button>
+              {home.error || trouble ? <Notice tone="bad">{home.error || trouble}</Notice> : null}
+              <div className="ex-doors">
+                <button type="button" className="ac-btn ex-play" disabled={mode === 'wait' || !drawn} onClick={() => go('kit')}>
+                  Play
+                  <small>{YEAR[gear?.kit['year'] ?? 0]} year</small>
+                </button>
+                <button type="button" className="ac-btn ac-btn--quiet ex-play" disabled={mode === 'wait' || !drawn} onClick={() => go('plain')}>
+                  Today&apos;s exam
+                  <small>{home.data?.today != null ? `You have ${exam.gpaText(home.data.today)}` : 'The same one for everybody'}</small>
+                </button>
+              </div>
               {mode === 'practice' && !player ? (
                 <p className="ex-foot">
                   This is practice. <SignInLink className="ac-link" /> to get on the board.
                 </p>
               ) : null}
+              {mode === 'counted' && gear ? <Bookbag gear={gear} busy={buying} onBuy={(id) => void buy(id)} /> : null}
               {home.data?.top.length ? (
                 <section className="ex-board" aria-label="Best today">
                   <h2>Best today</h2>

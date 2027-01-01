@@ -187,17 +187,33 @@ describe('solo runs', () => {
     const out = await send(ana, body.id, log, 'exam');
     const gpa = exam.RULES.score(state);
     expect(gpa).toBeGreaterThan(0);
-    expect(out.body).toEqual({ score: gpa, before: null, place: 1, of: 1 });
+    expect(out.body).toMatchObject({ score: gpa, before: null, place: 1, of: 1 });
     expect((await home(ana, 'exam')).body).toMatchObject({ open: true, best: gpa });
     expect((await home(ana)).body).toMatchObject({ best: null, top: [] });
     const board = await call<platform.ScoresResponse>(world, ana, 'GET', '/api/v1/scores?board=exam.best&period=week');
     expect(board.body).toMatchObject({ rows: [{ score: gpa }] });
     expect(await prisma.moment.findFirst()).toMatchObject({ game: 'exam', type: 'beat', facts: { score: gpa } });
-    // A paper nobody wrote on is four Fs, and nothing for anybody to beat.
+    // A paper nobody wrote on is three Fs, and nothing for anybody to beat.
     const blank = await dealt(ana, 'exam');
     world.clock.now += Math.ceil((exam.RULES.maxTicks * 1000) / runs.TPS);
     expect((await send(ana, blank.id, [], 'exam')).body).toMatchObject({ score: 0, before: gpa });
     expect(await prisma.moment.count()).toBe(1);
+  });
+
+  it('pay credits for an exam in the room a player is in, with what they bought, and rank it nowhere', async () => {
+    await prisma.$executeRaw`INSERT INTO solo_progress(user_id, game, earned, kit) VALUES (${ana.userId}, 'exam', 200, '{"year":1,"lens":1}')`;
+    const { body } = await call<runs.RunDeal>(world, ana, 'POST', '/api/v1/runs/exam', { kind: 'kit' });
+    expect(body).toMatchObject({ kind: 'kit', kit: { year: 1, lens: 1 } });
+    const { log, state } = exam.botRun(body.seed, body.kit);
+    expect(state.bag).toMatchObject({ year: 1, lens: 1 });
+    world.clock.now += Math.ceil((state.at * 1000) / runs.TPS);
+    const out = await send(ana, body.id, log, 'exam');
+    const earned = exam.creditsOf(state);
+    expect(out.body).toMatchObject({ score: exam.RULES.score(state), place: null, earned, gear: { coins: 200 - 60 - 30 + earned, kit: { year: 1, lens: 1 } } });
+    expect((await home(ana, 'exam')).body).toMatchObject({ today: null, top: [] });
+    expect(await prisma.moment.count()).toBe(0);
+    const spent = await call<runs.GearResponse>(world, ana, 'POST', '/api/v1/runs/exam/gear', { item: 'cover' });
+    expect(spent.body.gear).toMatchObject({ coins: 200 - 60 - 30 - 40 + earned, kit: { year: 1, lens: 1, cover: 1 } });
   });
 
   it('keep the score and drop the touches after a week, and sweep runs nobody finished', async () => {

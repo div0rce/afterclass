@@ -83,7 +83,7 @@ export class Solo<S> {
       seed = data.seed;
       this.kit = data.kit;
     }
-    this.state = this.rules.start(seed, this.kit);
+    this.state = this.rules.start(seed, kind === 'kit' ? this.kit : undefined);
     this.log = [];
     this.ticks = 0;
     this.owed = 0;

@@ -34,7 +34,7 @@
 //   Squirrels, by keyboard (when it is on): a visitor's practice match, a student's match against the
 //   computer, and two students meeting, each with its result and what the server kept of it
 //   Last Bus, by keyboard (when it is on): a visitor's practice run, and a student's run the server scores
-//   Eyes Down (when it is on): four exams by thumb and by key, beside the rules themselves (scripts/e2e-exam.mjs)
+//   Eyes Down (when it is on): exams by thumb and by key, beside the rules themselves, and credits spent (scripts/e2e-exam.mjs)
 //   a party room: one phone opens it, a second types its code and sits down, and each sees the other arrive
 //   and leave without a reload (when rooms are on)
 //   Common Ground (when it is on): two students on a phone and a laptop, a day together, a loss and a new run
@@ -3178,7 +3178,7 @@ try {
     check('and on the scores page', board.rows.length === 1 && board.rows[0].score === scored, JSON.stringify(board.rows));
   }
 
-  // ---- Eyes Down: a visitor sits four exams and is caught in the next, and the server marks a student's ------
+  // ---- Eyes Down: a visitor sits three exams and is caught in the next, and the server marks a student's ------
   const examHome = await playerContext.request.get(`${WEB}/api/v1/runs/exam`);
   if (!examHome.ok() || !(await examHome.json()).open) check('Eyes Down is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"exam":{"enabled":true}} on the API and the web app');
   else {

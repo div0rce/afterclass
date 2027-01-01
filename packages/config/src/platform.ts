@@ -95,7 +95,7 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'list', slug: 'list', name: 'NOT ON THE LIST', tagline: 'Talk your way into the party.', week: 0, cadence: 'arcade', path: '/list' },
   // Last Bus (docs/LAST_BUS.md): the first solo game (docs/RUNS.md). Off until an operator enables it.
   { id: 'bus', slug: 'bus', name: 'LAST BUS', tagline: 'Shove your way on.', week: 0, cadence: 'arcade', path: '/bus' },
-  // Eyes Down (docs/EYES_DOWN.md): cheat four exams without getting caught. Off until an operator enables it.
+  // Eyes Down (docs/EYES_DOWN.md): cheat three exams without getting caught. Off until an operator enables it.
   { id: 'exam', slug: 'exam', name: 'EYES DOWN', tagline: "Cheat the exam. Don't get caught.", week: 0, cadence: 'arcade', path: '/exam' },
   // Party rooms (docs/PARTY.md): phones in one place join one room. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'party', slug: 'party', name: 'PREGAME', tagline: 'Every phone in the room. One game.', week: 0, cadence: 'open', path: '/party' },

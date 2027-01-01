@@ -110,21 +110,22 @@ async function quadInPlay({ page, settle, shoot, db }) {
  * beside the page by the game's own rules, and then the page's loop is stopped where it stands.
  */
 const EXAM = [
-  ['the quiz, seen', (s) => s.exam === 1 && s.phase === 'write' && exam.anyOut(s) && exam.watched(s), { bold: true }],
-  ['a mark', (s) => s.phase === 'graded' && exam.bot(s, 1) !== null, { rush: () => 4 }],
-  ['the second midterm', (s) => s.exam === 3 && s.marks.length === 1 && exam.anyOut(s), { rush: () => 2 }],
-  ['the final, the phone on its box', (s) => s.exam === 4 && s.held.phone && exam.linedUp(s), { rush: () => 1 }],
+  ['leaning over', (s) => s.act === 'peek' && s.arms[s.side].open],
+  ['a mark', (s) => s.phase === 'graded' && exam.bot(s) !== null],
+  ['filming', (s) => s.exam === 2 && s.act === 'film' && s.shots >= 2],
+  ['a friend wrote back', (s) => s.exam === 3 && s.mail > 0],
+  ['a straight face', (s) => s.phase === 'face' && s.wait < exam.FACE - 15, { bold: true }],
   ['caught', null, { bold: true }],
 ].map(([name, until, how]) => ({
   path: '/exam',
   as: 'out',
   async walk({ page, settle, shoot }) {
-    const play = page.getByRole('button', { name: 'Play', exact: true });
-    if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
+    const play = page.locator('.ex-doors').getByRole('button', { name: /^Play/ });
+    if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before the game had two ways in
     await holdClock(page);
     await page.reload();
     await play.waitFor({ timeout: 10000 });
-    const run = await deal(page, play);
+    const run = await deal(page, play, { kit: {} });
     await drawHall(page, false);
     if (!(await run.play(until, how))) throw new Error(`Eyes Down never got to ${name}`);
     await drawHall(page, true);
