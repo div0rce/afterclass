@@ -3005,10 +3005,16 @@ try {
       }, (c) => c !== 'tap', 20000);
       return cue !== 'tap';
     };
+    // On a slow machine nobody has defended for half a minute by now, so the computer can win between the two
+    // presses and take the key away. The match is over either way; who won is checked where it matters.
     const giveUp = async (p) => {
-      await p.getByRole('button', { name: 'Give up' }).click();
-      await p.getByRole('button', { name: 'Sure?' }).click();
-      await p.locator('.sq-verdict').waitFor();
+      const over = p.locator('.sq-verdict').waitFor();
+      const quit = async () => {
+        await p.getByRole('button', { name: 'Give up' }).click();
+        await p.getByRole('button', { name: 'Sure?' }).click();
+      };
+      await Promise.race([over, quit().catch(() => {})]);
+      await over;
     };
     const visitorContext = await browser.newContext({ viewport: SIZES.phone });
     const visitor = await visitorContext.newPage();
