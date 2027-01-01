@@ -78,6 +78,7 @@ struct Scores: View {
             "invites": (label: "Invite a friend", path: "/invite"),
             "guilds": (label: "Find a crew", path: "/guilds"),
             "bus.best": (label: "Play Last Bus", path: "/bus"),
+            "exam.best": (label: "Play Eyes Down", path: "/exam"),
         ]
         /// How to get on each board. One not listed says "Play".
         static let how = [
@@ -86,6 +87,7 @@ struct Scores: View {
             "bus.best": "Catch the last bus",
             "points": "Unlock an achievement",
             "invites": "Invite a friend",
+            "exam.best": "Cheat your way to a 4.00",
             "guilds": "Play with your crew",
         ]
     }
@@ -250,7 +252,7 @@ struct Scores: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 4)
-                Text(row.score.said).font(Look.display(17)).monospacedDigit().foregroundStyle(Look.paper).fixedSize()
+                Text(row.score.said(in: unit)).font(Look.display(17)).monospacedDigit().foregroundStyle(Look.paper).fixedSize()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
@@ -261,7 +263,7 @@ struct Scores: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Rank \(row.rank), \(row.name), \(row.score.said) \(unit)")
+        .accessibilityLabel("Rank \(row.rank), \(row.name), \(row.score.said(in: unit)) \(unit)")
     }
 
     // MARK: Asking
@@ -335,7 +337,7 @@ private struct Podium: View {
                 if let card = row.card { Avatar(card: card, size: 56) } else if let crew = row.guild { CrewMark(emblem: crew.emblem, size: 56) }
                 Text(row.name).font(Look.text(.subheadline, .heavy)).lineLimit(1)
                 if row.key == you { Tag(text: "You") }
-                Text(row.score.said).font(Look.display(17)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                Text(row.score.said(in: unit)).font(Look.display(17)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
             }
             .foregroundStyle(ink)
             .padding(.horizontal, 8)
@@ -350,6 +352,6 @@ private struct Podium: View {
         .accessibilitySortPriority(Double(3 - place))
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Rank \(row.rank), \(row.name), \(row.score.said) \(unit)")
+        .accessibilityLabel("Rank \(row.rank), \(row.name), \(row.score.said(in: unit)) \(unit)")
     }
 }

@@ -467,6 +467,7 @@ body:has(.ac-root) {
 .ac-b-cap,
 .ac-h-eyes,
 .ac-l-eyes,
+.ac-x-eyes,
 .ac-u-l,
 .ac-u-r,
 .ac-v-half {
@@ -514,6 +515,9 @@ body:has(.ac-root) {
 
   .ac-game:hover .ac-l-eyes {
     transform: translateX(-16px);
+  }
+  .ac-game:hover .ac-x-eyes {
+    transform: translateX(-26px);
   }
   .ac-game:hover .ac-l-cross {
     animation: ac-draw 520ms ease-out both;
@@ -593,6 +597,9 @@ body:has(.ac-root) {
 
 .ac-game[data-play] .ac-l-eyes {
   transform: translateX(-16px);
+}
+.ac-game[data-play] .ac-x-eyes {
+  transform: translateX(-26px);
 }
 .ac-game[data-play] .ac-l-cross {
   animation: ac-draw 520ms ease-out both;

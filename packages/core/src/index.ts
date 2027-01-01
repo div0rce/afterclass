@@ -33,3 +33,4 @@ export * as duel from './duel/index.js';
 export * as squirrels from './squirrels/index.js';
 export * as runs from './runs/index.js';
 export * as bus from './bus/index.js';
+export * as exam from './exam/index.js';

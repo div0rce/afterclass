@@ -10,7 +10,7 @@
 // is fine to tens of thousands of scorers; past that, cache the ranked list per board for a few
 // seconds or move ranking into SQL.
 import type { FastifyPluginAsync } from 'fastify';
-import type { platform as contracts } from '@quad/core';
+import { platform as contracts } from '@quad/core';
 import { currentGame, getGame, getTenantBySlug } from '@quad/config';
 import { arcadeGameEnabled } from '@quad/config/games';
 import type { ScoreRow } from '@quad/db';
@@ -63,9 +63,9 @@ function playsBoard(gameId: string, id: string, name: string, unit: string, seas
 }
 
 /** A solo game's best run a player, by campus week and all time (docs/RUNS.md §5). */
-function runBoard(gameId: string, name: string): Board {
+function runBoard(gameId: string, name: string, unit = 'points'): Board {
   return {
-    id: `${gameId}.best`, name, unit: 'points', kind: 'players', gameId: () => gameId, on: () => arcadeGameEnabled(gameId), periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: true,
+    id: `${gameId}.best`, name, unit, kind: 'players', gameId: () => gameId, on: () => arcadeGameEnabled(gameId), periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: true,
     scores: (platform, tenantId, period) => platform.repo.runs.bests(tenantId, gameId, period === 'week' ? weekStart(platform.now(), campusZone(tenantId)).toISOString().slice(0, 10) : null),
   };
 }
@@ -80,6 +80,7 @@ export const BOARDS: readonly Board[] = [
     },
   },
   runBoard('bus', 'Last Bus'),
+  runBoard('exam', 'Eyes Down', contracts.GPA_UNIT),
   {
     id: 'points', name: 'Achievement points', unit: 'points', kind: 'players', periods: ['all'], scopes: PLAYER_SCOPES, public: false,
     scores: (platform, tenantId) => platform.repo.scores.points(tenantId, ACHIEVEMENT_POINTS),

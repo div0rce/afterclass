@@ -579,4 +579,9 @@ describe('quick arcade games', () => {
     expect(shown.length % 2).toBe(0);
     for (const list of [l.games, l.past]) expect(list.map((g) => g.id)).not.toContain('list');
   });
+
+  it('hold Eyes Down, off until its own switch is on', () => {
+    expect(openArcade(on({ exam: { enabled: true } }))).toEqual([{ id: 'exam', name: 'EYES DOWN', tagline: "Cheat the exam. Don't get caught.", path: '/exam' }]);
+    expect(coverOf('exam')?.Art).toBeDefined();
+  });
 });

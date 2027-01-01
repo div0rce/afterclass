@@ -30,6 +30,7 @@
 //   Squirrels, by keyboard (when it is on): a visitor's practice match, a student's match against the
 //   computer, and two students meeting, each with its result and what the server kept of it
 //   Last Bus, by keyboard (when it is on): a visitor's practice run, and a student's run the server scores
+//   Eyes Down (when it is on): four exams by thumb and by key, beside the rules themselves (scripts/e2e-exam.mjs)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -50,6 +51,7 @@ import { paintedPhoto } from './painted-photo.mjs';
 import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
+import { walkExam } from './e2e-exam.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
@@ -3134,6 +3136,14 @@ try {
     const board = await json(playerContext, '/api/v1/scores?board=bus.best&scope=university&period=week');
     await page.unroute(dealing);
     check('and on the scores page', board.rows.length === 1 && board.rows[0].score === scored, JSON.stringify(board.rows));
+  }
+
+  // ---- Eyes Down: a visitor sits four exams and is caught in the next, and the server marks a student's ------
+  const examHome = await playerContext.request.get(`${WEB}/api/v1/runs/exam`);
+  if (!examHome.ok() || !(await examHome.json()).open) check('Eyes Down is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"exam":{"enabled":true}} on the API and the web app');
+  else {
+    await walkExam({ browser, WEB, TENANT, go, shots, check, text, sql, json, playerContext, sizes: SIZES, errors });
+    await unfurls(playerContext, `${WEB}/exam`);
   }
 
   // ---- The shop deal calculator: the answer and the email follow the controls (docs/SPONSORS.md §8.3) -----

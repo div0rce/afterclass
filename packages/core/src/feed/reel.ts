@@ -144,7 +144,7 @@ const more = (left: number): { readonly words?: Readonly<Record<string, string>>
 const sub = (text: string): { readonly sub?: string } => (text ? { sub: text } : {});
 const profile = (p: Pick<PlayerCard, 'handle'>): string => `/u/${encodeURIComponent(p.handle)}`;
 
-type ArtCard = Pick<moments.MomentCard, 'type' | 'owner' | 'facts' | 'play'>;
+type ArtCard = Pick<moments.MomentCard, 'game' | 'type' | 'owner' | 'facts' | 'play'>;
 
 /** Ground somebody holds, or the player and the number to beat (`MomentArt` on the site). */
 function momentScene(card: ArtCard, mood: 'glad' | 'out' | 'plain'): Scene {

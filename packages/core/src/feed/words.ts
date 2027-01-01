@@ -4,7 +4,7 @@
 // time and the time zone are passed in.
 import { REPLAY_MAX_THROWS, type MomentCard } from '../moments/index.js';
 import { NIGHTS, winnersOf, type Side } from '../blackout/index.js';
-import type { GuildSummary, PlayerCard } from '../platform/index.js';
+import { GPA_UNIT, scoreText, type GuildSummary, type PlayerCard } from '../platform/index.js';
 import type { QuickResponse } from '../quick/index.js';
 import * as wrapped from '../wrapped/index.js';
 import type {
@@ -14,7 +14,7 @@ import type {
 import type { SponsoredCard } from './sponsor.js';
 
 /** The rooms of the platform a card can borrow its color from (`RoomKey` in apps/web/src/platform/rooms.ts). */
-export type CardRoom = 'games' | 'daily' | 'drop' | 'rps' | 'squirrels' | 'bus' | 'room' | 'hunt' | 'bracket' | 'blackout' | 'wrapped' | 'guilds' | 'events' | 'feed' | 'scores' | 'account';
+export type CardRoom = 'games' | 'daily' | 'drop' | 'rps' | 'squirrels' | 'bus' | 'exam' | 'room' | 'hunt' | 'bracket' | 'blackout' | 'wrapped' | 'guilds' | 'events' | 'feed' | 'scores' | 'account';
 
 const n = (v: number): string => v.toLocaleString('en-US');
 const some = (v: number, one: string, many: string): string => `${n(v)} ${v === 1 ? one : many}`;
@@ -294,7 +294,7 @@ export const MIX_ROOM: Readonly<Record<MixCard['kind'], CardRoom>> = { pixel: 'g
 export function boardLine(card: Pick<BoardMixCard, 'gap' | 'ahead' | 'other' | 'board'>): string {
   if (card.gap === 0) return `Level with @${card.other.handle}`;
   const unit = card.gap === 1 ? card.board.unit.replace(/s$/, '') : card.board.unit;
-  return `${n(card.gap)} ${unit} ${card.ahead ? 'ahead of' : 'behind'} @${card.other.handle}`;
+  return `${scoreText(card.board.unit, card.gap)} ${unit} ${card.ahead ? 'ahead of' : 'behind'} @${card.other.handle}`;
 }
 
 /** "4 open seats" / "1 open seat". */
@@ -351,14 +351,14 @@ export function todaySub(card: Extract<FeedCard, { kind: 'today' }>): string {
 // ---- A playable moment ----
 
 /** The room each game's moments borrow their color from. A game not listed is one of the arcade's. */
-const ROOM: Readonly<Record<string, CardRoom>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games', squirrels: 'squirrels', bus: 'bus' };
+const ROOM: Readonly<Record<string, CardRoom>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games', squirrels: 'squirrels', bus: 'bus', exam: 'exam' };
 
 export const momentRoom = (game: string): CardRoom => ROOM[game] ?? 'games';
 
 /** Where a moment that is played in its own game leads. Null: that game cannot be opened from here. */
 export function momentHref(game: string, quadUrl: string | null): string | null {
   if (game === 'daily') return '/daily';
-  if (game === 'squirrels' || game === 'bus') return `/${game}`;
+  if (game === 'squirrels' || game === 'bus' || game === 'exam') return `/${game}`;
   if (game === 'quad') return quadUrl ? onGame(quadUrl, '/canvas') : null;
   return null;
 }
@@ -371,10 +371,10 @@ export function throwsOf(card: Pick<MomentCard, 'game' | 'type' | 'play'>): numb
 }
 
 /** The number on the plate: the score to beat, the run to end, or where the match stands. */
-export function plateOf(card: Pick<MomentCard, 'facts' | 'play' | 'type'>): string | null {
+export function plateOf(card: Pick<MomentCard, 'game' | 'facts' | 'play' | 'type'>): string | null {
   if (card.type === 'replay') return `${String(card.play['mine'] ?? 0)}-${String(card.play['theirs'] ?? 0)}`;
   const { score, streak } = card.facts;
-  if (score !== undefined) return score.toLocaleString('en-US');
+  if (score !== undefined) return scoreText(card.game === 'exam' ? GPA_UNIT : 'points', score);
   return streak !== undefined ? `x${streak.toLocaleString('en-US')}` : null;
 }
 

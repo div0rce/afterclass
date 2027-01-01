@@ -78,6 +78,14 @@ describe('a moment card before it is played', () => {
     expect(momentRoom('bus')).toBe('bus');
   });
 
+  it('an Eyes Down run is a grade to beat, written the way a GPA is', () => {
+    const out = html(card({ game: 'exam', facts: { score: 370 }, play: {} }));
+    expect(out).toContain('@ana got a 3.70 and learned nothing.');
+    expect(out).not.toContain('370');
+    expect(momentHref('exam', null)).toBe('/exam');
+    expect(momentRoom('exam')).toBe('exam');
+  });
+
   it('keeps the number and the poster word clear of the rail of keys down the right of a card', () => {
     // The rail covers a scene from about x 320 of 400; the plate of a card with a number is drawn left of the player.
     for (const c of [DAILY, QUICK, RPS, QUAD]) {

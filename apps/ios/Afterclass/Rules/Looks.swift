@@ -32,5 +32,6 @@ enum Looks {
         "squirrels": 0x5CB646,
         "bus": 0xD8402C,
         "list": 0x4FB4F2,
+        "exam": 0x96F2D3,
     ]
 }

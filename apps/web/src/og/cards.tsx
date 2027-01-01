@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
 import { ImageResponse } from 'next/og';
 import { rejectName } from '@quad/config';
-import { RIVAL_CELLS, WORDMARK_CELLS, busDoors, fryThief } from '@/platform/covers';
+import { RIVAL_CELLS, WORDMARK_CELLS, busDoors, fryThief, peeker } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
 import { identicon } from './mark';
@@ -218,6 +218,23 @@ export function squirrelsCard(): ReactElement {
         {fryThief()}
       </svg>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 50, top: 18, fontSize: 145, lineHeight: 1, letterSpacing: -4, color: INK }}>SQUIRRELS</div>
+    </div>
+  );
+}
+
+/** Eyes Down's link preview: its name, and somebody looking over the top of their paper at yours. */
+export function examCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: ROOMS.exam.color, position: 'relative' }}>
+      <svg width={520} height={500} viewBox="30 92 240 230.8" style={{ position: 'absolute', left: 640, top: 130 }}>
+        {peeker()}
+        <path d="M34 290H266V420H34Z" fill={PAPER} stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+        {[74, 98, 122, 172, 196, 220].map((x) => (
+          <rect key={x} x={x} y="272" width="22" height="40" rx="11" fill="#e3ad7f" stroke={INK} strokeWidth="5" />
+        ))}
+      </svg>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 150, fontSize: 162, lineHeight: 1, letterSpacing: -6, color: INK }}>EYES</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 318, fontSize: 142, lineHeight: 1, letterSpacing: -6, color: INK }}>DOWN</div>
     </div>
   );
 }
