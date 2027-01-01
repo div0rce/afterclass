@@ -41,7 +41,8 @@ notify() { # once a day at most
 fail() {
   say "FAILED $*" >&2
   local last; last=$(newest)
-  if [ -n "$last" ] && [ "$(age_hours "$last")" -ge $((STALE_DAYS * 24)) ]; then
+  [ -n "$last" ] || last="$D/pull-backup.sh" # no copy ever: count from the day it was installed
+  if [ -f "$last" ] && [ "$(age_hours "$last")" -ge $((STALE_DAYS * 24)) ]; then
     notify "No fresh copy of Afterclass for $STALE_DAYS days or more. Ask Claude to look at it."
   fi
   exit 1
@@ -132,6 +133,7 @@ install() {
 <plist version="1.0"><dict>
   <key>Label</key><string>$JOB</string>
   <key>ProgramArguments</key><array><string>/bin/bash</string><string>$D/pull-backup.sh</string><string>run</string></array>
+  <key>EnvironmentVariables</key><dict><key>AFTERCLASS_BACKUP_DIR</key><string>$D</string></dict>
   <key>StartInterval</key><integer>14400</integer>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>

@@ -43,6 +43,12 @@ is "install makes a key and the job" "$rc $(wc -c < "$T/key" | tr -d ' ') $(grep
 key=$(cat "$T/key"); run install
 is "installing again keeps the key" "$(cat "$T/key")" "$key"
 is "the key is not in the folder or the job" "$(grep -rlF "$key" "$HOME" | wc -l | tr -d ' ')" 0
+is "the job is told which folder" "$(grep -A1 AFTERCLASS_BACKUP_DIR "$HOME/Library/LaunchAgents/"*.plist | grep -cF "<string>$D</string>")" 1
+touch "$T/away"; run run
+is "a first copy that fails on the day it is installed is no news yet" "$rc $(grep -c notified "$LOG" || true)" "1 0"
+age "$D/pull-backup.sh" 150; run run
+is "but a first copy that never came is" "$rc $(grep -c notified "$LOG" || true)" "1 1"
+mv "$T/away" "$T/away.off"; rm -f "$D/.told"; grep -v notified "$LOG" > "$T/calls.kept"; cp "$T/calls.kept" "$LOG"
 
 run run
 is "the first run copies" "$rc $(kept)" "0 quad-20270101-033000 "
