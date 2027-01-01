@@ -40,7 +40,7 @@ Production runs on one home machine (`deploy/host/README.md`). Its 2 TB hard dri
 
 **The copy on the Mac** is `deploy/mac/pull-backup.sh`, started by launchd every four hours while the Mac is awake; it copies when its newest copy is about two days old. The dump is encrypted on its way to the disk (AES-256, a key made on the Mac and kept only in its login keychain), read back and compared with the host's checksum before it counts, and only the newest two stay, in `~/Library/Application Support/Afterclass Backups`, never more than 50 MB together. A good new copy also removes any older than 20 days, as the privacy page promises; while the host is gone the old ones stay, since they may be all there is. It reads one dump on the host and writes nothing there. A failed run is in the `log` beside the copies; with no fresh copy for six days the Mac shows a notification. What it cannot do: recover the last day or two before a loss, or help if the Mac and the host are lost together.
 
-- Set up: write `SSH_HOST=<a host in ~/.ssh/config>` to `settings` in that folder, then `bash deploy/mac/pull-backup.sh install`.
+- Set up: write `SSH_HOST=<name>` to `settings` in that folder, and how to reach that name to `ssh_config` beside it (without that file, `~/.ssh/config` is read), then `bash deploy/mac/pull-backup.sh install`.
 - Look: `pull-backup.sh status`. Stop: `pull-backup.sh uninstall` (the copies stay).
 - Restore when the host is gone: `pull-backup.sh restore <copy> <new file>`, then hand that file to `pg_restore` as in §8a step 4. It is readable player data: delete it afterwards.
 - `bash deploy/mac/pull-backup.test.sh` walks it against a stand-in host and keychain (CI runs it).

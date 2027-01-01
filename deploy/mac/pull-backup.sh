@@ -7,8 +7,10 @@
 #   pull-backup.sh status             what is here
 #   pull-backup.sh restore <copy> <new file>   decrypt one, checked, to hand to pg_restore
 #   pull-backup.sh install | uninstall          the launchd job (uninstall leaves the copies)
-# Settings, in <folder>/settings: SSH_HOST, a host in ~/.ssh/config that reaches the operator host
-# without a question; READY, optionally, a command that fails when a sign-in is needed first.
+# Settings, in <folder>/settings: SSH_HOST, a host that reaches the operator host without a question,
+# named in <folder>/ssh_config or, without that file, in ~/.ssh/config; READY, optionally, a command
+# that fails when a sign-in is needed first (`cloudflared access token` exits 0 either way: read what
+# it prints).
 set -euo pipefail
 umask 077
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" # launchd gives a short one, and the way to the host may need cloudflared
@@ -61,7 +63,11 @@ settings() {
   . "$D/settings"
   [ -n "${SSH_HOST:-}" ] || fail "SSH_HOST is not set"
 }
-host() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$SSH_HOST" "$1" < /dev/null; }
+host() {
+  local config=()
+  [ ! -f "$D/ssh_config" ] || config=(-F "$D/ssh_config")
+  ssh ${config[@]+"${config[@]}"} -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "$SSH_HOST" "$1" < /dev/null
+}
 
 run() {
   settings
