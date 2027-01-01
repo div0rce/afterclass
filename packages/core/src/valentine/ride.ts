@@ -72,7 +72,7 @@ export const MOMENTS: readonly Moment[] = [
     card: 'ride-music',
     told: 'One of you has headphones on.',
     on: 'Their headphones are on. One side is slipping off.',
-    sat: 'Your headphones are on. They’re watching your foot tap.',
+    sat: 'Headphones on. They watch your foot tap.',
     choices: [
       { means: 'talk', told: 'Start talking', mood: 'surprise', warm: 1, on: act('Say hi', 'They take them off. All the way off.'), sat: act('Take them off', '“Hi.” “Hi.” Good start.') },
       { means: 'share', told: 'Share the song', mood: 'grin', warm: 1, on: act('Ask for a listen', 'You both know every word.'), sat: act('Hold one side out', 'You both know every word.') },

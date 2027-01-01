@@ -49,6 +49,13 @@ export async function walkRide(t) {
   const key = (page, name) => page.locator('button:not([aria-disabled]):not([disabled])').filter({ hasText: new RegExp(`^${name}$`) });
   const acts = (page) => page.locator('.vr-act:not([aria-disabled])');
   const moment = (page) => text(page.locator('.vl-count'));
+  /** How far the lowest key is under the tabs, with the ride at the top of the screen as it starts. */
+  const under = (page) => page.evaluate(() => {
+    const top = globalThis.document.querySelector('.vr').getBoundingClientRect().top;
+    const tabs = globalThis.document.querySelector('.ac-tabs')?.getBoundingClientRect();
+    const foot = tabs?.height ? tabs.top : globalThis.innerHeight;
+    return Math.max(...[...globalThis.document.querySelectorAll('.vr-act, .vr .vl-key:not(.vl-key--small)')].map((el) => el.getBoundingClientRect().bottom)) - top - foot;
+  });
   const look = async (page, name) => {
     const size = page.viewportSize();
     for (const viewport of SIZES) {
@@ -56,15 +63,9 @@ export async function walkRide(t) {
       // The bar over every page is the shell's, not this game's: at 320 its name is cut on all of them.
       const problems = (await auditLayout(page)).filter((p) => !p.includes('ac-bar-mark'));
       check(`the bus, ${name}, fits ${viewport.width}x${viewport.height}`, problems.length === 0, problems.slice(0, 3).join(' | '));
-      // The smallest phone may scroll. From there up, with the ride at the top of the screen as it starts,
-      // every key of a moment is above the tabs.
+      // The smallest phone may scroll. From there up every key of a moment is above the tabs.
       if (viewport.height > 600 && name !== 'who') {
-        const low = await page.evaluate(() => {
-          const top = globalThis.document.querySelector('.vr').getBoundingClientRect().top;
-          const tabs = globalThis.document.querySelector('.ac-tabs')?.getBoundingClientRect();
-          const foot = tabs?.height ? tabs.top : globalThis.innerHeight;
-          return Math.max(...[...globalThis.document.querySelectorAll('.vr-act, .vr .vl-key:not(.vl-key--small)')].map((el) => el.getBoundingClientRect().bottom)) - top - foot;
-        });
+        const low = await under(page);
         check(`the bus, ${name}: every key is above the tabs at ${viewport.width}x${viewport.height}`, low <= 0, `${Math.round(low)}px below`);
       }
     }
@@ -156,6 +157,8 @@ export async function walkRide(t) {
       await key(sat.page, 'Next').waitFor();
       await sat.page.keyboard.press('Enter');
       await acts(sat.page).first().waitFor();
+      const low = await under(sat.page);
+      check(`the bus, the other seat at ${await moment(sat.page)}: every key is above the tabs`, low <= 0, `${Math.round(low)}px below`);
       for (let n = 0; n < pick; n += 1) await sat.page.keyboard.press('Tab');
       await sat.page.keyboard.press('Enter');
     }
