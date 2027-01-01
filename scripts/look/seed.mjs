@@ -336,7 +336,7 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     }
     const { mine } = await get(active, `${home}/room`);
     for (const piece of mine.filter((i) => i.kind === 'furniture').slice(0, 4)) await send(active, 'put', `${home}/room/${piece.id}`, {});
-    await db.query("DELETE FROM notifications WHERE kind LIKE 'household.%'");
+    await db.query("DELETE FROM notifications WHERE type LIKE 'household.%'");
   });
 
   await pal.close();

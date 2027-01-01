@@ -41,7 +41,7 @@
 .hh-decorate::before {
   content: '';
   position: absolute;
-  inset: -600px -12px -12px -2000px;
+  inset: -600px 0 0 -2000px;
 }
 
 .hh-front {
