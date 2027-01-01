@@ -8,7 +8,7 @@ import { gameplay } from '@quad/core';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ARTS, FLAGS, PALETTE } from '../components/campus-art';
+import { ARTS, PALETTE } from '../components/campus-art';
 import { WarNote } from '../components/pixel-timelapse';
 import { realWar } from '../components/war-replay';
 import { COOLDOWN_MS, createMural, HEIGHT, HISTORY, PAINTERS, seeded, SPEED, WIDTH } from '../components/campus-territories';
@@ -25,7 +25,6 @@ function print(rows: readonly ArrayLike<number>[]): number {
 }
 
 const SEEDS = Array.from({ length: 24 }, (_, i) => i * 7919 + 3);
-const whole = Array.from({ length: WIDTH * HEIGHT }, (_, i) => [i % WIDTH, Math.floor(i / WIDTH)] as const);
 
 /** The war as a board opens, and a minute on, by the frames of a phone. */
 const wars = [3, 14, 2026].map((seed) => {
@@ -61,7 +60,6 @@ const boards = {
   history: HISTORY,
   palette: [...PALETTE],
   arts: ARTS.map((art) => ({ name: art.name, print: print(SEEDS.flatMap((seed) => { const s = art.make(seeded(seed)); return [[s.w, s.h], s.px]; })) })),
-  flags: FLAGS.map((flag) => ({ name: flag.name, print: print([whole.map(([x, y]) => flag.at(x, y))]) })),
   wars,
   campus,
 };

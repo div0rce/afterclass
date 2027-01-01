@@ -1,7 +1,7 @@
 import { cooldown } from '@quad/core';
 import { DEFAULT_PALETTE } from '@quad/config';
 import { describe, expect, it } from 'vitest';
-import { ARTS, CLEAR, FLAGS, PALETTE } from './campus-art';
+import { ARTS, CLEAR, PALETTE } from './campus-art';
 import { COOLDOWN_MS, createMural, HEIGHT, HISTORY, PAINTERS, seeded, SPEED, WIDTH, type Placement } from './campus-territories';
 import { catchUp, opened } from './pixel-timelapse';
 
@@ -47,9 +47,12 @@ describe("Quad's war", () => {
       mural.play(HISTORY, (p) => { painted[p.at] = 1; });
       const count = new Map<number, number>();
       for (const c of mural.board) count.set(c, (count.get(c) ?? 0) + 1);
-      // The rest was white to begin with, and a drawing wanted it white: nobody spends a cooldown on that.
-      expect(painted.reduce((n, p) => n + p, 0) / N, `painted, seed ${seed}`).toBeGreaterThan(0.94);
-      expect(Math.max(...count.values()) / N, `one color, seed ${seed}`).toBeLessThan(0.3);
+      // The rest was white to begin with, and much of it a drawing wanted white: nobody spends a cooldown on that.
+      expect(painted.reduce((n, p) => n + p, 0) / N, `painted, seed ${seed}`).toBeGreaterThan(0.82);
+      expect(Math.max(...count.values()) / N, `one color, seed ${seed}`).toBeLessThan(0.27);
+      // Nobody is on the board but drawings and the swarm: no side fills ground with a pattern nobody drew.
+      const names = new Set([...ARTS.map((art) => art.name), 'The swarm']);
+      expect(mural.onBoard().filter((name) => !names.has(name)), `sides, seed ${seed}`).toEqual([]);
       expect(count.size).toBeGreaterThan(28);
       expect(mural.onBoard()).toEqual(expect.arrayContaining(['RU', 'RUTGERS']));
       // No window of it is an empty stretch of one color: the "fake pngs" stood on ground like that.
@@ -105,7 +108,25 @@ describe('what the sides draw', () => {
       expect(s.px.every((c) => c === CLEAR || c < PALETTE.length), name).toBe(true);
       expect(s.w <= WIDTH && s.h <= HEIGHT, name).toBe(true);
     }
-    for (const { name, at } of FLAGS) for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) if (!(at(x, y) < PALETTE.length)) throw new Error(`${name} at ${x}, ${y}`);
+  });
+
+  it('is drawn, not filled in: no large drawing is speckle or dither', () => {
+    // A sky that was dithered and stands that were noise read as placeholder textures. Of a large drawing's
+    // pixels, few stand alone with no neighbor of their color, and few sit in a two-color checker.
+    for (const { name, make } of ARTS) for (const seed of [1, 2, 3]) {
+      const s = make(seeded(seed)), at = (x: number, y: number) => (x < 0 || y < 0 || x >= s.w || y >= s.h ? CLEAR : s.px[y * s.w + x]!);
+      let inked = 0, alone = 0, windows = 0, checker = 0;
+      for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+        const c = at(x, y);
+        if (c === CLEAR) continue;
+        inked++;
+        if (at(x + 1, y) !== c && at(x - 1, y) !== c && at(x, y + 1) !== c && at(x, y - 1) !== c) alone++;
+        if (x + 1 < s.w && y + 1 < s.h) { windows++; if (at(x + 1, y + 1) === c && at(x + 1, y) === at(x, y + 1) && at(x + 1, y) !== c) checker++; }
+      }
+      if (inked < 600) continue;
+      expect(alone / inked, `${name}: pixels alone`).toBeLessThan(0.135);
+      expect(checker / windows, `${name}: checker`).toBeLessThan(0.15);
+    }
   });
 
   it("is at the board's own grain: no drawing is blown up into blocks", () => {

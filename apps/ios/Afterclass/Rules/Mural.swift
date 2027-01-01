@@ -1,5 +1,6 @@
-// Quad's war, for the arcade's stage and the feed's week card: a simulation of the game, never the campus's own
-// board (docs/FRONTEND.md §4a). A port of apps/web/src/components/campus-territories.ts; apps/ios/Checks fights
+// Quad's war, for the arcade's stage and the feed's week card where a campus has no war of its own to show: a
+// simulation of the game, never the campus's own board (docs/FRONTEND.md §4a). Nothing fills the ground but
+// drawings and what is left of them: there is no pattern anywhere that nobody drew. A port of apps/web/src/components/campus-territories.ts; apps/ios/Checks fights
 // the same wars here and compares them with the site's, pixel for pixel. Only Foundation in here.
 import Foundation
 
@@ -18,20 +19,30 @@ final class Mural {
     /// How long the war has been going when a board opens, in turns.
     static let history = 72 * painters
 
+    /// The first hours are a scramble: everybody draws over everybody. What stands later stands on what that left.
+    private static let wild = 28 * painters
+
     private static let nobody: UInt8 = 255
+    /// The swarm paints everything black.
+    private static let swarm: UInt8 = 1
+    /// How many sides can be on the board at once.
+    private static let sideCount = 96
+    /// How many drawings the board holds before the weakest gives up.
+    private static let crowd = 68
+    /// The colors a side paints its own ground in.
+    private static let fields: [UInt8] = [2, 22, 15, 4, 28, 1, 21, 13, 26, 0, 18, 10, 23, 17, 29, 3, 19, 11, 24, 5]
     /// The kinds of drawing that are a picture and no words: the board has room for a few of each.
     private static let pictures = ["afterclass", "gaming", "cute"]
 
-    private enum Kind { case art, flag, swarm }
+    private enum Kind { case art, swarm }
 
-    /// One side. A drawing has a plan (`cells`, `inks`); a flag has a pattern; the swarm has only its color.
+    /// One side. A drawing has a plan (`cells`, `inks`); the swarm has only its color.
     private final class Side {
         let id: UInt8
         let kind: Kind
         let name: String
         var cells: [Int] = []
         var inks: [UInt8] = []
-        var at: (Int, Int) -> UInt8 = { _, _ in 0 }
         /// How many hands turn up, against the others.
         var pull: Int
         /// The turn its raid, or its time on the board, is over. 0: no end to it.
@@ -60,7 +71,9 @@ final class Mural {
     private var hand = [UInt8](repeating: nobody, count: count)
     private var holder = [UInt8](repeating: nobody, count: count)
     private var raider = [UInt8](repeating: nobody, count: count)
-    private var sides = [Side?](repeating: nil, count: 96)
+    private var sides = [Side?](repeating: nil, count: sideCount)
+    /// Whether anybody has ever painted a pixel.
+    private var painted = [Bool](repeating: false, count: count)
     private var member = [UInt8](repeating: nobody, count: painters)
     private var pulls = 0
     private var carry = 0.0
@@ -84,14 +97,6 @@ final class Mural {
 
     init(_ lots: @escaping MuralArt.Lots) {
         self.lots = lots
-        // The flags go in first, each from a place of its own.
-        for (n, flag) in (MuralArt.flags + MuralArt.flags).enumerated() {
-            let x = (n * 7 % 20 % 5) * 51 + lot(51), y = n * 7 % 20 / 5 * 40 + lot(40)
-            guard let side = add(.flag, flag.name, 3000 + lot(3000)) else { continue }
-            side.at = flag.at
-            side.stand(x, y)
-            hand[y * Self.width + x] = side.id
-        }
     }
 
     private func lot(_ n: Int) -> Int { Int(lots() * Double(n)) }
@@ -168,33 +173,64 @@ final class Mural {
     }
 
     /// How much of a drawing at a place would lie on ground nobody draws on, and how much on somebody's drawing.
-    private func ground(_ pad: MuralArt.Pad, _ x: Int, _ y: Int) -> (free: Int, taken: Int) {
-        var free = 0, taken = 0
+    private func ground(_ pad: MuralArt.Pad, _ x: Int, _ y: Int) -> (free: Int, taken: Int, fresh: Int) {
+        var free = 0, taken = 0, fresh = 0
         for j in 0 ..< pad.h {
             for i in 0 ..< pad.w where pad.px[j * pad.w + i] != MuralArt.clear {
-                if holder[(y + j) * Self.width + x + i] == Self.nobody { free += 1 } else { taken += 1 }
+                let c = (y + j) * Self.width + x + i
+                if holder[c] == Self.nobody {
+                    free += 1
+                    if !painted[c] { fresh += 1 }
+                } else {
+                    taken += 1
+                }
             }
         }
-        return (free, taken)
+        return (free, taken, fresh)
+    }
+
+    /// A drawing with its plot about it: every side paints its own ground in one color of its own, as a crew on a
+    /// real board does, so two drawings meet at a line and not across bare ground. `by`: how far the plot runs
+    /// past the drawing on each side.
+    private func plot(_ pad: MuralArt.Pad, _ field: UInt8, _ by: Int) -> MuralArt.Pad {
+        var out = MuralArt.Pad(pad.w + by * 2, pad.h + by * 2)
+        out.rect(0, 0, out.w, out.h, field)
+        for j in 0 ..< pad.h {
+            for i in 0 ..< pad.w where pad.px[j * pad.w + i] != MuralArt.clear { out.set(i + by, j + by, pad.px[j * pad.w + i]) }
+        }
+        return out
     }
 
     /// A new side picks its ground: out of `tries` places, where it gets the most room, or the best fight.
-    private func found(_ work: MuralArt.Work, tries: Int, fight: Bool, _ turn: Int) {
-        let pad = work.make(lots)
-        if pad.w > Self.width || pad.h > Self.height { return }
-        var best = 0, bx = 0, by = 0
+    /// Whether it found any.
+    @discardableResult
+    private func found(_ work: MuralArt.Work, tries: Int, fight: Bool, _ turn: Int) -> Bool {
+        let bare = work.make(lots)
+        // Its own color for its ground: never the one most of the drawing is in.
+        var counts = [Int](repeating: 0, count: MuralArt.palette.count)
+        for c in bare.px where c != MuralArt.clear { counts[Int(c)] += 1 }
+        var field = lot(Self.fields.count)
+        while counts[Int(Self.fields[field])] * 4 > bare.w * bare.h { field = (field + 1) % Self.fields.count }
+        // Half of them square their ground off; the rest draw on what is there.
+        let by = lot(2) == 0 ? 0 : 1 + lot(2)
+        let pad = by > 0 ? plot(bare, Self.fields[field], by) : bare
+        if pad.w > Self.width || pad.h > Self.height { return false }
+        var best = 0, bx = 0, by0 = 0
         for _ in 0 ..< tries {
-            let x = lot(Self.width - pad.w + 1), y = lot(Self.height - pad.h + 1), (free, taken) = ground(pad, x, y)
-            let worth = fight ? min(taken, free * 2) + 1 : free - taken * 3
-            if worth > best { (best, bx, by) = (worth, x, y) }
+            let x = lot(Self.width - pad.w + 1), y = lot(Self.height - pad.h + 1), (free, taken, fresh) = ground(pad, x, y)
+            // Ground nobody has ever painted is worth the most: the board fills up before it is fought over.
+            let worth = fight ? min(taken, free * 2) + 1 : free + fresh * 2 - taken * (turn < Self.wild ? 3 : 8)
+            if worth > best { (best, bx, by0) = (worth, x, y) }
         }
-        if best == 0 { return }
-        guard let side = plan(work, pad, bx, by, fight ? 4 + lot(4) : 2 + lot(3), turn), side.raiding else { return }
+        if best == 0 { return false }
+        guard let side = plan(work, pad, bx, by0, fight ? 4 + lot(4) : 2 + lot(3), turn) else { return false }
+        if !side.raiding { return true }
         raids += 1
         // Whoever is raided calls its people in.
         for case let other? in sides where other.kind == .art && other !== side && side.cells.contains(where: { holder[$0] == other.id }) {
             rally(other, min(other.pull * 2, other.cells.count * (3 + lot(5))))
         }
+        return true
     }
 
     /// The raid is over. The line stays where the fighting left it: a pixel goes to whoever has the most hands on and around it.
@@ -240,23 +276,25 @@ final class Mural {
             if side.kind == .art { arts += 1 }
             if side.kind == .swarm { swarm = true }
         }
-        if lot(15) == 0 {
+        if lot(6) == 0 {
             var many: [String: Int] = [:]
             for name in onBoard { many[name, default: 0] += 1 }
-            let waiting = MuralArt.all.filter { many[$0.name, default: 0] < (Self.pictures.contains($0.group) ? 2 : 1) }
+            let waiting = MuralArt.all.filter { many[$0.name, default: 0] < (Self.pictures.contains($0.group) ? 3 : 1) }
             // The home side never stays away for long. Of the others, each kind has the same chance, however many it
             // has, and a picture twice that of a sign.
             var groups: [String] = []
             for work in waiting where !groups.contains(work.group) { groups.append(work.group) }
             let group = MuralArt.pick(groups + groups.filter(Self.pictures.contains), lots)
             let work = waiting.first { MuralArt.home.contains($0.name) } ?? MuralArt.pick(waiting.filter { $0.group == group }, lots)
-            if arts < 34 { found(work, tries: 24, fight: false, turn) } else if fights < 6 { found(work, tries: 12, fight: true, turn) }
-            if arts >= 52 { tire() }
+            // With room left a newcomer looks for ground of its own; without, or when it finds none, it takes somebody's.
+            if !(arts < Self.crowd && lot(3) > 0 && found(work, tries: 40, fight: false, turn)), fights < 8, arts < Self.sideCount - 8 {
+                found(work, tries: 12, fight: true, turn)
+            }
+            if arts >= Self.crowd - 4 { tire() }
         }
         if !swarm, lot(260) == 0 {
             let c = lot(Self.count)
             guard let side = add(.swarm, "The swarm", 9000) else { return }
-            side.at = { x, y in (x * 3 + y * 5) % 11 == 0 ? 26 : 1 }
             side.until = turn + Self.painters * 5
             side.stand(c % Self.width, c / Self.width)
             hand[c] = side.id
@@ -289,27 +327,19 @@ final class Mural {
         return best
     }
 
-    /// A flag's painter, or the swarm's: a pixel at the edge of their ground. Nil when there is none to be had.
+    /// The swarm's painter: a pixel at the edge of what it has, so it grows in fingers. Nil when there is none to be had.
     private func spread(_ side: Side) -> Int? {
-        let swarm = side.kind == .swarm
         let x0 = max(0, side.x0 - 1), y0 = max(0, side.y0 - 1), w = min(Self.width, side.x1 + 1) - x0, h = min(Self.height, side.y1 + 1) - y0
-        var other: Int?
-        for t in 0 ..< 30 {
-            if other != nil, t >= 12 { break }
+        for _ in 0 ..< 30 {
             let x = x0 + lot(w), y = y0 + lot(h), c = y * Self.width + x
-            // A flag keeps its own ground clean, and leaves drawings be but for a nibble at the edge.
             if hand[c] == side.id {
-                if board[c] != side.at(x, y) { return c }
+                if board[c] != Self.swarm { return c }
                 continue
             }
-            if !swarm, holder[c] != Self.nobody, lot(60) > 0 { continue }
             let by = beside(c, side.id)
-            // The swarm grows in fingers; a flag fills in, and needs two hands beside a pixel to take it from another.
-            if swarm ? by == 1 || (by > 1 && lot(5) == 0) : by > 0 && hand[c] == Self.nobody { return c }
-            // Ground nobody holds comes first, a neighbor's after it.
-            if !swarm, by > 1, other == nil { other = c }
+            if by == 1 || (by > 1 && lot(5) == 0) { return c }
         }
-        return other
+        return nil
     }
 
     /// So many turns go by.
@@ -335,11 +365,12 @@ final class Mural {
                 if side.kind == .art {
                     if let n = draw(side) { (at, color) = (side.cells[n], side.inks[n]) }
                 } else if let c = spread(side) {
-                    (at, color) = (c, side.at(c % Self.width, c / Self.width))
+                    (at, color) = (c, Self.swarm)
                 }
             }
             guard let at else { continue }
             board[at] = color
+            painted[at] = true
             pixels[at] = MuralArt.palette[Int(color)]
             hand[at] = side?.id ?? Self.nobody
             if let side, side.kind != .art {

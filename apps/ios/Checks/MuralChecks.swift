@@ -14,7 +14,7 @@ private struct Boards: Decodable {
     let width, height, cooldownMs, painters, history: Int
     let speed: Double
     let palette: [UInt32]
-    let arts, flags: [Art]
+    let arts: [Art]
     let wars: [War]
     let campus: Campus
 }
@@ -50,8 +50,6 @@ func muralChecks() {
     }
     check("each of its \(boards.arts.count) drawings is the site's", boards.arts.count > 60 && unlike.isEmpty)
     for (art, _) in unlike { print("      \(art.name)") }
-    let flags = MuralArt.flags.map { flag in mark([(0 ..< Mural.width * Mural.height).map { UInt32(flag.at($0 % Mural.width, $0 / Mural.width)) }]) }
-    check("the flags under them too", boards.flags.map(\.name) == MuralArt.flags.map(\.name) && boards.flags.map(\.print) == flags)
     for war in boards.wars {
         let mural = Mural(Mural.seeded(war.seed))
         mural.play(Mural.history)

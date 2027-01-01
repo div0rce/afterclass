@@ -1,13 +1,15 @@
 import { cooldown } from '@quad/core';
-import { ARTS, CLEAR, FLAGS, HOME, PALETTE, pick, type Art, type Sprite } from './campus-art';
+import { ARTS, CLEAR, HOME, PALETTE, pick, type Art, type Sprite } from './campus-art';
 
 /**
- * Quad's war, as the Arcade shows it: a simulation of the game, never the campus's own board (FRONTEND.md §4a).
+ * Quad's war, as the Arcade shows it where a campus has no war of its own to show: a simulation of the game,
+ * never the campus's own board (FRONTEND.md §4a).
  *
  * Nothing is ever stamped. There are `PAINTERS`, each on one side, and each paints one pixel in one of Quad's
  * colors and then waits out Quad's cooldown. Everything seen on the board comes of that: a drawing fills in
  * pixel by pixel because many hands follow one plan, a border is ragged because both sides keep painting it,
- * and a drawing is half eaten because its neighbors took the rest.
+ * and a drawing is half eaten because its neighbors took the rest. Nothing fills the ground but drawings and what
+ * is left of them: there is no pattern anywhere that nobody drew.
  *
  * Every lot comes from `random` and every sum is a whole number, so the iPhone app's copy (Mural.swift) paints
  * the same board, pixel for pixel.
@@ -26,16 +28,26 @@ const TURN_MS = COOLDOWN_MS / PAINTERS;
 /** How long the war has been going when a board opens, in turns: some three hours, so the ground is old. */
 export const HISTORY = 72 * PAINTERS;
 
+/** The first hours are a scramble: everybody draws over everybody. What stands later stands on what that left. */
+const WILD = 28 * PAINTERS;
+
 const NOBODY = 255;
-/** How many sides can be on the board at once, flags included. */
+/** The swarm paints everything black. */
+const SWARM = 1;
+/** How many sides can be on the board at once. */
 const SIDES = 96;
+/** How many drawings the board holds before the weakest gives up. */
+const CROWD = 68;
 /** The kinds of drawing that are a picture and no words: the board has room for a few of each. */
 const PICTURES = ['afterclass', 'gaming', 'cute'];
+/** The colors a side paints its own ground in. */
+const FIELDS = [2, 22, 15, 4, 28, 1, 21, 13, 26, 0, 18, 10, 23, 17, 29, 3, 19, 11, 24, 5];
 
-/** One side. A drawing has a plan (`cells`, `inks`); a flag has a pattern; the swarm has only its color. */
+
+/** One side. A drawing has a plan (`cells`, `inks`); the swarm has only its color. */
 type Side = {
-  id: number; kind: 'art' | 'flag' | 'swarm'; name: string; group: string;
-  cells: Int32Array; inks: Uint8Array; at: (x: number, y: number) => number;
+  id: number; kind: 'art' | 'swarm'; name: string; group: string;
+  cells: Int32Array; inks: Uint8Array;
   /** How many hands turn up, against the others. */
   pull: number;
   /** The turn its raid, or its time on the board, is over. 0: no end to it. */
@@ -69,6 +81,8 @@ export function createMural(random: () => number = Math.random): Mural {
   /** Whose hand was last on a pixel; whose drawing it belongs to; who is fighting them for it. */
   const hand = new Uint8Array(N).fill(NOBODY), holder = new Uint8Array(N).fill(NOBODY), raider = new Uint8Array(N).fill(NOBODY);
   const sides: (Side | undefined)[] = Array.from({ length: SIDES }, () => undefined);
+  /** Whether anybody has ever painted a pixel. */
+  const painted = new Uint8Array(N);
   const member = new Uint8Array(PAINTERS).fill(NOBODY);
   let pulls = 0, carry = 0;
   /** How many of the four pixels next to one were last painted by a side. */
@@ -106,7 +120,7 @@ export function createMural(random: () => number = Math.random): Mural {
       if (c !== CLEAR) { cells.push((y + j) * WIDTH + x + i); inks.push(c); }
     }
     const side = add({
-      kind: 'art', name: art.name, group: art.group, cells: Int32Array.from(cells), inks: Uint8Array.from(inks), at: () => 0,
+      kind: 'art', name: art.name, group: art.group, cells: Int32Array.from(cells), inks: Uint8Array.from(inks),
       pull: cells.length * pull, until: 0, raiding: false, x0: x, y0: y, x1: x + s.w, y1: y + s.h,
     });
     if (!side) return undefined;
@@ -118,20 +132,39 @@ export function createMural(random: () => number = Math.random): Mural {
   }
 
   /** How much of a drawing at a place would lie on ground nobody draws on, and how much on somebody's drawing. */
-  function ground(s: Sprite, x: number, y: number): readonly [free: number, taken: number] {
-    let free = 0, taken = 0;
-    for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) if (s.px[j * s.w + i] !== CLEAR) { if (holder[(y + j) * WIDTH + x + i] === NOBODY) free++; else taken++; }
-    return [free, taken];
+  function ground(s: Sprite, x: number, y: number): readonly [free: number, taken: number, fresh: number] {
+    let free = 0, taken = 0, fresh = 0;
+    for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) if (s.px[j * s.w + i] !== CLEAR) { const c = (y + j) * WIDTH + x + i; if (holder[c] === NOBODY) { free++; if (!painted[c]) fresh++; } else taken++; }
+    return [free, taken, fresh];
   }
 
+  /**
+   * A drawing with its plot about it: every side paints its own ground in one color of its own, as a crew on a
+   * real board does, so two drawings meet at a line and not across bare ground. `l`, `t`, `r`, `b`: how far the
+   * plot runs past the drawing on each side.
+   */
+  function plot(s: Sprite, field: number, l: number, t: number, r: number, b: number): Sprite {
+    const w = s.w + l + r, h = s.h + t + b, px = new Uint8Array(w * h).fill(field);
+    for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) { const c = s.px[j * s.w + i]!; if (c !== CLEAR) px[(j + t) * w + i + l] = c; }
+    return { w, h, px };
+  }
   /** A new side picks its ground: out of `tries` places, where it gets the most room, or the best fight. */
   function found(art: Art, tries: number, fight: boolean, turn: number): boolean {
-    const s = art.make(random);
+    const bare = art.make(random);
+    // Its own color for its ground: never the one most of the drawing is in.
+    const counts = new Int32Array(PALETTE.length);
+    for (const c of bare.px) if (c !== CLEAR) counts[c]!++;
+    let field = FIELDS[lot(FIELDS.length)]!;
+    while (counts[field]! * 4 > bare.w * bare.h) field = FIELDS[(FIELDS.indexOf(field) + 1) % FIELDS.length]!;
+    // Half of them square their ground off; the rest draw on what is there.
+    const pad = lot(2) === 0 ? 0 : 1 + lot(2);
+    const s = pad ? plot(bare, field, pad, pad, pad, pad) : bare;
     if (s.w > WIDTH || s.h > HEIGHT) return false;
     let best = 0, bx = 0, by = 0;
     for (let t = 0; t < tries; t++) {
-      const x = lot(WIDTH - s.w + 1), y = lot(HEIGHT - s.h + 1), [free, taken] = ground(s, x, y);
-      const worth = fight ? Math.min(taken, free * 2) + 1 : free - taken * 3;
+      const x = lot(WIDTH - s.w + 1), y = lot(HEIGHT - s.h + 1), [free, taken, fresh] = ground(s, x, y);
+      // Ground nobody has ever painted is worth the most: the board fills up before it is fought over.
+      const worth = fight ? Math.min(taken, free * 2) + 1 : free + fresh * 2 - taken * (turn < WILD ? 3 : 8);
       if (worth > best) { best = worth; bx = x; by = y; }
     }
     if (best === 0) return false;
@@ -180,21 +213,21 @@ export function createMural(random: () => number = Math.random): Mural {
     for (const side of sides) if (side && side.until && turn >= side.until) { if (side.kind === 'swarm') leave(side); else settle(side); }
     let fights = 0, arts = 0, swarm = false;
     for (const side of sides) { if (side?.raiding) fights++; if (side?.kind === 'art') arts++; if (side?.kind === 'swarm') swarm = true; }
-    if (lot(15) === 0) {
+    if (lot(6) === 0) {
       const names = mural.onBoard(), many = (a: Art) => names.filter(name => name === a.name).length;
-      const waiting = ARTS.filter(a => many(a) < (PICTURES.includes(a.group) ? 2 : 1));
+      const waiting = ARTS.filter(a => many(a) < (PICTURES.includes(a.group) ? 3 : 1));
       // The home side never stays away for long. Of the others, each kind has the same chance, however many it has,
       // and a picture twice that of a sign.
       const home = waiting.find(a => HOME.includes(a.name)), groups = [...new Set(waiting.map(a => a.group))];
       const group = pick([...groups, ...groups.filter(g => PICTURES.includes(g))], random), art = home ?? pick(waiting.filter(a => a.group === group), random);
-      if (arts < 34) found(art, 24, false, turn);
-      else if (fights < 6) found(art, 12, true, turn);
-      if (arts >= 52) tire();
+      // With room left a newcomer looks for ground of its own; without, or when it finds none, it takes somebody's.
+      if (!(arts < CROWD && lot(3) > 0 && found(art, 40, false, turn)) && fights < 8 && arts < SIDES - 8) found(art, 12, true, turn);
+      if (arts >= CROWD - 4) tire();
     }
     if (!swarm && lot(260) === 0) {
       const c = lot(N), x = c % WIDTH, y = Math.floor(c / WIDTH);
       const side = add({
-        kind: 'swarm', name: 'The swarm', group: 'swarm', cells: new Int32Array(0), inks: new Uint8Array(0), at: (i, j) => (i * 3 + j * 5) % 11 === 0 ? 26 : 1,
+        kind: 'swarm', name: 'The swarm', group: 'swarm', cells: new Int32Array(0), inks: new Uint8Array(0),
         pull: 9000, until: turn + PAINTERS * 5, raiding: false, x0: x, y0: y, x1: x + 1, y1: y + 1,
       });
       if (side) hand[c] = side.id;
@@ -221,23 +254,16 @@ export function createMural(random: () => number = Math.random): Mural {
     return best;
   }
 
-  /** A flag's painter, or the swarm's: a pixel at the edge of their ground. Returns -1 when there is none to be had. */
+  /** The swarm's painter: a pixel at the edge of what it has, so it grows in fingers. Returns -1 when there is none to be had. */
   function spread(side: Side): number {
-    const swarm = side.kind === 'swarm';
     const x0 = Math.max(0, side.x0 - 1), y0 = Math.max(0, side.y0 - 1), w = Math.min(WIDTH, side.x1 + 1) - x0, h = Math.min(HEIGHT, side.y1 + 1) - y0;
-    let other = -1;
-    for (let t = 0; t < 30 && (other < 0 || t < 12); t++) {
+    for (let t = 0; t < 30; t++) {
       const x = x0 + lot(w), y = y0 + lot(h), c = y * WIDTH + x;
-      // A flag keeps its own ground clean, and leaves drawings be but for a nibble at the edge.
-      if (hand[c] === side.id) { if (board[c] !== side.at(x, y)) return c; continue; }
-      if (!swarm && holder[c] !== NOBODY && lot(60) > 0) continue;
+      if (hand[c] === side.id) { if (board[c] !== SWARM) return c; continue; }
       const by = beside(c, side.id);
-      // The swarm grows in fingers; a flag fills in, and needs two hands beside a pixel to take it from another.
-      if (swarm ? by === 1 || (by > 1 && lot(5) === 0) : by > 0 && hand[c] === NOBODY) return c;
-      // Ground nobody holds comes first, a neighbor's after it.
-      if (!swarm && by > 1 && other < 0) other = c;
+      if (by === 1 || (by > 1 && lot(5) === 0)) return c;
     }
-    return other;
+    return -1;
   }
 
   function play(turns: number, seen?: (p: Placement) => void) {
@@ -258,11 +284,12 @@ export function createMural(random: () => number = Math.random): Mural {
           if (n >= 0) { at = side.cells[n]!; color = side.inks[n]!; }
         } else {
           at = spread(side);
-          if (at >= 0) color = side.at(at % WIDTH, Math.floor(at / WIDTH));
+          color = SWARM;
         }
       }
       if (at < 0) continue;
       board[at] = color;
+      painted[at] = 1;
       pixels[at] = PALETTE[color]!;
       hand[at] = side ? side.id : NOBODY;
       if (side && side.kind !== 'art') {
@@ -285,11 +312,5 @@ export function createMural(random: () => number = Math.random): Mural {
     },
   };
 
-  // The flags go in first, each from a corner of its own.
-  [...FLAGS, ...FLAGS].forEach((flag, n) => {
-    const x = (n * 7 % 20 % 5) * 51 + lot(51), y = Math.floor(n * 7 % 20 / 5) * 40 + lot(40);
-    const side = add({ kind: 'flag', name: flag.name, group: 'flag', cells: new Int32Array(0), inks: new Uint8Array(0), at: flag.at, pull: 3000 + lot(3000), until: 0, raiding: false, x0: x, y0: y, x1: x + 1, y1: y + 1 });
-    if (side) hand[y * WIDTH + x] = side.id;
-  });
   return mural;
 }

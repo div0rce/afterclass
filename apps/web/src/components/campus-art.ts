@@ -170,27 +170,23 @@ const bus = (route: string) => (): Sprite => {
   return p;
 };
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-/** `n` of `of` along a run of colors, the step between two of them dithered. Whole numbers all the way. */
-const ramp = (colors: readonly number[], n: number, of: number, x: number, y: number) => {
-  const v = Math.max(0, Math.min(16 * of * (colors.length - 1) - 1, 16 * n * (colors.length - 1))), i = Math.floor(v / (16 * of));
-  return colors[v - i * 16 * of > (BAYER[(y & 3) * 4 + (x & 3)]! + 1) * of ? i + 1 : i]!;
-};
+/** `n` of `of` down a run of colors, in flat bands: a sky the way a crowd paints one, a row at a time. */
+const ramp = (colors: readonly number[], n: number, of: number) => colors[Math.max(0, Math.min(colors.length - 1, Math.floor(n * colors.length / of)))]!;
 const DUSK = [27, 29, 10, 13, 15], NIGHT = [1, 23, 22], WATER = [21, 3, 22];
 
 function raritan(random: Rand): Sprite {
   const w = 46, h = 30, p = new Pad(w, h), shore = 18, sun = 12 + Math.floor(random() * 22);
-  for (let y = 0; y < shore; y++) for (let x = 0; x < w; x++) p.set(x, y, ramp(DUSK, y, shore, x, y));
+  for (let y = 0; y < shore; y++) for (let x = 0; x < w; x++) p.set(x, y, ramp(DUSK, y, shore));
   p.disc(sun, shore - 3, 11, 16);
   for (let x = 0; x < w; x++) { const up = [2, 3, 3, 2, 1, 1, 2, 4, 3, 1, 1][x % 11]!; p.rect(x, shore - up, 1, up, 18); }
   for (let y = shore; y < h; y++) for (let x = 0; x < w; x++) {
-    p.set(x, y, Math.abs(x - sun) * 3 < 15 - (y - shore) && (x + y) % 2 ? 15 : ramp(WATER, y - shore, h - shore, x, y));
+    p.set(x, y, Math.abs(x - sun) * 3 < 15 - (y - shore) && (x + y) % 2 ? 15 : ramp(WATER, y - shore, h - shore));
   }
   return p.outline(1);
 }
 function pines(random: Rand): Sprite {
   const w = 42, h = 30, p = new Pad(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p.set(x, y, ramp(NIGHT, y, h, x, y));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p.set(x, y, ramp(NIGHT, y, h));
   for (let n = 0; n < 14; n++) p.set(Math.floor(random() * w), Math.floor(random() * 14), 0);
   p.disc(32, 7, 8, 16).disc(34, 6, 6, 1);
   for (const [cx, top, c] of [[4, 12, 4], [13, 8, 18], [22, 13, 4], [30, 10, 18], [39, 12, 4]] as const) {
@@ -198,10 +194,10 @@ function pines(random: Rand): Sprite {
   }
   return p.outline(1);
 }
-/** The home side on a Saturday: the stands in scarlet, black and white, the field mown in stripes. */
+/** The home side on a Saturday: the stands in scarlet, tier on tier, a block of visitors in white, the field mown in stripes. */
 function stadium(random: Rand): Sprite {
   const w = 72, h = 40, p = new Pad(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p.set(x, y, pick([2, 2, 2, 11, 0, 1, 31], random));
+  p.rect(0, 0, w, h, 2).ring(2, 2, w - 4, h - 4, 11).ring(5, 5, w - 10, h - 10, 11).rect(10 + Math.floor(random() * 40), 0, 9, 5, 0);
   for (let x = 7; x < w - 7; x++) p.rect(x, 7, 1, h - 14, ((x - 7) >> 2) & 1 ? 4 : 17);
   p.rect(7, 7, 7, h - 14, 2).rect(w - 14, 7, 7, h - 14, 2);
   for (let x = 14; x <= w - 14; x += 6) p.rect(x, 7, 1, h - 14, 0);
@@ -346,20 +342,3 @@ function sunflower(): Sprite {
   p.outline(1);
   return p.rect(8, 17, 1, 8, 18).rect(4, 19, 4, 2, 4).rect(9, 21, 4, 2, 4).rect(3, 18, 2, 1, 17).rect(12, 20, 2, 1, 17);
 }
-
-/**
- * Open ground is never empty: it is somebody's flag. Each pattern runs across the whole board and has no
- * edge of its own, so a flag is as large, and as ragged, as the ground its painters hold.
- */
-export const FLAGS: { name: string; at: (x: number, y: number) => number }[] = [
-  { name: 'Scarlet', at: (x, y) => (x + y) % 12 < 3 ? 11 : 2 },
-  { name: 'Dusk', at: (x, y) => ramp([27, 26, 29, 10, 13, 15], y % 60, 60, x, y) },
-  { name: 'Night', at: (x, y) => (x * 7 + y * 13) % 89 === 0 ? 16 : (x * 5 + y * 11) % 97 === 0 ? 24 : 23 },
-  { name: 'Checker', at: (x, y) => ((x >> 2) + (y >> 2)) % 2 ? 1 : 0 },
-  { name: 'River', at: (x, y) => (y + [0, 1, 2, 2, 1, 0][x % 6]!) % 7 === 0 ? 19 : (y + [0, 1, 2, 2, 1, 0][x % 6]!) % 7 === 1 ? 21 : 3 },
-  { name: 'Hearts', at: (x, y) => { const row = Math.floor(y / 8), i = (x + (row % 2) * 4) % 8, line = ['.X.X....', 'XXXXX...', 'XXXXX...', '.XXX....', '..X.....'][y % 8]; return line?.[i] === 'X' ? 0 : 28; } },
-  { name: 'Rainbow', at: (_, y) => [2, 14, 15, 4, 22, 27][Math.floor(y / 4) % 6]! },
-  { name: 'Lawn', at: (x, y) => (x * 11 + y * 7) % 53 === 0 ? 16 : (x >> 3) % 2 ? 4 : 18 },
-  { name: 'Gold', at: (x, y) => (x + y * 2) % 8 < 2 ? 13 : 15 },
-  { name: 'Brick', at: (x, y) => y % 4 === 3 || (x + (y >> 2) % 2 * 4) % 8 === 7 ? 31 : 11 },
-];

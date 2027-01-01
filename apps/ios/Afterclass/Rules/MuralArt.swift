@@ -242,11 +242,9 @@ enum MuralArt {
 
     // MARK: Skies and scenes.
 
-    private static let bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-    /// `n` of `of` along a run of colors, the step between two of them dithered. Whole numbers all the way.
-    private static func ramp(_ colors: [UInt8], _ n: Int, _ of: Int, _ x: Int, _ y: Int) -> UInt8 {
-        let v = max(0, min(16 * of * (colors.count - 1) - 1, 16 * n * (colors.count - 1))), i = v / (16 * of)
-        return colors[v - i * 16 * of > (bayer[(y & 3) * 4 + (x & 3)] + 1) * of ? i + 1 : i]
+    /// `n` of `of` down a run of colors, in flat bands: a sky the way a crowd paints one, a row at a time.
+    private static func ramp(_ colors: [UInt8], _ n: Int, _ of: Int) -> UInt8 {
+        colors[max(0, min(colors.count - 1, n * colors.count / of))]
     }
 
     private static let dusk: [UInt8] = [27, 29, 10, 13, 15], night: [UInt8] = [1, 23, 22], water: [UInt8] = [21, 3, 22]
@@ -254,7 +252,7 @@ enum MuralArt {
     private static func raritan(_ lots: Lots) -> Pad {
         let w = 46, h = 30, shore = 18, sun = 12 + Int(lots() * 22)
         var p = Pad(w, h)
-        for y in 0 ..< shore { for x in 0 ..< w { p.set(x, y, ramp(dusk, y, shore, x, y)) } }
+        for y in 0 ..< shore { for x in 0 ..< w { p.set(x, y, ramp(dusk, y, shore)) } }
         p.disc(sun, shore - 3, 11, 16)
         for x in 0 ..< w {
             let up = [2, 3, 3, 2, 1, 1, 2, 4, 3, 1, 1][x % 11]
@@ -263,7 +261,7 @@ enum MuralArt {
         for y in shore ..< h {
             for x in 0 ..< w {
                 let glint = abs(x - sun) * 3 < 15 - (y - shore) && (x + y) % 2 != 0
-                p.set(x, y, glint ? 15 : ramp(water, y - shore, h - shore, x, y))
+                p.set(x, y, glint ? 15 : ramp(water, y - shore, h - shore))
             }
         }
         p.outline(1)
@@ -273,7 +271,7 @@ enum MuralArt {
     private static func pines(_ lots: Lots) -> Pad {
         let w = 42, h = 30
         var p = Pad(w, h)
-        for y in 0 ..< h { for x in 0 ..< w { p.set(x, y, ramp(night, y, h, x, y)) } }
+        for y in 0 ..< h { for x in 0 ..< w { p.set(x, y, ramp(night, y, h)) } }
         for _ in 0 ..< 14 {
             let x = Int(lots() * Double(w)), y = Int(lots() * 14)
             p.set(x, y, 0)
@@ -290,11 +288,14 @@ enum MuralArt {
         return p
     }
 
-    /// The home side on a Saturday: the stands in scarlet, black and white, the field mown in stripes.
+    /// The home side on a Saturday: the stands in scarlet, tier on tier, a block of visitors in white, the field mown in stripes.
     private static func stadium(_ lots: Lots) -> Pad {
-        let w = 72, h = 40, crowd: [UInt8] = [2, 2, 2, 11, 0, 1, 31]
+        let w = 72, h = 40
         var p = Pad(w, h)
-        for y in 0 ..< h { for x in 0 ..< w { p.set(x, y, pick(crowd, lots)) } }
+        p.rect(0, 0, w, h, 2)
+        p.ring(2, 2, w - 4, h - 4, 11)
+        p.ring(5, 5, w - 10, h - 10, 11)
+        p.rect(10 + Int(lots() * 40), 0, 9, 5, 0)
         for x in 7 ..< w - 7 { p.rect(x, 7, 1, h - 14, ((x - 7) >> 2) & 1 == 1 ? 4 : 17) }
         p.rect(7, 7, 7, h - 14, 2)
         p.rect(w - 14, 7, 7, h - 14, 2)
@@ -549,27 +550,4 @@ enum MuralArt {
         ]
         return all
     }()
-
-    // MARK: Flags.
-
-    /// Open ground is never empty: it is somebody's flag. Each pattern runs across the whole board and has no
-    /// edge of its own, so a flag is as large, and as ragged, as the ground its painters hold.
-    static let flags: [(name: String, at: (_ x: Int, _ y: Int) -> UInt8)] = [
-        ("Scarlet", { x, y in (x + y) % 12 < 3 ? 11 : 2 }),
-        ("Dusk", { x, y in ramp([27, 26, 29, 10, 13, 15], y % 60, 60, x, y) }),
-        ("Night", { x, y in (x * 7 + y * 13) % 89 == 0 ? 16 : (x * 5 + y * 11) % 97 == 0 ? 24 : 23 }),
-        ("Checker", { x, y in ((x >> 2) + (y >> 2)) % 2 == 1 ? 1 : 0 }),
-        ("River", { x, y in
-            let wave = (y + [0, 1, 2, 2, 1, 0][x % 6]) % 7
-            return wave == 0 ? 19 : wave == 1 ? 21 : 3
-        }),
-        ("Hearts", { x, y in
-            let i = (x + y / 8 % 2 * 4) % 8, line: [UInt8] = [0b0101_0000, 0b1111_1000, 0b1111_1000, 0b0111_0000, 0b0010_0000, 0, 0, 0]
-            return line[y % 8] & (128 >> UInt8(i)) != 0 ? 0 : 28
-        }),
-        ("Rainbow", { _, y in [2, 14, 15, 4, 22, 27][y / 4 % 6] }),
-        ("Lawn", { x, y in (x * 11 + y * 7) % 53 == 0 ? 16 : (x >> 3) % 2 == 1 ? 4 : 18 }),
-        ("Gold", { x, y in (x + y * 2) % 8 < 2 ? 13 : 15 }),
-        ("Brick", { x, y in y % 4 == 3 || (x + (y >> 2) % 2 * 4) % 8 == 7 ? 31 : 11 }),
-    ]
 }
