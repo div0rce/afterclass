@@ -237,7 +237,9 @@ await part('the ride to the room', async () => {
 const taken = [];
 const bytes = (name) => { try { return readFileSync(path.join(OUT, `${name}.png`)); } catch { return Buffer.from(name); } };
 const twin = (screen, file) => taken.find((one) => one.screen === screen && bytes(one.file).equals(bytes(file)))?.file;
-for (const { name, screen, as, more = [], first, asks, wait = SCREEN } of all) {
+/** The account is asked for before any screen's own things, so the Daily waits for the Daily's own question. */
+const OWN = { '/daily': 'GET /api/v1/daily ' };
+for (const { name, screen, as, more = [], first, asks = OWN[screen], wait = SCREEN } of all) {
   const file = `${inSwift(screen) ? 'swift' : 'web'}-${name}`;
   if (!wanted(file)) continue;
   const views = asked(SLOT);

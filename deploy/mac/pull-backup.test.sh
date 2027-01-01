@@ -12,6 +12,7 @@ stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" > "$T/stub/$1"; chmod +x "$T/st
 # ssh runs the command as the host would, from the host's home. An "answer" file replaces what it says.
 stub ssh 'echo "ssh $*" >> "$LOG"
 [ ! -f "'"$T"'/away" ] || exit 255
+[ ! -f "'"$T"'/hang" ] || exec sleep 30
 if [ -f "'"$T"'/answer" ]; then cat "'"$T"'/answer"; exit 0; fi
 export HOME="'"$T"'/host"
 case "${*: -1}" in cat*) if [ -f "'"$T"'/cut" ]; then bash -c "${*: -1}" | head -c 1000; exit 0; fi ;; esac
@@ -94,6 +95,20 @@ echo 'SSH_HOST=home' > "$D/settings"; for n in $before; do age "$D/$n.dump.enc" 
 is "a month without the host keeps the old copies" "$rc $(kept)" "1 $before"
 run run
 is "and the first good one after it removes what is past three weeks" "$rc $(kept)" "0 quad-20270106-033000 "
+before=$(kept)
+
+dump 20270108-033000; touch "$T/hang"; SECONDS=0
+AFTERCLASS_BACKUP_SECONDS=2 run run --now; rm "$T/hang"
+is "a host that stops answering is given up on, and the lock goes" "$rc $(says 'did not answer') $((SECONDS < 20)) $(count .lock)" "1 1 1 0"
+bash -c 'sleep 30; :' pull-backup.sh & going=$!
+mkdir "$D/.lock"; echo "$going" > "$D/.lock/pid"; age "$D/.lock" 5; run run --now
+is "a run still going keeps its lock, however old" "$rc $(says 'another run is going') $(kept)" "0 1 $before"
+kill "$going"; wait "$going" 2> /dev/null || true; run run --now
+is "the lock of one that died does not" "$rc $(kept)" "0 quad-20270106-033000 quad-20270108-033000 "
+mkdir "$D/.lock"; dump 20270110-033000; run run --now
+is "a lock that names no run stands for an hour" "$rc $(says 'another run is going')" "0 1"
+age "$D/.lock" 2; run run --now
+is "and then goes" "$rc $(kept) $(count .lock)" "0 quad-20270108-033000 quad-20270110-033000  0"
 before=$(kept)
 
 run uninstall

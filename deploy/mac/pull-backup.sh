@@ -64,10 +64,13 @@ settings() {
   . "$D/settings"
   [ -n "${SSH_HOST:-}" ] || fail "SSH_HOST is not set"
 }
+# A command that stops answering is ended, so the job can try again and a failure is told. macOS has no `timeout`.
+MAX_SECONDS="${AFTERCLASS_BACKUP_SECONDS:-600}"
+bounded() { perl -e 'alarm shift; exec @ARGV or exit 127' "$MAX_SECONDS" "$@"; }
 host() {
   local config=()
   [ ! -f "$D/ssh_config" ] || config=(-F "$D/ssh_config")
-  ssh ${config[@]+"${config[@]}"} -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "$SSH_HOST" "$1" < /dev/null
+  bounded ssh ${config[@]+"${config[@]}"} -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$SSH_HOST" "$1" < /dev/null
 }
 
 run() {
@@ -75,11 +78,19 @@ run() {
   local last meta name size sum out part="$D/unfinished"
   last=$(newest)
   if [ "${1:-}" != --now ] && [ -n "$last" ] && [ "$(age_hours "$last")" -lt "$EVERY_HOURS" ]; then return 0; fi
-  # Two at once would write one file. A lock older than an hour is a run that died.
-  [ ! -d "$D/.lock" ] || [ "$(age_hours "$D/.lock")" -lt 1 ] || rmdir "$D/.lock"
-  mkdir "$D/.lock" 2> /dev/null || { say "another run is going"; return 0; }
-  trap 'rmdir "$D/.lock" 2> /dev/null || true' EXIT
-  [ -z "${READY:-}" ] || bash -c "$READY" > /dev/null 2>&1 || fail "the way to the host needs a sign-in"
+  # Two at once would write one file. The lock of a run that is still going stands however old it is; one left by
+  # a run that died goes, at once when it names that run, or after an hour when it names none.
+  local lock="$D/.lock" pid
+  if [ -d "$lock" ]; then
+    pid=$(cat "$lock/pid" 2> /dev/null || true)
+    if [ -n "$pid" ]; then
+      case "$(ps -p "$pid" -o command= 2> /dev/null || true)" in *pull-backup.sh*) ;; *) rm -rf "$lock" ;; esac
+    elif [ "$(age_hours "$lock")" -ge 1 ]; then rm -rf "$lock"; fi
+  fi
+  mkdir "$lock" 2> /dev/null || { say "another run is going"; return 0; }
+  trap 'rm -rf "$D/.lock"' EXIT
+  echo $$ > "$lock/pid"
+  [ -z "${READY:-}" ] || bounded bash -c "$READY" > /dev/null 2>&1 || fail "the way to the host needs a sign-in"
   [ -n "$(key || true)" ] || fail "the key is not in the keychain"
 
   meta=$(host 'cd ~/quad/backups && f=$(ls -1 quad-*.dump | sort | tail -1) && echo "$f $(stat -c %s "$f") $(sha256sum "$f" | cut -d" " -f1)"') || fail "the host did not answer"
