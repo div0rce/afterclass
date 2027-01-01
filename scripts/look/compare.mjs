@@ -69,7 +69,7 @@ function declared() {
 }
 
 // ---- Two pictures, pixel by pixel (in the browser the suite already has, so no new dependency) --------
-async function differ(browser) {
+export async function differ(browser) {
   const page = await browser.newPage();
   return {
     close: () => page.close(),
@@ -101,9 +101,19 @@ async function differ(browser) {
           g.putImageData(mark, 0, 0);
           return { pixels, resized: one.width !== two.width || one.height !== two.height, was: `${one.width}x${one.height}`, now: `${two.width}x${two.height}`, picture: pixels > 0 ? out.toDataURL('image/png') : null };
         },
-        { a: `data:image/png;base64,${readFileSync(a).toString('base64')}`, b: `data:image/png;base64,${readFileSync(b).toString('base64')}`, channel: CHANNEL },
+        { a: `data:image/png;base64,${a.toString('base64')}`, b: `data:image/png;base64,${b.toString('base64')}`, channel: CHANNEL },
       ),
   };
+}
+
+/**
+ * Whether two pictures show the same thing: no pixel is further off than the verdict counts. Chromium rounds the soft edge
+ * of a letter two ways when the words beside it are painted again, so the same page is not always the same bytes (Jan 1).
+ */
+export async function samePicture(pictures, a, b) {
+  if (a.equals(b)) return true;
+  const { pixels, resized } = await pictures.compare(a, b);
+  return pixels === 0 && !resized;
 }
 
 const escape = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -158,8 +168,9 @@ async function main() {
       }
       const a = path.join(baseDir, was.file);
       const b = path.join(headDir, now.file);
-      if (readFileSync(a).equals(readFileSync(b))) continue;
-      const diff = await pictures.compare(a, b);
+      const [old, fresh] = [readFileSync(a), readFileSync(b)];
+      if (old.equals(fresh)) continue;
+      const diff = await pictures.compare(old, fresh);
       if (diff.pixels < PIXELS && !diff.resized) continue;
       const change = meant(now.path);
       copyFileSync(a, path.join(reportDir, `${id}.before.png`));

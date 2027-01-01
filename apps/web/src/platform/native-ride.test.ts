@@ -77,6 +77,16 @@ describe('the bus ride in the iPhone app', () => {
     expect(run.indexOf("'-rehearse-walk'")).toBeLessThan(run.indexOf('of all) {'));
     expect(run).toMatch(/const shoot = \([^\n]*=> part\(name, async/);
     expect(run.split('async function part(')[1]?.split('\n}')[0]).toMatch(/try \{ await take\(\); \} catch \(error\) \{[^]*bad\.push\(/);
+    // Every picture waits for the app's first question, and one with a question of its own for that one too; a phone that never asks still fails.
+    const shot = run.split('const shoot = ')[1]?.split('\n});')[0] ?? '';
+    expect(shot).toContain('const waiting = () => asked() === before || (asks && asked(asks) === wanted);');
+    expect(shot.indexOf('waiting() && Date.now() < end')).toBeGreaterThan(shot.indexOf('await sleep(wait)'));
+    expect(shot.indexOf('waiting() && Date.now() < end')).toBeLessThan(shot.indexOf("'screenshot'"));
+    expect(shot).toMatch(/if \(asked\(\) === before\) bad\.push\(/);
+    // The account's question comes first on every screen: the Daily has to have asked its own (DailyRoom does so whoever plays).
+    expect(run).toContain("const OWN = { '/daily': 'GET /api/v1/daily ' };");
+    expect(run).toContain('asks = OWN[screen]');
+    expect(swift('Daily')).toContain('API.shared.get("/api/v1/daily")');
     // One phone awake at a time: the one before is put away as the next is woken.
     expect(run.split('function turn(phone)')[1]?.split('\n}')[0]).toMatch(/simctl\('shutdown', up\);[^]*'bootstatus', phone, '-b'/);
     expect(readFileSync(file('../../../../scripts/ios/pictures.sh'), 'utf8')).not.toContain('simctl bootstatus');

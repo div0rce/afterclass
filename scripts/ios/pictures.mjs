@@ -165,8 +165,10 @@ const shoot = (phone, name, wait, { as = session, first, asks }, ...words) => pa
   await first?.();
   simctl('launch', phone, BUNDLE, '-rehearse-session', as, ...words);
   await sleep(wait);
-  // A slow Mac may not have come to the screen's own question yet: it is the question that says the screen is up.
-  for (const end = Date.now() + 45000; asks && asked(asks) === wanted && Date.now() < end;) await sleep(500);
+  // A slow Mac may not have drawn the app yet, or not have come to the screen's own question: it is the question that says the
+  // screen is up (Dec 30: the Daily's result was a bare screen, taken before the app had asked for anything).
+  const waiting = () => asked() === before || (asks && asked(asks) === wanted);
+  for (const end = Date.now() + 45000; waiting() && Date.now() < end;) await sleep(500);
   // One with a moment of its own (a clock that is running, a cheer on Quad's board) is taken at that moment.
   if (wait === SCREEN && !name.includes('canvas')) await quiet();
   const file = path.join(OUT, `${name}.png`);
@@ -235,7 +237,9 @@ await part('the ride to the room', async () => {
 const taken = [];
 const bytes = (name) => { try { return readFileSync(path.join(OUT, `${name}.png`)); } catch { return Buffer.from(name); } };
 const twin = (screen, file) => taken.find((one) => one.screen === screen && bytes(one.file).equals(bytes(file)))?.file;
-for (const { name, screen, as, more = [], first, asks, wait = SCREEN } of all) {
+/** The account is asked for before any screen's own things, so the Daily waits for the Daily's own question. */
+const OWN = { '/daily': 'GET /api/v1/daily ' };
+for (const { name, screen, as, more = [], first, asks = OWN[screen], wait = SCREEN } of all) {
   const file = `${inSwift(screen) ? 'swift' : 'web'}-${name}`;
   if (!wanted(file)) continue;
   const views = asked(SLOT);

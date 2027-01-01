@@ -58,3 +58,8 @@ test('the jobs that open every page have room to finish on a slow runner', () =>
     assert.ok(Number(/timeout-minutes: (\d+)/.exec(job)[1]) >= least, `${name} is cut off before it can finish`);
   }
 });
+
+test('the iPhone app has time for all its pictures on a slow Mac', () => {
+  const pictures = readFileSync(new URL('../.github/workflows/ios-pictures.yml', import.meta.url), 'utf8');
+  assert.ok(Number(/timeout-minutes: (\d+)/.exec(pictures)[1]) >= 120, 'the pictures are cut off before the last is taken and kept');
+});

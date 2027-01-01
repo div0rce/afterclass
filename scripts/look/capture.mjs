@@ -21,6 +21,7 @@ import { chromium } from 'playwright';
 import { howTosSeen } from '../how-tos.mjs';
 import { addresses, countsFirst, pages, partsFor, pictureName, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
+import { differ, samePicture } from './compare.mjs';
 import { UNDRAWN, steadyShot } from './drawn.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
@@ -115,7 +116,7 @@ async function shoot(page, name, facts, missingPictures) {
     return page.screenshot(options);
   };
   await liftTheMouse(page);
-  const { shot, steady } = await steadyShot(take, () => sleep(250));
+  const { shot, steady } = await steadyShot(take, () => sleep(250), { alike: (a, b) => samePicture(pictures, a, b) });
   await letGo(page);
   writeFileSync(path.join(OUT, file), shot);
   // An <img>, an SVG <image> and a CSS background alike: whatever was asked for and did not arrive as a picture.
@@ -175,6 +176,7 @@ const pg = createRequire(new URL('../../packages/db/package.json', import.meta.u
 const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
 await db.connect();
+const pictures = await differ(browser);
 await holdsStill(browser); // the camera first: a fault of its own would look like a changed design
 let seedFailures = [];
 try {
