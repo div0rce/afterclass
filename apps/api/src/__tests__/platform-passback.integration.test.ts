@@ -107,7 +107,7 @@ describe('Pass It Back', () => {
         const view = (f as Extract<party.RoomFrame, { type: 'room' }>).room.game!.view as View;
         expect(view.you!.role).toBe(roleOf(me));
         // Any other role, a key or a brain that is not theirs would have to be in what is left.
-        const { you: _you, questions: _texts, ...rest } = view;
+        const rest = { ...view, you: null, questions: [] };
         expect(JSON.stringify(rest)).not.toMatch(/role|brain|snitch|saboteur|friend|cheater|"key"|"wrong"|"hard"/);
         expect(Object.keys(view.you!).sort()).toEqual(['brain', 'caught', 'edges', 'gift', 'left', 'paper', 'role', 'strikes', 'tas', 'things', 'vote', 'ways', 'work']);
         expect(JSON.stringify(f)).not.toContain(players[(i + 1) % 8]!.userId);

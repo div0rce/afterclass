@@ -237,7 +237,9 @@ function strikeAt(s: PassbackState, u: string): number | null {
 function handOn(s: PassbackState, from: string, things: readonly Slip[], seats: readonly string[]): void {
   const i = Math.max(0, seats.indexOf(from));
   const near = [...seats.slice(i + 1), ...seats.slice(0, i).reverse()].filter((u) => u !== from);
-  for (const { flew: _flew, ...t } of things) {
+  for (const held of things) {
+    const t = { ...held };
+    delete (t as { flew?: unknown }).flew;
     const to = near.find((u) => !caught(s, u) && desk(s, u).length < DESK) ?? (t.kind === 'note' ? undefined : (near.find((u) => !caught(s, u)) ?? near[0]));
     s.things = s.things.filter((x) => x.id !== t.id);
     if (to) s.things.push({ ...t, on: to, under: true });
@@ -567,8 +569,7 @@ export const passback: PartyGame<PassbackState> = {
     const held = desk(s, userId);
     s.table = { ...s.table, seats: before.filter((u) => u !== userId) };
     handOn(s, userId, held, before);
-    const { [userId]: _gone, ...rest } = s.sitters;
-    s.sitters = Object.fromEntries(Object.entries(rest).map(([u, x]) => [u, x.vote === userId ? { ...x, vote: null } : x]));
+    s.sitters = Object.fromEntries(Object.entries(s.sitters).filter(([u]) => u !== userId).map(([u, x]) => [u, x.vote === userId ? { ...x, vote: null } : x]));
     s.dark = s.dark.filter((u) => u !== userId);
     // The rows close up. A TA keeps to a phone that is still there and looks for the next one again.
     const tas = s.tas;
