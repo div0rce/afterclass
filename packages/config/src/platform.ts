@@ -48,8 +48,11 @@ export interface GameSeed {
    *
    * A duel is a head-to-head game (docs/DUELS.md): two players, a match a minute or two long, open at
    * any hour once it is on. It has no week and no release slot.
+   *
+   * An arcade game is a quick one that stands on the shelf beside the season: open at any hour once it
+   * is on, over in about two minutes, with no week and no release slot.
    */
-  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel';
+  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel' | 'arcade';
   /**
    * The week of the schedule a staged game is planned for (ADR-0031). The arcade lists it in that
    * week; the game still opens only when staff open it, and it never becomes the current game.
@@ -77,6 +80,10 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'valentine', slug: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.', week: 0, cadence: 'seasonal', path: '/valentine' },
   // Squirrels (docs/SQUIRRELS.md): the first head-to-head game. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'squirrels', slug: 'squirrels', name: 'SQUIRRELS', tagline: 'Guard your fries. Send squirrels.', week: 0, cadence: 'duel', path: '/squirrels' },
+  // Not on the List (docs/HOUSE.md): talk your way past a house's door. Off until an operator enables it.
+  { id: 'list', slug: 'list', name: 'NOT ON THE LIST', tagline: 'Talk your way into the party.', week: 0, cadence: 'arcade', path: '/list' },
+  // Last Bus (docs/LAST_BUS.md): the first solo game (docs/RUNS.md). Off until an operator enables it.
+  { id: 'bus', slug: 'bus', name: 'LAST BUS', tagline: 'Shove your way on.', week: 0, cadence: 'arcade', path: '/bus' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */

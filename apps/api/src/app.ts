@@ -66,6 +66,7 @@ import { createRps, makeRpsRoutes } from './platform/rps.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
 import { createBlackout, makeBlackoutRoutes } from './platform/blackout.js';
 import { createDuels, makeDuelRoutes } from './platform/duel.js';
+import { makeRunRoutes, sweepRuns } from './platform/runs.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
 import { createValentine, makeValentineRoutes } from './platform/valentine.js';
 import { makeDropsRoutes } from './platform/drops.js';
@@ -378,6 +379,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeDailyRoutes(platform, dailyGame));
     // Head-to-head games (docs/DUELS.md): each behind its game registry entry. Live matches tick inside the
     // route plugin; the listener deletes old finished matches each hour.
+    await app.register(makeRunRoutes(platform, (who, game) => {
+      if (contracts.isViewSurface(game)) sittings?.signal(who, { kind: 'did', surface: game, did: 'run.play' });
+    }));
     const duels = createDuels(platform, (who, game) => {
       if (contracts.isViewSurface(game)) sittings?.signal(who, { kind: 'did', surface: game, did: 'duel.play' });
     });
@@ -430,6 +434,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepFeed(events);
       await sweepSponsorShows(events);
       await sweepQuick(events);
+      await sweepRuns(events);
       await moments.sweep();
       await sweepRooms(events);
       await sweepDeletedAccounts(events);

@@ -65,6 +65,12 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
         { zone: 'Cook/Douglass', weekday: 'EE', weekend: 'WKND 2' },
       ],
     },
+    // Read 2027-01-01 from food.rutgers.edu/places-eat and the transportation office's bus pages.
+    words: {
+      buses: ['A', 'B', 'C', 'EE', 'F', 'H', 'LX', 'REXB', 'REXL'],
+      diningHalls: ['Busch Dining Hall', 'Livingston Dining Commons', 'Neilson Dining Hall', 'The Atrium'],
+      lastBus: 'Knight Mover',
+    },
   },
 ];
 

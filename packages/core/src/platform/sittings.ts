@@ -42,8 +42,8 @@ export const DID_ROUTES = [
   { method: 'POST', route: '/api/v1/shares', did: 'share', surface: 'invite' },
 ] as const satisfies ReadonlyArray<{ method: string; route: string; did: string; surface: ViewSurface; when?: string }>;
 
-/** Things done over a socket, which no finished request carries: the server signals them itself. */
-export const DID_LIVE = ['duel.play'] as const;
+/** Things done that no one route names: a match over a socket, and a solo run, whose route says which game. The server signals them itself. */
+export const DID_LIVE = ['duel.play', 'run.play'] as const;
 
 export type Did = (typeof DID_ROUTES)[number]['did'] | (typeof DID_LIVE)[number];
 

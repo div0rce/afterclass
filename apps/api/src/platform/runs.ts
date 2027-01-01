@@ -1,0 +1,132 @@
+// apps/api — solo games (docs/RUNS.md): a game one player plays alone for a score.
+//
+//   GET  /api/v1/runs/:game               whether it is open, the reader's best and today's board
+//   POST /api/v1/runs/:game               deal a run: an id and a seed
+//   POST /api/v1/runs/:game/:id { log }   finish it with what the player did; the answer is the score
+//
+// The phone never sends a score. It sends its touches, and the server plays the same seed with them
+// (`runs.judge` in @quad/core). A run is finished once, by the player it was dealt to, and never
+// sooner than it takes to play. A run that failed the check is not stored and its deal stays out.
+import { randomInt } from 'node:crypto';
+import type { FastifyPluginAsync } from 'fastify';
+import { bus, moments, platform as contracts, runs as rules } from '@quad/core';
+import { campusOffers, getTenantById } from '@quad/config';
+import { arcadeGameEnabled } from '@quad/config/games';
+import { body, fail, noStore, param, requireAccount, toCard } from './http.js';
+import { scored } from './moments.js';
+import type { Platform } from './platform.js';
+import { recordPlay } from './play.js';
+import { rank } from './ranking.js';
+import { campusZone } from './streaks.js';
+
+type Rules = rules.RunRules<unknown>;
+
+/** Every solo game, by its registry id. Adding one is a line here, its rules in @quad/core and its board in scores.ts. */
+export const RUN_RULES: Readonly<Record<string, Rules>> = {
+  // Nothing here looks inside a game's state, so each game's own type ends here.
+  bus: bus.RULES as unknown as Rules,
+};
+
+/** Players on today's short board. */
+const TOP = 5;
+/** The touches of a run are kept this long, for a score somebody questions. */
+export const LOG_DAYS = 7;
+const DAY_MS = 86_400_000;
+
+const isRun = (game: string): boolean => Object.hasOwn(RUN_RULES, game);
+export const runOpen = (game: string, tenantId: string): boolean => isRun(game) && arcadeGameEnabled(game) && campusOffers(tenantId, game);
+
+const REFUSED: Readonly<Record<rules.Refusal, string>> = {
+  early: 'That run ended sooner than it could have.',
+  late: 'That run was left too long to count.',
+  log: 'That run could not be read.',
+  version: 'The game changed while you were playing. Reload to play the new one.',
+  unfinished: 'That run was not finished.',
+};
+
+/** The timed pass: runs left open, and the touches of old ones. */
+export async function sweepRuns(platform: Platform): Promise<void> {
+  const now = platform.now().getTime();
+  await platform.repo.runs.sweep({ dealtBefore: new Date(now - 2 * rules.DEAL_MS), logsBefore: new Date(now - LOG_DAYS * DAY_MS) });
+}
+
+/** Today's best run of each player the campus's board may show, in order. */
+async function standing(platform: Platform, game: string, tenantId: string, day: string) {
+  const all = await platform.repo.runs.bests(tenantId, game, day);
+  const keys = await platform.repo.scores.eligible(tenantId, `${game}.best`, all.map((r) => r.id));
+  return rank(all.flatMap((r) => {
+    const key = keys.get(r.id);
+    return key ? [{ ...r, key }] : [];
+  }));
+}
+
+export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: string; userId: string }, game: string) => void = () => undefined): FastifyPluginAsync {
+  const { repo } = platform;
+  const reads = { preHandler: platform.limit('run-read', 120, 60) };
+  const deals = { preHandler: platform.limit('run-deal', 30, 60) };
+  // A log is a few kilobytes; the longest a game allows is well under this.
+  const sends = { preHandler: platform.limit('run-send', 30, 60), bodyLimit: 128 * 1024 };
+  const today = (tenantId: string): string => contracts.localDay(platform.now(), campusZone(tenantId));
+
+  return async (app) => {
+    app.get('/api/v1/runs/:game', reads, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const game = param(request, 'game');
+      if (!isRun(game)) return fail(reply, request, 404, 'NOT_FOUND', 'No such game.');
+      const { tenantId, userId } = account;
+      const day = today(tenantId);
+      const campus = getTenantById(tenantId);
+      const [best, ranked, hidden] = await Promise.all([repo.runs.best(userId, game, day), standing(platform, game, tenantId, day), repo.social.blockedWith(userId)]);
+      // A block hides two players from each other. Places stay as they are.
+      const shown = ranked.filter((r) => !hidden.has(r.id)).slice(0, TOP);
+      const cards = await repo.accounts.cards(shown.map((r) => r.id));
+      noStore(reply);
+      return reply.send({
+        open: runOpen(game, tenantId), best: best.ever, today: best.today, color: campus?.theme.primary ?? null, words: campus?.words ?? null,
+        top: shown.flatMap((r) => {
+          const card = cards.get(r.id);
+          return card ? [{ place: r.rank, player: toCard({ ...card, displayName: null }), score: r.score, you: r.id === userId }] : [];
+        }),
+      } satisfies rules.RunHome);
+    });
+
+    app.post('/api/v1/runs/:game', deals, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const game = param(request, 'game');
+      if (!runOpen(game, account.tenantId)) return fail(reply, request, 404, 'NOT_FOUND', "That game isn't open.");
+      const { version } = RUN_RULES[game] as Rules;
+      const seed = randomInt(1, rules.SEED_MAX);
+      const id = await repo.runs.deal({ tenantId: account.tenantId, userId: account.userId, game, seed, version, now: platform.now() });
+      noStore(reply);
+      return reply.status(201).send({ id, seed, version } satisfies rules.RunDeal);
+    });
+
+    app.post('/api/v1/runs/:game/:id', sends, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const game = param(request, 'game');
+      const { tenantId, userId } = account;
+      const run = isRun(game) ? await repo.runs.get(param(request, 'id'), userId) : null;
+      // A run dealt before the game was switched off still counts: it was open when they pressed Play.
+      if (!run || run.game !== game || run.tenantId !== tenantId) return fail(reply, request, 404, 'NOT_FOUND', 'No such run.');
+      if (run.finished) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
+      const now = platform.now();
+      const judged = rules.judge(RUN_RULES[game] as Rules, { seed: run.seed, version: run.version, beganMs: run.beganAt.getTime() }, body(request)['log'], now.getTime());
+      if ('refused' in judged) return fail(reply, request, 422, 'VALIDATION_ERROR', REFUSED[judged.refused], { reason: judged.refused });
+      const day = today(tenantId);
+      if (!(await repo.runs.finish({ id: run.id, userId, score: judged.score, ticks: judged.ticks, log: judged.log, day, now }))) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
+
+      const before = await repo.runs.best(userId, game, day, run.id);
+      await recordPlay(platform, { tenantId, userId, gameId: game, instanceId: game, key: `run:${run.id}`, score: 1, at: now });
+      // What others are left to beat is the best of the day: a poor run after a good one decides tries and leaves the good one up.
+      await scored(platform, { tenantId, userId, game, about: run.id, score: judged.score, min: Math.max(1, before.today ?? 1), play: {}, began: run.beganAt, expiresAt: new Date(now.getTime() + moments.DUEL_DAYS * DAY_MS), now });
+      onPlay({ tenantId, userId }, game);
+
+      const ranked = await standing(platform, game, tenantId, day);
+      noStore(reply);
+      return reply.send({ score: judged.score, before: before.ever, place: ranked.find((r) => r.id === userId)?.rank ?? null, of: ranked.length } satisfies rules.RunDone);
+    });
+  };
+}

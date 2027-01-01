@@ -68,6 +68,7 @@ model Tenant {
   valentineResults   ValentineResult[]
   duelRatings        DuelRating[]
   duelMatches        DuelMatch[]
+  soloRuns           SoloRun[]
 }
 
 model User {
@@ -250,6 +251,7 @@ model User {
   duelRatings       DuelRating[]
   duelSeatsA        DuelMatch[]          @relation("duelSeatA")
   duelSeatsB        DuelMatch[]          @relation("duelSeatB")
+  soloRuns          SoloRun[]
   rpsPredictions    RpsPrediction[]
   dailyRuns         DailyRun[]
   dailyVotes        DailyVote[]
@@ -3278,4 +3280,31 @@ model DuelMatch {
   @@index([seatA, finishedAt])
   @@index([seatB, finishedAt])
   @@map("duel_matches")
+}
+
+// Solo games (docs/RUNS.md). A row is one run: dealt with a seed, and finished once with the touches it
+// was played with and the score the server read off its own replay. The touches are dropped after a
+// week; the score stays, because the boards are read from these rows.
+model SoloRun {
+  id       String    @id @default(cuid())
+  tenantId String    @map("tenant_id")
+  userId   String    @map("user_id")
+  game     String
+  seed     BigInt
+  version  Int
+  beganAt  DateTime  @map("began_at")
+  endedAt  DateTime? @map("ended_at")
+  // The campus day it ended on, which is the day it counts for.
+  day      String?
+  score    Int?
+  ticks    Int?
+  log      Json?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, game, day, score])
+  @@index([userId, game, score])
+  @@index([beganAt])
+  @@map("solo_runs")
 }

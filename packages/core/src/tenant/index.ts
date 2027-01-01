@@ -55,6 +55,17 @@ export interface TenantConfig {
   readonly launch?: LaunchConfig;
   /** The campus buses, for the ride drawn on the way to a player's room. Absent: no bus is drawn. */
   readonly transit?: TransitConfig;
+  /** What people there call things. A game reads a name from here and never writes one down. Absent: the game uses plain words ("the bus"). */
+  readonly words?: CampusWords;
+}
+
+/** A campus's own names for the things every campus has. */
+export interface CampusWords {
+  /** The buses, as their signs read: six characters at most. */
+  readonly buses: readonly string[];
+  readonly diningHalls: readonly string[];
+  /** What the last bus of the night is called. */
+  readonly lastBus: string;
 }
 
 /** The route that reaches one part of campus soonest, as its sign reads. */

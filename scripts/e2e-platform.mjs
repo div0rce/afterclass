@@ -29,6 +29,7 @@
 //   Blackout: a player picks the campus they light, once, and the page shows the server's counts (when it is on)
 //   Squirrels, by keyboard (when it is on): a visitor's practice match, a student's match against the
 //   computer, and two students meeting, each with its result and what the server kept of it
+//   Last Bus, by keyboard (when it is on): a visitor's practice run, and a student's run the server scores
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -2515,7 +2516,7 @@ try {
     await signInQuietly(newcomerContext, `new${run}`);
     newcomer.on('pageerror', (err) => errors.push(String(err)));
     newcomer.setDefaultTimeout(10000);
-    for (const id of ['rps', 'squirrels']) await introduces(newcomer, id);
+    for (const id of ['rps', 'squirrels', 'bus']) await introduces(newcomer, id);
     // Today's game, pressed on the feed: its cards come before its clock, and their last key is the start.
     await go(newcomer, `${WEB}/feed`);
     const today = newcomer.locator('.fd-card[data-kind="today"] .fd-key');
@@ -3063,6 +3064,76 @@ try {
     await sleep(1000);
     check('a lobby that cannot be read leaves the result up', (await there.locator('.sq-verdict').count()) === 1, await text(there.locator('.sq')));
     await device.close();
+  }
+
+  // ---- Last Bus: a visitor practises, and a student's run is scored by the server (docs/LAST_BUS.md) ----------
+  const busHome = await playerContext.request.get(`${WEB}/api/v1/runs/bus`);
+  if (!busHome.ok() || !(await busHome.json()).open) {
+    check('Last Bus is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"bus":{"enabled":true}} on the API and the web app');
+  } else {
+    const nth = async (p) => Number((await text(p.locator('.lb-plate--end b'))).split('/')[0]);
+    // Shove one way, and squeeze when the page says to, until `done`. One key a turn: of two inside one frame
+    // the page keeps the newer, and a slow machine draws few frames.
+    const push = async (p, key, done, ms) => {
+      for (const end = Date.now() + ms; Date.now() < end; ) {
+        if (await done()) return true;
+        await p.keyboard.press((await p.locator('.lb-stage').getAttribute('data-cue')) === 'tap' ? 'Space' : key);
+        await sleep(60);
+      }
+      return false;
+    };
+    const visitorContext = await browser.newContext({ viewport: SIZES.phone });
+    const visitor = await visitorContext.newPage();
+    visitor.on('pageerror', (e) => errors.push(`last bus visitor: ${e.message}`));
+    const asked = [];
+    visitor.on('request', (r) => { if (r.url().includes('/api/v1/runs')) asked.push(`${r.method()} ${r.url()}`); });
+    await go(visitor, `${WEB}/bus`);
+    await shots(visitor, 'last-bus-lobby');
+    check('a visitor is told a run is practice', (await text(visitor.locator('.lb-foot'))).includes('practice'));
+    await visitor.getByRole('button', { name: 'Play', exact: true }).click();
+    const cue = () => visitor.locator('.lb-stage').getAttribute('data-cue');
+    check('a run asks for the first shove', (await until(cue, (c) => c === 'shove')) === 'shove');
+    check('and stops asking once there has been one', await push(visitor, 'ArrowUp', async () => (await cue()) !== 'shove', 5000));
+    await shots(visitor, 'last-bus-run');
+    await visitor.getByRole('button', { name: 'Quit' }).click();
+    await visitor.getByRole('button', { name: 'Sure?' }).click();
+    check('quitting is the lobby again, and a visitor sent the server nothing', (await visitor.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false)) && asked.length === 0, asked.join(' '));
+    await visitorContext.close();
+
+    // Every run here is dealt a crowd that shoving straight at the doors gets through, and the server scores that one.
+    const dealing = (url) => url.pathname === '/api/v1/runs/bus';
+    await page.route(dealing, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const response = await route.fetch();
+      const deal = await response.json();
+      await sql('UPDATE solo_runs SET seed = 148 WHERE id = $1', [deal.id]);
+      return route.fulfill({ response, json: { ...deal, seed: 148 } });
+    });
+    await go(page, `${WEB}/bus`);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.locator('.lb-plate--end b').filter({ hasText: '1/5' }).waitFor();
+    const over = async () => (await page.locator('.lb-over').count()) > 0;
+    // When the keys land is up to the machine, so a near miss is played again, as a player would.
+    let tries = 1;
+    for (; tries <= 3; tries += 1) {
+      await push(page, 'ArrowUp', async () => (await over()) || (await nth(page)) > 1, 40000);
+      if (!(await over())) break;
+      await page.getByRole('button', { name: 'Again' }).click();
+      await page.locator('.lb-plate--end b').filter({ hasText: '1/5' }).waitFor();
+    }
+    check('shoving toward the doors catches the first bus', tries <= 3 && (await nth(page)) === 2, `run ${tries}`);
+    check('and walking away from the next one ends the run', await push(page, 'ArrowDown', over, 40000));
+    const place = await until(() => text(page.locator('.lb-place')), (t) => t.includes('today'), 10000);
+    const kept = await json(playerContext, '/api/v1/runs/bus');
+    const scored = Number((await page.locator('.lb-score').evaluate((el) => el.firstChild.textContent)).replace(/,/g, ''));
+    check("the score on the page is the one the server worked out, with today's place", scored > 0 && kept.best === scored && place === '1st of 1 today', `${scored} ${JSON.stringify(kept)} ${place}`);
+    check('the result offers another run and nothing to buy', (await page.locator('.lb-over a').count()) === 0 && (await page.locator('.lb-over button').allTextContents()).join(' ') === 'Again Done');
+    await shots(page, 'last-bus-result');
+    await page.getByRole('button', { name: 'Done' }).click();
+    check("the run is on today's board", (await text(page.locator('.lb-board li[data-you] strong'))) === scored.toLocaleString('en-US'));
+    const board = await json(playerContext, '/api/v1/scores?board=bus.best&scope=university&period=week');
+    await page.unroute(dealing);
+    check('and on the scores page', board.rows.length === 1 && board.rows[0].score === scored, JSON.stringify(board.rows));
   }
 
   // ---- The shop deal calculator: the answer and the email follow the controls (docs/SPONSORS.md §8.3) -----
