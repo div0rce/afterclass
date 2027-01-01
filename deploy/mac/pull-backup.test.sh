@@ -17,7 +17,8 @@ case "${*: -1}" in cat*) if [ -f "'"$T"'/cut" ]; then bash -c "${*: -1}" | head 
 bash -c "${*: -1}"'
 stub security 'case "$1" in
   find-generic-password) cat "'"$T"'/key" 2> /dev/null ;;
-  add-generic-password) echo "${*: -1}" > "'"$T"'/key" ;;
+  -i) read -r line; echo "${line##* }" > "'"$T"'/key" ;;
+  *) echo "security $*" >> "$LOG"; exit 1 ;;
 esac'
 stub launchctl 'echo "launchctl $*" >> "$LOG"'
 stub osascript 'echo "notified" >> "$LOG"'

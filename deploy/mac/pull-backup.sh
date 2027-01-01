@@ -11,6 +11,7 @@
 # without a question; READY, optionally, a command that fails when a sign-in is needed first.
 set -euo pipefail
 umask 077
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" # launchd gives a short one, and the way to the host may need cloudflared
 D="${AFTERCLASS_BACKUP_DIR:-$HOME/Library/Application Support/Afterclass Backups}"
 KEEP=2                 # copies that stay
 EVERY_HOURS=44         # under two days, so a check that comes a little early still counts
@@ -44,11 +45,12 @@ fail() {
 }
 # The key is made by install and lives in the login keychain only: not in the folder, not on the host.
 key() { security find-generic-password -s "$SERVICE" -w 2> /dev/null; }
-# It goes in on a file descriptor, never on a command line that ps shows.
+# It goes in through a pipe: never on a command line that ps shows, nor in a file (bash 3.2 makes one
+# for a here-string).
 crypt() {
   local k; k=$(key) || return 1
   [ -n "$k" ] || return 1
-  "$OPENSSL" enc "$@" -aes-256-cbc -pbkdf2 -iter 300000 -salt -pass fd:3 3<<< "$k"
+  "$OPENSSL" enc "$@" -aes-256-cbc -pbkdf2 -iter 300000 -salt -pass fd:3 3< <(printf '%s\n' "$k")
 }
 sha() { shasum -a 256 | cut -d' ' -f1; }
 
@@ -108,7 +110,8 @@ status() {
 install() {
   local plist="$HOME/Library/LaunchAgents/$JOB.plist"
   settings
-  [ -n "$(key || true)" ] || security add-generic-password -a "$USER" -s "$SERVICE" -w "$("$OPENSSL" rand -hex 32)"
+  [ -n "$(key || true)" ] || printf 'add-generic-password -a "%s" -s "%s" -w %s\n' "$USER" "$SERVICE" "$("$OPENSSL" rand -hex 32)" | security -i
+  [ -n "$(key || true)" ] || fail "the key did not go into the keychain"
   [ "$0" -ef "$D/pull-backup.sh" ] || cp "$0" "$D/pull-backup.sh"
   chmod 700 "$D/pull-backup.sh"
   mkdir -p "$HOME/Library/LaunchAgents"
