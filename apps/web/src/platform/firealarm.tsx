@@ -6,6 +6,7 @@
 import './firealarm.css';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from 'react';
 import { party } from '@quad/core';
+import { Name } from './party-name';
 import { feel, play } from './feed-juice';
 import { feel as buzz } from './native';
 import { useServerNow } from './passback-clock';
@@ -277,7 +278,7 @@ export function FirealarmEnding({ room, last }: { readonly room: Pick<Room, 'mem
       <ol>
         {end.order.slice(1).map((h, i) => (
           <li key={h}>
-            <span className="gk-name">@{h}</span>
+            <span className="gk-name"><Name of={`@${h}`} /></span>
             <b>{i + 2}</b>
           </li>
         ))}

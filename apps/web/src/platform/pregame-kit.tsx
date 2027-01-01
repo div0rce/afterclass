@@ -5,6 +5,7 @@
 import './pregame-kit.css';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement, type ReactNode } from 'react';
 import type { party } from '@quad/core';
+import { Name } from './party-name';
 import { Avatar } from './pixels';
 import { useServerNow } from './passback-clock';
 
@@ -74,7 +75,7 @@ export function People({ room, people, onPick, label, size = 48, refs, marked }:
         const body = (
           <>
             <Face room={room} handle={p.handle} size={size} />
-            <span className="gk-name">{calls(p.handle, you)}</span>
+            <span className="gk-name"><Name of={calls(p.handle, you)} /></span>
             {p.note}
           </>
         );
@@ -205,7 +206,7 @@ export function Scores({ room, title, rows }: { readonly room: Pick<Room, 'membe
       <ol>
         {rows.map((r) => (
           <li key={r.handle} data-first={first.includes(r)}>
-            <span className="gk-name">@{r.handle}</span>
+            <span className="gk-name"><Name of={`@${r.handle}`} /></span>
             {r.note ? <span className="gk-end-note">{r.note}</span> : null}
             <b>{r.score}</b>
           </li>

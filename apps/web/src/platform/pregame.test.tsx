@@ -10,6 +10,7 @@ import { BUZZ_SAYS, holdBuzzes } from './native';
 import { dummy, stepAt, verdict } from './noise';
 import { lineFor as courtLine } from './ontrial';
 import { ENDINGS, GAME_NAMES, SCREENS, startLabel } from './party';
+import { Name } from './party-name';
 import { aimAt, seconds, wonBy, type Room } from './pregame-kit';
 import { lineAt, sideBySide } from './readroom';
 import { nightName, onDesk, togo } from './snitch';
@@ -32,6 +33,17 @@ const on = (id: string, state: unknown, who: string | null): string => {
 };
 /** The words a person reads, without the drawings. */
 const words = (html: string): string => html.replaceAll(/<svg[\s\S]*?<\/svg>/g, '').replaceAll(/<[^>]+>/g, ' ').replaceAll('&#x27;', "'").replaceAll(/\s+/g, ' ');
+
+it('a long name is cut in the middle, so two that differ only at the end stay apart', () => {
+  const html = (of: string): string => renderToStaticMarkup(<Name of={of} />);
+  expect(html('@walkthrough')).toBe('<span class="pty-cut"><span>@walkthr</span><span>ough</span></span>');
+  expect(html('@walkthrough2')).toBe('<span class="pty-cut"><span>@walkthro</span><span>ugh2</span></span>');
+  expect(['you', '@ana', 'Computer'].map(html)).toEqual(['you', '@ana', 'Computer']);
+  // The end is the part that never gives way.
+  const css = readFileSync(new URL('./party.css', import.meta.url), 'utf8');
+  expect(css).toMatch(/\.pty-cut > :last-child \{\s*flex: none;/);
+  expect(css).toMatch(/\.pty-cut > :first-child \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/);
+});
 
 describe('every pregame game', () => {
   it.each(PREGAME)('%s has a screen, an ending and a name, and draws for a player and for somebody watching', (id) => {

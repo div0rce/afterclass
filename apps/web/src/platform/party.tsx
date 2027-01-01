@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Form
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { party } from '@quad/core';
+import { Name } from './party-name';
 import { api, useApi } from './api';
 import { setPref, usePref } from './feed-juice';
 import { DueEnding, DueScreen } from './due';
@@ -145,7 +146,7 @@ function Phone({ member, taken, seat, count, you, waving, onPress, label }: { re
         </span>
         {member.host ? <Sprite name="crown" size={16} className="pty-crown" /> : null}
       </span>
-      <span className="pty-handle">{you ? 'you' : `@${member.handle}`}</span>
+      <span className="pty-handle"><Name of={you ? 'you' : `@${member.handle}`} /></span>
     </>
   );
   return (
@@ -350,7 +351,7 @@ export function Ended({ last, room = { members: [] } }: { readonly last: NonNull
       {last.results.map((r) => (
         <li key={r.handle} data-place={r.place}>
           <span className="pty-place">{r.place}</span>
-          <span className="pty-who">@{r.handle}</span>
+          <span className="pty-who"><Name of={`@${r.handle}`} /></span>
           <span className="pty-score">{r.score}</span>
         </li>
       ))}

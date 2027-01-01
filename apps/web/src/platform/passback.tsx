@@ -9,6 +9,7 @@
 import './passback.css';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
 import { party } from '@quad/core';
+import { Name } from './party-name';
 import { feel } from './feed-juice';
 import { left, useServerNow } from './passback-clock';
 
@@ -120,7 +121,7 @@ function Seats({ view, you, mark, onPick, label }: { readonly view: View; readon
         const body = (
           <>
             <span className="psb-seat-phone" />
-            <span className="psb-seat-name">{mine ? 'you' : `@${s.handle}`}</span>
+            <span className="psb-seat-name"><Name of={mine ? 'you' : `@${s.handle}`} /></span>
           </>
         );
         return (
@@ -533,7 +534,7 @@ export function PassbackEnding({ last }: { readonly last: NonNullable<Room['last
         {end.sitters.map((s) => (
           <li key={s.handle} data-role={s.role} data-caught={s.caught}>
             <b className="psb-right">{s.caught ? 'Out' : s.right}</b>
-            <span className="psb-seat-name">@{s.handle}</span>
+            <span className="psb-seat-name"><Name of={`@${s.handle}`} /></span>
             <span className="psb-role">{ROLES[s.role].short}</span>
           </li>
         ))}

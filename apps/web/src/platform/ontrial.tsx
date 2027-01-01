@@ -5,6 +5,7 @@
 import './ontrial.css';
 import { useEffect, useRef, type ReactElement } from 'react';
 import { party } from '@quad/core';
+import { Name } from './party-name';
 import { feel } from './feed-juice';
 import { Countdown, Face, Scores, calls, wonBy, type Move, type Room } from './pregame-kit';
 
@@ -40,7 +41,7 @@ function Court({ room, view }: { readonly room: Room; readonly view: View }): Re
     <div className="ot-court">
       <span className="ot-side" data-on={view.phase === 'roast'} data-won={view.verdict?.guilty === true}>
         <Face room={room} handle={view.roast} size={56} />
-        <span className="gk-name">{calls(view.roast, you)}</span>
+        <span className="gk-name"><Name of={calls(view.roast, you)} /></span>
       </span>
       <span className="ot-dock">
         <Face room={room} handle={view.accused} size={112} />
@@ -52,7 +53,7 @@ function Court({ room, view }: { readonly room: Room; readonly view: View }): Re
       </span>
       <span className="ot-side" data-on={view.phase === 'defend'} data-won={view.verdict?.guilty === false}>
         <Face room={room} handle={view.defend} size={56} />
-        <span className="gk-name">{calls(view.defend, you)}</span>
+        <span className="gk-name"><Name of={calls(view.defend, you)} /></span>
       </span>
       {view.verdict ? (
         <b className="ot-stamp" data-guilty={view.verdict.guilty} data-layout="free">

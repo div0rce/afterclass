@@ -145,6 +145,23 @@ export async function sweepRooms(platform: Platform): Promise<void> {
   }
 }
 
+async function countRoom(platform: Platform, account: { userId: string; tenantId: string }, key: string): Promise<void> {
+  try {
+    if (await platform.repo.accounts.isSynthetic(account.userId)) return;
+    await platform.repo.growth.count(contracts.localDay(platform.now(), campusZone(account.tenantId)), account.tenantId, ROOM_METRIC, key);
+  } catch (err) {
+    platform.warn('a room counter failed', err);
+  }
+}
+
+/** The player's own room, made with the starter set the first time anything needs it. */
+export async function openRoom(platform: Platform, account: { userId: string; tenantId: string }): Promise<RoomRow> {
+  const term = contracts.termOf(contracts.localDay(platform.now(), campusZone(account.tenantId))).label;
+  const { room, created } = await platform.repo.rooms.open({ userId: account.userId, tenantId: account.tenantId, term, starter: STARTER });
+  if (created) await countRoom(platform, account, 'opened');
+  return room;
+}
+
 export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
   const { repo } = platform;
   const read = { preHandler: platform.limit('room', 120, 60) };
@@ -155,14 +172,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
 
   const today = (tenantId: string, at: Date): string => contracts.localDay(at, campusZone(tenantId));
 
-  async function count(account: { userId: string; tenantId: string }, key: string): Promise<void> {
-    try {
-      if (await repo.accounts.isSynthetic(account.userId)) return;
-      await repo.growth.count(today(account.tenantId, platform.now()), account.tenantId, ROOM_METRIC, key);
-    } catch (err) {
-      platform.warn('a room counter failed', err);
-    }
-  }
+  const count = (account: { userId: string; tenantId: string }, key: string): Promise<void> => countRoom(platform, account, key);
 
   /**
    * The hit bar's "room setup": a third piece stood within seven days of joining. Written on the
@@ -322,10 +332,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
   /** The caller's own room, opened on first use with the starter set. Null for an account with no username yet. */
   async function mine(account: { userId: string; tenantId: string }): Promise<RoomRow | null> {
     if (!(await repo.accounts.cards([account.userId])).get(account.userId)) return null;
-    const term = contracts.termOf(today(account.tenantId, platform.now())).label;
-    const { room, created } = await repo.rooms.open({ userId: account.userId, tenantId: account.tenantId, term, starter: STARTER });
-    if (created) await count(account, 'opened');
-    return room;
+    return openRoom(platform, account);
   }
 
   /**

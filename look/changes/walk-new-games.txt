@@ -1,0 +1,3 @@
+# Small faults found by playing the new games signed in (asked for Jan 1): a long username in a party room is cut in
+# the middle, so @walkthrough and @walkthrough2 are told apart.
+/party/*

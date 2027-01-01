@@ -5,6 +5,7 @@
 import './readroom.css';
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { party } from '@quad/core';
+import { Name } from './party-name';
 import { feel } from './feed-juice';
 import { calls, Countdown, Face, Scores, wonBy, type Move, type Room } from './pregame-kit';
 
@@ -133,7 +134,7 @@ export function ReadroomScreen({ room, move }: { readonly room: Room; readonly m
       <div className="rr-top">
         <span className="rr-on">
           <Face room={room} handle={view.on} size={40} />
-          <span className="gk-name">{calls(view.on, room.you.handle)}</span>
+          <span className="gk-name"><Name of={calls(view.on, room.you.handle)} /></span>
         </span>
         <Countdown room={room} endsAt={view.endsAt} of={of} />
       </div>
@@ -171,8 +172,8 @@ function Two({ room, pair, line }: { readonly room: Pick<Room, 'members'>; reado
       </span>
       <p>
         <b>{line}</b>
-        <span className="gk-name">@{pair.a}</span>
-        <span className="gk-name">@{pair.b}</span>
+        <span className="gk-name"><Name of={`@${pair.a}`} /></span>
+        <span className="gk-name"><Name of={`@${pair.b}`} /></span>
       </p>
     </div>
   );

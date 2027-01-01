@@ -206,6 +206,24 @@ button.pty-tap {
   white-space: nowrap;
 }
 
+/* A name too long for its place is cut before its last letters, which are often all that tells two apart (party-name.tsx). */
+.pty-cut {
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: bottom;
+  white-space: pre;
+}
+
+.pty-cut > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pty-cut > :last-child {
+  flex: none;
+}
+
 /* Nine and more: smaller phones and shorter names, so twelve still lie side by side. */
 .pty-table[data-crowd='true'] .pty-phone {
   margin: -6px 0;
