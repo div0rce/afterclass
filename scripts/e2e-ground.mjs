@@ -43,6 +43,8 @@ export async function walkGround(t) {
     const size = page.viewportSize();
     for (const viewport of LOOKED_AT) {
       await page.setViewportSize(viewport);
+      // What is said at a fire follows it on the next frame that is drawn.
+      await page.evaluate(() => new Promise((resolve) => { window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)); }));
       const problems = await auditLayout(page);
       check(`common ground ${name} fits ${viewport.width}x${viewport.height}`, problems.length === 0, problems.slice(0, 3).join(' | '));
     }

@@ -78,7 +78,8 @@ export const GROUND = [
         clearing = spec;
         now = at({ sky, places: [{ place: spec.place ?? 'woods', most: 'both' }] });
         await page.reload();
-        await page.locator('.gr-place').waitFor({ timeout: 10000 });
+        await page.locator('.gr-turn').waitFor({ timeout: 10000 });
+        if ((await page.locator('.gr-place').count()) === 0) return; // a commit from before there were places
         await settle(page);
         await page.evaluate(() => {
           const still = globalThis.performance.now();
