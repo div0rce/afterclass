@@ -405,6 +405,16 @@ function Play({ room, children, onStop, onLeave }: { readonly room: View; readon
 
 type Phase = { readonly at: 'loading' } | { readonly at: 'door'; readonly door: party.RoomDoor } | { readonly at: 'in' } | { readonly at: 'gone'; readonly why: 'closed' | 'removed' | 'none' | 'off' } | { readonly at: 'error'; readonly message: string };
 
+/**
+ * What an answer about the room makes of the page. Null is no news and worth asking again: to somebody already
+ * in, a busy server or a dropped line says nothing about the room, and must not take the game off their phone.
+ */
+export function phaseFrom(res: Pick<Awaited<ReturnType<typeof api<Seen>>>, 'ok' | 'status' | 'data' | 'details' | 'message'>, inside: boolean): Phase | null {
+  if (res.ok && res.data) return res.data.in ? { at: 'in' } : { at: 'door', door: res.data.door };
+  if (res.status === 404) return { at: 'gone', why: res.details?.['reason'] === 'not_released' ? 'off' : 'none' };
+  return inside ? null : { at: 'error', message: res.message };
+}
+
 export function PartyRoom(): ReactElement {
   const { code: raw } = useParams<{ code: string }>();
   const code = party.readCode(raw);
@@ -425,24 +435,29 @@ export function PartyRoom(): ReactElement {
 
   const take = useCallback((next: View) => setRoom((have) => newer(have, next)), []);
 
-  // Read the room: inside it, at its door, or nowhere.
+  // Read the room: inside it, at its door, or nowhere. It goes by who is asking: the player's whole record is
+  // read anew at every glance at the phone, and a room is not.
+  const who = player?.card.handle;
+  const seat = useRef(false);
   useEffect(() => {
-    if (!player || !code) return undefined;
+    seat.current = phase.at === 'in';
+  }, [phase]);
+  useEffect(() => {
+    if (!who || !code) return undefined;
     let active = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
     void api<Seen>('GET', `/api/v1/party/rooms/${code}`).then((res) => {
       if (!active) return;
-      if (res.ok && res.data) {
-        if (res.data.in) {
-          take(res.data.room);
-          setPhase({ at: 'in' });
-        } else setPhase({ at: 'door', door: res.data.door });
-      } else if (res.status === 404) setPhase({ at: 'gone', why: res.details?.['reason'] === 'not_released' ? 'off' : 'none' });
-      else setPhase({ at: 'error', message: res.message });
+      const next = phaseFrom(res, seat.current);
+      if (res.ok && res.data?.in) take(res.data.room);
+      if (next) setPhase(next);
+      else again = setTimeout(() => setTurn((t) => t + 1), 5_000);
     });
     return () => {
       active = false;
+      clearTimeout(again);
     };
-  }, [player, code, take, turn]);
+  }, [who, code, take, turn]);
 
   // A locked phone lets go of the room, so the table sees it dark at once, and takes its seat again on waking.
   useEffect(() => {

@@ -190,7 +190,7 @@ button.pty-tap {
 }
 
 .pty-handle {
-  max-width: 88px;
+  max-width: min(88px, 22vw); /* a side seat's name ends inside the smallest phone */
   overflow: hidden;
   padding: 0 4px;
   border-radius: 4px;

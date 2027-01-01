@@ -30,8 +30,12 @@ function room(game, last = null, you = { host: true, playing: true }) {
   return { code: CODE, seq: now, now, you: { handle: 'lookactive', ...you }, members: MEMBERS, room: 12, games: [{ id: 'kitchen', minPlayers: 2, maxPlayers: 8 }], game: view ? { id: 'kitchen', n: 2, deadline: null, view } : null, last };
 }
 
+const FULL = Array.from({ length: 12 }, (_, i) => person(i % 2 ? `${'W'.repeat(22)}${10 + i}` : i ? `lookperson${10 + i}` : 'lookactive', { host: i === 0 }));
+
 const SCREENS = [
   ['a room of four', () => room(null)],
+  ['a room of six', () => ({ ...room(null), members: FULL.slice(0, 6) })],
+  ['a full room', () => ({ ...room(null), members: FULL })],
   ['after a night', () => room(null, ENDING)],
   ['who came where', () => room(null, PLACES)],
   ['your station', () => room({ phase: 'ready', round: 1, you: { counter: [], tool: [] } })],
@@ -46,11 +50,13 @@ const SCREENS = [
   ['watching', () => room({ you: null }, null, { host: false, playing: false })],
 ];
 
-/** An order nobody can read whole cannot be made, so no picture on a ticket may be cut, on the smallest phone either. */
-async function ticketsWhole(page, name) {
+/** On the smallest phone too: no name at the table runs off the screen, and no picture on a ticket is cut, since an order nobody can read whole cannot be made. */
+async function allWhole(page, name) {
   const size = page.viewportSize();
   for (const viewport of [{ width: 320, height: 568 }, size]) {
     await page.setViewportSize(viewport);
+    const off = await page.locator('.pty-handle').evaluateAll((names) => names.filter((name) => name.getBoundingClientRect().left < 0 || name.getBoundingClientRect().right > globalThis.innerWidth).map((name) => name.textContent));
+    if (off.length) throw new Error(`"${name}" at ${viewport.width} px runs off the screen with ${off.join(', ')}`);
     const cut = await page.locator('.kt-ticket').evaluateAll((tickets) =>
       tickets.filter((ticket) => {
         const wait = ticket.querySelector('.kt-wait').getBoundingClientRect();
@@ -83,7 +89,7 @@ export const PARTY = [
           throw new Error(`"${name}" was not drawn`);
         }
         await settle(page);
-        await ticketsWhole(page, name);
+        await allWhole(page, name);
         await shoot(name);
       }
       await page.getByRole('button', { name: 'Menu' }).click();
