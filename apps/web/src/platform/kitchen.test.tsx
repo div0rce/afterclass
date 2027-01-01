@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { character, party } from '@quad/core';
 import { KitchenEnding, KitchenScreen, clock, flickWay, foodName, hintFor, newsFor, settle, stage, tapMove } from './kitchen';
 import { FoodArt, ProblemArt, StationSign, StationTop } from './kitchen-art';
-import { ENDINGS, GAME_NAMES, SCREENS, gameOrder, startLabel } from './party';
+import { ENDINGS, Ended, GAME_NAMES, SCREENS, gameOrder, startLabel } from './party';
 
 const k = party.orderUp;
 type View = party.orderUp.KitchenView;
@@ -173,6 +173,11 @@ describe('the lobby after a night', () => {
   });
   it('says so when the kitchen made it', () => {
     expect(renderToStaticMarkup(<KitchenEnding last={last({ round: 5, served: 21 })} />)).toContain('All 5 rounds. 21 served.');
+  });
+  it('lists who came where only for a game without an ending of its own', () => {
+    expect(renderToStaticMarkup(<Ended last={last({})} />)).not.toContain('pty-results');
+    expect(renderToStaticMarkup(<Ended last={{ ...last({}), together: false }} />)).not.toContain('pty-results');
+    expect(renderToStaticMarkup(<Ended last={{ ...last({}), together: false, gameId: 'plain' }} />)).toContain('pty-results');
   });
   it('offers the same game again, after the ones not just played', () => {
     const games = [{ id: 'kitchen', minPlayers: 2, maxPlayers: 8 }, { id: 'other', minPlayers: 2, maxPlayers: 8 }];
