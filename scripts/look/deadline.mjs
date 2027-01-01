@@ -54,7 +54,7 @@ const round = (name, play) => ({
   walk: opened(async ({ page, shoot }) => {
     const { playWithMouse } = await import('../e2e-deadline.mjs');
     await answer(page, {});
-    await page.route('**/api/v1/runs/deadline/lookrun', (route) => route.fulfill({ json: { score: 720, before: 840, place: 2, of: 9 } }));
+    await page.route('**/api/v1/runs/deadline/lookrun', (route) => route.fulfill({ json: { score: 847, before: 840, place: 2, of: 9 } }));
     const pass = await held(page);
     // Nothing on this page waits on the network but the door, so a little time is enough to be let in.
     await page.goto(page.url());
