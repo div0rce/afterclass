@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bus, quick, squirrels, type blackout, type daily, type drops, type platform, type valentine, type vote } from '@quad/core';
+import { bus, quick, type blackout, type daily, type drops, type platform, type valentine, type vote } from '@quad/core';
 
 let data: platform.StreakResponse | undefined;
 const asked: (string | null)[] = [];
@@ -15,7 +15,8 @@ vi.mock('./api', () => ({
 }));
 const { How, HowSheet, howSeen, markHowSeen, opensUnasked } = await import('./howto');
 const { TOPICS, crewCards, inviteCards, marketCards, streakCards } = await import('./howto-topics');
-const { GAME_TOPICS, blackoutCards, bracketCards, busCards, dailyCards, huntCards, rpsCards, squirrelsCards, valentineCards } = await import('./game-topics');
+const { LESSON } = await import('./squirrels-lesson');
+const { GAME_TOPICS, blackoutCards, bracketCards, busCards, dailyCards, huntCards, rpsCards, valentineCards } = await import('./game-topics');
 type Cards = ReturnType<typeof streakCards>;
 
 const BASE: platform.StreakResponse = {
@@ -208,7 +209,6 @@ const HEARTS = { phase: 'open', standing: 'player', season: { revealAt: '2027-02
 const GAMES: readonly (readonly [keyof typeof GAME_TOPICS, Cards])[] = [
   ['daily', dailyCards(DAILY)],
   ['rps', rpsCards()],
-  ['squirrels', squirrelsCards()],
   ['bus', busCards()],
   ['blackout', blackoutCards(NIGHTS)],
   ['hunt', huntCards(HUNT)],
@@ -248,8 +248,6 @@ describe("a game's own first cards", () => {
     expect(text).toContain('1,250 tickets now, up to 60 more then.');
     expect(drawn(dailyCards({ ...DAILY, pays: { ...DAILY.pays, play: 1250 } }), 'once')).toContain('+1,250');
     expect(words(rpsCards())).toContain(`Pick ${quick.HAND} throws`);
-    expect(words(squirrelsCards())).toContain(`You each start with ${squirrels.FRIES}.`);
-    expect(words(squirrelsCards())).toContain(`Still going at ${squirrels.REGULATION_MS / 1000} seconds?`);
     expect(words(busCards())).toContain(`Your professor is ${bus.PTS.prof}. Crutches cost you ${-bus.PTS.crutches}.`);
     expect(words(busCards())).toContain(`There are ${bus.BUSES},`);
     expect(words(blackoutCards({ ...NIGHTS, nights: 6 }))).toContain('6 nights.');
@@ -309,8 +307,10 @@ describe('every how-to', () => {
 
   it('is on the list the browser suites mark seen, by the same name and version', async () => {
     // @ts-expect-error a plain script, shared with the suites
-    const { HOW_TOS } = (await import('../../../../scripts/how-tos.mjs')) as { HOW_TOS: ReadonlyArray<{ id: string; version: number; title: string }> };
-    expect(HOW_TOS.map(({ id, version, title }) => ({ id, version, title }))).toEqual(Object.entries(TOPICS).map(([id, { version, title }]) => ({ id, version, title })));
+    const { HOW_TOS } = (await import('../../../../scripts/how-tos.mjs')) as { HOW_TOS: ReadonlyArray<{ id: string; version: number; title: string; lesson?: true }> };
+    // A game that teaches itself in a practice round has its mark here too: its version is the lesson's own.
+    expect(HOW_TOS.filter((how) => how.lesson).map(({ id, version }) => ({ id, version }))).toEqual([{ id: LESSON.game, version: LESSON.version }]);
+    expect(HOW_TOS.filter((how) => !how.lesson).map(({ id, version, title }) => ({ id, version, title }))).toEqual(Object.entries(TOPICS).map(([id, { version, title }]) => ({ id, version, title })));
   });
 
   it('is named in the owning doc', () => {

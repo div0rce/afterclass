@@ -119,6 +119,8 @@ export interface DuelMatch<L> {
   readonly seed: number;
   readonly loadouts: readonly [L, L];
   readonly sides: readonly [duel.DuelSide, duel.DuelSide];
+  /** The set as it stood before this match. */
+  readonly wins: duel.SetWins;
   /** When play starts, on the server's clock. */
   readonly startsAt: number;
   /** True for a practice match played on this page. */
@@ -168,11 +170,13 @@ export class Duel<S, C extends duel.Timed, L> {
   full = false;
   /** True when a match ended while this page was away from it. */
   missed = false;
+  /** After a result, going again with the same player: open, asked for by this player or by the other, or not on offer. */
+  rematch: 'open' | 'asked' | 'wanted' | 'gone' = 'gone';
 
   private timeline: Timeline<S, C, L> | null = null;
   private readonly clock = new ServerClock();
   private wire: Wire | null = null;
-  private want: { readonly loadout: L | undefined; readonly computer: boolean } | null = null;
+  private want: { readonly loadout: L | undefined; readonly computer: boolean; readonly casual: boolean } | null = null;
   private n = 0;
   private lastAt = 0;
   private pings = new Map<number, number>();
@@ -207,13 +211,21 @@ export class Duel<S, C extends duel.Timed, L> {
   }
 
   /** Ask for a match: against a student, or (`computer`) straight against the computer. */
-  queue(loadout: L | undefined, computer: boolean): void {
+  queue(loadout: L | undefined, computer: boolean, casual = false): void {
     this.result = null;
     this.full = false;
     this.missed = false;
     if (this.opts.url === null) return this.practice(loadout);
-    this.want = { loadout, computer };
-    this.say({ t: 'queue', ...(loadout !== undefined ? { loadout } : {}), computer });
+    this.want = { loadout, computer, casual };
+    this.say({ t: 'queue', ...(loadout !== undefined ? { loadout } : {}), computer, casual });
+  }
+
+  /** Go again with the same player, in the same set. It starts when both have asked. */
+  again(): void {
+    if (this.phase !== 'over' || (this.rematch !== 'open' && this.rematch !== 'wanted')) return;
+    this.rematch = 'asked';
+    this.say({ t: 'rematch' });
+    this.opts.onChange();
   }
 
   /** Stop waiting. */
@@ -227,6 +239,9 @@ export class Duel<S, C extends duel.Timed, L> {
   /** Back to the lobby after a result. */
   done(): void {
     if (this.phase !== 'over') return;
+    // Whoever was asked to go again is told there is nobody to go again with.
+    if (this.rematch !== 'gone' && this.opts.url !== null) this.say({ t: 'leave' });
+    this.rematch = 'gone';
     this.match = null;
     this.timeline = null;
     this.result = null;
@@ -260,7 +275,7 @@ export class Duel<S, C extends duel.Timed, L> {
     if (m.practice && this.phase === 'playing') {
       const outcome = this.rules.outcome(line.state);
       if (outcome) {
-        this.result = { outcome, rating: null };
+        this.result = { outcome, rating: null, wins: duel.NO_WINS, rematchUntil: null };
         this.set('over');
       }
     }
@@ -293,15 +308,17 @@ export class Duel<S, C extends duel.Timed, L> {
     const mine = loadout ?? this.opts.defaultLoadout ?? this.rules.defaultLoadout;
     this.skill = Math.max(duel.MIN_SKILL, Math.min(duel.MAX_SKILL, this.opts.practiceSkill?.() ?? duel.FIRST_MATCH_SKILL));
     const rating = duel.ratingOf(this.skill);
-    const me = this.opts.practiceSide?.() ?? { card: null, computer: false, rating: duel.START_RATING, tier: duel.tierOf(duel.START_RATING).id };
-    const seed = Math.floor(Math.random() * 2 ** 31);
+    const me = this.opts.practiceSide?.() ?? { card: null, computer: false, rating: duel.START_RATING, tier: duel.tierOf(duel.START_RATING).id, casual: true };
+    const random = Math.floor(Math.random() * (2 ** 31 - 16));
+    const seed = this.rules.seed?.(random, 0, 0) ?? random;
     this.begin(
       {
         id: `practice-${this.local()}`,
         seat: 0,
         seed,
-        loadouts: [mine, this.rules.computerLoadout(seed)],
-        sides: [me, { card: null, computer: true, rating, tier: duel.tierOf(rating).id }],
+        loadouts: [mine, this.rules.computerLoadout(seed, 0)],
+        sides: [me, { card: null, computer: true, rating, tier: duel.tierOf(rating).id, casual: true }],
+        wins: duel.NO_WINS,
         startsAt: this.now() + duel.COUNT_IN_MS,
         practice: true,
       },
@@ -389,10 +406,14 @@ export class Duel<S, C extends duel.Timed, L> {
           this.missed = true;
         }
         this.away = false;
-        if (this.phase === 'over') return;
+        // A connection got back after a result: the other player was told nobody is here.
+        if (this.phase === 'over') {
+          this.rematch = 'gone';
+          return this.opts.onChange();
+        }
         this.set('idle');
         // Still wanted a match when the connection dropped: ask again.
-        if (this.want) this.say({ t: 'queue', ...(this.want.loadout !== undefined ? { loadout: this.want.loadout } : {}), computer: this.want.computer });
+        if (this.want) this.say({ t: 'queue', ...(this.want.loadout !== undefined ? { loadout: this.want.loadout } : {}), computer: this.want.computer, casual: this.want.casual });
         return;
       }
       case 'queued':
@@ -404,7 +425,7 @@ export class Duel<S, C extends duel.Timed, L> {
         // A page that just came back has no answered ping yet, and a match cannot be played backwards: a phone
         // whose clock runs ahead must not play this one past its end.
         this.clock.hint(m.now, this.local());
-        return this.begin({ id: m.id, seat: m.seat, seed: m.seed, loadouts: m.loadouts, sides: m.sides, startsAt: m.startsAt, practice: false }, m.log);
+        return this.begin({ id: m.id, seat: m.seat, seed: m.seed, loadouts: m.loadouts, sides: m.sides, wins: m.wins, startsAt: m.startsAt, practice: false }, m.log);
       case 'cmd':
         this.timeline?.remote(m.c, this.at());
         return;
@@ -413,9 +434,14 @@ export class Duel<S, C extends duel.Timed, L> {
         return;
       case 'over':
         if (!this.match) return;
-        this.result = { outcome: m.outcome, rating: m.rating };
+        this.result = { outcome: m.outcome, rating: m.rating, wins: m.wins, rematchUntil: m.rematchUntil };
+        this.rematch = m.rematchUntil === null ? 'gone' : 'open';
         this.away = false;
         return this.set('over');
+      case 'rematch':
+        if (this.phase !== 'over') return;
+        this.rematch = m.is === 'gone' ? 'gone' : 'wanted';
+        return this.opts.onChange();
       case 'error':
         if (m.code === 'closed') return this.set('closed');
         if (m.code !== 'busy') return;
@@ -437,6 +463,7 @@ export class Duel<S, C extends duel.Timed, L> {
   private begin(match: DuelMatch<L>, log: readonly C[]): void {
     this.match = match;
     this.result = null;
+    this.rematch = 'gone';
     this.away = false;
     this.n = 0;
     this.lastAt = 0;

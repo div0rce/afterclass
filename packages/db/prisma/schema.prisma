@@ -3282,6 +3282,10 @@ model DuelRating {
   streak         Int      @default(0)
   // Results in a row against the computer: 3 is three wins, -2 is two losses.
   computerStreak Int      @default(0) @map("computer_streak")
+  // The month the rating belongs to (`2027-02`), the best rating of it, and of the month played before it.
+  season         String?
+  peak           Int      @default(1000)
+  lastPeak       Int?     @map("last_peak")
   playedAt       DateTime @map("played_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)

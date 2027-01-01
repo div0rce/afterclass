@@ -37,6 +37,10 @@ The first word of a name says what picks it: `next` is the homepage card (the br
 | `fixed.text` | A text, only to a player who asked for texts | No | Yes | Same as anyone | Settings, or the link in it |
 | `fixed.release` | An email when a new game is out | No | No | Same as anyone | Settings, or the link in it |
 | `fixed.school` | One email when a school somebody asked for opens | No | No | Same as anyone | Settings, or the link in it |
+| `fixed.rematch` | Squirrels: the same two again, best of three, for twenty seconds after a match | No | Yes | Same as anyone | Pass it by |
+| `fixed.twist` | Squirrels: one rule is different each day, the same for everyone | No | No | Same as anyone | Pass it by |
+| `fixed.cards` | Squirrels: four more cards to choose from, each after a number of finished matches, won or lost | No | Yes | Same as anyone | Pass it by |
+| `fixed.season` | Squirrels: a rank that is climbed again each month, with a badge for a lobby reached | No | Yes | Same as anyone | Pass it by |
 | `fixed.plus` | Afterclass+, which renews until it is cancelled, and a notice when a card fails | Yes | No | Same as anyone | Cancel |
 | `fixed.store` | The starter pack, the season pass and limited items | Yes | No | Same as anyone | Pass it by |
 | `fixed.sponsor` | A shop’s card in the feed or line on a page, drawn by the shares it bought | A shop paid, and it says so | No | Same as anyone | Pass it by |

@@ -26,7 +26,7 @@
 .sq-stage {
   position: relative;
   /* What a phone has left once the deck and the key are on screen with it. */
-  height: clamp(184px, calc(100svh - 404px), 460px);
+  height: clamp(184px, calc(100svh - 556px), 460px);
   border-radius: clamp(18px, 2.4vw, 28px);
   background: #4f9f3d;
   overflow: hidden;
@@ -234,7 +234,7 @@
   gap: 6px;
 }
 
-/* A squirrel to bring: its picture and what it costs. Four are lit. */
+/* A card to bring: its picture and what it costs. Six are lit. A guard sits on grass, and one not unlocked yet is a shape in the dark. */
 .sq-card {
   position: relative;
   display: grid;
@@ -305,6 +305,20 @@
   filter: none;
 }
 
+.sq-card[data-guard][aria-pressed='true'],
+.sq-send[data-guard][data-ready] {
+  background: var(--good);
+  color: var(--ink);
+}
+
+.sq-send[data-guard][data-ready] {
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--good) 55%, #000);
+}
+
+.sq-card[data-locked] img {
+  filter: brightness(0) invert(1) opacity(0.22);
+}
+
 .sq-card:active {
   transform: translate(2px, 2px);
 }
@@ -316,6 +330,49 @@
 
 .sq-line b {
   color: var(--paper);
+}
+
+/* Today's rule: its name on a chip, what it does beside it. */
+.sq-twist {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--sq-s);
+  font-weight: 800;
+}
+
+.sq-twist b {
+  padding: 4px 8px;
+  border: var(--sq-edge);
+  border-radius: 8px;
+  background: var(--ticket);
+  color: var(--ink);
+}
+
+/* Who to meet: three ways, one lit. */
+.sq-against {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--deck);
+}
+
+.sq-against button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--dim);
+  font: 800 var(--sq-m) / 1 var(--font-text), system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.sq-against button[aria-checked='true'] {
+  background: var(--paper);
+  color: var(--ink);
 }
 
 .sq-keys {
@@ -488,11 +545,13 @@ html:has(.sq[data-live]) {
   transition: transform 160ms ease-out;
 }
 
+.sq-mine .sq-meter,
 .sq-count-of--theirs .sq-meter {
   display: none;
 }
 
 .sq-dock {
+  grid-template-columns: minmax(0, 1fr);
   inset: auto 0 0;
   padding: 12px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   border-top: var(--sq-edge);
@@ -515,8 +574,9 @@ html:has(.sq[data-live]) {
 
 .sq-quit {
   margin-left: auto;
-  min-height: 40px;
-  padding: 0 12px;
+  min-height: 44px;
+  padding: 0 8px;
+  white-space: nowrap;
   border: 0;
   border-radius: 12px;
   background: none;
@@ -525,14 +585,119 @@ html:has(.sq[data-live]) {
   cursor: pointer;
 }
 
+/* The card that comes up next. */
+.sq-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dim);
+  font-size: var(--sq-s);
+  font-weight: 800;
+}
+
+.sq-next img {
+  width: 32px;
+  height: 32px;
+}
+
+/* Talking: a key over the lawn's near corner, and the lines it opens. */
+.sq-talk {
+  position: absolute;
+  inset: auto max(12px, env(safe-area-inset-right)) calc(100% + 8px) auto;
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  z-index: 1;
+}
+
+.sq-talk-key {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: var(--sq-edge);
+  border-radius: 50%;
+  background: var(--deck);
+  box-shadow: var(--sq-drop);
+  cursor: pointer;
+}
+
+.sq-lines {
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+  border: var(--sq-edge);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--sq-drop);
+}
+
+.sq-lines button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: 800 var(--sq-m) / 1 var(--font-text), system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sq-lines button:hover,
+.sq-lines button:focus-visible {
+  background: var(--ticket);
+}
+
+.sq-lines button[aria-pressed] {
+  border-top: 2px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 0 0 10px 10px;
+  font-size: var(--sq-s);
+}
+
+/* What somebody just said, by their own plate. */
+.sq-say {
+  padding: 8px 12px;
+  border: var(--sq-edge);
+  border-radius: 4px 16px 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--sq-drop);
+  font-size: var(--sq-m);
+  font-weight: 800;
+  animation: sq-pop-in 160ms ease-out;
+}
+
+.sq-say:empty {
+  display: none;
+}
+
+.sq-say--theirs {
+  justify-self: start;
+  margin-left: max(8px, env(safe-area-inset-left));
+}
+
+.sq-say--mine {
+  position: absolute;
+  inset: auto auto calc(100% + 8px) max(12px, env(safe-area-inset-left));
+  border-radius: 16px 16px 16px 4px;
+}
+
+@keyframes sq-pop-in {
+  from {
+    transform: scale(0.6);
+  }
+}
+
 .sq-hand {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 0.9fr);
   gap: 8px;
 }
 
 /* A send key fills from the bottom as the acorns come in, and lights when it can be pressed. */
-.sq-send {
+.sq-send,
+.sq-bury {
   position: relative;
   display: grid;
   justify-items: center;
@@ -563,6 +728,71 @@ html:has(.sq[data-live]) {
 
 .sq-send[data-ready] img {
   filter: none;
+}
+
+/* A guard picked up: its key stands off the row until it is put down. */
+.sq-send[data-held] {
+  transform: translateY(-8px);
+  outline: 3px solid var(--ticket);
+  outline-offset: 2px;
+}
+
+/* Bury: acorns into the ground. Three pips, one for each stash. */
+.sq-bury {
+  align-content: space-between;
+  padding: 8px 2px;
+  color: var(--dim);
+}
+
+.sq-bury small {
+  font-size: var(--sq-s);
+  font-weight: 800;
+}
+
+.sq-bury span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sq-bury .sq-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.sq-bury i {
+  width: 44px;
+  height: 12px;
+  background: radial-gradient(circle at 6px 6px, currentColor 5px, transparent 5.5px) 0 0 / 16px 12px;
+  opacity: 0.3;
+}
+
+.sq-bury[data-stash='1'] i {
+  opacity: 1;
+  background: radial-gradient(circle at 6px 6px, currentColor 5px, transparent 5.5px) 0 0 / 16px 12px no-repeat;
+}
+
+.sq-bury[data-stash='2'] i {
+  opacity: 1;
+  background-size: 16px 12px;
+  width: 28px;
+  margin-right: 16px;
+}
+
+.sq-bury[data-stash='3'] i {
+  opacity: 1;
+}
+
+.sq-bury[data-ready] {
+  border-color: var(--ink);
+  background: #d79a55;
+  color: var(--ink);
+  box-shadow: 0 5px 0 #7a5230;
+}
+
+.sq-bury[data-ready]:active {
+  transform: translateY(5px);
+  box-shadow: none;
 }
 
 .sq-send[data-ready]:active {
@@ -605,6 +835,8 @@ html:has(.sq[data-live]) {
 }
 
 .sq-sudden,
+.sq-rush,
+.sq-soon,
 .sq-away {
   padding: 8px 12px;
   border: var(--sq-edge);
@@ -628,6 +860,43 @@ html:has(.sq[data-live]) {
   display: block;
 }
 
+/* Said as the rush starts, and gone. */
+.sq-rush {
+  display: none;
+}
+
+.sq-stage[data-tempo='rush'] .sq-rush {
+  display: block;
+  animation: sq-once 2600ms ease-out forwards;
+}
+
+@keyframes sq-once {
+  0% {
+    transform: scale(0.6);
+  }
+  8%,
+  85% {
+    transform: none;
+    opacity: 1;
+    visibility: visible;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* Today's rule, over the count-in. */
+.sq-soon {
+  display: none;
+  background: var(--paper);
+  white-space: normal;
+}
+
+.sq-stage[data-soon] .sq-soon {
+  display: block;
+}
+
 /* The cue sits on top of the dock, by the thumb, and says one thing at a time. */
 .sq-cue {
   position: absolute;
@@ -635,7 +904,8 @@ html:has(.sq[data-live]) {
   display: grid;
   justify-items: center;
   margin: 0;
-  padding-bottom: 12px;
+  padding: 0 72px 12px;
+  text-align: center;
   pointer-events: none;
 }
 
@@ -652,7 +922,8 @@ html:has(.sq[data-live]) {
 }
 
 .sq-stage[data-cue='tap'] .sq-cue > :first-child,
-.sq-stage[data-cue='send'] .sq-cue > :last-child {
+.sq-stage[data-cue='send'] .sq-cue > :nth-child(2),
+.sq-stage[data-cue='put'] .sq-cue > :nth-child(3) {
   display: block;
 }
 
@@ -741,38 +1012,84 @@ html:has(.sq[data-live]) {
   font-weight: 800;
 }
 
-.sq-stats {
-  display: grid;
-  grid-auto-columns: 1fr;
-  grid-auto-flow: column;
-  gap: 8px;
-  width: 100%;
-  margin: 4px 0;
-}
-
-.sq-stats div {
-  display: grid;
-  gap: 4px;
-  padding: 12px 4px;
-  border-radius: 12px;
-  background: var(--deck);
-}
-
-.sq-stats dt {
+.sq-score {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   color: var(--dim);
-  font-size: var(--sq-s);
   font-weight: 800;
 }
 
-.sq-stats dd {
-  margin: 0;
+.sq-score b {
+  color: var(--paper);
   font-family: var(--font-display), 'Arial Black', sans-serif;
   font-size: var(--sq-l);
   line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sq-score .sq-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.sq-goal,
+.sq-set {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.sq-goal {
+  color: var(--dim);
+}
+
+.sq-gained {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 8px 8px;
+  border: var(--sq-edge);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--sq-drop);
+  text-align: left;
+}
+
+.sq-gained img {
+  width: 72px;
+  height: 72px;
+}
+
+.sq-gained b {
+  display: block;
 }
 
 .sq-over .sq-keys {
   width: 100%;
+}
+
+/* ---- The smallest phones: the counts close up, and the next card is only its picture ------------------- */
+
+@media (max-width: 360px) {
+  .sq-mine .sq-count-of {
+    gap: 4px;
+    padding-inline: 4px 8px;
+  }
+
+  .sq-mine .sq-count-of b {
+    font-size: 1.25rem;
+  }
+
+  .sq-next small {
+    display: none;
+  }
+
+  .sq-hand {
+    gap: 4px;
+  }
 }
 
 /* ---- Wider screens ------------------------------------------------------------------------------------ */
@@ -789,7 +1106,7 @@ html:has(.sq[data-live]) {
   }
 
   .sq-deck {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
   }
 
@@ -807,6 +1124,14 @@ html:has(.sq[data-live]) {
   .sq-top,
   .sq-dock {
     padding-inline: max(12px, calc(50vw - 260px));
+  }
+
+  .sq-talk {
+    right: max(12px, calc(50vw - 260px));
+  }
+
+  .sq-say--mine {
+    left: max(12px, calc(50vw - 260px));
   }
 }
 
@@ -829,4 +1154,14 @@ html:has(.sq[data-live]) {
   100% {
     opacity: 0;
   }
+}
+
+/* What the first play's coach points at: put under the squirrel, or the guard's place, every frame. */
+.sq-target {
+  position: absolute;
+  top: -24px;
+  left: -24px;
+  width: 48px;
+  height: 48px;
+  pointer-events: none;
 }

@@ -417,7 +417,7 @@ export const FLOWS = [
     },
   },
   // Each how-to: the picture cards behind the "?" key of its page.
-  ...HOW_TOS.map(({ title, page: path }) => ({
+  ...HOW_TOS.filter((how) => !how.lesson).map(({ title, page: path }) => ({
     path,
     as: 'active',
     async walk({ page, settle, shoot }) {
@@ -746,6 +746,37 @@ export const FLOWS = [
   { path: '/canvas', as: 'active', walk: quadInPlay },
   { path: '/canvas', as: 'app', walk: quadInPlay },
   {
+    // The first play: the practice round stands still at its first step, and at the one with the guard's places.
+    path: '/squirrels',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      const key = page.getByRole('button', { name: 'How Squirrels works' });
+      if (!(await key.waitFor({ timeout: 10000 }).then(() => true, () => false)) || (await key.getAttribute('aria-haspopup'))) return; // a commit from before it was played
+      await key.click();
+      const says = (line) => page.getByText(line, { exact: true }).waitFor({ timeout: 30000 });
+      const press = async (name, line) => {
+        for (let i = 0; i < 20 && (await page.getByText(line, { exact: true }).count()); i += 1) {
+          const at = await page.locator(`[data-teach="${name}"]`).boundingBox();
+          if (at) await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+          await page.waitForTimeout(250);
+        }
+      };
+      await says('Tap it before it eats your fries');
+      await page.waitForTimeout(3000); // the lawn comes up, and the squirrel out to where it waits
+      await settle(page);
+      await shoot('the practice round, its first step');
+      await press('target', 'Tap it before it eats your fries');
+      await says('Acorns. Send a squirrel at theirs');
+      await press('card-sprinter', 'Acorns. Send a squirrel at theirs');
+      await says('Tap the beagle, then a gold ring');
+      const at = await page.locator('[data-teach="guard"]').boundingBox();
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+      await page.waitForTimeout(1500);
+      await settle(page);
+      await shoot('the practice round, where a guard can go');
+    },
+  },
+  {
     // A lost practice match. The lawn and the counts behind the result differ from match to match, so they are put out of sight.
     path: '/squirrels',
     as: 'out',
@@ -754,8 +785,14 @@ export const FLOWS = [
       if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
       await play.click();
       await page.locator('.sq-clock').filter({ hasText: /^1:2/ }).waitFor({ timeout: 15000 }); // past the count-in
-      await page.getByRole('button', { name: 'Give up' }).click();
-      await page.getByRole('button', { name: 'Sure?' }).click();
+      const before = page.getByRole('button', { name: 'Give up' }); // a commit from before the shared quit key
+      if (await before.count()) {
+        await before.click();
+        await page.getByRole('button', { name: 'Sure?' }).click();
+      } else {
+        await page.locator('.sq-quit').click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Quit', exact: true }).click();
+      }
       await page.locator('.sq-verdict').waitFor({ timeout: 10000 });
       // The drawing stops first: a canvas out of sight has nothing to hold it back, and without a graphics card
       // the drawings pile up for so long that Chrome refuses the pictures after this one.

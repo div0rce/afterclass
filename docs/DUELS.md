@@ -24,6 +24,8 @@ A game supplies: its loadout (what a player brings) and how to check one, `start
 3. Only players of the same campus meet. A block in either direction keeps two players apart. Load-test accounts meet only each other.
 4. After 6 seconds with nobody to meet, the computer takes the other seat. A player can also ask for it straight away.
 
+5. A player asks for a ranked or a casual match. Each meets their own kind first, and the other kind once both have waited 3 seconds. Then each keeps their own terms: the ranked player's rating moves and the casual one's does not.
+
 A second page for the same player takes over from the first. The first page then shows nothing of the match, and its "Play here" takes the seat back.
 
 ## 3. Ratings and lobbies
@@ -38,7 +40,17 @@ Everyone starts at 1000 and never drops under 100. A result moves a rating by El
 | Senior | 1400 |
 | Super Senior | 1600 |
 
+A casual match counts as a match played, won or lost, and leaves the rating alone.
+
 A match of 20 seconds or more also counts as a play (`GAMEPLAY.md`): profiles, boards, the streak. A shorter one is rated and nothing else, so giving up over and over earns nothing.
+
+### 3a. Seasons
+
+A season is a calendar month on the campus's clock. A new one takes half of whatever a rating has over 1000, so the top is climbed again and nobody starts from nothing; a rating at or under 1000 stays. It happens once, the next time the player is seen, however many months went by. The lobby shows the best lobby of the last month played in. Reaching Junior, Senior or Super Senior gives a badge once, and it is kept (`ACHIEVEMENTS.md`).
+
+### 3b. Going again
+
+After a result the same two can press "Rematch" for 20 seconds. It starts when both have; the computer always will. The matches make a set, and the first to win two takes it. A player who leaves, queues or is blocked ends it, and the other is told. A match somebody gave up offers none.
 
 ## 4. The computer
 
@@ -56,7 +68,7 @@ It plays under the player's rules: the same squirrels, the same acorns, one tap 
 
 **None of this touches a match between two students.** That match has no level, no help and no thumb on the scale: the log of what the two did decides it, and the stored match can be replayed to check. A result is never decided before the match, against anyone.
 
-**A loss never leads to an offer.** The result screen has "Again" and "Done", and no link to the shop, the store or Afterclass+.
+**A loss never leads to an offer.** The result screen has "Rematch", "New match" and "Done", and no link to the shop, the store or Afterclass+.
 
 ## 5. The live match
 
@@ -76,7 +88,7 @@ A visitor with no account can play the computer. That match runs in their browse
 
 ## 7. What is stored
 
-- `duel_ratings`: one row for each player and game: rating, matches played, won and lost, wins in a row, and the run against the computer.
+- `duel_ratings`: one row for each player and game: rating, matches played, won and lost, wins in a row, the run against the computer, the month it belongs to, that month's best and the best of the last month played in.
 - `duel_matches`: one row for each finished match: the seats, the seed, what each player brought, the log, the result, and the computer's level when it played.
 
 A finished match is deleted after 30 days, by an hourly pass that runs whether or not the game is on. Both go with an account: a match is deleted when either player deletes theirs (`PRIVACY.md` §6).
