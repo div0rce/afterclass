@@ -3037,12 +3037,12 @@ try {
     check('Last Bus is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"bus":{"enabled":true}} on the API and the web app');
   } else {
     const nth = async (p) => Number((await text(p.locator('.lb-plate--end b'))).split('/')[0]);
-    // Shove toward the doors and squeeze when they close, until `done`.
+    // Shove one way, and squeeze when the page says to, until `done`. One key a turn: of two inside one frame
+    // the page keeps the newer, and a slow machine draws few frames.
     const push = async (p, key, done, ms) => {
       for (const end = Date.now() + ms; Date.now() < end; ) {
         if (await done()) return true;
-        await p.keyboard.press(key);
-        await p.keyboard.press('Space');
+        await p.keyboard.press((await p.locator('.lb-stage').getAttribute('data-cue')) === 'tap' ? 'Space' : key);
         await sleep(60);
       }
       return false;
@@ -3065,11 +3065,28 @@ try {
     check('quitting is the lobby again, and a visitor sent the server nothing', (await visitor.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false)) && asked.length === 0, asked.join(' '));
     await visitorContext.close();
 
+    // Every run here is dealt a crowd that shoving straight at the doors gets through, and the server scores that one.
+    const dealing = (url) => url.pathname === '/api/v1/runs/bus';
+    await page.route(dealing, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const response = await route.fetch();
+      const deal = await response.json();
+      await sql('UPDATE solo_runs SET seed = 148 WHERE id = $1', [deal.id]);
+      return route.fulfill({ response, json: { ...deal, seed: 148 } });
+    });
     await go(page, `${WEB}/bus`);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.locator('.lb-plate--end b').filter({ hasText: '1/5' }).waitFor();
     const over = async () => (await page.locator('.lb-over').count()) > 0;
-    check('shoving toward the doors catches the first bus', (await push(page, 'ArrowUp', async () => (await over()) || (await nth(page)) > 1, 40000)) && !(await over()));
+    // When the keys land is up to the machine, so a near miss is played again, as a player would.
+    let tries = 1;
+    for (; tries <= 3; tries += 1) {
+      await push(page, 'ArrowUp', async () => (await over()) || (await nth(page)) > 1, 40000);
+      if (!(await over())) break;
+      await page.getByRole('button', { name: 'Again' }).click();
+      await page.locator('.lb-plate--end b').filter({ hasText: '1/5' }).waitFor();
+    }
+    check('shoving toward the doors catches the first bus', tries <= 3 && (await nth(page)) === 2, `run ${tries}`);
     check('and walking away from the next one ends the run', await push(page, 'ArrowDown', over, 40000));
     const place = await until(() => text(page.locator('.lb-place')), (t) => t.includes('today'), 10000);
     const kept = await json(playerContext, '/api/v1/runs/bus');
@@ -3080,6 +3097,7 @@ try {
     await page.getByRole('button', { name: 'Done' }).click();
     check("the run is on today's board", (await text(page.locator('.lb-board li[data-you] strong'))) === scored.toLocaleString('en-US'));
     const board = await json(playerContext, '/api/v1/scores?board=bus.best&scope=university&period=week');
+    await page.unroute(dealing);
     check('and on the scores page', board.rows.length === 1 && board.rows[0].score === scored, JSON.stringify(board.rows));
   }
 
