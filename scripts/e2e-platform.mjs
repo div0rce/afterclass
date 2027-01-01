@@ -3026,6 +3026,31 @@ try {
     check('when one gives up the other wins', (await text(page.locator('.sq-verdict'))) === 'You win' && (await text(staff.locator('.sq-verdict'))) === 'You lose');
     const [kept] = await sql('SELECT computer_skill, winner_seat FROM duel_matches WHERE seat_b IS NOT NULL ORDER BY finished_at DESC LIMIT 1');
     check('the match is kept as one between two students, with no computer level in it', kept !== undefined && kept.computer_skill === null && kept.winner_seat !== null, JSON.stringify(kept));
+
+    // The same match on a second device, with other squirrels picked there.
+    const sends = (p) => p.locator('.sq-send').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')).join(' | '));
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'vs computer' }).click();
+    await page.locator('.sq-clock').waitFor();
+    const four = await sends(page);
+    const device = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
+    await howTosSeen(device);
+    await device.addInitScript(() => window.localStorage.setItem('ac.squirrels.deck', JSON.stringify(['gang', 'hoodie', 'mustard', 'digger'])));
+    const there = await device.newPage();
+    there.on('pageerror', (e) => errors.push(`squirrels second device: ${e.message}`));
+    await go(there, `${WEB}/squirrels`);
+    await there.locator('.sq-clock').waitFor();
+    check('a match opened on another device has the four it is played with', four !== '' && (await sends(there)) === four, await sends(there));
+    await page.getByRole('button', { name: 'Play here' }).waitFor();
+    check('and the first device shows nothing of it', (await page.locator('.sq-clock').count()) === 0);
+    // The lobby cannot be read as the match ends: the result is still shown.
+    const lobby = '**/api/v1/duels/squirrels';
+    await there.route(lobby, (r) => r.abort());
+    await playUntilTapped(there); // past the count-in, when nobody can give up yet
+    await giveUp(there);
+    await sleep(1000);
+    check('a lobby that cannot be read leaves the result up', (await there.locator('.sq-verdict').count()) === 1, await text(there.locator('.sq')));
+    await device.close();
   }
 
   // ---- The shop deal calculator: the answer and the email follow the controls (docs/SPONSORS.md §8.3) -----

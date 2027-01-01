@@ -251,6 +251,15 @@ describe('a page in a live match', () => {
     b.d.retake();
     expect(b.net.opened.length).toBe(2);
 
+    // In the middle of a match: the match is the other page's now, and nothing of it stays on this one.
+    const e = page();
+    await Promise.resolve();
+    e.net.tell({ t: 'idle' });
+    e.net.tell(match(e.d.now() + duel.COUNT_IN_MS, e.d.now()));
+    expect(e.d.phase).toBe('playing');
+    e.net.tell({ t: 'error', code: 'busy' });
+    expect([e.d.phase, e.d.match, e.d.frame()]).toEqual(['taken', null, null]);
+
     const c = page();
     await Promise.resolve();
     c.net.tell({ t: 'idle' });
