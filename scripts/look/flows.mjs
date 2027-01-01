@@ -417,7 +417,7 @@ export const FLOWS = [
     },
   },
   // Each how-to: the picture cards behind the "?" key of its page.
-  ...HOW_TOS.filter((how) => !how.lesson).map(({ title, page: path }) => ({
+  ...HOW_TOS.filter((how) => !how.played).map(({ title, page: path }) => ({
     path,
     as: 'active',
     async walk({ page, settle, shoot }) {
@@ -750,7 +750,7 @@ export const FLOWS = [
     path: '/squirrels',
     as: 'out',
     async walk({ page, settle, shoot }) {
-      const key = page.getByRole('button', { name: 'How Squirrels works' });
+      const key = page.getByRole('button', { name: 'How to play' });
       if (!(await key.waitFor({ timeout: 10000 }).then(() => true, () => false)) || (await key.getAttribute('aria-haspopup'))) return; // a commit from before it was played
       // Who stands where depends on how many frames the lawn got, so here every frame is a twentieth of a second,
       // and for a picture time stands still: the same lesson to the hair, on any machine.

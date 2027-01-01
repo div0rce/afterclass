@@ -15,7 +15,6 @@ vi.mock('./api', () => ({
 }));
 const { How, HowSheet, howSeen, markHowSeen, opensUnasked } = await import('./howto');
 const { TOPICS, crewCards, inviteCards, marketCards, streakCards } = await import('./howto-topics');
-const { LESSON } = await import('./squirrels-lesson');
 const { GAME_TOPICS, blackoutCards, bracketCards, busCards, dailyCards, huntCards, rpsCards, valentineCards } = await import('./game-topics');
 type Cards = ReturnType<typeof streakCards>;
 
@@ -307,10 +306,13 @@ describe('every how-to', () => {
 
   it('is on the list the browser suites mark seen, by the same name and version', async () => {
     // @ts-expect-error a plain script, shared with the suites
-    const { HOW_TOS } = (await import('../../../../scripts/how-tos.mjs')) as { HOW_TOS: ReadonlyArray<{ id: string; version: number; title: string; lesson?: true }> };
-    // A game that teaches itself in a practice round has its mark here too: its version is the lesson's own.
-    expect(HOW_TOS.filter((how) => how.lesson).map(({ id, version }) => ({ id, version }))).toEqual([{ id: LESSON.game, version: LESSON.version }]);
-    expect(HOW_TOS.filter((how) => !how.lesson).map(({ id, version, title }) => ({ id, version, title }))).toEqual(Object.entries(TOPICS).map(([id, { version, title }]) => ({ id, version, title })));
+    const { HOW_TOS } = (await import('../../../../scripts/how-tos.mjs')) as { HOW_TOS: ReadonlyArray<{ id: string; version: number; title: string }> };
+    const row = ({ id, version, title }: { id: string; version: number; title: string }) => `${id} ${version} ${title}`;
+    // A game taught in a practice round (first-play.ts) has no cards, and its "?" says "How to play".
+    const lessons = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('-lesson.ts'));
+    const taught = await Promise.all(lessons.map(async (f) => ((await import(`./${f.slice(0, -3)}.ts`)) as { LESSON: { game: string; version: number } }).LESSON));
+    const all = [...Object.entries(TOPICS).map(([id, { version, title }]) => ({ id, version, title })), ...taught.map(({ game, version }) => ({ id: game, version, title: 'How to play' }))];
+    expect(HOW_TOS.map(row).sort()).toEqual(all.map(row).sort());
   });
 
   it('is named in the owning doc', () => {

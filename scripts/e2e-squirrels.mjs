@@ -70,9 +70,9 @@ export async function walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots,
   await visitor.getByRole('button', { name: 'Play', exact: true }).waitFor();
   await sleep(1500);
   check('the next time it is the lobby, with the practice round behind the "?"', (await visitor.locator('.sq-clock').count()) === 0);
-  const hungSquirrels = await cornerKey(visitor, 'How Squirrels works');
+  const hungSquirrels = await cornerKey(visitor, 'How to play');
   check('the "?" on Squirrels is clear of the bar and of its words, and nothing covers it', hungSquirrels.ok, JSON.stringify(hungSquirrels));
-  await visitor.getByRole('button', { name: 'How Squirrels works' }).click();
+  await visitor.getByRole('button', { name: 'How to play' }).click();
   await says('Tap it before it eats your fries');
   await visitor.getByRole('button', { name: 'Skip' }).click();
   check('the practice round can be skipped, back to the lobby', await visitor.getByRole('button', { name: 'Play', exact: true }).waitFor({ timeout: 5000 }).then(() => true, () => false));

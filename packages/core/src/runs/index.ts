@@ -7,7 +7,7 @@
 // it one tick and nothing in it reads a clock or a random number of its own. Arithmetic is + - * / and
 // Math.sqrt, which every engine rounds the same way, and never Math.sin, pow or hypot, which they do not.
 
-/** Ticks in a second, for every solo game. */
+/** Ticks in a second, for a solo game that names no other. */
 export const TPS = 30;
 export const TICK_MS = 1000 / TPS;
 
@@ -19,6 +19,8 @@ export interface RunRules<S> {
   readonly id: string;
   /** Goes up when a change would score an old log differently. A run dealt under another version is refused. */
   readonly version: number;
+  /** Ticks in a second, for a game that needs finer ones than `TPS`. */
+  readonly tps?: number;
   /** No run lasts longer than this. */
   readonly maxTicks: number;
   /** More touches than a person makes in the longest run. */
@@ -33,6 +35,8 @@ export interface RunRules<S> {
   over(state: S): boolean;
   score(state: S): number;
 }
+
+export const tpsOf = (rules: Pick<RunRules<unknown>, 'tps'>): number => rules.tps ?? TPS;
 
 /** Seeds are 32-bit, never zero. */
 export const SEED_MAX = 0xffffffff;
@@ -102,7 +106,7 @@ export function judge<S>(rules: RunRules<S>, run: { readonly seed: number; reado
   const out = replay(rules, run.seed, log);
   if (!out.finished) return { refused: 'unfinished' };
   // Nobody plays a run faster than it runs.
-  if (took + EARLY_MS < (out.ticks * 1000) / TPS) return { refused: 'early' };
+  if (took + EARLY_MS < (out.ticks * 1000) / tpsOf(rules)) return { refused: 'early' };
   return { score: out.score, ticks: out.ticks, log, state: out.state };
 }
 

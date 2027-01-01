@@ -251,6 +251,8 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
   const matchRef = useRef<Match | null>(null);
   const teachRef = useRef<Teaching | null>(null);
   const targetRef = useRef<HTMLSpanElement>(null);
+  /** Where the thing the coach points at was when its note was last placed. */
+  const notedRef = useRef({ x: 0, y: 0 });
   const guardRef = useRef<HTMLSpanElement>(null);
   const stateRef = useRef<sq.State | null>(null);
   /** Finished matches: as last read, and as counted here while a newer read is on its way. */
@@ -434,6 +436,13 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
       const card = heldRef.current ? null : cardRefs.current[handRef.current.indexOf('beagle')]?.getBoundingClientRect();
       const box = stageRef.current?.getBoundingClientRect();
       put(guardRef.current, card && box ? { x: card.x + card.width / 2 - box.x, y: card.y + card.height / 2 - box.y } : lawn?.padPoint(TAUGHT_PAD));
+      // The note stands by what it is about, and is placed again once that has moved (a squirrel runs, a card is picked up).
+      const spot = (coach.step?.point === 'guard' ? guardRef.current : targetRef.current)?.getBoundingClientRect();
+      const was = notedRef.current;
+      if (spot && Math.hypot(spot.x - was.x, spot.y - was.y) > 12) {
+        notedRef.current = { x: spot.x, y: spot.y };
+        moved();
+      }
     };
     const frame = (): void => {
       raf = requestAnimationFrame(frame);
@@ -733,7 +742,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
               <h1>Squirrels</h1>
               <p>Guard your fries. Wreck theirs.</p>
             </div>
-            {mode === 'practice' || mode === 'ranked' ? <ReplayKey title="How Squirrels works" onReplay={() => setReplay(true)} /> : null}
+            {mode === 'practice' || mode === 'ranked' ? <ReplayKey title="How to play" onReplay={() => setReplay(true)} /> : null}
           </>
         )}
 
@@ -962,11 +971,11 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
 
         {lesson ? (
           <>
-            <span className="sq-target" data-teach="target" ref={targetRef} />
+            <span className="sq-target" data-teach="target" {...(lesson.coach.step?.id === 'tap' ? { 'data-ring': '' } : {})} ref={targetRef} />
             <span className="sq-target" data-teach="guard" ref={guardRef} />
             <CoachMark
               coach={lesson.coach}
-              state={lesson.drill.state}
+              state={{ ...lesson.drill.state }}
               stage={stageRef}
               last="Play for real"
               onPlay={() => {

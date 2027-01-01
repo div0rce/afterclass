@@ -366,11 +366,22 @@ First run explains Afterclass and teaches no game (§9b). A game is explained **
 | `bracket` | it is announced or being voted on | Field (how many are in it), Vote (one in each matchup, and it stands), Round (a new one each day) | `GET /api/v1/bracket` ([BRACKET.md](BRACKET.md)) |
 | `valentine` | the season is open and the player can play | A day (a small game a day), Join (when matches come out), Yours (who sees the contact, and leaving) | `GET /api/v1/valentine` ([VALENTINE.md](VALENTINE.md)) |
 
-Squirrels has no cards. It teaches itself in a **first play**: a practice round on the real rules that waits for each move, opens by itself the first time anyone (a visitor too) opens the game, and is behind the same "?" key after that ([SQUIRRELS.md](SQUIRRELS.md) §9). Its row in `scripts/how-tos.mjs` is marked `lesson`, with the lesson's version.
+Squirrels has no cards: it teaches itself in a first play (§9b-4, [SQUIRRELS.md](SQUIRRELS.md) §9).
 
 Quad's own is its practice round, played on a small board of its own ([GAMEPLAY.md](GAMEPLAY.md) §11). Eyes Down has none either: each of its exams brings one new thing and says one line on the key that holds it, while it is played ([EYES_DOWN.md](EYES_DOWN.md) §5). Any other new game adds its row here, its topic, its key on its page (`<How id="…" corner />`) and its line in `scripts/how-tos.mjs`; `howto.test.tsx` fails when any of them is missing, and the platform suite opens each one as somebody new.
 
 A game the iPhone app draws itself introduces itself there with the same cards, pictures, movement and words ([IOS.md](IOS.md) §1m). `native-how.test.ts` writes the words from the topic and fails when they change here and not there.
+
+### 9b-4. A game's first play (`src/platform/first-play.ts`, `first-play-ui.tsx`, `first-play.css`)
+
+A game with a round teaches itself in one, the first time it is opened, in place of the three cards: a short practice round on the game's real rules that says one thing at a time, when it is worth doing, and waits for the player to do it.
+
+- **The lesson** is `<game>-lesson.ts`: three to six steps, a line of at most eight words each, the first one something to do. A step stops the round's clock until its move is made (`until`), and can let the round run on to the right moment first (`when`). One that only the rules running can finish never stops it (`live`). One without a move is there to be watched (`ms`).
+- **The round** is a `Practice` for a solo run ([RUNS.md](RUNS.md)): one fixed seed, stepped at the game's own tick, and sent nowhere. Any other game drives a `Coach` from its own loop, and holds its clock while `coach.holding`.
+- **The coach** (`CoachMark`) is a note over the stage that says "Practice" and the line, with its tail on what it is about (`data-teach`, or a point the lesson works out), and a Skip key. A line about the whole stage stands at its foot, or where the game puts it (`--fp-top`, `--fp-foot`). After the last step its one key starts a real round.
+- **Once**, and again from the "?" in the stage's corner (`ReplayKey`). It is remembered by the mark a how-to leaves (`ac.how.<game>.<version>`), so the game has a row in `scripts/how-tos.mjs` and the browser suites skip it the same way.
+
+`first-play.test.ts` plays every lesson as somebody who does what each line says, and fails for one that runs past its round, takes more than ninety seconds, or is lost by somebody who only reads.
 
 ### 9c. Getting around Afterclass
 

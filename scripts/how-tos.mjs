@@ -11,8 +11,8 @@ export const HOW_TOS = [
   // A game's own first cards, at its door (docs/FRONTEND.md §9b-3).
   { id: 'daily', version: 1, title: 'How Daily works', page: '/daily' },
   { id: 'rps', version: 1, title: 'How RPS works', page: '/rps' },
-  // Not cards but a practice round (docs/FRONTEND.md §9b-3): the same mark says it has been seen.
-  { id: 'squirrels', version: 2, title: 'How Squirrels works', page: '/squirrels', lesson: true },
+  // Taught in a practice round and not on cards (docs/FRONTEND.md §9b-4), under the same mark.
+  { id: 'squirrels', version: 2, title: 'How to play', page: '/squirrels', played: true },
   { id: 'bus', version: 1, title: 'How Last Bus works', page: '/bus' },
   { id: 'blackout', version: 1, title: 'How Blackout works', page: '/blackout' },
   { id: 'hunt', version: 1, title: 'How the Hunt works', page: '/hunt' },

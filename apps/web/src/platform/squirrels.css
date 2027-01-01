@@ -1165,3 +1165,14 @@ html:has(.sq[data-live]) {
   height: 48px;
   pointer-events: none;
 }
+
+.sq-target[data-ring] {
+  box-sizing: border-box;
+  border: 4px solid var(--ticket);
+  border-radius: 50%;
+}
+
+/* A line about nothing in particular stands clear of the keys. */
+.sq-stage {
+  --fp-foot: 190px;
+}
