@@ -20,7 +20,7 @@ extension World {
         let depth: Int
         /// Storeys of the building under the room in view.
         let under: Int
-        /// Storeys, counted down from the room, whose windows by the near corner are left out because the room draws them (a friend's floor).
+        /// The storeys a friend lives on, counted down from the room. The one window they look out of has its light on, whatever the hour (`World.home`).
         var homes: Set<Int> = []
         /// No room is cut into the corner: a picture of the building alone.
         var whole = false
@@ -158,27 +158,28 @@ struct World: Sendable {
         return box
     }
 
-    /// A friend's windows on one wall under the room. `at` counts from the near corner, `top` from the storey's ceiling.
+    /// The window a friend looks out of. `at` counts from the near corner, `top` from the storey's ceiling.
     struct Home: Equatable {
-        let at: [Int]
+        let at: Int
         let w: Int
         let h: Int
         let top: Int
-        let frame: Rgb
     }
 
-    /// Where the hall has windows on that storey, each large enough for a friend to look out of.
-    static func home(_ look: HallLook, storey: Int, floors: Int, face: Int, width: Int) -> Home {
-        let wing = look.near
-        // A hall with none on that floor still has a friend's.
-        let w = look.skin(look.wings[wing], storey: storey, floors: floors)?.windows
+    /// The friend `down` storeys under a room with `under` storeys below it is at one of the hall's own windows on
+    /// the long wall, the one nearest its middle that no door cuts. Where the street floor is all shop glass, it is
+    /// where the floor over it has one.
+    static func home(_ look: HallLook, under: Int, down: Int) -> Home {
+        let near = look.near
+        let wing = look.wings[near]
+        let floors = wing.floors ?? under + 1 + (wing.rise ?? 0)
+        let storey = under - down
+        let w = look.skin(wing, storey: storey, floors: floors)?.windows ?? look.skin(wing, storey: storey + 1, floors: floors)?.windows
             ?? HallLook.Windows(gap: 40, w: 22, h: 28, sill: 10, panes: .two, frame: Rgb(hex: 0xF1EFE6))
-        let wide = max(w.w, 20)
-        let tall = max(w.h, 24)
-        let top = min(HallLook.storey - tall - 5, HallLook.storey - w.sill - w.h - ((tall - w.h) >> 1))
-        let all = w.along(storey: storey, width: width).map { max(3, min(width - wide - 3, $0 - ((wide - w.w) >> 1))) }
-        let clear = all.filter { !isCut(look, wing, face, storey, w: wide, h: tall, sill: HallLook.storey - top - tall, at: $0) }
-        return Home(at: clear.isEmpty ? Array(all.prefix(1)) : clear, w: wide, h: tall, top: top, frame: w.frame)
+        let all = w.along(storey: storey, width: long)
+        let whole = all.filter { !isCut(look, near, 0, storey, w: w.w, h: w.h, sill: w.sill, at: $0) }
+        let some = whole.isEmpty ? all : whole
+        return Home(at: some.isEmpty ? 0 : some[(some.count - 1) / 2], w: w.w, h: w.h, top: HallLook.storey - w.sill - w.h)
     }
 
     /// Whether a door, a stair or a pier would cut a window at `a` in half.
@@ -483,6 +484,8 @@ private struct Side: Sendable {
     var starts: [[Int]] = []
     /// Per storey and cell: 1 + the index of the window it is in, or 0.
     var map: [[UInt8]] = []
+    /// Where a friend's window starts, by storey.
+    var homes: [Int: Int] = [:]
 
     /// A window another part of the building stands in front of is left out whole.
     init(_ scene: World.Scene, _ plan: Plan, wing i: Int, face: Int) {
@@ -501,14 +504,13 @@ private struct Side: Sendable {
             var cells = [UInt8](repeating: 0, count: width)
             var list: [Int] = []
             if let w = scene.look.skin(wing, storey: s, floors: floors)?.windows {
-                // Round the near corner every wall is as wide as the room, so a friend's floor has whole windows of its own.
+                // Round the near corner every wall is as wide as the room, so the corner under it has whole windows.
                 list = corner && s < n
                     ? w.along(storey: s, width: across) + w.along(storey: s, width: width - across).map { $0 + across }
                     : w.along(storey: s, width: width)
-                let home = corner && scene.homes.contains(n - 1 - s)
                 let z = s * HallLook.storey + w.sill
                 list = list.filter { a in
-                    (!home || a >= across) && !World.isCut(scene.look, i, face, s, w: w.w, h: w.h, sill: w.sill, at: a)
+                    !World.isCut(scene.look, i, face, s, w: w.w, h: w.h, sill: w.sill, at: a)
                         && open(max(0, a - 1), z) && open(min(width - 1, a + w.w), z)
                 }
                 for (k, a) in list.enumerated() {
@@ -517,6 +519,7 @@ private struct Side: Sendable {
             }
             starts.append(list)
             map.append(cells)
+            if corner, face == 0, scene.homes.contains(n - 1 - s) { homes[s] = World.home(scene.look, under: scene.under, down: n - 1 - s).at }
         }
     }
 
@@ -746,7 +749,8 @@ private final class Painter {
     }
 
     /// Glass: by day the sky in it, after dark a lit room or an empty one.
-    private func glass(_ seed: Int, _ u: Int, _ v: Int, _ h: Int) -> Spot {
+    private func glass(_ seed: Int, _ u: Int, _ v: Int, _ h: Int, home: Bool = false) -> Spot {
+        if home { return Spot(c: Ink.lit, glow: night || scene.light == .dusk, flat: true) }
         let half = Double(v) > Double(h) * 0.5
         if night || scene.light == .dusk {
             guard seed % (night ? 5 : 4) < 2 else {
@@ -822,10 +826,11 @@ private final class Painter {
             let side = world.sides[i][face]
             let hit = side.window(s, a)
             if hit > 0 {
-                let u = a - side.starts[s][hit - 1]
+                let start = side.starts[s][hit - 1]
+                let u = a - start
                 let up = v - w.sill
                 if up >= 0, up < w.h {
-                    return w.panes.bar(u, up, w.w, w.h) ? Spot(c: w.frame) : glass(World.scatter(hit + i * 31, s, face), u, up, w.h)
+                    return w.panes.bar(u, up, w.w, w.h) ? Spot(c: w.frame) : glass(World.scatter(hit + i * 31, s, face), u, up, w.h, home: side.homes[s] == start)
                 }
                 if let under = w.under, v < w.sill, v >= w.underTo ?? 6 {
                     return Spot(c: v == w.underTo ?? 6 ? under.mixed(Ink.ink, 0.18) : v == w.sill - 1 ? under.mixed(Ink.white, 0.3) : under)

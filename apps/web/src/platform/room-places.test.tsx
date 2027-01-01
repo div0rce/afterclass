@@ -1,4 +1,5 @@
 // apps/web — the things in a room that open the rest of Afterclass (docs/ROOM.md §13, ADR-0058).
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { room as rules } from '@quad/core';
@@ -6,6 +7,8 @@ import { rides } from './motion';
 import { ROOM_DOORS, LAPTOP_ON, PLACES, doorsAt, doorsOpen, type PlaceId } from './room-doors';
 import { DoorList, Flyers, PlaceStrip, SLOTS, saysOf, type PlacesProps } from './room-places';
 import { Scene } from './room-scene';
+import { homeWindow } from './world/draw';
+import { PLAIN_HALL } from './world/plain';
 
 const nothing = (): void => undefined;
 const art = { type: 'pixels' as const, palette: ['#111111'], rows: ['0'.repeat(48)], foot: [2, 1] as [number, number] };
@@ -87,5 +90,29 @@ describe('the doors', () => {
     expect(rides('shop', 'room')).toBe(false);
     expect(rides('feed', 'room')).toBe(true);
     expect(rides('room', 'friends')).toBe(false);
+  });
+});
+
+describe('a friend on a floor under yours', () => {
+  const floors = (lit: boolean): string => renderToStaticMarkup(<Scene view={room({ own: { neighbors: [{ card: { handle: 'ana' }, floor: 1, lit }] } } as unknown as Partial<rules.RoomView>)} />);
+
+  // Jan 1, 2027: the page drew panes of its own over the hall's, in a shape no other window of the building had.
+  it('is one face at one of the hall\'s own windows, and the page draws no window', () => {
+    const html = floors(true);
+    expect(html.match(/class="rm-out-pane"/g)).toHaveLength(1);
+    expect(html.match(/class="rm-out-head"/g)).toHaveLength(1);
+    const pane = homeWindow(PLAIN_HALL, PLAIN_HALL.floors - 1, 1);
+    expect(/class="rm-out-pane" style="([^"]*)"/.exec(html)![1]).toContain(`width:${pane.w - 2}px;height:${pane.h - 2}px`);
+    const css = readFileSync(new URL('./room.css', import.meta.url), 'utf8');
+    expect(/\.rm-out-pane \{([^}]*)\}/.exec(css)![1]).not.toMatch(/background|border|shadow/);
+  });
+
+  it('is a door to their room that says when they played today', () => {
+    const door = (lit: boolean): string => /<a [^>]*class="rm-out-home"[^>]*aria-label[^>]*>/.exec(floors(lit))?.[0] ?? '';
+    for (const lit of [true, false]) {
+      expect(door(lit)).toContain('href="/room/ana"');
+      expect(door(lit)).toContain(`aria-label="@ana&#x27;s room, floor 1 under yours${lit ? ', played today' : ''}"`);
+      expect(door(lit).includes('data-lit')).toBe(lit);
+    }
   });
 });

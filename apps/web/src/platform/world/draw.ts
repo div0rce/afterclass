@@ -11,7 +11,7 @@ export interface Scene {
   readonly depth: number;
   /** Storeys of the building under the room in view. */
   readonly under: number;
-  /** Storeys, counted down from the room, whose windows by the near corner are left out because the page draws them (a friend's floor). */
+  /** The storeys a friend lives on, counted down from the room. The one window they look out of has its light on, whatever the hour (`homeWindow`). */
   readonly homes?: ReadonlySet<number>;
   /** No room is cut into the corner: a picture of the building alone. */
   readonly whole?: boolean;
@@ -349,10 +349,16 @@ function wallInk(wall: halls.Wall, a: number, z: number, face: number): Rgb {
 }
 
 /** Glass, by day the sky in it, after dark a lit room or an empty one. */
-function glassInk(scene: Scene, spot: Spot, seed: number, u: number, v: number, h: number): void {
+function glassInk(scene: Scene, spot: Spot, seed: number, u: number, v: number, h: number, home = false): void {
   const { light, weather } = scene;
   spot.flat = true;
-  if (light === 'night' || light === 'dusk') {
+  const dark = light === 'night' || light === 'dusk';
+  if (home) {
+    spot.c = G.lit;
+    spot.glow = dark;
+    return;
+  }
+  if (dark) {
     if (scene.litWindow ? scene.litWindow(seed) : seed % (light === 'night' ? 5 : 4) < 2) {
       spot.c = seed % 3 === 0 ? G.lit2 : G.lit;
       if (seed % 4 === 1 && v > h * 0.55) spot.c = mix(spot.c, G.blind, 0.35);
@@ -379,6 +385,8 @@ interface Side {
   readonly starts: ReadonlyArray<readonly number[]>;
   /** Per storey and cell: 1 + the index of the window it is in, or 0. */
   readonly map: readonly Uint8Array[];
+  /** Where a friend's window starts, by storey. */
+  readonly homes: ReadonlyMap<number, number>;
 }
 
 /** The wing the room is cut into: the one whose near corner is the building's. */
@@ -405,22 +413,25 @@ function isCut(look: halls.HallLook, wing: number, face: 0 | 1, storey: number, 
   return (look.features ?? []).some((f) => f.wing === wing && f.face === face && a < f.at + f.w + 1 && a + w.w > f.at - 1 && f.z < z + w.h && (f.h === 0 || f.z + f.h > z));
 }
 
-/** A window of a hall that has none on that floor. */
+/** A window of a hall that has none anywhere. */
 const PLAIN: halls.Windows = { gap: 40, w: 22, h: 28, sill: 10, panes: 'two', frame: '#f1efe6' };
 
 /**
- * A friend's windows on one wall under the room: where the hall has them on that storey, each large
- * enough for the friend to look out of. `at` counts from the near corner, `top` from the storey's ceiling.
+ * The window a friend looks out of, `down` storeys under a room with `under` storeys below it: one of the
+ * hall's own on the long wall, the one nearest its middle that no door cuts. `at` counts from the near
+ * corner, `top` from the storey's ceiling. Where the street floor is all shop glass, it is where the floor
+ * over it has one.
  */
-export function homeWindows(look: halls.HallLook, storey: number, floors: number, face: 0 | 1, width: number): { readonly at: readonly number[]; readonly w: number; readonly h: number; readonly top: number; readonly frame: string } {
-  const wing = nearWing(look);
-  const w = halls.skinOf(look, look.wings[wing]!, storey, floors)?.windows ?? PLAIN;
-  const wide = Math.max(w.w, 20);
-  const tall = Math.max(w.h, 24);
-  const top = Math.min(STOREY - tall - 5, STOREY - w.sill - w.h - ((tall - w.h) >> 1));
-  const all = halls.windowsAlong(w, storey, width).map((a) => Math.max(3, Math.min(width - wide - 3, a - ((wide - w.w) >> 1))));
-  const whole = all.filter((a) => !isCut(look, wing, face, storey, { w: wide, h: tall, sill: STOREY - top - tall }, a));
-  return { at: whole.length > 0 ? whole : all.slice(0, 1), w: wide, h: tall, top, frame: w.frame };
+export function homeWindow(look: halls.HallLook, under: number, down: number): { readonly at: number; readonly w: number; readonly h: number; readonly top: number } {
+  const i = nearWing(look);
+  const wing = look.wings[i]!;
+  const floors = wing.floors ?? under + 1 + (wing.rise ?? 0);
+  const storey = under - down;
+  const w = halls.skinOf(look, wing, storey, floors)?.windows ?? halls.skinOf(look, wing, storey + 1, floors)?.windows ?? PLAIN;
+  const all = halls.windowsAlong(w, storey, LONG);
+  const whole = all.filter((a) => !isCut(look, i, 0, storey, w, a));
+  const some = whole.length > 0 ? whole : all;
+  return { at: some[(some.length - 1) >> 1] ?? 0, w: w.w, h: w.h, top: STOREY - w.sill - w.h };
 }
 
 /** The windows of one wall of a wing: a window another part of the building stands in front of is left out whole. */
@@ -432,6 +443,7 @@ function sideOf(scene: Scene, plan: Plan, i: number, face: 0 | 1): Side {
   const across = face === 0 ? LONG : scene.depth;
   const starts: number[][] = [];
   const map: Uint8Array[] = [];
+  const homes = new Map<number, number>();
   const open = (a: number, z: number): boolean => {
     const x = face === 0 ? wing.x1 - 1 - a : wing.x1;
     const y = face === 0 ? wing.y1 : wing.y1 - 1 - a;
@@ -444,17 +456,17 @@ function sideOf(scene: Scene, plan: Plan, i: number, face: 0 | 1): Side {
     const w = halls.skinOf(scene.look, wing, s, floors)?.windows;
     let list: number[] = [];
     if (w) {
-      // Round the near corner every wall is as wide as the room, so a friend's floor has whole windows of its own.
+      // Round the near corner every wall is as wide as the room, so the corner under it has whole windows.
       const near = corner && s < n ? halls.windowsAlong(w, s, across) : [];
       list = corner && s < n ? [...near, ...halls.windowsAlong(w, s, width - across).map((a) => a + across)] : halls.windowsAlong(w, s, width);
-      const home = corner && scene.homes?.has(n - 1 - s) === true;
-      list = list.filter((a) => (!home || a >= across) && !isCut(scene.look, i, face, s, w, a) && open(a - 1 < 0 ? 0 : a - 1, s * STOREY + w.sill) && open(Math.min(width - 1, a + w.w), s * STOREY + w.sill));
+      list = list.filter((a) => !isCut(scene.look, i, face, s, w, a) && open(a - 1 < 0 ? 0 : a - 1, s * STOREY + w.sill) && open(Math.min(width - 1, a + w.w), s * STOREY + w.sill));
       list.forEach((a, k) => cells.fill(k + 1, a, a + w.w));
     }
     starts.push(list);
     map.push(cells);
+    if (corner && face === 0 && scene.homes?.has(n - 1 - s)) homes.set(s, homeWindow(scene.look, scene.under, n - 1 - s).at);
   }
-  return { starts, map };
+  return { starts, map, homes };
 }
 
 const SPOT: Spot = { c: INK, glow: false, flat: false };
@@ -538,7 +550,7 @@ function wallSpot(scene: Scene, plan: Plan, sides: ReadonlyArray<readonly [Side,
       const up = v - w.sill;
       if (up >= 0 && up < w.h) {
         if (isBar(w.panes, u, up, w.w, w.h)) spot.c = ink(w.frame);
-        else glassInk(scene, spot, scatter(hit + i * 31, s, face), u, up, w.h);
+        else glassInk(scene, spot, scatter(hit + i * 31, s, face), u, up, w.h, side.homes.get(s) === start);
         return spot;
       }
       if (w.under && v < w.sill && v >= (w.underTo ?? 6)) {

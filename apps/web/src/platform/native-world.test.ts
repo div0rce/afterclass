@@ -9,7 +9,7 @@ import { hallsOf } from '@quad/config/halls';
 import type { hall, room } from '@quad/core';
 import { describe, expect, it } from 'vitest';
 import { THUMB, thumbScene } from './room-hall';
-import { LIGHTS, MARGIN, boundsOf, draw, groundColor, homeWindows, type Frame, type Picture, type Scene } from './world/draw';
+import { LIGHTS, MARGIN, boundsOf, draw, groundColor, homeWindow, type Frame, type Picture, type Scene } from './world/draw';
 import { PLAIN_HALL } from './world/plain';
 import { CLOUDS, FALLS, GLINT, LARGE, PAINT, PUFFS, RAYS, SEAS, SMALL, puffOf } from './world/sky';
 import { HORIZON, SQUARE, fallingIn, moonRows, skyOver, skySpot, squaresFor } from './world/world';
@@ -126,11 +126,7 @@ describe('the world round a room in the iPhone app', () => {
     const checks = {
       halls: HALLS.map(({ id, look }) => ({ id, look })),
       shots,
-      homes: HALLS.flatMap(({ id, look }) => [0, 1, look.floors].flatMap((storey) => ([0, 1] as const).map((face) => {
-        const told = { storey, floors: look.floors + 1, face, width: face ? 80 : 128 };
-        const { at, w, h, top } = homeWindows(look, told.storey, told.floors, face, told.width);
-        return { hall: id, ...told, at, w, h, top };
-      }))),
+      homes: HALLS.flatMap(({ id, look }) => [look.floors - 1, look.floors + 2].flatMap((under) => [1, 2, under].map((down) => ({ hall: id, under, down, ...homeWindow(look, under, down) })))),
       bounds: HALLS.map(({ id, look }) => ({ hall: id, depth: 80, under: look.floors, ...boundsOf(look, 80, look.floors) })),
       grounds: SEASONS.flatMap((season) => HOURS.flatMap((light) => WEATHERS.map((weather) => {
         const sky: room.Sky = { season, light, weather, white: season === 'winter' };

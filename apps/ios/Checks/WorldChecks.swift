@@ -28,9 +28,7 @@ private struct WorldChecks: Decodable {
     }
     struct Home: Decodable {
         let hall: String
-        let storey, floors, face, width: Int
-        let at: [Int]
-        let w, h, top: Int
+        let under, down, at, w, h, top: Int
     }
     struct Box: Decodable {
         let hall: String
@@ -91,9 +89,8 @@ func worldChecks() {
     }
     check("\(world.shots.count) pictures of \(looks.count) halls come out as the site draws them", looks.count > 1 && world.shots.count > 5 * looks.count && wrong.isEmpty)
     for shot in wrong.prefix(12) { print("      \(shot.hall) \(shot.scene.season) \(shot.scene.light) \(shot.scene.weather) at \(shot.frame.ox), \(shot.frame.oy)") }
-    check("a friend's windows are where the site has them", world.homes.allSatisfy { home in
-        let own = World.home(looks[home.hall]!, storey: home.storey, floors: home.floors, face: home.face, width: home.width)
-        return own.at == home.at && own.w == home.w && own.h == home.h && own.top == home.top
+    check("a friend looks out of the window the site has them at", world.homes.count > 2 * looks.count && world.homes.allSatisfy { home in
+        World.home(looks[home.hall]!, under: home.under, down: home.down) == World.Home(at: home.at, w: home.w, h: home.h, top: home.top)
     })
     check("a building's outline is the site's", world.bounds.allSatisfy { box in
         World.bounds(looks[box.hall]!, depth: box.depth, under: box.under) == (box.x0, box.y0, box.x1, box.y1)

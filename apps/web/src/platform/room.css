@@ -69,14 +69,7 @@ html:has(.rm-game) {
   transform-origin: 0 0;
 }
 
-.rm-out-pane {
-  box-sizing: border-box;
-  border: 2px solid #f1efe6;
-  box-shadow: 0 0 0 1px #0b0d1c;
-}
-
-/* A friend's floor: every window of it dim when they have not played today, warm when they have. The
-   whole floor is the door to their room. */
+/* A friend's floor. The hall draws its windows; the whole floor is the door to their room. */
 .rm-out-home {
   display: block;
   cursor: pointer;
@@ -86,15 +79,12 @@ html:has(.rm-game) {
   position: absolute;
 }
 
-.rm-out-home > .rm-out-pane {
+.rm-out-pane {
   display: grid;
+  /* A head wider than a narrow window is cut evenly on both sides. */
+  grid-template-columns: 100%;
   place-items: end center;
-  background: #2a3070;
-}
-
-.rm-out-home[data-lit] > .rm-out-pane {
-  background: linear-gradient(#ffe9a8, #ffc857);
-  box-shadow: 0 0 0 1px #0b0d1c, inset 0 -3px 0 #c9892a, 0 0 10px 2px rgb(255 200 87 / 0.35);
+  overflow: hidden;
 }
 
 .rm-out-home:focus-visible {
@@ -102,12 +92,11 @@ html:has(.rm-game) {
   outline-offset: -3px;
 }
 
-/* Whoever lives there, looking out: their head on the room's own pixels, 18 by 17, on the sill. */
+/* Whoever lives there, looking out: their head on the room's own pixels, 18 by 17, on the sill of a window of the hall. */
 .rm-out-head {
   display: block;
   width: 18px;
   height: 17px;
-  margin-bottom: 3px;
   filter: brightness(0.5);
 }
 
