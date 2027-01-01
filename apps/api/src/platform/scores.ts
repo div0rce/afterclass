@@ -12,6 +12,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { platform as contracts } from '@quad/core';
 import { currentGame, getGame, getTenantBySlug } from '@quad/config';
+import { arcadeGameEnabled } from '@quad/config/games';
 import type { ScoreRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { campusZone } from './streaks.js';
@@ -30,6 +31,8 @@ interface Board {
   readonly kind: 'players' | 'guilds';
   /** The one game this board counts. Absent for a platform-wide number. */
   readonly gameId?: () => string;
+  /** Absent for a board that is always there. A game nobody can play yet has none. */
+  readonly on?: () => boolean;
   readonly periods: readonly contracts.ScorePeriod[];
   readonly scopes: readonly contracts.ScoreScope[];
   /** Signed-out visitors may read the university scope. */
@@ -62,7 +65,7 @@ function playsBoard(gameId: string, id: string, name: string, unit: string, seas
 /** A solo game's best run a player, by campus week and all time (docs/RUNS.md §5). */
 function runBoard(gameId: string, name: string): Board {
   return {
-    id: `${gameId}.best`, name, unit: 'points', kind: 'players', gameId: () => gameId, periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: true,
+    id: `${gameId}.best`, name, unit: 'points', kind: 'players', gameId: () => gameId, on: () => arcadeGameEnabled(gameId), periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: true,
     scores: (platform, tenantId, period) => platform.repo.runs.bests(tenantId, gameId, period === 'week' ? weekStart(platform.now(), campusZone(tenantId)).toISOString().slice(0, 10) : null),
   };
 }
@@ -113,12 +116,12 @@ export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
 
   return async (app) => {
     app.get('/api/v1/scores/boards', read, async (_request, reply) => {
-      return reply.send({ boards: BOARDS.map(describe) } satisfies contracts.ScoreBoardsResponse);
+      return reply.send({ boards: BOARDS.filter((b) => b.on?.() ?? true).map(describe) } satisfies contracts.ScoreBoardsResponse);
     });
 
     app.get('/api/v1/scores', read, async (request, reply) => {
       const q = query(request);
-      const board = BOARDS.find((b) => b.id === q['board']);
+      const board = BOARDS.find((b) => b.id === q['board'] && (b.on?.() ?? true));
       if (!board) return fail(reply, request, 404, 'NOT_FOUND', 'No such board.');
       const scope = (q['scope'] ?? 'university') as contracts.ScoreScope;
       const period = (q['period'] ?? board.periods[0]) as contracts.ScorePeriod;
