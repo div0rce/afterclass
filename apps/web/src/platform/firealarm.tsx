@@ -152,7 +152,7 @@ function Yours({ room, view, you, move }: { readonly room: Room; readonly view: 
     });
   };
   return (
-    <div className="gk fa" data-mine="true" data-heat={view.heat}>
+    <div className="gk fa" data-mine="true" data-n={view.n} data-heat={view.heat}>
       <p className="fa-line" role="status">
         {alarm.done ? 'Throw it!' : LINES[alarm.job]}
       </p>

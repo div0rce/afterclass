@@ -119,7 +119,8 @@ export async function walkPhones(t) {
   check('five sit an exam with one snitch', roles.filter((r) => r === 'snitch').length === 1 && roles.filter((r) => r === 'cheater').length === 4, roles.join());
   const leaks = pictures.filter((r) => {
     const { you, ...rest } = r.game.view;
-    return /role|brain|snitch|friend|saboteur/i.test(JSON.stringify({ ...r, game: rest })) || JSON.stringify(you).match(/"role"/g).length !== 1;
+    // The list of games every phone can start is the same for all, and one of them is called Snitch.
+    return JSON.stringify(r.games) !== JSON.stringify(pictures[0].games) || /role|brain|snitch|friend|saboteur/i.test(JSON.stringify({ ...r, games: [], game: rest })) || JSON.stringify(you).match(/"role"/g).length !== 1;
   });
   check("no phone is sent another player's role or brain", leaks.length === 0);
   const pages = await Promise.all(phones.map((p) => p.locator('.psb').textContent()));

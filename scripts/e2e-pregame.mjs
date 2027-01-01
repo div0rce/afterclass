@@ -251,7 +251,12 @@ export async function walkPregame(t) {
     const views = await Promise.all(phones.map(see));
     check('no phone is told when it goes off', views.every((r) => r.game.view.endsAt === 0 && !/blows|heats|fuse/.test(JSON.stringify(r.game)) && r.game.deadline - r.now < 2_500));
     const holder = async () => by((await now()).alarm.on);
-    const give = (job, off) => turnTo((s, at) => Object.assign(s, { blows: at + 90_000, heats: [], alarm: { ...s.alarm, job, off, done: false, heldAt: null, n: s.alarm.n + 1 } }));
+    /** Hands the holder a job, and waits for their page to have it: a hold begun on the alarm before it is let go when this one lands. */
+    const give = async (job, off) => {
+      await turnTo((s, at) => Object.assign(s, { blows: at + 90_000, heats: [], alarm: { ...s.alarm, job, off, done: false, heldAt: null, n: s.alarm.n + 1 } }));
+      const { on, n } = (await now()).alarm;
+      await by(on).locator(`.fa[data-mine="true"][data-n="${n}"]`).waitFor();
+    };
     const pass = async (p, name) => {
       check(`${name} done, it can be thrown`, (await until(async () => (await now()).alarm.done, Boolean)) === true);
       await p.locator('.fa-alarm').waitFor();
