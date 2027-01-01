@@ -1,0 +1,56 @@
+/* apps/web — the shop's row of counters (cn-*): a sign for each, in its own color, the lit one filled. */
+
+.cn-row {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--pad));
+  padding: 0 var(--pad) 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.cn-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* On the shelves the row stands on the wall itself, edge to edge. */
+.sp > .cn-row {
+  margin: 0;
+  padding: 0 12px 4px;
+}
+
+.cn-key {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--deck);
+  color: var(--paper);
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cn-key > .ac-sprite {
+  color: var(--room);
+}
+
+.cn-key:active {
+  transform: translateY(2px);
+}
+
+.cn-key[aria-current] {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.cn-key[aria-current] > .ac-sprite {
+  color: inherit;
+}

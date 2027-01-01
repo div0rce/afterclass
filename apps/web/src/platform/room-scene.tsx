@@ -992,7 +992,7 @@ export const sizeKept = (was: Size | null, now: Size): Size | null => (now.w > 0
  * A room as a picture on a page: all of it, in the block of the building it is in, as large as its box
  * lets it be. Nothing in it answers a press; the page puts its own key over it.
  */
-export function RoomPicture({ room, people, extra, sides = 0 }: { readonly room: Drawn; readonly people?: readonly platform.PlayerCard[]; readonly extra?: ReactNode; /** How much of the room's empty corners may hang off its box, in art cells a side. */ readonly sides?: number }): ReactElement {
+export function RoomPicture({ room, people, extra, sides = 0, hall, close = 1 }: { readonly room: Drawn; readonly people?: readonly platform.PlayerCard[]; readonly extra?: ReactNode; /** How much of the room's empty corners may hang off its box, in art cells a side. */ readonly sides?: number; /** The building round it. */ readonly hall?: rules.RoomView['hall']; /** How close to stand: 1 fits the whole room in its box, more fills the box and lets its edges hang off. */ readonly close?: number }): ReactElement {
   const box = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState<Size | null>(null);
   useLayoutEffect(() => {
@@ -1005,14 +1005,14 @@ export function RoomPicture({ room, people, extra, sides = 0 }: { readonly room:
     return () => watch.disconnect();
   }, []);
   const world = worldOf(room.layout);
-  const k = size ? Math.min(size.w / (world.w - sides * 2), size.h / world.h) : 0;
+  const k = size ? Math.min(size.w / (world.w - sides * 2), size.h / world.h) * close : 0;
   const at = size ? { x: (size.w - world.w * k) / 2, y: (size.h - world.h * k) / 2 } : { x: 0, y: 0 };
   return (
     <div className="rm-view rm-view--still" ref={box} data-light={room.sky.light} data-layout="free" aria-hidden="true" inert>
       {size && k > 0 ? (
         <div className="rm-world" style={{ width: world.w, height: world.h, transform: `translate(${at.x}px, ${at.y}px) scale(${k})` }}>
           <div className="rm-origin" style={{ left: world.ox, top: world.oy }}>
-            <Outside depth={world.depth} sky={room.sky} floor={0} neighbors={[]} seen={{ x0: -at.x / k - world.ox, y0: -at.y / k - world.oy, x1: (size.w - at.x) / k - world.ox, y1: (size.h - at.y) / k - world.oy }} />
+            <Outside depth={world.depth} sky={room.sky} floor={0} neighbors={[]} hall={hall} seen={{ x0: -at.x / k - world.ox, y0: -at.y / k - world.oy, x1: (size.w - at.x) / k - world.ox, y1: (size.h - at.y) / k - world.oy }} />
             <RoomArt room={room} people={people} extra={extra} />
           </div>
         </div>

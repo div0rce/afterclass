@@ -536,6 +536,13 @@ export interface RoomView {
   };
 }
 
+/** GET /api/v1/rooms/:handle/picture: a room to look at on a profile, in the hall it is drawn as. */
+export interface RoomShot {
+  readonly room: RoomPicture;
+  readonly sky: Sky;
+  readonly hall?: Hall;
+}
+
 /**
  * A room the viewer may not enter: who it belongs to and how it is kept (`empty` when its owner has
  * not moved in yet). Nothing of the room itself.

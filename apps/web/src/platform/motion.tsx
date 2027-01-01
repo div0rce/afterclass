@@ -17,6 +17,7 @@ import { getTenantBySlug } from '@quad/config';
 import './motion.css';
 import { usePlayer } from './player';
 import { RideScene, readyRide, rideShape, rideSky, type RideShape, type RideSky } from './ride-scene';
+import { ROOM_DOORS } from './room-doors';
 import { TABS, roomOfPath, type RoomKey } from './rooms';
 
 export type Side = 'left' | 'right';
@@ -43,8 +44,12 @@ export function travel(from: RoomKey | null, to: RoomKey | null, stood: RoomKey 
   return to === 'room' ? toward : toward === 'right' ? 'left' : 'right';
 }
 
-/** Whether a change of screen is a bus ride: into the room from anywhere, and out of it to another tab. */
-export const rides = (from: RoomKey | null, to: RoomKey | null): boolean => (from === 'room') !== (to === 'room') && (to === 'room' || (to !== null && TABS.includes(to)));
+/** What opens from the hallway under the room: coming back from there, a player never left the building. */
+const INDOORS: ReadonlySet<RoomKey> = new Set(ROOM_DOORS.filter((d) => d.place !== 'stop' && d.place !== 'post').map((d) => d.room));
+
+/** Whether a change of screen is a bus ride: into the room from outside the dorm, and out of it to another tab. */
+export const rides = (from: RoomKey | null, to: RoomKey | null): boolean =>
+  (from === 'room') !== (to === 'room') && (to === 'room' ? from === null || !INDOORS.has(from) : to !== null && TABS.includes(to));
 
 /** Pages a player only passes through. */
 const ON_THE_WAY = ['/signin', '/start'];

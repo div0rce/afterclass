@@ -412,6 +412,27 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       return shown ? reply.send(shown satisfies rules.RoomResponse) : fail(reply, request, 404, 'NOT_FOUND', 'No player with that username.');
     });
 
+    // A room as a picture, for the top of a profile (PROFILES §5). Only for someone who may come in, and looking
+    // at a picture is not a visit: nobody is told, and nothing is counted.
+    app.get('/api/v1/rooms/:handle/picture', read, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const missing = (): ReturnType<typeof fail> => fail(reply, request, 404, 'NOT_FOUND', 'No picture of that room.');
+      const found = await repo.accounts.findByHandle(account.tenantId, param(request, 'handle'));
+      const self = found?.userId === account.userId;
+      if (!found || (!self && (await repo.social.blockedEither(account.userId, found.userId)))) return missing();
+      const room = await repo.rooms.current(found.userId);
+      if (!room) return missing();
+      const friend = !self && (await repo.social.relations(account.tenantId, account.userId, [found.userId])).get(found.userId) === 'friend';
+      const entry = (rules.ENTRIES as readonly string[]).includes(room.entry) ? (room.entry as rules.Entry) : rules.DEFAULT_ENTRY;
+      if (!self && !rules.mayEnter(entry, friend ? 'friend' : 'other') && (await weekRoom(account.tenantId))?.roomId !== room.id) return missing();
+      const [shot, owner, viewer] = await Promise.all([picture(room.id), repo.accounts.get(found.userId), repo.accounts.get(account.userId)]);
+      if (!shot) return missing();
+      const hall = hallFor(room.tenantId, owner, self ? owner : viewer, self ? 'self' : friend ? 'friend' : 'other');
+      noStore(reply);
+      return reply.send({ room: shot.picture, sky: skyOver(room.tenantId, platform.now()), ...(hall ? { hall } : {}) } satisfies rules.RoomShot);
+    });
+
     // Stand a piece at a spot, or move it. `{ auto: true }` takes the first free spot.
     app.put('/api/v1/room/placements/:itemId', move, async (request, reply) => {
       const account = requireAccount(request, reply);

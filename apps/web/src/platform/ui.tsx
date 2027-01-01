@@ -6,6 +6,8 @@ import Link from 'next/link';
 import type { platform } from '@quad/core';
 import { Avatar, Sprite, type SpriteName } from './pixels';
 import { ROOMS, type RoomKey } from './rooms';
+import { isCounter } from './shop-counters';
+import { ShopRow } from './shop-row';
 import { Bones, type Shape } from './bones';
 
 export function roomStyle(room: RoomKey): CSSProperties {
@@ -35,6 +37,7 @@ export function Room({
   const heading = title ?? ROOMS[room].label;
   return (
     <div className="ac-room" style={roomStyle(room)}>
+      {isCounter(room) ? <ShopRow here={room} /> : null}
       <title>{`${heading} · Afterclass`}</title>
       <header className="ac-marquee">
         <Sprite name={icon ?? ROOMS[room].icon} size="100%" className="ac-marquee-art" />
