@@ -97,6 +97,16 @@ function Hold({ job, move }: { readonly job: 'cover' | 'corners'; readonly move:
 
 function Switches({ off, move }: { readonly off: readonly number[]; readonly move: Move }): ReactElement {
   const [up, setUp] = useState<ReadonlySet<number>>(new Set());
+  /** Up at once under the finger, and down again if the server never had it, so it can be flipped again. */
+  const flip = (i: number): void => {
+    setUp((u) => new Set(u).add(i));
+    feel('tap');
+    void move({ t: 'flip', i }).then((no) => {
+      if (!no) return;
+      setUp((u) => new Set([...u].filter((x) => x !== i)));
+      feel('wrong');
+    });
+  };
   return (
     <div className="fa-switches">
       {Array.from({ length: SWITCHES }, (_, i) => {
@@ -109,15 +119,10 @@ function Switches({ off, move }: { readonly off: readonly number[]; readonly mov
             aria-checked={on}
             aria-label={`Switch ${i + 1}`}
             onPointerDown={() => {
-              if (on) return;
-              setUp((u) => new Set(u).add(i));
-              feel('tap');
-              void move({ t: 'flip', i });
+              if (!on) flip(i);
             }}
             onKeyDown={(e) => {
-              if (!press(e) || on) return;
-              setUp((u) => new Set(u).add(i));
-              void move({ t: 'flip', i });
+              if (press(e) && !on) flip(i);
             }}
           >
             <i />

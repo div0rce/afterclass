@@ -12,7 +12,7 @@ import { lineFor as courtLine } from './ontrial';
 import { ENDINGS, GAME_NAMES, SCREENS, startLabel } from './party';
 import { aimAt, seconds, wonBy, type Room } from './pregame-kit';
 import { lineAt, sideBySide } from './readroom';
-import { nightName, togo } from './snitch';
+import { nightName, onDesk, togo } from './snitch';
 import { nameFor, nearness, placesOf } from './wrongstop';
 
 vi.mock('./player', () => ({ usePlayer: () => ({ player: { university: { slug: 'rutgers' } } }) }));
@@ -97,6 +97,13 @@ describe('Due at 11:59', () => {
 });
 
 describe('Snitch', () => {
+  it('brings every note to the desk in turn, however many were passed on', () => {
+    for (const all of [[], [1], [1, 2], [1, 2, 3], [1, 2, 3, 4, 5]]) {
+      const turns = Math.max(1, Math.ceil(all.length / 2));
+      expect(Array.from({ length: turns }, (_, turn) => onDesk(all, turn)).flat()).toEqual(all);
+      expect(onDesk(all, turns)).toEqual(onDesk(all, 0));
+    }
+  });
   it('says how long is left the way a person would', () => {
     expect([togo(0), togo(59_000), togo(60 * 60_000), togo(95 * 60_000)]).toEqual(['Done', '1 min', '1 h', '1 h 35 min']);
     expect(party.secret.NIGHTS.map(nightName)).toEqual(['30 min', '1 hour', '2 hours', '4 hours']);

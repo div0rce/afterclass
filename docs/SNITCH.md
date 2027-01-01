@@ -12,7 +12,7 @@ It has a switch of its own: `{ "party": { "enabled": true }, "snitch": { "enable
 2. At the start, and then every 6 to 12 minutes, **everybody gets a new mission at the same moment**, and somebody else's to look out for. None comes in the last 4 minutes. What was not done by then is gone.
 3. Do your mission. Nothing has to be tapped.
 4. See somebody do the one you are looking out for? Tap it, then tap their face. That is a point for each of you.
-5. Tap the wrong person and the mission goes to somebody else to look out for. Nobody who was wrong about it gets it back.
+5. Tap the wrong person and the mission goes to somebody else to look out for. Nobody who was wrong about it gets it back. So somebody can end up with three or more to look out for: the page shows two at a time, and "1 more" brings up the rest.
 
 ## 2. Two secrets, one each way
 
@@ -30,7 +30,7 @@ This is a **night game** ([PARTY.md](PARTY.md) §4): a locked phone is not dropp
 1. Web push goes out once a day at most ([NOTIFICATIONS.md](NOTIFICATIONS.md)), so a night does not use it.
 2. In the iPhone app, a page hands the phone every moment of the night at once (`holdBuzzes`), and iOS holds them as local notifications. They need no signal and no server. iOS is asked for permission by a tap on "Buzz me when it's locked", never by itself.
 3. They all say "Something new in the room." The app holds 60 at most.
-4. They are cleared when the night ends, when the player leaves it, and when a new night is handed over.
+4. They are cleared when the night ends, when the player leaves it, and when a new night is handed over. Picking who it was is still the night: nothing is let go of there.
 5. In a browser there is no buzz. The new notes are there when somebody looks.
 
 ## 5. The missions

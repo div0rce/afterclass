@@ -9,8 +9,21 @@
   padding: 0 16px 8px;
 }
 
-.sn-left {
+.sn-left,
+.sn > .sn-more {
+  grid-area: 1 / 1;
   align-self: center;
+}
+
+.sn > .sn-more {
+  /* Beside the room's own menu, which is laid over this corner. */
+  justify-self: start;
+  margin: 0 0 4px 44px;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.sn-left {
   justify-self: end;
   padding: 8px 12px;
   border-radius: 12px;

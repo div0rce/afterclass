@@ -47,6 +47,7 @@ const snitchScreens = [
   ['somebody else picks', () => snitch(6, { mission: null, watching: [] }, { phase: 'set', picks: LONG, endsAt: NOW + 2 * MIN, buzzes: [] })],
   ['the night', () => snitch(12, {})],
   ['seen', () => snitch(12, { seen: true, watching: [] })],
+  ['a third to catch', () => snitch(6, { watching: [{ id: 2, what: 7 }, { id: 3, what: 11 }, { id: 4, what: 20 }] })],
   ['watching', () => snitch(6, null)],
 ];
 const snitchEnds = [['the night is over', () => after(12, 'snitch', false, { scores: some(12).map((handle, i) => ({ handle, did: 9 - i < 0 ? 0 : 9 - i, saw: i % 2 })) })]];

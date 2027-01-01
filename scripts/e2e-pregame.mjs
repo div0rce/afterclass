@@ -243,6 +243,23 @@ export async function walkPregame(t) {
       await w.getByRole('button', { name: 'Saw it' }).click();
       await w.getByRole('button', { name: `It was @${who.handle}` }).click();
     };
+    // Wrong names can pass one player a third to watch for: all of them can be reached.
+    const before = s.missions;
+    const real = new Map(before.map((m) => [m.id, m.watcher]));
+    const three = before.filter((m) => m.doer !== watcher.id).slice(0, 3).map((m) => m.id);
+    await turnTo((x) => Object.assign(x, { missions: x.missions.map((m) => (three.includes(m.id) ? { ...m, watcher: watcher.id } : m)) }));
+    const more = watcher.getByRole('button', { name: '1 more to catch' });
+    await more.waitFor();
+    await fits(watcher, 'snitch three to catch');
+    const clear = await more.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.left + 4, r.right - 4].every((x) => el.contains(globalThis.document.elementFromPoint(x, r.top + r.height / 2)));
+    });
+    check("the room's menu is not laid over it", clear);
+    await more.click();
+    check('the third one to catch is a tap away', (await watcher.getByRole('button', { name: 'Saw it' }).count()) === 1 && (await watcher.getByRole('button', { name: '2 more to catch' }).count()) === 1);
+    await turnTo((x) => Object.assign(x, { missions: x.missions.map((m) => ({ ...m, watcher: real.get(m.id) })) }));
+    await until(() => watcher.locator('.sn-more').count(), (n) => n === 0);
     const wrong = others(doer, watcher)[0];
     await accuse(watcher, wrong);
     const moved = await until(async () => (await now()).missions.find((m) => m.id === mission.id).watcher, (w) => w !== watcher.id);
@@ -251,8 +268,14 @@ export async function walkPregame(t) {
     // That one may be watching for two now: only the one that was passed on is left to them.
     await turnTo((x) => Object.assign(x, { missions: x.missions.map((m) => (m.id === mission.id || m.watcher !== moved ? m : { ...m, watcher: null })) }));
     await until(() => second.getByRole('button', { name: 'Saw it' }).count(), (n) => n === 1);
+    // A stand-in for the iPhone app, which is asked to hold the night's buzzes: picking a name must not let go of them.
+    await second.evaluate(() => {
+      globalThis.held = [];
+      globalThis.webkit = { messageHandlers: { afterclass: { postMessage: async (m) => (m.do === 'buzzes' ? (globalThis.held.push(m.at.length), true) : m.do === 'notify.state' ? 'on' : null) } } };
+    });
     await second.getByRole('button', { name: 'Saw it' }).click();
     await fits(second, 'snitch who');
+    check('picking a name lets go of no buzz', (await second.evaluate(() => globalThis.held.includes(0))) === false);
     await second.getByRole('button', { name: 'Not yet' }).click();
     await accuse(second, doer);
     await doer.getByText('Somebody saw you. Nobody knows who.').waitFor();
@@ -284,6 +307,10 @@ export async function walkPregame(t) {
     let p = await holder();
     await p.locator('.fa-switches').waitFor();
     await fits(p, 'firealarm switches');
+    // A flip the server never got goes down again, and can be made again.
+    await p.route('**/move', (route) => route.abort(), { times: 1 });
+    await press(p, p.getByRole('switch', { name: 'Switch 1' }));
+    check('a flip that was lost goes down again', (await until(() => p.getByRole('switch', { name: 'Switch 1' }).getAttribute('aria-checked'), (on) => on === 'false')) === 'false' && (await now()).alarm.off.includes(0));
     for (const i of [1, 4]) await press(p, p.getByRole('switch', { name: `Switch ${i}` }));
     await pass(p, 'the switches');
     await fits(p, 'firealarm throw');

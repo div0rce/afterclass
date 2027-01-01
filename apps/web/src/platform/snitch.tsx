@@ -51,8 +51,8 @@ function Note({ tone, title, text, done }: { readonly tone: 'yours' | 'theirs'; 
   );
 }
 
-/** In the iPhone app a night can buzz a locked phone. The same buzz on everybody's, at the same moment. */
-function Buzz({ view }: { readonly view: View }): ReactElement | null {
+/** In the iPhone app a night can buzz a locked phone. The same buzz on everybody's, at the same moment. Returns the key that asks for it, while it has to be asked. */
+function useBuzz(view: View): ReactElement | null {
   const [state, setState] = useState<Allowed | null>(null);
   useEffect(() => {
     if (!inShell()) return undefined;
@@ -76,10 +76,23 @@ function Buzz({ view }: { readonly view: View }): ReactElement | null {
   );
 }
 
+/** As many as fit side by side, big enough to read under a finger. */
+export const SIDE_BY_SIDE = 2;
+/** The notes on the desk: the first two, then the next two, and round again. A wrong name can pass anybody a third. */
+export const onDesk = <T,>(all: readonly T[], turn: number): readonly T[] => {
+  const from = (turn % Math.max(1, Math.ceil(all.length / SIDE_BY_SIDE))) * SIDE_BY_SIDE;
+  return all.slice(from, from + SIDE_BY_SIDE);
+};
+
 function Night({ room, view, you, move }: { readonly room: Room; readonly view: View; readonly you: You; readonly move: Move }): ReactElement {
   const now = useServerNow(room.now, 1_000);
   const [telling, setTelling] = useState<number | null>(null);
   const [told, setTold] = useState('');
+  const [turn, setTurn] = useState(0);
+  // Held here, over both screens of a night: a phone locked while its owner picks a name still buzzes.
+  const buzz = useBuzz(view);
+  const desk = onDesk(you.watching, turn);
+  const under = you.watching.length - desk.length;
   const watch = you.watching.find((w) => w.id === telling);
   if (watch) {
     return (
@@ -108,10 +121,15 @@ function Night({ room, view, you, move }: { readonly room: Room; readonly view: 
       <p className="sn-left" data-look="live">
         {togo(view.endsAt - now)}
       </p>
+      {under > 0 ? (
+        <button type="button" className="gk-key gk-key--quiet sn-more" aria-label={`${under} more to catch`} onClick={() => setTurn(turn + 1)}>
+          {under} more
+        </button>
+      ) : null}
       {you.mission === null ? null : <Note tone="yours" title="Do this" text={MISSIONS[you.mission] ?? ''} done={you.seen} />}
       <div className="sn-watch">
         {you.watching.length ? (
-          you.watching.slice(0, 2).map((w) => (
+          desk.map((w) => (
             <div key={w.id} className="sn-one">
               <Note tone="theirs" title="Catch this" text={MISSIONS[w.what] ?? ''} />
               <button
@@ -133,7 +151,7 @@ function Night({ room, view, you, move }: { readonly room: Room; readonly view: 
       <p className="gk-small" role="status">
         {told || (you.seen ? 'Somebody saw you. Nobody knows who.' : 'Hold a note to read it.')}
       </p>
-      <Buzz view={view} />
+      {buzz}
     </div>
   );
 }
