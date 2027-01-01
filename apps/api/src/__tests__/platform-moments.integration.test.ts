@@ -50,6 +50,12 @@ afterAll(async () => {
 });
 
 /** Every moment card a player's mix would send, read as the page reads it. */
+/** All a card says, without its random ids: one of those can spell a name or a throw by chance. */
+const saidBy = (card: feed.MomentMixCard | undefined): string => {
+  if (!card) throw new Error('no card');
+  return JSON.stringify({ ...card, id: '', moment: '' });
+};
+
 async function cards(p: Player): Promise<feed.MomentMixCard[]> {
   const out = new Map<string, feed.MomentMixCard>();
   let from: number | null = 0;
@@ -103,7 +109,7 @@ describe('a run of quick matches', () => {
     expect((await call(world, ana, 'PATCH', '/api/v1/account', { displayName: 'Ana Real' })).status).toBe(200);
     const card = (await cards(ben)).find((c) => c.moment === id);
     expect(card).toMatchObject({ game: 'quick', type: 'ghost', owner: { handle: 'ana' }, facts: { streak: 3 }, hook: { kind: 'streak', n: 3 }, play: {} });
-    expect(JSON.stringify(card)).not.toMatch(/rock|rrr|Ana Real/);
+    expect(saidBy(card)).not.toMatch(/rock|rrr|Ana Real/);
 
     const res = await attempt(ben, id, { moves: PAPERS });
     expect(res.status, res.raw).toBe(200);
@@ -260,7 +266,7 @@ describe('who is shown a moment', () => {
     const card = (await cards(ben)).find((c) => c.relation === 'passed');
     expect(card?.hook).toEqual({ kind: 'passed' });
     // Nothing about where or when: the card carries no time at all.
-    expect(JSON.stringify(card)).not.toMatch(/\d{4}-\d{2}-\d{2}|"at"|place|day/);
+    expect(saidBy(card)).not.toMatch(/\d{4}-\d{2}-\d{2}|"at"|place|day/);
 
     const kid = await signIn(world, 'kid');
     await prisma.user.update({ where: { id: kid.userId }, data: { minorSaidAt: new Date() } });
@@ -290,7 +296,7 @@ describe('the daily five', () => {
     const [card] = await cards(ben);
     expect(card).toMatchObject({ game: 'daily', type: 'beat', owner: { handle: 'ana' }, facts: { score }, hook: { kind: 'plain' } });
     // The score is all it says: not one answer.
-    expect(JSON.stringify(card)).not.toMatch(/alpha|station/);
+    expect(saidBy(card)).not.toMatch(/alpha|station/);
     await caughtUp(ana);
     await caughtUp(ben);
     const id = card?.moment ?? '';
@@ -391,7 +397,7 @@ describe('a bracket match that turned', () => {
     const [card] = await cards(cat);
     expect(card).toMatchObject({ game: 'rps', type: 'replay', owner: { handle: 'ana' }, facts: { behind: 1 }, hook: { kind: 'comeback', behind: 1 }, play: { mine: 0, theirs: 1, need: 2, throws: 2 } });
     // The other seat's throws are the thing to find out: not on the card, and neither is the player.
-    expect(JSON.stringify(card)).not.toMatch(/rock|paper|scissors|ben/);
+    expect(saidBy(card)).not.toMatch(/rock|paper|scissors|ben/);
     expect((await stored())[0]).toMatchObject({ about: matchId });
     const id = card?.moment ?? '';
     expect((await attempt(cat, id, { moves: ['rock'] })).status).toBe(422);

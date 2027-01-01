@@ -108,3 +108,15 @@ describe("the privacy policy on a shop's register (docs/SPONSORS.md §19)", () =
     expect(said.exec(page)?.[0]).toBe(said.exec(doc)?.[0]);
   });
 });
+
+describe('the privacy policy on backups (docs/DISASTER_RECOVERY.md §5a)', () => {
+  it('says the same on the page as in the doc: a copy also goes to the operator’s computer, encrypted, and how long data can stay', () => {
+    const plain = (path: string): string =>
+      readFileSync(new URL(path, import.meta.url), 'utf8').replace(/&rsquo;/g, "'").replace(/\s+/g, ' ');
+    const said = /Every couple of days the newest nightly copy is also kept, encrypted,.*?about three weeks[^.]*\./;
+    const page = said.exec(plain('privacy/page.tsx'))?.[0];
+    expect(page).toMatch(/on the operator's own computer, where only the newest two stay\./);
+    expect(page).toMatch(/about three weeks, or longer on that computer while it is off or cannot reach the server\./);
+    expect(page).toBe(said.exec(plain('../../../../../docs/PRIVACY.md'))?.[0]);
+  });
+});

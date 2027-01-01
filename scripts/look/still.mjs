@@ -1,5 +1,6 @@
-// Afterclass — holds a page still for its photograph (docs/TESTING.md §5.3): its clocks, and the mouse.
+// Afterclass — holds a page still for its photograph (docs/TESTING.md §5.3): its clocks, its strips and the mouse.
 /* global document, window, MutationObserver */
+import { differ, samePicture } from './compare.mjs';
 import { hangTheSky, steadyShot } from './drawn.mjs';
 
 /**
@@ -60,6 +61,26 @@ function stillTheClocks() {
 }
 
 /**
+ * Runs inside the page. For a picture of a whole page the browser makes the window one pixel small for a moment, and
+ * a strip scrolled sideways is pushed back by it. The page puts it in place again only when it drew a frame in
+ * between, so Blackout's hall was in some pictures and the edge of its neighbors in others (Jan 1). Every strip and
+ * list is put back where it stood as soon as it has its size again, before the page is painted.
+ */
+function holdTheStrips() {
+  window.lookHeld?.();
+  const held = [...document.querySelectorAll('body *')]
+    .filter((el) => el.scrollLeft !== 0 || el.scrollTop !== 0)
+    .map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop, wide: el.clientWidth, high: el.clientHeight }));
+  const putBack = () => {
+    for (const { el, left, top, wide, high } of held) {
+      if (el.clientWidth === wide && el.clientHeight === high) el.scrollTo({ left, top, behavior: 'instant' });
+    }
+  };
+  window.addEventListener('resize', putBack);
+  window.lookHeld = () => window.removeEventListener('resize', putBack);
+}
+
+/**
  * A clock is not a design. The time of day, a countdown, "3 minutes ago" and a code made up for each
  * account are different on every run, so each is rewritten to a fixed stand-in of the same shape just
  * before the picture: the words around it, its type and its place are still compared. Anything else
@@ -67,17 +88,20 @@ function stillTheClocks() {
  */
 export async function still(page) {
   await page.evaluate(hangTheSky).catch(() => {});
+  await page.evaluate(holdTheStrips).catch(() => {});
   const flattened = await page.evaluate(stillTheClocks).catch(() => 0);
   // Only words may be rewritten. An element lost here is a piece of the design nobody compares any more.
   if (flattened > 0) throw new Error(`the look check itself removed ${flattened} element${flattened === 1 ? '' : 's'} from the page while stilling its clocks`);
 }
 
-/** The page's clocks are its own again, for whatever a flow does next. */
+/** The page's clocks and strips are its own again, for whatever a flow does next. */
 export async function letGo(page) {
   await page
     .evaluate(() => {
       window.lookStill?.disconnect();
       delete window.lookStill;
+      window.lookHeld?.();
+      delete window.lookHeld;
     })
     .catch(() => {});
 }
@@ -89,11 +113,13 @@ export async function letGo(page) {
 export const liftTheMouse = (page) => page.mouse.move(-10, -10);
 
 /**
- * The camera tried on a page made to catch it: a countdown much faster than any clock, and a key that comes
- * under the mouse. Every look check starts with this, so neither fault can come back unseen.
+ * The camera tried on a page made to catch it: a countdown much faster than any clock, a key that
+ * comes under the mouse, and a strip scrolled sideways. Every look check starts with this, so none of these faults can
+ * come back unseen.
  */
 export async function holdsStill(browser) {
   const page = await browser.newPage({ viewport: { width: 300, height: 200 } });
+  const pictures = await differ(browser);
   try {
     await page.setContent('<style>button{position:absolute;inset:80px 20px;background:#fff}button:hover{background:#f00}</style><time>9 days <b>59</b></time><p>Ends in 9:59</p><time>just now</time><time>5 minutes ago</time><time>5<!-- --> minutes ago</time><button>Next</button>');
     await page.evaluate(() => {
@@ -110,14 +136,25 @@ export async function holdsStill(browser) {
     };
     await page.mouse.move(150, 100);
     await liftTheMouse(page);
-    const { steady } = await steadyShot(take, () => new Promise((done) => setTimeout(done, 20)), { same: 5, most: 5 });
+    const { steady } = await steadyShot(take, () => new Promise((done) => setTimeout(done, 20)), { same: 5, most: 5, alike: (a, b) => samePicture(pictures, a, b) });
     if (!steady) throw new Error('the look check cannot hold a ticking clock still (scripts/look/still.mjs)');
     if ((await page.locator('button:hover').count()) > 0) throw new Error('the look check leaves the mouse on the page (scripts/look/still.mjs)');
     const said = await page.locator('time').allTextContents();
     if (said.join() !== '00 days 00,00 minutes ago,00 minutes ago,00 minutes ago') throw new Error(`the look check stills a clock as "${said.join()}" (scripts/look/still.mjs)`);
     await letGo(page);
     await page.waitForFunction(() => document.querySelector('b').textContent !== '00', undefined, { timeout: 2000 });
+
+    await page.setContent('<style>body{margin:0;height:900px}div{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}p{flex:none;width:100%;height:50px;margin:0;scroll-snap-align:start}</style><div><p>1<p>2<p>3<p>4</div>');
+    const stands = () => page.evaluate(() => document.querySelector('div').scrollLeft);
+    await page.evaluate(() => document.querySelector('div').scrollTo({ left: 600, behavior: 'instant' }));
+    for (let i = 0; i < 3; i += 1) {
+      await still(page);
+      await page.screenshot({ fullPage: true });
+      if ((await stands()) !== 600) throw new Error(`a picture of a whole page moves a strip from 600 to ${await stands()} (scripts/look/still.mjs)`);
+    }
+    await letGo(page);
   } finally {
+    await pictures.close();
     await page.close();
   }
 }
