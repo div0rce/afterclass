@@ -74,8 +74,6 @@ export function announced(now: number, env: Env = process.env): readonly SoonGam
 /** A head-to-head game (docs/DUELS.md) or a game for two (docs/GROUND.md) that is on: it has no week, and is played on the platform itself. */
 export interface DuelGame extends Pick<ScheduledGame, 'id' | 'name' | 'tagline'> {
   readonly path: string;
-  /** What its cover says of when it can be played. Left out, `1v1`. */
-  readonly when?: string;
   /** The word over its cover. Left out: "1v1". */
   readonly when?: string;
 }
