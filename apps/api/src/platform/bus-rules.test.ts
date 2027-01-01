@@ -209,13 +209,23 @@ describe('letting it out', () => {
     }
   });
   it('comes twice a stop at the most', () => {
-    const s = full('scream', []);
+    const s = full('scream');
     s.ragedHere = 1;
     bus.touch(s, UP);
+    expect(s.phase).toBe('rage');
     run(s, bus.RAGE_FOR + bus.RAGE_AFTER + 2);
-    Object.assign(s.people, [person({ x: s.me.x, y: s.me.y - 90 })]);
+    s.people.splice(0, s.people.length, person({ x: s.me.x, y: s.me.y - 90 }));
     run(s, 60);
     expect(s.stress).toBe(0);
+  });
+  it('waits for somebody to let it out on', () => {
+    const s = full('scream', crowd(2));
+    expect(bus.canLetOut(s)).toBe(false);
+    expect(bus.touch(s, UP)).toBe(true);
+    expect(s).toMatchObject({ phase: 'board', stress: bus.FULL, raged: 0 });
+    // Behind the player is not in front of them.
+    const back = full('scream', crowd(6).map((p) => ({ ...p, y: p.y + 500 })));
+    expect(bus.canLetOut(back)).toBe(false);
   });
 });
 
@@ -318,7 +328,7 @@ describe('a whole run', () => {
         "5 265 1 17 5 1 1 817",
         "5 220 1 18 4 1 1 844",
         "5 190 1 19 3 1 9 823",
-        "12 2310 8 107 5 5 16 3297",
+        "12 2010 7 96 5 4 15 2844",
         "12 4925 12 181 5 7 13 3404",
       ]
     `);

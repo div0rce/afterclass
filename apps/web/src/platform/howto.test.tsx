@@ -251,7 +251,7 @@ describe("a game's own first cards", () => {
     expect(words(squirrelsCards())).toContain(`You each start with ${squirrels.FRIES}.`);
     expect(words(squirrelsCards())).toContain(`Still going at ${squirrels.REGULATION_MS / 1000} seconds?`);
     expect(words(busCards())).toContain(`Your professor is ${bus.PTS.prof}. Crutches cost you ${-bus.PTS.crutches}.`);
-    expect(words(busCards())).toContain(`There are ${bus.BUSES},`);
+    expect(words(busCards())).toContain(`There are ${bus.LINE.length} on the way home.`);
     expect(words(blackoutCards({ ...NIGHTS, nights: 6 }))).toContain('6 nights.');
     expect(words(huntCards(HUNT))).toContain('5 spots around campus.');
     expect(words(bracketCards(FIELD))).toContain('16 things on campus.');

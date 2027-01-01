@@ -186,8 +186,10 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
   await step('a day of solo games', async () => {
     if (!(await db.query("SELECT to_regclass('solo_runs') AS t")).rows[0].t) return; // the base may not have it yet
     for (const [game, who, score] of [['bus', PEOPLE.active, 2310], ['bus', PEOPLE.pal, 2945], ['exam', PEOPLE.active, 308], ['exam', PEOPLE.pal, 370]]) {
-      await db.query(`INSERT INTO solo_runs(id, tenant_id, user_id, game, seed, version, began_at, ended_at, day, score, ticks) SELECT $1, $2, id, $5, 1, 1, now(), now(), to_char(now() AT TIME ZONE 'America/New_York', 'YYYY-MM-DD'), $3, 1500 FROM "User" WHERE "publicHandle" = $4`, [`lookrun-${game}-${who}`, tenant, score, who, game]);
+      await db.query(`INSERT INTO solo_runs(id, tenant_id, user_id, game, seed, version, began_at, ended_at, day, score, ticks) SELECT $1, $2, id, $5, 1, $6, now(), now(), to_char(now() AT TIME ZONE 'America/New_York', 'YYYY-MM-DD'), $3, 1500 FROM "User" WHERE "publicHandle" = $4`, [`lookrun-${game}-${who}`, tenant, score, who, game, game === 'bus' ? 2 : 1]); // the rules' version: a best is by today's
     }
+    // Somebody halfway: one upgrade in reach, one full, two not yet (docs/LAST_BUS.md §3).
+    if ((await db.query("SELECT to_regclass('solo_progress') AS t")).rows[0].t) await db.query(`INSERT INTO solo_progress(user_id, game, earned, kit, reach) SELECT id, 'bus', 1420, '{"nerve":5,"arms":1,"shoes":1}', 6 FROM "User" WHERE "publicHandle" = $1`, [PEOPLE.active]);
   });
   // Blackout's second night (run.sh turns it on): a crowd that showed up today, straight into the tables, more for
   // some campuses than others. They are on both sides of a comparison, the event or not. The active player has picked

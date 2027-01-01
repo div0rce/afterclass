@@ -114,8 +114,8 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       }
       const day = today(tenantId);
       const campus = getTenantById(tenantId);
-      const { shop } = RUN_RULES[game] as Rules;
-      const [best, ranked, hidden, gear] = await Promise.all([repo.runs.best(userId, game, day), standing(platform, game, tenantId, day), repo.social.blockedWith(userId), shop ? repo.runs.gear(userId, game) : null]);
+      const { shop, version } = RUN_RULES[game] as Rules;
+      const [best, ranked, hidden, gear] = await Promise.all([repo.runs.best(userId, game, version, day), standing(platform, game, tenantId, day), repo.social.blockedWith(userId), shop ? repo.runs.gear(userId, game) : null]);
       // A block hides two players from each other. Places stay as they are.
       const shown = ranked.filter((r) => !hidden.has(r.id)).slice(0, TOP);
       const cards = await repo.accounts.cards(shown.map((r) => r.id));
@@ -198,7 +198,7 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
         noStore(reply);
         return reply.send({ score: judged.score, before: null, place: null, of: 0, earned: credit.earned, gear: gearOf(shop, await repo.runs.gear(userId, game)) } satisfies rules.RunDone);
       }
-      const before = await repo.runs.best(userId, game, day, run.id);
+      const before = await repo.runs.best(userId, game, run.version, day, run.id);
       // What others are left to beat is the best of the day: a poor run after a good one decides tries and leaves the good one up.
       await scored(platform, { tenantId, userId, game, about: run.id, score: judged.score, min: Math.max(1, before.today ?? 1), play: STORY[game]?.(judged.state) ?? {}, began: run.beganAt, expiresAt: new Date(now.getTime() + moments.DUEL_DAYS * DAY_MS), now });
       onPlay({ tenantId, userId }, game);

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bus, runs, type platform } from '@quad/core';
-import { call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, TENANT_ID, type Player, type World } from './harness.js';
 
 const gamesFile = join(mkdtempSync(join(tmpdir(), 'gear-')), 'games.json');
 writeFileSync(gamesFile, JSON.stringify({ bus: { enabled: true }, deadline: { enabled: true } }));
@@ -95,6 +95,13 @@ describe('a plain run', () => {
     expect((await home(ana)).gear).toEqual(before);
     world.clock.now += 86_400_000;
     expect((await deal(ana, {})).body.seed).not.toBe(hers.seed);
+  });
+  it('is measured against runs by the same rules, not against a score the old ones gave', async () => {
+    await prisma.soloRun.create({ data: { tenantId: TENANT_ID, userId: ana.userId, game: 'bus', seed: 1n, version: bus.RULES.version - 1, beganAt: new Date(world.clock.now - 86_400_000), endedAt: new Date(world.clock.now - 86_400_000), day: '2026-01-01', score: 999_999 } });
+    expect((await home(ana)).best).toBeNull();
+    const { done } = await play(ana, (await deal(ana, {})).body);
+    expect(done.before).toBeNull();
+    expect((await home(ana)).best).toBe(done.score);
   });
   it('is the only kind a game without a shop has', async () => {
     expect((await deal(ana, { kind: 'golden' })).status).toBe(400);

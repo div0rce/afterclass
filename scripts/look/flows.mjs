@@ -790,6 +790,31 @@ export const FLOWS = [
       await shoot('a missed bus');
     },
   },
+  {
+    // The first-person moment: what is asked, and the breath to fill. Who stands there differs, so the crowd is out of sight.
+    path: '/bus',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const play = page.getByRole('button', { name: 'Play', exact: true });
+      if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false)) || !(await page.locator('.lb-shelf').count())) return; // a commit from before there were any
+      await page.clock.install();
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+      await play.click();
+      const stage = page.locator('.lb-stage');
+      for (let i = 0; i < 900 && (await stage.getAttribute('data-rage')) === null; i += 1) {
+        const again = page.getByRole('button', { name: 'Again' });
+        if (await again.isEnabled({ timeout: 50 }).catch(() => false)) await again.click();
+        await page.keyboard.press((await stage.getAttribute('data-cue')) === 'tap' ? 'Space' : 'ArrowUp');
+        await page.clock.fastForward(100);
+      }
+      await page.locator('.lb-stage[data-rage=scream]').waitFor({ timeout: 1000 });
+      await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; }); // as above
+      await page.locator('.lb-canvas, .lb-fx, .lb-top, .lb-big, .lb-here').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
+      await page.evaluate(() => globalThis.document.getAnimations().forEach((a) => a.cancel()));
+      await settle(page);
+      await shoot('too much');
+    },
+  },
   ...EXAM,
   // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
   {

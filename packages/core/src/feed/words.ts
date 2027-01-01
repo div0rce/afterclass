@@ -365,7 +365,9 @@ export const momentRoom = (game: string): CardRoom => ROOM[game] ?? 'games';
 /** Where a moment that is played in its own game leads. Null: that game cannot be opened from here. */
 export function momentHref(game: string, quadUrl: string | null): string | null {
   if (game === 'daily') return '/daily';
-  if (game === 'squirrels' || game === 'bus' || game === 'exam' || game === 'deadline') return `/${game}`;
+  // A score to beat was made on the plain run everybody gets, so the page offers that one first (docs/LAST_BUS.md §4).
+  if (game === 'bus') return '/bus?run=today';
+  if (game === 'squirrels' || game === 'exam' || game === 'deadline') return `/${game}`;
   if (game === 'ground') return '/ground';
   if (game === 'list') return '/list';
   if (game === 'quad') return quadUrl ? onGame(quadUrl, '/canvas') : null;

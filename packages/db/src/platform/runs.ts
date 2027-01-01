@@ -70,9 +70,9 @@ export function runs(db: Db) {
     });
   }
 
-  /** A player's best plain run, ever and on one day, leaving out one run. Null before they have one. */
-  async function best(userId: string, game: string, day: string, but = ''): Promise<{ readonly ever: number | null; readonly today: number | null }> {
-    const max = async (on: string | undefined): Promise<number | null> => (await db.soloRun.aggregate({ where: { userId, game, kind: 'plain', score: { not: null }, id: { not: but }, ...(on ? { day: on } : {}) }, _max: { score: true } }))._max.score;
+  /** A player's best plain run by these rules, ever and on one day, leaving out one run. Null before they have one. A score made by older rules says nothing about one made now. */
+  async function best(userId: string, game: string, version: number, day: string, but = ''): Promise<{ readonly ever: number | null; readonly today: number | null }> {
+    const max = async (on: string | undefined): Promise<number | null> => (await db.soloRun.aggregate({ where: { userId, game, version, kind: 'plain', score: { not: null }, id: { not: but }, ...(on ? { day: on } : {}) }, _max: { score: true } }))._max.score;
     const [ever, today] = await Promise.all([max(undefined), max(day)]);
     return { ever, today };
   }

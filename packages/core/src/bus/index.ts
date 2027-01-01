@@ -376,6 +376,27 @@ function shove(s: State, dx: number, dy: number): void {
 
 // ---- Letting it out ----
 
+/** How many have to be in front of the player for it to be worth it, and how near. */
+const AUDIENCE = 3;
+const EARSHOT = 430;
+/** Full, with somebody there to take it out on. Until there is, a shove is a shove and the stress stays. */
+export function canLetOut(s: State): boolean {
+  if (s.phase !== 'board' || s.stress < FULL) return false;
+  const me = s.me;
+  const ux = s.doorX - me.x;
+  const uy = BODY - 120 - me.y;
+  const u = root(ux * ux + uy * uy) || 1;
+  let n = 0;
+  for (const p of s.people) {
+    if (p.pose !== 'up') continue;
+    const px = p.x - me.x;
+    const py = p.y - me.y;
+    const d = root(px * px + py * py) || 1;
+    if (d <= EARSHOT && (px * ux + py * uy) / u >= 0.5 * d) n += 1;
+  }
+  return n >= AUDIENCE;
+}
+
 function begin(s: State): void {
   const me = s.me;
   const dx = s.doorX - me.x;
@@ -499,7 +520,7 @@ export function touch(s: State, nums: readonly number[]): boolean {
     return true;
   }
   if (s.at - s.me.shoveAt < everyOf(s)) return false;
-  if (s.stress >= FULL) begin(s);
+  if (canLetOut(s)) begin(s);
   else shove(s, dx, dy);
   return true;
 }
