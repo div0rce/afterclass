@@ -248,7 +248,7 @@ export async function walkDeadline(t) {
     await page.getByRole('button', { name: 'Again' }).and(page.locator(':enabled')).waitFor();
     const [kept] = await sql("SELECT score FROM solo_runs WHERE user_id = $1 AND game = 'deadline' AND score IS NOT NULL", [ana.id]);
     check('the score on the page is the one the server kept', kept !== undefined && (await text(page.locator('.dl-score b'))).replaceAll(',', '') === String(kept.score), `${await text(page.locator('.dl-score b'))} / ${kept?.score}`);
-    check('and the page says where it stands today', /^\d+(st|nd|rd|th) of \d+ today$/.test(await text(page.locator('.dl-place'))), await text(page.locator('.dl-place')));
+    check('and the page says where it stands today', /^\d+(st|nd|rd|th) of \d+ today(\. (\d[\d,]* behind|Level with) @\w+)?$/.test(await text(page.locator('.dl-place'))), await text(page.locator('.dl-place')));
     check('and what is wrong tomorrow', /^Tomorrow: ./.test(await text(page.locator('.dl-next'))), await text(page.locator('.dl-next')));
     await look(page, 'sent');
 

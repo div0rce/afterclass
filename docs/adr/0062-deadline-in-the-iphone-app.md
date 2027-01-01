@@ -1,6 +1,6 @@
 # ADR-0062: Drunk Deadline Is "Deadline" in the iPhone App, Behind a Switch of Its Own, and Has a New Trouble Each Night
 
-- **Status:** **Accepted** for the name and the switch, **Proposed** for the five nights · **Date:** 2027-01 · **Deciders:** Product owner (asked for the game in the app and picked its name there, 2027-01-01) · **Amends:** ADR-0050 §2.6 and §6 · **Linked docs:** ADR-0044, ADR-0047, ADR-0048, ADR-0050, `docs/DEADLINE.md`, `docs/RUNS.md`, `docs/IOS.md`, `docs/HOOKS.md`
+- **Status:** **Accepted** · **Date:** 2027-01 · **Deciders:** Product owner (asked for the game in the app and picked its name there and the five nights, 2027-01-01) · **Amends:** ADR-0050 §2.6 and §6 · **Linked docs:** ADR-0044, ADR-0047, ADR-0048, ADR-0050, `docs/DEADLINE.md`, `docs/RUNS.md`, `docs/IOS.md`, `docs/HOOKS.md`
 
 ## 1. Context
 
