@@ -1,36 +1,61 @@
-import { ARTS, flag, pick, PLACE, rgb, type Art, type Sprite } from './campus-art';
+import { cooldown } from '@quad/core';
+import { ARTS, CLEAR, FLAGS, HOME, PALETTE, pick, type Art, type Sprite } from './campus-art';
 
-export const WIDTH = 448;
-export const HEIGHT = 240;
+/**
+ * Quad's war, as the Arcade shows it: a simulation of the game, never the campus's own board (FRONTEND.md §4a).
+ *
+ * Nothing is ever stamped. There are `PAINTERS`, each on one side, and each paints one pixel in one of Quad's
+ * colors and then waits out Quad's cooldown. Everything seen on the board comes of that: a drawing fills in
+ * pixel by pixel because many hands follow one plan, a border is ragged because both sides keep painting it,
+ * and a drawing is half eaten because its neighbors took the rest.
+ *
+ * Every lot comes from `random` and every sum is a whole number, so the iPhone app's copy (Mural.swift) paints
+ * the same board, pixel for pixel.
+ */
+export const WIDTH = 256;
+export const HEIGHT = 160;
 const N = WIDTH * HEIGHT;
-const WHITE = rgb('#ffffff');
 
-export type Piece = { art: Art; s: Sprite; x: number; y: number };
-type Box = { x0: number; y0: number; x1: number; y1: number };
-/** A crew placing pixels: `colors` (or the settled board when absent) go down in `order`, in bursts. */
-type Job = {
-  order: Int32Array; colors?: Uint32Array | undefined; i: number; stop: number; wait: number; rate: number;
-  carry: number; tempo: number; beat: number; defend: number; held: number; done?: (() => void) | undefined;
-};
-export type Mural = { pixels: Uint32Array; pieces: Piece[]; raids: number; onBoard(): string[]; step(dt: number): void; settle(): void };
+/** Quad's shortest cooldown, as the game itself has it. Nobody here paints faster. */
+export const COOLDOWN_MS = cooldown.COOLDOWN_MIN_MINUTES * 60_000;
+export const PAINTERS = 1500;
+/** The board's own time runs this much faster than the clock on the wall: two minutes to a second. */
+export const SPEED = 120;
+/** One painter's turn after another's: everybody has had theirs when the cooldown is over. */
+const TURN_MS = COOLDOWN_MS / PAINTERS;
+/** How long the war has been going when a board opens, in turns: some three hours, so the ground is old. */
+export const HISTORY = 72 * PAINTERS;
 
-function shuffled<T>(items: T[], random: () => number): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [result[i], result[j]] = [result[j]!, result[i]!];
-  }
-  return result;
-}
-const boxOf = (p: Piece): Box => ({ x0: p.x, y0: p.y, x1: p.x + p.s.w, y1: p.y + p.s.h });
-const meet = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-const inkAt = (p: Piece, x: number, y: number) => {
-  const lx = x - p.x, ly = y - p.y;
-  return lx >= 0 && ly >= 0 && lx < p.s.w && ly < p.s.h ? p.s.px[ly * p.s.w + lx]! : 0;
+const NOBODY = 255;
+/** How many sides can be on the board at once, flags included. */
+const SIDES = 96;
+/** The kinds of drawing that are a picture and no words: the board has room for a few of each. */
+const PICTURES = ['afterclass', 'gaming', 'cute'];
+
+/** One side. A drawing has a plan (`cells`, `inks`); a flag has a pattern; the swarm has only its color. */
+type Side = {
+  id: number; kind: 'art' | 'flag' | 'swarm'; name: string; group: string;
+  cells: Int32Array; inks: Uint8Array; at: (x: number, y: number) => number;
+  /** How many hands turn up, against the others. */
+  pull: number;
+  /** The turn its raid, or its time on the board, is over. 0: no end to it. */
+  until: number; raiding: boolean;
+  x0: number; y0: number; x1: number; y1: number;
 };
-const sortBy = (idx: ArrayLike<number>, key: (i: number) => number) => {
-  const keys = Float64Array.from(idx, key);
-  return Int32Array.from(Array.from(keys.keys()).sort((a, b) => keys[a]! - keys[b]!), k => idx[k]!);
+
+export type Placement = { turn: number; painter: number; at: number; color: number };
+export type Mural = {
+  /** The board as the screen takes it. */
+  pixels: Uint32Array;
+  /** The board as Quad keeps it: a palette index for every pixel. */
+  board: Uint8Array;
+  /** Turns gone by, and raids begun. */
+  turn: number; raids: number;
+  onBoard(): string[];
+  /** So many turns go by. `seen` is told of every pixel. */
+  play(turns: number, seen?: (p: Placement) => void): void;
+  /** So many thousandths of a second go by on the wall. */
+  step(dt: number): void;
 };
 
 /** Lots that fall the same way every time: the same `seed`, the same board. */
@@ -38,224 +63,233 @@ export function seeded(seed: number): () => number {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 }
 
-/**
- * An r/place-style board for Rutgers: flags underneath, crews' art piled on top and overlapping, painted in
- * by players who each start, pause and finish on their own clock. Then rivals raid pixel by pixel, forever.
- */
-export function createMural(random = Math.random, settled = false): Mural {
-  // Flags first, so every gap between artworks is still somebody's territory.
-  const base = new Uint32Array(N), flagOf = new Int16Array(N);
-  let flags = 0;
-  (function split(x: number, y: number, w: number, h: number) {
-    if (w > 96 || h > 64 || (w > 40 && h > 28 && random() < .55)) {
-      if (w / h > 1.4 || (w / h > .8 && random() < .5)) {
-        const s = Math.round(w * (.3 + random() * .4));
-        split(x, y, s, h); split(x + s, y, w - s, h);
-      } else {
-        const s = Math.round(h * (.3 + random() * .4));
-        split(x, y, w, s); split(x, y + s, w, h - s);
-      }
-      return;
-    }
-    const px = flag(w, h, random), n = flags++;
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { base[(y + j) * WIDTH + x + i] = px[j * w + i]!; flagOf[(y + j) * WIDTH + x + i] = n; }
-  })(0, 0, WIDTH, HEIGHT);
-
-  // Undisputed scarlet sits right of centre, clear of the hero copy; everything else piles on wherever it fits.
-  const pieces: Piece[] = [], tops: Piece[] = [], claimed = new Uint8Array(N);
-  const claim = (p: Piece, mark: number) => {
-    for (let y = 0; y < p.s.h; y++) for (let x = 0; x < p.s.w; x++) if (p.s.px[y * p.s.w + x]) claimed[(p.y + y) * WIDTH + p.x + x] = mark;
-  };
-  for (const art of ARTS.filter(a => a.top)) {
-    const s = art.make(random);
-    for (let tries = 0; tries < 200; tries++) {
-      const p = { art, s, x: Math.max(0, Math.floor(WIDTH * .5 + random() * (WIDTH * .5 - s.w))), y: Math.floor(random() * (HEIGHT - s.h)) };
-      if (tops.some(t => meet(boxOf(t), { x0: p.x - 4, y0: p.y - 4, x1: p.x + s.w + 4, y1: p.y + s.h + 4 }))) continue;
-      tops.push(p); claim(p, 2); break;
-    }
+export function createMural(random: () => number = Math.random): Mural {
+  const lot = (n: number) => Math.floor(random() * n);
+  const board = new Uint8Array(N), pixels = new Uint32Array(N).fill(PALETTE[0]!);
+  /** Whose hand was last on a pixel; whose drawing it belongs to; who is fighting them for it. */
+  const hand = new Uint8Array(N).fill(NOBODY), holder = new Uint8Array(N).fill(NOBODY), raider = new Uint8Array(N).fill(NOBODY);
+  const sides: (Side | undefined)[] = Array.from({ length: SIDES }, () => undefined);
+  const member = new Uint8Array(PAINTERS).fill(NOBODY);
+  let pulls = 0, carry = 0;
+  /** How many of the four pixels next to one were last painted by a side. */
+  function beside(c: number, id: number): number {
+    const x = c % WIDTH;
+    return (x < WIDTH - 1 && hand[c + 1] === id ? 1 : 0) + (x > 0 && hand[c - 1] === id ? 1 : 0)
+      + (c + WIDTH < N && hand[c + WIDTH] === id ? 1 : 0) + (c >= WIDTH && hand[c - WIDTH] === id ? 1 : 0);
   }
-  const pool = shuffled(ARTS.filter(a => !a.top), random).sort((a, b) => Number(!!b.fixed) - Number(!!a.fixed));
-  let covered = 0;
-  for (const art of pool) {
-    if (covered > N * .74 || pieces.length >= pool.length - 14) break;
-    const s = art.make(random);
-    if (s.w > WIDTH || s.h > HEIGHT) continue;
-    let best: Piece | undefined, gain = 0;
-    for (let tries = 0; tries < 30; tries++) {
-      const p = { art, s, x: Math.floor(random() * (WIDTH - s.w + 1)), y: Math.floor(random() * (HEIGHT - s.h + 1)) };
-      let fresh = 0, over = 0, area = 0;
-      for (let y = 0; y < s.h && over >= 0; y++) for (let x = 0; x < s.w; x++) {
-        if (!s.px[y * s.w + x]) continue;
-        const c = claimed[(p.y + y) * WIDTH + p.x + x];
-        area++;
-        if (c === 2) { over = -1; break; }
-        if (c) over++; else fresh++;
-      }
-      // Overlap is fine (that's the collage), as long as most of the piece still shows.
-      if (over >= 0 && over <= area * .3 && fresh > gain) { best = p; gain = fresh; }
-    }
-    if (!best) continue;
-    pieces.push(best); claim(best, 1); covered += gain;
+
+  function add(side: Omit<Side, 'id'>): Side | undefined {
+    const id = sides.indexOf(undefined);
+    if (id < 0) return undefined;
+    pulls += side.pull;
+    return (sides[id] = { ...side, id });
   }
-  pieces.push(...tops);
-
-  const target = new Uint32Array(N), owner = new Int16Array(N).fill(-1);
-  const compose = (b: Box) => {
-    const hits = pieces.filter(p => meet(boxOf(p), b));
-    for (let y = Math.max(0, b.y0); y < Math.min(HEIGHT, b.y1); y++) for (let x = Math.max(0, b.x0); x < Math.min(WIDTH, b.x1); x++) {
-      let c = base[y * WIDTH + x]!;
-      for (const p of hits) c = inkAt(p, x, y) || c;
-      target[y * WIDTH + x] = c;
-    }
-  };
-  compose({ x0: 0, y0: 0, x1: WIDTH, y1: HEIGHT });
-  const guard = new Uint8Array(N);
-  pieces.forEach((p, n) => {
-    for (let y = 0; y < p.s.h; y++) for (let x = 0; x < p.s.w; x++) if (p.s.px[y * p.s.w + x]) {
-      owner[(p.y + y) * WIDTH + p.x + x] = n;
-      if (tops.includes(p)) guard[(p.y + y) * WIDTH + p.x + x] = 1;
-    }
-  });
-
-  const pixels = settled ? target.slice() : new Uint32Array(N).fill(WHITE);
-  const jobs: Job[] = [], busy: Box[] = [], pending = new Set<Piece>();
-  const raids: { challenger: string; box: Box }[] = [];
-  // The losing crew's name stays taken until its last pixels are painted over, so it can't reappear elsewhere meanwhile.
-  const leaving: string[] = [];
-  const job = (order: Int32Array, rate: number, wait: number, more: Partial<Job> = {}): Job => {
-    const j = { order, i: 0, stop: order.length, wait, rate, carry: 0, tempo: 1, beat: 0, defend: 0, held: 0, ...more };
-    jobs.push(j);
-    return j;
-  };
-
-  /** Each crew paints its own way: scanlines, outline first, one colour at a time, or spreading from a spot. */
-  function opening(idx: number[], piece: Piece | undefined) {
-    const counts = new Map<number, number>();
-    for (const i of idx) counts.set(target[i]!, (counts.get(target[i]!) ?? 0) + 1);
-    const seed = idx[Math.floor(random() * idx.length)]!, sx = seed % WIDTH, sy = Math.floor(seed / WIDTH);
-    const flip = random() < .75 ? 1 : -1, style = Math.floor(random() * (piece ? 5 : 3));
-    const edge = (i: number) => [1, -1, WIDTH, -WIDTH].some(d => target[i + d] !== undefined && target[i + d] !== target[i]);
-    const order = sortBy(idx, i => {
-      const x = i % WIDTH, y = Math.floor(i / WIDTH);
-      switch (style) {
-        case 0: return y * flip + random() * 2.5;
-        case 1: return x * flip + random() * 2.5;
-        case 2: return Math.hypot(x - sx, y - sy) + random() * 6;
-        case 3: return (edge(i) ? 0 : 1000) + y + random() * 4;
-        default: return counts.get(target[i]!)! * 1000 + y + random() * 8;
-      }
-    });
-    const wait = piece ? 600 + random() ** 1.5 * 10_000 : random() ** 1.3 * 7000;
-    const duration = (1500 + random() * 5500) * Math.sqrt(idx.length / 900 + .3);
-    if (piece) pending.add(piece);
-    job(order, idx.length / duration, wait, { done: () => { if (piece) pending.delete(piece); } });
-  }
-  if (!settled) {
-    const units = new Map<number, number[]>();
+  /** A side turns up in other numbers. */
+  function rally(side: Side, pull: number) { pulls += pull - side.pull; side.pull = pull; }
+  /** A side goes home. What it painted stays where it is until somebody paints over it. */
+  function leave(side: Side) {
     for (let i = 0; i < N; i++) {
-      const key = owner[i]! >= 0 ? owner[i]! : 10_000 + flagOf[i]!;
-      (units.get(key) ?? units.set(key, []).get(key)!).push(i);
+      if (holder[i] === side.id) { holder[i] = raider[i]!; raider[i] = NOBODY; }
+      if (raider[i] === side.id) raider[i] = NOBODY;
+      if (hand[i] === side.id) hand[i] = NOBODY;
     }
-    units.forEach((idx, key) => opening(idx, key < 10_000 ? pieces[key] : undefined));
+    for (let p = 0; p < PAINTERS; p++) if (member[p] === side.id) member[p] = NOBODY;
+    pulls -= side.pull;
+    sides[side.id] = undefined;
   }
 
-  let clock = 0, untilRaid = 8000, vandals = 0;
-  const strays: { at: number; index: number; was: number; color: number }[] = [];
+  /** A drawing's plan, set down at a place: where each pixel goes and in which color. */
+  function plan(art: Art, s: Sprite, x: number, y: number, pull: number, turn: number): Side | undefined {
+    const cells: number[] = [], inks: number[] = [];
+    for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
+      const c = s.px[j * s.w + i]!;
+      if (c !== CLEAR) { cells.push((y + j) * WIDTH + x + i); inks.push(c); }
+    }
+    const side = add({
+      kind: 'art', name: art.name, group: art.group, cells: Int32Array.from(cells), inks: Uint8Array.from(inks), at: () => 0,
+      pull: cells.length * pull, until: 0, raiding: false, x0: x, y0: y, x1: x + s.w, y1: y + s.h,
+    });
+    if (!side) return undefined;
+    for (const c of cells) {
+      if (holder[c] === NOBODY) holder[c] = side.id;
+      else if (raider[c] === NOBODY) { raider[c] = side.id; side.raiding = true; side.until = turn + PAINTERS * (5 + lot(5)); }
+    }
+    return side;
+  }
+
+  /** How much of a drawing at a place would lie on ground nobody draws on, and how much on somebody's drawing. */
+  function ground(s: Sprite, x: number, y: number): readonly [free: number, taken: number] {
+    let free = 0, taken = 0;
+    for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) if (s.px[j * s.w + i] !== CLEAR) { if (holder[(y + j) * WIDTH + x + i] === NOBODY) free++; else taken++; }
+    return [free, taken];
+  }
+
+  /** A new side picks its ground: out of `tries` places, where it gets the most room, or the best fight. */
+  function found(art: Art, tries: number, fight: boolean, turn: number): boolean {
+    const s = art.make(random);
+    if (s.w > WIDTH || s.h > HEIGHT) return false;
+    let best = 0, bx = 0, by = 0;
+    for (let t = 0; t < tries; t++) {
+      const x = lot(WIDTH - s.w + 1), y = lot(HEIGHT - s.h + 1), [free, taken] = ground(s, x, y);
+      const worth = fight ? Math.min(taken, free * 2) + 1 : free - taken * 3;
+      if (worth > best) { best = worth; bx = x; by = y; }
+    }
+    if (best === 0) return false;
+    const side = plan(art, s, bx, by, fight ? 4 + lot(4) : 2 + lot(3), turn);
+    if (!side?.raiding) return !!side;
+    mural.raids++;
+    // Whoever is raided calls its people in.
+    for (const other of sides) if (other && other.kind === 'art' && other !== side && side.cells.some(c => holder[c] === other.id)) rally(other, Math.min(other.pull * 2, other.cells.length * (3 + lot(5))));
+    return true;
+  }
+
+  /** The raid is over. The line stays where the fighting left it: a pixel goes to whoever has the most hands on and around it. */
+  function settle(side: Side) {
+    side.raiding = false;
+    side.until = 0;
+    const hurt = new Set<number>();
+    const won = side.cells.filter((c, n) => raider[c] === side.id && (board[c] === side.inks[n] ? 1 : 0) + beside(c, side.id) >= 3);
+    for (const c of side.cells) if (raider[c] === side.id) raider[c] = NOBODY;
+    for (const c of won) { hurt.add(holder[c]!); holder[c] = side.id; }
+    hurt.add(side.id);
+    for (const id of [...hurt].sort((a, b) => a - b)) {
+      const s = sides[id];
+      if (!s || s.kind !== 'art') continue;
+      let kept = 0;
+      for (const c of s.cells) if (holder[c] === id) kept++;
+      // Too little left to be worth a cooldown.
+      if (kept * 5 < s.cells.length * 2) leave(s); else rally(s, s.cells.length * (2 + lot(3)));
+    }
+  }
+
+  /** With the board crowded, whoever has the least of their drawing left gives it up. */
+  function tire() {
+    let weakest: Side | undefined, least = 101;
+    for (const side of sides) {
+      if (!side || side.kind !== 'art' || side.raiding || HOME.includes(side.name)) continue;
+      let kept = 0;
+      for (const c of side.cells) if (holder[c] === side.id) kept++;
+      const share = Math.floor(kept * 100 / side.cells.length);
+      if (share < least) { least = share; weakest = side; }
+    }
+    if (weakest) leave(weakest);
+  }
+
+  /** What happens between turns, some forty times in a cooldown: raids begin and end, the swarm comes and goes. */
+  function news(turn: number) {
+    for (const side of sides) if (side && side.until && turn >= side.until) { if (side.kind === 'swarm') leave(side); else settle(side); }
+    let fights = 0, arts = 0, swarm = false;
+    for (const side of sides) { if (side?.raiding) fights++; if (side?.kind === 'art') arts++; if (side?.kind === 'swarm') swarm = true; }
+    if (lot(15) === 0) {
+      const names = mural.onBoard(), many = (a: Art) => names.filter(name => name === a.name).length;
+      const waiting = ARTS.filter(a => many(a) < (PICTURES.includes(a.group) ? 2 : 1));
+      // The home side never stays away for long. Of the others, each kind has the same chance, however many it has,
+      // and a picture twice that of a sign.
+      const home = waiting.find(a => HOME.includes(a.name)), groups = [...new Set(waiting.map(a => a.group))];
+      const group = pick([...groups, ...groups.filter(g => PICTURES.includes(g))], random), art = home ?? pick(waiting.filter(a => a.group === group), random);
+      if (arts < 34) found(art, 24, false, turn);
+      else if (fights < 6) found(art, 12, true, turn);
+      if (arts >= 52) tire();
+    }
+    if (!swarm && lot(260) === 0) {
+      const c = lot(N), x = c % WIDTH, y = Math.floor(c / WIDTH);
+      const side = add({
+        kind: 'swarm', name: 'The swarm', group: 'swarm', cells: new Int32Array(0), inks: new Uint8Array(0), at: (i, j) => (i * 3 + j * 5) % 11 === 0 ? 26 : 1,
+        pull: 9000, until: turn + PAINTERS * 5, raiding: false, x0: x, y0: y, x1: x + 1, y1: y + 1,
+      });
+      if (side) hand[c] = side.id;
+    }
+  }
+
+  /** A painter picks a side, the busier the likelier. */
+  function join(): number {
+    let at = lot(pulls);
+    for (const side of sides) if (side && (at -= side.pull) < 0) return side.id;
+    return NOBODY;
+  }
+
+  /** A drawing's painter: a pixel of the plan that is wrong, best next to one that is right, so the work grows out from what stands. */
+  function draw(side: Side): number {
+    let best = -1, worth = -1;
+    for (let t = 0, found = 0; t < 14 && found < 4; t++) {
+      const n = lot(side.cells.length), c = side.cells[n]!;
+      if (board[c] === side.inks[n] || (holder[c] !== side.id && raider[c] !== side.id)) continue;
+      found++;
+      const by = beside(c, side.id);
+      if (by > worth) { worth = by; best = n; }
+    }
+    return best;
+  }
+
+  /** A flag's painter, or the swarm's: a pixel at the edge of their ground. Returns -1 when there is none to be had. */
+  function spread(side: Side): number {
+    const swarm = side.kind === 'swarm';
+    const x0 = Math.max(0, side.x0 - 1), y0 = Math.max(0, side.y0 - 1), w = Math.min(WIDTH, side.x1 + 1) - x0, h = Math.min(HEIGHT, side.y1 + 1) - y0;
+    let other = -1;
+    for (let t = 0; t < 30 && (other < 0 || t < 12); t++) {
+      const x = x0 + lot(w), y = y0 + lot(h), c = y * WIDTH + x;
+      // A flag keeps its own ground clean, and leaves drawings be but for a nibble at the edge.
+      if (hand[c] === side.id) { if (board[c] !== side.at(x, y)) return c; continue; }
+      if (!swarm && holder[c] !== NOBODY && lot(60) > 0) continue;
+      const by = beside(c, side.id);
+      // The swarm grows in fingers; a flag fills in, and needs two hands beside a pixel to take it from another.
+      if (swarm ? by === 1 || (by > 1 && lot(5) === 0) : by > 0 && hand[c] === NOBODY) return c;
+      // Ground nobody holds comes first, a neighbor's after it.
+      if (!swarm && by > 1 && other < 0) other = c;
+    }
+    return other;
+  }
+
+  function play(turns: number, seen?: (p: Placement) => void) {
+    for (let n = 0; n < turns; n++) {
+      const turn = mural.turn++, painter = turn % PAINTERS;
+      if (turn % 40 === 0) news(turn);
+      let side = sides[member[painter]!], at = -1, color = 0;
+      if (lot(90) === 0) {
+        // Somebody always paints just to paint.
+        [side, at, color] = [undefined, lot(N), lot(PALETTE.length)];
+      }
+      // Painters wander to where the fight is, and nobody hangs about a side with nothing left to paint.
+      for (let t = 0; t < 4 && at < 0; t++) {
+        if (!side || t > 0 || lot(10) === 0) { const id = join(); member[painter] = id; side = sides[id]; }
+        if (!side) break;
+        if (side.kind === 'art') {
+          const n = draw(side);
+          if (n >= 0) { at = side.cells[n]!; color = side.inks[n]!; }
+        } else {
+          at = spread(side);
+          if (at >= 0) color = side.at(at % WIDTH, Math.floor(at / WIDTH));
+        }
+      }
+      if (at < 0) continue;
+      board[at] = color;
+      pixels[at] = PALETTE[color]!;
+      hand[at] = side ? side.id : NOBODY;
+      if (side && side.kind !== 'art') {
+        const x = at % WIDTH, y = Math.floor(at / WIDTH);
+        side.x0 = Math.min(side.x0, x); side.y0 = Math.min(side.y0, y); side.x1 = Math.max(side.x1, x + 1); side.y1 = Math.max(side.y1, y + 1);
+      }
+      seen?.({ turn, painter, at, color });
+    }
+  }
+
   const mural: Mural = {
-    pixels, pieces, raids: 0, step, settle,
-    onBoard: () => [...pieces.map(p => p.art.name), ...raids.map(r => r.challenger), ...leaving],
+    pixels, board, turn: 0, raids: 0, play,
+    onBoard: () => sides.flatMap(side => (side ? [side.name] : [])),
+    step(dt) {
+      // Time spent away is not caught up on: the war goes on from where it was.
+      carry += Math.min(dt, 100) * SPEED;
+      const turns = Math.floor(carry / TURN_MS);
+      carry -= turns * TURN_MS;
+      play(turns);
+    },
   };
 
-  function invade() {
-    const names = new Set(mural.onBoard()), free = (b: Box) => !busy.some(o => meet(o, b));
-    const open = ARTS.filter(a => !a.top && !a.fixed && !names.has(a.name));
-    for (const t of shuffled(pieces.filter(p => !p.art.top && !p.art.fixed && !pending.has(p) && free(boxOf(p))), random)) {
-      const rivals = open.filter(a => a.group === t.art.group);
-      const art = pick(rivals.length && random() < .8 ? rivals : open, random);
-      if (!art) return;
-      const s = art.make(random);
-      const place = (at: number, size: number, room: number) => Math.max(0, Math.min(room - size, Math.round(at - size / 2 + (random() - .5) * size * .5)));
-      const p: Piece = { art, s, x: place(t.x + t.s.w / 2, s.w, WIDTH), y: place(t.y + t.s.h / 2, s.h, HEIGHT) };
-      const a = boxOf(t), b = boxOf(p);
-      const box = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.min(WIDTH, Math.max(a.x1, b.x1)), y1: Math.min(HEIGHT, Math.max(a.y1, b.y1)) };
-      if (!free(box)) continue;
-      const idx: number[] = [], ink: number[] = [];
-      for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
-        const c = s.px[y * s.w + x]!, g = (p.y + y) * WIDTH + p.x + x;
-        if (c && p.x + x < WIDTH && p.y + y < HEIGHT && !guard[g]) { idx.push(g); ink.push(c); }
-      }
-      if (!idx.length) continue;
-      // The raid comes in from one side, ragged; defenders keep repainting behind the front.
-      const side = Math.floor(random() * 4);
-      const keys = idx.map(i => [i / WIDTH, -i / WIDTH, i % WIDTH, -(i % WIDTH)][side]! + random() * 9);
-      const ranked = Array.from(keys.keys()).sort((m, n) => keys[m]! - keys[n]!);
-      const holds = random() < .3;
-      const raid = { challenger: art.name, box };
-      raids.push(raid); busy.push(box); mural.raids++;
-      job(Int32Array.from(ranked, k => idx[k]!), .08 + random() * .22, 0, {
-        colors: Uint32Array.from(ranked, k => ink[k]!), defend: .02 + random() * .08,
-        stop: holds ? Math.floor(idx.length * (.35 + random() * .35)) : idx.length,
-        done: () => {
-          raids.splice(raids.indexOf(raid), 1);
-          const loser = holds ? art.name : t.art.name;
-          leaving.push(loser);
-          if (!holds) { pieces.splice(pieces.indexOf(t), 1); pieces.splice(pieces.length - tops.length, 0, p); compose(box); }
-          // Whatever lost now pixels out: the loser's leftovers (or the failed raid) get painted over, bit by bit.
-          const dirty: number[] = [];
-          for (let y = box.y0; y < box.y1; y++) for (let x = box.x0; x < box.x1; x++) if (pixels[y * WIDTH + x] !== target[y * WIDTH + x]) dirty.push(y * WIDTH + x);
-          const cx = p.x + s.w * random(), cy = p.y + s.h * random();
-          job(sortBy(dirty, i => Math.hypot(i % WIDTH - cx, Math.floor(i / WIDTH) - cy) + random() * 12), .1 + random() * .25, 300 + random() * 900, {
-            done: () => { busy.splice(busy.indexOf(box), 1); leaving.splice(leaving.indexOf(loser), 1); },
-          });
-        },
-      });
-      return;
-    }
-  }
-
-  function run(j: Job, dt: number) {
-    if ((j.wait -= dt) > 0) return false;
-    // Players come and go, so every crew paints in bursts and lulls rather than at a machine's steady rate.
-    if ((j.beat -= dt) <= 0) { j.beat = 200 + random() * 500; j.tempo = random() < .15 ? 0 : .4 + random() * 1.3; }
-    for (j.carry += j.rate * j.tempo * dt; j.carry >= 1 && j.i < j.stop; j.carry--, j.i++) {
-      const at = j.order[j.i]!;
-      pixels[at] = j.colors ? j.colors[j.i]! : target[at]!;
-    }
-    for (j.held += j.defend * dt; j.held >= 1 && j.i; j.held--) {
-      const at = j.order[Math.floor(random() * j.i)]!;
-      pixels[at] = target[at]!;
-    }
-    return j.i >= j.stop;
-  }
-
-  function step(dt: number) {
-    dt = Math.min(dt, 100);
-    clock += dt;
-    for (const j of [...jobs]) if (run(j, dt)) { jobs.splice(jobs.indexOf(j), 1); j.done?.(); }
-    if ((untilRaid -= dt) <= 0) {
-      if (raids.length < 4) invade();
-      untilRaid = 1200 + random() * 2200;
-    }
-    for (vandals += .015 * dt; vandals >= 1; vandals--) {
-      const index = Math.floor(random() * N), color = pick(PLACE, random);
-      if (guard[index]) continue;
-      strays.push({ at: clock + 500 + random() * 2500, index, was: pixels[index]!, color });
-      pixels[index] = color;
-    }
-    while (strays.length && strays[0]!.at <= clock) {
-      const { index, was, color } = strays.shift()!;
-      if (pixels[index] === color) pixels[index] = was;
-    }
-  }
-  /** Jump straight to the finished board (reduced motion): every pending stroke lands, strays are cleaned. */
-  function settle() {
-    while (jobs.length) {
-      const j = jobs.shift()!;
-      for (; j.i < j.stop; j.i++) pixels[j.order[j.i]!] = j.colors ? j.colors[j.i]! : target[j.order[j.i]!]!;
-      j.done?.();
-    }
-    strays.length = 0;
-    pixels.set(target);
-  }
+  // The flags go in first, each from a corner of its own.
+  [...FLAGS, ...FLAGS].forEach((flag, n) => {
+    const x = (n * 7 % 20 % 5) * 51 + lot(51), y = Math.floor(n * 7 % 20 / 5) * 40 + lot(40);
+    const side = add({ kind: 'flag', name: flag.name, group: 'flag', cells: new Int32Array(0), inks: new Uint8Array(0), at: flag.at, pull: 3000 + lot(3000), until: 0, raiding: false, x0: x, y0: y, x1: x + 1, y1: y + 1 });
+    if (side) hand[y * WIDTH + x] = side.id;
+  });
   return mural;
 }

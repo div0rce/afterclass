@@ -1,27 +1,36 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { createMural, HEIGHT, seeded, WIDTH, type Mural } from './campus-territories';
+import { createMural, HEIGHT, HISTORY, seeded, WIDTH, type Mural } from './campus-territories';
 
 /** The board shown to a player who asked for less motion, picked by eye. */
 const STILL = 14;
+/** Turns played in one go while a board is catching up on its history. */
+const SPELL = 2000;
+/** How long of a frame that may take, in thousandths of a second. */
+const BUDGET = 9;
 
 /**
- * The mural as it stands when the page opens. Moving, every visit gets a board of its own, already under
- * way. Held still, it is a picture and not a performance: one finished board, the same on every visit.
+ * The war as it stands when the page opens: hours old, every pixel of it painted by somebody in turn. Held still,
+ * it is a picture and not a performance: one board, the same on every visit.
  */
-export function opened(still: boolean, headStart = 0): Mural {
-  if (still) return createMural(seeded(STILL), true);
-  const mural = createMural();
-  for (let t = 0; t < headStart; t += 100) mural.step(100);
+export function opened(seed: number = STILL): Mural {
+  const mural = createMural(seeded(seed));
+  mural.play(HISTORY);
   return mural;
 }
 
-/**
- * Quad's mural on the Afterclass homepage: one live pixel buffer, simulated in the browser and flushed every frame.
- * `headStart` (ms) skips that far into the opening, so the board is already under way when it appears.
- */
-export function PixelTimelapse({ headStart = 0 }: { readonly headStart?: number }): React.ReactElement {
+/** Plays as much of a board's history as `over` allows. True when it is all played. */
+export function catchUp(mural: Mural, over: () => boolean): boolean {
+  while (mural.turn < HISTORY) {
+    mural.play(Math.min(SPELL, HISTORY - mural.turn));
+    if (over()) break;
+  }
+  return mural.turn >= HISTORY;
+}
+
+/** Quad's war on the Afterclass homepage: one pixel buffer, fought over in the browser and flushed every frame. */
+export function PixelTimelapse(): React.ReactElement {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
@@ -30,15 +39,21 @@ export function PixelTimelapse({ headStart = 0 }: { readonly headStart?: number 
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const mural = opened(motion.matches, headStart);
+    // Every visit gets a war of its own.
+    const mural = motion.matches ? opened() : createMural(seeded(Math.floor(Math.random() * 2 ** 32)));
     const image = new ImageData(new Uint8ClampedArray(mural.pixels.buffer as ArrayBuffer), WIDTH, HEIGHT);
     let frame = 0, last = 0, visible = false;
     const draw = () => ctx.putImageData(image, 0, 0);
 
     function tick(now: number) {
-      mural.step(now - last);
+      // The history is played a little in each frame, so a slow phone never stands still for it. The stage's
+      // own color shows until it is done: a board nobody has painted yet is not a war.
+      const from = performance.now();
+      if (catchUp(mural, () => performance.now() - from > BUDGET)) {
+        mural.step(now - last);
+        draw();
+      }
       last = now;
-      draw();
       frame = requestAnimationFrame(tick);
     }
     function playback() {
@@ -46,9 +61,8 @@ export function PixelTimelapse({ headStart = 0 }: { readonly headStart?: number 
       if (visible && !document.hidden && !motion.matches) {
         last = performance.now();
         frame = requestAnimationFrame(tick);
-      } else {
-        // Reduced motion shows the finished board, never a half-painted opening.
-        if (motion.matches) mural.settle();
+      } else if (motion.matches) {
+        catchUp(mural, () => false);
         draw();
       }
     }
@@ -63,6 +77,6 @@ export function PixelTimelapse({ headStart = 0 }: { readonly headStart?: number 
       document.removeEventListener('visibilitychange', playback);
       motion.removeEventListener('change', playback);
     };
-  }, [headStart]);
+  }, []);
   return <canvas className="pixel-war-timelapse" ref={ref} />;
 }
