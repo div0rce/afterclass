@@ -164,14 +164,14 @@ export function createDaily(platform: Platform) {
       const all = await repo.daily.scores(run.tenantId, run.day);
       players = dayRow.players ?? all.length;
       if (all.some((r) => r.id === run.userId)) rank = 1 + all.filter((r) => r.score > score).length;
-      top = rank === undefined ? undefined : rules.topPercent(rank, players);
+      top = rank === undefined ? undefined : rules.topShare(rank, players);
     } else if (run.userId !== null) {
       // Before the settle: the place held so far among counted players who have finished, once there
       // are enough of them for a share of the field to mean something. `players` stays the day's count.
       const all = await repo.daily.standing(run.tenantId, run.day);
       const place = all.some((r) => r.id === run.userId) ? rules.placeAmong(score, all.map((r) => r.score), rules.PLACE_MIN_PLAYERS) : undefined;
       rank = place?.rank;
-      top = place?.topPercent;
+      top = place && rules.topShare(place.rank, place.players);
     }
     return {
       day: run.day,
@@ -304,7 +304,7 @@ export function createDaily(platform: Platform) {
         // "Today's is open" is said only when it is: the day is already picked, or the bank can fill it.
         const canOpen = todayRow !== null || (left.fact >= 4 && left.opinion >= 1);
         const tell = async (run: (typeof due)[number]): Promise<void> => {
-          const top = rules.topPercent(1 + all.filter((r) => r.score > run.score).length, dayRow?.players ?? all.length);
+          const top = rules.topShare(1 + all.filter((r) => r.score > run.score).length, dayRow?.players ?? all.length);
           await platform.push.notify({
             userId: run.userId,
             tenantId: campus.id,

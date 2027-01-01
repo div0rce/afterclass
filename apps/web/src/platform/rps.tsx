@@ -34,6 +34,13 @@ const STANDING: Readonly<Record<rps.RpsStanding, string>> = {
   champion: 'Champion.',
 };
 
+/** Where you stand, in words. Only a live tournament has matches to watch or winners to call. */
+export function standingLine(status: View['status'], standing: rps.RpsStanding, out: boolean): string {
+  if (standing !== 'spectating' || status === 'open') return STANDING[standing];
+  if (status !== 'live') return 'This one is over.';
+  return out ? "You're out. You're watching the matches still being played." : STANDING.spectating;
+}
+
 const pct = (n: number, d: number): string => (d ? `${Math.round((100 * n) / d)}%` : '–');
 const roundName = (round: number, rounds: number): string => (round === rounds ? 'Final' : round === rounds - 1 ? 'Semifinals' : `Round ${round}`);
 
@@ -422,7 +429,7 @@ export function RpsTournamentRoom(): ReactElement {
       <Gate loading={player === undefined || (!!player && v === undefined)} error={view.error} signedOut={player === null}>
         {v ? (
           <>
-            <p className="rps-standing" role="status">{out && v.standing === 'spectating' ? "You're out. You're watching the matches still being played." : STANDING[v.standing]}</p>
+            <p className="rps-standing" role="status">{standingLine(v.status, v.standing, out)}</p>
             {v.mine ? <MyMatch mine={v.mine} onChange={reload} /> : null}
             {v.status === 'live' ? <Watch view={v} onChange={reload} /> : null}
             {v.bracket.length ? <Bracket view={v} /> : null}

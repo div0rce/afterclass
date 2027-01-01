@@ -943,4 +943,13 @@ a.ac-note:hover {
   .ac-row-end:has(.ac-btn + .ac-btn) {
     margin-left: 0;
   }
+
+  /* Beside two buttons and a menu a friend's name would be a few letters long. */
+  .ac-row--line:has(.ac-btn + .ac-btn) {
+    flex-wrap: wrap;
+  }
+
+  .ac-row--line:has(.ac-btn + .ac-btn) > .ac-player {
+    flex-basis: 100%;
+  }
 }

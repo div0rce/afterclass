@@ -1244,6 +1244,18 @@ try {
   await page.getByRole('button', { name: `Invited @${boss} to QUAD` }).waitFor();
   check('a friend is invited to a game', true);
   await shots(page, 'friends');
+  // A long name in a crew, on a phone: the keys go under it, and it is read whole.
+  const sized = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: 812 });
+  const cut = await page.locator('.ac-row--line:has(.ac-more) .ac-player-name').first().evaluate((name) => {
+    const [label] = name.children;
+    label.textContent = '@sixteenletters16';
+    if (!name.querySelector('.ac-tag')) name.insertAdjacentHTML('beforeend', '<span class="ac-tag">CREWS</span>');
+    return label.scrollWidth - label.clientWidth;
+  });
+  check('a friend’s name is whole on a phone beside a crew tag', cut <= 0, `${cut}px cut off`);
+  await page.setViewportSize(sized);
+  await page.reload();
 
   // ---- Guilds: start one, invite a friend, its Progress -------------------------------------------------
   await go(page, `${WEB}/guilds`);

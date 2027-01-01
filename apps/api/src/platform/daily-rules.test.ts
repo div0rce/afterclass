@@ -212,6 +212,9 @@ describe('tickets, squares and the share text', () => {
     expect(daily.topPercent(24, 200)).toBe(12);
     expect(daily.topPercent(200, 200)).toBe(100);
     expect(daily.topPercent(1, 3)).toBe(34);
+    // Said only in the better half: the last of two is not "top 100%".
+    expect([daily.topShare(1, 200), daily.topShare(100, 200), daily.topShare(1, 2)]).toEqual([1, 50, 50]);
+    expect([daily.topShare(101, 200), daily.topShare(2, 2), daily.topShare(1, 1)]).toEqual([undefined, undefined, undefined]);
   });
 
   it('counts the days of prompts left by the scarcer kind', () => {

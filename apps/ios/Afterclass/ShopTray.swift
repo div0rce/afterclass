@@ -130,7 +130,7 @@ private struct Offer: View {
     @ViewBuilder
     private var keys: some View {
         if till.step == .done || item.owned == true {
-            Word(text: worn ? "You are wearing it." : till.step == .done ? "It's yours. \(till.left.said) tickets left." : "Yours.", tone: .good).id(worn)
+            Word(text: worn ? "You are wearing it." : till.step == .done ? "It's yours." : "Yours.", tone: .good).id(worn)
             HStack(spacing: 12) {
                 Button("Done") { dismiss() }.buttonStyle(ShopKey(quiet: !worn, wide: true))
                 if !worn {
@@ -226,7 +226,7 @@ private struct IceOffer: View {
                 Says(name: "Streak freeze", line: "Covers one missed day, by itself.") { Text("You hold \(freeze.freezes) of \(freeze.maxFreezes)") }
                 if !till.error.isEmpty { Word(text: till.error, tone: .bad).id(till.error) }
                 if till.step == .done || freeze.full {
-                    Word(text: till.step == .done ? "It's yours. \(till.left.said) tickets left." : "You hold \(freeze.maxFreezes), the most.", tone: .good)
+                    Word(text: till.step == .done ? "It's yours." : "You hold \(freeze.maxFreezes), the most.", tone: .good)
                     Button("Done") { dismiss() }.buttonStyle(ShopKey(wide: true))
                 } else {
                     Counter(till: $till, price: freeze.freezePrice, tickets: tickets, earn: earn, changed: changed, leave: leave) { key in
