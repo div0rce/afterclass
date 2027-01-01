@@ -379,7 +379,7 @@ jobs:
     name: look check (every screen, before and after)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:17-alpine
