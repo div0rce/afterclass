@@ -1,3 +1,0 @@
-# Pass It Back and Space Bus: two games more in the pregame room (asked for Jan 1). With them on, the room's lobby has two
-# more keys. With them off, as they ship, no page changes.
-/party/*
