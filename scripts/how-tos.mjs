@@ -20,9 +20,12 @@ export const HOW_TOS = [
   { id: 'valentine', version: 1, title: 'How Valentine works', page: '/valentine' },
 ];
 
-/** Every page this context opens finds the how-tos already seen, but for the ones named in `except`. */
+/**
+ * Every page this context opens finds the how-tos already seen, but for the ones named in `except`. Older versions
+ * too: the look check opens the commit before a change with this same list.
+ */
 export async function howTosSeen(context, { except = [] } = {}) {
-  const keys = HOW_TOS.filter((how) => !except.includes(how.id)).map((how) => `ac.how.${how.id}.${how.version}`);
+  const keys = HOW_TOS.filter((how) => !except.includes(how.id)).flatMap((how) => Array.from({ length: how.version }, (_, i) => `ac.how.${how.id}.${i + 1}`));
   await context.addInitScript((seen) => {
     try {
       for (const key of seen) window.localStorage.setItem(key, '1');
