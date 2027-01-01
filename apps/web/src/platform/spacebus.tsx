@@ -282,6 +282,7 @@ export function SpacebusScreen({ room, move: send }: { readonly room: Room; read
       onPointerCancel={letGo}
       onContextMenu={(e) => e.preventDefault()}
     >
+      <h1 className="spb-sr">Space Bus</h1>
       <div className="spb-top">
         <b className="spb-points" data-team="0" data-yours={team === 0} aria-label={`Front row ${seen.points[0]}`}>
           {seen.points[0]}

@@ -101,7 +101,8 @@ function Brain({ size }: { readonly size: number }): ReactElement {
       <path d="M58 14C46 2 28 8 26 20 12 22 6 36 14 46 4 56 12 74 26 74c4 14 24 16 32 6z" fill="#ff9fb8" />
       <path d="M62 14c12-12 30-6 32 6 14 2 20 16 12 26 10 10 2 28-12 28-4 14-24 16-32 6z" fill="#ff9fb8" />
       <path d="M40 24q-10 2-8 12M28 50q10-6 16 4M44 66q-8-2-10 4M80 24q10 2 8 12M92 50q-10-6-16 4M76 66q8-2 10 4" fill="none" strokeWidth="4" />
-      <text x="60" y="68" textAnchor="middle" className="psb-size" stroke="none" fill="#0b0d1c">
+      <circle cx="60" cy="49" r="25" fill="#f7f4ea" />
+      <text x="60" y="64" textAnchor="middle" className="psb-size" stroke="none" fill="#0b0d1c">
         {size}
       </text>
     </svg>
@@ -226,6 +227,7 @@ function Thing({ slip, now, edges, still, stage, onThrow, onCopy }: { readonly s
 /** One question on the paper. Hold it to answer it; tap an answer you have to write it on a slip. */
 function Bubble({ q, letter, by, text, working, onHold, onLetGo, onTap }: { readonly q: number; readonly letter: party.exam.Letter | null; readonly by: By | undefined; readonly text: string; readonly working: boolean; readonly onHold: () => void; readonly onLetGo: () => void; readonly onTap: () => void }): ReactElement {
   const down = useRef<{ readonly at: number; held: boolean; readonly timer: ReturnType<typeof setTimeout> | null } | null>(null);
+  const byKey = useRef(false);
   const press = (): void => {
     if (down.current) return;
     // An answer you have: wait to see whether this is a tap. A blank one: start at once.
@@ -262,6 +264,7 @@ function Bubble({ q, letter, by, text, working, onHold, onLetGo, onTap }: { read
       aria-label={`Question ${q + 1}. ${text} ${letter ? `Answered ${letter}. Tap to write a note.` : by ? 'Hold to answer.' : 'You can’t get this one alone.'}`}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
+        byKey.current = false;
         press();
       }}
       onPointerUp={release}
@@ -269,10 +272,13 @@ function Bubble({ q, letter, by, text, working, onHold, onLetGo, onTap }: { read
       onKeyDown={(e) => {
         if (!key(e)) return;
         e.preventDefault();
-        if (!e.repeat) press();
+        if (e.repeat) return;
+        byKey.current = true;
+        press();
       }}
       onKeyUp={(e) => key(e) && release()}
-      onBlur={release}
+      // A finger that is still down has not let go, whatever the focus does; a key's release would be missed.
+      onBlur={() => byKey.current && release()}
       onContextMenu={(e) => e.preventDefault()}
     >
       <span>{q + 1}</span>
@@ -507,9 +513,13 @@ function Watching({ room, view }: { readonly room: Room; readonly view: View }):
 export function PassbackScreen({ room, move }: { readonly room: Room; readonly move: (move: unknown) => Promise<string> }): ReactElement {
   const view = room.game?.view as View;
   const { you } = view;
-  if (view.phase === 'vote' || view.phase === 'over') return <Vote room={room} view={view} you={you} move={move} />;
-  if (!you) return <Watching room={room} view={view} />;
-  return view.phase === 'ready' ? <Deal room={room} view={view} you={you} /> : <Desk room={room} view={view} you={you} move={move} />;
+  const screen = view.phase === 'vote' || view.phase === 'over' ? <Vote room={room} view={view} you={you} move={move} /> : !you ? <Watching room={room} view={view} /> : view.phase === 'ready' ? <Deal room={room} view={view} you={you} /> : <Desk room={room} view={view} you={you} move={move} />;
+  return (
+    <>
+      <h1 className="psb-sr">Pass It Back</h1>
+      {screen}
+    </>
+  );
 }
 
 /** The lobby afterwards: how it went, and who everybody was. */

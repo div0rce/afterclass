@@ -682,7 +682,17 @@
 
 .psb-size {
   font-family: var(--font-display), 'Arial Black', sans-serif;
-  font-size: 48px;
+  font-size: 40px;
+}
+
+/* For a screen reader: which game this is. */
+.psb-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The lobby afterwards. */

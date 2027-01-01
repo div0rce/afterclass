@@ -521,7 +521,7 @@
       "events": [
         "page_view"
       ],
-      "note": "One room: its code and QR, the table with every phone in it, live (docs/PARTY.md), and the game being played in it (docs/KITCHEN.md). A QR scan lands here. Shut until rooms are released."
+      "note": "One room: its code and QR, the table with every phone in it, live (docs/PARTY.md), and the game being played in it (docs/KITCHEN.md, docs/PASSBACK.md, docs/SPACEBUS.md). A QR scan lands here. Shut until rooms are released."
     },
     {
       "id": "desk.daily",
