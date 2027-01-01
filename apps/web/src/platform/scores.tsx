@@ -6,7 +6,7 @@ import { Suspense, useEffect, useRef, useState, type CSSProperties, type ReactEl
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { listTenants } from '@quad/config';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import './scores.css';
 import { api, useApi } from './api';
 import { Avatar, ItemArt, Sprite } from './pixels';
@@ -25,6 +25,8 @@ const NOBODY: Readonly<Record<platform.ScorePeriod, string>> = {
 const HOW: Readonly<Record<string, string>> = {
   'quad.placed': 'Place a pixel',
   'quad.standing': 'Place a pixel and keep it standing',
+  'bus.best': 'Catch the last bus',
+  'exam.best': 'Cheat your way to a 4.00',
   points: 'Unlock an achievement',
   invites: 'Invite a friend',
   guilds: 'Play with your crew',
@@ -35,6 +37,8 @@ export function firstKey(boardId: string, quadUrl: string | null): { readonly la
   if (boardId === 'points') return { label: 'See what unlocks', href: '/achievements' };
   if (boardId === 'invites') return { label: 'Invite a friend', href: '/invite' };
   if (boardId === 'guilds') return { label: 'Find a crew', href: '/guilds' };
+  if (boardId === 'bus.best') return { label: 'Play Last Bus', href: '/bus' };
+  if (boardId === 'exam.best') return { label: 'Play Eyes Down', href: '/exam' };
   if (boardId.startsWith('quad.') && quadUrl) return { label: 'Place the first pixel', href: new URL('/canvas', quadUrl).toString() };
   return { label: 'Open the arcade', href: '/arcade' };
 }
@@ -70,7 +74,7 @@ function Who({ row }: { readonly row: platform.ScoreRow }): ReactElement | null 
 function Score({ row, unit }: { readonly row: platform.ScoreRow; readonly unit: string }): ReactElement {
   return (
     <span className="ac-score">
-      {count(row.score)}
+      {platform.scoreText(unit, row.score)}
       <span className="ac-sr">{` ${unit}`}</span>
     </span>
   );

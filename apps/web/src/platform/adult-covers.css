@@ -1,0 +1,15 @@
+/* apps/web — covers that join the arcade's shelf once the player is known (adult-covers.tsx). */
+
+.ac-d-nod {
+  transition: transform 200ms ease-in;
+}
+
+@media (hover: hover) {
+  .ac-game:hover .ac-d-nod {
+    transform: translateY(-16px);
+  }
+}
+
+.ac-game[data-play] .ac-d-nod {
+  transform: translateY(-16px);
+}

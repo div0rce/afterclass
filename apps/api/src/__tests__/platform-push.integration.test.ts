@@ -239,9 +239,12 @@ describe('the settle', () => {
     const bens = (await call<daily.DailyResult>(world, ben, 'GET', '/api/v1/daily/results/2027-01-19')).body;
     expect(mine.settled).toBe(true);
     expect(mine.score).toBeGreaterThan(bens.score);
-    const said = (r: daily.DailyResult) => ({ title: `Jan 19: ${r.score}`, body: `Top ${r.topPercent}% at Rutgers yesterday. Today's game is open.`, path: '/daily', tag: 'daily-settled' });
-    expect(service.sent.filter((s) => s.endpoint.includes('ana-')).map((s) => s.message)).toEqual([said(mine), said(mine)]);
-    expect(service.sent.filter((s) => s.endpoint.includes('ben-')).map((s) => s.message)).toEqual([said(bens)]);
+    // First of three is in the better half; the others are told no share, never "Top 100%".
+    expect([mine.topPercent, bens.topPercent]).toEqual([34, undefined]);
+    const said = (r: daily.DailyResult, lead: string) => ({ title: `Jan 19: ${r.score}`, body: `${lead} Today's game is open.`, path: '/daily', tag: 'daily-settled' });
+    const anas = said(mine, 'Top 34% at Rutgers yesterday.');
+    expect(service.sent.filter((s) => s.endpoint.includes('ana-')).map((s) => s.message)).toEqual([anas, anas]);
+    expect(service.sent.filter((s) => s.endpoint.includes('ben-')).map((s) => s.message)).toEqual([said(bens, "Yesterday's score is in.")]);
     expect(service.sent).toHaveLength(3);
     expect(service.sent.every((s) => s.ttlSeconds === 12 * 3600 && s.topic === 'daily-settled')).toBe(true);
     // One push per player for the campus day, whoever asks and however often the pass runs.
@@ -398,7 +401,7 @@ describe('the settle', () => {
     await turnOn(ana);
     await settle();
     await tell();
-    expect(service.sent.map((s) => s.message['body'])).toEqual([expect.stringMatching(/Rutgers yesterday\.$/)]);
+    expect(service.sent.map((s) => s.message['body'])).toEqual(["Yesterday's score is in."]);
     expect((await call<{ status: string }>(world, ana, 'POST', '/api/v1/daily/start', {})).body.status).toBe('closed');
   });
 

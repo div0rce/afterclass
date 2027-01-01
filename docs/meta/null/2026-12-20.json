@@ -1965,7 +1965,9 @@
         }
       ],
       "covers": {
-        "surfaces": ["passing"],
+        "surfaces": [
+          "passing"
+        ],
         "modules": [
           "makePassingRoutes"
         ]
@@ -2004,6 +2006,105 @@
       "deployed": null
     },
     {
+      "id": "party-rooms",
+      "kind": "feature",
+      "decision": "build",
+      "because": "The owner asked for games several phones in one room play together (2026-12-25). Every such game needs the same thing first: one phone opens a room, the rest join by a code or a QR, and all of them see the same table within a moment. This is that room with its first game, Order Up, a kitchen for 2 to 8 phones, and two more: Pass It Back, an exam with secret roles, and Space Bus, one sky over every phone (all asked for 2027-01-01). Each has a switch of its own and all are shut until an operator turns them on. It carries no typed text (NG-CHAT stands) and shows handles only. A closed room and who sat in it are deleted after a day.",
+      "evidence": [
+        {
+          "file": "docs/adr/0051-party-rooms.md",
+          "has": "Nothing typed crosses a room"
+        },
+        {
+          "file": "docs/PARTY.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-party.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/party-rules.test.ts"
+        },
+        {
+          "file": "apps/web/src/platform/party.test.ts"
+        },
+        {
+          "file": "docs/KITCHEN.md",
+          "has": "A thing is on exactly one phone at any moment"
+        },
+        {
+          "file": "apps/api/src/platform/kitchen-rules.test.ts"
+        },
+        {
+          "file": "scripts/e2e-party.mjs"
+        },
+        {
+          "file": "docs/adr/0052-passback-and-space-bus.md",
+          "has": "A phone is sent its own role and nobody else's"
+        },
+        {
+          "file": "apps/api/src/platform/passback-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/spacebus-rules.test.ts"
+        },
+        {
+          "file": "scripts/e2e-phones.mjs"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "party",
+          "party.room"
+        ],
+        "modules": [
+          "makePartyRoutes"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "houses-and-clubs",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for a game about talking past a house's door, a page of what clubs have on, a race between halls in the first week and a row of what the campus plays most. Each is a part an operator switches on by itself and all are off, so none costs anything until then. The first weeks read tries a player, houses whose officers open their door, events posted and answered, and halls that reach ten people.",
+      "evidence": [
+        {
+          "file": "docs/HOUSE.md",
+          "has": "The house is never sent the pick."
+        },
+        {
+          "file": "docs/CLUBS.md",
+          "has": "Nobody is ever listed."
+        },
+        {
+          "file": "docs/adr/0056-houses-clubs-and-the-hall-race.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-list.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-clubs.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "list",
+          "whats-on"
+        ],
+        "modules": [
+          "makeHouseRoutes",
+          "makeClubRoutes"
+        ],
+        "metadata": [
+          "(platform)/list/opengraph-image.tsx",
+          "(platform)/list/twitter-image.tsx",
+          "(platform)/whats-on/opengraph-image.tsx",
+          "(platform)/whats-on/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "head-to-head",
       "kind": "feature",
       "decision": "test",
@@ -2033,6 +2134,173 @@
         "metadata": [
           "(platform)/squirrels/opengraph-image.tsx",
           "(platform)/squirrels/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "eyes-down",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for the exam cheating game with the other campus games: four exams in a few minutes, one player, one GPA. It is a second game on the solo runs that Last Bus brought, so it adds rules, a page and a line in each list, and no table or route. It ships behind its game registry entry, off in production; the first weeks read runs finished, how many reach the final, and players who come back the next day.",
+      "evidence": [
+        {
+          "file": "docs/EYES_DOWN.md"
+        },
+        {
+          "file": "docs/RUNS.md",
+          "has": "never a score"
+        },
+        {
+          "file": "apps/api/src/platform/exam-rules.test.ts"
+        },
+        {
+          "file": "scripts/e2e-exam.mjs"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "exam"
+        ],
+        "modules": [],
+        "metadata": [
+          "(platform)/exam/opengraph-image.tsx",
+          "(platform)/exam/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "solo-runs",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for the quick campus games to be built, Last Bus first: a run of about a minute that one player plays alone, for a score the server works out itself. The shared half (the deal, the replay, the boards) carries the solo games after it. It ships behind its game registry entry, off in production, so it costs nothing until it is turned on; the first weeks read runs finished, runs per player in a sitting, and players who came back the next day.",
+      "evidence": [
+        {
+          "file": "docs/RUNS.md",
+          "has": "never a score"
+        },
+        {
+          "file": "docs/LAST_BUS.md"
+        },
+        {
+          "file": "docs/adr/0048-solo-runs.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-runs.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/bus-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "bus"
+        ],
+        "modules": [
+          "makeRunRoutes"
+        ],
+        "metadata": [
+          "(platform)/bus/opengraph-image.tsx",
+          "(platform)/bus/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "household",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for roommate tools with the campus games (2027-01-01): a chore list, groceries, who paid what and one shared room. It gives two people who live together a reason to open Afterclass that needs nobody else on campus. It ships switched off; the first weeks on read households where a second person moved in and how many did three chores in their first week (HOUSEHOLD.md, Counting). The photo checker stays off until a model that reads pictures runs on the server.",
+      "evidence": [
+        {
+          "file": "docs/HOUSEHOLD.md",
+          "has": "Afterclass never moves the money. It only keeps the count."
+        },
+        {
+          "file": "docs/adr/0055-the-household.md"
+        },
+        {
+          "file": "apps/api/src/platform/household-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-household.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "household",
+          "household.room"
+        ],
+        "modules": [
+          "makeHouseholdRoutes"
+        ],
+        "env": [
+          "UCOMPUTE_VISION_MODEL"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "common-ground",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for Common Ground: a survival game for two strangers where the promise comes before the options. It is the first game here played with one other person in turns, at any pace, and it asks whether a game without a clock brings two players back to each other. It ships behind its game registry entry, off in production, so it costs nothing until it is turned on; the first weeks read days played, how many camps had two students in them, and players who came back to a camp on another day.",
+      "evidence": [
+        {
+          "file": "docs/GROUND.md",
+          "has": "Nothing here reaches the phone early."
+        },
+        {
+          "file": "docs/adr/0053-common-ground.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-ground.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/ground-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "ground"
+        ],
+        "modules": [
+          "makeGroundRoutes"
+        ],
+        "metadata": [
+          "(platform)/ground/opengraph-image.tsx",
+          "(platform)/ground/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
+      "id": "drunk-deadline",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for it by name: a homework assignment to hand in with two arms that do not listen. It is a solo game on the shared run routes, shown only to accounts that have said 18 or over, and it ships off. The first weeks read runs finished, runs per player in a sitting, and how many players at the door never answer.",
+      "evidence": [
+        {
+          "file": "docs/DEADLINE.md"
+        },
+        {
+          "file": "docs/adr/0050-games-for-adults.md",
+          "has": "Only an account that has said 18 or over is told it exists."
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-deadline.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/deadline-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "deadline"
+        ],
+        "modules": [
+          "makeAdultArcadeRoutes"
         ]
       },
       "deployed": null

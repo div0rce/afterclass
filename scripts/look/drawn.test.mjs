@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { samePicture } from './compare.mjs';
 import { DRAWN, UNDRAWN, hangTheSky, steadyShot } from './drawn.mjs';
+import { PAINTED } from './still.mjs';
 
 const SRC = fileURLToPath(new URL('../../apps/web/src', import.meta.url));
 const files = readdirSync(SRC, { recursive: true }).filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'));
@@ -51,6 +52,40 @@ test('a screen caught out of place twice running is not the photograph', async (
   assert.equal(caught.steady, true);
   let n = 0;
   assert.equal((await steadyShot(async () => Buffer.from(String((n += 1))), wait)).steady, false, 'a screen that never holds still is said to');
+});
+
+// On Jan 1 the letters of one page came out two ways, a shade apart, and the look check stopped before its first screen.
+test('a picture a shade off is the same picture, and a screen that fades a shade at a time still moves', async () => {
+  const wait = () => Promise.resolve();
+  const shade = (pixels, resized = false) => ({ compare: () => Promise.resolve({ pixels, resized }) });
+  const [one, two] = [Buffer.from('one'), Buffer.from('two')];
+  assert.equal(await samePicture(shade(0), one, two), true);
+  assert.equal(await samePicture(shade(1), one, two), false);
+  assert.equal(await samePicture(shade(0, true), one, two), false);
+  let n = 0;
+  const alike = (a, b) => Math.abs(Number(a) - Number(b)) <= 1;
+  assert.equal((await steadyShot(async () => Buffer.from(String((n += 1) % 2)), wait, { alike })).steady, true);
+  assert.equal((await steadyShot(async () => Buffer.from(String((n += 1))), wait, { alike })).steady, false);
+});
+
+test('a QR code is painted over, since it holds the port its side of the comparison runs on', () => {
+  assert.ok(PAINTED.split(', ').includes('.ac-qr'));
+  assert.match(source('platform/qr.tsx'), /<svg className="ac-qr"/, 'the one QR drawing goes by that name');
+  assert.match(readFileSync(new URL('./capture.mjs', import.meta.url), 'utf8'), /mask: \[page\.locator\(PAINTED\)\]/, 'the camera paints it over');
+});
+
+// On Jan 1 the letters of one page came out two ways, a shade apart, and the look check stopped before its first screen.
+test('a picture a shade off is the same picture, and a screen that fades a shade at a time still moves', async () => {
+  const wait = () => Promise.resolve();
+  const shade = (pixels, resized = false) => ({ compare: () => Promise.resolve({ pixels, resized }) });
+  const [one, two] = [Buffer.from('one'), Buffer.from('two')];
+  assert.equal(await samePicture(shade(0), one, two), true);
+  assert.equal(await samePicture(shade(1), one, two), false);
+  assert.equal(await samePicture(shade(0, true), one, two), false);
+  let n = 0;
+  const alike = (a, b) => Math.abs(Number(a) - Number(b)) <= 1;
+  assert.equal((await steadyShot(async () => Buffer.from(String((n += 1) % 2)), wait, { alike })).steady, true);
+  assert.equal((await steadyShot(async () => Buffer.from(String((n += 1))), wait, { alike })).steady, false);
 });
 
 // On Jan 1 the letters of one page came out two ways, a shade apart, and the look check stopped before its first screen.

@@ -26,13 +26,20 @@ export const ROOMS = {
   hunt: { href: '/hunt', label: 'The Hunt', icon: 'flag', color: '#19c2a0', ink: INK },
   daily: { href: '/daily', label: 'Daily', icon: 'clock', color: '#7cf29a', ink: INK },
   room: { href: '/room', label: 'Room', icon: 'bed', color: '#ff8f6b', ink: INK },
+  household: { href: '/home', label: 'Home', icon: 'home', color: '#9be8d8', ink: INK },
   feed: { href: '/feed', label: 'Feed', icon: 'bolt', color: '#f7f4ea', ink: INK },
   wrapped: { href: '/wrapped', label: 'Wrapped', icon: 'star', color: '#ffd635', ink: INK },
+  party: { href: '/party', label: 'Pregame', icon: 'pad', color: '#b9ff3d', ink: INK },
   rps: { href: '/rps', label: 'RPS', icon: 'bracket', color: '#ff5c5c', ink: INK },
   squirrels: { href: '/squirrels', label: 'Squirrels', icon: 'pad', color: '#ffcf40', ink: INK },
+  bus: { href: '/bus', label: 'Last Bus', icon: 'pad', color: '#ffa629', ink: INK },
+  exam: { href: '/exam', label: 'Eyes Down', icon: 'pencil', color: '#96f2d3', ink: INK },
+  list: { href: '/list', label: 'Not on the List', icon: 'lock', color: '#4fb4f2', ink: INK },
+  'whats-on': { href: '/whats-on', label: "What's on", icon: 'flag', color: '#ffb000', ink: INK },
   bracket: { href: '/bracket', label: 'Bracket', icon: 'bracket', color: '#ffd635', ink: INK },
   blackout: { href: '/blackout', label: 'Blackout', icon: 'bolt', color: '#ffc94d', ink: INK },
   valentine: { href: '/valentine', label: 'Valentine', icon: 'heart', color: '#ff8fb1', ink: INK },
+  ground: { href: '/ground', label: 'Common Ground', icon: 'flame', color: '#ff8a3c', ink: INK },
   passing: { href: '/passing', label: 'Passing', icon: 'person', color: '#9dd1ff', ink: INK },
   achievements: { href: '/achievements', label: 'Achievements', icon: 'star', color: '#c77dff', ink: INK },
   invite: { href: '/invite', label: 'Invite', icon: 'mail', color: '#b6f03c', ink: INK },
@@ -50,6 +57,7 @@ export const ROOMS = {
   policy: { href: '/policy', label: 'Content policy', icon: 'shield', color: '#f7f4ea', ink: INK },
   partners: { href: '/partners', label: 'Partners', icon: 'flag', color: '#ffb7a1', ink: INK },
   admin: { href: '/admin', label: 'Staff desk', icon: 'shield', color: '#f7f4ea', ink: INK },
+  deadline: { href: '/deadline', label: '18+', icon: 'clock', color: '#b8c4ff', ink: INK },
   account: { href: '/signin', label: 'Sign in', icon: 'person', color: '#ffd635', ink: INK },
 } as const satisfies Record<string, RoomDef>;
 
@@ -64,11 +72,11 @@ const inside = (pathname: string, href: string): boolean => pathname === href ||
 /** Whether a page is one of the arcade's own games: its tab stays lit in them, and their way back is the
  *  arcade (ways-back.ts). */
 export function arcadeHolds(pathname: string): boolean {
-  return ['/daily', '/rps', '/hunt', '/bracket', '/blackout', '/valentine', '/squirrels'].some((href) => inside(pathname, href));
+  return ['/daily', '/rps', '/hunt', '/bracket', '/blackout', '/valentine', '/squirrels', '/bus', '/exam', '/ground', '/list', '/whats-on', '/deadline'].some((href) => inside(pathname, href));
 }
 
 /** Rooms reached from the You hub: every room the tab bar does not hold. */
-const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'policy', 'wrapped', 'passing'];
+const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'policy', 'wrapped', 'passing', 'household'];
 /** The You button stays lit in them. The bell lights itself, so the button leaves it alone. */
 export const AVATAR_YOU: readonly RoomKey[] = HUB.filter((k) => k !== 'notifications');
 

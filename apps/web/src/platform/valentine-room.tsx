@@ -10,7 +10,7 @@
 // in the pool and what a match may see all come from the server (GET /api/v1/valentine); the page
 // only shows the last thing the server said and asks again when it could have changed.
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
-import { valentine } from '@quad/core';
+import { character, valentine } from '@quad/core';
 import { api } from './api';
 import { Whole, type Over } from './character';
 import { How } from './howto';
@@ -18,6 +18,7 @@ import { usePlayer } from './player';
 import { useConfirm, useReport } from './social';
 import { SignInLink } from './ui';
 import { ValentineHeart, type OtherHalf } from './valentine-art';
+import { Ride } from './valentine-ride';
 
 type View = valentine.ValentineView;
 type Round = valentine.Round;
@@ -147,6 +148,8 @@ export interface Handlers {
   /** Move to a screen of the room. */
   readonly go: (screen: Screen) => void;
   readonly pick: (card: Card, option: number) => void;
+  /** Send a finished first ride on the bus. */
+  readonly ride: (picks: readonly number[]) => void;
   /** Leave the answered card: on to the next one, or home when the deck is done. */
   readonly next: (last: boolean) => void;
   readonly join: (entry: Record<string, unknown>) => void;
@@ -156,7 +159,7 @@ export interface Handlers {
   readonly reload: () => void;
 }
 
-const IDLE: Handlers = { go: () => undefined, pick: () => undefined, next: () => undefined, join: () => undefined, leave: () => undefined, age: () => undefined, block: () => undefined, reload: () => undefined };
+const IDLE: Handlers = { go: () => undefined, pick: () => undefined, ride: () => undefined, next: () => undefined, join: () => undefined, leave: () => undefined, age: () => undefined, block: () => undefined, reload: () => undefined };
 
 /** How a matched pair looks at it: happy, whatever face their player usually wears. */
 const GLAD: Over = { eyes: 5, mouth: 4 };
@@ -427,12 +430,15 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
   }
 
   const round = screen.at === 'round' ? (view.rounds ?? []).find((r) => r.day === screen.day) : undefined;
+  if (round?.kind === 'ride' && view.ride) {
+    return <Ride day={round.day} ride={view.ride} into={entry?.into ?? null} you={look ?? character.STARTERS[0]!} ridden={valentine.ridden(answers)} busy={busy} note={note} onRide={on.ride} onLeave={home} />;
+  }
   const deck = phase !== 'open' ? null : round ? round.cards : screen.at === 'survey' ? (view.survey ?? []) : null;
   if (deck) {
     const left = cardsLeft(deck, answers);
     const current = held ? deck.find((c) => c.id === held.card) : left[0];
     if (current) {
-      const kind = round?.kind ?? valentine.cardOf(current.id)?.round.kind ?? 'flag';
+      const kind = valentine.kindOf(current.id);
       const at = deck.length - left.length + (held ? 0 : 1);
       const picked = answers[current.id];
       return (
@@ -495,6 +501,11 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
           <p className="vl-small">{!entry ? 'Playing does not sign you up. If you join, your answers pick your match.' : missing.length > 0 ? `${missing.length} left to be in the pool.` : `You are in. Matches come out ${dateLabel(season.revealAt)}.`}</p>
           {given ? (
             <div className="vl-keys">
+              {view.ride && valentine.ridden(answers) ? (
+                <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={() => on.go({ at: 'round', day: valentine.RIDE_DAY })}>
+                  Ride again
+                </button>
+              ) : null}
               {entry ? (
                 <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={() => on.go({ at: 'join' })}>
                   Change
@@ -681,6 +692,12 @@ function Room({ tagline }: { readonly tagline: string }): ReactElement {
         // Refused: the day may have turned or the games closed, so show what the server has.
         if (typeof res === 'boolean') return res ? undefined : reload();
         setHeld({ card: card.id, split: res.split });
+        setView((known) => (known ? { ...known, answers: res.answers } : known));
+        return undefined;
+      }),
+    ride: (picks) =>
+      void send<valentine.RideResponse>('POST', '/api/v1/valentine/ride', { picks, had }).then((res) => {
+        if (typeof res === 'boolean') return res ? undefined : reload();
         setView((known) => (known ? { ...known, answers: res.answers } : known));
         return undefined;
       }),

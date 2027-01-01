@@ -12,6 +12,7 @@ import { feed as feedRules, moments as rules, platform as contracts } from '@qua
 import type { Platform } from './platform.js';
 import { body, fail, noStore, param, requireAccount, toCard } from './http.js';
 import { factsOf, playOf, relationRead, typeOf, type MomentCtx, type MomentGame, type OpenMomentRow } from './moments.js';
+import { fromApp, unknownTo } from './adults.js';
 import { asReel } from './reel.js';
 import { campusZone } from './streaks.js';
 
@@ -35,9 +36,9 @@ export interface MomentSource {
 }
 
 export interface Moments {
-  readonly sources: (input: { tenantId: string; reader: feedRules.Reader; now: Date; minor: boolean; passedItems: ReadonlySet<string> }) => Promise<MomentSource[]>;
-  readonly held: (input: { tenantId: string; userId: string | null; since: Date }) => Promise<rules.HeldCard | null>;
-  readonly tried: (input: { tenantId: string; userId: string | null; since: Date }) => Promise<rules.TriedCard | null>;
+  readonly sources: (input: { tenantId: string; reader: feedRules.Reader; now: Date; minor: boolean; inApp?: boolean; passedItems: ReadonlySet<string> }) => Promise<MomentSource[]>;
+  readonly held: (input: { tenantId: string; userId: string | null; since: Date; inApp: boolean }) => Promise<rules.HeldCard | null>;
+  readonly tried: (input: { tenantId: string; userId: string | null; since: Date; inApp: boolean }) => Promise<rules.TriedCard | null>;
   readonly sweep: () => Promise<void>;
   readonly routes: FastifyPluginAsync;
 }
@@ -69,11 +70,11 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
    * other moment is told that way, so the card cannot be used to list who a player passed
    * (docs/PASSING.md). A reader who said they are under 18 is never told about a pass.
    */
-  async function sources(input: { tenantId: string; reader: feedRules.Reader; now: Date; minor: boolean; passedItems: ReadonlySet<string> }): Promise<MomentSource[]> {
+  async function sources(input: { tenantId: string; reader: feedRules.Reader; now: Date; minor: boolean; inApp?: boolean; passedItems: ReadonlySet<string> }): Promise<MomentSource[]> {
     const { tenantId, reader, now } = input;
     const userId = reader.userId;
     if (userId === null) return [];
-    const ctx: MomentCtx = { platform, tenantId, userId, now };
+    const ctx: MomentCtx = { platform, tenantId, userId, now, inApp: input.inApp === true };
     // What a game makes lazily, and the reader's own tries that can be decided now. Never fails the feed.
     await Promise.all(games.map((g) => g.refresh?.(ctx).catch((err: unknown) => platform.warn(`a ${g.game} moment refresh failed`, err))));
     const rows = await repo.moments.open({ tenantId, readerId: userId, now, limit: POOL });
@@ -96,9 +97,12 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
   }
 
   /** The owner's side: tries on the reader's newest moment that anyone tried, decided since they last caught up. */
-  async function held({ tenantId, userId, since }: { tenantId: string; userId: string | null; since: Date }): Promise<rules.HeldCard | null> {
+  async function held({ tenantId, userId, since, inApp }: { tenantId: string; userId: string | null; since: Date; inApp: boolean }): Promise<rules.HeldCard | null> {
     if (userId === null) return null;
-    const first = (await repo.moments.heldSince({ tenantId, ownerUserId: userId, since }))[0];
+    const all = await repo.moments.heldSince({ tenantId, ownerUserId: userId, since });
+    // Their own round too: an answer that changed, or the iPhone app, is not told of a game for adults (ADR-0050).
+    const secret = await unknownTo(platform, all.map((h) => h.moment.game), { userId, inApp });
+    const first = all.find((h) => !secret.has(h.moment.game));
     const type = first ? typeOf(first.moment) : null;
     if (!first || !type) return null;
     // Counted whoever they are; named only when the feed may name them to this reader (docs/FEED.md §4).
@@ -113,9 +117,11 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
   }
 
   /** The challenger's side: the reader's newest try that was open and has been decided since they last caught up. */
-  async function tried({ tenantId, userId, since }: { tenantId: string; userId: string | null; since: Date }): Promise<rules.TriedCard | null> {
+  async function tried({ tenantId, userId, since, inApp }: { tenantId: string; userId: string | null; since: Date; inApp: boolean }): Promise<rules.TriedCard | null> {
     if (userId === null) return null;
-    for (const t of await repo.moments.decidedSince({ tenantId, userId, since })) {
+    const all = await repo.moments.decidedSince({ tenantId, userId, since });
+    const secret = await unknownTo(platform, all.map((t) => t.moment.game), { userId, inApp });
+    for (const t of all.filter((a) => !secret.has(a.moment.game))) {
       const type = typeOf(t.moment);
       const owner = t.moment.ownerUserId;
       if (!type || !rules.isOutcome(t.outcome) || t.outcome === 'open') continue;
@@ -156,7 +162,7 @@ export function createMoments(platform: Platform, games: readonly MomentGame[]):
       if (!account) return reply;
       const { tenantId, userId } = account;
       const now = platform.now();
-      const ctx: MomentCtx = { platform, tenantId, userId, now };
+      const ctx: MomentCtx = { platform, tenantId, userId, now, inApp: fromApp(request) };
       // The same read the feed uses: a moment this player may not be shown cannot be tried by its id either.
       const row = (await repo.moments.open({ tenantId, readerId: userId, now, limit: 1, id: param(request, 'id') }))[0];
       const game = row ? gameOf(row) : null;

@@ -103,7 +103,9 @@ describe('the bank', () => {
     for (const r of ROUNDS) {
       for (const c of r.cards) {
         expect(c.id).toMatch(/^[a-z][a-z-]{2,23}$/);
-        expect(c.options.length).toBe({ flag: 2, either: 2, text: 3, date: 4 }[r.kind]);
+        // A moment of the ride has two to four things to do; the other games always ask the same way.
+        if (r.kind === 'ride') expect([2, 3, 4]).toContain(c.options.length);
+        else expect(c.options.length).toBe({ flag: 2, either: 2, text: 3, date: 4 }[r.kind]);
         expect(new Set(c.options).size).toBe(c.options.length);
       }
     }
@@ -114,7 +116,8 @@ describe('the bank', () => {
       expect(r.name.length).toBeLessThanOrEqual(16);
       for (const c of r.cards) {
         expect(c.prompt.length).toBeLessThanOrEqual(64);
-        expect(r.kind === 'either' ? c.prompt : c.prompt.length > 0).toBe(r.kind === 'either' ? '' : true);
+        const bare = valentine.kindOf(c.id) === 'either';
+        expect(bare ? c.prompt : c.prompt.length > 0).toBe(bare ? '' : true);
         for (const o of c.options) {
           expect(o.length).toBeGreaterThan(0);
           expect(o.length).toBeLessThanOrEqual(38);
@@ -526,16 +529,15 @@ describe('the engine version', () => {
   it('is pinned, so a change in who gets whom has to change it on purpose', () => {
     expect(ENGINE_VERSION).toBe('v4-best-pair-first');
     expect(FLOOR).toBe(0.1);
+    // (Redone for bank 2, whose day 10 is the bus: the pool draws an answer for every card there is.)
     // One fixed pool, one fixed answer: a change to scoring, order or tie-breaks shows up here.
     expect(together(pool(7, 24))).toMatchInlineSnapshot(`
       [
-        "u001+u023",
-        "u009+u013",
-        "u016+u021",
-        "u007+u017",
-        "u003+u015",
-        "u004+u012",
-        "u006+u018",
+        "u010+u011",
+        "u004+u008",
+        "u020+u023",
+        "u018+u021",
+        "u005+u007",
       ]
     `);
   });
@@ -571,7 +573,7 @@ describe('which cards a day takes', () => {
   it('opens a round on its day and keeps it open, so a missed day can be caught up', () => {
     for (const round of ROUNDS) {
       for (const [i, c] of round.cards.entries()) {
-        if (i === 0) continue;
+        if (i === 0 || round.kind === 'ride') continue;
         expect(mayAnswer(c.id, round.day - 1), `${c.id} the day before`).toBe(false);
         expect(mayAnswer(c.id, round.day), `${c.id} on its day`).toBe(true);
         expect(mayAnswer(c.id, GAME_DAYS), `${c.id} on the last day`).toBe(true);
@@ -586,6 +588,121 @@ describe('which cards a day takes', () => {
       expect(mayAnswer(c.id, GAME_DAYS + 1), c.id).toBe(false);
     }
     expect(mayAnswer('no-such-card', 5)).toBe(false);
+  });
+});
+
+describe('the date on the bus', () => {
+  const { MOMENTS, NUMBER_AT, RIDE_CARDS, RIDE_DAY, RIDE_ONLY, SEATS, TOGETHER_AT, endOf, isRide, kindOf, mayRide, optionOf, otherSeat, ridden, rideAnswers, seatOf } = valentine;
+  /** A ride by what each choice means, as a player in either seat would make it. */
+  const ride = (...means: string[]): number[] => means.map((m, i) => optionOf(MOMENTS[i] as valentine.Moment, m));
+  const warm = ['calm', 'close', 'talk', 'fall', 'sweet', 'ring', 'ask'];
+  const cold = ['calm', 'stay', 'quiet', 'hold', 'quiet', 'take', 'wait'];
+
+  it('is day 10 of the season: eight moments, the first of them the card that day always asked', () => {
+    expect(RIDE_DAY).toBe(10);
+    expect(ROUNDS.filter((r) => r.kind === 'ride').map((r) => r.day)).toEqual([10]);
+    expect(MOMENTS).toHaveLength(8);
+    expect(ROUNDS[RIDE_DAY - 1]?.cards).toEqual(RIDE_CARDS);
+    expect(RIDE_CARDS[0]).toEqual({ id: 'tempo', prompt: '', options: ['Calm and steady', 'Wild and loud'] });
+    // In the short survey it is still one of two, and a match is told of it that way.
+    expect(kindOf('tempo')).toBe('either');
+    expect(RIDE_ONLY.map(kindOf)).toEqual(Array.from({ length: 7 }, () => 'ride'));
+    expect(ROUNDS.flatMap((r) => r.cards)).toHaveLength(61);
+  });
+
+  it('gives the matching the same answer for the same choice from both seats', () => {
+    for (const moment of MOMENTS) {
+      const means = moment.choices.map((c) => c.means);
+      expect(new Set(means).size, moment.card).toBe(means.length);
+      expect(CARD_SIZES.get(moment.card), moment.card).toBe(means.length);
+      for (const [option, choice] of moment.choices.entries()) {
+        expect(optionOf(moment, choice.means)).toBe(option);
+        expect(cardOf(moment.card)?.card.options[option]).toBe(choice.told);
+        // Both seats can make it: a key to press, and something comes of it (the last moment's is the ending).
+        for (const seat of SEATS) {
+          expect(choice[seat].say, `${moment.card} ${choice.means} ${seat}`).not.toBe('');
+          expect(choice[seat].then === '', `${moment.card} ${choice.means} ${seat}`).toBe(moment.card === 'ride-last');
+        }
+      }
+    }
+    // Two players who did the same things are as alike as two players can be, whatever seats they were in.
+    const same = rideAnswers(ride(...warm, 'number'));
+    const pair = compare({ id: 'a', gender: 'man', into: ['man'], goal: 'open', answers: same }, { id: 'b', gender: 'man', into: ['man'], goal: 'open', answers: { ...same } }, CARD_SIZES);
+    expect(pair).toMatchObject({ shared: 8, agreed: 8 });
+  });
+
+  it('pins what each choice means to its place, since a stored answer is only the place', () => {
+    expect(MOMENTS.map((m) => [m.card, ...m.choices.map((c) => c.means)].join(' '))).toEqual([
+      'tempo calm loud', 'ride-seat close stay', 'ride-music talk share quiet', 'ride-turn hold fall',
+      'ride-drop sweet tease quiet', 'ride-call ring take both', 'ride-stop ask hint wait', 'ride-last number together wave past',
+    ]);
+  });
+
+  it('keeps the story short enough for a phone, and free of he, she and dashes', () => {
+    for (const m of MOMENTS) {
+      const lines = SEATS.flatMap((seat) => [m[seat], ...m.choices.map((c) => c[seat].then)]);
+      const keys = SEATS.flatMap((seat) => m.choices.map((c) => c[seat].say));
+      for (const l of lines) expect(l.length, l).toBeLessThanOrEqual(62);
+      for (const k of keys) expect(k.length, k).toBeLessThanOrEqual(24);
+      expect([...lines, ...keys].join(' ')).not.toMatch(/[\u2013\u2014]|\b(he|she|him|her|his|hers)\b/i);
+      // Their face answers each choice its own way, and never stays as it was.
+      const moods = m.choices.map((c) => c.mood);
+      expect(new Set(moods).size, m.card).toBe(moods.length);
+      expect(moods).not.toContain('look');
+    }
+  });
+
+  it('ends one of four ways: by what was asked for, and by how the ride went before it', () => {
+    expect([NUMBER_AT, TOGETHER_AT]).toEqual([3, 5]);
+    expect(endOf(ride(...warm, 'together'))?.ending).toBe('together');
+    expect(endOf(ride(...warm, 'number'))?.ending).toBe('number');
+    for (const before of [warm, cold]) {
+      expect(endOf(ride(...before, 'wave'))?.ending).toBe('wave');
+      expect(endOf(ride(...before, 'past'))?.ending).toBe('missed');
+    }
+    // Every ride there is: what was granted follows the count exactly, and no ride is left without an ending.
+    let rides: number[][] = [[]];
+    for (const m of MOMENTS) rides = rides.flatMap((r) => m.choices.map((_, option) => [...r, option]));
+    expect(rides).toHaveLength(2 * 2 * 3 * 2 * 3 * 3 * 3 * 4);
+    const wrong = rides.filter((r) => {
+      const asked = (MOMENTS[7] as valentine.Moment).choices[r[7] as number]?.means;
+      const reached = r.slice(0, 7).filter((option, i) => MOMENTS[i]?.choices[option]?.warm === 1).length;
+      const want = asked === 'past' ? 'missed' : asked === 'wave' || reached < 3 ? 'wave' : asked === 'together' && reached >= 5 ? 'together' : 'number';
+      return endOf(r)?.ending !== want;
+    });
+    expect(wrong).toEqual([]);
+    // Asking and not getting it is told apart from waving.
+    expect(endOf(ride(...cold, 'number'))?.why).not.toBe(endOf(ride(...cold, 'wave'))?.why);
+  });
+
+  it('takes a whole ride and nothing else', () => {
+    const whole = ride(...warm, 'number');
+    expect(isRide(whole)).toBe(true);
+    for (const bad of [null, 'ride', {}, [], whole.slice(0, 7), [...whole, 0], [...whole.slice(0, 7), 4], [...whole.slice(0, 7), -1], [...whole.slice(0, 7), 1.5], [...whole.slice(0, 7), '1'], [...whole.slice(0, 7), null]]) {
+      expect(isRide(bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect(endOf(whole.slice(0, 7))).toBeNull();
+  });
+
+  it('never takes a moment on its own, and opens on its day until the games end', () => {
+    for (const id of RIDE_ONLY) for (let round = 0; round <= GAME_DAYS + 1; round++) expect(mayAnswer(id, round), id).toBe(false);
+    expect([0, 1, 9, 10, 14, 15].map(mayRide)).toEqual([false, false, false, true, true, false]);
+  });
+
+  it('knows a ride from the survey card the day shares with it', () => {
+    expect(ridden({})).toBe(false);
+    expect(ridden(answers(() => 0, ANCHOR_IDS))).toBe(false);
+    expect(ridden(rideAnswers(ride(...warm, 'wave')))).toBe(true);
+    expect(Object.keys(rideAnswers(ride(...warm, 'wave')))).toEqual(RIDE_CARDS.map((c) => c.id));
+  });
+
+  it('seats about half the players on each side, the same each time, and the other side next', () => {
+    const seats = Array.from({ length: 2000 }, (_, i) => seatOf(`player-${i}`, 20270131));
+    expect(seatOf('player-7', 20270131)).toBe(seats[7]);
+    const on = seats.filter((s) => s === 'on').length;
+    expect(on).toBeGreaterThan(900);
+    expect(on).toBeLessThan(1100);
+    expect(SEATS.map(otherSeat)).toEqual(['sat', 'on']);
   });
 });
 

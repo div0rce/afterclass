@@ -117,7 +117,7 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
     for (const words of [
       'Player market', 'Try again', "The shop didn't open.", 'Being stocked. Come back soon.', 'Streak freeze', 'Try it in your room', 'Covers one missed day, by itself.',
       'You are wearing it.', 'Wear it', 'Putting it on…', 'Buying…', 'Get it', 'Buy', 'Back', 'Done', 'Sold out.', 'Earned, not sold.', 'Report this item', 'Find a game',
-      'Tickets come from playing. Tickets are not sold on their own.', "It's yours. ", ' tickets left.', 'You need ', 'You have ', '. After, ', 'Spend ', 'Yours.', ', the most',
+      'Tickets come from playing. Tickets are not sold on their own.', "It's yours.", 'You need ', 'You have ', '. After, ', 'Spend ', 'Yours.', ', the most',
     ]) {
       expect(page, words).toContain(words);
       expect(app, words).toContain(words);

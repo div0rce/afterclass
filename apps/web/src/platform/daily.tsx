@@ -247,6 +247,23 @@ export function answerNote(a: daily.DailyAnswerView): string {
   return a.count !== undefined && a.players !== undefined ? `${a.count} of ${a.players} said this` : '';
 }
 
+/** Where the score stands on campus: the share of the field in the better half, the place itself below it. */
+export function DailyPlace({ result, campus }: { readonly result: Pick<daily.DailyResult, 'rank' | 'topPercent' | 'players' | 'settled'>; readonly campus: string }): ReactElement {
+  const place = `#${result.rank} of ${result.players}`;
+  const end = result.settled ? '' : ' so far · Final at midnight';
+  return result.topPercent === undefined ? (
+    <>
+      <strong>{place}</strong> at {campus}
+      {end}
+    </>
+  ) : (
+    <>
+      <strong>Top {result.topPercent}%</strong> at {campus}
+      {result.settled ? ` · ${place}` : end}
+    </>
+  );
+}
+
 function Result({ state, campusSlug, onShared }: { readonly state: State; readonly campusSlug: string; readonly onShared: () => void }): ReactElement | null {
   const [note, setNote] = useState('');
   const result = state.result;
@@ -256,7 +273,6 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
     setNote(SHARE_NOTE[how]);
     if (how === 'shared' || how === 'copied') onShared();
   };
-  const placed = result.rank !== undefined && result.topPercent !== undefined;
   return (
     <>
       <section className="daily-stage" data-screen="done" aria-label={`Your result, ${dayLabel(result.day)}`}>
@@ -275,11 +291,8 @@ function Result({ state, campusSlug, onShared }: { readonly state: State; readon
         <DailyScene />
         <div className="daily-front">
         <p className="daily-place">
-          {placed ? (
-            <>
-              <strong>Top {result.topPercent}%</strong> at {state.campus}
-              {result.settled ? ` · #${result.rank} of ${result.players}` : ' so far · Final at midnight'}
-            </>
+          {result.rank !== undefined ? (
+            <DailyPlace result={result} campus={state.campus} />
           ) : state.guest ? (
             <>{dayLabel(result.day)} · Guest game</>
           ) : (
@@ -371,6 +384,10 @@ function Settled({ day, campus, campusSlug }: { readonly day: string; readonly c
         {result.topPercent !== undefined ? (
           <span>
             {dayLabel(day)} · Top {result.topPercent}% at {campus}
+          </span>
+        ) : result.rank !== undefined ? (
+          <span>
+            {dayLabel(day)} · #{result.rank} of {result.players}
           </span>
         ) : (
           <span>{dayLabel(day)}</span>

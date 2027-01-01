@@ -425,6 +425,11 @@ export class Duel<S, C extends duel.Timed, L> {
           this.full = true;
           return this.opts.onChange();
         }
+        // A match that was on goes with the seat. It comes back from the server if the seat is taken back.
+        this.match = null;
+        this.timeline = null;
+        this.result = null;
+        this.away = false;
         return this.set('taken');
     }
   }

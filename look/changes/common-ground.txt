@@ -1,0 +1,7 @@
+# Common Ground, the survival game for two (asked for Dec 31): its page, its cover on the arcade while it is
+# on, its card in the feed, and its line in the privacy table. It is off until an operator turns it on.
+/
+/arcade
+/feed
+/ground
+/privacy

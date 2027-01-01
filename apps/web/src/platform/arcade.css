@@ -89,6 +89,19 @@
   }
 }
 
+/* How many covers stand in each of the shelf's two rows, as the shelf itself counts them. */
+.ar-page:has(> [data-across='1']) {
+  --shelf: 1;
+}
+
+.ar-page:has(> [data-across='2']) {
+  --shelf: 2;
+}
+
+.ar-page:has(> [data-across='3']) {
+  --shelf: 3;
+}
+
 /* A laptop: the week's game on the left, the season beside it, today's game above the season, and
    all of it in one view (platform.css bounds --w by the window's height). */
 @media (min-width: 1100px) {
@@ -96,11 +109,12 @@
     display: grid;
     /* A cover is the same size whether the shelf is three or four across: the stage takes the rest. */
     grid-template-columns: minmax(0, 1fr) calc(var(--w) * (var(--shelf, 4) * 0.1438 - 0.016));
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto 1fr auto;
     grid-template-areas:
       'motto daily'
       'next shelf'
-      'lead shelf';
+      'lead shelf'
+      'more more';
     column-gap: calc(var(--w) * 0.03);
   }
 
@@ -146,7 +160,8 @@
     grid-template-areas:
       'motto daily'
       'next next'
-      'lead shelf';
+      'lead shelf'
+      'more more';
   }
 
   /* Under that row the stage keeps a height of its own instead of running down to the shelf's last
@@ -216,6 +231,16 @@
     margin: calc(var(--w) * 0.018) 0 0;
   }
 
+  /* Past eight covers the rest stand under the stage and the shelf, six or eight across the page, so
+     what is beside the stage never grows and the stage is never squeezed. */
+  .ar-page > .ac-shelf--more {
+    grid-area: more;
+    /* No cover is wider than 240px: on a big screen the room left over goes between them. */
+    grid-template-columns: repeat(calc(var(--shelf) * 2), minmax(0, 240px));
+    justify-content: space-between;
+    margin-top: calc(var(--w) * 0.028);
+  }
+
   /* Four covers across half a laptop: their lines are set to the cover, not to the window. */
   .ar-page .ac-when {
     margin-top: 10px;
@@ -233,8 +258,103 @@
     grid-column: 1 / -1;
   }
 
-  .ar-page:not(:has(> .ar-lead)) > .ac-shelf {
+  .ar-page:not(:has(> .ar-lead)) > .ac-shelf:not(.ac-shelf--more) {
     grid-column: 1 / -1;
     grid-template-columns: repeat(calc(var(--shelf, 4) * 2), minmax(0, 1fr));
   }
+}
+
+/* ---- Top played this week, and the way to What's on (docs/CLUBS.md) -------------------------------- */
+
+.ar-top,
+.ar-whats-on {
+  max-width: var(--w);
+  margin: 32px auto 0;
+}
+
+.ar-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ar-top h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.ar-top-row {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+
+.ar-top-row li {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  width: min(36vw, 160px);
+  scroll-snap-align: start;
+}
+
+.ar-top-players {
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.ar-whats-on {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 72px;
+  color: var(--paper);
+  font-size: 1.25rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.ar-whats-on svg {
+  width: 180px;
+  height: auto;
+  transition: transform 120ms ease;
+}
+
+.ar-whats-on:hover svg {
+  transform: translateY(-4px);
+}
+
+/* The daily game's cover in this row: its crowd under its name. */
+.ar-top-row a {
+  text-decoration: none;
+}
+
+.ar-daily {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--game);
+  color: var(--game-ink);
+  container: daily-cover / inline-size;
+}
+
+.ar-daily-name {
+  padding: 8cqi 7cqi 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 21cqi;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+}
+
+.ar-daily svg {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  aspect-ratio: auto;
 }

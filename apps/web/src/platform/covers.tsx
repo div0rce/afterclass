@@ -391,6 +391,179 @@ function SquirrelsCover() {
   );
 }
 
+// ---- NOT ON THE LIST: the front door, and somebody looking you over through the slot in it.
+
+const DOOR = '#4fb4f2';
+
+function ListCover() {
+  return (
+    <Poster field={DOOR}>
+      <path d="M28 0V400M272 0V400" stroke={INK} strokeWidth="6" />
+      <path d="M52 236H138V372H52ZM162 236H248V372H162Z" fill="#3797d6" stroke={INK} strokeWidth="5" strokeLinejoin="round" />
+      <text className="ac-art-display" x="150" y="58" fontSize="34" fill={INK} textAnchor="middle" textLength="208" lengthAdjust="spacingAndGlyphs">
+        NOT ON
+      </text>
+      <text className="ac-art-display" x="150" y="96" fontSize="34" fill={INK} textAnchor="middle" textLength="208" lengthAdjust="spacingAndGlyphs">
+        THE LIST
+      </text>
+      <rect x="44" y="122" width="212" height="88" rx="10" fill="#c98b1e" stroke={INK} strokeWidth="6" />
+      <rect x="62" y="140" width="176" height="52" rx="4" fill={INK} />
+      <g className="ac-l-eyes">
+        <ellipse cx="112" cy="168" rx="26" ry="20" fill="#fff" />
+        <ellipse cx="188" cy="168" rx="26" ry="20" fill="#fff" />
+        <circle cx="120" cy="171" r="10" fill={INK} />
+        <circle cx="196" cy="171" r="10" fill={INK} />
+      </g>
+      <path d="M78 138L142 158V140ZM222 138L158 158V140Z" fill={INK} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <g transform="rotate(5 150 300)">
+        <rect x="96" y="250" width="108" height="130" rx="4" fill={PAPER} stroke={INK} strokeWidth="6" />
+        <rect x="126" y="238" width="48" height="22" rx="5" fill="#c98b1e" stroke={INK} strokeWidth="5" />
+        <path d="M114 284H186M114 306H172M114 328H186M114 350H160" stroke="#b9b3a2" strokeWidth="8" strokeLinecap="round" />
+        <path className="ac-l-cross" pathLength="1" d="M108 352L168 346" fill="none" stroke="#e0432f" strokeWidth="8" strokeLinecap="round" />
+      </g>
+    </Poster>
+  );
+}
+
+// ---- LAST BUS: the doors are closing, and somebody is in them.
+
+const COACH = '#d8402c';
+const SIGN = '#ffa629';
+
+/** The doors and who is caught in them, as plain shapes: the cover and the game's shared-link card draw the same ones. */
+export function busDoors(): ReactElement {
+  const edge = { stroke: INK, strokeWidth: 6, strokeLinejoin: 'round' } as const;
+  return (
+    <>
+      <rect x="40" y="112" width="220" height="310" fill="#ffe3a3" {...edge} />
+      <path d="M104 420V330C104 296 122 282 150 282C178 282 196 296 196 330V420Z" fill="#2743ff" {...edge} />
+      <path d="M134 262H166V296C158 306 142 306 134 296Z" fill="#a8683c" {...edge} />
+      <path d="M150 164C180 164 192 186 190 218C188 252 174 276 150 276C126 276 112 252 110 218C108 186 120 164 150 164Z" fill="#b97a4a" {...edge} />
+      <path d="M106 200C102 160 122 140 150 140C178 140 198 160 194 200C168 190 132 190 106 200Z" fill="#f7f4ea" {...edge} />
+      <circle cx="150" cy="136" r="12" fill="#f7f4ea" {...edge} />
+      <circle cx="134" cy="220" r="13" fill="#fff" stroke={INK} strokeWidth="5" />
+      <circle cx="166" cy="220" r="13" fill="#fff" stroke={INK} strokeWidth="5" />
+      <circle cx="134" cy="223" r="5" fill={INK} />
+      <circle cx="166" cy="223" r="5" fill={INK} />
+      <path d="M138 250C140 242 160 242 162 250C160 258 140 258 138 250Z" fill={INK} />
+      <g className="ac-u-l">
+        <rect x="-20" y="112" width="128" height="310" fill="#b8311f" {...edge} />
+        <rect x="6" y="136" width="82" height="262" rx="10" fill="#8fd0e6" {...edge} />
+        <path d="M24 330L70 196M24 372L70 238" stroke="#d5f1fa" strokeWidth="10" strokeLinecap="round" />
+        <rect x="100" y="112" width="14" height="310" fill={INK} />
+      </g>
+      <g className="ac-u-r">
+        <rect x="192" y="112" width="128" height="310" fill="#b8311f" {...edge} />
+        <rect x="212" y="136" width="82" height="262" rx="10" fill="#8fd0e6" {...edge} />
+        <path d="M230 330L276 196M230 372L276 238" stroke="#d5f1fa" strokeWidth="10" strokeLinecap="round" />
+        <rect x="186" y="112" width="14" height="310" fill={INK} />
+      </g>
+      <path d="M84 300C84 288 96 286 100 294C102 284 114 286 114 296C120 290 130 296 126 306L118 330C114 342 92 342 88 328Z" fill="#b97a4a" {...edge} />
+      <path d="M216 300C216 288 204 286 200 294C198 284 186 286 186 296C180 290 170 296 174 306L182 330C186 342 208 342 212 328Z" fill="#b97a4a" {...edge} />
+    </>
+  );
+}
+
+function BusCover() {
+  return (
+    <Poster field={COACH}>
+      {busDoors()}
+      <rect x="20" y="24" width="260" height="68" rx="10" fill="#06070f" stroke={INK} strokeWidth="6" />
+      <text className="ac-art-display" x="150" y="72" fontSize="40" fill={SIGN} textAnchor="middle" textLength="224" lengthAdjust="spacingAndGlyphs">
+        LAST BUS
+      </text>
+    </Poster>
+  );
+}
+
+// ---- PREGAME: two phones on one table, and a patty on its way from one to the other.
+
+function PartyCover() {
+  const phone = (x: number, y: number, turn: number, screen: string) => (
+    <g transform={`rotate(${turn} ${x + 62} ${y + 104})`}>
+      <rect x={x + 9} y={y + 9} width="124" height="208" rx="24" fill={INK} />
+      <rect x={x} y={y} width="124" height="208" rx="24" fill={INK} />
+      <rect x={x + 9} y={y + 9} width="106" height="190" rx="16" fill={screen} />
+    </g>
+  );
+  return (
+    <Poster field="#b9ff3d">
+      <circle cx="150" cy="262" r="176" fill="#a3ea26" />
+      {phone(6, 176, -12, '#ff6a2b')}
+      {phone(172, 152, 12, PAPER)}
+      <path d="M52 236L104 225M58 276L112 265M68 316L120 305" stroke={INK} strokeWidth="9" strokeLinecap="round" />
+      <ellipse cx="238" cy="260" rx="36" ry="38" fill="#fff" stroke={INK} strokeWidth="6" />
+      <g className="ac-p-throw">
+        <circle cx="150" cy="252" r="46" fill="#8a4a22" stroke={INK} strokeWidth="7" />
+        <path d="M118 236L166 284M134 220L183 268" stroke="#4d2510" strokeWidth="9" strokeLinecap="round" />
+      </g>
+      <text className="ac-art-display" x="22" y="72" fontSize="46" fill={INK} textLength="256" lengthAdjust="spacingAndGlyphs">
+        PREGAME
+      </text>
+      <text className="ac-art-display" x="23" y="106" fontSize="22" fill={INK}>
+        2 TO 12
+      </text>
+    </Poster>
+  );
+}
+
+// ---- COMMON GROUND: two fires in one wood. Yours is high, theirs is nearly out.
+
+const FLAMES = [
+  { d: 'M0 0C-46 0-62-30-54-62C-50-80-36-90-34-112C-18-104-10-92-10-78C0-98 2-122-8-146C26-130 56-92 56-52C56-22 38 0 0 0Z', fill: '#e0432f' },
+  { d: 'M0-2C-32-2-42-24-36-44C-32-58-22-64-20-78C-6-70-4-60 0-52C8-64 10-78 8-92C28-76 40-54 38-34C36-14 22-2 0-2Z', fill: '#ff9a3c' },
+  { d: 'M0-4C-18-4-22-18-18-30C-14-40-6-44-2-56C10-46 20-34 20-22C20-10 12-4 0-4Z', fill: '#ffd635' },
+] as const;
+
+/** One campfire, its foot at 0, 0: what burns on it and the logs across it. The cover and the game's shared-link card draw the same two. */
+export function campfire(x: number, y: number, k: number, high = 1): ReactElement {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${k})`}>
+      <ellipse cx="0" cy="18" rx="96" ry="22" fill={INK} fillOpacity="0.35" />
+      <g transform={`scale(${high})`}>
+        {FLAMES.map((f, i) => (
+          <path key={f.fill} d={f.d} fill={f.fill} {...(i === 0 ? { stroke: INK, strokeWidth: 6 / high, strokeLinejoin: 'round' as const } : {})} />
+        ))}
+      </g>
+      <g stroke={INK} strokeWidth="6" strokeLinejoin="round">
+        <path d="M-66-6L54 16L50 34L-70 12Z" fill="#7d4d30" />
+        <path d="M66-6L-54 16L-50 34L70 12Z" fill="#a86f43" />
+        <ellipse cx="-52" cy="25" rx="8" ry="10" fill="#e9c08c" />
+        <ellipse cx="52" cy="25" rx="8" ry="10" fill="#e9c08c" />
+      </g>
+    </g>
+  );
+}
+
+/** A pine, its foot at 0, 0. */
+export function pineTree(x: number, y: number, k: number, fill: string): ReactElement {
+  return <path d="M0-190L34-128H20L52-76H32L68-14H10V0H-10V-14H-68L-32-76H-52L-20-128H-34Z" fill={fill} stroke={INK} strokeWidth="6" strokeLinejoin="round" transform={`translate(${x} ${y}) scale(${k})`} />;
+}
+
+function GroundCover() {
+  return (
+    <Poster field="#1c3350">
+      <circle cx="244" cy="146" r="22" fill={PAPER} />
+      <circle cx="235" cy="140" r="20" fill="#1c3350" />
+      {pineTree(150, 262, 0.62, '#234a55')}
+      {pineTree(206, 268, 0.7, '#234a55')}
+      {pineTree(94, 268, 0.66, '#234a55')}
+      {pineTree(34, 282, 0.9, '#2b6b4a')}
+      {pineTree(276, 282, 0.84, '#2b6b4a')}
+      <path d="M-10 262C70 246 230 246 310 262V410H-10Z" fill="#2f5d46" />
+      <path d="M-10 350C60 322 180 316 310 340V410H-10Z" fill="#6b5340" />
+      {campfire(232, 292, 0.42, 0.62)}
+      <g className="ac-n-head">{campfire(106, 354, 0.98)}</g>
+      <text className="ac-art-display" x="21" y="58" fontSize="52" fill={PAPER} textLength="258" lengthAdjust="spacingAndGlyphs">
+        COMMON
+      </text>
+      <text className="ac-art-display" x="21" y="108" fontSize="52" fill={PAPER} textLength="258" lengthAdjust="spacingAndGlyphs">
+        GROUND
+      </text>
+    </Poster>
+  );
+}
+
 // ---- A week that brings a game back: the season's covers, fanned like a hand of cards.
 
 function EncoreCover() {
@@ -570,7 +743,59 @@ function ButtonCover() {
   );
 }
 
-interface Cover {
+// ---- EYES DOWN: the sheet everybody knows, and somebody looking over the top of theirs.
+
+const SHEET = '#96f2d3';
+
+/** The one looking at somebody else's paper, as plain shapes: the cover and the game's shared-link card draw the same one. */
+export function peeker(): ReactElement {
+  return (
+    <>
+      <path d="M62 262C44 150 82 100 150 100C218 100 256 150 238 262Z" fill="#5b3620" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+      <path d="M76 300C66 196 88 150 150 150C212 150 234 196 224 300Z" fill="#e3ad7f" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+      <path d="M74 200C76 136 112 122 152 124C198 126 224 148 226 200C206 190 196 174 192 158C164 176 110 182 74 200Z" fill="#5b3620" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+      <path d="M90 196L134 204M210 196L166 204" fill="none" stroke={INK} strokeWidth="9" strokeLinecap="round" />
+      <ellipse cx="116" cy="232" rx="25" ry="21" fill="#fff" stroke={INK} strokeWidth="5" />
+      <ellipse cx="184" cy="232" rx="25" ry="21" fill="#fff" stroke={INK} strokeWidth="5" />
+      <g className="ac-x-eyes">
+        <circle cx="129" cy="233" r="11" fill={INK} />
+        <circle cx="197" cy="233" r="11" fill={INK} />
+      </g>
+      {/* One drop of sweat. */}
+      <path d="M82 222C74 236 70 242 70 249C70 263 92 263 92 249C92 242 88 234 82 222Z" fill="#fff" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+    </>
+  );
+}
+
+/** One row of the answer sheet: five bubbles, one of them filled in. */
+const answerRow = (y: number, filled: number): ReactElement => (
+  <g key={y} stroke="#2aa583" strokeWidth="5">
+    {[38, 94, 150, 206, 262].map((x, i) => (
+      <ellipse key={x} cx={x} cy={y} rx="20" ry="13" fill={i === filled ? INK : 'none'} {...(i === filled ? { stroke: INK } : {})} />
+    ))}
+  </g>
+);
+
+function ExamCover() {
+  return (
+    <Poster field={SHEET}>
+      {[96, 136, 176, 216, 256].map((y, i) => answerRow(y, [1, 4, 0, 3, 2][i] as number))}
+      {peeker()}
+      <path d="M30 270H270V420H30Z" fill={PAPER} stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+      {[70, 94, 118, 176, 200, 224].map((x) => (
+        <rect key={x} x={x} y="252" width="22" height="42" rx="11" fill="#e3ad7f" stroke={INK} strokeWidth="5" />
+      ))}
+      <text className="ac-art-display" x="22" y="68" fontSize="64" fill={INK} textLength="256" lengthAdjust="spacingAndGlyphs">
+        EYES
+      </text>
+      <text className="ac-art-display" x="50" y="370" fontSize="54" fill={INK} textLength="200" lengthAdjust="spacingAndGlyphs">
+        DOWN
+      </text>
+    </Poster>
+  );
+}
+
+export interface Cover {
   /** The game's signature color: its featured panel and the edge its cover shows on hover. */
   readonly color: string;
   /** Type color on top of `color`: white unless the color is too light to carry it. */
@@ -592,6 +817,12 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   // never the game on top, so it brings no stage.
   valentine: { color: ROOMS.valentine.color, ink: ROOMS.valentine.ink, Art: ValentineCover },
   squirrels: { color: '#5cb646', ink: INK, Art: SquirrelsCover },
+  bus: { color: COACH, ink: '#fff', Art: BusCover },
+  list: { color: DOOR, ink: INK, Art: ListCover },
+  exam: { color: SHEET, ink: INK, Art: ExamCover },
+  // The party room (docs/PARTY.md): one cover for every game played in it.
+  party: { color: ROOMS.party.color, ink: ROOMS.party.ink, Art: PartyCover },
+  ground: { color: '#1c3350', Art: GroundCover },
 };
 
 /** A game for later: a cover and a name. Not in the registry, so it has no week, no page and no date. */

@@ -545,3 +545,34 @@ describe("Valentine's room: the fourteenth", () => {
     expect(keys(joined)).toEqual(['Leave']);
   });
 });
+
+describe("Valentine's room on the day of the bus", () => {
+  const ride = { seat: 'on', route: 'LX' } as const;
+  const day10: RoomProps['screen'] = { at: 'round', day: valentine.RIDE_DAY };
+  const day = (over: Partial<View> = {}): View => open({ round: 10, ride, ...over });
+  const rode = valentine.rideAnswers([0, 0, 0, 0, 0, 0, 0, 0]);
+
+  it('opens the ride from the same key as any day, and never its moments as cards', () => {
+    expect(line(draw(day()))).toBe('Day 10. Date on the bus.');
+    expect(draw(day(), { screen: day10 })).toContain('>Get on</button>');
+    const joined = draw(day({ entry }), { screen: day10 });
+    expect(joined).toContain('class="vr-picture"');
+    expect(joined).not.toContain('class="vl-card"');
+  });
+
+  it("asks the day's survey card as one of two in the short survey, where there is no bus", () => {
+    const rest = Object.fromEntries(Object.entries(surveyed).filter(([id]) => id !== 'tempo'));
+    const html = draw(day({ answers: rest, entry }), { screen: { at: 'survey' } });
+    expect(html).toContain('data-kind="either"');
+    expect(html).toContain('Calm and steady');
+  });
+
+  it('inks the band for a ride, and offers another only after one', () => {
+    expect(keys(draw(day({ answers: surveyed })))).not.toContain('Ride again');
+    const html = draw(day({ answers: rode }));
+    expect(html).toMatch(/data-day="10" data-done=""/);
+    expect(keys(html)).toContain('Ride again');
+    // The bus stops running when the games do.
+    expect(keys(draw(open({ phase: 'matching', answers: rode })))).not.toContain('Ride again');
+  });
+});

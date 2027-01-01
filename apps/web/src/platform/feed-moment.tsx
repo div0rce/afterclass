@@ -29,7 +29,7 @@ export async function leaveFor(path: string, open: () => void): Promise<{ readon
 /** Refused for good: the hand moved on, the day is over, or the try was had. Anything else can be sent again. */
 const refused = (status: number): boolean => status === 404 || status === 409;
 
-type ArtCard = Pick<moments.MomentCard, 'type' | 'owner' | 'facts' | 'play'>;
+type ArtCard = Pick<moments.MomentCard, 'game' | 'type' | 'owner' | 'facts' | 'play'>;
 
 /** The scene of a moment: ground somebody holds, or the player and the number to beat. */
 export function MomentArt({ card, mood = 'glad' }: { readonly card: ArtCard; readonly mood?: 'glad' | 'out' | 'plain' }): ReactElement {

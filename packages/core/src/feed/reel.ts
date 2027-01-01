@@ -10,7 +10,7 @@ import { cardNumber } from '../wrapped/index.js';
 import { CAMPUS_KINDS, NAMED_MAX, STAMPS_DRAWN, YOURS_KINDS, type FeedCard, type FeedResponse, type MixCard, type MixResponse, type NewsCard, type SaidCard, type SaidRow, type StandingCard, type StoredCard } from './index.js';
 import { catchUpPlace, type SponsoredCard } from './sponsor.js';
 import {
-  ago, archiveHref, backedLine, blackoutHall, blackoutLine, blackoutSub, boardLine, bracketLine, bracketSub, CALL_WORD, callLine, callOutcome, dayWord, dropLine, endsLine, eventPage, eventWhen, heldCells, huntLine, huntSub,
+  ago, archiveHref, backedLine, blackoutHall, blackoutLine, blackoutSub, boardLine, clubSub, bracketLine, bracketSub, CALL_WORD, callLine, callOutcome, dayWord, dropLine, endsLine, eventPage, eventWhen, heldCells, huntLine, huntSub,
   leftLine, lineOf, lostCells, matchLine, MIX_ROOM, momentHref, momentRoom, onGame, placeTag, plateOf, pointTier, rareLine, resultLine, ROOM_OF, roomWeekLine, saidLine, seatsLine, settledLine,
   settledSub, sharedLine, stampedLine, stampedSub, standingLine, standingShort, territoryLine, territorySub, throwsOf, todaySub, until, wrappedLine, wrappedSub, type CallOutcome, type CardRoom,
 } from './words.js';
@@ -144,7 +144,7 @@ const more = (left: number): { readonly words?: Readonly<Record<string, string>>
 const sub = (text: string): { readonly sub?: string } => (text ? { sub: text } : {});
 const profile = (p: Pick<PlayerCard, 'handle'>): string => `/u/${encodeURIComponent(p.handle)}`;
 
-type ArtCard = Pick<moments.MomentCard, 'type' | 'owner' | 'facts' | 'play'>;
+type ArtCard = Pick<moments.MomentCard, 'game' | 'type' | 'owner' | 'facts' | 'play'>;
 
 /** Ground somebody holds, or the player and the number to beat (`MomentArt` on the site). */
 function momentScene(card: ArtCard, mood: 'glad' | 'out' | 'plain'): Scene {
@@ -252,6 +252,7 @@ function storedFace(card: StoredCard, ctx: FaceContext): Face {
     }
     case 'hunt': return { room: 'hunt', word: 'Hunt', line: huntLine(card), ...sub(huntSub(card)), key: { label: 'See The Hunt', href: '/hunt' }, people: [], scene: { art: 'hunt', words: { finds: n(card.result.finds) } } };
     case 'event': return eventFace(card, ctx);
+    case 'club': return { room: 'events', line: card.title, sub: clubSub(card), key: { label: "See what's on", href: '/whats-on' }, people: [], scene: { art: 'event', words: { ...eventPage(card.startsAt, card.zone) } } };
     case 'note': return { room: 'feed', line: card.line, ...(card.href ? { key: { label: 'Open', href: card.href } } : {}), people: [], scene: { art: 'note' } };
   }
 }

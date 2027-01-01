@@ -7,7 +7,7 @@ import Fastify from 'fastify';
 import websocketPlugin from '@fastify/websocket';
 import cookiePlugin from '@fastify/cookie';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
-import { gameplay, platform as contracts } from '@quad/core';
+import { gameplay, platform as contracts, type party } from '@quad/core';
 import { SubscriptionRegistry } from '@quad/realtime';
 import errorsPlugin from './plugins/errors.js';
 import securityHeadersPlugin from './plugins/security-headers.js';
@@ -63,10 +63,16 @@ import { makeEconomyRoutes } from './platform/economy.js';
 import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
+import { createParty, makePartyRoutes } from './platform/party.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
+import { createClubs, makeClubRoutes } from './platform/clubs.js';
+import { createHouses, makeHouseRoutes } from './platform/house.js';
 import { createBlackout, makeBlackoutRoutes } from './platform/blackout.js';
 import { createDuels, makeDuelRoutes } from './platform/duel.js';
+import { makeRunRoutes, sweepRuns } from './platform/runs.js';
+import { makeAdultArcadeRoutes } from './platform/adults.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
+import { createGround, makeGroundRoutes } from './platform/ground.js';
 import { createValentine, makeValentineRoutes } from './platform/valentine.js';
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
@@ -107,6 +113,7 @@ import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
 import { createPassingSweep, makePassingRoutes } from './platform/passing.js';
+import { createHouseholdSweep, makeHouseholdRoutes } from './platform/household.js';
 import { makePushRoutes } from './platform/push/routes.js';
 import { createPush } from './platform/push/service.js';
 import type { PushTransport } from './platform/push/transport.js';
@@ -165,6 +172,8 @@ export interface BuildAppOptions {
     readonly ucompute?: UCompute;
     /** Absent: always clear. */
     readonly weather?: WeatherSource;
+    /** The games party rooms can play. Left out, the shipped ones (@quad/core `party.GAMES`); a test passes its own. */
+    readonly partyGames?: party.GameTable;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -354,7 +363,8 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const sessionStore = opts.auth?.sessionStore;
     await app.register(makeAccountRoutes(platform, sessionStore ? { endAll: (userId) => sessionStore.revokeAllForUser(userId), clearCookies: clearSessionCookies } : undefined));
     await app.register(makeSocialRoutes(platform));
-    await app.register(makeGuildRoutes(platform));
+    const clubs = createClubs(platform);
+    await app.register(makeGuildRoutes(platform, clubs));
     await app.register(makePairingRoutes(platform));
     await app.register(makeStaffRoutes(platform));
     await app.register(makeMoneyGateRoutes(platform));
@@ -372,17 +382,30 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const rpsGame = createRps(platform);
     app.decorate('runRps', rpsGame.sweep);
     await app.register(makeRpsRoutes(platform, rpsGame));
+    // Party rooms (docs/PARTY.md): behind their registry entry; the listener settles game deadlines each second and closes idle rooms each minute.
+    const partyRooms = createParty(platform, opts.platform?.partyGames);
+    app.decorate('runParty', partyRooms.sweep);
+    app.decorate('runPartyTidy', partyRooms.tidy);
+    await app.register(makePartyRoutes(platform, partyRooms));
     // The daily game (docs/DAILY.md): behind its game registry entry; the listener settles ended days each minute.
     const dailyGame = createDaily(platform);
     app.decorate('runDaily', dailyGame.sweep);
     await app.register(makeDailyRoutes(platform, dailyGame));
     // Head-to-head games (docs/DUELS.md): each behind its game registry entry. Live matches tick inside the
     // route plugin; the listener deletes old finished matches each hour.
+    await app.register(makeAdultArcadeRoutes(platform));
+    await app.register(makeRunRoutes(platform, (who, game) => {
+      if (contracts.isViewSurface(game)) sittings?.signal(who, { kind: 'did', surface: game, did: 'run.play' });
+    }));
     const duels = createDuels(platform, (who, game) => {
       if (contracts.isViewSurface(game)) sittings?.signal(who, { kind: 'did', surface: game, did: 'duel.play' });
     });
     app.decorate('runDuels', duels.sweep);
     await app.register(makeDuelRoutes(platform, duels, async (sessionId) => (resolver ? resolveAccount(resolver.store, resolver.memberships, sessionId) : null)));
+    // Common Ground (docs/GROUND.md): behind its game registry entry; the listener deletes old finished runs each hour.
+    const groundGame = createGround(platform);
+    app.decorate('runGround', groundGame.sweep);
+    await app.register(makeGroundRoutes(platform, groundGame));
     // The campus bracket (docs/BRACKET.md): behind its game registry entry; the listener closes ended rounds each minute.
     const campusBracket = createCampusBracket(platform);
     app.decorate('runBracket', campusBracket.sweep);
@@ -393,6 +416,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeValentineRoutes(platform, valentineGame));
     // Blackout (docs/BLACKOUT.md), the launch week's event: off until an operator enables it.
     await app.register(makeBlackoutRoutes(platform, createBlackout(platform)));
+    // Not on the List (docs/HOUSE.md), clubs, what's on, the hall race and the top played row (docs/CLUBS.md): each off until an operator enables it.
+    const houses = createHouses(platform);
+    await app.register(makeHouseRoutes(platform, houses));
+    await app.register(makeClubRoutes(platform, clubs));
     await app.register(makeDropsRoutes(platform));
     await app.register(makeRoomRoutes(platform));
     if (sittings) await app.register(makeSittingsRoutes(platform, sittings));
@@ -413,6 +440,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeQuickRoutes(platform));
     await app.register(makePassingRoutes(platform));
     const sweepPassing = createPassingSweep(platform);
+    // The household (docs/HOUSEHOLD.md): off until an operator enables it; photos are deleted after a week either way.
+    await app.register(makeHouseholdRoutes(platform));
+    const sweepHousehold = createHouseholdSweep(platform);
     await app.register(makeWrappedRoutes(platform));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
@@ -430,10 +460,14 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepFeed(events);
       await sweepSponsorShows(events);
       await sweepQuick(events);
+      await sweepRuns(events);
       await moments.sweep();
       await sweepRooms(events);
       await sweepDeletedAccounts(events);
       await sweepPassing();
+      await sweepHousehold();
+      await houses.sweep();
+      await clubs.sweep();
       await sittings?.sweep();
       await postMoney();
       await writeProof();

@@ -575,8 +575,12 @@ private struct DailyDone: View {
     }
 
     private var place: Text {
-        if let top = result.topPercent, let rank = result.rank {
-            return Text("Top \(top)%").fontWeight(.black) + Text(" at \(state.campus)" + (result.settled ? " · #\(rank.said) of \(result.players.said)" : " so far · Final at midnight"))
+        if let rank = result.rank {
+            let place = "#\(rank.said) of \(result.players.said)"
+            let end = result.settled ? "" : " so far · Final at midnight"
+            // Below the better half the share is not sent: the place itself is said.
+            guard let top = result.topPercent else { return Text(place).fontWeight(.black) + Text(" at \(state.campus)\(end)") }
+            return Text("Top \(top)%").fontWeight(.black) + Text(" at \(state.campus)" + (result.settled ? " · \(place)" : end))
         }
         return Text("\(Daily.label(result.day)) · \(result.players.said) \(result.players == 1 ? "player" : "players") so far · Final at midnight")
     }
@@ -781,7 +785,7 @@ private struct DailyYesterday: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(result.score)").font(Look.display(40))
-                    Text(Daily.label(result.day) + (result.topPercent.map { " · Top \($0)% at \(campus)" } ?? "")).font(Look.text(.subheadline, .heavy))
+                    Text(Daily.label(result.day) + (result.topPercent.map { " · Top \($0)% at \(campus)" } ?? result.rank.map { " · #\($0.said) of \(result.players.said)" } ?? "")).font(Look.text(.subheadline, .heavy))
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)

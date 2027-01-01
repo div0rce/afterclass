@@ -2,7 +2,7 @@
 
 > Milestone 30. [UCompute](https://github.com/div0rce/ucompute-dev) is an Apache-2.0 local inference
 > daemon with an OpenAI-compatible API. It runs on the same host as the API (`deploy/host`), and the API
-> calls it for two jobs (a third, catalog embeddings, was removed: §4). It is **off unless `UCOMPUTE_URL` is set**, and with it off every behaviour is
+> calls it for a few small jobs (a third, catalog embeddings, was removed: §4). It is **off unless `UCOMPUTE_URL` is set**, and with it off every behaviour is
 > exactly what it was before.
 
 ## 1. Rules
@@ -11,8 +11,8 @@
 | --- | --- |
 | **Loopback only.** `UCOMPUTE_URL` must be `http://127.0.0.1`, `http://[::1]` or `http://localhost` (any port). Anything else leaves the client off and the API logs why. | `ucomputeFromEnv` and the `UCompute` constructor in `apps/api/src/services/ucompute.ts` |
 | **No player text leaves the host.** Every chat call sends `target: "local"`, so UCompute never forwards it to a paired device. The unit starts UCompute without `--network` or `--serve-peers`. | `ucompute.ts`, `deploy/host/systemd/quad-ucompute.service` |
-| **Hard 300 ms budget per call** (the constant `UCOMPUTE_TIMEOUT_MS`, not configurable). Staff asking the money board why wait up to 20 s (§3a); no player waits on that. A timeout, a refused connection, a non-2xx answer or an answer we cannot read is a **fallback**. | `UCompute.#post` |
-| **Counted, never logged.** `ucompute_events_total{event,op}` on `/metrics`: `calls`, `timeouts`, `fallbacks` and, for screening, `verdict_allow`, `verdict_flag`, `verdict_refuse`, per job (`screen`, `blurb`, `why`). No counter, log line or report note holds the text. | `UCompute.metrics`, `MetricsRegistry.addSection` |
+| **Hard 300 ms budget per call** (the constant `UCOMPUTE_TIMEOUT_MS`, not configurable). Staff asking the money board why wait up to 20 s (§3a), and a chore photo is looked at for up to 20 s after the page has answered (§3b); no player waits on either. A timeout, a refused connection, a non-2xx answer or an answer we cannot read is a **fallback**. | `UCompute.#post` |
+| **Counted, never logged.** `ucompute_events_total{event,op}` on `/metrics`: `calls`, `timeouts`, `fallbacks` and, for screening, `verdict_allow`, `verdict_flag`, `verdict_refuse`, per job (`screen`, `blurb`, `why`, `look`). No counter, log line or report note holds the text. | `UCompute.metrics`, `MetricsRegistry.addSection` |
 | **Model output never reaches a player.** A refusal shows one of six fixed sentences, picked by category. | `REFUSALS` in `ucompute.ts` |
 | **Text only.** UCompute generates no art (`NG-MACHINE-ART`). | — |
 
@@ -50,6 +50,10 @@ M17's test asks whether the pre-screen beats the human-only moderation queue on 
 
 `POST /api/v1/staff/board/ask` (admins, ADR-0040) sends the model the board's facts and one question, with a budget of 20 seconds because a staff member is waiting on it. The facts are totals: no name, handle or player text is in them. The answer is shown only if every line cites facts on the board and holds no number those facts do not (`readAnswer` in `@quad/core`); one bad line refuses all of it. One question is answered at a time, so the model stays free to screen names. It is counted under the job `why`.
 
+## 3b. Looking at a chore photo
+
+A roommate can put a photo on a household chore ([HOUSEHOLD.md](HOUSEHOLD.md) §4). With `UCOMPUTE_VISION_MODEL` set, `looksClean` sends the picture, already without its metadata, and the chore's name, quoted as data, to that model on this host, and reads back one word. Yes and no each have a fixed line. The chore is paid before anyone looks and nothing changes it. Without the variable no photo is ever sent to a model. No model that reads pictures runs on the host today.
+
 ## 4. Embeddings: removed
 
 The first Cherry Null review (`docs/meta/null/2026-12-13.json`, ADR-0025) removed catalog embeddings. `POST /api/v1/staff/ucompute/embeddings` stored a vector per catalog item, but nothing read them: no route, job or page called the similarity code, only its own tests did. The route, `UCompute.embed`, `cosine`, `nearest`, the `embeddings` repository and `UCOMPUTE_EMBED_MODEL` are gone. The `embeddings` table stays, unused, so no migration ships with the removal; dropping it is a follow-up migration. They come back together with their first reader (a recommender), measured against a baseline registered in `EXPERIMENTS.md`, never ahead of it.
@@ -60,13 +64,14 @@ The first Cherry Null review (`docs/meta/null/2026-12-13.json`, ADR-0025) remove
 | --- | --- |
 | `UCOMPUTE_URL` | `http://127.0.0.1:8192`. Unset: the client is off. |
 | `UCOMPUTE_CHAT_MODEL` | Catalog or store id of the chat model. Unset: the client is off (no screening, no blurbs, no questions to the money board, no U-01). |
+| `UCOMPUTE_VISION_MODEL` | Catalog or store id of a model that reads pictures (§3b). Unset: no chore photo is looked at. |
 | `UCOMPUTE_API_KEY` | Optional bearer key, when UCompute is started with `--api-key`. |
 
 Running it on the host: `OPERATIONS.md` §9d.
 
 ## 6. Tests
 
-- `apps/api/src/services/ucompute.test.ts`: off when `UCOMPUTE_URL` is unset or not loopback, or `UCOMPUTE_CHAT_MODEL` is unset; the budget is 300 ms (pinned as that number, and passed to the abort timer), a hung call waits at least that long and then falls back to allow, marked as a fallback and counted; refusal gives the fixed reason; errors, non-2xx and unreadable answers fall back; `target: "local"` is sent; counters hold no text; a blurb is trimmed to 140 characters.
+- `apps/api/src/services/ucompute.test.ts`: off when `UCOMPUTE_URL` is unset or not loopback, or `UCOMPUTE_CHAT_MODEL` is unset; the budget is 300 ms (pinned as that number, and passed to the abort timer), a hung call waits at least that long and then falls back to allow, marked as a fallback and counted; refusal gives the fixed reason; errors, non-2xx and unreadable answers fall back; `target: "local"` is sent; counters hold no text; a chore photo is sent only with a vision model, to this host, and only a plain yes or no is read; a blurb is trimmed to 140 characters.
 - `apps/api/src/__tests__/platform-ucompute.integration.test.ts`: a refused username keeps the old one; a flagged guild is saved unrenamed and filed for staff without its name in the note; a Workshop title saves on the rules alone when UCompute hangs; with UCompute off the same names save and the staff tool answers 503; the embeddings route is gone (404); a blurb is returned and not saved.
 - Same file, **M17's acceptance test** (`PERFORMANCE.md` §21e): a real stub sidecar process, up, answering past the budget, hung and killed, while one player places pixels and reads the snapshot and others change usernames. Gameplay never calls the sidecar (the client's call counter and the stub's own request count rise only by the name checks), gameplay p95 stays within 1.5 times the sidecar-up p95 plus 25 ms, each sidecar call on a slow or hung sidecar lasts at least 295 ms and less than 300 + 150 ms plus however long the test process itself stalled in that phase, every fallback is stored on its U-01 exposure, and no gameplay module reaches the client through any relative import. Mutation-checked (`PERFORMANCE.md` §21e).
 - Same file, **U-01**: the split is about half and half and fixed; the human arm makes no UCompute call and stores its exposures; a refusal is stored with no target and a flagged guild with its id; Workshop titles store none; the read gives the expected columns per arm: dismissed flags out of the median, a player report filed before the flag was upheld is a wrong approval and one after is not, reports about behaviour left out, a renamed player's earlier decision kept, names younger than 30 days left out. Reports: a new flagged name after a decided flag files a new round and leaves the decided one untouched; a player can report again only once their last report is decided. Mutation-checked: counting dismissals in the median, judging a wrong approval at the time of the read instead of the player's report, counting reports of every reason, and rewriting a decided automatic report each fail it; so does building a client without a chat model (unit test).

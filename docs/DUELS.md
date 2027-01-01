@@ -24,7 +24,7 @@ A game supplies: its loadout (what a player brings) and how to check one, `start
 3. Only players of the same campus meet. A block in either direction keeps two players apart. Load-test accounts meet only each other.
 4. After 6 seconds with nobody to meet, the computer takes the other seat. A player can also ask for it straight away.
 
-A second page for the same player takes over from the first.
+A second page for the same player takes over from the first. The first page then shows nothing of the match, and its "Play here" takes the seat back.
 
 ## 3. Ratings and lobbies
 

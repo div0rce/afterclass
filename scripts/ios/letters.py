@@ -24,7 +24,7 @@ from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parents[2]
 WORDS = {
-    "display": ["?", "BRACKET", "BUTTON", "DEGREES", "FEB 14", "HUNT", "OUTBREAK", "P", "R", "S", "SIX", "SQUIRRELS", "THE", "VALENTINE"],
+    "display": ["2 TO 12", "?", "BRACKET", "BUTTON", "COMMON", "DEGREES", "DOWN", "EYES", "FEB 14", "GROUND", "HUNT", "LAST BUS", "NOT ON", "OUTBREAK", "P", "PREGAME", "R", "S", "SIX", "SQUIRRELS", "THE", "THE LIST", "VALENTINE"],
     "poster": ["HITMAN"],
     "pixel": ["00:03", "01:00"],
 }

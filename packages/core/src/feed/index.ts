@@ -459,6 +459,19 @@ export interface NoteCard {
   readonly at: string;
 }
 
+/** Something the reader's own club or house has on, told its members the day before and on the day (docs/CLUBS.md). */
+export interface ClubCard {
+  readonly id: string;
+  readonly kind: 'club';
+  readonly title: string;
+  readonly place: string;
+  readonly startsAt: string;
+  readonly club: string;
+  readonly day: 'today' | 'tomorrow';
+  /** The campus's clock, which `day` was read on: the page and the time are too, wherever the reader is. */
+  readonly zone: string;
+}
+
 /** The longest line a staff note may be, and the notes one catch-up shows. */
 export const NOTE_MAX = 80;
 export const NOTES_SHOWN = 1;
@@ -488,10 +501,10 @@ export type DailyNewsCard = SettledCard | SaidCard;
 /** What happened to the reader, drawn from stored rows: it comes straight after Today. */
 export type YoursCard = SettledCard | AddedCard | HeldCard | TriedCard | TerritoryCard | StampedCard | SharedCard | StandingCard | WrappedOpenCard;
 /** What the whole campus is told, drawn from stored rows: it comes before the news. */
-export type CampusCard = BlackoutCard | SaidCard | ResultCard | HuntCard | BracketCard | RoomWeekCard | EventCard | NoteCard;
+export type CampusCard = BlackoutCard | SaidCard | ResultCard | HuntCard | BracketCard | RoomWeekCard | EventCard | NoteCard | ClubCard;
 export type StoredCard = YoursCard | CampusCard;
 export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added', 'held', 'tried', 'territory', 'stamped', 'shared', 'standing', 'wrapped'];
-export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['blackout', 'said', 'result', 'hunt', 'bracket', 'roomweek', 'event', 'note'];
+export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['blackout', 'said', 'result', 'hunt', 'bracket', 'roomweek', 'event', 'note', 'club'];
 export const isStoredCard = (card: FeedCard): card is StoredCard => (YOURS_KINDS as readonly string[]).includes(card.kind) || (CAMPUS_KINDS as readonly string[]).includes(card.kind);
 /** The news the catch-up always keeps room for, however many stored cards there are. */
 export const NEWS_FLOOR = 3;

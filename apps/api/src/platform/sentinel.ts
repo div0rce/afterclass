@@ -29,7 +29,7 @@ export async function presentReports(platform: Platform, rows: readonly ContentR
     let target = r.targetId;
     let label = r.targetId;
     let name: string | null = null;
-    let shown: Pick<contracts.StaffReport, 'card' | 'guild' | 'item'> = {};
+    let shown: Pick<contracts.StaffReport, 'card' | 'guild' | 'item' | 'event'> = {};
     if (r.targetType === 'guild') {
       const g = guilds.find((x) => x.id === r.targetId);
       if (g) {
@@ -41,6 +41,12 @@ export async function presentReports(platform: Platform, rows: readonly ContentR
       if (card) {
         [target, label, name] = [card.handle, `@${card.handle}`, card.handle];
         shown = { card: toCard(card) };
+      }
+    } else if (r.targetType === 'club_event') {
+      const e = await repo.clubs.event(r.targetId);
+      if (e) {
+        [label, name] = [e.title, e.title];
+        shown = { event: { title: e.title, place: e.place, startsAt: e.startsAt.toISOString(), club: e.club.name, status: e.status } };
       }
     } else {
       const item = await repo.economy.getItem(r.targetId);
@@ -67,12 +73,12 @@ export async function presentReports(platform: Platform, rows: readonly ContentR
 }
 
 /** The reported thing as staff judged it, without its status (which would say how they decided). */
-export type Judged = Pick<contracts.StaffReport, 'target' | 'label' | 'card' | 'guild' | 'item'>;
+export type Judged = Pick<contracts.StaffReport, 'target' | 'label' | 'card' | 'guild' | 'item' | 'event'>;
 
 export function judgedOf(report: contracts.StaffReport): Judged {
-  const { target, label, card, guild, item } = report;
+  const { target, label, card, guild, item, event } = report;
   const strip = <T extends { status?: string }>(x: T): Omit<T, 'status'> => Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'status')) as Omit<T, 'status'>;
-  return { target, label, ...(card ? { card } : {}), ...(guild ? { guild: strip(guild) } : {}), ...(item ? { item: strip(item) } : {}) };
+  return { target, label, ...(card ? { card } : {}), ...(guild ? { guild: strip(guild) } : {}), ...(item ? { item: strip(item) } : {}), ...(event ? { event: strip(event) } : {}) };
 }
 
 const view = (s: SuggestionRow): contracts.SentinelView =>

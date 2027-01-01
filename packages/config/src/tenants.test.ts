@@ -14,9 +14,9 @@ describe('chalk addresses', () => {
     // prefixes the proxy and the API own.
     const taken = new Set([
       'signin', 'start', 'u', 'shop', 'locker', 'friends', 'guilds', 'scores', 'achievements', 'events', 'invite', 'ambassadors', 'plus', 'store', 'workshop',
-      'market', 'settings', 'admin', 'notifications', 'schools', 'you', 'terms', 'privacy', 'partners', 'games', 'unsubscribe', 'avalanche', 'rps', 'squirrels', 'daily', 'd',
+      'market', 'settings', 'admin', 'notifications', 'schools', 'you', 'terms', 'privacy', 'partners', 'games', 'unsubscribe', 'avalanche', 'rps', 'squirrels', 'exam', 'list', 'whats-on', 'daily', 'd',
       'feed', 'arcade', 'room', 'canvas', 'archives', 'moderation', 'learn', 'policy', 'api', 'r', 't', 'mail', 'afterclass', 'profiles', 'onboarding',
-      'leaderboards', 'home', 'welcome', 'valentine',
+      'leaderboards', 'home', 'welcome', 'valentine', 'deadline',
     ]);
     const seen = new Set<string>();
     for (const tenant of TENANTS) {
@@ -38,6 +38,23 @@ describe('chalk addresses', () => {
       expect(players.map((p) => p.by)).toEqual([...players.map((p) => p.by)].sort());
       for (const p of players) expect(p.worry === undefined || p.worry < p.hit).toBe(true);
     }
+  });
+});
+
+describe('the campus words', () => {
+  it('names buses a sign can carry, the home routes among them, and a dining hall and a last bus', () => {
+    for (const t of TENANTS) {
+      if (!t.words) continue;
+      const { buses, diningHalls, lastBus } = t.words;
+      for (const list of [buses, diningHalls]) {
+        expect(list.length, t.slug).toBeGreaterThan(0);
+        expect(new Set(list).size, t.slug).toBe(list.length);
+      }
+      for (const bus of buses) expect(bus.length, bus).toBeLessThanOrEqual(tenant.SIGN_MAX);
+      for (const home of t.transit?.homes ?? []) expect(buses, home.zone).toContain(home.weekday);
+      expect(lastBus.trim()).not.toBe('');
+    }
+    expect(TENANTS.find((t) => t.slug === 'rutgers')?.words).toBeDefined();
   });
 });
 

@@ -94,6 +94,8 @@ async function open(tx: Tx, tenantId: string, slug: string, actorId: string | nu
 async function record(tx: Tx, g: Pick<Opened, 'id' | 'tenantId'>, type: string, actorUserId: string | null, targetUserId?: string, data?: Record<string, unknown>): Promise<void> {
   await tx.guildEvent.create({ data: { tenantId: g.tenantId, guildId: g.id, actorUserId, targetUserId: targetUserId ?? null, type, ...(data ? { data: data as object } : {}) } });
 }
+/** For the crew's mark, its events and its door (clubs.ts), which change under the same lock and into the same log. */
+export { open as lockGuild, record as recordGuild };
 
 /** Put a player on the roster and settle everything they had waiting. */
 async function admit(tx: Tx, g: Opened, userId: string, actorUserId: string, type: string, now: Date): Promise<void> {
@@ -592,8 +594,14 @@ export function guilds(db: Db) {
           if (patch[key] !== undefined) data[key] = patch[key];
         }
         if (Object.keys(data).length === 0) return 'ok';
+        const fields = Object.keys(data);
+        // Staff checked the name it had (docs/CLUBS.md): under a new one the mark waits for them again and the door shuts.
+        if (patch.name !== undefined && patch.name.toLowerCase() !== g.name.toLowerCase()) {
+          const { kind, kindAsked } = await tx.guild.findUniqueOrThrow({ where: { id: g.id }, select: { kind: true, kindAsked: true } });
+          if (kind !== 'crew') Object.assign(data, { kind: 'crew', kindAsked: kindAsked ?? kind, kindAskedAt: new Date(), doorOpen: false });
+        }
         await tx.guild.update({ where: { id: g.id }, data });
-        await record(tx, g, 'edited', input.actorId, undefined, { fields: Object.keys(data) });
+        await record(tx, g, 'edited', input.actorId, undefined, { fields });
         return 'ok';
       });
     } catch (e) {

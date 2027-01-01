@@ -6,13 +6,21 @@
 //   quick  ghost    a player on a run of wins, met hand against hand in the card
 //   rps    replay   a bracket match from the point its winner was one round from out
 //   quad   turf     a ninth of the canvas one player holds; decided by what the reader paints
+//   bus, deadline  beat  a solo run's score (docs/RUNS.md); decided by the reader's next run
+//   exam       beat  the same, with a GPA as the score
+//   list   beat     how far a player got at a house; decided by the reader's next try at it
 //   squirrels  beat  the fries a player had left when they won; decided by the reader's next match
-import { moments as rules, platform as contracts, quick, rps } from '@quad/core';
+//   ground  beat     the days a player lasted in Common Ground; decided as the reader's own run goes on
+import { ground, house, moments as rules, platform as contracts, quick, rps } from '@quad/core';
 import { campusOffers } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
+import { listOpen } from './house.js';
 import { dailyOpen } from './daily.js';
 import { duelOpen } from './duel.js';
+import { mayKnow } from './adults.js';
+import { RUN_RULES, runOpen } from './runs.js';
+import { daysOf, groundOpen } from './ground.js';
 import { beatOutcome, endMoments, factsOf, offerMoment, playOf, type MomentCtx, type MomentGame, type OpenTry } from './moments.js';
 import { lockHand, quickPerDay } from './quick.js';
 import { turningPointOf } from './rps.js';
@@ -167,5 +175,41 @@ const squirrelsBeat: MomentGame = {
   own: { hours: rules.DUEL_HOURS, decide: async (_platform, attempt, now) => (now.getTime() - attempt.at.getTime() >= rules.DUEL_HOURS * HOUR_MS ? 'missed' : null) },
 };
 
+/**
+ * A solo run's score, for anyone to beat. Each run is its own crowd, so a try is decided by the
+ * reader's next run that began after they took it, like a head-to-head win.
+ */
+const soloBeat = (game: string): MomentGame => ({
+  game, type: 'beat',
+  open: async ({ platform, tenantId, userId, inApp }) => runOpen(game, tenantId) && mayKnow(platform, game, { userId, inApp: inApp === true }),
+  parse: () => ({}),
+  judge: async () => ({ outcome: 'open' }),
+  own: squirrelsBeat.own as NonNullable<MomentGame['own']>,
+});
+
+/**
+ * Days somebody lasted. Decided by `groundDay` after each of the reader's own nights, once their run has
+ * got further or is over. A reader whose run is already past it has nothing to beat.
+ */
+const groundBeat: MomentGame = {
+  game: ground.GROUND, type: 'beat',
+  open: async ({ platform, tenantId, userId }, moment) => groundOpen(tenantId) && (await daysOf(platform, userId)) < (factsOf(moment).score ?? 0),
+  parse: () => ({}),
+  judge: async () => ({ outcome: 'open' }),
+  own: { hours: ground.TRY_DAYS * 24, decide: async (_platform, attempt, now) => (now.getTime() - attempt.at.getTime() >= ground.TRY_DAYS * 24 * HOUR_MS ? 'missed' : null) },
+};
+
+/** A run at a house: decided when the reader's next try at that same house ends (house.ts). A door shut since is not offered. */
+const listBeat: MomentGame = {
+  game: 'list', type: 'beat',
+  open: async ({ platform, tenantId }, moment) => {
+    const id = String(playOf(moment)['house'] ?? '');
+    return listOpen(tenantId) && (house.madeUp(id) !== undefined || (await platform.repo.clubs.doors(tenantId)).some((g) => `crew:${g.id}` === id));
+  },
+  parse: () => ({}),
+  judge: async () => ({ outcome: 'open' }),
+  own: { hours: rules.DUEL_HOURS, decide: async (_platform, attempt, now) => (now.getTime() - attempt.at.getTime() >= rules.DUEL_HOURS * HOUR_MS ? 'missed' : null) },
+};
+
 /** Every game that makes moments today. A new game adds itself here (docs/MOMENTS.md §6). */
-export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat];
+export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat, ...Object.keys(RUN_RULES).map(soloBeat), groundBeat, listBeat];

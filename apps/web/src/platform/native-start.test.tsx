@@ -227,6 +227,8 @@ describe('first run in the iPhone app', () => {
     expect(steps).toMatch(/await keyboard\.ask\(\)\s+typing = true/);
     // The first one is asked for once the panel has arrived. After a fixed time it came with the panel a third of the way up.
     expect(swift('Start.swift')).toMatch(/\{ coming = true \} completion: \{ risen = true \}/);
+    // It comes in two heights, its row of suggestions last. Followed down to the first, the panel dropped and rose again.
+    expect(swift('Start.swift').match(/KeyRoom\.clear\(of: \w+, made: room\(glass: glass, foot: foot\)\)/g)).toHaveLength(2);
   });
 
   it('keeps the clock readable on every step, whatever is on the TV behind it', () => {

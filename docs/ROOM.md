@@ -80,9 +80,9 @@ To add a hall: write it in the campus's file from the parts in `build.ts`, with 
 
 **Stepping back.** The key with a house on it, at the side of the board, moves the view out until the whole hall is on the screen with its block and the sky. A tap on the room, or the key again, goes back in.
 
-**Where you live.** The owner picks their hall from a list by part of campus, each with a small picture of its own corner. They are asked by one key over the room until they answer; "Rather not say" is an answer, is remembered, and keeps the made-up building. It can be changed or taken back at any time, by the **Hall** key in the Door row, which is as small as the doors beside it so that all four are whole on a phone.
+**Where you live.** The owner picks their hall from a list by part of campus, each with a small picture of its own corner. They are asked by one key over the room until they answer; Every part of campus ends with "Somewhere else", a plain house, for a building we have not drawn. "Rather not say" is an answer, is remembered, and keeps the made-up building. It can be changed or taken back at any time, by the **Hall** key in the Door row, which is as small as the doors beside it so that all four are whole on a phone.
 
-**Who sees it.** The owner. And a friend who visits, once the owner has said they are 18 or over: the sheet says which of the two holds. Everyone else (a campus visitor, the room of the week, staff, a friend of a player who has not given their age) sees their own hall round the room, or the made-up one, and nothing says that a hall was left out. A hall is on no profile, list, card, count or search, and no page or answer says how many live in one.
+**Who sees it.** The owner. And a friend who visits, once the owner has said they are 18 or over: the sheet says which of the two holds. Everyone else (a campus visitor, the room of the week, staff, a friend of a player who has not given their age) sees their own hall round the room, or the made-up one, and nothing says that a hall was left out. A hall is on no profile, list, card, count or search, and no page or answer says how many live in one. The one exception is the hall race (`CLUBS.md` §3, ADR-0056): in the first week of a semester a hall where ten or more players chose to count shows its total and how many of them there are.
 
 ## 2c. The light
 
@@ -213,6 +213,10 @@ On the last day of classes the room is kept as it stands, under the term's name:
 - What is kept: the layout, the floor and wallpaper, each standing piece with its drawing as it was, and who stamped the wall, as rows by account (`room_snapshot_stamps`) that are deleted with the visitor's account as the live stamp is. Names are looked up when it is shown, so a block made since is off the wall, and a piece staff removed since is not drawn.
 - Only the owner can look at it. A clock key at the side of the room opens the kept ones, by term; a kept room is drawn in the evening light of that day with its term at the top, nothing in it to move, and a key back to now.
 - It goes when the room does, which is when the account does.
+
+## 9d. A room shared by roommates
+
+A household's room ([HOUSEHOLD.md](HOUSEHOLD.md) §5) is drawn by this room's scene and placed by its rules. `RoomPicture` (`room-scene.tsx`) draws any room still, inside a page; `standingTiles` stands up to eight people on free tiles, near the middle and apart. It changes nothing about a player's own room: a piece can stand in both, and it has no visits, stamps or loan.
 
 ## 10. Later
 

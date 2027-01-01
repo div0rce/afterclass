@@ -380,3 +380,35 @@ describe('the app\'s own tab bar (docs/IOS.md §1a)', () => {
     await expect(art).toMatchFileSnapshot('../../../ios/Afterclass/Art.swift');
   });
 });
+
+describe('the launch screen', () => {
+  // Jan 1: the glass stayed bare until the app drew its first frame, 4 to 20 seconds on a busy Mac.
+  const plist = read('../../../ios/Info.plist');
+  const svg = shell('Assets.xcassets/LaunchMark.imageset/mark.svg');
+  const numbers = (tag: string) => Object.fromEntries([...(new RegExp(`<${tag} ([^>]+)>`).exec(svg)?.[1] ?? '').matchAll(/([\w-]+)="([\d.]+)"/g)].map((m) => [m[1], Number(m[2])]));
+
+  it('has the mark on it, in the middle of the glass like the app\'s own', () => {
+    expect(plist).toMatch(/<key>UILaunchScreen<\/key>\s*<dict>[^]*?<key>UIColorName<\/key>\s*<string>Night<\/string>\s*<key>UIImageName<\/key>\s*<string>LaunchMark<\/string>\s*<key>UIImageRespectsSafeAreaInsets<\/key>\s*<false\/>/);
+    expect(shell('Assets.xcassets/LaunchMark.imageset/Contents.json')).toContain('"mark.svg"');
+    expect(shell('Shell.swift').split('struct Opening: View')[1]?.split('\n}')[0]).toContain('.ignoresSafeArea()');
+  });
+
+  it('draws it the size `Mark` does, so nothing moves when the app takes over', () => {
+    const mark = shell('Shell.swift').split('struct Mark: View')[1]?.split('\n}')[0] ?? '';
+    const size = Number(/var size: CGFloat = (\d+)/.exec(mark)?.[1]);
+    const [, side] = /frame\(width: size \* ([\d.]+), height: size \* \1\)/.exec(mark)?.map(Number) ?? [];
+    const [, right, down] = /offset\(x: size \* ([\d.]+), y: size \* ([\d.]+)\)/.exec(mark)?.map(Number) ?? [];
+    // The text's own box: the font's line, and how wide its A is.
+    const font = readFileSync(fileURLToPath(new URL('../../../ios/Afterclass/Fonts/DelaGothicOne-Latin.ttf', import.meta.url)));
+    const table = (tag: string) => { for (let at = 12; ; at += 16) if (font.toString('latin1', at, at + 4) === tag) return font.readUInt32BE(at + 8); };
+    const line = (font.readInt16BE(table('hhea') + 4) - font.readInt16BE(table('hhea') + 6)) / font.readUInt16BE(table('head') + 18) * size;
+    const [frame, pixel] = [numbers('svg'), numbers('rect')];
+    const edge = (frame.height! - line) / 2;
+    expect(edge).toBeGreaterThan(0);
+    expect(pixel.width).toBeCloseTo(side! * size, 1);
+    expect(pixel.height).toBeCloseTo(side! * size, 1);
+    expect(pixel.y).toBeCloseTo(edge + down! * size, 1);
+    expect(pixel.x! + pixel.width!).toBeCloseTo(frame.width! - edge + right! * size, 1);
+    expect(pixel.x! + pixel.width!).toBeLessThanOrEqual(frame.width!);
+  });
+});

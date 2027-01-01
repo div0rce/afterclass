@@ -4,17 +4,17 @@
 // time and the time zone are passed in.
 import { REPLAY_MAX_THROWS, type MomentCard } from '../moments/index.js';
 import { NIGHTS, winnersOf, type Side } from '../blackout/index.js';
-import type { GuildSummary, PlayerCard } from '../platform/index.js';
+import { GPA_UNIT, scoreText, type GuildSummary, type PlayerCard } from '../platform/index.js';
 import type { QuickResponse } from '../quick/index.js';
 import * as wrapped from '../wrapped/index.js';
-import type {
+import type { ClubCard,
   BlackoutCard, BoardMixCard, BracketCard, CallMixCard, CanvasPart, FeedCard, HuntCard, MixCard, NewsCard, ResultCard, RoomWeekCard, SaidCard, SaidRow,
   SettledCard, SharedCard, StampedCard, StandingCard, TerritoryCard, WrappedOpenCard,
 } from './index.js';
 import type { SponsoredCard } from './sponsor.js';
 
 /** The rooms of the platform a card can borrow its color from (`RoomKey` in apps/web/src/platform/rooms.ts). */
-export type CardRoom = 'games' | 'daily' | 'drop' | 'rps' | 'squirrels' | 'room' | 'hunt' | 'bracket' | 'blackout' | 'wrapped' | 'guilds' | 'events' | 'feed' | 'scores' | 'account';
+export type CardRoom = 'games' | 'daily' | 'drop' | 'rps' | 'squirrels' | 'bus' | 'exam' | 'ground' | 'list' | 'deadline' | 'room' | 'hunt' | 'bracket' | 'blackout' | 'wrapped' | 'guilds' | 'events' | 'feed' | 'scores' | 'account';
 
 const n = (v: number): string => v.toLocaleString('en-US');
 const some = (v: number, one: string, many: string): string => `${n(v)} ${v === 1 ? one : many}`;
@@ -81,6 +81,7 @@ export const ROOM_OF: Readonly<Record<FeedCard['kind'], { readonly room: CardRoo
   standing: { room: 'guilds', href: '/guilds' },
   event: { room: 'events', href: '/events' },
   note: { room: 'feed', href: null },
+  club: { room: 'events', href: '/whats-on' },
 };
 
 /** "yesterday", or "on Dec 18" when the campus skipped days and the latest settled day is older. */
@@ -257,6 +258,12 @@ export function eventWhen(startsAt: string, zone: string): string {
   return new Date(startsAt).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone }).replace(':00', '');
 }
 
+/** "Chess Night, tomorrow, 7 PM, Lucy Stone Hall": under a club's event on its members' feed. */
+export function clubSub(card: Pick<ClubCard, 'club' | 'day' | 'startsAt' | 'place' | 'zone'>): string {
+  const time = new Date(card.startsAt).toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: card.zone }).replace(':00', '');
+  return `${card.club}, ${card.day === 'today' ? 'today' : 'tomorrow'} at ${time}, ${card.place}`;
+}
+
 /** The month and day on the calendar page. */
 export function eventPage(startsAt: string, zone: string): { readonly month: string; readonly day: string } {
   const at = new Date(startsAt);
@@ -294,7 +301,7 @@ export const MIX_ROOM: Readonly<Record<MixCard['kind'], CardRoom>> = { pixel: 'g
 export function boardLine(card: Pick<BoardMixCard, 'gap' | 'ahead' | 'other' | 'board'>): string {
   if (card.gap === 0) return `Level with @${card.other.handle}`;
   const unit = card.gap === 1 ? card.board.unit.replace(/s$/, '') : card.board.unit;
-  return `${n(card.gap)} ${unit} ${card.ahead ? 'ahead of' : 'behind'} @${card.other.handle}`;
+  return `${scoreText(card.board.unit, card.gap)} ${unit} ${card.ahead ? 'ahead of' : 'behind'} @${card.other.handle}`;
 }
 
 /** "4 open seats" / "1 open seat". */
@@ -351,14 +358,16 @@ export function todaySub(card: Extract<FeedCard, { kind: 'today' }>): string {
 // ---- A playable moment ----
 
 /** The room each game's moments borrow their color from. A game not listed is one of the arcade's. */
-const ROOM: Readonly<Record<string, CardRoom>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games', squirrels: 'squirrels' };
+const ROOM: Readonly<Record<string, CardRoom>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games', squirrels: 'squirrels', bus: 'bus', exam: 'exam', ground: 'ground', list: 'list', deadline: 'deadline' };
 
 export const momentRoom = (game: string): CardRoom => ROOM[game] ?? 'games';
 
 /** Where a moment that is played in its own game leads. Null: that game cannot be opened from here. */
 export function momentHref(game: string, quadUrl: string | null): string | null {
   if (game === 'daily') return '/daily';
-  if (game === 'squirrels') return '/squirrels';
+  if (game === 'squirrels' || game === 'bus' || game === 'exam' || game === 'deadline') return `/${game}`;
+  if (game === 'ground') return '/ground';
+  if (game === 'list') return '/list';
   if (game === 'quad') return quadUrl ? onGame(quadUrl, '/canvas') : null;
   return null;
 }
@@ -371,10 +380,10 @@ export function throwsOf(card: Pick<MomentCard, 'game' | 'type' | 'play'>): numb
 }
 
 /** The number on the plate: the score to beat, the run to end, or where the match stands. */
-export function plateOf(card: Pick<MomentCard, 'facts' | 'play' | 'type'>): string | null {
+export function plateOf(card: Pick<MomentCard, 'game' | 'facts' | 'play' | 'type'>): string | null {
   if (card.type === 'replay') return `${String(card.play['mine'] ?? 0)}-${String(card.play['theirs'] ?? 0)}`;
   const { score, streak } = card.facts;
-  if (score !== undefined) return score.toLocaleString('en-US');
+  if (score !== undefined) return scoreText(card.game === 'exam' ? GPA_UNIT : 'points', score);
   return streak !== undefined ? `x${streak.toLocaleString('en-US')}` : null;
 }
 

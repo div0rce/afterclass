@@ -36,3 +36,8 @@ export interface ArcadeResponse {
   /** The rest of the season, then a few games for later: always an even count while there are some. */
   readonly shelf: readonly ArcadeCover[];
 }
+
+/** GET /api/v1/arcade/adults: covers only a player who has said they are 18 or over is sent (ADR-0050). Empty for anyone else. */
+export interface ArcadeAdultsResponse {
+  readonly shelf: readonly ArcadeCover[];
+}

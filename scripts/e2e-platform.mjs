@@ -26,9 +26,20 @@
 //   tap and off in one tap in Settings (when PUSH_DEV_LOG=1 puts push on for the run)
 //   the campus bracket: staff write a field and put it on, a player votes and sees the split (when it is on)
 //   Valentine from the arcade's cover to a match, on dates it sets itself (scripts/e2e-valentine.mjs)
+//   roommates: two players on two phones, from the ask to moving out (scripts/e2e-household.mjs)
+//   Valentine's date on the bus, whole rides from both seats (scripts/e2e-valentine-ride.mjs)
+//   Not on the List by keyboard and with two players at one door, a crew marked a house by staff, an event
+//   posted, answered, reported and taken down (scripts/e2e-house.mjs)
 //   Blackout: a player picks the campus they light, once, and the page shows the server's counts (when it is on)
 //   Squirrels, by keyboard (when it is on): a visitor's practice match, a student's match against the
 //   computer, and two students meeting, each with its result and what the server kept of it
+//   Last Bus, by keyboard (when it is on): a visitor's practice run, and a student's run the server scores
+//   Eyes Down (when it is on): four exams by thumb and by key, beside the rules themselves (scripts/e2e-exam.mjs)
+//   a party room: one phone opens it, a second types its code and sits down, and each sees the other arrive
+//   and leave without a reload (when rooms are on)
+//   Common Ground (when it is on): two students on a phone and a laptop, a day together, a loss and a new run
+//   (scripts/e2e-ground.mjs)
+//   Drunk Deadline, for players who said 18 or over: who is let in, a round by mouse, one by keyboard, one lost (scripts/e2e-deadline.mjs)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -49,7 +60,15 @@ import { paintedPhoto } from './painted-photo.mjs';
 import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
+import { walkExam } from './e2e-exam.mjs';
+import { walkParty } from './e2e-party.mjs';
+import { walkPhones } from './e2e-phones.mjs';
+import { walkHousehold } from './e2e-household.mjs';
+import { walkGround } from './e2e-ground.mjs';
+import { walkHouses } from './e2e-house.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
+import { walkRide } from './e2e-valentine-ride.mjs';
+import { walkDeadline } from './e2e-deadline.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
@@ -795,10 +814,10 @@ try {
   }
 
   // ---- The arcade moves: by itself on a phone, under the pointer with a mouse, never for less motion ------
-  // The page's clock is stepped by hand, so twenty seconds of turns take about one. A piece counts as moved
+  // The page's clock is stepped by hand, so half a minute of turns takes about one. A piece counts as moved
   // when a part of its drawing is animating while it has its turn, not only the cover it is on.
   const moved = async (options) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 2600 }, ...options });
+    const context = await browser.newContext({ viewport: { width: 390, height: 3600 }, ...options });
     const arcade = await context.newPage();
     await arcade.clock.install();
     await arcade.goto(`${WEB}/`);
@@ -809,7 +828,8 @@ try {
       covers: [...document.querySelectorAll('.ac-shelf .ac-game h3')].map((h) => h.textContent),
     }));
     const seen = new Set();
-    for (let i = 0; i < 44; i += 1) {
+    // One round: two seconds for each piece (beatMs), and two turns over for the start.
+    for (let i = 0; i < (names.covers.length + 3) * 4; i += 1) {
       await arcade.clock.runFor(500);
       const now = await arcade.evaluate(() =>
         [...document.querySelectorAll('[data-play]')]
@@ -1244,6 +1264,18 @@ try {
   await page.getByRole('button', { name: `Invited @${boss} to QUAD` }).waitFor();
   check('a friend is invited to a game', true);
   await shots(page, 'friends');
+  // A long name in a crew, on a phone: the keys go under it, and it is read whole.
+  const sized = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: 812 });
+  const cut = await page.locator('.ac-row--line:has(.ac-more) .ac-player-name').first().evaluate((name) => {
+    const [label] = name.children;
+    label.textContent = '@sixteenletters16';
+    if (!name.querySelector('.ac-tag')) name.insertAdjacentHTML('beforeend', '<span class="ac-tag">CREWS</span>');
+    return label.scrollWidth - label.clientWidth;
+  });
+  check('a friend’s name is whole on a phone beside a crew tag', cut <= 0, `${cut}px cut off`);
+  await page.setViewportSize(sized);
+  await page.reload();
 
   // ---- Guilds: start one, invite a friend, its Progress -------------------------------------------------
   await go(page, `${WEB}/guilds`);
@@ -2503,7 +2535,7 @@ try {
     await signInQuietly(newcomerContext, `new${run}`);
     newcomer.on('pageerror', (err) => errors.push(String(err)));
     newcomer.setDefaultTimeout(10000);
-    for (const id of ['rps', 'squirrels']) await introduces(newcomer, id);
+    for (const id of ['rps', 'squirrels', 'bus']) await introduces(newcomer, id);
     // Today's game, pressed on the feed: its cards come before its clock, and their last key is the start.
     await go(newcomer, `${WEB}/feed`);
     const today = newcomer.locator('.fd-card[data-kind="today"] .fd-key');
@@ -2896,6 +2928,17 @@ try {
 
   // ---- Valentine, from the cover on the arcade to a match ----------------------------------------------
   await walkValentine({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, json, signInQuietly, staff, errors });
+  await walkRide({ browser, WEB, TENANT, run, sql, go, shots, check, text, json, signInQuietly, errors });
+
+  // ---- Roommates: one household on two phones (docs/HOUSEHOLD.md) ----------------------------------------
+  await walkHousehold({ browser, WEB, run, go, shots, check, text, until, json, signInQuietly, stranger: staffContext, errors });
+
+  // ---- Common Ground: two students, one camp --------------------------------------------------------------
+  await walkGround({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, unfurls, errors });
+
+  // ---- Houses, clubs and what's on, with two players at one door -----------------------------------------
+  if (process.env.AFTERCLASS_GAMES_FILE) await walkHouses({ browser, WEB, run, go, shots, check, text, until, json, signInQuietly, staff, errors });
+  else check('Houses can be walked in this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to the games file the API and the web app read');
 
   // ---- Blackout: a player picks the campus they light, once, and sees it (docs/BLACKOUT.md) --------------
   // The event's days are the campus's launch week, so what can be pressed depends on the day this runs.
@@ -3026,7 +3069,113 @@ try {
     check('when one gives up the other wins', (await text(page.locator('.sq-verdict'))) === 'You win' && (await text(staff.locator('.sq-verdict'))) === 'You lose');
     const [kept] = await sql('SELECT computer_skill, winner_seat FROM duel_matches WHERE seat_b IS NOT NULL ORDER BY finished_at DESC LIMIT 1');
     check('the match is kept as one between two students, with no computer level in it', kept !== undefined && kept.computer_skill === null && kept.winner_seat !== null, JSON.stringify(kept));
+
+    // The same match on a second device, with other squirrels picked there.
+    const sends = (p) => p.locator('.sq-send').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')).join(' | '));
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'vs computer' }).click();
+    await page.locator('.sq-clock').waitFor();
+    const four = await sends(page);
+    const device = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
+    await howTosSeen(device);
+    await device.addInitScript(() => window.localStorage.setItem('ac.squirrels.deck', JSON.stringify(['gang', 'hoodie', 'mustard', 'digger'])));
+    const there = await device.newPage();
+    there.on('pageerror', (e) => errors.push(`squirrels second device: ${e.message}`));
+    await go(there, `${WEB}/squirrels`);
+    await there.locator('.sq-clock').waitFor();
+    check('a match opened on another device has the four it is played with', four !== '' && (await sends(there)) === four, await sends(there));
+    await page.getByRole('button', { name: 'Play here' }).waitFor();
+    check('and the first device shows nothing of it', (await page.locator('.sq-clock').count()) === 0);
+    // The lobby cannot be read as the match ends: the result is still shown.
+    const lobby = '**/api/v1/duels/squirrels';
+    await there.route(lobby, (r) => r.abort());
+    await playUntilTapped(there); // past the count-in, when nobody can give up yet
+    await giveUp(there);
+    await sleep(1000);
+    check('a lobby that cannot be read leaves the result up', (await there.locator('.sq-verdict').count()) === 1, await text(there.locator('.sq')));
+    await device.close();
   }
+
+  // ---- Last Bus: a visitor practises, and a student's run is scored by the server (docs/LAST_BUS.md) ----------
+  const busHome = await playerContext.request.get(`${WEB}/api/v1/runs/bus`);
+  if (!busHome.ok() || !(await busHome.json()).open) {
+    check('Last Bus is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"bus":{"enabled":true}} on the API and the web app');
+  } else {
+    const nth = async (p) => Number((await text(p.locator('.lb-plate--end b'))).split('/')[0]);
+    // Shove one way, and squeeze when the page says to, until `done`. One key a turn: of two inside one frame
+    // the page keeps the newer, and a slow machine draws few frames.
+    const push = async (p, key, done, ms) => {
+      for (const end = Date.now() + ms; Date.now() < end; ) {
+        if (await done()) return true;
+        await p.keyboard.press((await p.locator('.lb-stage').getAttribute('data-cue')) === 'tap' ? 'Space' : key);
+        await sleep(60);
+      }
+      return false;
+    };
+    const visitorContext = await browser.newContext({ viewport: SIZES.phone });
+    const visitor = await visitorContext.newPage();
+    visitor.on('pageerror', (e) => errors.push(`last bus visitor: ${e.message}`));
+    const asked = [];
+    visitor.on('request', (r) => { if (r.url().includes('/api/v1/runs')) asked.push(`${r.method()} ${r.url()}`); });
+    await go(visitor, `${WEB}/bus`);
+    await shots(visitor, 'last-bus-lobby');
+    check('a visitor is told a run is practice', (await text(visitor.locator('.lb-foot'))).includes('practice'));
+    await visitor.getByRole('button', { name: 'Play', exact: true }).click();
+    const cue = () => visitor.locator('.lb-stage').getAttribute('data-cue');
+    check('a run asks for the first shove', (await until(cue, (c) => c === 'shove')) === 'shove');
+    check('and stops asking once there has been one', await push(visitor, 'ArrowUp', async () => (await cue()) !== 'shove', 5000));
+    await shots(visitor, 'last-bus-run');
+    await visitor.getByRole('button', { name: 'Quit' }).click();
+    await visitor.getByRole('button', { name: 'Sure?' }).click();
+    check('quitting is the lobby again, and a visitor sent the server nothing', (await visitor.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false)) && asked.length === 0, asked.join(' '));
+    await visitorContext.close();
+
+    // Every run here is dealt a crowd that shoving straight at the doors gets through, and the server scores that one.
+    const dealing = (url) => url.pathname === '/api/v1/runs/bus';
+    await page.route(dealing, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const response = await route.fetch();
+      const deal = await response.json();
+      await sql('UPDATE solo_runs SET seed = 148 WHERE id = $1', [deal.id]);
+      return route.fulfill({ response, json: { ...deal, seed: 148 } });
+    });
+    await go(page, `${WEB}/bus`);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.locator('.lb-plate--end b').filter({ hasText: '1/5' }).waitFor();
+    const over = async () => (await page.locator('.lb-over').count()) > 0;
+    // When the keys land is up to the machine, so a near miss is played again, as a player would.
+    let tries = 1;
+    for (; tries <= 3; tries += 1) {
+      await push(page, 'ArrowUp', async () => (await over()) || (await nth(page)) > 1, 40000);
+      if (!(await over())) break;
+      await page.getByRole('button', { name: 'Again' }).click();
+      await page.locator('.lb-plate--end b').filter({ hasText: '1/5' }).waitFor();
+    }
+    check('shoving toward the doors catches the first bus', tries <= 3 && (await nth(page)) === 2, `run ${tries}`);
+    check('and walking away from the next one ends the run', await push(page, 'ArrowDown', over, 40000));
+    const place = await until(() => text(page.locator('.lb-place')), (t) => t.includes('today'), 10000);
+    const kept = await json(playerContext, '/api/v1/runs/bus');
+    const scored = Number((await page.locator('.lb-score').evaluate((el) => el.firstChild.textContent)).replace(/,/g, ''));
+    check("the score on the page is the one the server worked out, with today's place", scored > 0 && kept.best === scored && place === '1st of 1 today', `${scored} ${JSON.stringify(kept)} ${place}`);
+    check('the result offers another run and nothing to buy', (await page.locator('.lb-over a').count()) === 0 && (await page.locator('.lb-over button').allTextContents()).join(' ') === 'Again Done');
+    await shots(page, 'last-bus-result');
+    await page.getByRole('button', { name: 'Done' }).click();
+    check("the run is on today's board", (await text(page.locator('.lb-board li[data-you] strong'))) === scored.toLocaleString('en-US'));
+    const board = await json(playerContext, '/api/v1/scores?board=bus.best&scope=university&period=week');
+    await page.unroute(dealing);
+    check('and on the scores page', board.rows.length === 1 && board.rows[0].score === scored, JSON.stringify(board.rows));
+  }
+
+  // ---- Eyes Down: a visitor sits four exams and is caught in the next, and the server marks a student's ------
+  const examHome = await playerContext.request.get(`${WEB}/api/v1/runs/exam`);
+  if (!examHome.ok() || !(await examHome.json()).open) check('Eyes Down is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"exam":{"enabled":true}} on the API and the web app');
+  else {
+    await walkExam({ browser, WEB, TENANT, go, shots, check, text, sql, json, playerContext, sizes: SIZES, errors });
+    await unfurls(playerContext, `${WEB}/exam`);
+  }
+
+  // ---- Drunk Deadline: who is let in, a round by mouse, one by keyboard and one lost ------------------------
+  await walkDeadline({ browser, WEB, sql, go, shots, check, text, signInQuietly, errors, run });
 
   // ---- The shop deal calculator: the answer and the email follow the controls (docs/SPONSORS.md §8.3) -----
   {
@@ -3047,6 +3196,11 @@ try {
     check('and the email with it', (await mailed()).includes('10% off $27 or more.'), await mailed());
     await shots(page, 'shop-deal');
   }
+
+  // ---- A party room and the game in it, on as many phones as it has players --------------------------------
+  await walkParty({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, page, playerContext, staff, boss, errors });
+  // Pass It Back and Space Bus, on five phones.
+  await walkPhones({ browser, WEB, run, sql, go, check, text, until, signInQuietly, page, playerContext, staff, errors });
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.

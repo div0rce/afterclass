@@ -102,12 +102,12 @@ async function standingIn(conn: Conn, roomId: string): Promise<RoomStanding[]> {
 }
 
 /** The way a stored piece faces: a turn only where its drawing still has that side. */
-function facing(turn: number, drawing: unknown): rules.Turn {
+export function facing(turn: number, drawing: unknown): rules.Turn {
   return rules.isTurn(turn) && rules.canTurn(drawing as art.ItemArt) ? turn : 0;
 }
 
 /** A spot as its columns: the whole tile, the quarters past it, and the way it faces. */
-function columns(spot: rules.Spot): { surface: string; x: number; y: number; subX: number; subY: number; turn: number } {
+export function columns(spot: rules.Spot): { surface: string; x: number; y: number; subX: number; subY: number; turn: number } {
   const x = Math.floor(spot.x);
   const y = Math.floor(spot.y);
   return { surface: spot.surface, x, y, subX: Math.round((spot.x - x) * rules.STEPS), subY: Math.round((spot.y - y) * rules.STEPS), turn: spot.turn ?? 0 };

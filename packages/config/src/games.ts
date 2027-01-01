@@ -9,7 +9,7 @@
 // Until AFTERCLASS_WEEK1_AT holds a real time, launch is not set: no game has a date, none is
 // released, and no release alert goes out.
 import { readFileSync } from 'node:fs';
-import { blackout, daily, platform, valentine } from '@quad/core';
+import { blackout, daily, household, platform, valentine } from '@quad/core';
 import { campusCalendar, promoPushesAllowed } from './liveops.js';
 import { GAMES, RERUN_WEEKS, WEEKLY_GAMES } from './platform.js';
 import { listTenants } from './tenants.js';
@@ -266,7 +266,34 @@ export function duelGameEnabled(id: string, env: Env = process.env): boolean {
   return switchedOn(id, 'duel', env);
 }
 
-function switchedOn(id: string, cadence: 'daily' | 'duel', env: Env): boolean {
+/**
+ * Whether a quick arcade game is on: the same switch again, for a game whose cadence is 'arcade'
+ * (`{ "list": { "enabled": true } }`).
+ */
+export function arcadeGameEnabled(id: string, env: Env = process.env): boolean {
+  return switchedOn(id, 'arcade', env);
+}
+
+/** Whether a game played whenever people get together is on (party rooms and what they play, docs/PARTY.md): `{ "party": { "enabled": true } }`. */
+export function openGameEnabled(id: string, env: Env = process.env): boolean {
+  return switchedOn(id, 'open', env);
+}
+
+/** Whether a game for two (docs/GROUND.md) is on: the same switch again, for a game whose cadence is 'pair'. */
+export function pairGameEnabled(id: string, env: Env = process.env): boolean {
+  return switchedOn(id, 'pair', env);
+}
+
+/**
+ * The parts of a campus's arcade that are not games: clubs and what's on (`clubs`), the hall race (`halls`)
+ * and the top played row (`top`). Each is off until an operator enables it in AFTERCLASS_GAMES_FILE
+ * (`{ "clubs": { "enabled": true } }`), docs/CLUBS.md.
+ */
+export const CAMPUS_PARTS = ['clubs', 'halls', 'top'] as const;
+export type CampusPart = (typeof CAMPUS_PARTS)[number];
+export const campusPartEnabled = (part: CampusPart, env: Env = process.env): boolean => readOverrides(env)[part]?.enabled === true;
+
+function switchedOn(id: string, cadence: 'daily' | 'duel' | 'arcade' | 'open' | 'pair', env: Env): boolean {
   const seed = GAMES.find((g) => g.id === id && g.cadence === cadence);
   if (!seed) return false;
   const offered = listTenants().some((t) => t.status === 'active' && (!t.games || t.games.includes(id)));
@@ -312,6 +339,14 @@ export function seasonPins(id: string, env: Env = process.env): { readonly first
  */
 export function blackoutEnabled(env: Env = process.env): boolean {
   return readOverrides(env)[blackout.BLACKOUT]?.enabled === true;
+}
+
+/**
+ * Whether the household is on (docs/HOUSEHOLD.md): an operator has enabled it in AFTERCLASS_GAMES_FILE
+ * (`{ "household": { "enabled": true } }`). It is not a game, so it has no registry entry.
+ */
+export function householdEnabled(env: Env = process.env): boolean {
+  return readOverrides(env)[household.HOUSEHOLD]?.enabled === true;
 }
 
 /**

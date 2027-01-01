@@ -48,8 +48,22 @@ export interface GameSeed {
    *
    * A duel is a head-to-head game (docs/DUELS.md): two players, a match a minute or two long, open at
    * any hour once it is on. It has no week and no release slot.
+   *
+   * An arcade game is a quick one that stands on the shelf beside the season: open at any hour once it
+   * is on, over in about two minutes, with no week and no release slot.
+   *
+   * An open game is played whenever people get together (party rooms): no week, no release slot, and
+   * it is never the current game either.
+   *
+   * A pair game is played with somebody and not against them, each in their own time (docs/GROUND.md). It is
+   * open at any hour once it is on, and has no week either.
    */
-  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel';
+  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel' | 'arcade' | 'open' | 'pair';
+  /**
+   * Only for players who have said they are 18 or over (ADR-0050). Nobody else is shown it: it is left
+   * out of the public arcade, and its page, rounds, scores and cards ask the account first.
+   */
+  readonly adults?: true;
   /**
    * The week of the schedule a staged game is planned for (ADR-0031). The arcade lists it in that
    * week; the game still opens only when staff open it, and it never becomes the current game.
@@ -77,6 +91,22 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'valentine', slug: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.', week: 0, cadence: 'seasonal', path: '/valentine' },
   // Squirrels (docs/SQUIRRELS.md): the first head-to-head game. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'squirrels', slug: 'squirrels', name: 'SQUIRRELS', tagline: 'Guard your fries. Send squirrels.', week: 0, cadence: 'duel', path: '/squirrels' },
+  // Not on the List (docs/HOUSE.md): talk your way past a house's door. Off until an operator enables it.
+  { id: 'list', slug: 'list', name: 'NOT ON THE LIST', tagline: 'Talk your way into the party.', week: 0, cadence: 'arcade', path: '/list' },
+  // Last Bus (docs/LAST_BUS.md): the first solo game (docs/RUNS.md). Off until an operator enables it.
+  { id: 'bus', slug: 'bus', name: 'LAST BUS', tagline: 'Shove your way on.', week: 0, cadence: 'arcade', path: '/bus' },
+  // Eyes Down (docs/EYES_DOWN.md): cheat four exams without getting caught. Off until an operator enables it.
+  { id: 'exam', slug: 'exam', name: 'EYES DOWN', tagline: "Cheat the exam. Don't get caught.", week: 0, cadence: 'arcade', path: '/exam' },
+  // Party rooms (docs/PARTY.md): phones in one place join one room. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
+  { id: 'party', slug: 'party', name: 'PREGAME', tagline: 'Every phone in the room. One game.', week: 0, cadence: 'open', path: '/party' },
+  // What a party room plays. Each is switched on by its own id; it has no path, since a room is the only way in.
+  { id: 'kitchen', slug: 'kitchen', name: 'ORDER UP', tagline: 'One kitchen. Every phone is a station.', week: 0, cadence: 'open' },
+  { id: 'passback', slug: 'passback', name: 'PASS IT BACK', tagline: 'The whole row is cheating.', week: 0, cadence: 'open' },
+  { id: 'spacebus', slug: 'spacebus', name: 'SPACE BUS', tagline: 'One sky. Every phone is a window.', week: 0, cadence: 'open' },
+  // Common Ground (docs/GROUND.md): two strangers, one camp, for as long as they last. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
+  { id: 'ground', slug: 'ground', name: 'COMMON GROUND', tagline: 'Promise first. Find out after.', week: 0, cadence: 'pair', path: '/ground' },
+  // Drunk Deadline (docs/DEADLINE.md): a solo game for players who said they are 18 or over. Off until an operator enables it.
+  { id: 'deadline', slug: 'deadline', name: 'DRUNK DEADLINE', tagline: 'It’s 11:57. Submit it.', week: 0, cadence: 'arcade', path: '/deadline', adults: true },
 ];
 
 /** The weekly lineup: every game that has a release slot. */
@@ -113,6 +143,9 @@ export function currentGame(): GameSeed {
 export function getGame(id: string): GameSeed | undefined {
   return GAMES.find((g) => g.id === id);
 }
+
+/** Whether a game is only for players who have said they are 18 or over (ADR-0050). */
+export const forAdults = (id: string): boolean => getGame(id)?.adults === true;
 
 /** Whether a campus plays a game: a registered game its list names, or any registered game when it lists none. */
 export function campusOffers(tenantId: string, gameId: string): boolean {

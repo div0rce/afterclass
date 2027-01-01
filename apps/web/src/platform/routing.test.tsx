@@ -165,7 +165,7 @@ describe('Landing', () => {
       expect(count, day).toBeGreaterThanOrEqual(4);
       expect(count % 2, day).toBe(0);
       // The page tells the styles how many covers are half of them.
-      expect(html, day).toContain(`class="ar-page" style="--shelf:${count / 2}"`);
+      expect(html, day).toContain(`data-across="${count / 2}"`);
     }
   });
 
@@ -194,7 +194,7 @@ describe('Landing', () => {
       const page = withSoon(Date.parse(day), on);
       const count = covers(page).length;
       expect(count % 2, day).toBe(0);
-      expect(page, day).toContain(`class="ar-page" style="--shelf:${count / 2}"`);
+      expect(page, day).toContain(`data-across="${count / 2}"`);
       expect(page.match(/>VALENTINE<\/h3>/g), day).toHaveLength(1);
     }
     // Out of season it is not on the shelf at all.
@@ -254,7 +254,7 @@ describe('Landing', () => {
     expect(laterCount(8, 4)).toBe(0);
     expect(laterCount(0, 4)).toBe(4);
     expect(laterCount(1, 4)).toBe(3); // 4, not 5
-    expect(laterCount(9, 4)).toBe(0);
+    expect(laterCount(9, 4)).toBe(3); // 12: six beside the stage, six under it
   });
 
   it('shows the weeks ahead with their covers and the day each opens, the re-run week included', () => {

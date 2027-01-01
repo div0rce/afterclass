@@ -112,6 +112,9 @@ func arcadeChecks() {
     let page = try? JSONDecoder().decode(Arcade.self, from: answer)
     check("the arcade's answer is read, with what a cover leaves out", page?.shelf.count == 2 && page?.top?.when == nil && page?.shelf[1].url == nil)
     check("Quad is found wherever it stands", page?.quad == "https://quad.example")
+    let played = try? JSONDecoder().decode(TopPlayed.self, from: Data(#"{"games":[{"id":"rps","players":52},{"id":"button","players":41},{"id":"daily","players":24},{"id":"gone","players":20}],"whatsOn":true}"#.utf8))
+    let row = page.flatMap { played?.row(on: $0) } ?? []
+    check("the row of most played games is named and opened as the page over it does", row.map(\.id) == ["rps", "button", "daily"] && row.map(\.url) == ["https://rps.example", nil, "/daily"] && played?.whatsOn == true)
     var slot = SlotTurn()
     let before = slot.take(true)
     slot.up()
@@ -119,6 +122,9 @@ func arcadeChecks() {
     let asks = [slot.take(false), slot.take(true), slot.take(true)]
     slot.up()
     check("the slot is asked once each time the page comes up", !before && asks == [false, true, false] && slot.take(true))
+    // The page's load starts over while the one before is still on its way out.
+    slot.up()
+    check("a load that was left never takes the slot's one request from the next", !slot.take(true, left: true) && slot.take(true))
     let offers = [("shop-a", "ana"), ("shop-b", "ana"), ("shop-a", "bo"), ("shop-a", nil)].map { id, player in
         SlotLine(kind: .sponsor, id: id, text: "t", href: "").claim(by: player)
     }

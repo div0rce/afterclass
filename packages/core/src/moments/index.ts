@@ -5,7 +5,8 @@
 // This file is the whole contract. It is pure: the types every game fills in, the rule that turns
 // measured facts into the one line a card leads with, and the order one reader meets moments in.
 // A game never writes a line of its own, so a card can only say what a stored number says (ADR-0015).
-import type { PlayerCard } from '../platform/index.js';
+import { gpaText, type PlayerCard } from '../platform/index.js';
+import { SPOTS, gotIn, isItem } from '../house/index.js';
 
 /**
  * What the reader is asked to do.
@@ -59,7 +60,7 @@ export function isPlay(raw: unknown): raw is Play {
 
 /** What a game hands over after it has committed its own result. */
 export interface MomentDraft {
-  /** The game's id in the registry (`daily`, `quick`, `rps`, `quad`, `squirrels`). */
+  /** The game's id in the registry (`daily`, `quick`, `rps`, `quad`, `squirrels`, `ground`). */
   readonly game: string;
   readonly type: MomentType;
   /** Whose play it was. */
@@ -194,6 +195,15 @@ export interface GameWords {
   readonly missed?: (who: string) => string;
 }
 
+/** A run at a house: how it ended, where, and what it took. */
+function listBase(c: Pick<MomentCard, 'facts' | 'play'>): string {
+  const item = c.play['item'];
+  const tries = Number(c.play['tries'] ?? 1);
+  const inside = c.play['in'] === true;
+  const how = inside ? gotIn(isItem(item) ? item : null) : `Caught ${SPOTS[Number(c.play['spot'] ?? 0)]?.at ?? 'outside'}.`;
+  return `${String(c.play['name'] ?? 'A house')}: ${how}${tries > 1 && !(inside && tries >= TRIES_MIN) ? ` ${many(tries, 'try', 'tries')}.` : ''}`;
+}
+
 /**
  * The games that make moments, and what each one's card says when nothing notable happened. A new
  * game is one entry here, one writer and judge in the API and one card body on the page.
@@ -214,6 +224,32 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
   squirrels: {
     // The computer is always called the computer (ADR-0047). A student who lost is never on the card.
     beat: { base: (c) => `@${c.owner.handle} ${c.play['computer'] === true ? 'beat the computer' : 'won'} with ${many(c.facts.score ?? 0, 'fry', 'fries')} left. Win with more.`, key: 'Play Squirrels', poster: 'Fries' },
+  },
+  bus: {
+    beat: { base: (c) => `@${c.owner.handle} caught the last bus with ${many(c.facts.score ?? 0, 'point', 'points')}.`, key: 'Beat it', poster: 'Shove' },
+  },
+  exam: {
+    beat: { base: (c) => `@${c.owner.handle} got a ${gpaText(c.facts.score ?? 0)} and learned nothing.`, key: 'Beat it', poster: 'Cheat' },
+  },
+  ground: {
+    // Whoever they were with is never named: a stranger, or the computer when it was the computer.
+    beat: {
+      base: (c) => {
+        const who = `@${c.owner.handle}`;
+        const days = many(c.facts.score ?? 0, 'day', 'days');
+        const computer = c.play['computer'] === true;
+        if (c.play['how'] === 'robbed') return `${who}, after ${days}: ${computer ? 'the computer' : 'their partner'} took everything and left.`;
+        return c.play['how'] === 'together' ? `${who} and ${computer ? 'the computer' : 'a stranger'} have lasted ${days}.` : `${who} lasted ${days}.`;
+      },
+      key: 'Start your own', poster: 'Days', beat: (who) => `You outlasted ${who}.`,
+    },
+  },
+  list: {
+    // "Got in with a pizza." "Caught on the stairs. 11 tries." Who had the door is never said.
+    beat: { base: listBase, key: 'Try the door', poster: 'List' },
+  },
+  deadline: {
+    beat: { base: (c) => `@${c.owner.handle} submitted at ${String(c.play['clock'] ?? '11:59:59')}. Nobody read it. ${many(c.facts.score ?? 0, 'point', 'points')}.`, key: 'Beat it', poster: 'Late' },
   },
 };
 

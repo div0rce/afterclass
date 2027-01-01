@@ -207,6 +207,7 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/platform/tenants` | operator | cross-tenant | `ListTenantsQuery` | `TenantListResponse` | 401,403 | `MULTI_TENANCY` |
 | GET | `/api/v1/games/live` | public | optional (none: every campus) | — | `LiveGamesResponse` | — | `GAMEPLAY` §11a |
 | GET | `/api/v1/arcade` | public | none | — | `ArcadeResponse`: the server's clock, the week's game on top, whether the Daily is on, and the shelf in order, each with its words and, only when it can be played, its address | — | the arcade in the iPhone app; the site's `/arcade` is drawn from the same function ([IOS.md](IOS.md) §1j) |
+| GET | `/api/v1/arcade/adults` | optional | none | — | `ArcadeAdultsResponse` `{shelf}`: the covers the public arcade leaves out, for an account that has said 18 or over. Anyone else gets an empty list and no reason, and so does the iPhone app. `no-store` | 429 | ADR-0050 |
 | GET | `/api/v1/schools` | public | none | `q` | `SchoolsResponse` | 429 | `MULTI_TENANCY` §14a |
 | GET | `/api/v1/schools/{slug}` | public | none | — | `SchoolResponse` | 404 | `MULTI_TENANCY` §14a |
 | POST | `/api/v1/schools/interest` | public | none | `{ school, email, notify }`⁵ | `202 { status: 'sent' }` | 404,409,422,429,503 | `MULTI_TENANCY` §14a |
@@ -393,6 +394,7 @@ Fourteen days of cards, then one match (`VALENTINE.md`). While the game is off o
 |---|---|---|---|---|---|---|---|
 | GET | `/api/v1/valentine` | participant, or a visitor | own university; a visitor gets the season alone | — | `ValentineView`. A visitor, an account with no age answer and one under 18 get the phase, the season, `standing` and, until the games end, when the campus day turns (`turnsAt`) only. A player gets the open rounds, the survey, their own answers and entry, and once the campus is paired their `match`: the partner's username, character, chosen contact, the counts and up to three shared picks, or why there is none | 404,429 | `VALENTINE` §5, §6 |
 | POST | `/api/v1/valentine/answer` | participant, 18 or older | own university | `{card, option, had?}` (`had`: how much the page knew they had given) | `AnswerResponse` (their answers, and the split once ten players answered the card); the first answer stands | 401,403,404,409 (the day has not opened: `early`; the games are over; the player left after the page loaded: `left`),422,429 | `VALENTINE` §3, §5, §6 |
+| POST | `/api/v1/valentine/ride` | participant, 18 or older | own university | `{picks: [eight options, in order], had?}` | `RideResponse` (their answers, and `counted`: false when an earlier ride stands and this one changed nothing); stored whole or not at all | 401,403,404,409 (the day has not come: `early`; the games are over; `left`),422,429 | `VALENTINE` §3a |
 | POST | `/api/v1/valentine/join` | participant, 18 or older | own university | `{gender, into, goal, contact: {kind, value}, shown: true, had?}` | `ValentineView`; again to change it, until the games are over | 401,403,404,409 (the games are over; `left`),422 (with the sentence to show; `shown` missing),429 | `VALENTINE` §5 |
 | POST | `/api/v1/valentine/leave` | participant | own account | — | 204; deletes their answers, entry and match in every season, whether or not the game is on | 401,429 | `VALENTINE` §5 |
 | GET | `/api/v1/staff/valentine` | moderator | own university | — | `ValentineDesk` (counts, and how the pairing went; no names) | 401,403 | `VALENTINE` §8 |
@@ -436,6 +438,77 @@ Two players, a match a minute or two long (`DUELS.md`). The queue and the match 
 | Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/duels/{game}` | signed in | own university | — | `DuelHome` `{open, color, rating, tier, next, played, won, lost, streak}`: `open` false while the game is off or not offered here; `next` is the next lobby up and how far away it is. `no-store` | 401,404 (no such game),429 | `DUELS` §3 |
+### 12.3b-2 Afterclass: party rooms
+
+Several phones in one room (`PARTY.md`). Until rooms are on, every route answers `404` (`not_released`). Every route needs a signed-in player; a room is found only by players of its campus, and a wrong code, another campus's room, a room the caller was removed from and a room holding a player blocked either way all answer the same `404` (`no_room`).
+
+| Method | Path | Who | Scope | Body | Returns | Errors | Doc |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/party` | participant | own university | — | `PartyHome` (`open`, and the open rooms the caller is in) | 401,429 | `PARTY` §1 |
+| POST | `/api/v1/party/rooms` | participant | own university | — | `{code}` (201) | 401,404,409 (`no_code`),429 | `PARTY` §1 |
+| GET | `/api/v1/party/rooms/{code}` | participant | own university | — | `{in: true, room: RoomView}` for a member, `{in: false, door: RoomDoor}` otherwise | 401,404,429 | `PARTY` §2 |
+| POST | `/api/v1/party/rooms/{code}/join` | participant | own university | — | `{room}` | 401,404,409 (`full`),429 | `PARTY` §2 |
+| POST | `/api/v1/party/rooms/{code}/leave` | member | own university | — | `{left: true}` | 401,403 (`not_in`),404 | `PARTY` §2 |
+| POST | `/api/v1/party/rooms/{code}/remove` | host | own university | `{handle}` | `{room}` | 401,403 (`not_host`, `not_in`),404,422 | `PARTY` §2 |
+| POST | `/api/v1/party/rooms/{code}/start` | host | own university | `{game}` | `{room}` | 401,403,404,409 (`playing`, `too_few`, `too_many`),422 (`unknown_game`) | `PARTY` §6 |
+| POST | `/api/v1/party/rooms/{code}/stop` | host | own university | — | `{room}` | 401,403,404,409 (`no_game`) | `PARTY` §6 |
+| POST | `/api/v1/party/rooms/{code}/move` | member | own university | `{move}` (the game's own shape) | `{room}` | 401,403,404,409 (`no_game`, `bad_move`),429 | `PARTY` §6 |
+| POST | `/api/v1/party/rooms/{code}/wave` | member | own university | — | `{waved: true}` | 401,403,404,429 | `PARTY` §2 |
+| GET | `/api/v1/party/rooms/{code}/stream` | member | own university | — | server-sent events of `RoomFrame` (`room`, `wave`, `gone`) | 401,403,404,429 | `PARTY` §4 |
+
+### 12.3b-1a Afterclass: solo runs
+
+A game one player plays alone for a score (`RUNS.md`). The score is never in a request: the server plays the run again from its log.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/runs/{game}` | signed in | own university | — | `RunHome` `{open, best, today, color, words, top}`: `top` is today's five best, each player once. A game for adults that is on answers an account that may not play it with `{open: false, standing}`, `age` (never said) or `minor`, and nothing else of the game. `no-store` | 401,404 (no such game),429 | `RUNS` §5, ADR-0050 |
+| POST | `/api/v1/runs/{game}` | signed in | own university | — | 201 `RunDeal` `{id, seed, version}`: the last run of this game that was not finished is dropped | 401,403 (`reason` `age` or `minor`: a game for adults),404 (not open),429 | `RUNS` §1 |
+| POST | `/api/v1/runs/{game}/{id}` | signed in, own run | own university | `{log}`: each touch as `[tick, ...numbers]`; 128 KB at most | `RunDone` `{score, before, place, of}` | 401,403 (as above),404,409 (counted already),422 (`reason`: `version`, `late`, `log`, `unfinished`, `early`),429 | `RUNS` §2 |
+
+### 12.3b-1a Afterclass: Common Ground
+
+Two players, one camp, a day to a turn (`GROUND.md`). All of it is REST. Every answer is the whole `View`, so a page that was behind is right again after any call. While the game is off every route answers 404. Refusals carry `details.reason`: `day` (another day than the camp's), `turn` (not the step for that), `early` and `late` (a walk that could not be over yet, or came too long after dark), `bad`. `no-store`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/ground` | participant | own university | — | `View` `{open, now, best, at, looking, me, camp, over}`. `camp.options` is null until the answer is locked; `camp.partner` is a player card or the computer, and nothing else of theirs | 401,404,429 | `GROUND` §4 |
+| POST | `/api/v1/ground/find` | participant | own university | — | `View`: in a camp, or looking. The page asks again while it looks | 401,404,429 | `GROUND` §6 |
+| POST | `/api/v1/ground/rest` | participant | own university | — | `View`: stops looking, or puts the ending away | 401,404,429 | `GROUND` §8 |
+| POST | `/api/v1/ground/gather` | participant | own university | `{day}` | `{clearing, day}`: what the evening's clearing is laid out from. The twenty seconds begin | 401,404,409,429 | `GROUND` §3 |
+| POST | `/api/v1/ground/haul` | participant | own university | `{day, trail: {turns, end}}`: the walk, never what it gathered | `View` | 401,404,409,422,429 | `GROUND` §3 |
+| POST | `/api/v1/ground/answer` | participant | own university | `{day, answer}`: `okay`, `no` or `silent` | `View`, now with two options | 401,404,409,422,429 | `GROUND` §4 |
+| POST | `/api/v1/ground/choose` | participant | own university | `{day, pick}`: 0 or 1 | `View` | 401,404,409,422,429 | `GROUND` §4 |
+| POST | `/api/v1/ground/ask` | participant | own university | `{day, ask: {good, n}}`, 1 to 12 | `View`; the night falls if the other one is done | 401,404,409,422,429 | `GROUND` §1 |
+| POST | `/api/v1/ground/on` | participant | own university | `{day}` | `View`: moved on from a partner gone for a day | 401,404,409,429 | `GROUND` §5 |
+
+### 12.3b-1a Afterclass: Not on the List
+
+A house, a visitor and five spots (`HOUSE.md`). Every route answers 404 while the `list` switch is off, and every answer is `no-store`. Reads are held to 300 a minute per player, tries to 30, taps to 120.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/list` | signed in | own university | — | `ListResponse` `{houses: [{id, name, real, keptOut, tries, best, yours}], run}`; `run` is the reader's try that is still going | 401,404,429 | `HOUSE` §5 |
+| POST | `/api/v1/list/runs` | signed in | own university | `{house}` | 201 `ListRun`; a player already at a house is given that try back | 401,404 (no such house, or its door is shut),409 (their own house),429 | `HOUSE` §1 |
+| GET | `/api/v1/list/runs/{id}` | its visitor | own try | — | `ListRun`: what the visitor may know, never where the house is watching | 401,404,429 | `HOUSE` §2 |
+| POST | `/api/v1/list/runs/{id}/pick` | its visitor | own try | `{spot, choice}` | `ListRun` | 401,404,409 (that spot has passed, or that way is shut),429 | `HOUSE` §2 |
+| GET | `/api/v1/list/door` | a member of a house whose door is on | own house | — | `DoorResponse` `{waiting: {id, left} or null, run}`: never who is there, never the way they took | 401,404,429 | `HOUSE` §4 |
+| POST | `/api/v1/list/door/{id}/{take\|post\|move}` | the same; `post` and `move` only by the member who took it | own house | `take` none; `post` `{spot, choice}`; `move` `{spot, choice or null}` | `HouseView` with its `id` | 401,404,409 (somebody else has it, or that moment has passed),429 | `HOUSE` §2 |
+
+### 12.3b-1b Afterclass: clubs, what's on, the hall race and top played
+
+`CLUBS.md`. A part that is switched off answers 404, except the public row, which answers empty.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/whats-on` | signed in | own university | — | `WhatsOnResponse` `{today, zone, days, race, post, crew}`; `days` is null with clubs off, `race` outside its weeks. `no-store` | 401,404,429 | `CLUBS` §2, §3 |
+| POST | `/api/v1/clubs/{slug}/ask` | its owner or officer | own university | `{kind: "club" or "house"}` | 202 `{asked}` | 401,403,404,409,422,429 | `CLUBS` §1 |
+| PUT | `/api/v1/clubs/{slug}/door` | its owner or officer | own university | `{on}` | `{on}` | 401,403,404,409 (not a house),422,429 | `HOUSE` §4 |
+| POST | `/api/v1/clubs/{slug}/events` | its owner or officer | own university | `{title, place, at: "2027-01-22T19:00" on the campus clock, picture}` | 201 `{id}` | 401,403,404,409 (not marked, or five that week),422,429 (20 an hour) | `CLUBS` §2 |
+| DELETE | `/api/v1/clubs/events/{id}` | its owner or officer | own university | — | 204 | 401,403,404,429 | `CLUBS` §2 |
+| PUT | `/api/v1/clubs/events/{id}/going` | signed in | own university | `{going}` | `{going: number, mine}`; never who | 401,404,409 (over),422,429 | `CLUBS` §2 |
+| PUT | `/api/v1/halls/count` | signed in | own account | `{on}` | `HallRace` | 401,404 (no race now),409 (`no_hall`, or the race is over),422,429 | `CLUBS` §3 |
+| GET | `/api/v1/arcade/top` | public | the reader's campus, or `?campus=` | — | `TopPlayedResponse` `{games: [{id, players}], whatsOn}`; `games` is empty until three have twenty people each. `no-store` | 429 | `CLUBS` §4 |
 
 ### 12.3b-2 Afterclass: Semester Wrapped
 
@@ -518,6 +591,36 @@ A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`R
 | POST | `/api/v1/rooms/{handle}/stamp` | account | a room the caller may enter | `{stamp}` | `{stamp}` (201) | 401,403 (may not come in),404,409 (own room, already stamped),422,429 | `ROOM` §8 |
 | DELETE | `/api/v1/room/stamps/{handle}` | account | own room | — | 204 | 401,404,429 | `ROOM` §8 |
 
+### 12.3e2 Afterclass: the household
+
+Roommates, their chores, groceries and costs, and the room they share (`HOUSEHOLD.md`). Every route answers 404 until the household is switched on, and 401 without an account. Who a player is and where they live come from the session, never from the request. A write answers with the page as it then stands.
+
+| Method | Path | Who | Scope | Body | Returns | Errors | Rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/household` | account | own household | — | `HouseholdResponse`: `{home, invites}`; `home` is null for somebody in none. A turn whose day went by undone is not in it | 401,429 | `HOUSEHOLD` §3, §6 |
+| POST | `/api/v1/household/invites` | account | own university | `{handle}` | `HouseholdResponse`. The first ask makes the household. 20 a day | 401,404,409 (already, full, refused),422,429 | `HOUSEHOLD` §2 |
+| DELETE | `/api/v1/household/invites/{handle}` | account | own household | — | `HouseholdResponse` | 401,404,429 | `HOUSEHOLD` §2 |
+| POST | `/api/v1/household/invitations/{id}` | account | asked | — | `HouseholdResponse`. Yes: moves in | 401,404,409 (`living`, `full`),429 | `HOUSEHOLD` §2 |
+| DELETE | `/api/v1/household/invitations/{id}` | account | asked | — | `HouseholdResponse`. No: holds 30 days | 401,404,429 | `HOUSEHOLD` §2 |
+| POST | `/api/v1/household/leave` | account | own household | — | `HouseholdResponse` | 401,409,429 | `HOUSEHOLD` §2 |
+| POST | `/api/v1/household/list` | account | own household | — | `HouseholdResponse`. The eight common chores, shared out | 401,409,429 | `HOUSEHOLD` §3 |
+| POST | `/api/v1/household/chores` | account | own household | `{common}` or `{name}`, and `{weekday}` | `HouseholdResponse` | 401,409,422,429 | `HOUSEHOLD` §3 |
+| DELETE | `/api/v1/household/chores/{id}` | account | own household | — | `HouseholdResponse` | 401,404,429 | `HOUSEHOLD` §3 |
+| POST | `/api/v1/household/turns/{id}/done` | account | own household | `{helpers?}`, usernames; the caller when left out | `DoneResponse`: the page, `tickets` paid to the caller, `whole` when it finished the week | 401,404,409 (`already`, `closed`),422,429 | `HOUSEHOLD` §3 |
+| POST, PUT, DELETE | `/api/v1/household/turns/{id}/swap` | account | the two of the swap | `{for}` to ask, a turn of the caller's | `HouseholdResponse`. POST asks, PUT says yes, DELETE says no or takes it back | 401,404,429 | `HOUSEHOLD` §3 |
+| PUT | `/api/v1/household/turns/{id}/photo` | account | own household | `{jpeg}`, base64, 600 KB at most | `HouseholdResponse`. 40 an hour | 401,404,409 (`taken`),413,422,429 | `HOUSEHOLD` §4 |
+| GET | `/api/v1/household/photos/{id}` | account | the household it was taken in, now | — | `image/jpeg`, `no-store` | 401,404,429 | `HOUSEHOLD` §4 |
+| DELETE | `/api/v1/household/photos/{id}` | account | own photo | — | `HouseholdResponse` | 401,404,429 | `HOUSEHOLD` §4 |
+| PUT, DELETE | `/api/v1/household/photos/{id}/thumb` | account | a roommate's photo | — | `HouseholdResponse` | 401,404,429 | `HOUSEHOLD` §4 |
+| POST | `/api/v1/household/groceries` | account | own household | `{name}` | `HouseholdResponse` | 401,409,422,429 | `HOUSEHOLD` §6 |
+| PUT, DELETE | `/api/v1/household/groceries/{id}` | account | own household | `{got}` for PUT | `HouseholdResponse` | 401,404,422,429 | `HOUSEHOLD` §6 |
+| POST | `/api/v1/household/costs` | account | own household | `{what, jar, cents, paidBy, for, key}` | `HouseholdResponse`. One `key` writes one cost | 401,404,422,429 | `HOUSEHOLD` §6 |
+| DELETE | `/api/v1/household/costs/{id}` | account | paid it or wrote it down | — | `HouseholdResponse` | 401,404,429 | `HOUSEHOLD` §6 |
+| POST | `/api/v1/household/paybacks` | account | one of the two | `{from, to, cents, key}` | `HouseholdResponse`. Written down, never moved | 401,404,422,429 | `HOUSEHOLD` §6 |
+| PUT | `/api/v1/household/jars/{jar}` | account | own household | `{cents}` a month; 0 for none | `HouseholdResponse` | 401,422,429 | `HOUSEHOLD` §6 |
+| GET | `/api/v1/household/room` | account | own household | — | `SharedRoom` | 401,409,429 | `HOUSEHOLD` §5 |
+| PUT, DELETE | `/api/v1/household/room/{itemId}` | account | own item | `{surface, x, y, turn?}`, or `{}` for the first free spot | `SharedRoom` | 401,404,409,422,429 | `HOUSEHOLD` §5 |
+
 ### 12.4 Afterclass: workshop
 
 Player-made cosmetics. A submission is JSON pixel data only; there is no upload endpoint and the API parses nothing but JSON (`415` otherwise). Rules: `WORKSHOP.md`.
@@ -556,6 +659,9 @@ What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every o
 | GET | `/api/v1/staff/second-look` | admin | own university | — | `StaffReportsResponse`: up to 20 decided reports with no second look yet, not decided by the caller and not seen by them on the open desk, in a fixed hashed order; each shows the thing as staff judged it (from the decision record), with no `status` on its guild or item, no `sentinel`, no decision, no decider | 401,403,429 | `SENTINEL` §4, `EXPERIMENTS` S-01 |
 | POST | `/api/v1/staff/second-look/{id}` | admin | own university | `{look: "breaks" \| "fine"}` | `{look}`; recorded once per report on `staff_actions` (`report.second_look`), the report itself unchanged | 401,403,404 (not a decided report here),409 (the caller decided it, saw it while it was open, or it already had its look),422,429 | `SENTINEL` §4, `EXPERIMENTS` S-01 |
 | POST | `/api/v1/staff/guilds/{slug}/{suspend\|restore\|disband}` | moderator | own university | `{reason}` | `{ok}` (suspending a suspended guild changes nothing and records nothing); `suspend` and `disband` close the open reports about the guild, each with a decision record like `POST /api/v1/staff/reports/{id}`'s plus `via` | 401,403,404,422,429 | `MODERATION` |
+| GET | `/api/v1/staff/clubs` | moderator | own university | — | `{asks: ClubAsk[]}`: crews waiting to be marked, oldest first | 401,403,429 | `CLUBS` §1 |
+| POST | `/api/v1/staff/clubs/{slug}` | moderator | own university | `{kind: "club", "house" or "crew", reason}` | `{kind}`; `crew` takes the mark off. Audited | 401,403,404,409,422,429 | `CLUBS` §1 |
+| POST | `/api/v1/staff/club-events/{id}/remove` | moderator | own university | `{reason}` | `{ok}`; closes the open reports about the event, each with its decision record. Audited | 401,403,404,422,429 | `CLUBS` §2 |
 | GET | `/api/v1/staff/scores/exclusions` | moderator | own university | `before`, `limit` (1–200, default 100) | `StaffExclusionsResponse` (who is off which board, why, by whom; `nextCursor`) | 401,403,422,429 | `LEADERBOARDS` |
 | PUT, DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | own university | `{board?, reason}` | `{excluded, board}` | 401,403,404,422,429 | `LEADERBOARDS` |
 | GET | `/api/v1/staff/activity` | moderator | own university | `before`, `limit` (1–100, default 50) | `StaffActivityResponse` (`staff_actions` recorded at this university, by its `tenant_id`: what, on what, who, why; `nextCursor`) | 401,403,422,429 | `MODERATION` |

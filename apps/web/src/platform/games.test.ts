@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
 import { valentineStatus } from '@quad/config/games';
-import { announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openDuels, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
+import { adultCovers, announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openArcade, openDuels, openRooms, readArcade, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
 import { coverOf } from './covers';
 
@@ -409,6 +409,40 @@ describe('head-to-head games', () => {
     for (const shelf of [shown(openDuels(e)), shown([])]) expect(shelf.length % 2).toBe(0);
     expect(shown([]).map((c) => c.cover)).not.toContain('squirrels');
   });
+
+  it('say "2 players" on a game for two that is not a match', () => {
+    const e = on({ ground: { enabled: true } });
+    const shelf = arcade(lineup(loadGames(e), at('2026-12-15T12:00:00Z'), loadWeeks(e), [], openDuels(e)), at('2026-12-15T12:00:00Z'), false).shelf;
+    expect(shelf.find((c) => c.cover === 'ground')).toEqual({ key: 'ground', cover: 'ground', name: 'COMMON GROUND', tagline: 'Promise first. Find out after.', when: '2 players', url: '/ground' });
+    expect(coverOf('ground')?.Art).toBeDefined();
+    expect(openDuels(on({ ground: { enabled: false } }))).toEqual([]);
+  });
+});
+
+describe('the party room on the arcade', () => {
+  const on = (games: object) => {
+    const at = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(at, JSON.stringify(games));
+    return { ...env, AFTERCLASS_GAMES_FILE: at };
+  };
+
+  it('has a cover only while rooms are on and hold a game to play', () => {
+    expect(openRooms(env)).toEqual([]);
+    expect(openRooms(on({ party: { enabled: true } }))).toEqual([]);
+    expect(openRooms(on({ kitchen: { enabled: true } }))).toEqual([]);
+    expect(openRooms(on({ party: { enabled: true }, kitchen: { enabled: true } })).map((g) => g.id)).toEqual(['party']);
+  });
+
+  it('says how many it takes and opens the room, and the games in it have no cover of their own', () => {
+    const e = on({ party: { enabled: true }, kitchen: { enabled: true } });
+    const shown = readArcade(at('2026-12-15T12:00:00Z'), (slug) => `https://${slug}.afterclass.lol`, 'https://afterclass.lol', e).shelf;
+    expect(shown.find((c) => c.cover === 'party')).toEqual({ key: 'party', cover: 'party', name: 'PREGAME', tagline: 'Every phone in the room. One game.', when: 'In one room', url: '/party' });
+    expect(shown.map((c) => c.cover)).not.toContain('kitchen');
+    expect(shown.length % 2).toBe(0);
+    expect(coverOf('party')?.Art).toBeDefined();
+    const off = readArcade(at('2026-12-15T12:00:00Z'), (slug) => `https://${slug}.afterclass.lol`, 'https://afterclass.lol', env).shelf;
+    expect(off.map((c) => c.cover)).not.toContain('party');
+  });
 });
 
 describe('Valentine, announced', () => {
@@ -551,5 +585,46 @@ describe('the daily game', () => {
     expect(dailyPromptSeconds('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(15);
     writeFileSync(file, JSON.stringify({ daily: { enabled: true, seconds: 1 } }));
     expect(dailyPromptSeconds('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(10);
+  });
+});
+
+describe('quick arcade games', () => {
+  const on = (games: object) => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(file, JSON.stringify(games));
+    return { ...env, AFTERCLASS_GAMES_FILE: file };
+  };
+
+  it('are off until an operator turns one on, and only the switch of a quick game counts', () => {
+    expect(openArcade(env)).toEqual([]);
+    expect(openArcade(on({ list: { enabled: false }, squirrels: { enabled: true } }))).toEqual([]);
+    expect(openArcade(on({ list: { enabled: true } })).map((g) => [g.id, g.path])).toEqual([['list', '/list']]);
+  });
+
+  it('stand on the shelf after the head-to-head games, with a cover that opens them', () => {
+    const e = on({ squirrels: { enabled: true }, list: { enabled: true } });
+    const now = at('2026-12-15T12:00:00Z');
+    const l = lineup(loadGames(e), now, loadWeeks(e), [], openDuels(e), openArcade(e));
+    const kinds = shelf(l).map((s) => s.kind);
+    expect(kinds.indexOf('quick')).toBe(kinds.indexOf('duel') + 1);
+    const shown = arcade(l, now, false).shelf;
+    expect(shown.find((c) => c.cover === 'list')).toEqual({ key: 'list', cover: 'list', name: 'NOT ON THE LIST', tagline: 'Talk your way into the party.', when: 'Play anytime', url: '/list' });
+    expect(coverOf('list')?.Art).toBeDefined();
+    expect(shown.length % 2).toBe(0);
+    for (const list of [l.games, l.past]) expect(list.map((g) => g.id)).not.toContain('list');
+  });
+
+  it('hold Eyes Down, off until its own switch is on', () => {
+    expect(openArcade(on({ exam: { enabled: true } }))).toEqual([{ id: 'exam', name: 'EYES DOWN', tagline: "Cheat the exam. Don't get caught.", path: '/exam' }]);
+    expect(coverOf('exam')?.Art).toBeDefined();
+  });
+
+  it('only for players who said 18 or over are on no public shelf, and are their own list', () => {
+    const e = on({ list: { enabled: true }, deadline: { enabled: true } });
+    const now = at('2026-12-15T12:00:00Z');
+    expect(openArcade(e).map((g) => g.id)).toEqual(['list']);
+    expect(JSON.stringify(arcade(lineup(loadGames(e), now, loadWeeks(e), [], openDuels(e), openArcade(e)), now, false))).not.toMatch(/deadline|drunk/i);
+    expect(adultCovers(e).map((c) => [c.cover, c.url])).toEqual([['deadline', '/deadline']]);
+    expect(adultCovers(on({ deadline: { enabled: false } }))).toEqual([]);
   });
 });

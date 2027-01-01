@@ -350,6 +350,20 @@ export function logLine(entry: platform.GuildLogEntry): string {
       return 'A moderator suspended the crew';
     case 'restored':
       return 'A moderator restored the crew';
+    case 'club_asked':
+      return `${actor} asked staff to check this crew is real`;
+    case 'club_marked':
+      return 'Staff checked the crew is real';
+    case 'club_refused':
+      return 'Staff took the club mark off or could not confirm it';
+    case 'door_on':
+      return `${actor} opened the house’s door to players`;
+    case 'door_off':
+      return `${actor} shut the house’s door`;
+    case 'event_posted':
+      return `${actor} posted an event`;
+    case 'event_cancelled':
+      return `${actor} took an event down`;
     case 'member_carried_over':
       return `${target} came over from Quad’s crews`;
     case 'membership_kept_as_history':

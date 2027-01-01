@@ -1,0 +1,70 @@
+# Solo Runs
+
+A solo run is a game one player plays alone, in about a minute, for a score others can believe: play, see the score and today's place, go again. This doc covers what every such game shares; each game's own rules have a doc of their own. The first is Last Bus (`LAST_BUS.md`). Drunk Deadline (`DEADLINE.md`) is the second, and is dealt only to an account that has said 18 or over (ADR-0050).
+
+Each game stays behind its registry entry (`cadence: 'arcade'` in `packages/config/src/platform.ts`). The entry has no `enabled`, so a game is off until an operator turns it on in `AFTERCLASS_GAMES_FILE` (`{ "bus": { "enabled": true } }`). Off, its page says so and its routes refuse.
+
+**Related:** ADR-0048, `MOMENTS.md`, `LEADERBOARDS.md`, `SECURITY.md`
+**Code:**
+- `packages/core/src/runs/index.ts`: the clock, the dice, the log, the replay and the verdict. Pure.
+- `packages/core/src/<game>/index.ts`: one game's rules, as `runs.RunRules`. Pure.
+- `apps/api/src/platform/runs.ts`: the routes, today's board, the sweep.
+- `packages/db/src/platform/runs.ts`: storage.
+- `apps/web/src/platform/run-client.ts`: a page's side of a run.
+
+## 1. Why a score can be believed
+
+The server deals a seed. The phone plays it and sends back what the player did and when, never a score. The server plays the same seed with the same touches and reads the score off its own copy.
+
+So the rules are a fixed-step machine: `step` moves it one tick, thirty to the second, and nothing in it reads a clock or a random number of its own. Every engine has to round every sum alike, so arithmetic is `+ - * /` and `Math.sqrt`. `Math.sin`, `Math.pow` and `Math.hypot` are left to each engine and are never used.
+
+What this does not stop: a program that plays well. It has to play the seed it was dealt in the time the run takes, so the most it gets is a good score, never an impossible one.
+
+## 2. The verdict
+
+`runs.judge` takes a run as dealt and the log as it arrived. It is refused, with the reason in `details.reason`, when it is:
+
+| Reason | When |
+|---|---|
+| `version` | the rules changed since it was dealt |
+| `late` | it was dealt more than 30 minutes ago |
+| `log` | it is not whole numbers in order, or has more touches than the game allows |
+| `unfinished` | the game was not over when the log ended |
+| `early` | it came back sooner than it takes to play (less 1.5 seconds for clocks that disagree) |
+
+A refused run is not stored as a score, and can be sent again. A run counts once: the row is finished only if it was not finished already, so two sends at the same moment are one score.
+
+## 3. The page
+
+`Solo` in `run-client.ts` asks for the seed, steps the game to the frame's time, writes down each touch that did something, and sends the log when the run is over. A page that was out of sight for more than a quarter of a second waits where it was. A score that did not get through is kept on the page and can be sent again.
+
+A visitor plays the same game with a seed of the page's own. That is practice: nothing is sent, and the page says it is not counted.
+
+## 4. What a finished run does
+
+1. `recordPlay`, once for each run: streak, points and top played.
+2. `scored`, which makes a `beat` moment for the feed (`MOMENTS.md`) when the run is the player's best of the day, and decides any try this player had open in the game. A try is decided by the first run dealt after it was taken.
+3. The answer: the score, the player's best before it, and where they stand today.
+
+No tickets are paid for a score, and a result never leads to a shop.
+
+## 5. Boards
+
+- **Today**, in the game's lobby: each player's best run of the campus day, five rows. Players a board may not show are left out (`LEADERBOARDS.md`), and so is anybody the reader has blocked or been blocked by.
+- **`<game>.best`**, with the other boards while the game is on: each player's best run, this week and all time. Staff remove a player from it as from any board, and then they have no place today either.
+
+## 6. Storage
+
+`solo_runs`: one row for each run: the player, the game, the seed, the rules' version, when it was dealt and ended, the campus day, the score and the log. A player has one run of a game out at a time, and dealing another deletes the last.
+
+- A run nobody finished is deleted after an hour.
+- The log is dropped after seven days. The score stays while the account does, because the boards are read from these rows.
+- Deleting an account deletes its rows.
+
+## 7. Adding a solo game
+
+1. Write its rules in `packages/core/src/<game>/` as `runs.RunRules`, with tests that pin its numbers and replay a hundred seeds to the same state. A change that scores an old log differently raises `version`.
+2. Add it to `GAMES` with `cadence: 'arcade'` and a `path`; to `RUN_RULES` in `apps/api/src/platform/runs.ts`; to `BOARDS` in `scores.ts` (`runBoard`); to `SURFACES`; and give it its words in `moments` and its place in `feed/words.ts`. The feed card is made from `RUN_RULES`.
+3. Build its page on `run-client.ts`, and its picture on `toon.ts` if it is drawn in three.js.
+4. Add it to `apps/api/src/__tests__/platform-runs.integration.test.ts`, to `scripts/e2e-games.json`, and to the look check.
+5. A game for adults also says `adults: true` in `GAMES`. That alone keeps it off the public arcade, the boards, the feed, profiles and the iPhone app for everybody who has not said 18 or over, and every route in §1 and §2 refuses them (ADR-0050). Its cover goes in `adult-covers.tsx`, not `covers.tsx`, and its page is a door that loads the game as a file of its own. It stays out of `e2e-games.json`: its own walk and its look flows turn it on while they run.

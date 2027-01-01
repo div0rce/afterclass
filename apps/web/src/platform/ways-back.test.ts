@@ -20,15 +20,15 @@ function pages(): string[] {
 
 describe('parentOf', () => {
   it('shows no way back on the tabs, on You, in the room and on the one-job pages', () => {
-    for (const top of ['/', '/arcade', '/feed', '/you', '/room', '/room/mira7', '/signin', '/signin/confirm', '/start']) expect(parentOf(top)).toBeNull();
+    for (const top of ['/', '/arcade', '/feed', '/you', '/room', '/room/mira7', '/home/room', '/signin', '/signin/confirm', '/start']) expect(parentOf(top)).toBeNull();
   });
 
   it('hangs a room off You', () => {
-    for (const room of ['/shop', '/locker', '/scores', '/friends', '/settings', '/notifications', '/wrapped', '/u/mira7']) expect(parentOf(room)).toBe('/you');
+    for (const room of ['/shop', '/locker', '/scores', '/friends', '/settings', '/notifications', '/wrapped', '/home', '/u/mira7']) expect(parentOf(room)).toBe('/you');
   });
 
   it('hangs a game off the arcade', () => {
-    for (const game of ['/daily', '/bracket', '/blackout', '/hunt', '/rps', '/valentine', '/squirrels']) expect(parentOf(game)).toBe('/arcade');
+    for (const game of ['/daily', '/bracket', '/blackout', '/hunt', '/rps', '/valentine', '/squirrels', '/ground', '/list', '/whats-on', '/deadline']) expect(parentOf(game)).toBe('/arcade');
   });
 
   it('hangs one row off its list', () => {

@@ -82,7 +82,21 @@ Winning a match leaves the fries that were left on the winner's tray, for seven 
 
 A win because the other side left is not a win to beat, and decides nothing. Leaving a match is a loss like any other.
 
+### 5.6 Solo games: `beat`
+
+A finished run that scored leaves its score for seven days. A run as good as the player's best that day replaces the one before it; a worse one does not, so a poor run never takes a good score off the feed (`RUNS.md` §4). A try is decided by the first run the reader was dealt after they took it: more points beats it, the same is level, fewer misses. Every solo game gets this from `soloBeat` in `moments-games.ts`; it brings only its words.
+
+A card of a game for adults (Drunk Deadline) is dealt to, and can be tried by, only a reader who has said 18 or over (ADR-0050). Its words carry the clock the assignment went in at, which the server takes from its own replay.
+
 The rest of the head-to-head games (`DUELS.md`) need only their words and their judge: what a player has left is part of every game's rules (`duel.Rules.left`), and the match server hands it over for all of them.
+
+### 5.6 Common Ground: `beat`
+
+Every tenth day two players last together, a betrayal from day 5 on, and the end of a run of ten days or more leave the number of days of the one it is about, for fourteen days or until that player's next one. The card names its owner, never the other one, and says when it was with the computer. A try is decided by the reader's own run: the night they live past the number beats it, and a run that ends first misses. A try stays open fourteen days, because a run is played when there is a minute and not in one go (`GROUND.md` §6).
+
+### 5.6 Not on the List: `beat`
+
+Getting into a house, or as far as its stairs, leaves the score for seven days or until that player does it again. The reader answers by trying the same house (`HOUSE.md`): a try that began after they took it up and gets further beats it, as far is level, and less misses. Nobody scores more than getting in, so getting in always beats it. Left alone for 24 hours it is missed. A real house that has shut its door since is not offered. The card names the house, which its members switched on themselves, and never who had the door.
 
 ## 6. Adding a game
 

@@ -30,6 +30,32 @@ struct Arcade: Decodable, Equatable {
     var quad: String? { ([top].compactMap { $0 } + shelf).first { $0.cover == "quad" && $0.url != nil }?.url }
 }
 
+/// GET /api/v1/arcade/top: the games most of this campus played this week. None until enough people played
+/// enough games, and then there is no row.
+struct TopPlayed: Decodable, Equatable {
+    struct Game: Decodable, Equatable {
+        let id: String
+        let players: Int
+    }
+    struct Row: Equatable, Identifiable {
+        let id: String
+        let name: String
+        let players: Int
+        let url: String?
+    }
+    let games: [Game]
+    /// What's on has a page to go to.
+    let whatsOn: Bool
+
+    /// The row as it is drawn, each game named and opened as the page over it does.
+    func row(on page: Arcade) -> [Row] {
+        games.compactMap { game in
+            if game.id == "daily" { return Row(id: game.id, name: "Daily", players: game.players, url: page.daily ? "/daily" : nil) }
+            return ([page.top].compactMap { $0 } + page.shelf).first { $0.cover == game.id }.map { Row(id: game.id, name: $0.name, players: game.players, url: $0.url) }
+        }
+    }
+}
+
 /// Times as the server sends and the site words them.
 enum Times {
     private static let reader: ISO8601DateFormatter = {
@@ -299,10 +325,12 @@ struct SlotTurn {
     private var due = false
     /// The page came up, and who is looking is known.
     mutating func up() { due = true }
-    /// True once, when there is a game for the line to stand under.
-    mutating func take(_ game: Bool) -> Bool {
-        defer { if game { due = false } }
-        return due && game
+    /// True once, when there is a game for the line to stand under. A load that was `left` for a newer one never
+    /// takes the newer one's turn: its request would be dropped, and the slot would stay empty for the whole visit.
+    mutating func take(_ game: Bool, left: Bool = false) -> Bool {
+        guard game, !left else { return false }
+        defer { due = false }
+        return due
     }
 }
 

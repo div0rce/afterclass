@@ -8,8 +8,9 @@ import './arcade.css';
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import type { platform } from '@quad/core';
+import { LATER_GAMES } from '@quad/config';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
-import { ArcadeMotion } from './arcade-motion';
+import { ArcadeShelf } from './arcade-shelf';
 import { coverOf } from './covers';
 import { PlayHere } from './daily-here';
 import { DailyBandScene } from './daily-art';
@@ -19,6 +20,8 @@ import { LiveNow } from './live-client';
 import { NextCard } from './next-card';
 import { Rivalry } from './rivalry';
 import { SlotLine } from './sponsor-line';
+import { TopPlayed } from './top-played';
+import { WhatsOnArt } from './club-art';
 
 /** How far into its painting Quad's mural already is when the page opens. */
 const HEAD_START_MS = 14_000;
@@ -93,16 +96,15 @@ function ShelfCover({ game, now }: { readonly game: platform.ArcadeCover; readon
   );
 }
 
-export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineup; readonly now: number; /** The daily game is on: it is today's game, in its own band. */ readonly daily?: boolean }) {
+export function Landing({ lineup, now, daily = false, top: topPlayed = false, whatsOn = false }: { readonly lineup: Lineup; readonly now: number; /** The daily game is on: it is today's game, in its own band. */ readonly daily?: boolean; /** Top played this week is on (docs/CLUBS.md). */ readonly top?: boolean; /** What's on has a page to go to. */ readonly whatsOn?: boolean }) {
   // The page as the server words it, the same answer the iPhone app draws (GET /api/v1/arcade).
   const { top, shelf } = arcade(lineup, now, daily);
   const quad = lineup.games.find((g) => g.id === 'quad' && g.playable);
-  // Two rows at any width past a phone's: the shelf is as many covers across as half of them.
-  const columns = Math.max(1, Math.ceil(shelf.length / 2));
+  const drawn = (game: platform.ArcadeCover) => <ShelfCover key={game.key} game={game} now={now} />;
   return (
     // Inside the Afterclass shell (app/(platform)/layout.tsx): the bar and tab bar come from there.
     <>
-      <main className="ar-page" style={{ '--shelf': columns } as CSSProperties}>
+      <main className="ar-page">
         <p className="ac-motto">New game every week.</p>
 
         {/* Signed in: one "what next" card the server chose (ADR-0021), or nothing at all. */}
@@ -128,14 +130,22 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
           </PlayHere>
         ) : null}
 
-        <ol className="ac-shelf" aria-label="This season's games">
-          {shelf.map((game) => (
-            <ShelfCover key={game.key} game={game} now={now} />
-          ))}
-        </ol>
-        {/* Keyed by what is shown, so a cover that arrives when a week turns over is given turns too. */}
-        <ArcadeMotion key={[top?.key, ...shelf.map((game) => game.key)].join()} />
+        <ArcadeShelf
+          season={shelf.filter((game) => game.when !== 'Later').map(drawn)}
+          later={LATER_GAMES.map((g) => drawn({ key: g.id, cover: g.id, name: g.name, tagline: g.tagline, when: 'Later' }))}
+          shown={[top?.key, ...shelf.map((game) => game.key)].join()}
+        />
       </main>
+
+      {/* Only once enough of the campus played enough games: the server says (GET /api/v1/arcade/top). */}
+      {topPlayed ? <TopPlayed urls={Object.fromEntries([...(top?.url ? [[top.cover, top.url]] : []), ...shelf.flatMap((g) => (g.url ? [[g.cover, g.url]] : [])), ...(daily ? [['daily', '/daily']] : [])])} /> : null}
+
+      {whatsOn ? (
+        <Link className="ar-whats-on" href="/whats-on">
+          <WhatsOnArt />
+          <span>What&apos;s on</span>
+        </Link>
+      ) : null}
 
       {/* Only when two or more campuses played this week (GET /api/v1/rivalry). */}
       <Rivalry />

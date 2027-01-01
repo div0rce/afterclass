@@ -125,10 +125,15 @@ const OPEN = { open: true } as const;
 export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElement {
   const { player } = usePlayer();
   const home = useApi<duel.DuelHome>(open && player ? '/api/v1/duels/squirrels' : null);
+  // A read that fails says nothing about the game: what the last one said stands, or a dropped request at the
+  // end of a match would close the room over its result.
+  const [heard, setHeard] = useState<duel.DuelHome | null>(null);
+  if (home.data && home.data !== heard) setHeard(home.data);
+  const lobby = home.data === null ? heard : home.data;
   // Who can play what: nobody (not open), a visitor (practice), or a student (for a rank).
   const mode: 'wait' | 'shut' | 'practice' | 'ranked' =
-    !open ? 'shut' : player === undefined ? 'wait' : player === null ? 'practice' : home.data === undefined ? 'wait' : home.data?.open ? 'ranked' : 'shut';
-  const campus = mode === 'wait' ? null : (home.data?.color ?? ANY_CAMPUS);
+    !open ? 'shut' : player === undefined ? 'wait' : player === null ? 'practice' : lobby === undefined ? 'wait' : lobby?.open ? 'ranked' : 'shut';
+  const campus = mode === 'wait' ? null : (lobby?.color ?? ANY_CAMPUS);
 
   const kept = useSyncExternalStore(never, keptRaw, () => null);
   const [picked, setPicked] = useState<readonly sq.Send[] | null>(null);
@@ -159,14 +164,16 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
   const was = useRef<{ phase: string; combo: number }>({ phase: '', combo: 0 });
   const reload = useRef(home.reload);
 
+  const m = d?.match ?? null;
+  // In a match, the four it is played with: another device, or a tap just after Play, may have picked others since.
+  const hand = m ? m.loadouts[m.seat] : deck;
   useEffect(() => {
-    deckRef.current = deck;
+    deckRef.current = hand;
     reload.current = home.reload;
   });
 
   const phase = d?.phase ?? (mode === 'shut' ? 'closed' : mode === 'practice' ? 'idle' : 'connecting');
   const live = phase === 'queued' || phase === 'playing' || phase === 'over';
-  const m = d?.match ?? null;
 
   /** A word that rises off the lawn and is gone. */
   function float(x: number, y: number, text: string, tone: string): void {
@@ -433,7 +440,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
   const won = result && m ? (result.outcome.winner === null ? null : result.outcome.winner === m.seat) : null;
   const them = m ? m.sides[duel.other(m.seat)] : null;
   const final = d?.final ?? null;
-  const standing = home.data ?? null;
+  const standing = lobby ?? null;
   const next = standing?.next ?? null;
   const said =
     phase === 'queued' ? 'Looking for a student to play.' : phase === 'playing' && them ? `Match on, against ${them.computer ? 'the computer' : `@${them.card?.handle ?? 'a student'}`}.` : phase === 'over' ? (won === null ? 'Draw.' : won ? 'You won.' : 'You lost.') : '';
@@ -570,7 +577,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
                 ) : null}
               </div>
               <div className="sq-hand">
-                {deck.map((which, i) => (
+                {hand.map((which, i) => (
                   <button
                     key={which}
                     type="button"
@@ -687,7 +694,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
         <div className="sq-lobby">
           {mode === 'shut' ? (
             <>
-              <Notice>Squirrels isn&apos;t open here yet.</Notice>
+              <Notice>{home.error || <>Squirrels isn&apos;t open here yet.</>}</Notice>
               <Link className="ac-btn ac-btn--quiet" href="/arcade">
                 Back to the arcade
               </Link>

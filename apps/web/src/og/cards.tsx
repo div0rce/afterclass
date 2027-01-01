@@ -8,10 +8,13 @@ import { join } from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
 import { ImageResponse } from 'next/og';
 import { rejectName } from '@quad/config';
-import { RIVAL_CELLS, WORDMARK_CELLS, fryThief } from '@/platform/covers';
+import { RIVAL_CELLS, WORDMARK_CELLS, busDoors, campfire, fryThief, peeker, pineTree } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
 import { identicon } from './mark';
+import { house } from '@quad/core';
+import { PICTURE } from '@/platform/club-art';
+import { HouseFront } from '@/platform/house-art';
 import { BracketTree, blankField } from '@/platform/bracket-art';
 import { heartHalves } from '@/platform/valentine-art';
 import { ROOMS } from '@/platform/rooms';
@@ -218,6 +221,83 @@ export function squirrelsCard(): ReactElement {
         {fryThief()}
       </svg>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 50, top: 18, fontSize: 145, lineHeight: 1, letterSpacing: -4, color: INK }}>SQUIRRELS</div>
+    </div>
+  );
+}
+
+/** Eyes Down's link preview: its name, and somebody looking over the top of their paper at yours. */
+export function examCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: ROOMS.exam.color, position: 'relative' }}>
+      <svg width={520} height={500} viewBox="30 92 240 230.8" style={{ position: 'absolute', left: 640, top: 130 }}>
+        {peeker()}
+        <path d="M34 290H266V420H34Z" fill={PAPER} stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+        {[74, 98, 122, 172, 196, 220].map((x) => (
+          <rect key={x} x={x} y="272" width="22" height="40" rx="11" fill="#e3ad7f" stroke={INK} strokeWidth="5" />
+        ))}
+      </svg>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 150, fontSize: 162, lineHeight: 1, letterSpacing: -6, color: INK }}>EYES</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 318, fontSize: 142, lineHeight: 1, letterSpacing: -6, color: INK }}>DOWN</div>
+    </div>
+  );
+}
+
+/** Last Bus's link preview: its name on the sign, and somebody in the doors. */
+export function busCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#d8402c', position: 'relative' }}>
+      <svg width={600} height={600} viewBox="-20 108 340 314" preserveAspectRatio="xMidYMin slice" style={{ position: 'absolute', left: 300, top: 214 }}>
+        {busDoors()}
+      </svg>
+      <div style={{ display: 'flex', position: 'absolute', left: 50, top: 36, width: 1100, height: 180, alignItems: 'center', justifyContent: 'center', borderRadius: 24, background: '#06070f' }}>
+        <div style={{ ...display, display: 'flex', fontSize: 150, lineHeight: 1, letterSpacing: -4, color: ROOMS.bus.color }}>LAST BUS</div>
+      </div>
+    </div>
+  );
+}
+
+/** Common Ground's link preview: its name over two fires in one wood, one of them nearly out. */
+export function groundCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#1c3350', position: 'relative' }}>
+      <svg width={1200} height={630} viewBox="0 0 1200 630" style={{ position: 'absolute', left: 0, top: 0 }}>
+        {[560, 690, 800, 920, 1010].map((x, i) => pineTree(x, 470 + (i % 2) * 14, x < 790 ? 0.8 : 1.05 + (i % 3) * 0.12, '#234a55'))}
+        {pineTree(440, 500, 0.95, '#2b6b4a')}
+        {pineTree(1130, 500, 1.4, '#2b6b4a')}
+        <path d="M0 460C300 424 900 424 1200 460V630H0Z" fill="#2f5d46" />
+        <path d="M0 570C300 528 900 528 1200 564V630H0Z" fill="#6b5340" />
+        {campfire(930, 500, 0.72, 0.6)}
+        {campfire(640, 556, 1.5)}
+      </svg>
+      <div style={{ ...display, display: 'flex', flexDirection: 'column', position: 'absolute', left: 48, top: 40, fontSize: 132, lineHeight: 0.95, letterSpacing: -5, color: PAPER }}>
+        <div>COMMON</div>
+        <div>GROUND</div>
+      </div>
+    </div>
+  );
+}
+
+/** Not on the List's link preview: a house party at night, and its name on the lawn. */
+export function listCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#16204a', position: 'relative' }}>
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 440, width: 1200, height: 190, background: '#2c6b45' }} />
+      <div style={{ display: 'flex', position: 'absolute', left: 290, top: 158 }}>{HouseFront({ id: house.HOUSES[0]!.id, width: 620 })}</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 30, fontSize: 103, lineHeight: 1, letterSpacing: -4, color: ROOMS.list.color }}>NOT ON THE LIST</div>
+    </div>
+  );
+}
+
+/** What's on's link preview: its name over a row of event posters. No club and no event: those are a campus's. */
+export function whatsOnCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: ROOMS['whats-on'].color, position: 'relative' }}>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 40, fontSize: 148, lineHeight: 1, letterSpacing: -6, color: INK }}>WHAT’S ON</div>
+      {(['food', 'music', 'sport', 'film'] as const).map((id, i) => (
+        <div key={id} style={{ display: 'flex', position: 'absolute', left: 52 + i * 280, top: 250, width: 256, height: 256, borderRadius: 28, border: `8px solid ${INK}`, background: PICTURE[id].color, transform: `rotate(${[-4, 3, -2, 5][i]}deg)`, alignItems: 'center', justifyContent: 'center' }}>
+          <svg width={220} height={213} viewBox="0 0 120 116">{PICTURE[id].art}</svg>
+        </div>
+      ))}
     </div>
   );
 }

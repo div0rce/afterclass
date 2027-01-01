@@ -6,7 +6,7 @@ import { room as rules, type art } from '@quad/core';
 import { Pixels, paths, runs } from './pixels';
 import { corkArt, windowArt } from './room-fixed';
 import { Beam, HOUR, Hour, Shades, WallShades, beamOf, between, panes, round, type Cast } from './room-light';
-import { Scene, WindowView } from './room-scene';
+import { Scene, WindowView, sizeKept } from './room-scene';
 
 const LIGHTS: readonly rules.Light[] = ['dawn', 'day', 'dusk', 'night'];
 const SEASONS: readonly rules.Season[] = ['winter', 'spring', 'summer', 'fall'];
@@ -227,5 +227,16 @@ describe('the light in the room being played', () => {
 
   it('comes on while the owner has something in hand', () => {
     expect(renderToStaticMarkup(<Scene view={view()} lit />)).toMatch(/class="rm-hour" data-off/);
+  });
+});
+
+describe('a room as a picture on a page', () => {
+  it('is drawn again at a new size, and kept as it is while its box has none', () => {
+    const phone = { w: 358, h: 320 };
+    expect(sizeKept(null, phone)).toEqual(phone);
+    expect(sizeKept(phone, { w: 430, h: 353 })).toEqual({ w: 430, h: 353 });
+    expect(sizeKept(phone, { w: 0, h: 280 })).toBe(phone);
+    expect(sizeKept(phone, { w: 358, h: 0 })).toBe(phone);
+    expect(sizeKept(null, { w: 0, h: 0 })).toBeNull();
   });
 });

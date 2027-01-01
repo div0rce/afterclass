@@ -44,12 +44,24 @@ The games and the player-facing systems around them.
 - [MOMENTS.md](MOMENTS.md): Playable Moments (what a finished game leaves for the next player: the contract every game shares, the hook, who is shown what)
 - [CHARACTER.md](CHARACTER.md): Characters (the person every player styles: the picks, the art, the maker, the icons put away)
 - [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
+- [HOUSEHOLD.md](HOUSEHOLD.md): Household (roommates who said yes: one chore list, one shopping list, who paid what, and a room they share)
 - [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
 - [BLACKOUT.md](BLACKOUT.md): Blackout (launch week's event: dark halls, lit by whoever shows up that day)
-- [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, then one match; the pairing engine, what a match sees, and when it is deleted)
+- [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, one of them a date on the campus bus, then one match; the pairing engine, what a match sees, and when it is deleted)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
 - [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
 - [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
+- [RUNS.md](RUNS.md): Solo Runs (the seed, the log, the server's own replay, boards)
+- [EYES_DOWN.md](EYES_DOWN.md): Eyes Down (cheat four exams without getting caught: a solo game scored as a GPA)
+- [LAST_BUS.md](LAST_BUS.md): Last Bus (shove through the crowd before the doors shut: the first solo game)
+- [PARTY.md](PARTY.md): Party Rooms (several phones join one room by its code)
+- [KITCHEN.md](KITCHEN.md): Order Up (the first party room game: one kitchen, every phone a station)
+- [PASSBACK.md](PASSBACK.md): Pass It Back (the exam the room cheats on together, with secret roles)
+- [SPACEBUS.md](SPACEBUS.md): Space Bus (one sky, and every phone is a window on it)
+- [GROUND.md](GROUND.md): Common Ground (two strangers, one camp: promise first, find out after)
+- [HOUSE.md](HOUSE.md): Not on the List (talk your way into the party: five spots, three ways, a house that guesses)
+- [CLUBS.md](CLUBS.md): Clubs, What's On, the Hall Race and Top Played (crews staff checked, their events, and a campus's own arcade)
+- [DEADLINE.md](DEADLINE.md): Drunk Deadline (two arms, one head, one assignment: a solo game for players who are 18 or over)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
@@ -158,4 +170,12 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0044-the-list-of-hooks.md](adr/0044-the-list-of-hooks.md): ADR-0044: The List of Hooks, and the Check Behind It
 - [0045-the-brain.md](adr/0045-the-brain.md): ADR-0045: The Brain: Every Homepage Move Scored in Cents over Thirty Days
 - [0047-head-to-head-games.md](adr/0047-head-to-head-games.md): ADR-0047: Head-to-Head Games: a Computer That Matches You and Says So, and No Fixed Results
+- [0048-solo-runs.md](adr/0048-solo-runs.md): ADR-0048: Solo Runs: the Server Plays the Run Again
+- [0051-party-rooms.md](adr/0051-party-rooms.md): ADR-0051: Party Rooms: Several Phones Join One Room by Its Code
+- [0052-passback-and-space-bus.md](adr/0052-passback-and-space-bus.md): ADR-0052: Pass It Back and Space Bus: Secrets on Phones in the Open, and One Sky over Many
+- [0055-the-household.md](adr/0055-the-household.md): ADR-0055: The Household: Roommates Who Said Yes, No Blame, No Money Moved
+- [0056-houses-clubs-and-the-hall-race.md](adr/0056-houses-clubs-and-the-hall-race.md): ADR-0056: Houses, Clubs and the Hall Race: Nobody Listed, and a House That Never Sees Your Pick
+- [0050-games-for-adults.md](adr/0050-games-for-adults.md): ADR-0050: Games for Adults: Shown to Nobody Who Hasn't Said 18 or Over
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves
+- [0054-the-date-on-the-bus.md](adr/0054-the-date-on-the-bus.md): ADR-0054: The Date on the Bus: One Story, Two Seats, and Only the First Ride Counts
+- [0053-common-ground.md](adr/0053-common-ground.md): ADR-0053: Common Ground: the Promise Comes before the Options, and a Day Is a Turn

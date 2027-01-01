@@ -40,6 +40,7 @@ model Tenant {
   rpsTournaments    RpsTournament[]
   suggestions       ModerationSuggestion[]
   reportViews       ReportView[]
+  partyRooms        PartyRoom[]
   dailyPrompts      DailyPrompt[]
   dailyDays         DailyDay[]
   dailyRuns         DailyRun[]
@@ -56,6 +57,7 @@ model Tenant {
   passes Pass[]
   winbacks     Winback[]
   rooms        Room[]
+  households   Household[]
   quickMatches QuickMatch[]
   moments      Moment[]
   campusBrackets     CampusBracket[]
@@ -68,6 +70,13 @@ model Tenant {
   valentineResults   ValentineResult[]
   duelRatings        DuelRating[]
   duelMatches        DuelMatch[]
+  soloRuns           SoloRun[]
+  groundLives        GroundLife[]
+  groundCamps        GroundCamp[]
+  houseRuns          HouseRun[]
+  houseMarks         HouseMark[]
+  clubEvents         ClubEvent[]
+  hallCounts         HallCount[]
 }
 
 model User {
@@ -179,6 +188,16 @@ model User {
   passingCodes      PassingCode[]
   passesLow         Pass[]               @relation("passLow")
   passesHigh        Pass[]               @relation("passHigh")
+  household          HouseholdMember?
+  householdInvites   HouseholdInvite[]   @relation("householdInvited")
+  householdInvited   HouseholdInvite[]   @relation("householdInviter")
+  householdTurns     HouseholdTurn[]     @relation("householdTurnOf")
+  householdSwaps     HouseholdTurn[]     @relation("householdSwapBy")
+  householdHelps     HouseholdHelper[]
+  householdGroceries HouseholdGrocery[]
+  householdPaid      HouseholdCost[]     @relation("householdPaidBy")
+  householdNoted     HouseholdCost[]     @relation("householdAddedBy")
+  householdShares    HouseholdShare[]
   rooms             Room[]
   roomStamps        RoomStamp[]
   roomFloors        RoomFloor[]          @relation("roomFloorOwner")
@@ -191,6 +210,12 @@ model User {
   moments           Moment[]
   momentTries       MomentTry[]
   blackoutSides      BlackoutSide[]
+  houseRuns          HouseRun[]           @relation("houseVisitor")
+  houseDoors         HouseRun[]           @relation("houseGuard")
+  houseMarks         HouseMark[]
+  clubEvents         ClubEvent[]
+  clubReplies        ClubReply[]
+  hallCounts         HallCount[]
   campusBracketVotes CampusBracketVote[]
   valentineEntry     ValentineEntry[]
   valentineAnswers   ValentineAnswer[]
@@ -245,11 +270,16 @@ model User {
   decisions         Decision[]
   exposures         ExperimentExposure[]
   rpsEntries        RpsEntry[]
+  partyMembers      PartyMember[]
   rpsSeatsA         RpsMatch[]           @relation("rpsSeatA")
   rpsSeatsB         RpsMatch[]           @relation("rpsSeatB")
   duelRatings       DuelRating[]
   duelSeatsA        DuelMatch[]          @relation("duelSeatA")
   duelSeatsB        DuelMatch[]          @relation("duelSeatB")
+  soloRuns          SoloRun[]
+  groundLife        GroundLife?
+  groundSeatsA      GroundCamp[]         @relation("groundSeatA")
+  groundSeatsB      GroundCamp[]         @relation("groundSeatB")
   rpsPredictions    RpsPrediction[]
   dailyRuns         DailyRun[]
   dailyVotes        DailyVote[]
@@ -452,6 +482,12 @@ model Guild {
   status          String   @default("active") // active | suspended | disbanded
   // What officers may do, set by the owner: { invite, approve, kick, edit }. null = the defaults.
   permissions     Json?
+  // Staff checked it is real (docs/CLUBS.md): crew | club | house. `kind_asked` is what its officers asked for and
+  // nobody has decided yet. `door_open`: a house whose officers let visitors try its door in Not on the List.
+  kind            String    @default("crew")
+  kindAsked       String?   @map("kind_asked")
+  kindAskedAt     DateTime? @map("kind_asked_at")
+  doorOpen        Boolean   @default(false) @map("door_open")
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   createdBy User              @relation("guildCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
@@ -462,6 +498,8 @@ model Guild {
   events    GuildEvent[]
   entries   EventEntry[]
   weeks     GuildWeek[]
+  clubEvents ClubEvent[]
+  houseRuns  HouseRun[]
 
   @@unique([tenantId, slug])
   @@unique([tenantId, tag])
@@ -1291,6 +1329,7 @@ model InventoryItem {
   item     Item           @relation(fields: [itemId], references: [id], onDelete: Restrict)
   equipped EquippedItem[]
   placed   RoomPlacement[]
+  shared   HouseholdPiece[]
 
   @@unique([userId, itemId])
   @@map("inventory_items")
@@ -3278,4 +3317,474 @@ model DuelMatch {
   @@index([seatA, finishedAt])
   @@index([seatB, finishedAt])
   @@map("duel_matches")
+}
+
+// Solo games (docs/RUNS.md). A row is one run: dealt with a seed, and finished once with the touches it
+// was played with and the score the server read off its own replay. The touches are dropped after a
+// week; the score stays, because the boards are read from these rows.
+model SoloRun {
+  id       String    @id @default(cuid())
+  tenantId String    @map("tenant_id")
+  userId   String    @map("user_id")
+  game     String
+  seed     BigInt
+  version  Int
+  beganAt  DateTime  @map("began_at")
+  endedAt  DateTime? @map("ended_at")
+  // The campus day it ended on, which is the day it counts for.
+  day      String?
+  score    Int?
+  ticks    Int?
+  log      Json?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, game, day, score])
+  @@index([userId, game, score])
+  @@index([beganAt])
+  @@map("solo_runs")
+}
+
+// Party rooms (docs/PARTY.md): several phones in one place join one room by its code. A room's truth
+// is its member rows plus `state` (who hosts, who was removed, the game being played and how the last
+// one ended), changed only under the room's row lock by @quad/core `party`. A code belongs to one open
+// room at a time (a partial unique index the migration adds); a closed room keeps its row and frees it.
+model PartyRoom {
+  id         String    @id @default(cuid())
+  tenantId   String    @map("tenant_id")
+  code       String
+  state      Json      @default("{}")
+  seq        Int       @default(0)
+  deadlineAt DateTime? @map("deadline_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  touchedAt  DateTime  @default(now()) @map("touched_at")
+  closedAt   DateTime? @map("closed_at")
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  members PartyMember[]
+
+  @@index([code])
+  @@index([closedAt, deadlineAt])
+  @@index([closedAt, touchedAt])
+  @@map("party_rooms")
+}
+
+model PartyMember {
+  roomId   String   @map("room_id")
+  userId   String   @map("user_id")
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  room PartyRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, userId])
+  @@index([userId])
+  @@map("party_members")
+}
+
+// The household (docs/HOUSEHOLD.md): two to eight people who live together and each said yes. The list
+// keeps its own week, seven days from the day it was made (`madeOn`, a campus day). Gone, with all below
+// it, when the last of them leaves.
+model Household {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  createdAt   DateTime  @map("created_at")
+  madeOn      String?   @map("made_on") // the day the list was made, YYYY-MM-DD. Null: no list yet
+  dealtWeek   Int?      @map("dealt_week") // the last of its weeks whose turns were handed out
+  // The group buff: until when, how much, and which week earned it, so a week earns it once.
+  buffUntil   DateTime? @map("buff_until")
+  buffPercent Int       @default(0) @map("buff_percent")
+  buffWeek    Int?      @map("buff_week")
+  // When the third chore was done, if that was in the list's first week: counted once.
+  threeAt     DateTime? @map("three_at")
+
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  members   HouseholdMember[]
+  invites   HouseholdInvite[]
+  chores    HouseholdChore[]
+  turns     HouseholdTurn[]
+  groceries HouseholdGrocery[]
+  costs     HouseholdCost[]
+  jars      HouseholdJar[]
+
+  @@index([tenantId])
+  @@map("households")
+}
+
+// Who lives there. The player is the key, so nobody lives in two. What leaves with them hangs on this
+// row: their photos, their thumbs and their things in the shared room go when it does.
+model HouseholdMember {
+  userId      String   @id @map("user_id")
+  householdId String   @map("household_id")
+  joinedAt    DateTime @map("joined_at")
+  buffRest    Int      @default(0) @map("buff_rest") // hundredths of a ticket the buff still owes them
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  household Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  photos    HouseholdPhoto[]
+  thumbs    HouseholdThumb[]
+  pieces    HouseholdPiece[]
+
+  @@index([householdId])
+  @@map("household_members")
+}
+
+model HouseholdInvite {
+  householdId String    @map("household_id")
+  userId      String    @map("user_id")
+  byUserId    String    @map("by_user_id")
+  createdAt   DateTime  @map("created_at")
+  declinedAt  DateTime? @map("declined_at")
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user      User      @relation("householdInvited", fields: [userId], references: [id], onDelete: Cascade)
+  by        User      @relation("householdInviter", fields: [byUserId], references: [id], onDelete: Cascade)
+
+  @@id([householdId, userId])
+  @@index([userId])
+  @@index([byUserId])
+  @@map("household_invites")
+}
+
+// A chore on the list: it comes round once a week, on `weekday` (0 is Sunday).
+model HouseholdChore {
+  id          String   @id @default(cuid())
+  householdId String   @map("household_id")
+  common      String? // one of the eight common chores, for its drawing. Null: the household typed it
+  name        String
+  weekday     Int
+  position    Int
+  createdAt   DateTime @map("created_at")
+
+  household Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  turns     HouseholdTurn[]
+
+  @@index([householdId])
+  @@map("household_chores")
+}
+
+// A chore on one day it came round: whose turn it was and whether it was done. One per name and day, so
+// a chore taken off the list and put back does not come round, and pay, twice on one day.
+model HouseholdTurn {
+  id          String    @id @default(cuid())
+  householdId String    @map("household_id")
+  choreId     String?   @map("chore_id")
+  common      String?
+  name        String
+  nameKey     String    @map("name_key")
+  week        Int
+  day         String // the campus day, YYYY-MM-DD
+  position    Int
+  userId      String?   @map("user_id") // whose turn
+  doneAt      DateTime? @map("done_at")
+  // A roommate asked to trade their turn `swapForId` for this one.
+  swapForId   String?   @map("swap_for_id")
+  swapById    String?   @map("swap_by_id")
+
+  household Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  chore     HouseholdChore?   @relation(fields: [choreId], references: [id], onDelete: SetNull)
+  user      User?             @relation("householdTurnOf", fields: [userId], references: [id], onDelete: SetNull)
+  swapBy    User?             @relation("householdSwapBy", fields: [swapById], references: [id], onDelete: SetNull)
+  helpers   HouseholdHelper[]
+  photo     HouseholdPhoto?
+
+  @@unique([householdId, day, nameKey])
+  @@index([householdId, week])
+  @@index([choreId])
+  @@index([userId])
+  @@index([swapById])
+  @@map("household_turns")
+}
+
+model HouseholdHelper {
+  turnId String @map("turn_id")
+  userId String @map("user_id")
+
+  turn HouseholdTurn @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([turnId, userId])
+  @@index([userId])
+  @@map("household_helpers")
+}
+
+// A photo of a finished chore: the picture alone, with nothing the phone wrote beside it, read by the
+// household only and deleted seven days after it was taken.
+model HouseholdPhoto {
+  id      String   @id @default(cuid())
+  turnId  String   @unique @map("turn_id")
+  userId  String   @map("user_id")
+  bytes   Bytes
+  takenAt DateTime @map("taken_at")
+  says    String? // clean | joke: what the checker on our own server made of it
+
+  turn   HouseholdTurn    @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  member HouseholdMember  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  thumbs HouseholdThumb[]
+
+  @@index([userId])
+  @@index([takenAt])
+  @@map("household_photos")
+}
+
+model HouseholdThumb {
+  photoId String @map("photo_id")
+  userId  String @map("user_id")
+
+  photo  HouseholdPhoto  @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  member HouseholdMember @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@id([photoId, userId])
+  @@index([userId])
+  @@map("household_thumbs")
+}
+
+model HouseholdGrocery {
+  id          String    @id @default(cuid())
+  householdId String    @map("household_id")
+  userId      String    @map("user_id")
+  name        String
+  addedAt     DateTime  @map("added_at")
+  gotAt       DateTime? @map("got_at")
+  gotOn       String?   @map("got_on") // the campus day it was ticked off
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, gotAt])
+  @@index([userId])
+  @@map("household_groceries")
+}
+
+// What somebody paid for the household, or paid back to a roommate (no jar). Afterclass moves none of
+// it. `key` is the page's own, so a tap sent twice is written once.
+model HouseholdCost {
+  id          String   @id @default(cuid())
+  householdId String   @map("household_id")
+  paidById    String   @map("paid_by_id")
+  addedById   String?  @map("added_by_id")
+  what        String
+  jar         String? // food | bills | fun. Null: a payment back
+  cents       Int
+  day         String // the campus day, YYYY-MM-DD
+  key         String
+  createdAt   DateTime @map("created_at")
+
+  household Household        @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  paidBy    User             @relation("householdPaidBy", fields: [paidById], references: [id], onDelete: Cascade)
+  addedBy   User?            @relation("householdAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+  shares    HouseholdShare[]
+
+  @@unique([householdId, key])
+  @@index([householdId, day])
+  @@index([paidById])
+  @@index([addedById])
+  @@map("household_costs")
+}
+
+model HouseholdShare {
+  costId String @map("cost_id")
+  userId String @map("user_id")
+  cents  Int
+
+  cost HouseholdCost @relation(fields: [costId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([costId, userId])
+  @@index([userId])
+  @@map("household_shares")
+}
+
+// What a month is budgeted for, in cents.
+model HouseholdJar {
+  householdId String @map("household_id")
+  jar         String // food | bills | fun
+  cents       Int
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@id([householdId, jar])
+  @@map("household_jars")
+}
+
+// A roommate's own thing in the shared room, or the floor or wallpaper they laid (`surface` floor-cover
+// or wall-cover). It goes when they move out, and when it leaves their inventory.
+model HouseholdPiece {
+  userId   String   @map("user_id")
+  itemId   String   @map("item_id")
+  surface  String // floor | wall | board | floor-cover | wall-cover
+  x        Int
+  y        Int
+  subX     Int      @default(0) @map("sub_x") @db.SmallInt
+  subY     Int      @default(0) @map("sub_y") @db.SmallInt
+  turn     Int      @default(0) @db.SmallInt
+  placedAt DateTime @map("placed_at")
+
+  member HouseholdMember @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  owned  InventoryItem   @relation(fields: [userId, itemId], references: [userId, itemId], onDelete: Cascade)
+
+  @@id([userId, itemId])
+  @@map("household_pieces")
+}
+
+// Common Ground (docs/GROUND.md). A life is one player's place in the game: what they carry between
+// camps, where they are now, and the best number they ever reached, which stays when a run is deleted.
+model GroundLife {
+  userId       String    @id @map("user_id")
+  tenantId     String    @map("tenant_id")
+  // idle, waiting (looking for a partner), camp, over (looking at how it ended)
+  status       String    @default("idle")
+  campId       String?   @map("camp_id")
+  // One id for a whole run, from the first morning to the last night, whoever it is spent with.
+  runId        String?   @map("run_id")
+  // What a run that is still going carries to the next camp. Null: the next one starts from nothing.
+  pack         Json?
+  // How the last camp ended for this player.
+  ending       Json?
+  best         Int       @default(0)
+  waitingSince DateTime? @map("waiting_since")
+  // When they last asked, while they were looking.
+  seenAt       DateTime? @map("seen_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, waitingSince])
+  @@index([status, updatedAt])
+  @@map("ground_lives")
+}
+
+// Two players, or one and the computer: a seat with nobody in it is the computer's.
+model GroundCamp {
+  id        String    @id @default(cuid())
+  tenantId  String    @map("tenant_id")
+  seatA     String?   @map("seat_a")
+  seatB     String?   @map("seat_b")
+  state     Json
+  startedAt DateTime  @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userA  User?       @relation("groundSeatA", fields: [seatA], references: [id], onDelete: SetNull)
+  userB  User?       @relation("groundSeatB", fields: [seatB], references: [id], onDelete: SetNull)
+  days   GroundDay[]
+
+  @@index([seatA])
+  @@index([seatB])
+  @@index([endedAt])
+  @@map("ground_camps")
+}
+
+// One finished day of a camp: what each of the two was asked, said, was offered and did.
+model GroundDay {
+  campId String @map("camp_id")
+  day    Int
+  record Json
+
+  camp GroundCamp @relation(fields: [campId], references: [id], onDelete: Cascade)
+
+  @@id([campId, day])
+  @@map("ground_days")
+}
+
+// Not on the List (docs/HOUSE.md). One visitor's walk through one house, as the rules keep it. `house` is a
+// made-up house's id, or `crew:<guild id>` for a real one that switched its door on. Deleted after 30 days.
+model HouseRun {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  userId      String    @map("user_id")
+  house       String
+  guildId     String?   @map("guild_id")
+  // The member who has the door. Null: the Computer, or nobody yet.
+  guardUserId String?   @map("guard_user_id")
+  run         Json
+  // When its phase ends by itself. Null once it is over.
+  byAt        DateTime? @map("by_at")
+  startedAt   DateTime  @map("started_at")
+  endedAt     DateTime? @map("ended_at")
+  result      String? // in | caught | slow
+  score       Int?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation("houseVisitor", fields: [userId], references: [id], onDelete: Cascade)
+  guard  User?  @relation("houseGuard", fields: [guardUserId], references: [id], onDelete: SetNull)
+  guild  Guild? @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, house, endedAt])
+  @@index([guildId, endedAt])
+  @@index([guardUserId, endedAt])
+  @@index([endedAt])
+  @@map("house_runs")
+}
+
+// How one player stands with one house: tries since they last got in, and their best.
+model HouseMark {
+  userId   String  @map("user_id")
+  house    String
+  tenantId String  @map("tenant_id")
+  tries    Int     @default(0)
+  best     Int     @default(0)
+  // The last try got in: the next one counts from one again.
+  gotIn    Boolean @default(false) @map("got_in")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, house])
+  @@map("house_marks")
+}
+
+// What a club or a house has on (docs/CLUBS.md). `picture` is one of our own drawings by name.
+model ClubEvent {
+  id              String   @id @default(cuid())
+  tenantId        String   @map("tenant_id")
+  guildId         String   @map("guild_id")
+  createdByUserId String   @map("created_by_user_id")
+  title           String
+  place           String
+  startsAt        DateTime @map("starts_at")
+  picture         String
+  status          String   @default("live") // live | cancelled (the club) | removed (staff)
+  createdAt       DateTime @map("created_at")
+
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  guild     Guild       @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdBy User        @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  replies   ClubReply[]
+
+  @@index([tenantId, startsAt])
+  @@index([guildId, startsAt])
+  @@map("club_events")
+}
+
+// Who said Going. Only the number is ever shown. Deleted 30 days after the event.
+model ClubReply {
+  eventId String   @map("event_id")
+  userId  String   @map("user_id")
+  at      DateTime
+
+  event ClubEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+  @@index([userId])
+  @@map("club_replies")
+}
+
+// A player who chose to count for their hall in one semester's race (ADR-0056). The hall itself is read from
+// the account when the board is added up, never copied here. Deleted with the race's result.
+model HallCount {
+  userId   String   @map("user_id")
+  firstDay String   @map("first_day")
+  tenantId String   @map("tenant_id")
+  at       DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, firstDay])
+  @@index([tenantId, firstDay])
+  @@map("hall_counts")
 }

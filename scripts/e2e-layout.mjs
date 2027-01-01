@@ -74,6 +74,7 @@ const PARTS = {
   '/guilds/[slug]': ['no-such-guild'],
   '/schools/[slug]': ['no-such-school'],
   '/rps/[id]': ['no-such-bracket'],
+  '/party/[code]': ['ZZZZ'],
   '/ambassadors/certificate/[term]': ['f26'],
   '/archives/[term]': ['f26'],
   '/archives/[term]/replay': ['f26'],
@@ -190,20 +191,29 @@ function arcadeProblems({ note = null, top = 'QUAD' } = {}) {
   }
 
   // The shelf: full rows of covers that are all one size, and neither tiny nor huge.
-  const covers = all('.ac-shelf .ac-cover').map(box);
-  if (covers.length < 4 || covers.length % 2 === 1) problems.push(`the shelf holds ${covers.length} covers: it should be an even number, four or more`);
+  // Past eight the rest stand under the stage and the shelf, in rows of their own across the page.
+  const beside = one('.ac-shelf:not(.ac-shelf--more)');
+  const under = one('.ac-shelf--more');
+  const covers = all('.ac-cover', beside).map(box);
+  const more = under ? all('.ac-cover', under).map(box) : [];
+  if (covers.length < 4 || covers.length > 8 || covers.length % 2 === 1) problems.push(`the shelf holds ${covers.length} covers: it should be an even number, four to eight`);
+  const across = new Map();
+  for (const c of more) across.set(Math.round(c.top), (across.get(Math.round(c.top)) ?? 0) + 1);
+  if (new Set(across.values()).size > 1) problems.push(`the rows under the shelf hold ${[...across.values()].join(', ')} covers: one is short`);
+  if (more.length > 0 && Math.max(...more.map((c) => c.width)) - Math.min(...more.map((c) => c.width)) > 1) problems.push('the covers under the shelf are not all one size');
+  if (under && box(under).top < Math.max(box(beside).bottom, one('.ar-lead') ? box(one('.ar-lead')).bottom : 0)) problems.push('the rows under the shelf start beside the stage');
   const rows = new Map();
   for (const c of covers) rows.set(Math.round(c.top), (rows.get(Math.round(c.top)) ?? 0) + 1);
   if (new Set(rows.values()).size > 1) problems.push(`the shelf's rows hold ${[...rows.values()].join(', ')} covers: one is short`);
   if (window.innerWidth > 620 && rows.size !== 2 && hero) problems.push(`the shelf stands in ${rows.size} rows past a phone's width: it should be two`);
-  const widths = covers.map((c) => c.width);
-  if (Math.max(...widths) - Math.min(...widths) > 1) problems.push('the covers are not all one size');
+  if (Math.max(...covers.map((c) => c.width)) - Math.min(...covers.map((c) => c.width)) > 1) problems.push('the covers are not all one size');
+  const widths = [...covers, ...more].map((c) => c.width);
   if (Math.min(...widths) < 110) problems.push(`a cover is only ${Math.round(Math.min(...widths))}px wide`);
   if (Math.max(...widths) > 240) problems.push(`a cover is ${Math.round(Math.max(...widths))}px wide: too big`);
   // A tall card beside the shelf must never pull its two rows apart.
   if (rows.size === 2 && covers.length > 0) {
     const [first, second] = [...rows.keys()].sort((a, b) => a - b);
-    const ends = all('.ac-shelf .ac-game').filter((g) => Math.round(box(one('.ac-cover', g)).top) === first).map((g) => box(g).bottom);
+    const ends = all('.ac-game', beside).filter((g) => Math.round(box(one('.ac-cover', g)).top) === first).map((g) => box(g).bottom);
     const apart = second - Math.max(...ends);
     if (apart > covers[0].height / 2) problems.push(`the shelf's two rows stand ${Math.round(apart)}px apart`);
   }
@@ -222,14 +232,14 @@ function arcadeProblems({ note = null, top = 'QUAD' } = {}) {
   // Quad's mural can be any height, so the column it stands in is never shorter than the shelf beside it.
   const mural = one('.ac-hero[data-art="mural"]');
   if (wide && mural) {
-    const short = box(one('.ac-shelf')).bottom - box(one('.ar-lead')).bottom;
+    const short = box(beside).bottom - box(one('.ar-lead')).bottom;
     if (Math.abs(short) > 2) problems.push(`the stage's column ends ${Math.round(short)}px above the shelf's`);
   }
 
   // A laptop: the stage, the line under it and both rows of covers, with their words, in one view.
   // (The Quad Pulse card takes a row of its own across the page, and the page is then taller by it.)
   if (wide && hero && !places) {
-    const ends = [box(hero).bottom, room ? box(room).bottom : 0, ...all('.ac-shelf .ac-game').map((g) => box(g).bottom)];
+    const ends = [box(hero).bottom, room ? box(room).bottom : 0, ...all('.ac-game', beside).map((g) => box(g).bottom)];
     const end = Math.max(...ends);
     if (end > window.innerHeight) problems.push(`the page's games end ${Math.round(end - window.innerHeight)}px below one ${window.innerWidth}x${window.innerHeight} view`);
   }

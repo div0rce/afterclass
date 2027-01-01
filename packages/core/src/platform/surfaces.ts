@@ -52,8 +52,14 @@ export const PAGE_SURFACES = [
   { id: 'bracket', route: '/bracket' },
   { id: 'blackout', route: '/blackout' },
   { id: 'squirrels', route: '/squirrels' },
+  { id: 'bus', route: '/bus' },
+  { id: 'exam', route: '/exam' },
+  { id: 'ground', route: '/ground' },
+  { id: 'deadline', route: '/deadline' },
   { id: 'valentine', route: '/valentine' },
   { id: 'rps.tournament', route: '/rps/[id]' },
+  { id: 'party', route: '/party' },
+  { id: 'party.room', route: '/party/[code]' },
   { id: 'schools', route: '/schools' },
   { id: 'school', route: '/schools/[slug]' },
   { id: 'schools.confirm', route: '/schools/confirm' },
@@ -78,7 +84,12 @@ export const PAGE_SURFACES = [
   { id: 'moderation', route: '/moderation' },
   { id: 'moderation.quad', route: '/moderation/quad' },
   { id: 'passing', route: '/passing' },
+  { id: 'household', route: '/home' },
+  { id: 'household.room', route: '/home/room' },
   { id: 'policy', route: '/policy' },
+  { id: 'list', route: '/list' },
+  { id: 'whats-on', route: '/whats-on' },
+  { id: 'desk.clubs', route: '/admin/clubs' },
 ] as const;
 
 /**

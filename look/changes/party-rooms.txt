@@ -1,0 +1,8 @@
+# Pregame: a room several phones join by a code, and Order Up, the first game in it (asked for Jan 1). With
+# both switched on the arcade's shelf gains its cover and a game for later makes room; the privacy page says what a
+# room keeps. With them off, as they ship, no page changes.
+/
+/arcade
+/party
+/party/*
+/privacy

@@ -9,11 +9,13 @@
 // ponytail: the whole board is ranked per request (one grouped query plus an in-memory sort), which
 // is fine to tens of thousands of scorers; past that, cache the ranked list per board for a few
 // seconds or move ranking into SQL.
-import type { FastifyPluginAsync } from 'fastify';
-import type { platform as contracts } from '@quad/core';
-import { currentGame, getGame, getTenantBySlug } from '@quad/config';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import { platform as contracts } from '@quad/core';
+import { currentGame, forAdults, getGame, getTenantBySlug } from '@quad/config';
+import { arcadeGameEnabled } from '@quad/config/games';
 import type { ScoreRow } from '@quad/db';
 import type { Platform } from './platform.js';
+import { fromApp, mayKnow } from './adults.js';
 import { campusZone } from './streaks.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireStaff, toCard, weekStart } from './http.js';
 import { ACHIEVEMENT_POINTS } from './achievements.js';
@@ -30,6 +32,8 @@ interface Board {
   readonly kind: 'players' | 'guilds';
   /** The one game this board counts. Absent for a platform-wide number. */
   readonly gameId?: () => string;
+  /** Absent for a board that is always there. A game nobody can play yet has none. */
+  readonly on?: () => boolean;
   readonly periods: readonly contracts.ScorePeriod[];
   readonly scopes: readonly contracts.ScoreScope[];
   /** Signed-out visitors may read the university scope. */
@@ -59,6 +63,14 @@ function playsBoard(gameId: string, id: string, name: string, unit: string, seas
   };
 }
 
+/** A solo game's best run a player, by campus week and all time (docs/RUNS.md §5). A game for adults has no public board. */
+function runBoard(gameId: string, name: string, unit = 'points'): Board {
+  return {
+    id: `${gameId}.best`, name, unit, kind: 'players', gameId: () => gameId, on: () => arcadeGameEnabled(gameId), periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: !forAdults(gameId),
+    scores: (platform, tenantId, period) => platform.repo.runs.bests(tenantId, gameId, period === 'week' ? weekStart(platform.now(), campusZone(tenantId)).toISOString().slice(0, 10) : null),
+  };
+}
+
 export const BOARDS: readonly Board[] = [
   playsBoard('quad', 'quad.placed', 'Pixels placed', 'pixels', quadSeason),
   {
@@ -68,6 +80,9 @@ export const BOARDS: readonly Board[] = [
       return canvasId ? platform.quad.countStanding(tenantId, canvasId) : [];
     },
   },
+  runBoard('bus', 'Last Bus'),
+  runBoard('exam', 'Eyes Down', contracts.GPA_UNIT),
+  runBoard('deadline', 'Drunk Deadline'),
   {
     id: 'points', name: 'Achievement points', unit: 'points', kind: 'players', periods: ['all'], scopes: PLAYER_SCOPES, public: false,
     scores: (platform, tenantId) => platform.repo.scores.points(tenantId, ACHIEVEMENT_POINTS),
@@ -103,14 +118,22 @@ export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
   const act = { preHandler: platform.limit('staff-act', 60, 60) };
 
   return async (app) => {
-    app.get('/api/v1/scores/boards', read, async (_request, reply) => {
-      return reply.send({ boards: BOARDS.map(describe) } satisfies contracts.ScoreBoardsResponse);
+    /** A board of a game that is off is not there, and one of a game for adults is not there for anyone who may not see the game (ADR-0050). */
+    const mayRead = async (request: FastifyRequest, board: Board): Promise<boolean> => {
+      if (board.on?.() === false) return false;
+      const game = board.gameId?.();
+      return !game || mayKnow(platform, game, { userId: request.account?.userId ?? null, inApp: fromApp(request) });
+    };
+
+    app.get('/api/v1/scores/boards', read, async (request, reply) => {
+      const may = await Promise.all(BOARDS.map((b) => mayRead(request, b)));
+      return reply.send({ boards: BOARDS.filter((_, i) => may[i]).map(describe) } satisfies contracts.ScoreBoardsResponse);
     });
 
     app.get('/api/v1/scores', read, async (request, reply) => {
       const q = query(request);
       const board = BOARDS.find((b) => b.id === q['board']);
-      if (!board) return fail(reply, request, 404, 'NOT_FOUND', 'No such board.');
+      if (!board || !(await mayRead(request, board))) return fail(reply, request, 404, 'NOT_FOUND', 'No such board.');
       const scope = (q['scope'] ?? 'university') as contracts.ScoreScope;
       const period = (q['period'] ?? board.periods[0]) as contracts.ScorePeriod;
       if (!board.scopes.includes(scope) || !board.periods.includes(period)) {

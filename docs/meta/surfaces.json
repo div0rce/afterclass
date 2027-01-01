@@ -476,6 +476,66 @@
       "note": "Squirrels, the first head-to-head game: the deck, the queue, a live match and its result (docs/SQUIRRELS.md). Shut until the game is on."
     },
     {
+      "id": "exam",
+      "kind": "page",
+      "route": "/exam",
+      "file": "apps/web/src/app/(platform)/exam/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Eyes Down, a solo game: the lobby with today's board, four exams and a GPA (docs/EYES_DOWN.md). Shut until the game is on."
+    },
+    {
+      "id": "bus",
+      "kind": "page",
+      "route": "/bus",
+      "file": "apps/web/src/app/(platform)/bus/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Last Bus, the first solo game: the lobby with today's board, a run and its result (docs/LAST_BUS.md). Shut until the game is on."
+    },
+    {
+      "id": "ground",
+      "kind": "page",
+      "route": "/ground",
+      "file": "apps/web/src/app/(platform)/ground/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Common Ground: the camp, the clearing, a day with one other player, and how it ended (docs/GROUND.md). Shut until the game is on."
+    },
+    {
+      "id": "list",
+      "kind": "page",
+      "route": "/list",
+      "file": "apps/web/src/app/(platform)/list/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Not on the List: the street of houses, a visit spot by spot, and the door for a real house's own members (docs/HOUSE.md). Shut until the game is on."
+    },
+    {
+      "id": "whats-on",
+      "kind": "page",
+      "route": "/whats-on",
+      "file": "apps/web/src/app/(platform)/whats-on/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "What clubs and houses have on, today first, and the hall race in the first week of a term (docs/CLUBS.md). Shut until an operator turns either part on."
+    },
+    {
+      "id": "deadline",
+      "kind": "page",
+      "route": "/deadline",
+      "file": "apps/web/src/app/(platform)/deadline/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Drunk Deadline, a solo game for players who said they are 18 or over: the door everybody else meets, the lobby, a round and its result (docs/DEADLINE.md). Shut until the game is on."
+    },
+    {
       "id": "valentine",
       "kind": "page",
       "route": "/valentine",
@@ -502,6 +562,26 @@
       "events": [
         "page_view"
       ]
+    },
+    {
+      "id": "party",
+      "kind": "page",
+      "route": "/party",
+      "file": "apps/web/src/app/(platform)/party/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Pregame: open a room or type a room's four-letter code (docs/PARTY.md). Shut until rooms are released."
+    },
+    {
+      "id": "party.room",
+      "kind": "page",
+      "route": "/party/[code]",
+      "file": "apps/web/src/app/(platform)/party/[code]/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "One room: its code and QR, the table with every phone in it, live (docs/PARTY.md), and the game being played in it (docs/KITCHEN.md, docs/PASSBACK.md, docs/SPACEBUS.md). A QR scan lands here. Shut until rooms are released."
     },
     {
       "id": "desk.daily",
@@ -920,6 +1000,24 @@
       "kind": "page",
       "route": "/passing",
       "file": "apps/web/src/app/(platform)/passing/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "household",
+      "kind": "page",
+      "route": "/home",
+      "file": "apps/web/src/app/(platform)/home/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "household.room",
+      "kind": "page",
+      "route": "/home/room",
+      "file": "apps/web/src/app/(platform)/home/room/page.tsx",
       "events": [
         "page_view"
       ]

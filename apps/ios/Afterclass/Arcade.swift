@@ -136,6 +136,11 @@ struct ArcadeFront: View {
             .padding(.bottom, 18)
             .id("shelf")
         shelf(page.shelf.filter { Drawing.has("cover.\($0.cover)") })
+        if let played = floor.played {
+            let row = played.row(on: page)
+            if !row.isEmpty { MostPlayed(row: row, play: go).padding(.top, 40) }
+            if played.whatsOn { WhatsOnKey { go("/whats-on") }.padding(.top, 28) }
+        }
         if let rivalry = floor.rivalry, rivalry.campuses.count > 1 {
             Standing(rivalry: rivalry).padding(.top, 40).onAppear { Views.count("card.rivalry") }
         }
@@ -587,6 +592,70 @@ private struct ShelfCover: View {
             .rotationEffect(.degrees(playing ? -1.2 : 0))
             .offset(x: playing ? -5 : 0, y: playing ? -6 : 0)
             .animation(still ? nil : .spring(duration: 0.3, bounce: 0.4), value: playing)
+    }
+}
+
+/// The arcade's own covers in the order of how many different people played each this week.
+private struct MostPlayed: View {
+    let row: [TopPlayed.Row]
+    let play: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Top played this week").font(Look.text(.title3, .heavy)).foregroundStyle(Look.paper).accessibilityAddTraits(.isHeader).padding(.horizontal, 16)
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(row) { game in
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let url = game.url {
+                                Button { play(url) } label: { cover(game) }.buttonStyle(Dip()).accessibilityLabel("Play \(game.name)")
+                            } else {
+                                cover(game).accessibilityElement().accessibilityLabel(game.name)
+                            }
+                            Text("\(game.players.said) played").font(Look.text(.subheadline, .bold)).foregroundStyle(Look.dim)
+                        }
+                        .frame(width: 140)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func cover(_ game: TopPlayed.Row) -> some View {
+        Group {
+            if game.id == "daily" {
+                // It has a band of its own over the page and no cover: its crowd under its name.
+                Color(hex: Art.room("daily").color)
+                    .overlay(alignment: .bottom) { Drawing("daily.scene").aspectRatio(2, contentMode: .fill) }
+                    .overlay(alignment: .topLeading) { Text("Daily").font(Look.display(28)).textCase(.uppercase).foregroundStyle(Look.ink).lineLimit(1).padding(10) }
+            } else {
+                Drawing("cover.\(game.id)")
+            }
+        }
+        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+/// The way to what the campus has on: three posters and its name.
+private struct WhatsOnKey: View {
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 20) {
+                Drawing("whats-on").aspectRatio(300.0 / 116.0, contentMode: .fit).frame(width: 180)
+                Text("What's on").font(Look.text(.title3, .heavy)).foregroundStyle(Look.paper)
+            }
+            .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Dip())
+        .padding(.horizontal, 16)
     }
 }
 

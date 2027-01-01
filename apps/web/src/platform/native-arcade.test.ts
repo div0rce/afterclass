@@ -132,12 +132,12 @@ describe('the arcade in the iPhone app', () => {
 
   it('says the page\'s own fixed words, and no others in their place', () => {
     const plain = (text: string): string => text.replace(/&apos;/g, "'").replace(/\s+/g, ' ');
-    const site = plain(['landing.tsx', 'rivalry.tsx', 'sponsor-line.tsx', 'next-card.tsx'].map((file) => read(file)).join('\n'));
+    const site = plain(['landing.tsx', 'top-played.tsx', 'rivalry.tsx', 'sponsor-line.tsx', 'next-card.tsx'].map((file) => read(file)).join('\n'));
     const app = plain(['Arcade', 'ArcadeNote', 'SlotTicket', 'Rules/Lineup', 'Rules/SlotLine', 'Bar'].map(swift).join('\n'));
     for (const words of [
       'New game every week.', 'Play now', 'Starts in', "Don't see your school?", 'Ask for it. Every student who asks is counted.',
       'Bring Afterclass to your campus', 'Campus rivalry', "This week's points, every game. Resets ", 'Presented by ', 'Get this deal',
-      'Sign in to get this deal.', 'It is also under You.', 'For 18 or older. Everything free stays free.', 'Where it changed',
+      'Sign in to get this deal.', 'It is also under You.', 'For 18 or older. Everything free stays free.', 'Where it changed', 'Top played this week', "What's on", ' played',
     ]) {
       expect(site, `the site no longer says "${words}"`).toContain(words);
       expect(app, `the app does not say "${words}"`).toContain(words);
@@ -210,7 +210,7 @@ describe('the arcade in the iPhone app', () => {
 
   it('has the picture of every game it can be sent', () => {
     const drawings = JSON.parse(read('../../../ios/Afterclass/Drawings.json')) as Record<string, unknown>;
-    for (const cover of ['quad', 'rps', 'bracket', 'hunt', 'valentine', 'squirrels', 'encore', 'sixdegrees', 'outbreak', 'hitman', 'button']) {
+    for (const cover of ['quad', 'rps', 'bracket', 'hunt', 'valentine', 'squirrels', 'list', 'exam', 'party', 'ground', 'encore', 'sixdegrees', 'outbreak', 'hitman', 'button']) {
       expect(coverOf(cover), cover).toBeDefined();
       expect(drawings[`cover.${cover}`], cover).toBeDefined();
       if (coverOf(cover)?.Stage) expect(drawings[`stage.${cover}`], `${cover}'s stage`).toBeDefined();

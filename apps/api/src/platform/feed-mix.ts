@@ -27,6 +27,7 @@ import { feedArm } from './judge.js';
 import { quickPerDay } from './quick.js';
 import { rank } from './ranking.js';
 import { BOARDS } from './scores.js';
+import { fromApp } from './adults.js';
 import { asReel, reelContext } from './reel.js';
 import { campusZone } from './streaks.js';
 
@@ -273,7 +274,7 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
       const passedItems = new Set(history.filter((h) => h.day === day && h.kind === 'moment' && h.item.endsWith(PASSED_MARK)).map((h) => h.item));
       const [left, pixel, hands, board, old, seats, soon, splits, pairs, clues, rooms, campus, mine] = await Promise.all([
         // What other players' finished games left to be played (docs/MOMENTS.md). A failed read costs the reader these cards, not the feed.
-        (moments?.sources({ tenantId, reader, now, minor: profile?.age === 'minor', passedItems }) ?? Promise.resolve([])).catch((err: unknown) => {
+        (moments?.sources({ tenantId, reader, now, minor: profile?.age === 'minor', inApp: fromApp(request), passedItems }) ?? Promise.resolve([])).catch((err: unknown) => {
           platform.warn('the feed was sent without moments', err);
           return [];
         }),

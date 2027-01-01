@@ -9,9 +9,9 @@
 /** Screens with nothing above them: the tabs and You. */
 const TOP = ['/', '/arcade', '/feed', '/you'];
 
-/** Screens that draw their own way out (the room is the whole screen and carries its own keys) or are
+/** Screens that draw their own way out (a room is the whole screen and carries its own keys) or are
  *  one job with no detours (sign-in, first run). The bar leaves them alone. */
-const OWN = ['/room', '/signin', '/start'];
+const OWN = ['/room', '/home/room', '/signin', '/start'];
 
 /** Where a screen hangs, most specific first. A path matches its own entry and everything under it. */
 const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
@@ -33,6 +33,13 @@ const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
   ['/rps', '/arcade'],
   ['/valentine', '/arcade'],
   ['/squirrels', '/arcade'],
+  ['/bus', '/arcade'],
+  ['/exam', '/arcade'],
+  ['/ground', '/arcade'],
+  ['/list', '/arcade'],
+  // What's on is reached from the arcade too; it is the campus's page and not one of the player's own.
+  ['/whats-on', '/arcade'],
+  ['/deadline', '/arcade'],
   // The Terms are where a player meets the content policy.
   ['/policy', '/terms'],
   // Pages a visitor reaches from outside (a shop's pitch, a link in a mail): the front door is behind them.

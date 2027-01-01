@@ -100,7 +100,7 @@ describe('the way to You', () => {
 
   it('leaves the arcade lit in each of its games, so every door of the hub opens on a lit bar', () => {
     player = ada('participant');
-    for (const path of ['/daily', '/rps', '/rps/cup', '/hunt', '/bracket', '/valentine', '/squirrels']) {
+    for (const path of ['/daily', '/rps', '/rps/cup', '/hunt', '/bracket', '/valentine', '/squirrels', '/bus', '/exam', '/ground', '/list', '/deadline']) {
       pathname = path;
       // The back key of a game leads to the arcade too; the tab is the one after it.
       const tabs = renderToStaticMarkup(<TabBar />).replace(/<a class="ac-back".*?<\/a>/, '');
@@ -117,7 +117,7 @@ describe('the way to You', () => {
     player = ada('participant');
     const lit = (html: string): boolean => tab(html, '/you').includes('aria-current');
     // Written out, not read from rooms.ts, so a wrong list there fails here.
-    const hub = ['shop', 'scores', 'friends', 'guilds', 'events', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'schools', 'terms', 'privacy', 'policy', 'wrapped', 'passing'];
+    const hub = ['shop', 'scores', 'friends', 'guilds', 'events', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'schools', 'terms', 'privacy', 'policy', 'wrapped', 'passing', 'household'];
     for (const key of Object.keys(ROOMS)) {
       if (key === 'you') continue;
       for (const path of [ROOMS[key as keyof typeof ROOMS].href, `${ROOMS[key as keyof typeof ROOMS].href}/nested`]) {

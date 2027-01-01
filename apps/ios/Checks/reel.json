@@ -1000,6 +1000,48 @@
     }
    },
    {
+    "id": "club:1",
+    "kind": "club",
+    "face": {
+     "room": "events",
+     "line": "Dumpling night",
+     "sub": "Night Owls, today at 11:59 PM, The courtyard",
+     "key": {
+      "label": "See what's on",
+      "href": "/whats-on"
+     },
+     "people": [],
+     "scene": {
+      "art": "event",
+      "words": {
+       "month": "JAN",
+       "day": "21"
+      }
+     }
+    }
+   },
+   {
+    "id": "club:2",
+    "kind": "club",
+    "face": {
+     "room": "events",
+     "line": "Open mic, bring a friend",
+     "sub": "Night Owls, tomorrow at 6:30 PM, Student center, room 120",
+     "key": {
+      "label": "See what's on",
+      "href": "/whats-on"
+     },
+     "people": [],
+     "scene": {
+      "art": "event",
+      "words": {
+       "month": "JAN",
+       "day": "22"
+      }
+     }
+    }
+   },
+   {
     "id": "note:1",
     "kind": "note",
     "face": {
@@ -1868,6 +1910,70 @@
     }
    },
    {
+    "id": "m20",
+    "kind": "moment",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "ground",
+     "word": "Days",
+     "line": "@ben and a stranger have lasted 120 days.",
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "120"
+      }
+     }
+    },
+    "moment": {
+     "id": "m20-moment",
+     "throws": 0,
+     "key": "Start your own",
+     "href": "/ground"
+    }
+   },
+   {
+    "id": "m21",
+    "kind": "moment",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "ground",
+     "word": "Days",
+     "line": "@ben, after 41 days: their partner took everything and left.",
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "41"
+      }
+     }
+    },
+    "moment": {
+     "id": "m21-moment",
+     "throws": 0,
+     "key": "Start your own",
+     "href": "/ground"
+    }
+   },
+   {
     "id": "m18",
     "kind": "moment",
     "mix": true,
@@ -1929,6 +2035,70 @@
      "throws": 0,
      "key": "Play Squirrels",
      "href": "/squirrels"
+    }
+   },
+   {
+    "id": "m19a",
+    "kind": "moment",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "list",
+     "word": "List",
+     "line": "Theta Nu Couch: Got in with a pizza.",
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "1,000"
+      }
+     }
+    },
+    "moment": {
+     "id": "m19a-moment",
+     "throws": 0,
+     "key": "Try the door",
+     "href": "/list"
+    }
+   },
+   {
+    "id": "m19b",
+    "kind": "moment",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "list",
+     "word": "List",
+     "line": "Theta Nu Couch: Caught on the stairs. 11 tries.",
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "300"
+      }
+     }
+    },
+    "moment": {
+     "id": "m19b-moment",
+     "throws": 0,
+     "key": "Try the door",
+     "href": "/list"
     }
    },
    {

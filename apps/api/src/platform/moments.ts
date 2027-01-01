@@ -16,6 +16,8 @@ export interface MomentCtx {
   readonly tenantId: string;
   readonly userId: string;
   readonly now: Date;
+  /** Asked from the iPhone app. */
+  readonly inApp?: boolean;
 }
 
 /** What a judge makes of a try. `gone`: the thing can no longer be played; the try is not used up. */

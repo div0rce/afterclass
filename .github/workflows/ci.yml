@@ -281,7 +281,8 @@ jobs:
   browser_suites:
     name: browser suites (Quad and Afterclass)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Every game adds its walk. With the nine of Jan 1 a slow runner was cut off at 45 minutes with pages left to walk.
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:17-alpine

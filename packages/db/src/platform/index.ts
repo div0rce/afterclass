@@ -7,7 +7,9 @@ import { ambassadors } from './ambassadors.js';
 import { daily } from './daily.js';
 import { drops } from './drops.js';
 import { duels } from './duels.js';
+import { runs } from './runs.js';
 import { feed } from './feed.js';
+import { ground } from './ground.js';
 import { quick } from './quick.js';
 import { moments } from './moments.js';
 import { sittings } from './sittings.js';
@@ -23,6 +25,8 @@ import { rooms } from './rooms.js';
 import { blackout } from './blackout.js';
 import { bracket } from './bracket.js';
 import { valentine } from './valentine.js';
+import { clubs } from './clubs.js';
+import { houses } from './houses.js';
 import { catalogue } from './catalogue.js';
 import { decisions } from './decisions.js';
 import { economy } from './economy.js';
@@ -31,6 +35,7 @@ import { experiments } from './experiments.js';
 import { events } from './events.js';
 import { growth } from './growth.js';
 import { guilds } from './guilds.js';
+import { household } from './household.js';
 import { invites } from './invites.js';
 import { market } from './market.js';
 import { moneyGates } from './money-gates.js';
@@ -42,6 +47,7 @@ import { push } from './push.js';
 import { registers } from './registers.js';
 import { releases } from './releases.js';
 import { rivals } from './rivals.js';
+import { partyRooms } from './party.js';
 import { rps } from './rps.js';
 import { schools } from './schools.js';
 import { scores } from './scores.js';
@@ -64,7 +70,9 @@ export function createPlatformRepository(db: Db) {
     daily: daily(db),
     drops: drops(db),
     duels: duels(db),
+    runs: runs(db),
     feed: feed(db),
+    ground: ground(db),
     quick: quick(db),
     moments: moments(db),
     sittings: sittings(db),
@@ -89,11 +97,13 @@ export function createPlatformRepository(db: Db) {
     events: events(db),
     growth: growth(db),
     guilds: guilds(db),
+    household: household(db),
     invites: invites(db),
     market: market(db),
     moneyGates: moneyGates(db),
     pairing: pairing(db),
     passing: passing(db),
+    party: partyRooms(db),
     plus: plus(db),
     progress: progress(db),
     push: push(db),
@@ -111,10 +121,13 @@ export function createPlatformRepository(db: Db) {
     texts: texts(db),
     tutorials: tutorials(db),
     workshop: workshop(db),
+    houses: houses(db),
+    clubs: clubs(db),
   };
 }
 
 export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
+export type { GroundCampRow, GroundChange, GroundEnding, GroundLifeRow, GroundSeats } from './ground.js';
 export { ERASE_PLAN, IDENTITY_KEEP_DAYS, erasedEmail } from './erase.js';
 export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts.js';
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';
@@ -135,6 +148,7 @@ export type { WorkshopItemRow, WorkshopResult } from './workshop.js';
 export type { BuyResult, ListResult, MarketItemRow, MarketLimits, MarketListingRow } from './market.js';
 export type { MoneyEvidenceInput, MoneyGateRow } from './money-gates.js';
 export type { DuoRow, PlaySignals } from './pairing.js';
+export type { HouseholdPieceRow, HouseholdRepository, HouseholdRows, HouseholdTurnRow } from './household.js';
 export type { PassedRow, PassingCodeRow, PassingRepository } from './passing.js';
 export { entitled } from './plus.js';
 export { SPEND_KINDS } from './catalogue.js';
@@ -161,6 +175,7 @@ export type { CrewFinds, DropRow, DropsRepository, NewDrop, NewSeason, SeasonRow
 export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';
 export type { QuickLocked, QuickRepository } from './quick.js';
 export type { MomentRow, MomentsRepository, MomentTryRow, OpenMomentRow } from './moments.js';
+export type { PartyRepository, PartyRoomRow, PartyStep } from './party.js';
 export type { NewSitting, SittingsRepository } from './sittings.js';
 export type { LeaksRepository } from './leaks.js';
 export type { BoardRepository } from './board.js';
@@ -171,6 +186,7 @@ export type { ProofActRow, ProofRepository, ProofRow } from './proof.js';
 export type { MoneyRepository } from './money.js';
 export type { BrainRepository } from './brain.js';
 export { brain as brainStore } from './brain.js';
+export type { RunsRepository, SoloDeal } from './runs.js';
 export type { DuelFinished, DuelStanding, DuelsRepository } from './duels.js';
 export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';
 export { layoutOf } from './rooms.js';
@@ -180,3 +196,5 @@ export type { RoomHolding, RoomLoanRow, RoomRow, RoomStanding, RoomsRepository, 
 export type { BlackoutRepository, KeptBlackout } from './blackout.js';
 export type { BracketRepository, BracketTallies, CampusBracketResult, CampusBracketRow } from './bracket.js';
 export type { ValentineEntryRow, ValentineOutcome, ValentineRepository, ValentineResultRow, ValentineRunRow } from './valentine.js';
+export type { HouseChange, HouseMarkRow, HouseRunRow, HousesRepository } from './houses.js';
+export type { ClubEventRow, ClubResult, ClubRow, ClubsRepository } from './clubs.js';

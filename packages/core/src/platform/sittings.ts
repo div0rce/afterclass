@@ -28,11 +28,15 @@ export const DID_ROUTES = [
   { method: 'POST', route: '/api/v1/quick', did: 'quick.lock', surface: 'feed' },
   { method: 'POST', route: '/api/v1/moments/:id/try', did: 'moment.try', surface: 'feed' },
   { method: 'PUT', route: '/api/v1/room/placements/:itemId', did: 'room.place', surface: 'room' },
+  { method: 'POST', route: '/api/v1/household/turns/:id/done', did: 'household.chore', surface: 'household' },
   { method: 'POST', route: '/api/v1/room/loans', did: 'room.loan', surface: 'room' },
   { method: 'POST', route: '/api/v1/rooms/:handle/stamp', did: 'room.stamp', surface: 'room.visit' },
   { method: 'POST', route: '/api/v1/drops/:code/claim', did: 'drop.claim', surface: 'drop' },
   { method: 'POST', route: '/api/v1/drops/:code/tap', did: 'drop.tap', surface: 'drop' },
   { method: 'POST', route: '/api/v1/bracket/vote', did: 'bracket.vote', surface: 'bracket' },
+  { method: 'POST', route: '/api/v1/party/rooms', did: 'party.open', surface: 'party' },
+  { method: 'POST', route: '/api/v1/party/rooms/:code/join', did: 'party.join', surface: 'party.room' },
+  { method: 'POST', route: '/api/v1/party/rooms/:code/start', did: 'party.start', surface: 'party.room' },
   { method: 'POST', route: '/api/v1/rps/matches/:id/commit', did: 'rps.throw', surface: 'rps.tournament' },
   { method: 'POST', route: '/api/v1/rps/matches/:id/predict', did: 'rps.predict', surface: 'rps.tournament' },
   { method: 'POST', route: '/api/v1/store/checkout', did: 'store.checkout', surface: 'store' },
@@ -40,10 +44,13 @@ export const DID_ROUTES = [
   { method: 'POST', route: '/api/v1/market/buy', did: 'market.buy', surface: 'market' },
   { method: 'POST', route: '/api/v1/workshop', did: 'workshop.submit', surface: 'workshop' },
   { method: 'POST', route: '/api/v1/shares', did: 'share', surface: 'invite' },
+  { method: 'POST', route: '/api/v1/ground/ask', did: 'ground.day', surface: 'ground' },
+  { method: 'POST', route: '/api/v1/list/runs', did: 'list.play', surface: 'list' },
+  { method: 'PUT', route: '/api/v1/clubs/events/:id/going', did: 'club.going', surface: 'whats-on' },
 ] as const satisfies ReadonlyArray<{ method: string; route: string; did: string; surface: ViewSurface; when?: string }>;
 
-/** Things done over a socket, which no finished request carries: the server signals them itself. */
-export const DID_LIVE = ['duel.play'] as const;
+/** Things done that no one route names: a match over a socket, and a solo run, whose route says which game. The server signals them itself. */
+export const DID_LIVE = ['duel.play', 'run.play'] as const;
 
 export type Did = (typeof DID_ROUTES)[number]['did'] | (typeof DID_LIVE)[number];
 

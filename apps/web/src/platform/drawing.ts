@@ -75,6 +75,7 @@ export const MOVES: Readonly<Record<string, Move>> = {
   // The germ turns about its own drawing's corner, which its group puts in the middle of it.
   'ac-o-germ': { ms: 700, ease: 'io', pivot: [0, 0], keys: [{ t: 0 }, { t: 0.25, turn: -9, grow: 1.05 }, { t: 0.6, turn: 7, grow: 1.05 }, { t: 1 }] },
   'ac-e-again': { ms: 700, ease: 'io', pivot: [150, 330], keys: [{ t: 0 }, { t: 1, turn: -360 }] },
+  'ac-p-throw': { ms: 900, ease: 'io', keys: [{ t: 0 }, { t: 0.35, go: [-76, 28] }, { t: 0.7, go: [88, 8] }, { t: 1 }] },
   'ac-st-throw': SHAKE,
   'ac-st-winner': { ms: 700, ease: 'o', keys: [{ t: 0 }, { t: 0.45, go: [0, -16] }, { t: 0.7 }, { t: 0.85, go: [0, -5] }, { t: 1 }] },
   'ac-st-walk': { ms: 1500, keys: [{ t: 0 }, { t: 1, run: -66 }] },

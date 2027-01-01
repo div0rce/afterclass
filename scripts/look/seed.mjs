@@ -8,6 +8,7 @@
 // and the base may not have the feature yet.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { CHORE_PHOTO } from '../chore-photo.mjs';
 
 export const PEOPLE = { fresh: 'looknew', active: 'lookactive', pal: 'lookpal', staff: 'lookstaff' };
 /** A character somebody made: long waves, freckles, round glasses, a cardigan (docs/CHARACTER.md §2). */
@@ -181,6 +182,13 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     await send(active, 'post', '/api/v1/daily/start', {});
     for (let i = 1; i <= 5; i += 1) await send(active, 'post', '/api/v1/daily/answer', { position: i, text: 'alpha' });
   });
+  // Two runs of each solo game, the player's and a friend's, straight into the table: what a run scores is held by its own tests.
+  await step('a day of solo games', async () => {
+    if (!(await db.query("SELECT to_regclass('solo_runs') AS t")).rows[0].t) return; // the base may not have it yet
+    for (const [game, who, score] of [['bus', PEOPLE.active, 2310], ['bus', PEOPLE.pal, 2945], ['exam', PEOPLE.active, 308], ['exam', PEOPLE.pal, 370]]) {
+      await db.query(`INSERT INTO solo_runs(id, tenant_id, user_id, game, seed, version, began_at, ended_at, day, score, ticks) SELECT $1, $2, id, $5, 1, 1, now(), now(), to_char(now() AT TIME ZONE 'America/New_York', 'YYYY-MM-DD'), $3, 1500 FROM "User" WHERE "publicHandle" = $4`, [`lookrun-${game}-${who}`, tenant, score, who, game]);
+    }
+  });
   // Blackout's second night (run.sh turns it on): a crowd that showed up today, straight into the tables, more for
   // some campuses than others. They are on both sides of a comparison, the event or not. The active player has picked
   // a side and their window is on; the new one has not.
@@ -298,6 +306,38 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     ),
   );
 
+  // What a club has on (docs/CLUBS.md): the active player's crew is a club staff checked, with tonight's event and a
+  // later one, and another crew is asking to be. Straight into the tables, so the hours are the same on every run.
+  await step("a club's events", async () => {
+    // Made on both sides, so the pages a crew is on are compared with the same crews.
+    await send(pal, 'post', '/api/v1/guilds', { name: 'Look House', tag: 'HOUSE', description: 'A house asking to be checked.', visibility: 'public' });
+    if (!(await db.query("SELECT to_regclass('club_events') AS t")).rows[0].t) return; // the base may not have it yet
+    await db.query("UPDATE guilds SET kind = 'club' WHERE slug = 'look-crew' AND tenant_id = $1", [tenant]);
+    for (const [id, days, hour, title, place, picture] of [
+      ['look_ev1', 0, '23:59', 'Dumpling night', 'The courtyard', 'food'],
+      ['look_ev2', 2, '19:30', 'Open mic, bring a friend', 'Student center, room 120', 'music'],
+      ['look_ev3', 2, '20:00', 'Chess on the lawn', 'Front lawn', 'games'],
+      ['look_ev4', 5, '18:00', 'Five a side', 'The turf field', 'sport'],
+    ]) {
+      await db.query(
+        `INSERT INTO club_events(id, tenant_id, guild_id, created_by_user_id, title, place, starts_at, picture, created_at)
+         SELECT $1, $2, g.id, g.created_by_user_id, $3, $4, (((now() AT TIME ZONE 'America/New_York')::date + $5::int + $6::time) AT TIME ZONE 'America/New_York') AT TIME ZONE 'UTC', $7, now() FROM guilds g WHERE g.slug = 'look-crew' AND g.tenant_id = $2`,
+        [id, tenant, title, place, days, hour, picture],
+      );
+    }
+    await db.query("INSERT INTO club_replies(event_id, user_id, at) SELECT 'look_ev1', id, now() FROM \"User\" WHERE email LIKE 'lookcrowd1x%@rutgers.edu'");
+    await send(active, 'put', '/api/v1/clubs/events/look_ev2/going', { going: true });
+    await send(pal, 'post', '/api/v1/clubs/look-house/ask', { kind: 'house' });
+  });
+
+  // Enough players on three games for the arcade's row of them (docs/CLUBS.md).
+  await step('games played this week', () =>
+    db.query(
+      `INSERT INTO campus_days(tenant_id, game_id, day, user_id) SELECT $1, g.id, (now() AT TIME ZONE 'America/New_York')::date, u.id FROM (VALUES ('squirrels', 'lookcrowd1x%'), ('list', 'lookcrowd0x%'), ('daily', 'lookcrowd2x%')) g(id, who) JOIN "User" u ON u.email LIKE g.who ON CONFLICT DO NOTHING`,
+      [tenant],
+    ),
+  );
+
   // Passing on for three players, and two of them passed: one yesterday too. The iPhone app's pictures use it as well.
   await step('passing', async () => {
     for (const player of [active, pal, staff]) await send(player, 'post', '/api/v1/passing', {});
@@ -305,6 +345,37 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
       const [low, high] = [`look_${PEOPLE.active}`, `look_${who}`].sort();
       await db.query("INSERT INTO passes(tenant_id, low_user_id, high_user_id, day, source, shown_at) VALUES ($1, $2, $3, ((now() AT TIME ZONE 'America/New_York')::date - $4::int)::text, 'beacon', now() - interval '1 hour')", [tenant, low, high, ago]);
     }
+  });
+
+  // Three roommates in the middle of their week (docs/HOUSEHOLD.md): a chore done, one with its photo, things
+  // bought, costs to settle and jars part empty. Asking, moving in and ticking ring bells and pay tickets, which
+  // every other screen would show, so the bells are taken down again and the chore is ticked in the table.
+  await step('a household', async () => {
+    const home = '/api/v1/household';
+    for (const handle of [PEOPLE.pal, PEOPLE.staff]) await send(active, 'post', `${home}/invites`, { handle });
+    for (const player of [pal, staff]) {
+      const { invites } = await get(player, home);
+      await send(player, 'post', `${home}/invitations/${invites[0].id}`, {});
+    }
+    const { home: at } = await send(active, 'post', `${home}/list`, {});
+    const turn = (common) => at.list.turns.find((t) => t.common === common).id;
+    await db.query("UPDATE household_turns SET done_at = now(), user_id = $2 WHERE id = $1", [turn('floors'), `look_${PEOPLE.pal}`]);
+    await db.query('INSERT INTO household_helpers(turn_id, user_id) VALUES ($1, $2), ($1, $3)', [turn('floors'), `look_${PEOPLE.pal}`, `look_${PEOPLE.active}`]);
+    await db.query('UPDATE household_turns SET user_id = $2 WHERE id = $1', [turn('dishes'), `look_${PEOPLE.active}`]);
+    await db.query('UPDATE household_turns SET user_id = $2 WHERE id = $1', [turn('trash'), `look_${PEOPLE.pal}`]);
+    await send(active, 'put', `${home}/turns/${turn('dishes')}/photo`, { jpeg: CHORE_PHOTO });
+    for (const name of ['Oat milk', 'Oat milk', 'Eggs', 'Rice', 'Dish soap']) {
+      const { home: now } = await send(active, 'post', `${home}/groceries`, { name });
+      if (name === 'Oat milk' || name === 'Eggs') await send(active, 'put', `${home}/groceries/${now.groceries.open.find((g) => g.name === name).id}`, { got: true });
+    }
+    for (const [jar, cents] of [['food', 30000], ['bills', 12000]]) await send(active, 'put', `${home}/jars/${jar}`, { cents });
+    const all = [PEOPLE.active, PEOPLE.pal, PEOPLE.staff];
+    for (const [i, [what, jar, cents, paidBy]] of [['Internet', 'bills', 6000, PEOPLE.active], ['Groceries', 'food', 8450, PEOPLE.pal], ['Pizza', 'fun', 2700, PEOPLE.staff]].entries()) {
+      await send(active, 'post', `${home}/costs`, { what, jar, cents, paidBy, for: all, key: `lookcost${i}` });
+    }
+    const { mine } = await get(active, `${home}/room`);
+    for (const piece of mine.filter((i) => i.kind === 'furniture').slice(0, 4)) await send(active, 'put', `${home}/room/${piece.id}`, {});
+    await db.query("DELETE FROM notifications WHERE type LIKE 'household.%'");
   });
 
   await pal.close();

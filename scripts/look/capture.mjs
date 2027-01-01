@@ -19,14 +19,14 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { howTosSeen } from '../how-tos.mjs';
-import { addresses, countsFirst, pages, partsFor, uncovered } from '../pages.mjs';
+import { addresses, countsFirst, pages, partsFor, pictureName, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
 import { differ, samePicture } from './compare.mjs';
 import { UNDRAWN, steadyShot } from './drawn.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
-import { holdsStill, letGo, liftTheMouse, still } from './still.mjs';
+import { PAINTED, holdsStill, letGo, liftTheMouse, still } from './still.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:8088').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -54,7 +54,6 @@ const APP_AGENT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleW
 /** Taller than this and the picture is cut: an endless list is not a screen. */
 const TALLEST = 6000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const slug = (s) => s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home';
 
 /** Lay games over the stack's games file, which it reads on every request; `games({})` puts it back. */
 const gamesFile = GAMES ? JSON.parse(readFileSync(GAMES, 'utf8')) : null;
@@ -108,7 +107,7 @@ async function shoot(page, name, facts, missingPictures) {
   const options = {
     animations: 'disabled',
     caret: 'hide',
-    mask: [page.locator('[data-look="live"]')],
+    mask: [page.locator(PAINTED)],
     maskColor: '#ff00ff',
     ...(modal ? {} : height > TALLEST ? { clip: { x: 0, y: 0, width: page.viewportSize().width, height: TALLEST }, fullPage: true } : { fullPage: true }),
   };
@@ -154,10 +153,10 @@ async function visit(browser, state, device, deviceName, url, name, act) {
     await settle(page);
     const landed = new URL(page.url());
     const facts = { path: name.path, state: state.name, device: deviceName, status: res?.status() ?? 0, landed: `${landed.host === new URL(WEB).host ? '' : landed.host}${landed.pathname}` };
-    if (act) await act({ page, settle, db, tenant: TENANT, games, shoot: (step) => shoot(page, `${state.name}/${slug(`${name.path}-${step}`)}@${deviceName}`, { ...facts, path: `${name.path}: ${step}`, errors: [...errors] }, missingPictures) });
-    else await shoot(page, `${state.name}/${slug(name.path)}@${deviceName}`, { ...facts, errors }, missingPictures);
+    if (act) await act({ page, settle, db, tenant: TENANT, games, shoot: (step) => shoot(page, `${state.name}/${pictureName(`${name.path}-${step}`)}@${deviceName}`, { ...facts, path: `${name.path}: ${step}`, errors: [...errors] }, missingPictures) });
+    else await shoot(page, `${state.name}/${pictureName(name.path)}@${deviceName}`, { ...facts, errors }, missingPictures);
   } catch (err) {
-    screens.push({ name: `${state.name}/${slug(name.path)}@${deviceName}`, path: name.path, state: state.name, device: deviceName, failed: String(err?.message ?? err).split('\n')[0].slice(0, 300), steady: true, broken: [], errors });
+    screens.push({ name: `${state.name}/${pictureName(name.path)}@${deviceName}`, path: name.path, state: state.name, device: deviceName, failed: String(err?.message ?? err).split('\n')[0].slice(0, 300), steady: true, broken: [], errors });
   } finally {
     if (act && gamesFile) games({});
     await context.close();
@@ -282,7 +281,7 @@ try {
           for (const [look, drawn] of deviceName === 'phone' ? [['', html], [', Gmail dark', gmailDark(html)]] : [['', html]]) {
             await page.setContent(drawn, { waitUntil: 'load' });
             await settle(page);
-            await shoot(page, `mail/${slug(`${mail.name}${look}`)}@${deviceName}`, { path: `mail/${mail.name}`, state: 'mail', device: deviceName, status: 200, landed: '', errors: [], pictures }, missingPictures);
+            await shoot(page, `mail/${pictureName(`${mail.name}${look}`)}@${deviceName}`, { path: `mail/${mail.name}`, state: 'mail', device: deviceName, status: 200, landed: '', errors: [], pictures }, missingPictures);
           }
           await context.close();
         }

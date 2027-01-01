@@ -1,0 +1,682 @@
+/* apps/web — the Common Ground room (gr-*). The wood is the page: in the lobby it is a window onto a camp
+   at night, and once somebody plays it is the whole screen. What is laid over it is a flat plate with an
+   ink edge and a hard shadow down and to the right.
+   Four type sizes: how long you lasted, the day, what is said, a note. Gaps are multiples of 4. */
+
+.gr {
+  --gr-xl: clamp(3rem, 15vw, 5rem);
+  --gr-l: 1.5rem;
+  --gr-m: 1rem;
+  --gr-s: 0.82rem;
+  --gr-edge: 2px solid var(--ink);
+  --gr-drop: 3px 3px 0 var(--ink);
+
+  display: grid;
+  gap: 16px;
+}
+
+.gr-stage {
+  position: relative;
+  height: clamp(260px, calc(100svh - 372px), 520px);
+  border-radius: clamp(18px, 2.4vw, 28px);
+  background: #12203a;
+  overflow: hidden;
+}
+
+.gr-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.gr-blank {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--paper);
+  font-weight: 800;
+  text-align: center;
+}
+
+.gr-title {
+  position: absolute;
+  inset: auto 16px 12px;
+  display: grid;
+  gap: 4px;
+  color: var(--paper);
+  pointer-events: none;
+}
+
+.gr-title h1,
+.gr-verdict,
+.gr-day {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.gr-title h1 {
+  font-size: clamp(2rem, 9vw, 3.4rem);
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  text-shadow:
+    -2px -2px 0 var(--ink),
+    2px -2px 0 var(--ink),
+    -2px 2px 0 var(--ink),
+    2px 2px 0 var(--ink),
+    5px 5px 0 var(--ink);
+}
+
+.gr-title p {
+  font-size: var(--gr-m);
+  font-weight: 800;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+
+.gr-lobby {
+  display: grid;
+  gap: 16px;
+  justify-items: stretch;
+}
+
+.gr-say {
+  display: grid;
+  gap: 4px;
+  font-size: var(--gr-m);
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.gr-say small {
+  font-size: var(--gr-s);
+  font-weight: 600;
+  opacity: 0.78;
+}
+
+.gr .gr-key {
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+}
+
+/* ---- Playing: the whole screen ---------------------------------------------------------------------- */
+
+html:has(.gr[data-live]) {
+  overflow: hidden;
+}
+
+/* Under the stage, so out of the way of the Tab key and of a screen reader too. */
+html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
+  visibility: hidden;
+}
+
+.gr[data-live] .gr-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  height: auto;
+  border-radius: 0;
+}
+
+.gr[data-out] .gr-canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.gr-top {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));
+  color: var(--paper);
+  pointer-events: none;
+}
+
+.gr-top > * {
+  pointer-events: auto;
+}
+
+.gr-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: var(--gr-edge);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--gr-drop);
+}
+
+.gr-day {
+  flex: none;
+  font-size: var(--gr-l);
+  text-shadow: 3px 3px 0 var(--ink);
+  white-space: nowrap;
+}
+
+.gr-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: var(--gr-edge);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--gr-drop);
+  font-size: var(--gr-s);
+}
+
+.gr-who > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gr-cpu {
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #51e9f4;
+  font-weight: 800;
+}
+
+/* The daylight that is left: it drains, and it is never red. */
+/* On a wide screen it stays as wide as the dock under it. */
+.gr-sun {
+  flex: 1;
+  max-width: 400px;
+  margin: 0 auto;
+  height: 20px;
+  border: var(--gr-edge);
+  border-radius: 10px;
+  background: #22315a;
+  box-shadow: var(--gr-drop);
+  overflow: hidden;
+}
+
+.gr-sun i {
+  display: block;
+  height: 100%;
+  background: #ffd635;
+  transform: scaleX(var(--gr-part, 1));
+  transform-origin: left;
+}
+
+.gr-stick {
+  position: absolute;
+  display: none;
+  width: 88px;
+  height: 88px;
+  margin: -44px 0 0 -44px;
+  border: 2px solid rgb(255 255 255 / 0.55);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.gr-stick[data-on] {
+  display: block;
+}
+
+.gr-stick i {
+  position: absolute;
+  inset: 24px;
+  border: var(--gr-edge);
+  border-radius: 50%;
+  background: var(--paper);
+  transform: translate(var(--gr-dx, 0), var(--gr-dy, 0));
+}
+
+/* ---- What is said at the fires ---------------------------------------------------------------------- */
+
+.gr-bubble {
+  position: absolute;
+  inset: 0 auto auto 0;
+  max-width: 200px;
+  padding: 8px 12px;
+  border: var(--gr-edge);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--gr-drop);
+  font-size: var(--gr-m);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.gr-bubble::after {
+  position: absolute;
+  bottom: -8px;
+  left: var(--gr-tail, 50%);
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  background: inherit;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.gr-bubble[data-none] {
+  background: #c9cfe4;
+}
+
+/* ---- The dock: the one thing to do now ---------------------------------------------------------------- */
+
+.gr-dock {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(100%, 480px);
+  max-height: 72%;
+  margin: 0 auto;
+  padding: 0 calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  color: var(--ink);
+}
+
+.gr-stores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--paper);
+}
+
+.gr-count,
+.gr-health {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px 0 8px;
+  border: var(--gr-edge);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--gr-drop);
+  font-size: var(--gr-m);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-count img {
+  width: auto;
+  height: 20px;
+  image-rendering: pixelated;
+}
+
+.gr-health {
+  position: relative;
+  flex: 1;
+  min-width: 88px;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.gr-health i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #6fd66f;
+}
+
+.gr-health b {
+  position: relative;
+}
+
+.gr-health b::before {
+  content: 'Health ';
+  font-size: var(--gr-s);
+}
+
+.gr-night {
+  flex-basis: 100%;
+  font-size: var(--gr-s);
+  font-weight: 800;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+
+.gr-night[data-storm] {
+  color: #9dd1ff;
+}
+
+.gr-turn,
+.gr-end,
+.gr-bag {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: var(--gr-edge);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+
+.gr-bag {
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  padding: 12px;
+}
+
+.gr-bag > .gr-say {
+  grid-column: 1 / 3;
+}
+
+.gr-carry {
+  display: flex;
+  gap: 12px;
+}
+
+.gr-carry .gr-count {
+  height: auto;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  gap: 4px;
+}
+
+.gr-hint {
+  font-size: var(--gr-s);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.gr-news {
+  display: grid;
+  gap: 8px;
+}
+
+.gr-delta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--gr-s);
+  font-weight: 800;
+}
+
+.gr-delta:empty {
+  display: none;
+}
+
+.gr-delta span {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #cdefc4;
+}
+
+.gr-delta span[data-way='down'] {
+  background: #ffcdb8;
+}
+
+.gr-delta small {
+  font-size: inherit;
+}
+
+.gr-answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.gr-answers > :only-child,
+.gr-answers > .gr-nothing {
+  grid-column: 1 / -1;
+}
+
+.gr-end .gr-answers > * {
+  grid-column: 1 / -1;
+}
+
+.gr-nothing {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--gr-m);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.gr-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.gr-option {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  min-height: 112px;
+  padding: 12px;
+  border: var(--gr-edge);
+  border-radius: 14px;
+  background: #ffe2b8;
+  color: inherit;
+  box-shadow: var(--gr-drop);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gr-option[data-kind='trust'] {
+  background: #ffc06a;
+}
+
+.gr-option[data-kind='common'] {
+  background: #b9e6b1;
+}
+
+.gr-option b {
+  font-size: var(--gr-m);
+  line-height: 1.2;
+}
+
+.gr-option small {
+  font-size: var(--gr-s);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.gr-option:active:not(:disabled) {
+  box-shadow: none;
+  transform: translate(3px, 3px);
+}
+
+.gr-option:disabled {
+  opacity: 0.6;
+}
+
+.gr-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gr-goods,
+.gr-number {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: center;
+  border: var(--gr-edge);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.gr-goods button,
+.gr-number button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--gr-m);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.gr-goods img {
+  height: 16px;
+  image-rendering: pixelated;
+}
+
+.gr-goods button[aria-pressed='true'] {
+  background: #ffc06a;
+}
+
+.gr-goods button + button {
+  border-left: var(--gr-edge);
+}
+
+.gr-number button {
+  font-size: var(--gr-l);
+}
+
+.gr-number button:disabled {
+  opacity: 0.35;
+}
+
+.gr-number output {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  font-size: var(--gr-l);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.gr :is(.gr-story ol, .gr-option, .gr-nothing, .gr-back, .gr-goods button, .gr-number button):focus-visible {
+  outline: 3px solid #2f6bff;
+  outline-offset: -3px;
+}
+
+/* ---- How it ended ------------------------------------------------------------------------------------- */
+
+/* What the other one could do scrolls; the number over it and the keys under it stay. */
+.gr-end {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gr-verdict {
+  /* The tail of the y hangs below its line; the sentence under it starts clear of it. */
+  padding-bottom: 0.2em;
+  font-size: var(--gr-xl);
+  letter-spacing: -0.02em;
+}
+
+.gr-story {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.gr-story h2 {
+  font-size: var(--gr-s);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.gr-story ol {
+  display: grid;
+  align-content: start;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.gr-story li {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 4px 8px;
+  padding: 8px 0;
+  border-top: 2px solid rgb(11 13 28 / 0.14);
+  font-size: var(--gr-s);
+  line-height: 1.3;
+}
+
+.gr-story li > b {
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-story li > p {
+  font-weight: 800;
+}
+
+.gr-story li > span {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  gap: 8px;
+}
+
+.gr-story em {
+  padding: 2px 8px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: rgb(11 13 28 / 0.08);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.gr-story em[data-picked] {
+  border-color: var(--ink);
+  background: #ffc06a;
+  font-weight: 800;
+}
+
+@media (max-width: 359px) {
+  .gr-who > :first-child {
+    display: none;
+  }
+}
+
+/* A phone on its side: the dock stands at the right and the wood has the rest. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .gr-dock {
+    inset: auto 0 0 auto;
+    width: min(56%, 400px);
+    max-height: calc(100% - 64px);
+    margin: 0;
+    overflow-y: auto;
+  }
+
+  .gr-dock > *,
+  .gr-story {
+    flex: none;
+  }
+
+  .gr-verdict {
+    font-size: 2.4rem;
+  }
+}

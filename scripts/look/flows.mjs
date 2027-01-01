@@ -11,11 +11,16 @@
 // the stack's own fresh database, for a state no player can walk to in a minute (scripts/look/valentine.mjs).
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
+import { deal, drawHall, exam, holdClock } from '../e2e-exam.mjs';
 import { withGames } from '../e2e-games-file.mjs';
 import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
+import { PARTY } from './party.mjs';
+import { PHONES } from './phones.mjs';
 import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
+import { GROUND } from './ground.mjs';
 import { VALENTINE } from './valentine.mjs';
+import { DEADLINE } from './deadline.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
 const step = (page, name) => page.locator('.st-slide:not([inert]) .st-title, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
@@ -41,6 +46,7 @@ const MOMENTS = [
   ['ground on Quad', moment('m-quad', { game: 'quad', type: 'turf', facts: { held: 41 }, play: { part: 'top-left' } })],
   ['a winning hand', moment('m-quick', { game: 'quick', type: 'ghost', owner: { handle: 'W'.repeat(24), look: LOOK }, facts: { streak: 12 }, hook: { kind: 'streak', n: 12 } })],
   ['a match with seven throws left', moment('m-rps', { game: 'rps', type: 'replay', facts: { behind: 2 }, hook: { kind: 'comeback', behind: 2 }, play: { mine: 0, theirs: 2, need: 3, throws: 7 } })],
+  ['a hundred and twenty days together', moment('m-ground', { game: 'ground', type: 'beat', facts: { score: 120 }, play: { how: 'together', computer: false } })],
 ];
 // The place on Quad's board, from below the other player and from above: whoever is higher stands beside the keys.
 const RANKS = [
@@ -98,7 +104,187 @@ async function quadInPlay({ page, settle, shoot, db }) {
   }
 }
 
+/**
+ * Eyes Down, one moment of a run at a time (docs/EYES_DOWN.md §6). Each is the same run to the tick, played
+ * beside the page by the game's own rules, and then the page's loop is stopped where it stands.
+ */
+const EXAM = [
+  ['the quiz, seen', (s) => s.exam === 1 && s.phase === 'write' && exam.anyOut(s) && exam.watched(s), { bold: true }],
+  ['a mark', (s) => s.phase === 'graded' && exam.bot(s, 1) !== null, { rush: () => 4 }],
+  ['the second midterm', (s) => s.exam === 3 && s.marks.length === 1 && exam.anyOut(s), { rush: () => 2 }],
+  ['the final, the phone on its box', (s) => s.exam === 4 && s.held.phone && exam.linedUp(s), { rush: () => 1 }],
+  ['caught', null, { bold: true }],
+].map(([name, until, how]) => ({
+  path: '/exam',
+  as: 'out',
+  async walk({ page, settle, shoot }) {
+    const play = page.getByRole('button', { name: 'Play', exact: true });
+    if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
+    await holdClock(page);
+    await page.reload();
+    await play.waitFor({ timeout: 10000 });
+    const run = await deal(page, play);
+    await drawHall(page, false);
+    if (!(await run.play(until, how))) throw new Error(`Eyes Down never got to ${name}`);
+    await drawHall(page, true);
+    await run.frame();
+    if (!until) await page.locator('.ex-gpa').waitFor({ timeout: 5000 });
+    await page.evaluate(() => {
+      globalThis.requestAnimationFrame = () => 0;
+      // The hall holds still now, so it is compared like anything else, and so is what lies over it.
+      globalThis.document.querySelector('.ex-canvas').removeAttribute('data-look');
+    });
+    await page.clock.runFor(1000); // a word on its way up is gone
+    await page.clock.resume();
+    await settle(page);
+    await shoot(name);
+  },
+}));
+
+// ---- Home (docs/HOUSEHOLD.md) ------------------------------------------------------------------------
+/** Whether this commit has the household's page at all. */
+const atHome = (page) => page.locator('.hh-front').waitFor({ timeout: 10000 }).then(() => true, () => false);
+/** A tap scrolls the page to it. The room is painted only while it is in sight, so the picture is taken from the top. */
+const fromTheTop = async (page, settle) => {
+  await page.evaluate(() => globalThis.scrollTo(0, 0));
+  await settle(page);
+};
+
+async function homeOpened({ page, settle, shoot }) {
+  if (!(await atHome(page))) return;
+  await page.getByRole('button', { name: /^Dishes/ }).click();
+  await page.locator('.hh-photo img').waitFor({ timeout: 10000 });
+  await fromTheTop(page, settle);
+  await shoot('a chore with its photo');
+  await page.getByRole('button', { name: /^Trash/ }).click();
+  await page.getByRole('button', { name: 'Swap', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a cost' }).click();
+  await page.getByRole('button', { name: /^Food/ }).last().click();
+  await page.getByRole('button', { name: 'Move out' }).click();
+  await fromTheTop(page, settle);
+  await shoot('a swap, a cost, a jar and moving out');
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await fromTheTop(page, settle);
+  await shoot('the list being changed');
+}
+
+/** What only days can bring, written into the tables and taken out again: a swap asked for, dust, a whole week. */
+async function homeThroughTheWeek({ page, settle, shoot, db, games }) {
+  if (!(await atHome(page))) return;
+  const show = async (name) => {
+    await page.reload();
+    await atHome(page);
+    await settle(page);
+    await shoot(name);
+  };
+  const week = (await db.query('SELECT id, household_id, day, done_at, user_id, swap_for_id, swap_by_id FROM household_turns')).rows;
+  const home = week[0].household_id;
+  const back = async () => {
+    for (const t of week) await db.query('UPDATE household_turns SET day = $2, done_at = $3, user_id = $4, swap_for_id = $5, swap_by_id = $6 WHERE id = $1', [t.id, t.day, t.done_at, t.user_id, t.swap_for_id, t.swap_by_id]);
+    await db.query('UPDATE households SET buff_until = NULL WHERE id = $1', [home]);
+  };
+  try {
+    await db.query("UPDATE household_turns mine SET swap_for_id = theirs.id, swap_by_id = theirs.user_id FROM household_turns theirs WHERE mine.common = 'dishes' AND theirs.common = 'trash'");
+    await show('a swap to answer');
+    await back();
+    await db.query("UPDATE household_turns SET day = (day::date - 7)::text WHERE common IN ('trash', 'fridge', 'bathroom')");
+    await show('dust where chores slipped');
+    await back();
+    await db.query('UPDATE household_turns SET done_at = now()');
+    await db.query("UPDATE households SET buff_until = now() + interval '7 days', buff_percent = 10 WHERE id = $1", [home]);
+    await show('a whole week');
+    await back();
+    games({ household: { enabled: false } });
+    await page.reload();
+    await page.getByText('Not open yet').waitFor({ timeout: 10000 });
+    await settle(page);
+    await shoot('switched off');
+  } finally {
+    await back();
+  }
+}
+
+/** Nobody's roommate yet, then asked in. */
+async function homeBefore({ page, settle, shoot, db }) {
+  if (!(await atHome(page))) return;
+  await db.query("INSERT INTO household_invites(household_id, user_id, by_user_id, created_at) SELECT household_id, $1, user_id, now() FROM household_members WHERE user_id = $2", [`look_${PEOPLE.fresh}`, `look_${PEOPLE.active}`]);
+  try {
+    await page.reload();
+    await page.getByRole('button', { name: 'Move in' }).waitFor({ timeout: 10000 });
+    await settle(page);
+    await shoot('asked in');
+  } finally {
+    await db.query('DELETE FROM household_invites WHERE user_id = $1', [`look_${PEOPLE.fresh}`]);
+  }
+}
+
+// ---- Not on the List and What's on (docs/HOUSE.md, docs/CLUBS.md) ------------------------------------
+// A try is drawn by the server and the hall race is a week of the calendar, so both are answered here.
+const HOUSE = { id: 'theta-nu-couch', name: 'Theta Nu Couch', real: false, keptOut: 41, tries: 2, best: 400, yours: false };
+const RUN = { id: 'look', house: { id: HOUSE.id, name: HOUSE.name }, tries: 3, best: 400, guard: 'computer', phase: 'pick', left: 600_000, spot: 0, open: [0, 1, 2], items: [], trail: [], score: 0, result: null, hint: 2 };
+const PAST = { pick: 1, guard: 0, moved: false };
+const TRIES_AT_A_HOUSE = [
+  ['the first spot', RUN],
+  ['hands full at the way in', { ...RUN, spot: 2, items: ['pizza'], open: [0, 2], trail: [PAST, { ...PAST, pick: 0, guard: 2 }], score: 200, hint: 0 }],
+  ['caught on the stairs', { ...RUN, phase: 'over', left: undefined, spot: 3, trail: [PAST, PAST, { ...PAST, pick: 2 }, { pick: 1, guard: 1, moved: true }], score: 300, result: 'caught', hint: null }],
+  ['in', { ...RUN, phase: 'over', left: undefined, spot: 4, trail: [PAST, PAST, { ...PAST, pick: 2 }, PAST, { ...PAST, pick: 2 }], items: ['pizza'], score: 1000, best: 1000, result: 'in', hint: null }],
+];
+const DOOR = { id: 'look', phase: 'move', left: 600_000, spot: 1, open: [0, 1, 2], items: [], trail: [PAST], score: 100, result: null, post: 0, hint: 2, canMove: true };
+const AT_THE_DOOR = [
+  ['nobody at your door', { waiting: null, run: null }],
+  ['someone at your door', { waiting: { id: 'look', left: 600_000 }, run: null }],
+  ['you heard something', { waiting: null, run: DOOR }],
+];
+const answerWith = (page, path, body) => page.route(path, (route) => route.fulfill({ json: body }));
+/** Whether this commit has the page at all. */
+const has = async (page, selector) => page.locator(selector).first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+
+async function triesAtAHouse({ page, settle, shoot }) {
+  if (!(await has(page, '.hs-house'))) return;
+  for (const [name, run] of TRIES_AT_A_HOUSE) {
+    await page.unrouteAll();
+    await answerWith(page, '**/api/v1/list', { houses: [HOUSE], run });
+    await answerWith(page, '**/api/v1/list/runs/look', run);
+    await page.reload();
+    await page.locator('.hs-way').nth(2).waitFor({ timeout: 10000 });
+    await settle(page);
+    await shoot(name);
+  }
+  for (const [name, door] of AT_THE_DOOR) {
+    await page.unrouteAll();
+    await answerWith(page, '**/api/v1/list', { houses: [{ ...HOUSE, id: 'crew:look', name: 'Look House', real: true, yours: true, tries: 0, best: 0 }, HOUSE], run: null });
+    await answerWith(page, '**/api/v1/list/door', door);
+    await page.reload();
+    await page.locator(door.run ? '.hs-way' : '.hs-porch').first().waitFor({ timeout: 10000 });
+    await settle(page);
+    await shoot(name);
+  }
+}
+
+const HALLS = [['Oak Hall', 18240, 64], ['Elm Hall', 15110, 71], ['The Quad', 9020, 22], ['Somewhere else', 4400, 12]].map(([name, total, players], i) => ({ id: `h${i}`, name, total, players, rank: i + 1 }));
+const RACES = [
+  ['the hall race', { state: 'on', firstDay: '2027-01-19', lastDay: '2027-01-25', halls: HALLS, mine: { hall: { id: 'h1', name: 'Elm Hall' }, counting: true, tickets: 340, place: 7 } }],
+  ['the hall race, before a hall is picked', { state: 'soon', firstDay: '2027-01-19', lastDay: '2027-01-25', halls: [], mine: { hall: null, counting: false, tickets: 0, place: null } }],
+];
+async function whatsOn({ page, settle, shoot }) {
+  if (!(await has(page, '.wo-card'))) return;
+  await page.getByRole('button', { name: 'Post an event' }).click();
+  await settle(page);
+  await shoot('posting an event');
+  const real = await (await page.request.get(new URL('/api/v1/whats-on', page.url()).href)).json();
+  for (const [name, race] of RACES) {
+    await page.unrouteAll();
+    await answerWith(page, '**/api/v1/whats-on', { ...real, race, crew: { slug: 'look-crew', name: 'Look Crew', kind: 'house', door: true } });
+    await page.reload();
+    await page.locator('.wo-race').waitFor({ timeout: 10000 });
+    await settle(page);
+    await shoot(name);
+  }
+}
+
 export const FLOWS = [
+  { path: '/list', as: 'active', walk: triesAtAHouse },
+  { path: '/whats-on', as: 'active', walk: whatsOn },
   // A visitor: the opening, the email and the code.
   {
     path: '/start',
@@ -431,6 +617,22 @@ export const FLOWS = [
     },
   })),
   {
+    // What a member's club has on, in their feed the day of it (docs/CLUBS.md §2).
+    path: '/feed',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const card = page.locator('.fd-card[data-kind="club"]');
+      for (let turn = 0; turn < 12 && (await card.count()) === 0; turn += 1) {
+        await page.locator('.fd').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+        await page.waitForTimeout(400);
+      }
+      if ((await card.count()) === 0) return; // a commit from before there were clubs
+      await card.first().evaluate((el) => el.closest('.fd').scrollTo({ top: el.offsetTop }));
+      await settle(page);
+      await shoot("a club's event");
+    },
+  },
+  {
     // A shop's deal: what it asks before it starts, and the cashier's screen (docs/SPONSORS.md §9.1). Nothing is
     // used here: the first is closed again, and the second was started by the seed.
     path: '/you',
@@ -515,7 +717,30 @@ export const FLOWS = [
       await shoot('Where do you live?');
     },
   },
+  // Home, where roommates keep up a place (docs/HOUSEHOLD.md §7). The seed left them in the middle of their week.
+  { path: '/home', as: 'active', walk: homeOpened },
+  { path: '/home', as: 'app', walk: homeOpened },
+  { path: '/home', as: 'active', walk: homeThroughTheWeek },
+  { path: '/home', as: 'new', walk: homeBefore },
+  {
+    path: '/home/room',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const dock = page.locator('.rm-dock-key', { hasText: 'Pieces' });
+      if (!(await dock.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before it
+      await dock.click();
+      await settle(page);
+      await shoot('Pieces');
+      await page.getByRole('button', { name: 'Close' }).click();
+      await page.locator('.rm-view .rm-piece').first().click();
+      await settle(page);
+      await shoot('a piece picked');
+    },
+  },
   ...VALENTINE,
+  ...PARTY,
+  ...PHONES,
+  ...GROUND,
   { path: '/canvas', as: 'active', walk: quadInPlay },
   { path: '/canvas', as: 'app', walk: quadInPlay },
   {
@@ -538,6 +763,28 @@ export const FLOWS = [
       await shoot('a lost practice match');
     },
   },
+  {
+    // A practice run that missed the first bus. What the crowd did differs from run to run, so the stop and the counts are put out of sight.
+    path: '/bus',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      const play = page.getByRole('button', { name: 'Play', exact: true });
+      if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
+      await play.click();
+      const over = page.locator('.lb-over');
+      // Away from the doors until they shut, 25 seconds in.
+      for (const end = Date.now() + 60000; Date.now() < end && (await over.count()) === 0; ) {
+        await page.keyboard.press('ArrowDown');
+        await page.waitForTimeout(150);
+      }
+      await over.waitFor({ timeout: 1000 });
+      await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; }); // as above
+      await page.locator('.lb-canvas, .lb-fx, .lb-top, .lb-big, .lb-stats dd, .lb-score small').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
+      await settle(page);
+      await shoot('a missed bus');
+    },
+  },
+  ...EXAM,
   // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
   {
     path: '/partners/deal',
@@ -551,4 +798,5 @@ export const FLOWS = [
       await shoot('too steep');
     },
   },
+  ...DEADLINE,
 ];

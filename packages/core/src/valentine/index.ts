@@ -10,15 +10,17 @@ import { dayStarts } from '../platform/ambassadors.js';
 import { cleanInstagram } from '../platform/details.js';
 import { addDays, daysBetween, localDay } from '../platform/streaks.js';
 import { GENDERS, GOALS, type CardSizes, type Gender, type Goal, type Unmatched } from './matching.js';
+import { RIDE_CARDS, RIDE_ONLY, type Seat } from './ride.js';
 
 export * from './matching.js';
+export * from './ride.js';
 
 export const VALENTINE_GAME = 'valentine';
 
 // ---- The bank ----
 
-/** The four games. Each is a way of asking: a flag to call, one of two, a reply to send, a night to plan. */
-export type GameKind = 'flag' | 'either' | 'text' | 'date';
+/** The five games. Each is a way of asking: a flag to call, one of two, a reply to send, a night to plan, and one ride on the bus (`ride.ts`). */
+export type GameKind = 'flag' | 'either' | 'text' | 'date' | 'ride';
 
 export interface Card {
   readonly id: string;
@@ -43,7 +45,7 @@ const either = (id: string, a: string, b: string): Card => ({ id, prompt: '', op
 const card = (id: string, prompt: string, ...options: string[]): Card => ({ id, prompt, options });
 
 /** Bump when a card's meaning changes: answers given to an older bank are not compared with a newer one. */
-export const BANK_VERSION = 1;
+export const BANK_VERSION = 2;
 
 const BANK: readonly Omit<Round, 'day'>[] = [
   {
@@ -138,15 +140,10 @@ const BANK: readonly Omit<Round, 'day'>[] = [
     ],
   },
   {
-    kind: 'either',
-    name: 'The long run',
-    cards: [
-      either('tempo', 'Calm and steady', 'Wild and loud'),
-      either('hobbies', 'Same hobbies', 'Our own hobbies'),
-      either('texting', 'Text all day', 'Catch up at night'),
-      either('start', 'Best friends first', 'Sparks first'),
-      either('wedding', 'Big wedding', 'Courthouse and pizza'),
-    ],
+    // The cards of this round are the ride's moments, and its anchor is the card this day always opened on.
+    kind: 'ride',
+    name: 'Date on the bus',
+    cards: RIDE_CARDS,
   },
   {
     kind: 'text',
@@ -193,6 +190,8 @@ const BANK: readonly Omit<Round, 'day'>[] = [
 /** The fourteen rounds, in the order they are played. */
 export const ROUNDS: readonly Round[] = BANK.map((r, i) => ({ ...r, day: i + 1 }));
 export const GAME_DAYS = ROUNDS.length;
+/** The day of the season the ride is played on. */
+export const RIDE_DAY = ROUNDS.findIndex((r) => r.kind === 'ride') + 1;
 
 /** The short survey: the first card of every round. Answering all of them is what makes a player matchable. */
 export const ANCHORS: readonly Card[] = ROUNDS.map((r) => r.cards[0] as Card);
@@ -203,6 +202,12 @@ const CARDS = new Map<string, { readonly card: Card; readonly round: Round; read
 export const CARD_SIZES: CardSizes = new Map([...CARDS].map(([id, { card: c }]) => [id, c.options.length]));
 
 export const cardOf = (id: string): { readonly card: Card; readonly round: Round; readonly anchor: boolean } | undefined => CARDS.get(id);
+
+/** How a card is asked on its own. The ride's first card is also in the short survey, and there it is one of two. */
+export const kindOf = (id: string): GameKind => {
+  const kind = CARDS.get(id)?.round.kind ?? 'flag';
+  return kind === 'ride' && !RIDE_ONLY.includes(id) ? 'either' : kind;
+};
 
 /** Whether `option` is one of the card's options. */
 export function isOption(cardId: string, option: unknown): option is number {
@@ -370,12 +375,16 @@ export function cleanContact(kind: unknown, raw: unknown): Contact | null {
 /**
  * Whether a card can be answered on a day of the season (`round` is 1 to 14). A day's game opens on
  * its day and stays open, so a missed day can be caught up. An anchor is open from the first day:
- * the short survey can be done in one sitting on any day.
+ * the short survey can be done in one sitting on any day. The ride's own cards are never answered one
+ * by one: a ride is stored whole or not at all (`mayRide`).
  */
 export function mayAnswer(cardId: string, round: number): boolean {
   const found = CARDS.get(cardId);
-  return found !== undefined && round >= 1 && round <= GAME_DAYS && (found.anchor || found.round.day <= round);
+  return found !== undefined && !RIDE_ONLY.includes(cardId) && round >= 1 && round <= GAME_DAYS && (found.anchor || found.round.day <= round);
 }
+
+/** Whether the ride has opened on a day of the season. Like any day's game it stays open until the games end. */
+export const mayRide = (round: number): boolean => round >= RIDE_DAY && round <= GAME_DAYS;
 
 /**
  * How a campus answered a card, as whole percents that add to 100, one for each option. Null until
@@ -444,7 +453,7 @@ export function bothLines(alike: readonly string[], answers: Answers): readonly 
     })
     .sort((a, b) => b.found.card.options.length - a.found.card.options.length || order.indexOf(a.id) - order.indexOf(b.id))
     .slice(0, BOTH_MAX)
-    .map(({ found, picked }) => ({ kind: found.round.kind, prompt: found.card.prompt, answer: found.card.options[picked] as string }));
+    .map(({ found, picked }) => ({ kind: kindOf(found.card.id), prompt: found.card.prompt, answer: found.card.options[picked] as string }));
 }
 
 // ---- What the room is sent (GET /api/v1/valentine) ----
@@ -462,6 +471,11 @@ export type MatchView =
   /** Not in the pool: never joined, or joined without finishing the short survey. */
   | { readonly state: 'out' };
 
+export interface RideView {
+  readonly seat: Seat;
+  readonly route: string | null;
+}
+
 export interface ValentineView {
   readonly phase: Exclude<Phase, 'away'>;
   readonly season: Season;
@@ -472,6 +486,8 @@ export interface ValentineView {
   readonly turnsAt?: string;
   /** A player only, from here down. The rounds that have opened, each with its cards. */
   readonly rounds?: readonly Round[];
+  /** The bus, from the day it runs: the seat their first ride is in, and the campus's route for the sign, if it has buses. */
+  readonly ride?: RideView;
   /** The short survey: every anchor. */
   readonly survey?: readonly Card[];
   /** Their own answers, by card. */
@@ -500,6 +516,13 @@ export interface AnswerResponse {
   readonly answers: Answers;
   /** How the campus answered that card, once enough players have. */
   readonly split: readonly number[] | null;
+}
+
+/** POST /api/v1/valentine/ride. */
+export interface RideResponse {
+  readonly answers: Answers;
+  /** False when an earlier ride already stands: this one changed nothing. */
+  readonly counted: boolean;
 }
 
 /** The staff desk: counts only. No name, answer or pair is ever on it. */

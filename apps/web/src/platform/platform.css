@@ -456,7 +456,8 @@ body:has(.ac-root) {
   opacity: 0;
 }
 
-.ac-h-mark {
+.ac-h-mark,
+.ac-l-cross {
   stroke-dasharray: 1;
 }
 
@@ -465,6 +466,10 @@ body:has(.ac-root) {
 .ac-t-tag,
 .ac-b-cap,
 .ac-h-eyes,
+.ac-l-eyes,
+.ac-x-eyes,
+.ac-u-l,
+.ac-u-r,
 .ac-v-half {
   transition: transform 140ms ease-out;
 }
@@ -508,6 +513,23 @@ body:has(.ac-root) {
     animation: ac-draw 520ms ease-out both;
   }
 
+  .ac-game:hover .ac-l-eyes {
+    transform: translateX(-16px);
+  }
+  .ac-game:hover .ac-x-eyes {
+    transform: translateX(-26px);
+  }
+  .ac-game:hover .ac-l-cross {
+    animation: ac-draw 520ms ease-out both;
+  }
+
+  .ac-game:hover .ac-u-l {
+    transform: translateX(12px);
+  }
+  .ac-game:hover .ac-u-r {
+    transform: translateX(-12px);
+  }
+
   .ac-game:hover .ac-v-half {
     transform: translate(-12px, -2px);
   }
@@ -532,6 +554,10 @@ body:has(.ac-root) {
     animation: ac-again 700ms ease-in-out both;
     transform-box: view-box;
     transform-origin: 150px 330px;
+  }
+
+  .ac-game:hover .ac-p-throw {
+    animation: ac-throw 900ms ease-in-out both;
   }
 }
 
@@ -573,6 +599,23 @@ body:has(.ac-root) {
   animation: ac-draw 520ms ease-out both;
 }
 
+.ac-game[data-play] .ac-l-eyes {
+  transform: translateX(-16px);
+}
+.ac-game[data-play] .ac-x-eyes {
+  transform: translateX(-26px);
+}
+.ac-game[data-play] .ac-l-cross {
+  animation: ac-draw 520ms ease-out both;
+}
+
+.ac-game[data-play] .ac-u-l {
+  transform: translateX(12px);
+}
+.ac-game[data-play] .ac-u-r {
+  transform: translateX(-12px);
+}
+
 .ac-game[data-play] .ac-v-half {
   transform: translate(-12px, -2px);
 }
@@ -597,6 +640,21 @@ body:has(.ac-root) {
   animation: ac-again 700ms ease-in-out both;
   transform-box: view-box;
   transform-origin: 150px 330px;
+}
+
+.ac-game[data-play] .ac-p-throw {
+  animation: ac-throw 900ms ease-in-out both;
+}
+
+/* Off one phone, onto the other, and back where the cover is drawn. */
+@keyframes ac-throw {
+  35% {
+    transform: translate(-76px, 28px);
+  }
+
+  70% {
+    transform: translate(88px, 8px);
+  }
 }
 
 @keyframes ac-draw {

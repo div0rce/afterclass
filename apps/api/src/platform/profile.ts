@@ -12,6 +12,7 @@ import { platform as contracts, type art } from '@quad/core';
 import { colorHexForValue, colorNameForValue, getGame, listTenants, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, fail, intParam, isStaff, noStore, param, query, requireAccount, toCard } from './http.js';
+import { fromApp, unknownTo } from './adults.js';
 import { achievementSummary } from './achievements.js';
 
 /** The headline numbers each game puts on a profile. A game with no entry shows only its dates. */
@@ -72,10 +73,12 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
       const prestige = contracts.prestigeOf(spent);
       // "Last played" is activity: the owner sees their own, friends see it only when it is shared.
       const showLast = self || (row.activityVisibility === 'friends' && relation === 'friend');
+      // A game for adults is not named to a reader who may not see it (ADR-0050).
+      const hidden = await unknownTo(platform, played.map((g) => g.gameId), { userId: account.userId, inApp: fromApp(request) });
       const games = await Promise.all(
         played
           // A removed game (Avalanche) keeps its stored plays, but is no longer shown.
-          .filter((g) => getGame(g.gameId))
+          .filter((g) => getGame(g.gameId) && !hidden.has(g.gameId))
           .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime())
           .map(async (g): Promise<contracts.ProfileGame> => ({
             gameId: g.gameId,

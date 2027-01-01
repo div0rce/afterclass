@@ -1,0 +1,8 @@
+# Four small faults found by walking the finished version signed in (asked for Dec 31): a friend's name is whole on a
+# phone, the daily's lower half says the place and not "Top 100%", a finished tournament does not say it is still
+# being played, and a purchase does not name a second ticket count.
+/friends
+/daily
+/daily/*
+/rps/*
+/shop

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { valentine } from '@quad/core';
+import { household, valentine } from '@quad/core';
 import PolicyPage from './policy/page';
 
 // The legal pages name Afterclass and its own address, never a person or a personal inbox.
@@ -25,6 +25,20 @@ describe('the privacy policy on Blackout', () => {
       expect(text).toContain('the campus you picked to light, and when');
       expect(text).toContain('Your pick and your window: only you.');
       expect(text).toMatch(/deletes your email address[^;]*the campus you picked in Blackout/);
+    }
+  });
+});
+
+describe('the privacy policy on houses, clubs and the hall race (ADR-0056)', () => {
+  it('says what is kept, that nobody is listed and when it goes, on the page and in the doc alike', () => {
+    const page = readFileSync(new URL('privacy/page.tsx', import.meta.url), 'utf8').replace(/&apos;/g, "'");
+    const doc = readFileSync(new URL('../../../../../docs/PRIVACY.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    for (const text of [page, doc]) {
+      expect(text).toContain('Whoever has the door is never told who you are');
+      expect(text).toContain('Everyone at your school sees how many are going, never who.');
+      expect(text).toContain('It is off until you turn it on, and you can turn it off at any time');
+      expect(text).toMatch(/each try is deleted 30 days after it ended/);
+      expect(text).toMatch(/deletes your email address[^;]*your tries at houses, the events you said you were going to, your place in the hall race/);
     }
   });
 });
@@ -72,6 +86,30 @@ describe('the privacy policy on Valentine (ADR-0036)', () => {
     expect(kept).toMatch(/deleted for everyone\. Leaving Valentine deletes yours at once/);
     // The one list item of what deleting an account deletes, however its lines are wrapped.
     for (const text of [page, doc]) expect(text.slice(text.indexOf('Delete your account')).replace(/\s+/g, ' ')).toMatch(/deletes your email address,[^;]* everything you gave to Valentine,[^;]*;/);
+  });
+});
+
+describe('the privacy policy on the household (ADR-0055)', () => {
+  const page = readFileSync(new URL('privacy/page.tsx', import.meta.url), 'utf8');
+  const doc = readFileSync(new URL('../../../../../docs/PRIVACY.md', import.meta.url), 'utf8');
+  const line = (text: string, has: string): string => text.split('\n').find((l) => l.includes(has)) ?? '';
+
+  it('says the same on the page as in the doc, with the numbers the code keeps to', () => {
+    const row = /^\| \*\*(Your household, [^*]*)\*\*: (.*) \|$/.exec(line(doc, '| **Your household'));
+    const [what, why, who] = row?.[2]?.split(' | ') ?? [];
+    expect(line(page, "['Your household, ")).toBe(`  ['${row?.[1]}: ${what}', '${why}', '${who}'],`);
+    expect(what).toMatch(/without the place, time or camera in the file/);
+    expect(why).toMatch(/We never move money/);
+    const kept = line(doc, '- **Your household:**').replace(/^- \*\*(.*?)\*\* /, '<li><strong>$1</strong> ');
+    expect(line(page, '<li><strong>Your household:').trim()).toBe(`${kept}</li>`);
+    expect(kept).toContain(`deleted after ${household.PHOTO_KEEP_DAYS} days`);
+  });
+
+  it('names it among what a deleted account loses, and says who looks at a photo', () => {
+    for (const text of [page, doc]) {
+      expect(text.slice(text.indexOf('Delete your account')).replace(/\s+/g, ' ')).toMatch(/deletes your email address,[^;]* your place in a household with your photos and what you paid and owed there,[^;]*;/);
+      expect(text).toContain('A photo of a chore may be looked at the same way, on that server only, and only a yes or no is kept with it.');
+    }
   });
 });
 
