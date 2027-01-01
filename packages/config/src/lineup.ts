@@ -2,7 +2,7 @@
 // The website draws it (apps/web/src/platform/landing.tsx) and the API sends it to the iPhone app
 // (GET /api/v1/arcade), so both read the season from this one place. Server-only, like the schedule.
 import { valentine, type platform } from '@quad/core';
-import { dailyGameEnabled, duelGameEnabled, loadGames, loadWeeks, valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from './games.js';
+import { arcadeGameEnabled, dailyGameEnabled, duelGameEnabled, loadGames, loadWeeks, valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from './games.js';
 import { GAMES, getGame, LATER_GAMES } from './platform.js';
 
 type Env = Record<string, string | undefined>;
@@ -81,6 +81,14 @@ export function openDuels(env: Env = process.env): readonly DuelGame[] {
   return GAMES.flatMap(({ id, name, tagline, path }) => (path && duelGameEnabled(id, env) ? [{ id, name, tagline, path }] : []));
 }
 
+/** A quick game that is on, played on the platform itself at any hour. */
+export type QuickGame = DuelGame;
+
+/** The quick arcade games that are on, in the registry's order. */
+export function openArcade(env: Env = process.env): readonly QuickGame[] {
+  return GAMES.flatMap(({ id, name, tagline, path }) => (path && arcadeGameEnabled(id, env) ? [{ id, name, tagline, path }] : []));
+}
+
 /** How many weeks ahead the arcade lists. */
 export const WEEKS_AHEAD = 4;
 
@@ -98,9 +106,11 @@ export interface Lineup {
   readonly soon: readonly SoonGame[];
   /** Head-to-head games that are on (`openDuels`). Never featured, next, coming or past. */
   readonly duels: readonly DuelGame[];
+  /** Quick arcade games that are on (`openArcade`). Never featured, next, coming or past. */
+  readonly quick: readonly QuickGame[];
 }
 
-export function lineup(games: readonly GameDefinition[], now: number, weeks: readonly WeekSlot[] = [], soon: readonly SoonGame[] = [], duels: readonly DuelGame[] = []): Lineup {
+export function lineup(games: readonly GameDefinition[], now: number, weeks: readonly WeekSlot[] = [], soon: readonly SoonGame[] = [], duels: readonly DuelGame[] = [], quick: readonly QuickGame[] = []): Lineup {
   const scheduled = [...withStatus(games, now)].sort((a, b) => a.week - b.week);
   const live = scheduled.filter((g) => g.status === 'live');
   const played = scheduled.filter((g) => g.playable);
@@ -126,7 +136,7 @@ export function lineup(games: readonly GameDefinition[], now: number, weeks: rea
   const past = scheduled
     .filter((g) => g.id !== shown?.id && (g.status === 'ended' || g.status === 'archived'))
     .sort((a, b) => lastEnd(b) - lastEnd(a));
-  return { featured, next, games: scheduled, coming, past, soon, duels };
+  return { featured, next, games: scheduled, coming, past, soon, duels, quick };
 }
 
 /** One cover on the arcade's shelf. */
@@ -137,6 +147,8 @@ export type ShelfEntry =
   | { readonly kind: 'open'; readonly game: ScheduledGame }
   /** A head-to-head game, open at any hour. */
   | { readonly kind: 'duel'; readonly game: DuelGame }
+  /** A quick arcade game, open at any hour. */
+  | { readonly kind: 'quick'; readonly game: QuickGame }
   /** A week still to come. */
   | { readonly kind: 'week'; readonly week: ComingWeek }
   /** A seasonal game: announced, or open in a room of its own. */
@@ -144,12 +156,12 @@ export type ShelfEntry =
 
 /**
  * The season as one shelf beside the game on top, in the order the weeks run: the games already
- * played, any other game open now, the head-to-head games, the weeks ahead, then any seasonal game that
+ * played, any other game open now, the head-to-head games, the quick ones, the weeks ahead, then any seasonal game that
  * is announced. The game on top is never on it, and neither is the first week of a game the page already
  * shows (on top, or open on the shelf as a link). A week that brings a game back is always listed: that
  * is news about the week, not the game again.
  */
-export function shelf({ featured, next, games, coming, past, soon, duels }: Lineup): readonly ShelfEntry[] {
+export function shelf({ featured, next, games, coming, past, soon, duels, quick }: Lineup): readonly ShelfEntry[] {
   const top = featured ?? next;
   const open = games.filter((g) => g.playable && g.id !== top?.id && !past.some((p) => p.id === g.id));
   const shown = new Set([...(top ? [top.id] : []), ...open.map((g) => g.id)]);
@@ -157,6 +169,7 @@ export function shelf({ featured, next, games, coming, past, soon, duels }: Line
     ...[...past].sort((a, b) => a.week - b.week).map((game): ShelfEntry => ({ kind: 'played', game })),
     ...open.map((game): ShelfEntry => ({ kind: 'open', game })),
     ...duels.map((game): ShelfEntry => ({ kind: 'duel', game })),
+    ...quick.map((game): ShelfEntry => ({ kind: 'quick', game })),
     ...coming.filter((w) => w.rerun || !w.game || !shown.has(w.game.id)).map((week): ShelfEntry => ({ kind: 'week', week })),
     ...soon.map((game): ShelfEntry => ({ kind: 'soon', game })),
   ];
@@ -201,6 +214,7 @@ function cover(entry: ShelfEntry): platform.ArcadeCover {
   }
   // Open at any hour, against another student or the computer.
   if (entry.kind === 'duel') return { key: id, cover: id, name, tagline, when: '1v1', url: entry.game.path };
+  if (entry.kind === 'quick') return { key: id, cover: id, name, tagline, when: 'Play anytime', url: entry.game.path };
   const { game } = entry;
   const when = !game.playable ? 'Ended' : entry.kind === 'played' ? 'Still open' : isEarlyAccess(game) ? 'Early access' : 'Out now';
   return { key: id, cover: id, name, tagline, when, ...(game.playable ? { url: game.url } : {}) };
@@ -237,5 +251,5 @@ export function arcade(season: Lineup, now: number, daily: boolean): platform.Ar
 
 /** The arcade read from the schedule at `now`, its games linked on the hosts `originOf` and `platformOrigin` name. */
 export function readArcade(now: number, originOf: (slug: string) => string, platformOrigin: string, env: Env = process.env): platform.ArcadeResponse {
-  return arcade(lineup(loadGames(env, originOf, platformOrigin), now, loadWeeks(env), announced(now, env), openDuels(env)), now, dailyGameEnabled('daily', env));
+  return arcade(lineup(loadGames(env, originOf, platformOrigin), now, loadWeeks(env), announced(now, env), openDuels(env), openArcade(env)), now, dailyGameEnabled('daily', env));
 }

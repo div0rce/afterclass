@@ -391,6 +391,40 @@ function SquirrelsCover() {
   );
 }
 
+// ---- NOT ON THE LIST: the front door, and somebody looking you over through the slot in it.
+
+const DOOR = '#4fb4f2';
+
+function ListCover() {
+  return (
+    <Poster field={DOOR}>
+      <path d="M28 0V400M272 0V400" stroke={INK} strokeWidth="6" />
+      <path d="M52 236H138V372H52ZM162 236H248V372H162Z" fill="#3797d6" stroke={INK} strokeWidth="5" strokeLinejoin="round" />
+      <text className="ac-art-display" x="150" y="58" fontSize="34" fill={INK} textAnchor="middle" textLength="208" lengthAdjust="spacingAndGlyphs">
+        NOT ON
+      </text>
+      <text className="ac-art-display" x="150" y="96" fontSize="34" fill={INK} textAnchor="middle" textLength="208" lengthAdjust="spacingAndGlyphs">
+        THE LIST
+      </text>
+      <rect x="44" y="122" width="212" height="88" rx="10" fill="#c98b1e" stroke={INK} strokeWidth="6" />
+      <rect x="62" y="140" width="176" height="52" rx="4" fill={INK} />
+      <g className="ac-l-eyes">
+        <ellipse cx="112" cy="168" rx="26" ry="20" fill="#fff" />
+        <ellipse cx="188" cy="168" rx="26" ry="20" fill="#fff" />
+        <circle cx="120" cy="171" r="10" fill={INK} />
+        <circle cx="196" cy="171" r="10" fill={INK} />
+      </g>
+      <path d="M78 138L142 158V140ZM222 138L158 158V140Z" fill={INK} stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+      <g transform="rotate(5 150 300)">
+        <rect x="96" y="250" width="108" height="130" rx="4" fill={PAPER} stroke={INK} strokeWidth="6" />
+        <rect x="126" y="238" width="48" height="22" rx="5" fill="#c98b1e" stroke={INK} strokeWidth="5" />
+        <path d="M114 284H186M114 306H172M114 328H186M114 350H160" stroke="#b9b3a2" strokeWidth="8" strokeLinecap="round" />
+        <path className="ac-l-cross" pathLength="1" d="M108 352L168 346" fill="none" stroke="#e0432f" strokeWidth="8" strokeLinecap="round" />
+      </g>
+    </Poster>
+  );
+}
+
 // ---- A week that brings a game back: the season's covers, fanned like a hand of cards.
 
 function EncoreCover() {
@@ -592,6 +626,7 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   // never the game on top, so it brings no stage.
   valentine: { color: ROOMS.valentine.color, ink: ROOMS.valentine.ink, Art: ValentineCover },
   squirrels: { color: '#5cb646', ink: INK, Art: SquirrelsCover },
+  list: { color: DOOR, ink: INK, Art: ListCover },
 };
 
 /** A game for later: a cover and a name. Not in the registry, so it has no week, no page and no date. */

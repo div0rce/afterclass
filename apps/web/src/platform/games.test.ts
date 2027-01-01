@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
 import { valentineStatus } from '@quad/config/games';
-import { announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openDuels, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
+import { announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openArcade, openDuels, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
 import { coverOf } from './covers';
 
@@ -551,5 +551,32 @@ describe('the daily game', () => {
     expect(dailyPromptSeconds('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(15);
     writeFileSync(file, JSON.stringify({ daily: { enabled: true, seconds: 1 } }));
     expect(dailyPromptSeconds('daily', { ...env, AFTERCLASS_GAMES_FILE: file })).toBe(10);
+  });
+});
+
+describe('quick arcade games', () => {
+  const on = (games: object) => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(file, JSON.stringify(games));
+    return { ...env, AFTERCLASS_GAMES_FILE: file };
+  };
+
+  it('are off until an operator turns one on, and only the switch of a quick game counts', () => {
+    expect(openArcade(env)).toEqual([]);
+    expect(openArcade(on({ list: { enabled: false }, squirrels: { enabled: true } }))).toEqual([]);
+    expect(openArcade(on({ list: { enabled: true } })).map((g) => [g.id, g.path])).toEqual([['list', '/list']]);
+  });
+
+  it('stand on the shelf after the head-to-head games, with a cover that opens them', () => {
+    const e = on({ squirrels: { enabled: true }, list: { enabled: true } });
+    const now = at('2026-12-15T12:00:00Z');
+    const l = lineup(loadGames(e), now, loadWeeks(e), [], openDuels(e), openArcade(e));
+    const kinds = shelf(l).map((s) => s.kind);
+    expect(kinds.indexOf('quick')).toBe(kinds.indexOf('duel') + 1);
+    const shown = arcade(l, now, false).shelf;
+    expect(shown.find((c) => c.cover === 'list')).toEqual({ key: 'list', cover: 'list', name: 'NOT ON THE LIST', tagline: 'Talk your way into the party.', when: 'Play anytime', url: '/list' });
+    expect(coverOf('list')?.Art).toBeDefined();
+    expect(shown.length % 2).toBe(0);
+    for (const list of [l.games, l.past]) expect(list.map((g) => g.id)).not.toContain('list');
   });
 });

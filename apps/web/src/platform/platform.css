@@ -456,7 +456,8 @@ body:has(.ac-root) {
   opacity: 0;
 }
 
-.ac-h-mark {
+.ac-h-mark,
+.ac-l-cross {
   stroke-dasharray: 1;
 }
 
@@ -465,6 +466,7 @@ body:has(.ac-root) {
 .ac-t-tag,
 .ac-b-cap,
 .ac-h-eyes,
+.ac-l-eyes,
 .ac-v-half {
   transition: transform 140ms ease-out;
 }
@@ -505,6 +507,13 @@ body:has(.ac-root) {
     transform: translateX(-9px);
   }
   .ac-game:hover .ac-h-mark {
+    animation: ac-draw 520ms ease-out both;
+  }
+
+  .ac-game:hover .ac-l-eyes {
+    transform: translateX(-16px);
+  }
+  .ac-game:hover .ac-l-cross {
     animation: ac-draw 520ms ease-out both;
   }
 
@@ -570,6 +579,13 @@ body:has(.ac-root) {
   transform: translateX(-9px);
 }
 .ac-game[data-play] .ac-h-mark {
+  animation: ac-draw 520ms ease-out both;
+}
+
+.ac-game[data-play] .ac-l-eyes {
+  transform: translateX(-16px);
+}
+.ac-game[data-play] .ac-l-cross {
   animation: ac-draw 520ms ease-out both;
 }
 

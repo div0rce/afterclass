@@ -266,7 +266,15 @@ export function duelGameEnabled(id: string, env: Env = process.env): boolean {
   return switchedOn(id, 'duel', env);
 }
 
-function switchedOn(id: string, cadence: 'daily' | 'duel', env: Env): boolean {
+/**
+ * Whether a quick arcade game is on: the same switch again, for a game whose cadence is 'arcade'
+ * (`{ "list": { "enabled": true } }`).
+ */
+export function arcadeGameEnabled(id: string, env: Env = process.env): boolean {
+  return switchedOn(id, 'arcade', env);
+}
+
+function switchedOn(id: string, cadence: 'daily' | 'duel' | 'arcade', env: Env): boolean {
   const seed = GAMES.find((g) => g.id === id && g.cadence === cadence);
   if (!seed) return false;
   const offered = listTenants().some((t) => t.status === 'active' && (!t.games || t.games.includes(id)));

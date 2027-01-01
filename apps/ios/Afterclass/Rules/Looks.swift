@@ -30,5 +30,6 @@ enum Looks {
         "hunt": 0x0FA697,
         "valentine": 0xFF8FB1,
         "squirrels": 0x5CB646,
+        "list": 0x4FB4F2,
     ]
 }
