@@ -16,12 +16,12 @@ import { feel, play, setPref, usePref } from './feed-juice';
 import { usePlayer } from './player';
 import { Solo, type RunPhase } from './run-client';
 import { Avatar } from './pixels';
+import { ordinal } from './social';
 import { Notice } from './ui';
 
 type Shown = Pick<Solo<dl.State>, 'phase' | 'done' | 'problem' | 'unsent'> & { readonly end: dl.State | null };
 
 const two = (n: number): string => n.toLocaleString('en-US');
-export const nth = (n: number): string => `${two(n)}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 
 /** What to do now, in a few words beside the thing to do it to. */
 export function cueOf(s: dl.State): string {
@@ -95,6 +95,26 @@ const LET_GO: Readonly<Record<string, 0 | 1>> = { KeyE: 0, Enter: 1, NumpadEnter
 /** Units of the desk a second, for a hand moved by keys. */
 const KEY_SPEED = 760;
 
+interface Aim {
+  x: number;
+  y: number;
+  on: boolean;
+}
+
+/** Tell the round where each hand is wanted now. The rules take as many of these as a hand can follow. */
+function reach(solo: Solo<dl.State>, held: Iterable<Held>, keys: Iterable<string>, aim: readonly [Aim, Aim], passed: number): void {
+  for (const p of held) solo.act([0, p.hand, p.x, p.y]);
+  for (const code of keys) {
+    const key = KEYS[code];
+    if (!key) continue;
+    const a = aim[key[0]];
+    a.on = true;
+    a.x = Math.max(0, Math.min(dl.WIDE, a.x + key[1] * KEY_SPEED * passed));
+    a.y = Math.max(0, Math.min(dl.DEEP, a.y + key[2] * KEY_SPEED * passed));
+  }
+  for (const i of [0, 1] as const) if (aim[i].on) solo.act([0, i, Math.round(aim[i].x), Math.round(aim[i].y)]);
+}
+
 export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; readonly reload: () => void }): ReactElement {
   const { player } = usePlayer();
   const sound = usePref('sound');
@@ -114,7 +134,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
   const soloRef = useRef<Solo<dl.State> | null>(null);
   const pointers = useRef(new Map<number, Held>());
   const keys = useRef(new Set<string>());
-  const aim = useRef<[{ x: number; y: number; on: boolean }, { x: number; y: number; on: boolean }]>([{ x: 200, y: 1000, on: false }, { x: 600, y: 1000, on: false }]);
+  const aim = useRef<[Aim, Aim]>([{ x: 200, y: 1000, on: false }, { x: 600, y: 1000, on: false }]);
   const again = useRef(reload);
   useEffect(() => {
     again.current = reload;
@@ -167,7 +187,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
     try {
       desk = createDesk(canvas, { reduced, onEvent });
     } catch {
-      setDrawn(false);
+      queueMicrotask(() => setDrawn(false));
       return undefined;
     }
     deskRef.current = desk;
@@ -182,7 +202,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
       const now = performance.now();
       const solo = soloRef.current;
       const playing = solo?.phase === 'playing';
-      if (playing) hands(solo, Math.min(0.1, (now - last) / 1000));
+      if (playing) reach(solo, pointers.current.values(), keys.current, aim.current, Math.min(0.1, (now - last) / 1000));
       last = now;
       const state = solo?.state ? solo.frame(now) : null;
       // A desk nobody is at, for a player who asked for less motion, is drawn while it settles and then once a second.
@@ -226,20 +246,6 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
       desk.dispose();
     };
   }, []);
-
-  /** Tell the round where each hand is wanted now. The rules take as many of these as a hand can follow. */
-  function hands(solo: Solo<dl.State>, passed: number): void {
-    for (const p of pointers.current.values()) solo.act([0, p.hand, p.x, p.y]);
-    for (const code of keys.current) {
-      const key = KEYS[code];
-      if (!key) continue;
-      const a = aim.current[key[0]];
-      a.on = true;
-      a.x = Math.max(0, Math.min(dl.WIDE, a.x + key[1] * KEY_SPEED * passed));
-      a.y = Math.max(0, Math.min(dl.DEEP, a.y + key[2] * KEY_SPEED * passed));
-    }
-    for (const i of [0, 1] as const) if (aim.current[i].on) solo.act([0, i, Math.round(aim.current[i].x), Math.round(aim.current[i].y)]);
-  }
 
   const spot = (e: ReactPointerEvent<HTMLCanvasElement>): readonly [number, number] => {
     const at = e.currentTarget.getBoundingClientRect();
@@ -413,7 +419,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
               </>
             ) : null}
             {d.problem ? <Notice tone="bad">{d.problem}</Notice> : null}
-            <p className="dl-place">{phase === 'sending' ? 'Sending…' : d.done?.place && sent ? `${nth(d.done.place)} of ${two(d.done.of)} today` : ' '}</p>
+            <p className="dl-place">{phase === 'sending' ? 'Sending…' : d.done?.place && sent ? `${ordinal(d.done.place)} of ${two(d.done.of)} today` : ' '}</p>
             <div className="dl-keys">
               {d.unsent ? (
                 <button type="button" className="ac-btn" onClick={() => void soloRef.current?.finish()}>

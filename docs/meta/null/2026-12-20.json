@@ -2075,6 +2075,36 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "drunk-deadline",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for it by name: a homework assignment to hand in with two arms that do not listen. It is a solo game on the shared run routes, shown only to accounts that have said 18 or over, and it ships off. The first weeks read runs finished, runs per player in a sitting, and how many players at the door never answer.",
+      "evidence": [
+        {
+          "file": "docs/DEADLINE.md"
+        },
+        {
+          "file": "docs/adr/0050-games-for-adults.md",
+          "has": "Only an account that has said 18 or over is told it exists."
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-deadline.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/deadline-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "deadline"
+        ],
+        "modules": [
+          "makeAdultArcadeRoutes"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

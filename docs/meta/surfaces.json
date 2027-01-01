@@ -486,6 +486,16 @@
       "note": "Last Bus, the first solo game: the lobby with today's board, a run and its result (docs/LAST_BUS.md). Shut until the game is on."
     },
     {
+      "id": "deadline",
+      "kind": "page",
+      "route": "/deadline",
+      "file": "apps/web/src/app/(platform)/deadline/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Drunk Deadline, a solo game for players who said they are 18 or over: the door everybody else meets, the lobby, a round and its result (docs/DEADLINE.md). Shut until the game is on."
+    },
+    {
       "id": "valentine",
       "kind": "page",
       "route": "/valentine",

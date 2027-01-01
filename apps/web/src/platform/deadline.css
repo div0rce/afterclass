@@ -330,7 +330,7 @@ html:has(.dl-room[data-live]) {
   justify-items: center;
   gap: 8px;
   padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--night) 84%, transparent);
+  background: color-mix(in srgb, var(--night) 92%, transparent);
   color: var(--paper);
   text-align: center;
   overflow-y: auto;

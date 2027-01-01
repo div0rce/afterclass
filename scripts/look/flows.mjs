@@ -16,6 +16,7 @@ import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
 import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
 import { VALENTINE } from './valentine.mjs';
+import { DEADLINE } from './deadline.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
 const step = (page, name) => page.locator('.st-slide:not([inert]) .st-title, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
@@ -572,4 +573,5 @@ export const FLOWS = [
       await shoot('too steep');
     },
   },
+  ...DEADLINE,
 ];

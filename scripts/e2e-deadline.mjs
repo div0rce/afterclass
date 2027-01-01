@@ -36,8 +36,11 @@ export async function dealt(page, name) {
   return seed;
 }
 
-/** Play until `until` is the step, or the round is over, as a person with a mouse would. Each step it saw. */
-export async function playWithMouse(page, seed, { until = null, seen = async () => undefined } = {}) {
+/**
+ * Play until `until` is the step, or the round is over, as a person with a mouse would. Each step it saw. `sleep` is
+ * how time passes: the look check passes the page's own clock, so a round is the same round every time.
+ */
+export async function playWithMouse(page, seed, { until = null, seen = async () => undefined, sleep: wait = sleep } = {}) {
   const at = await desk(page);
   const { mouse } = page;
   const tabs = dl.start(seed).tabs;
@@ -49,9 +52,9 @@ export async function playWithMouse(page, seed, { until = null, seen = async () 
   const slap = async (x, y) => {
     await go(x, y);
     await mouse.down();
-    await sleep(650);
+    await wait(650);
     await mouse.up();
-    await sleep(300);
+    await wait(300);
   };
   while (Date.now() < end) {
     if ((await page.locator('.dl-over').count()) > 0) return steps;
@@ -63,39 +66,39 @@ export async function playWithMouse(page, seed, { until = null, seen = async () 
     if (until !== null && step === until) return steps;
     if (/head|Once more/.test(await cueOf(page))) {
       await page.keyboard.press('Space');
-      await sleep(190);
+      await wait(190);
       continue;
     }
     if (step === 'lid') {
       // One pointer does it: a hand left on the corner stays there for a moment.
       await go(95, 1080);
       await mouse.down();
-      await sleep(700);
+      await wait(700);
       await mouse.up();
       await go(470, 1060);
       await mouse.down();
       for (let y = 1000; y >= 150 && (await stepOf(page)) === 'lid'; y -= 30) {
         await go(470, y);
         if (/head/.test(await cueOf(page))) await page.keyboard.press('Space');
-        await sleep(90);
+        await wait(90);
       }
-      await sleep(200);
+      await wait(200);
       await mouse.up();
     } else if (step === 'write') await slap(...middle(dl.KEYS, [1, 3, 0, 4, 2, 6, 8][(key += 1) % 7]));
     else if (step === 'tabs') await slap(...middle(dl.TILES, tabs.indexOf(0)));
     else if (step === 'file') {
       await go(fileX, 655);
       await mouse.down();
-      await sleep(600);
+      await wait(600);
       if ((await cueOf(page)) === 'Let go over the box') {
         await go(400, dl.BOX.y);
-        await sleep(700);
+        await wait(700);
         fileX = 400;
       } else fileX = fileX === 400 ? 200 : 400;
       await mouse.up();
-      await sleep(300);
+      await wait(300);
     } else if (step === 'submit') await slap(dl.BUTTON.x, dl.BUTTON.y);
-    else await sleep(200);
+    else await wait(200);
   }
   return steps;
 }
@@ -220,12 +223,22 @@ export async function walkDeadline(t) {
     check('the keyboard opens the laptop', (await stepOf(page)) === 'write', `${await stepOf(page)}: ${await cueOf(page)}`);
     await page.keyboard.press('Enter');
     await sleep(900);
-    await hold('ArrowDown', 700);
-    for (let i = 0; i < 40 && (await stepOf(page)) === 'write'; i += 1) {
-      if (/head|Once more/.test(await cueOf(page))) await page.keyboard.press('Space');
+    // To the near edge of the desk, where it stops, then up to the middle row of keys.
+    await hold('ArrowDown', 2000);
+    await hold('ArrowUp', Math.round(((dl.DEEP - middle(dl.KEYS, 7)[1]) / 760) * 1000));
+    for (let i = 0, misses = 0; i < 60 && (await stepOf(page)) === 'write'; i += 1) {
+      for (let n = 0; n < 8 && /head|Once more/.test(await cueOf(page)); n += 1) {
+        await page.keyboard.press('Space');
+        await sleep(190);
+      }
+      const before = await cueOf(page);
       await page.keyboard.press('Enter');
-      await sleep(700);
-      if (i > 0 && i % 4 === 0 && (await cueOf(page)) === 'Slap any eight keys') await hold(i % 8 === 0 ? 'ArrowUp' : 'ArrowDown', 300);
+      await sleep(600);
+      // A slap that typed nothing landed off the keys: shift the hand, one way and then the other.
+      if (/key|more/i.test(before) && (await cueOf(page)) === before) {
+        await hold(misses % 2 === 0 ? 'ArrowDown' : 'ArrowUp', 90);
+        misses += 1;
+      }
     }
     check('and types the sentence', (await stepOf(page)) === 'tabs', `${await stepOf(page)}: ${await cueOf(page)}`);
     await page.getByRole('button', { name: 'Quit' }).click();
@@ -236,7 +249,7 @@ export async function walkDeadline(t) {
     await page.clock.install();
     await go(page, `${WEB}/deadline`);
     await dealt(page, 'Play');
-    await sql("UPDATE solo_runs SET began_at = began_at - interval '3 minutes' WHERE user_id = $1 AND finished_at IS NULL", [ana.id]);
+    await sql("UPDATE solo_runs SET began_at = began_at - interval '3 minutes' WHERE user_id = $1 AND score IS NULL", [ana.id]);
     await page.clock.runFor(91_000);
     check('after midnight there is one email to send', (await stepOf(page)) === 'email' && (await cueOf(page)).startsWith('Email the professor'), `${await stepOf(page)}: ${await cueOf(page)}`);
     await shots(page, 'deadline-email');
@@ -244,7 +257,7 @@ export async function walkDeadline(t) {
     check('a blank one gets a no', (await stepOf(page)) === 'reply', await stepOf(page));
     await page.clock.runFor(5_000);
     await page.locator('.dl-over').waitFor();
-    check('a loss says what got you', (await text(page.locator('.dl-verdict'))) === 'Late' && /^You slept on the keyboard \d+ times\.$/.test(await text(page.locator('.dl-line'))), await text(page.locator('.dl-line')));
+    check('a loss says what got you', (await text(page.locator('.dl-verdict'))) === 'Late' && (await text(page.locator('.dl-line'))) === 'The laptop never opened.', await text(page.locator('.dl-line')));
     const offers = await page.locator('.dl-over a, .dl-over button').evaluateAll((all) => all.map((el) => [el.textContent, el.getAttribute('href') ?? '']));
     check('and offers another go and another game, and nothing to buy', offers.map(([says]) => says).join(' ') === 'Again Next game Done' && !offers.some(([, href]) => /shop|store|plus/.test(href)), JSON.stringify(offers));
     await look(page, 'late');

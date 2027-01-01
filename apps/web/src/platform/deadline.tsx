@@ -19,7 +19,7 @@ function Door({ title, children }: { readonly title: string; readonly children: 
   return (
     <section className="dl-door">
       <svg viewBox="0 0 220 250" className="dl-sign" aria-hidden="true">
-        <path d="M110 6V52M40 52H180" stroke="#0b0d1c" strokeWidth="8" strokeLinecap="round" />
+        <path d="M104 0V48" stroke="#4a5192" strokeWidth="8" strokeLinecap="round" />
         <rect x="14" y="52" width="192" height="176" rx="22" fill="#0b0d1c" />
         <rect x="8" y="44" width="192" height="176" rx="22" fill="#b8c4ff" stroke="#0b0d1c" strokeWidth="8" />
         <text className="ac-art-display" x="104" y="158" fontSize="74" fill="#0b0d1c" textAnchor="middle">

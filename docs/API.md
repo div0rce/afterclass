@@ -207,6 +207,7 @@ Active-tenant endpoints are implicitly tenant-scoped (`API-DP-1`). DTO names are
 | GET | `/api/v1/platform/tenants` | operator | cross-tenant | `ListTenantsQuery` | `TenantListResponse` | 401,403 | `MULTI_TENANCY` |
 | GET | `/api/v1/games/live` | public | optional (none: every campus) | — | `LiveGamesResponse` | — | `GAMEPLAY` §11a |
 | GET | `/api/v1/arcade` | public | none | — | `ArcadeResponse`: the server's clock, the week's game on top, whether the Daily is on, and the shelf in order, each with its words and, only when it can be played, its address | — | the arcade in the iPhone app; the site's `/arcade` is drawn from the same function ([IOS.md](IOS.md) §1j) |
+| GET | `/api/v1/arcade/adults` | optional | none | — | `ArcadeAdultsResponse` `{shelf}`: the covers the public arcade leaves out, for an account that has said 18 or over. Anyone else gets an empty list and no reason, and so does the iPhone app. `no-store` | 429 | ADR-0050 |
 | GET | `/api/v1/schools` | public | none | `q` | `SchoolsResponse` | 429 | `MULTI_TENANCY` §14a |
 | GET | `/api/v1/schools/{slug}` | public | none | — | `SchoolResponse` | 404 | `MULTI_TENANCY` §14a |
 | POST | `/api/v1/schools/interest` | public | none | `{ school, email, notify }`⁵ | `202 { status: 'sent' }` | 404,409,422,429,503 | `MULTI_TENANCY` §14a |
@@ -443,9 +444,9 @@ A game one player plays alone for a score (`RUNS.md`). The score is never in a r
 
 | Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/runs/{game}` | signed in | own university | — | `RunHome` `{open, best, today, color, words, top}`: `top` is today's five best, each player once. `no-store` | 401,404 (no such game),429 | `RUNS` §5 |
-| POST | `/api/v1/runs/{game}` | signed in | own university | — | 201 `RunDeal` `{id, seed, version}`: the last run of this game that was not finished is dropped | 401,404 (not open),429 | `RUNS` §1 |
-| POST | `/api/v1/runs/{game}/{id}` | signed in, own run | own university | `{log}`: each touch as `[tick, ...numbers]`; 128 KB at most | `RunDone` `{score, before, place, of}` | 401,404,409 (counted already),422 (`reason`: `version`, `late`, `log`, `unfinished`, `early`),429 | `RUNS` §2 |
+| GET | `/api/v1/runs/{game}` | signed in | own university | — | `RunHome` `{open, best, today, color, words, top}`: `top` is today's five best, each player once. A game for adults that is on answers an account that may not play it with `{open: false, standing}`, `age` (never said) or `minor`, and nothing else of the game. `no-store` | 401,404 (no such game),429 | `RUNS` §5, ADR-0050 |
+| POST | `/api/v1/runs/{game}` | signed in | own university | — | 201 `RunDeal` `{id, seed, version}`: the last run of this game that was not finished is dropped | 401,403 (`reason` `age` or `minor`: a game for adults),404 (not open),429 | `RUNS` §1 |
+| POST | `/api/v1/runs/{game}/{id}` | signed in, own run | own university | `{log}`: each touch as `[tick, ...numbers]`; 128 KB at most | `RunDone` `{score, before, place, of}` | 401,403 (as above),404,409 (counted already),422 (`reason`: `version`, `late`, `log`, `unfinished`, `early`),429 | `RUNS` §2 |
 
 ### 12.3b-2 Afterclass: Semester Wrapped
 

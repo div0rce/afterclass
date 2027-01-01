@@ -248,18 +248,18 @@ describe('a whole round', () => {
     })).toMatchInlineSnapshot(`
       [
         [
-          596,
-          590,
+          843,
+          1330,
           0,
           "QGWFSRAT",
-          2155,
+          1415,
         ],
         [
-          726,
-          980,
+          930,
+          1590,
           0,
           "QGWFSRAT",
-          1765,
+          1155,
         ],
         [
           860,

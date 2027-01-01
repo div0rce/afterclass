@@ -764,7 +764,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: { readonly reduced: 
     c.fill();
     box(c, x - halfW - grow, y - halfH - grow, (halfW + grow) * 2, (halfH + grow) * 2, 26);
     ink(c, YES, 8);
-    write('SUBMIT', x, y + 3, INK, big(62));
+    write('SUBMIT', x, y + 3, INK, big(54), 'center', halfW * 2 - 44);
   }
 
   function sent(s: dl.State): void {
@@ -889,7 +889,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: { readonly reduced: 
       c.rotate(-0.2);
       box(c, -72, -34, 144, 68, 14);
       ink(c, '#ff8fb1', 7);
-      write('NAPS', 0, 3, INK, big(38));
+      write('NAPS', 0, 3, INK, big(38), 'center', 112);
       c.restore();
       disc(c, 210, -72, 48);
       ink(c, '#7cf29a', 7);

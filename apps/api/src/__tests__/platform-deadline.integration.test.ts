@@ -95,7 +95,7 @@ describe('an account that has not said 18 or over', () => {
     await says(eve, true);
     const where = async (p: Player | null): Promise<string[]> => {
       const out: string[] = [];
-      const paths = ['/api/v1/arcade', '/api/v1/arcade/adults', '/api/v1/scores', '/api/v1/scores?board=deadline.best&period=week', '/api/v1/players/ana', '/api/v1/friends', '/api/v1/live'];
+      const paths = ['/api/v1/arcade', '/api/v1/arcade/adults', '/api/v1/scores/boards', '/api/v1/scores?board=deadline.best&period=week', '/api/v1/players/ana', '/api/v1/friends', '/api/v1/live'];
       for (const path of paths) {
         const res = await call(world, p, 'GET', path);
         if (/deadline/i.test(JSON.stringify(res.body))) out.push(path);
@@ -107,7 +107,7 @@ describe('an account that has not said 18 or over', () => {
     expect(await where(ben)).toEqual([]);
     expect(await where(null)).toEqual([]);
     // The same routes do say it to a player who may know, or the lines above would prove nothing.
-    expect(await where(eve)).toEqual(expect.arrayContaining(['/api/v1/arcade/adults', '/api/v1/scores', '/api/v1/scores?board=deadline.best&period=week', '/api/v1/players/ana', 'feed']));
+    expect(await where(eve)).toEqual(expect.arrayContaining(['/api/v1/arcade/adults', '/api/v1/scores/boards', '/api/v1/scores?board=deadline.best&period=week', '/api/v1/players/ana', 'feed']));
   });
 });
 

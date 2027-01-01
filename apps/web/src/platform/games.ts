@@ -5,4 +5,4 @@
 // The dates (Week 01, break-aware weekly slots, operator overrides) come from `@quad/config/games` and
 // the arcade's order and words from `@quad/config/lineup`; the API reads both too.
 export { arcadeGameEnabled, dailyGameEnabled, dailyPromptSeconds, duelGameEnabled, launchAt, loadGames, loadWeeks, weekSlots, withStatus, type GameDefinition, type GameRun, type GameStatus, type ScheduledGame, type WeekSlot } from '@quad/config/games';
-export { announced, arcade, endOf, formatRelease, isEarlyAccess, laterCount, lineup, openArcade, openDuels, readArcade, shelf, valentineAnnounced, WEEKS_AHEAD, type ComingWeek, type DuelGame, type Lineup, type QuickGame, type ShelfEntry, type SoonGame } from '@quad/config/lineup';
+export { adultCovers, announced, arcade, endOf, formatRelease, isEarlyAccess, laterCount, lineup, openArcade, openDuels, readArcade, shelf, valentineAnnounced, WEEKS_AHEAD, type ComingWeek, type DuelGame, type Lineup, type QuickGame, type ShelfEntry, type SoonGame } from '@quad/config/lineup';
