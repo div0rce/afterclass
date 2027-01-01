@@ -84,6 +84,7 @@ A page that is exactly as wide as the screen can still be broken: a heading push
 - **What fails it** (`scripts/look/compare.mjs`):
   - a screen changed or disappeared and the pull request does not say it meant to;
   - a screen will not hold still (make it the same on every load, or mark the moving part `data-look="live"`);
+  - two screens would get the same picture name, so that one is photographed over the other (`pictureName` in `scripts/pages.mjs`; the front page is `front-page`);
   - a page throws a script error, or shows a picture that did not load, and did not before;
   - an email carries a picture that is not a full `https` address on the site, or that the running web app does not hand to a stranger (no cookie) as a PNG, JPEG or GIF; or, for a picture carried inside the mail (`cid:`), one the mail does not carry or that is not one of those kinds.
 - **Saying a change was meant.** Add one file, `look/changes/<short-name>.txt`, in the same pull request: a `#` line saying what changed and who asked, then the page paths, one a line (`*` stands for any run of characters; an email is `mail/<its name>`, a flow's screens answer to the page they start from). Only files the pull request itself adds or edits count, so an old file excuses nothing. Details: `look/changes/README.md`.

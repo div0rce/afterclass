@@ -17,6 +17,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readF
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { sharedNames } from '../pages.mjs';
 
 const [baseDir, headDir, reportDir] = process.argv.slice(2);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -179,6 +180,7 @@ async function main() {
     await pictures.close();
     await browser.close();
   }
+  for (const name of sharedNames(head.screens.map((s) => s.name))) failures.push(`two screens are both called ${name}, so one was photographed over the other. Give one a name of its own (pictureName in scripts/pages.mjs).`);
   // The seed is this branch's on both sides: a step that fails here leaves its screens empty, whatever the base did.
   for (const line of head.seedFailures) failures.push(`the seed could not set up "${line}". Its screens were photographed without it: fix the step in scripts/look/seed.mjs.`);
   for (const c of unused(changes, rows)) notes.push(`look/changes/${c.file} names pages that did not change.`);

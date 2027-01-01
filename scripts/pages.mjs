@@ -63,6 +63,15 @@ export const uncovered = (routes, parts = PARTS) => routes.filter((r) => r.inclu
  */
 export const addresses = (routes, me, parts = PARTS, more = {}) => routes.flatMap((r) => (r.includes('[') ? [...new Set([...parts[r], ...(more[r] ?? [])])].map((v) => r.replace(/\[[^\]]+\]/, v === 'me' ? me : v)) : [r]));
 
+/**
+ * What the look check calls a page's picture, and a step's after it. The front page has no letters of its own, so
+ * it gets a name no page here has: called "home", it was photographed over by the page at `/home` and never compared.
+ */
+export const pictureName = (at) => at.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'front-page';
+
+/** Names given to more than one picture: the last one taken is the only one kept, so the others go unseen. */
+export const sharedNames = (names) => [...new Set(names.filter((name, i) => names.indexOf(name) !== i))];
+
 /** Staff pages whose numbers move as people use the site. */
 const COUNTS = ['/admin/growth', '/admin/visits', '/admin/board'];
 
