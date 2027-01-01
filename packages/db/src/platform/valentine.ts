@@ -62,6 +62,12 @@ export interface ValentineRepository {
    * player holds less than the `had` their page knew of: they left since, and nothing is stored.
    */
   answer(input: { tenantId: string; userId: string; season: number; cardId: string; option: number; counted: boolean; had: number; now: Date }): Promise<'stored' | 'answered' | 'left'>;
+  /**
+   * Store a whole ride at once (docs/VALENTINE.md §3a). `ridden` when the player already has one (an
+   * answer to any card in `only`): the first stands and nothing changes. A card of it they had already
+   * answered elsewhere keeps that answer. `left` as for an answer.
+   */
+  ride(input: { tenantId: string; userId: string; season: number; answers: Readonly<Record<string, number>>; only: readonly string[]; counted: boolean; had: number; now: Date }): Promise<'stored' | 'ridden' | 'left'>;
   /** How many counted players of a campus picked each of a card's `size` options. */
   counts(tenantId: string, season: number, cardId: string, size: number): Promise<number[]>;
   entry(userId: string, season: number): Promise<ValentineEntryRow | null>;
@@ -141,6 +147,20 @@ export function valentine(db: Db): ValentineRepository {
         skipDuplicates: true,
       });
       return made.count === 1 ? 'stored' : 'answered';
+    });
+  }
+
+  async function ride(input: { tenantId: string; userId: string; season: number; answers: Readonly<Record<string, number>>; only: readonly string[]; counted: boolean; had: number; now: Date }): Promise<'stored' | 'ridden' | 'left'> {
+    const { tenantId, userId, season, counted } = input;
+    return db.$transaction(async (tx) => {
+      await lockPlayer(tx, userId, season);
+      if (await leftSince(tx, userId, season, input.had)) return 'left';
+      if ((await tx.valentineAnswer.count({ where: { userId, season, cardId: { in: [...input.only] } } })) > 0) return 'ridden';
+      await tx.valentineAnswer.createMany({
+        data: Object.entries(input.answers).map(([cardId, option]) => ({ tenantId, userId, season, cardId, option, counted, at: input.now })),
+        skipDuplicates: true,
+      });
+      return 'stored';
     });
   }
 
@@ -301,5 +321,5 @@ export function valentine(db: Db): ValentineRepository {
     return { played: played.length, joined, ready: Number(ready[0]?.n ?? 0) };
   }
 
-  return { answers, answer, counts, entry, join, leave, run, result, reach, pair, seasonsOf, held, purge, tally };
+  return { answers, answer, ride, counts, entry, join, leave, run, result, reach, pair, seasonsOf, held, purge, tally };
 }

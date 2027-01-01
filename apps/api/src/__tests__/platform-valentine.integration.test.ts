@@ -417,7 +417,8 @@ describe('the pairing', () => {
   it('pairs a player who played every day with one who only did the short survey', async () => {
     const [ana, ben] = [await adult('ana'), await adult('ben')];
     world.clock.now = day(14);
-    for (const round of rules.ROUNDS) for (const c of round.cards) expect((await answer(ana, c.id, 0)).status).toBe(200);
+    for (const round of rules.ROUNDS) for (const c of round.cards) if (!rules.RIDE_ONLY.includes(c.id)) expect((await answer(ana, c.id, 0)).status).toBe(200);
+    expect((await call(world, ana, 'POST', '/api/v1/valentine/ride', { picks: rules.MOMENTS.map(() => 0) })).status).toBe(200);
     await survey(ben, () => 0);
     await join(ana, entry('woman', ['man']));
     await join(ben, entry('man', ['woman']));
@@ -654,5 +655,105 @@ describe('the staff desk', () => {
     // Off, the desk still answers, and says so.
     release(false);
     expect((await call<rules.ValentineDesk>(world, staff, 'GET', '/api/v1/staff/valentine')).body).toMatchObject({ enabled: false, joined: 3 });
+  });
+});
+
+describe('the date on the bus', () => {
+  const ride = (p: Player | null, picks: unknown, had?: number) => call<rules.RideResponse>(world, p, 'POST', '/api/v1/valentine/ride', { picks, ...(had === undefined ? {} : { had }) });
+  const FIRST = [1, 0, 1, 1, 0, 2, 0, 1];
+  const OTHER = [0, 1, 2, 0, 2, 1, 2, 2];
+  const stored = async (p: Player): Promise<Record<string, number>> =>
+    Object.fromEntries((await prisma.valentineAnswer.findMany({ where: { userId: p.userId } })).map((r) => [r.cardId, r.option]));
+
+  it('runs from its day, with the seat and the route the campus has, and takes no ride before or after', async () => {
+    const ana = await adult('ana');
+    world.clock.now = day(9);
+    expect((await get(ana)).body).not.toHaveProperty('ride');
+    const early = await ride(ana, FIRST);
+    expect([early.status, JSON.stringify(early.body).includes('early')]).toEqual([409, true]);
+    world.clock.now = day(10);
+    expect((await get(ana)).body.ride).toEqual({ seat: rules.seatOf(ana.userId, SEASON), route: 'LX' });
+    world.clock.now = NIGHT_BEFORE;
+    expect((await ride(ana, FIRST)).status).toBe(409);
+    expect(await stored(ana)).toEqual({});
+  });
+
+  it('is for signed-in players of 18 and over, and shut while Valentine is off', async () => {
+    world.clock.now = day(10);
+    expect((await ride(null, FIRST)).status).toBe(401);
+    const kid = await signIn(world, 'kid');
+    expect((await call(world, kid, 'PATCH', '/api/v1/account', { adult: false })).status).toBe(200);
+    expect((await get(kid)).body).not.toHaveProperty('ride');
+    expect((await ride(kid, FIRST)).status).toBe(403);
+    const ana = await adult('ana');
+    release(false);
+    expect((await ride(ana, FIRST)).status).toBe(404);
+    expect(await prisma.valentineAnswer.count()).toBe(0);
+  });
+
+  it('stores a whole ride once: a second changes nothing and says so, also when two arrive together', async () => {
+    world.clock.now = day(10);
+    const ana = await adult('ana');
+    const first = await ride(ana, FIRST);
+    expect([first.status, first.body]).toEqual([200, { answers: rules.rideAnswers(FIRST), counted: true }]);
+    const second = await ride(ana, OTHER);
+    expect([second.status, second.body]).toEqual([200, { answers: rules.rideAnswers(FIRST), counted: false }]);
+    expect(await stored(ana)).toEqual(rules.rideAnswers(FIRST));
+
+    const ben = await adult('ben');
+    const both = await Promise.all([ride(ben, FIRST), ride(ben, OTHER)]);
+    expect(both.map((r) => r.body.counted).sort()).toEqual([false, true]);
+    const kept = both[0].body.counted ? FIRST : OTHER;
+    expect(await stored(ben)).toEqual(rules.rideAnswers(kept));
+  });
+
+  it('refuses half a ride and a moment sent as a card, and stores nothing of either', async () => {
+    world.clock.now = day(10);
+    const ana = await adult('ana');
+    for (const bad of [undefined, [], FIRST.slice(0, 7), [...FIRST.slice(0, 7), 9], 'ride']) expect((await ride(ana, bad)).status).toBe(422);
+    for (const id of rules.RIDE_ONLY) expect((await answer(ana, id, 0)).status, id).toBe(409);
+    expect(await stored(ana)).toEqual({});
+  });
+
+  it('keeps the survey card where it was first answered, and takes the rest of the ride', async () => {
+    world.clock.now = day(10);
+    const ana = await adult('ana');
+    expect((await answer(ana, 'tempo', 0)).status).toBe(200);
+    const sent = await ride(ana, FIRST);
+    expect(sent.body).toEqual({ answers: { ...rules.rideAnswers(FIRST), tempo: 0 }, counted: true });
+  });
+
+  it('stores nothing from a page that loaded before its player left', async () => {
+    world.clock.now = day(10);
+    const ana = await adult('ana');
+    expect((await answer(ana, rules.ANCHORS[0]!.id, 0)).status).toBe(200);
+    expect((await leave(ana)).status).toBe(204);
+    expect((await ride(ana, FIRST, 1)).status).toBe(409);
+    expect(await stored(ana)).toEqual({});
+  });
+
+  it('matches two players on the same choices made from different seats', async () => {
+    world.clock.now = day(10);
+    // Signed in until there is one in each seat, and a third who rides the other way.
+    const people: Player[] = [];
+    for (let i = 0; i < 12 && new Set(people.map((p) => rules.seatOf(p.userId, SEASON))).size < 2; i++) people.push(await adult(`rider${i}`));
+    const on = people.find((p) => rules.seatOf(p.userId, SEASON) === 'on')!;
+    const sat = people.find((p) => rules.seatOf(p.userId, SEASON) === 'sat')!;
+    const far = await adult('far');
+    for (const [p, picks] of [[on, FIRST], [sat, FIRST], [far, OTHER]] as const) {
+      await survey(p, (c, i) => (c.id === 'tempo' ? picks[0] : i % 2));
+      expect((await ride(p, picks)).body.counted).toBe(true);
+      expect((await join(p, entry('nonbinary', ['nonbinary']))).status).toBe(200);
+    }
+    world.clock.now = REVEAL;
+    await sweep();
+    const match = (await get(on)).body.match;
+    expect(match).toMatchObject({ state: 'matched', shared: 21, agreed: 21 });
+    expect(await prisma.valentineResult.findFirst({ where: { userId: on.userId } })).toMatchObject({ partnerUserId: sat.userId });
+    // What the two share is told in words that are true of both seats.
+    const told = rules.RIDE_CARDS.flatMap((c) => c.options);
+    const lines = match?.state === 'matched' ? match.both : [];
+    for (const l of lines.filter((b) => b.kind === 'ride')) expect(told).toContain(l.answer);
+    expect(lines.some((b) => b.kind === 'ride')).toBe(true);
   });
 });
