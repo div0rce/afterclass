@@ -1,0 +1,287 @@
+/* apps/web — Space Bus (spb-*, docs/SPACEBUS.md). The phone is a window: the sky fills it, two scores and
+   the time sit over it. Type in four sizes (0.75, 1, 1.5, 2.5); gaps are multiples of 4. It fills the height
+   it is given and keeps the top left corner clear for the room's own key. */
+
+.spb {
+  position: relative;
+  display: grid;
+  grid-template-rows: 60px minmax(0, 1fr) 52px;
+  width: 100%;
+  height: 100%;
+  min-height: 430px;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--paper);
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  outline: none;
+}
+
+.spb-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 0 56px;
+}
+
+.spb-points {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.spb-points[data-team='0'] {
+  color: var(--near);
+  text-align: right;
+}
+
+.spb-points[data-team='1'] {
+  color: var(--far);
+  text-align: left;
+}
+
+.spb-points[data-yours='true'] {
+  text-decoration: underline;
+  text-decoration-thickness: 4px;
+  text-underline-offset: 4px;
+}
+
+.spb-clock {
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Every phone shows the same piece of sky, two wide by three tall, whatever its own shape. */
+.spb-window {
+  position: relative;
+  place-self: center;
+  aspect-ratio: 2 / 3;
+  height: 100%;
+  max-width: 100%;
+  max-height: calc(min(100vw, 480px) * 1.5);
+}
+
+.spb-sky {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.spb:focus-visible .spb-window {
+  outline: 3px solid var(--paper);
+  outline-offset: -3px;
+}
+
+.spb-edge {
+  position: absolute;
+  max-width: 180px;
+  overflow: hidden;
+  padding: 4px 12px;
+  background: color-mix(in srgb, var(--ink) 80%, transparent);
+  color: var(--dim);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Your bus went that way. */
+.spb-edge[data-you='true'] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.spb-edge[data-way='up'] {
+  top: 0;
+  left: 50%;
+  border-radius: 0 0 12px 12px;
+  translate: -50% 0;
+}
+
+.spb-edge[data-way='down'] {
+  bottom: 0;
+  left: 50%;
+  border-radius: 12px 12px 0 0;
+  translate: -50% 0;
+}
+
+.spb-edge[data-way='left'],
+.spb-edge[data-way='right'] {
+  top: 50%;
+  padding: 12px 4px;
+  writing-mode: vertical-rl;
+  border-radius: 12px 0 0 12px;
+}
+
+.spb-edge[data-way='left'] {
+  left: 0;
+  translate: 0 -50%;
+  rotate: 180deg;
+}
+
+.spb-edge[data-way='right'] {
+  right: 0;
+  translate: 0 -50%;
+}
+
+.spb .spb-line {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0 16px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.spb-stick {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.spb-stick::before,
+.spb-stick i {
+  content: '';
+  position: absolute;
+  border: 3px solid color-mix(in srgb, var(--paper) 50%, transparent);
+  border-radius: 50%;
+}
+
+.spb-stick::before {
+  inset: -56px;
+}
+
+.spb-stick i {
+  inset: -24px;
+  background: color-mix(in srgb, var(--paper) 30%, transparent);
+}
+
+.spb-ready {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+
+.spb-rows {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 20px 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spb-rows li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.spb-phone {
+  box-sizing: border-box;
+  width: 44px;
+  height: 72px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: var(--near);
+}
+
+.spb-rows [data-team='1'] .spb-phone {
+  background: var(--far);
+}
+
+.spb-rows [data-you='true'] .spb-phone {
+  outline: 3px solid var(--paper);
+  outline-offset: 2px;
+}
+
+.spb-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The lobby afterwards. */
+.spb-end {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  text-align: center;
+}
+
+.spb-end h2 {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.spb-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.spb-side {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+  padding: 16px 12px;
+  border-radius: 16px;
+  background: var(--near);
+  color: var(--ink);
+}
+
+.spb-side[data-team='1'] {
+  background: var(--far);
+}
+
+.spb-side[data-won='false'] {
+  background: var(--deck-2);
+  color: var(--paper);
+}
+
+.spb-side b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.spb-side ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spb-side li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}

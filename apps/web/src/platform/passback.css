@@ -1,0 +1,794 @@
+/* apps/web — Pass It Back (psb-*, docs/PASSBACK.md). One desk of an exam hall seen from above: wood, one
+   sheet of paper, and whatever is being cheated with. Light from the upper left. Type in four sizes (0.75,
+   1, 1.5, 2.5); gaps are multiples of 4. It fills the height it is given and keeps the top left corner
+   clear for the room's own key. */
+
+.psb {
+  --wood: #b87a45;
+  --wood-dark: #8f5a30;
+  --pencil: #3a4a8c;
+
+  position: relative;
+  display: grid;
+  grid-template-rows: 52px 28px auto auto minmax(72px, 1fr) auto;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 430px;
+  padding: 0 32px 8px;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(92deg, transparent 0 46px, color-mix(in srgb, var(--wood-dark) 45%, transparent) 46px 48px, transparent 48px 104px, color-mix(in srgb, var(--wood-dark) 28%, transparent) 104px 107px),
+    var(--wood);
+  color: var(--ink);
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.psb p,
+.psb h2,
+.psb-end h2 {
+  margin: 0;
+}
+
+.psb h2,
+.psb-end h2 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.psb-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin: 0 -20px;
+}
+
+.psb-clock {
+  grid-column: 2;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.psb-top .psb-clock {
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--room);
+}
+
+.psb-strikes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.psb-strikes i {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--wood) 60%, #fff);
+}
+
+.psb-strikes i[data-on='true'] {
+  background: var(--bad);
+}
+
+.psb-strikes i[data-on='true']::before,
+.psb-strikes i[data-on='true']::after {
+  content: '';
+  position: absolute;
+  inset: 7px 1px;
+  background: var(--ink);
+  rotate: 45deg;
+}
+
+.psb-strikes i[data-on='true']::after {
+  rotate: -45deg;
+}
+
+/* Who is past each edge. A thing flicked that way goes to them. */
+.psb-edge {
+  position: absolute;
+  z-index: 2;
+  max-width: 180px;
+  overflow: hidden;
+  padding: 4px 12px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.psb-edge[data-dark='true'] {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+.psb-edge[data-way='up'] {
+  top: 54px;
+  left: 50%;
+  border-radius: 12px;
+  translate: -50% 0;
+}
+
+.psb-edge[data-way='up']::before {
+  content: '';
+  display: inline-block;
+  margin-right: 8px;
+  border: 5px solid transparent;
+  border-top-width: 0;
+  border-bottom: 8px solid var(--room);
+}
+
+.psb-edge[data-way='down'] {
+  bottom: 0;
+  left: 50%;
+  padding-bottom: 2px;
+  border-radius: 12px 12px 0 0;
+  translate: -50% 0;
+}
+
+.psb-edge[data-way='left'],
+.psb-edge[data-way='right'] {
+  top: 42%;
+  writing-mode: vertical-rl;
+  padding: 12px 4px;
+}
+
+.psb-edge[data-way='left'] {
+  left: 0;
+  border-radius: 0 12px 12px 0;
+  rotate: 180deg;
+  border-radius: 12px 0 0 12px;
+}
+
+.psb-edge[data-way='right'] {
+  right: 0;
+  border-radius: 12px 0 0 12px;
+}
+
+/* A down neighbor's tab sits under the keys. */
+.psb:has(.psb-edge[data-way='down']) {
+  padding-bottom: 32px;
+}
+
+.psb-paper {
+  position: relative;
+  grid-row: 3;
+  padding: 12px;
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 6px 6px 0 var(--wood-dark);
+}
+
+.psb-paper[data-hit='true'] {
+  animation: psb-shake 300ms linear 2;
+}
+
+.psb-score {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 4px 8px;
+  font-weight: 700;
+}
+
+.psb-score b {
+  margin-right: 4px;
+}
+
+.psb-score span {
+  margin-left: auto;
+  color: var(--pencil);
+}
+
+.psb-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.psb-q {
+  --fill: 0%;
+
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 60px;
+  overflow: hidden;
+  padding: 0;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: var(--room);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.psb-q > span {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  left: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.psb-q > b {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+  translate: 2px 6px;
+}
+
+/* You can't do this one with what you have. */
+.psb-q[data-by='none'] {
+  border-color: #b9b4a4;
+  background: transparent;
+  color: #6c6a78;
+}
+
+/* Off the sheet or the phone: its color, so it is plain what a hold would use. */
+.psb-q[data-by='sheet'] {
+  background: var(--ticket);
+}
+
+.psb-q[data-by='phone'] {
+  background: #8fd3ff;
+}
+
+.psb-q[data-done='true'] {
+  border-color: var(--ink);
+  background: #fff;
+  color: var(--pencil);
+}
+
+.psb-q[data-working='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--pencil);
+  transform-origin: bottom;
+  animation: psb-fill var(--ms, 2500ms) linear both;
+}
+
+.psb-q[data-working='true'] {
+  color: var(--paper);
+}
+
+.psb-stamp {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--bad);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  text-transform: uppercase;
+  pointer-events: none;
+  rotate: -12deg;
+  -webkit-text-stroke: 2px var(--ink);
+}
+
+.psb-line {
+  grid-row: 4;
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  padding-top: 8px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.psb-desk {
+  grid-row: 5;
+  display: grid;
+  grid-template-columns: repeat(var(--room-for), minmax(0, 1fr));
+  gap: 4px;
+  align-content: center;
+  justify-items: center;
+}
+
+.psb-thing {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  max-width: 100%;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  filter: drop-shadow(4px 4px 0 var(--wood-dark));
+  cursor: grab;
+  touch-action: none;
+  rotate: -4deg;
+  transition: translate 120ms ease-out, opacity 120ms ease-out;
+}
+
+.psb-thing:nth-child(even) {
+  rotate: 5deg;
+}
+
+.psb-thing svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.psb-thing[data-held='true'] {
+  z-index: 6;
+  scale: 1.15;
+  cursor: grabbing;
+  transition: none;
+}
+
+/* Slid under the paper: only the end of it shows. */
+.psb-thing[data-under='true'] {
+  z-index: 0;
+  opacity: 1;
+  filter: none;
+  cursor: default;
+}
+
+.psb-thing[data-under='true']::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 3px dashed color-mix(in srgb, var(--ink) 55%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--wood) 78%, transparent);
+}
+
+.psb-note {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 3px solid var(--ink);
+  border-radius: 2px;
+  background: #fff;
+  color: var(--pencil);
+}
+
+.psb-note span {
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.psb-note b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.psb-thing[data-by] {
+  animation: psb-land 300ms ease-out backwards;
+}
+
+.psb-thing[data-by='left'] {
+  --in: -60vw 0;
+}
+
+.psb-thing[data-by='right'] {
+  --in: 60vw 0;
+}
+
+.psb-thing[data-by='up'] {
+  --in: 0 -60vh;
+}
+
+.psb-thing[data-by='down'] {
+  --in: 0 40vh;
+}
+
+.psb-keys {
+  position: relative;
+  z-index: 7;
+  grid-row: 6;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+}
+
+.psb-key {
+  min-height: 56px;
+  padding: 8px 20px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: var(--room);
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  line-height: 1;
+  text-transform: uppercase;
+  box-shadow: 0 6px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+}
+
+.psb-key:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 var(--ink);
+}
+
+.psb-key:active:not(:disabled) {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.psb-key:disabled {
+  background: color-mix(in srgb, var(--wood) 70%, #fff);
+  color: color-mix(in srgb, var(--ink) 65%, transparent);
+  cursor: default;
+}
+
+.psb-key--quiet {
+  background: var(--paper);
+}
+
+.psb :focus-visible {
+  outline: 3px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+/* A TA: a shadow at the edge, then all of them, leaning over the desk. They never cover the keys. */
+.psb-ta {
+  position: absolute;
+  z-index: 4;
+  right: 4px;
+  bottom: 92px;
+  width: min(44%, 176px);
+  pointer-events: none;
+  transition: translate 420ms ease-out, opacity 200ms linear;
+  filter: drop-shadow(8px 8px 0 color-mix(in srgb, var(--ink) 35%, transparent));
+}
+
+.psb-ta svg {
+  display: block;
+  width: 100%;
+}
+
+.psb-ta + .psb-ta {
+  right: auto;
+  left: 4px;
+}
+
+.psb-ta[data-state='near'] {
+  opacity: 0.55;
+  filter: brightness(0);
+}
+
+.psb-ta[data-state='near'][data-from='left'],
+.psb-ta[data-state='leaving'][data-to='left'] {
+  translate: -60vw 0;
+}
+
+.psb-ta[data-state='near'][data-from='right'],
+.psb-ta[data-state='leaving'][data-to='right'] {
+  translate: 62% 0;
+}
+
+.psb-ta[data-state='near'][data-from='up'],
+.psb-ta[data-state='leaving'][data-to='up'] {
+  translate: 0 -56vh;
+}
+
+.psb-ta[data-state='near'][data-from='down'],
+.psb-ta[data-state='leaving'][data-to='down'] {
+  translate: 0 90%;
+}
+
+.psb-ta + .psb-ta[data-state='near'][data-from='left'],
+.psb-ta + .psb-ta[data-state='leaving'][data-to='left'] {
+  translate: -62% 0;
+}
+
+.psb-ta + .psb-ta[data-state='near'][data-from='right'],
+.psb-ta + .psb-ta[data-state='leaving'][data-to='right'] {
+  translate: 60vw 0;
+}
+
+.psb-ta[data-state='leaving'] {
+  opacity: 0;
+}
+
+.psb[data-watched='true']::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  pointer-events: none;
+}
+
+.psb[data-danger='true'] .psb-key[data-hide='true'] {
+  background: var(--ticket);
+  animation: psb-shake 300ms linear infinite;
+}
+
+/* The seating plan: two rows of phones. */
+.psb-seats,
+.psb-cards {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 12px 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.psb-seats button,
+.psb-seats li > span {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.psb-seats button {
+  cursor: pointer;
+}
+
+.psb-seat-phone {
+  width: 40px;
+  height: 64px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--wood-dark);
+  transition: translate 90ms ease-out;
+}
+
+.psb-seats button:hover .psb-seat-phone {
+  translate: 0 -2px;
+}
+
+.psb-seats button:active .psb-seat-phone {
+  translate: 2px 4px;
+}
+
+.psb-seats [data-you='true'] .psb-seat-phone {
+  background: var(--room);
+}
+
+.psb-seats [data-dark='true'] .psb-seat-phone {
+  background: var(--deck-2);
+}
+
+.psb-seats [data-caught='true'] .psb-seat-phone {
+  background: var(--bad);
+}
+
+.psb-seats [data-marked='true'] .psb-seat-phone {
+  background: var(--ticket);
+}
+
+.psb-seat-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.psb-plan {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  gap: 24px;
+  padding: 56px 20px 24px;
+  background: var(--wood);
+}
+
+.psb-peek {
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  min-height: 84px;
+  padding: 12px;
+  border: 3px dashed var(--ink);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--wood) 70%, #fff);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.psb.psb--card {
+  grid-template-rows: none;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 56px 20px 16px;
+}
+
+.psb--card > h2 {
+  font-size: 2.5rem;
+}
+
+.psb-small {
+  font-weight: 700;
+}
+
+.psb-who {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(100%, 320px);
+  box-sizing: border-box;
+  padding: 16px;
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 6px 6px 0 var(--wood-dark);
+}
+
+.psb-brain {
+  width: 116px;
+}
+
+.psb-size {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 48px;
+}
+
+/* The lobby afterwards. */
+.psb-end {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  text-align: center;
+}
+
+.psb-end h2 {
+  color: var(--bad);
+}
+
+.psb-end[data-passed='true'] h2 {
+  color: var(--room);
+}
+
+.psb-cards {
+  gap: 8px;
+}
+
+.psb-cards li {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 4px;
+  border: 3px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.psb-right {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.psb-cards [data-caught='true'] .psb-right {
+  color: #b3261e;
+}
+
+.psb-role {
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
+.psb-cards [data-role='snitch'],
+.psb-cards [data-role='saboteur'] {
+  background: var(--bad);
+}
+
+.psb-cards [data-role='snitch'] .psb-right,
+.psb-cards [data-role='saboteur'] .psb-right {
+  color: var(--ink);
+}
+
+.psb-cards [data-role='friend'] {
+  background: var(--room);
+}
+
+@keyframes psb-fill {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes psb-land {
+  from {
+    translate: var(--in);
+  }
+}
+
+@keyframes psb-shake {
+  25% {
+    translate: -4px 0;
+  }
+
+  75% {
+    translate: 4px 0;
+  }
+}
+
+/* A short phone: smaller bubbles, one line less air. */
+@media (max-height: 600px) {
+  .psb-q {
+    height: 48px;
+  }
+
+  .psb-line {
+    min-height: 40px;
+  }
+
+  .psb-brain {
+    width: 76px;
+  }
+
+  .psb.psb--card {
+    gap: 8px;
+  }
+
+  .psb-seat-phone {
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .psb-paper[data-hit='true'],
+  .psb[data-danger='true'] .psb-key[data-hide='true'],
+  .psb-thing[data-by] {
+    animation: none;
+  }
+
+  .psb-thing,
+  .psb-ta,
+  .psb-key,
+  .psb-seat-phone {
+    transition: none;
+  }
+}
