@@ -11,7 +11,7 @@
 // the stack's own fresh database, for a state no player can walk to in a minute (scripts/look/valentine.mjs).
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
-import { deal, exam, holdClock } from '../e2e-exam.mjs';
+import { deal, drawHall, exam, holdClock } from '../e2e-exam.mjs';
 import { withGames } from '../e2e-games-file.mjs';
 import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
@@ -105,8 +105,8 @@ async function quadInPlay({ page, settle, shoot, db }) {
  */
 const EXAM = [
   ['the quiz, seen', (s) => s.exam === 1 && s.phase === 'write' && exam.anyOut(s) && exam.watched(s), { bold: true }],
-  ['a mark', (s) => s.phase === 'graded' && s.wait < exam.GRADED / 2, { rush: () => 4 }],
-  ['the second midterm', (s) => s.exam === 3 && s.marks.length === 1 && s.at % 30 === 0, { rush: () => 1 }],
+  ['a mark', (s) => s.phase === 'graded' && exam.bot(s, 1) !== null, { rush: () => 4 }],
+  ['the second midterm', (s) => s.exam === 3 && s.marks.length === 1 && exam.anyOut(s), { rush: () => 2 }],
   ['the final, the phone on its box', (s) => s.exam === 4 && s.held.phone && exam.linedUp(s), { rush: () => 1 }],
   ['caught', null, { bold: true }],
 ].map(([name, until, how]) => ({
@@ -119,7 +119,9 @@ const EXAM = [
     await page.reload();
     await play.waitFor({ timeout: 10000 });
     const run = await deal(page, play);
+    await drawHall(page, false);
     if (!(await run.play(until, how))) throw new Error(`Eyes Down never got to ${name}`);
+    await drawHall(page, true);
     await run.frame();
     if (!until) await page.locator('.ex-gpa').waitFor({ timeout: 5000 });
     await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; });

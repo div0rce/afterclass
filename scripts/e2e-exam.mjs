@@ -17,10 +17,20 @@ const NAMES = ['Quiz', 'Midterm', 'Midterm 2', 'Final'];
 /** Stop the page's own clock, so that nothing happens in it but what `sit` lets happen. Once a page, before its address is opened. */
 export const holdClock = (page) => page.clock.install();
 
+/**
+ * Leave the hall undrawn on the way to the moment that matters, and draw it again from the next frame. The game
+ * runs all the same; a machine without a graphics card takes minutes to paint four exams nobody looks at.
+ */
+export const drawHall = (page, on) => page.evaluate((draw) => {
+  const gl = globalThis.WebGL2RenderingContext.prototype;
+  globalThis.realDraws ??= Object.fromEntries(['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'].map((name) => [name, gl[name]]));
+  for (const [name, real] of Object.entries(globalThis.realDraws)) gl[name] = draw ? real : () => {};
+}, on);
+
 /** Press Play (or Again) and know the run's seed: the page's own dice for a visitor, the server's for a student. */
 export async function deal(page, key, { counted = false, roll = 0.25 } = {}) {
   const at = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(at + 1000);
+  await page.clock.pauseAt(at + 30000); // well ahead: on a busy machine the page's clock runs on before this arrives
   if (counted) {
     const answer = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/runs/exam'));
     await key.click();
