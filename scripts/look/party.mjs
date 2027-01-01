@@ -46,6 +46,25 @@ const SCREENS = [
   ['watching', () => room({ you: null }, null, { host: false, playing: false })],
 ];
 
+/** An order nobody can read whole cannot be made, so no picture on a ticket may be cut, on the smallest phone either. */
+async function ticketsWhole(page, name) {
+  const size = page.viewportSize();
+  for (const viewport of [{ width: 320, height: 568 }, size]) {
+    await page.setViewportSize(viewport);
+    const cut = await page.locator('.kt-ticket').evaluateAll((tickets) =>
+      tickets.filter((ticket) => {
+        const wait = ticket.querySelector('.kt-wait').getBoundingClientRect();
+        const own = ticket.getBoundingClientRect();
+        return [...ticket.querySelectorAll('.kt-food')].some((food) => {
+          const box = food.getBoundingClientRect();
+          return box.width < 12 || box.bottom > wait.top + 1 || box.left < own.left - 1 || box.right > own.right + 1;
+        });
+      }).map((ticket) => ticket.querySelector('b').textContent),
+    );
+    if (cut.length) throw new Error(`"${name}" at ${viewport.width} px cuts a picture on ${cut.join(', ')}`);
+  }
+}
+
 export const PARTY = [
   {
     path: `/party/${CODE}`,
@@ -64,6 +83,7 @@ export const PARTY = [
           throw new Error(`"${name}" was not drawn`);
         }
         await settle(page);
+        await ticketsWhole(page, name);
         await shoot(name);
       }
       await page.getByRole('button', { name: 'Menu' }).click();
