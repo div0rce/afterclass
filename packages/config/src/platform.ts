@@ -82,6 +82,8 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'squirrels', slug: 'squirrels', name: 'SQUIRRELS', tagline: 'Guard your fries. Send squirrels.', week: 0, cadence: 'duel', path: '/squirrels' },
   // Party rooms (docs/PARTY.md): phones in one place join one room. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'party', slug: 'party', name: 'PREGAME', tagline: 'Every phone in the room. One game.', week: 0, cadence: 'open', path: '/party' },
+  // What a party room plays. Each is switched on by its own id; it has no path, since a room is the only way in.
+  { id: 'kitchen', slug: 'kitchen', name: 'ORDER UP', tagline: 'One kitchen. Every phone is a station.', week: 0, cadence: 'open' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */

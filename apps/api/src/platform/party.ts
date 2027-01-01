@@ -33,6 +33,12 @@ export const PARTY_GAME = 'party';
 /** Open streams one player may hold on one room (tabs, a phone and a laptop). */
 const STREAMS_PER_PLAYER = 3;
 const HEARTBEAT_MS = 25_000;
+const CARDS_MS = 10_000;
+
+/** One room game is on at this campus: each has a switch of its own in AFTERCLASS_GAMES_FILE (docs/PARTY.md §6). */
+export function roomGameOn(tenantId: string, gameId: string): boolean {
+  return openGameEnabled(gameId) && campusOffers(tenantId, gameId);
+}
 
 /** Party rooms are on at this campus. */
 export function partyOpen(tenantId: string): boolean {
@@ -54,6 +60,8 @@ interface Sub {
  */
 export class PartyHub {
   readonly #subs = new Map<string, Set<Sub>>();
+  /** What each open room's members look like, kept a moment: a game sends many pictures a second. */
+  readonly cards = new Map<string, { readonly key: string; readonly until: number; readonly cards: Cards }>();
 
   add(roomId: string, sub: Sub): () => void {
     let set = this.#subs.get(roomId);
@@ -61,7 +69,9 @@ export class PartyHub {
     set.add(sub);
     return () => {
       set.delete(sub);
-      if (set.size === 0) this.#subs.delete(roomId);
+      if (set.size > 0) return;
+      this.#subs.delete(roomId);
+      this.cards.delete(roomId);
     };
   }
 
@@ -82,6 +92,8 @@ export class PartyHub {
 export interface Party {
   readonly hub: PartyHub;
   readonly games: party.GameTable;
+  /** Whether a room on this campus may start that game. */
+  readonly on: (tenantId: string, gameId: string) => boolean;
   /** Settle every game deadline that is due. The listener calls it each second. */
   readonly sweep: () => Promise<void>;
   /** Close rooms nobody has touched for `party.IDLE_MS`, and delete rooms closed `party.KEEP_MS` ago. The listener calls it each minute. */
@@ -91,10 +103,18 @@ export interface Party {
 type Cards = ReadonlyMap<string, party.MemberView['card']>;
 
 /** Every member's picture and frame, by user id. A failed read draws everyone from their handle. */
-export async function cardsOf(platform: Platform, room: PartyRoomRow): Promise<Cards> {
+export async function cardsOf(platform: Platform, game: Party, room: PartyRoomRow): Promise<Cards> {
+  const ids = room.state.members.map((m) => m.userId);
+  const key = ids.join();
+  const now = platform.now().getTime();
+  const kept = game.hub.cards.get(room.id);
+  if (kept && kept.key === key && now < kept.until) return kept.cards;
   try {
-    const rows = await platform.repo.accounts.cards(room.state.members.map((m) => m.userId));
-    return new Map([...rows].map(([userId, row]) => [userId, toCard({ ...row, displayName: null })]));
+    const rows = await platform.repo.accounts.cards(ids);
+    const cards: Cards = new Map([...rows].map(([userId, row]) => [userId, toCard({ ...row, displayName: null })]));
+    // Only while somebody is watching, so a room nobody has open leaves nothing behind.
+    if (game.hub.subs(room.id).length) game.hub.cards.set(room.id, { key, until: now + CARDS_MS, cards });
+    return cards;
   } catch (err) {
     platform.warn('party: the cards of a room could not be read', err);
     return new Map();
@@ -102,13 +122,13 @@ export async function cardsOf(platform: Platform, room: PartyRoomRow): Promise<C
 }
 
 export function viewFor(game: Party, room: PartyRoomRow, viewer: string, now: number, cards: Cards): party.RoomView {
-  return party.view({ code: room.code, seq: room.seq, now, state: room.state, viewer, handles: room.handles, cards, here: game.hub.here(room.id), games: game.games });
+  return party.view({ code: room.code, seq: room.seq, now, state: room.state, viewer, handles: room.handles, cards, here: game.hub.here(room.id), games: game.games, on: (id) => game.on(room.tenantId, id) });
 }
 
 /** After a change: each watcher gets their own picture; watchers who are no longer members are let go. */
 export async function announce(platform: Platform, game: Party, room: PartyRoomRow, closed = false): Promise<void> {
   if (game.hub.subs(room.id).length === 0) return;
-  const cards = closed ? new Map() : await cardsOf(platform, room);
+  const cards = closed ? new Map() : await cardsOf(platform, game, room);
   const now = platform.now().getTime();
   const members = new Set(room.state.members.map((m) => m.userId));
   for (const s of game.hub.subs(room.id)) {
@@ -122,17 +142,33 @@ export async function announce(platform: Platform, game: Party, room: PartyRoomR
   }
 }
 
-export function createParty(platform: Platform, games: party.GameTable = party.GAMES): Party {
+/**
+ * Tell the game being played whose phone is here and whose is not (docs/PARTY.md §4). It runs when a
+ * stream opens or closes and on every pass, so a restarted server finds out who is gone as well.
+ */
+export async function presence(platform: Platform, game: Party, roomId: string): Promise<void> {
+  const now = platform.now();
+  const done = await platform.repo.party.mutate(roomId, now, (room) => {
+    const out = party.apply(room.state, { t: 'here', here: [...game.hub.here(roomId)], at: now.getTime() }, game.games);
+    return out.state === room.state ? { result: false } : { state: out.state, deadline: party.deadlineOf(out.state, game.games), result: true };
+  });
+  if (done?.result) await announce(platform, game, done.room);
+}
+
+/** `games` are a test's own, and all of them may be started; left out, the shipped ones, each behind its switch. */
+export function createParty(platform: Platform, given?: party.GameTable): Party {
+  const games = given ?? party.GAMES;
   const { repo } = platform;
   const hub = new PartyHub();
-  const self: Party = { hub, games, sweep, tidy };
+  const self: Party = { hub, games, on: given ? () => true : roomGameOn, sweep, tidy };
 
   async function sweep(): Promise<void> {
     if (!openGameEnabled(PARTY_GAME)) return;
     const now = platform.now();
     for (const id of await repo.party.due(now)) {
       const done = await repo.party.mutate(id, now, (room) => {
-        const out = party.apply(room.state, { t: 'tick', at: now.getTime() }, games);
+        const seen = party.apply(room.state, { t: 'here', here: [...hub.here(id)], at: now.getTime() }, games);
+        const out = party.apply(seen.state, { t: 'tick', at: now.getTime() }, games);
         const next = party.deadlineOf(out.state, games);
         // A due deadline that moved nothing is cleared, so the room is not picked up again every second.
         return { state: out.state, deadline: out.verdict === 'idle' && next !== null && next <= now.getTime() ? null : next, result: out.verdict };
@@ -237,7 +273,7 @@ export function makePartyRoutes(platform: Platform, game: Party): FastifyPluginA
   }
 
   const inRoom = (room: PartyRoomRow, userId: string): boolean => room.state.members.some((m) => m.userId === userId);
-  const viewOf = async (room: PartyRoomRow, userId: string): Promise<party.RoomView> => viewFor(game, room, userId, platform.now().getTime(), await cardsOf(platform, room));
+  const viewOf = async (room: PartyRoomRow, userId: string): Promise<party.RoomView> => viewFor(game, room, userId, platform.now().getTime(), await cardsOf(platform, game, room));
 
   return async (app) => {
     app.get('/api/v1/party', reads, async (request, reply) => {
@@ -298,7 +334,7 @@ export function makePartyRoutes(platform: Platform, game: Party): FastifyPluginA
 
     app.post('/api/v1/party/rooms/:code/start', writes, async (request, reply) => {
       const gameId = body(request)['game'];
-      const done = await command(request, reply, (by, room, at) => (typeof gameId === 'string' ? { t: 'start', by, gameId, seed: room.id, at } : null));
+      const done = await command(request, reply, (by, room, at) => (typeof gameId === 'string' ? { t: 'start', by, gameId: game.on(room.tenantId, gameId) ? gameId : '', seed: room.id, at } : null));
       return done ? reply.send({ room: await viewOf(done.room, done.userId) }) : reply;
     });
 
@@ -348,11 +384,12 @@ export function makePartyRoutes(platform: Platform, game: Party): FastifyPluginA
         clearInterval(beat);
         drop();
         // The others see this player go dim, unless another of their tabs still holds the room.
-        if (!game.hub.here(room.id).has(userId)) void repo.party.get(room.id).then((fresh) => (fresh && !fresh.closedAt ? announce(platform, game, fresh) : undefined)).catch((err: unknown) => platform.warn('party: a leaving player was not announced', err));
+        if (!game.hub.here(room.id).has(userId)) void presence(platform, game, room.id).then(() => repo.party.get(room.id)).then((fresh) => (fresh && !fresh.closedAt ? announce(platform, game, fresh) : undefined)).catch((err: unknown) => platform.warn('party: a leaving player was not announced', err));
       };
       request.raw.on('close', close);
       res.on('close', close);
       // The room as it is now, read after the watcher is installed so no change falls between the two.
+      if (arrived) await presence(platform, game, room.id);
       const fresh = (await repo.party.get(room.id)) ?? room;
       if (fresh.closedAt || !inRoom(fresh, userId)) {
         send({ type: 'gone', reason: 'closed' });

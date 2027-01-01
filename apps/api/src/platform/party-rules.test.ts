@@ -1,6 +1,8 @@
 // Party rooms, the rules alone (docs/PARTY.md): codes, who may do what, what a leaving player does to
 // a room and its game, and that one player's picture of a game never holds another player's secret.
 import { describe, expect, it } from 'vitest';
+import { getGame } from '@quad/config';
+import { openGameEnabled } from '@quad/config/games';
 import { character, party } from '@quad/core';
 import { LOCK_MS, TEST_GAMES, type HighView } from '../__tests__/party-game.js';
 
@@ -71,6 +73,57 @@ describe('coming and going', () => {
     const out = party.apply(trio(), { t: 'remove', by: 'ana', userId: 'cat', at: T0 }, TEST_GAMES);
     expect(out.state.members.map((m) => m.userId)).toEqual(['ana', 'ben']);
     expect(party.apply(out.state, join('cat'), TEST_GAMES).verdict).toBe('barred');
+  });
+});
+
+describe('a phone that goes dark during a game', () => {
+  const here = (at: number, ...ids: string[]): party.RoomCmd => ({ t: 'here', here: ids, at });
+  const T = T0 + 1_000;
+
+  it('keeps its seat for twenty seconds, and coming back in time changes nothing', () => {
+    expect(party.BACK_MS).toBe(20_000);
+    const dark = run(started(), here(T, 'ana', 'ben'));
+    expect(dark.state.game?.away).toEqual({ cat: T });
+    // Hearing it again does not start the count over, and writes nothing.
+    expect(party.apply(dark.state, here(T + 5_000, 'ana', 'ben'), TEST_GAMES)).toMatchObject({ verdict: 'idle', state: dark.state });
+    expect(run(dark.state, { t: 'tick', at: T + 19_000 }).state.game?.players).toContain('cat');
+    const back = run(dark.state, here(T + 19_000, 'ana', 'ben', 'cat'));
+    expect(back.state.game?.away).toEqual({});
+    expect(back.state.game?.players).toEqual(['ana', 'ben', 'cat']);
+  });
+
+  it('is left behind after that: out of this game, still in the room, in the next one', () => {
+    const dark = run(started(), here(T, 'ana', 'ben')).state;
+    expect(party.deadlineOf(dark, TEST_GAMES)).toBe(Math.min(T0 + 10 + LOCK_MS, T + party.BACK_MS));
+    const on = run({ ...dark, game: { ...dark.game!, state: { ...(dark.game!.state as object), endsAt: T + 60_000 } } }, { t: 'tick', at: T + party.BACK_MS }).state;
+    expect(on.game?.players).toEqual(['ana', 'ben']);
+    expect(on.members.map((m) => m.userId)).toContain('cat');
+    const next = run(on, { t: 'stop', by: 'ana', at: T + 30_000 }, { t: 'start', by: 'ana', gameId: 'high', seed: 's', at: T + 31_000 }).state;
+    expect(next.game?.players).toContain('cat');
+  });
+
+  it('ends the game when too few are left, and counts for nothing in the lobby', () => {
+    const dark = run(started(), here(T, 'ana')).state;
+    expect(run(dark, { t: 'tick', at: T + party.BACK_MS }).state.game).toBeNull();
+    expect(party.apply(trio(), here(T, 'ana'), TEST_GAMES).verdict).toBe('idle');
+  });
+});
+
+describe('the games a room offers', () => {
+  it('are only the ones switched on where it is', () => {
+    const seen = (on: (id: string) => boolean): string[] => party.view({ code: 'BCDF', seq: 1, now: T0, state: trio(), viewer: 'ana', handles: new Map(), here: new Set(), games: TEST_GAMES, on }).games.map((g) => g.id);
+    expect(seen(() => true)).toEqual(['high']);
+    expect(seen(() => false)).toEqual([]);
+  });
+
+  it('all have a place in the registry, off until an operator switches them on, and no address of their own', () => {
+    for (const id of Object.keys(party.GAMES)) {
+      const seed = getGame(id);
+      expect(seed, id).toMatchObject({ cadence: 'open' });
+      expect(seed?.path).toBeUndefined();
+      expect(openGameEnabled(id, {})).toBe(false);
+    }
+    expect(openGameEnabled('party', {})).toBe(false);
   });
 });
 

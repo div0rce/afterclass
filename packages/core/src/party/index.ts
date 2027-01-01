@@ -10,6 +10,11 @@
 import * as character from '../character/index.js';
 import type { PlayerCard } from '../platform/index.js';
 
+import { kitchen } from './kitchen.js';
+
+export * from './table.js';
+export * as orderUp from './kitchen.js';
+
 /** No vowels, so a code never spells a word; no letters that read as each other out loud. */
 export const CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 export const CODE_LENGTH = 4;
@@ -19,6 +24,8 @@ export const MAX_MEMBERS = 12;
 export const IDLE_MS = 2 * 60 * 60 * 1000;
 /** A closed room and who sat in it are deleted this long after it closed (docs/PARTY.md §3). */
 export const KEEP_MS = 24 * 60 * 60 * 1000;
+/** How long a player's phone may be locked or lost during a game before the game goes on without it. */
+export const BACK_MS = 20 * 1000;
 
 /** A fresh code. `random` gives numbers in [0, 1). */
 export function makeCode(random: () => number): string {
@@ -68,12 +75,18 @@ export interface PartyGame<S = unknown> {
   tick(state: S, at: number): S;
   /** A player left the room. The game goes on without them, or ends. */
   drop(state: S, userId: string, at: number): S;
+  /** Whose phones are locked or lost right now: told each time that changes. They are still in the game (BACK_MS). */
+  dark?(state: S, userIds: readonly string[], at: number): S;
   /** The next moment `tick` would change something, or null when the game only waits on moves. */
   deadline(state: S): number | null;
   /** What one player may see; `viewer` null is someone watching. `name` turns a player into a handle. */
   view(state: S, viewer: string | null, name: (userId: string) => string): unknown;
   /** Null while the game is on; the final results once it is over. */
   results(state: S): readonly Result[] | null;
+  /** Everyone wins or loses together: every player has the same score, and nobody has a place. */
+  readonly together?: boolean;
+  /** What the lobby shows of how it ended, until the next game starts: who it was, or what got you. Everyone in the room sees it. */
+  ending?(state: S, name: (userId: string) => string): unknown;
 }
 
 export type GameTable = Readonly<Record<string, PartyGame>>;
@@ -84,6 +97,8 @@ export interface RoomGame {
   readonly n: number;
   readonly players: readonly string[];
   readonly state: unknown;
+  /** Players whose phone is locked or lost, and since when. */
+  readonly away?: Readonly<Record<string, number>>;
 }
 
 export interface RoomState {
@@ -94,7 +109,7 @@ export interface RoomState {
   readonly barred: readonly string[];
   readonly game: RoomGame | null;
   /** How the last game ended, shown in the lobby until the next one starts. */
-  readonly last: { readonly gameId: string; readonly n: number; readonly results: readonly Result[] } | null;
+  readonly last: { readonly gameId: string; readonly n: number; readonly results: readonly Result[]; readonly state?: unknown } | null;
   readonly played: number;
 }
 
@@ -105,6 +120,8 @@ export type RoomCmd =
   | { readonly t: 'start'; readonly by: string; readonly gameId: string; readonly seed: string; readonly at: number }
   | { readonly t: 'stop'; readonly by: string; readonly at: number }
   | { readonly t: 'move'; readonly userId: string; readonly move: unknown; readonly at: number }
+  /** Who has the room open right now. Only the players of a game are looked at. */
+  | { readonly t: 'here'; readonly here: readonly string[]; readonly at: number }
   | { readonly t: 'tick'; readonly at: number };
 
 export type Verdict =
@@ -139,24 +156,36 @@ const has = (state: RoomState, userId: string): boolean => state.members.some((m
 function land(state: RoomState, games: GameTable): RoomState {
   const g = state.game;
   if (!g) return state;
-  const results = games[g.id]?.results(g.state) ?? null;
-  return results ? { ...state, game: null, last: { gameId: g.id, n: g.n, results }, played: g.n } : state;
+  const def = games[g.id];
+  const results = def?.results(g.state) ?? null;
+  return results ? { ...state, game: null, last: { gameId: g.id, n: g.n, results, ...(def?.ending ? { state: g.state } : {}) }, played: g.n } : state;
+}
+
+/** The game goes on without one of its players, or ends when too few are left. */
+function dropPlayer(state: RoomState, userId: string, at: number, games: GameTable): RoomState {
+  const g = state.game;
+  if (!g || !g.players.includes(userId)) return state;
+  const def = games[g.id];
+  const players = g.players.filter((p) => p !== userId);
+  // Below the game's minimum there is no game left to play: back to the lobby, with no results.
+  if (!def || players.length < def.minPlayers) return { ...state, game: null, played: g.n };
+  const away = Object.fromEntries(Object.entries(g.away ?? {}).filter(([p]) => p !== userId));
+  return land({ ...state, game: { ...g, players, away, state: def.drop(g.state, userId, at) } }, games);
+}
+
+/** Players who have been away for longer than `BACK_MS` are dropped. They stay in the room and play the next game. */
+function overdue(state: RoomState, at: number, games: GameTable): RoomState {
+  let next = state;
+  for (const [userId, since] of Object.entries(state.game?.away ?? {})) if (at - since >= BACK_MS) next = dropPlayer(next, userId, at, games);
+  return next;
 }
 
 /** Take one member out: the game drops them, the host's chair passes on, an empty room closes. */
 function without(state: RoomState, userId: string, at: number, games: GameTable): Applied {
   const members = state.members.filter((m) => m.userId !== userId);
   if (members.length === 0) return { state: { ...state, members, game: null }, verdict: 'ok', closed: true };
-  let next: RoomState = { ...state, members, hostId: state.hostId === userId ? (members[0] as Member).userId : state.hostId };
-  const g = next.game;
-  if (g && g.players.includes(userId)) {
-    const def = games[g.id];
-    const players = g.players.filter((p) => p !== userId);
-    // Below the game's minimum there is no game left to play: back to the lobby, with no results.
-    if (!def || players.length < def.minPlayers) next = { ...next, game: null, played: g.n };
-    else next = land({ ...next, game: { ...g, players, state: def.drop(g.state, userId, at) } }, games);
-  }
-  return { state: next, verdict: 'ok', closed: false };
+  const next: RoomState = { ...state, members, hostId: state.hostId === userId ? (members[0] as Member).userId : state.hostId };
+  return { state: dropPlayer(next, userId, at, games), verdict: 'ok', closed: false };
 }
 
 /**
@@ -221,7 +250,19 @@ export function apply(state: RoomState, cmd: RoomCmd, games: GameTable): Applied
       if (moved === null) return now === g.state ? same('bad_move') : { state: { ...state, game: { ...g, state: now } }, verdict: 'bad_move', closed: false };
       return { state: land({ ...state, game: { ...g, state: moved } }, games), verdict: 'ok', closed: false };
     }
+    case 'here': {
+      const g = state.game;
+      const def = g ? games[g.id] : undefined;
+      if (!g || !def) return same('idle');
+      const was = g.away ?? {};
+      const away = Object.fromEntries(g.players.filter((p) => !cmd.here.includes(p)).map((p) => [p, was[p] ?? cmd.at]));
+      const ids = Object.keys(away);
+      if (ids.length === Object.keys(was).length && ids.every((p) => was[p] !== undefined)) return same('idle');
+      return { state: land({ ...state, game: { ...g, away, state: def.dark ? def.dark(g.state, ids, cmd.at) : g.state } }, games), verdict: 'ok', closed: false };
+    }
     case 'tick': {
+      const late = overdue(state, cmd.at, games);
+      if (late !== state) return { state: late, verdict: 'ok', closed: false };
       const g = state.game;
       const def = g ? games[g.id] : undefined;
       if (!g || !def) return same('idle');
@@ -232,10 +273,12 @@ export function apply(state: RoomState, cmd: RoomCmd, games: GameTable): Applied
   }
 }
 
-/** The next moment a tick would change the room, or null. */
+/** The next moment a tick would change the room, or null: the game's own, or a player whose time to come back runs out. */
 export function deadlineOf(state: RoomState, games: GameTable): number | null {
   const g = state.game;
-  return g ? games[g.id]?.deadline(g.state) ?? null : null;
+  if (!g) return null;
+  const due = [games[g.id]?.deadline(g.state) ?? null, ...Object.values(g.away ?? {}).map((since) => since + BACK_MS)].filter((t) => t !== null);
+  return due.length ? Math.min(...due) : null;
 }
 
 // ---- What a page is sent ---------------------------------------------------------------------------
@@ -273,7 +316,7 @@ export interface RoomView {
   /** Games this room can start now, and how many players each takes. */
   readonly games: ReadonlyArray<{ readonly id: string; readonly minPlayers: number; readonly maxPlayers: number }>;
   readonly game: { readonly id: string; readonly n: number; readonly deadline: number | null; readonly view: unknown } | null;
-  readonly last: { readonly gameId: string; readonly n: number; readonly results: readonly ResultView[] } | null;
+  readonly last: { readonly gameId: string; readonly n: number; readonly results: readonly ResultView[]; readonly together?: true; readonly ending?: unknown } | null;
 }
 
 function cardOf(card: MemberCard | undefined, handle: string): MemberCard {
@@ -291,6 +334,8 @@ export function view(input: {
   readonly cards?: ReadonlyMap<string, MemberCard>;
   readonly here: ReadonlySet<string>;
   readonly games: GameTable;
+  /** The games that may be started here. Left out, all of them. */
+  readonly on?: (gameId: string) => boolean;
 }): RoomView {
   const { state, viewer, games } = input;
   const name = (userId: string): string => input.handles.get(userId) ?? '';
@@ -304,9 +349,9 @@ export function view(input: {
     you: { handle: name(viewer), host: state.hostId === viewer, playing: playing(viewer) },
     members: state.members.map((m) => ({ handle: name(m.userId), card: cardOf(input.cards?.get(m.userId), name(m.userId)), host: m.userId === state.hostId, here: input.here.has(m.userId), playing: playing(m.userId) })),
     room: MAX_MEMBERS,
-    games: Object.values(games).map((d) => ({ id: d.id, minPlayers: d.minPlayers, maxPlayers: d.maxPlayers })),
+    games: Object.values(games).filter((d) => input.on?.(d.id) ?? true).map((d) => ({ id: d.id, minPlayers: d.minPlayers, maxPlayers: d.maxPlayers })),
     game: g && def ? { id: g.id, n: g.n, deadline: def.deadline(g.state), view: def.view(g.state, playing(viewer) ? viewer : null, name) } : null,
-    last: state.last ? { gameId: state.last.gameId, n: state.last.n, results: state.last.results.map((r) => ({ handle: name(r.userId), score: r.score, place: r.place })) } : null,
+    last: state.last ? { gameId: state.last.gameId, n: state.last.n, results: state.last.results.map((r) => ({ handle: name(r.userId), score: r.score, place: r.place })), ...(games[state.last.gameId]?.together ? { together: true as const } : {}), ...(state.last.state !== undefined ? { ending: games[state.last.gameId]?.ending?.(state.last.state, name) } : {}) } : null,
   };
 }
 
@@ -334,5 +379,7 @@ export type RoomFrame =
   /** The room closed, or this player was removed from it. */
   | { readonly type: 'gone'; readonly reason: 'closed' | 'removed' };
 
-/** The games rooms can play. Empty until the first one is built (docs/PARTY.md §6). */
-export const GAMES: GameTable = {};
+/** The games rooms can play, each behind a switch of its own (docs/PARTY.md §6). A new one is one line here. */
+export const GAMES: GameTable = {
+  kitchen: kitchen as PartyGame,
+};

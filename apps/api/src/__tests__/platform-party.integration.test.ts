@@ -2,14 +2,14 @@
 // joined by its code, who may do what, a whole game played with a secret kept from the other phones,
 // a deadline settled by the sweep, the live stream over a real socket, blocks, removal, idle rooms,
 // a deleted account, and one campus never finding another's room.
-import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { party } from '@quad/core';
 import { LOCK_MS, TEST_GAMES, type HighView } from './party-game.js';
-import { PLATFORM_HOST, call, makeWorld, outsider, prisma, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { isRoom, stream } from './party-stream.js';
+import { call, makeWorld, outsider, prisma, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const gamesFile = path.join(mkdtempSync(path.join(tmpdir(), 'party-')), 'games.json');
 writeFileSync(gamesFile, JSON.stringify({ party: { enabled: true } }));
@@ -44,52 +44,6 @@ const trio = async (): Promise<string> => {
   expect((await post(cat, code, 'join')).status).toBe(200);
   return code;
 };
-
-/** The live stream over a real socket: frames as they arrive. */
-function stream(port: number, p: Player, code: string): Promise<{ frames: party.RoomFrame[]; ended: () => boolean; close: () => void; next: (test: (f: party.RoomFrame) => boolean) => Promise<party.RoomFrame> }> {
-  return new Promise((resolve, reject) => {
-    const frames: party.RoomFrame[] = [];
-    const waiters: Array<() => void> = [];
-    let over = false;
-    const req = httpRequest({ host: '127.0.0.1', port, timeout: 10_000, path: `/api/v1/party/rooms/${code}/stream`, headers: { host: PLATFORM_HOST, cookie: p.cookie } }, (res: IncomingMessage) => {
-      if (res.statusCode !== 200) return reject(new Error(`stream answered ${res.statusCode}`));
-      let buffer = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk: string) => {
-        buffer += chunk;
-        let cut;
-        while ((cut = buffer.indexOf('\n\n')) !== -1) {
-          const block = buffer.slice(0, cut);
-          buffer = buffer.slice(cut + 2);
-          if (block.startsWith('data: ')) frames.push(JSON.parse(block.slice(6)) as party.RoomFrame);
-          waiters.splice(0).forEach((w) => w());
-        }
-      });
-      res.on('end', () => void (over = true));
-      let read = 0;
-      const next = (test: (f: party.RoomFrame) => boolean): Promise<party.RoomFrame> =>
-        new Promise((done, fail) => {
-          const timer = setTimeout(() => fail(new Error(`no such frame; got ${JSON.stringify(frames.slice(read))}`)), 5_000);
-          const scan = (): void => {
-            for (; read < frames.length; read += 1) {
-              const f = frames[read] as party.RoomFrame;
-              if (test(f)) {
-                read += 1;
-                clearTimeout(timer);
-                return done(f);
-              }
-            }
-            waiters.push(scan);
-          };
-          scan();
-        });
-      resolve({ frames, ended: () => over, close: () => req.destroy(), next });
-    });
-    req.on('error', reject);
-    req.end();
-  });
-}
-const isRoom = (test: (r: party.RoomView) => boolean) => (f: party.RoomFrame): boolean => f.type === 'room' && test(f.room);
 
 async function start(over: Parameters<typeof makeWorld>[0] = {}): Promise<void> {
   await world?.app.close();
