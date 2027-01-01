@@ -41,6 +41,8 @@ export interface Picture {
 }
 
 const STOREY = halls.STOREY;
+/** The ground meets the sky this many art cells over the room's back corner. */
+export const HORIZON = 96;
 const LONG = 128;
 
 type Rgb = readonly [number, number, number];
@@ -182,9 +184,23 @@ export interface Kit {
 /** The light bloom of a lamp reaches this far, so a piece of the picture is drawn this much larger than it is kept. */
 export const MARGIN = 20;
 
-export function prepare(scene: Scene): Kit {
+export function prepare(asked: Scene): Kit {
+  const scene: Scene = { ...asked, look: standing(asked) };
   const plan = planOf(scene);
   return { scene, plan, sides: plan.wings.map((_, i) => [sideOf(scene, plan, i, 0), sideOf(scene, plan, i, 1)] as const) };
+}
+
+/** The hall with the buildings round it. One whose foot would be past the horizon has no ground to stand on, so it is left out, with what is on its roof. */
+function standing({ look, depth, under, whole }: Scene): halls.HallLook {
+  const { around } = look;
+  if (!around || whole) return halls.alone(look);
+  const far = -2 * (HORIZON + (LONG + depth) / 2 + under * STOREY) + 8;
+  const near = (w: halls.Wing): boolean => w.x0 + w.y1 > far && w.x1 + w.y0 > far;
+  // The ones left out keep their place in the list, which the features count by.
+  const wings = around.wings.map((w) => (near(w) ? w : { ...w, x1: w.x0, y1: w.y0 }));
+  const gone = around.wings.filter((w) => !near(w));
+  const on = (b: halls.Block): boolean => !gone.some((w) => b.x + b.w > w.x0 - 40 && b.x < w.x1 + 40 && b.y + b.d > w.y0 - 40 && b.y < w.y1 + 40);
+  return halls.withAround({ ...look, around: { ...around, wings, ...(around.blocks ? { blocks: around.blocks.filter(on) } : {}) } });
 }
 
 interface Plan {
@@ -198,7 +214,7 @@ interface Plan {
   readonly part: Uint8Array;
   /** Below this height a cell is in the building's shadow. */
   readonly dark: Int16Array | null;
-  readonly wings: ReadonlyArray<{ readonly wing: halls.Wing; readonly floors: number; readonly wall: number }>;
+  readonly wings: ReadonlyArray<{ readonly wing: halls.Wing; readonly floors: number; readonly wall: number; readonly cap: halls.Roof }>;
 }
 
 /** Storeys of the building from the ground to the top of the room's own. */
@@ -209,24 +225,26 @@ const DORMER = 100;
 function planOf(scene: Scene): Plan {
   const { look, depth } = scene;
   const n = storeysOf(scene);
-  const lip = look.roof.lip ?? 10;
   const wings = look.wings.map((wing) => {
+    const cap = wing.cap ?? look.roof;
     const floors = Math.max(1, wing.floors ?? n + (wing.rise ?? 0));
-    return { wing, floors, wall: floors * STOREY + ((wing.roof ?? 'flat') === 'flat' ? lip : 2) };
+    return { wing, cap, floors, wall: floors * STOREY + ((wing.roof ?? 'flat') === 'flat' ? (cap.lip ?? 10) : 2) };
   });
   const from = LIGHTS[scene.light].from;
   const sun = from !== null && (scene.weather === 'clear') ? from : null;
-  const reach = sun ? Math.min(420, Math.ceil((n * STOREY + 60) * (Math.max(Math.abs(sun[0]), Math.abs(sun[1])) / sun[2]))) : 0;
-  const x0 = Math.min(...look.wings.map((w) => w.x0)) - 4;
-  const y0 = Math.min(...look.wings.map((w) => w.y0)) - 4 - reach;
-  const x1 = Math.max(...look.wings.map((w) => w.x1)) + 4 + reach;
-  const y1 = Math.max(...look.wings.map((w) => w.y1)) + 4;
+  const reach = sun ? Math.min(420, Math.ceil((Math.max(n, ...wings.map((w) => (w.wing.cap ? w.floors : 0))) * STOREY + 60) * (Math.max(Math.abs(sun[0]), Math.abs(sun[1])) / sun[2]))) : 0;
+  const there = look.wings.filter((w) => w.x1 > w.x0);
+  const x0 = Math.min(...there.map((w) => w.x0)) - 4;
+  const y0 = Math.min(...there.map((w) => w.y0)) - 4 - reach;
+  const x1 = Math.max(...there.map((w) => w.x1)) + 4 + reach;
+  const y1 = Math.max(...there.map((w) => w.y1)) + 4;
   const nx = x1 - x0;
   const ny = y1 - y0;
   const high = new Int16Array(nx * ny);
   const part = new Uint8Array(nx * ny);
-  const pitch = look.roof.pitch ?? 0.8;
-  wings.forEach(({ wing, wall }, i) => {
+  wings.forEach(({ wing, wall, cap }, i) => {
+    const pitch = cap.pitch ?? 0.8;
+    const lip = cap.lip ?? 10;
     const roof = wing.roof ?? 'flat';
     for (let y = wing.y0; y < wing.y1; y++) {
       for (let x = wing.x0; x < wing.x1; x++) {
@@ -243,7 +261,7 @@ function planOf(scene: Scene): Plan {
       }
     }
     // Dormers: small boxes with a flat top, standing out of a pitched roof over every other window or so.
-    const every = look.roof.dormers;
+    const every = cap.dormers;
     if (every && roof !== 'flat') {
       const put = (x: number, y: number, w: number, d: number): void => {
         for (let Y = y; Y < y + d; Y++) for (let X = x; X < x + w; X++) {
@@ -443,7 +461,7 @@ const SPOT: Spot = { c: INK, glow: false, flat: false };
 
 function wallSpot(scene: Scene, plan: Plan, sides: ReadonlyArray<readonly [Side, Side]>, i: number, face: 0 | 1, x: number, y: number, z: number): Spot {
   const { look } = scene;
-  const { wing, floors, wall } = plan.wings[i]!;
+  const { wing, floors, wall, cap } = plan.wings[i]!;
   const a = face === 0 ? wing.x1 - 1 - x : wing.y1 - 1 - y;
   const spot = SPOT;
   spot.glow = false;
@@ -451,7 +469,7 @@ function wallSpot(scene: Scene, plan: Plan, sides: ReadonlyArray<readonly [Side,
   const s = Math.floor(z / STOREY);
   const pitched = (wing.roof ?? 'flat') !== 'flat';
   if (z >= wall - 3 && !pitched) {
-    spot.c = ink(look.roof.edge);
+    spot.c = ink(cap.edge);
     return spot;
   }
   const skin = halls.skinOf(look, wing, Math.min(s, floors - 1), floors);
@@ -464,12 +482,12 @@ function wallSpot(scene: Scene, plan: Plan, sides: ReadonlyArray<readonly [Side,
     const width = face === 0 ? wing.x1 - wing.x0 : wing.y1 - wing.y0;
     const u = a - (width >> 1) + 9;
     const v = z - floors * STOREY - 14;
-    if (pitched && ((width >> 1) - 9) * (look.roof.pitch ?? 0.8) > 42 && u >= 0 && u < 18 && v >= 0 && v < 24) {
-      if (isBar('sash', u, v, 18, 24)) spot.c = ink(look.roof.edge);
+    if (pitched && ((width >> 1) - 9) * (cap.pitch ?? 0.8) > 42 && u >= 0 && u < 18 && v >= 0 && v < 24) {
+      if (isBar('sash', u, v, 18, 24)) spot.c = ink(cap.edge);
       else glassInk(scene, spot, scatter(i, face, 71), u, v, 24);
       return spot;
     }
-    spot.c = pitched && z < floors * STOREY + 5 ? ink(look.roof.edge) : wallInk(skin.wall, a, z, face);
+    spot.c = pitched && z < floors * STOREY + 5 ? ink(cap.edge) : wallInk(skin.wall, a, z, face);
     return spot;
   }
   const v = z - s * STOREY;
@@ -628,8 +646,7 @@ export function* drawing({ scene, plan, sides }: Kit, frame: Frame): Generator<v
   const ox = frame.ox + LONG - scene.depth;
   const oy = frame.oy + (LONG + scene.depth) / 2 + scene.under * STOREY;
   const { x0, y0, nx, ny, high, part, dark } = plan;
-  const roofInk = ink(look.roof.color);
-  const roofLine = ink(look.roof.line);
+  const roofs = plan.wings.map(({ cap }) => ({ base: ink(cap.color), line: ink(cap.line), edge: ink(cap.edge), dormers: cap.dormers ?? 0 }));
 
   const cellShadow = (cx: number, cy: number, z: number): boolean => dark !== null && cx >= 0 && cy >= 0 && cx < nx && cy < ny && dark[cy * nx + cx]! > z;
   const ground = (p: number, x: number, y: number): void => {
@@ -684,25 +701,27 @@ export function* drawing({ scene, plan, sides }: Kit, frame: Frame): Generator<v
             } else if (kind > DORMER) {
               const i = kind - DORMER - 1;
               const { wing, wall } = plan.wings[i]!;
-              const a = mod((face === 0 ? wing.x1 - 1 - x : wing.y1 - 1 - y) - ((look.roof.dormers! - 26) >> 1), look.roof.dormers!);
+              const roof = roofs[i]!;
+              const a = mod((face === 0 ? wing.x1 - 1 - x : wing.y1 - 1 - y) - ((roof.dormers - 26) >> 1), roof.dormers);
               const v = z - wall;
               SPOT.glow = false;
               SPOT.flat = false;
               if (a >= 5 && a < 21 && v >= 4 && v < 20 && (face === 0) === (y > wing.y1 - 40 && wing.roof !== 'gable-y')) {
                 if (isBar('sash', a - 5, v - 4, 16, 16)) SPOT.c = G.white;
                 else glassInk(scene, SPOT, scatter(x >> 5, y >> 5, 9), a - 5, v - 4, 16);
-              } else SPOT.c = v >= 21 ? ink(look.roof.edge) : mix(roofInk, WHITE, 0.12);
+              } else SPOT.c = v >= 21 ? roof.edge : mix(roof.base, WHITE, 0.12);
               put(p, SPOT.c, face, cellShadow(gx, gy, z), SPOT.glow, SPOT.flat);
             } else {
               const { wing, wall } = plan.wings[kind - 1]!;
+              const roof = roofs[kind - 1]!;
               const pitched = (wing.roof ?? 'flat') !== 'flat';
               const edge = face === 0 ? y === wing.y1 - 1 : x === wing.x1 - 1;
               if (pitched && z >= wall && part[gy * nx + gx]! >= CUT) {
                 // Where the roof is cut open over the room.
-                put(p, mix(roofInk, INK, 0.7), face, false, false, true);
+                put(p, mix(roof.base, INK, 0.7), face, false, false, true);
               } else if (pitched && z >= wall && !edge) {
                 sloped = true;
-                put(p, white ? (scatter(x >> 2, y >> 2) % 4 === 0 ? SNOW2 : SNOW) : z % 4 === 0 ? roofLine : scatter(Math.floor((x + y + (Math.floor(z / 4) % 2) * 3) / 6), Math.floor(z / 4)) % 6 === 0 ? mix(roofInk, WHITE, 0.14) : roofInk, face, cellShadow(gx, gy, z), false, false);
+                put(p, white ? (scatter(x >> 2, y >> 2) % 4 === 0 ? SNOW2 : SNOW) : z % 4 === 0 ? roof.line : scatter(Math.floor((x + y + (Math.floor(z / 4) % 2) * 3) / 6), Math.floor(z / 4)) % 6 === 0 ? mix(roof.base, WHITE, 0.14) : roof.base, face, cellShadow(gx, gy, z), false, false);
               } else {
                 const spot = wallSpot(scene, plan, sides, kind - 1, face, x, y, z);
                 put(p, spot.c, face, cellShadow(gx, gy, z), spot.glow, spot.flat);
@@ -727,7 +746,8 @@ export function* drawing({ scene, plan, sides }: Kit, frame: Frame): Generator<v
             const kind = part[c]!;
             const flat = kind < DORMER && (plan.wings[kind - 1]!.wing.roof ?? 'flat') === 'flat';
             const lipTop = flat && h === plan.wings[kind - 1]!.wall;
-            const base = kind >= CUT ? INK : lipTop ? ink(look.roof.edge) : flat ? (scatter(x >> 1, y >> 1) % 5 === 0 ? roofLine : roofInk) : h % 4 === 0 ? roofLine : roofInk;
+            const roof = roofs[(kind > DORMER ? kind - DORMER : kind) - 1]!;
+            const base = kind >= CUT ? INK : lipTop ? roof.edge : flat ? (scatter(x >> 1, y >> 1) % 5 === 0 ? roof.line : roof.base) : h % 4 === 0 ? roof.line : roof.base;
             put(p, white && kind < CUT ? (scatter(x >> 2, y >> 2) % 4 === 0 ? SNOW2 : SNOW) : base, 2, dark !== null && dark[c]! > h, false, false);
             near[p] = x + y + h;
             owner[p] = kind >= CUT ? 2 : flat || kind > DORMER ? 3 : 4;
@@ -897,11 +917,11 @@ export function* drawing({ scene, plan, sides }: Kit, frame: Frame): Generator<v
   };
   for (const b of look.blocks ?? []) {
     // A chimney over the room would stand in the middle of it.
-    if (b.z === 'roof' && !scene.whole && b.x + b.w > -LONG && b.y + b.d > -scene.depth) continue;
+    if (b.z === 'roof' && !scene.whole && b.x < 0 && b.y < 0 && b.x + b.w > -LONG && b.y + b.d > -scene.depth) continue;
     const id = next++;
     const c = ink(b.color);
     if (b.each !== undefined) {
-      for (let s = b.each; s < storeysOf(scene); s++) box(next++, b.x, b.y, s * STOREY + Number(b.z ?? 0), b.w, b.d, b.h, c, false, true);
+      for (let s = b.each; s < (b.to ?? storeysOf(scene)); s++) box(next++, b.x, b.y, s * STOREY + Number(b.z ?? 0), b.w, b.d, b.h, c, false, true);
       continue;
     }
     box(id, b.x, b.y, b.z === 'roof' ? roofAt(b.x + b.w / 2, b.y + b.d / 2) : (b.z ?? 0), b.w, b.d, b.h, c, false, true);
@@ -1006,6 +1026,9 @@ function treesOf(scene: Scene, frame: Frame, ox: number, oy: number): ReadonlyAr
       if (!clear(x, y, 46)) continue;
       if (x - y > -190 && x - y < 230 && v > -20 && v < 200) continue;
       if ([[0, 0], [16, 0], [-16, 0], [0, 16], [0, -16]].some(([dx, dy]) => groundKind(lot, x + dx!, y + dy!).kind !== 'lawn')) continue;
+      // Nor where its leaves would be behind a bus that goes by behind it, or over someone on a walk.
+      if (lot.bus && (lot.bus.run === 'x' ? y : x) > lot.bus.at && (lot.bus.run === 'x' ? y : x) < lot.bus.at + 110) continue;
+      if (lot.folk?.some((f) => (f.run === 'x' ? y : x) > f.at && (f.run === 'x' ? y : x) < f.at + 60)) continue;
       if (lot.trees.some((t) => Math.abs(t[0] - x) + Math.abs(t[1] - y) < 60)) continue;
       out.push([x, y, 0.9 + ((h >> 3) % 5) * 0.09, h % 5 === 0 ? 1 : 0]);
     }

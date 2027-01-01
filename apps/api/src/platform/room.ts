@@ -488,12 +488,13 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({ entry });
     });
 
-    // Every hall of the campus, for the page where a player picks theirs. It is the same for everyone.
+    // Every hall of the campus, for the page where a player picks theirs: each by itself, without its block,
+    // which only the room it is round needs. It is the same for everyone.
     app.get('/api/v1/room/halls', read, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       noStore(reply);
-      return reply.send({ halls: hallsOf(account.tenantId) } satisfies rules.HallsResponse);
+      return reply.send({ halls: hallsOf(account.tenantId).map((h) => ({ ...h, look: halls.alone(h.look) })) } satisfies rules.HallsResponse);
     });
 
     // Where you live: a hall of your campus, or `none` to keep the made-up building. The hall and

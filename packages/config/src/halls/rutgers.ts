@@ -4,6 +4,8 @@
 // buildings' own pages and photographs. Towers over 12 storeys are drawn 12 high, so the street under
 // them is not a long way off the screen. Off-campus buildings are places students live, not partners.
 import { hall } from '@quad/core';
+import { HOUSES } from './block.js';
+import { onTheirBlocks } from './rutgers-blocks.js';
 import { FLAT, NIGHT, SLATE, STONE, WALLS as W, WHITE, bar, corner, ell, hedge, lawn, riverside, skin, street, unit, win, woods } from './build.js';
 
 type Skins = { readonly [name: string]: hall.Skin; readonly main: hall.Skin; readonly ground?: hall.Skin; readonly top?: hall.Skin };
@@ -360,5 +362,10 @@ const somewhereElse = hallOf(
   { features: [{ wing: 0, face: 0, at: 62, w: 24, h: 38, z: 0, kind: 'door', color: '#b5532f' }], blocks: [{ x: -126, y: 0, w: 112, d: 24, h: 4, z: 42, color: '#f1efe6' }, { x: -124, y: 20, w: 3, d: 3, h: 42, color: '#f1efe6' }, { x: -74, y: 20, w: 3, d: 3, h: 42, color: '#f1efe6' }, { x: -20, y: 20, w: 3, d: 3, h: 42, color: '#f1efe6' }] },
 );
 
+/** A house on a street of houses, in a few looks. Only which look is kept, never a street or a number. */
+const HOUSE_LOT = street({ strips: [...street().strips.filter((s) => s.run === 'y'), { run: 'x', at: 40, w: 14, kind: 'path', from: -76, to: 50 }, { run: 'y', at: -84, w: 16, kind: 'path', from: 30, to: 54 }], trees: [[34, -96, 0.95, 1], [30, 74, 0.9], [-176, 40, 1, 1], [-240, 130, 1.1], [176, -250, 1], [40, 250, 1, 1]], shrubs: [[-118, 42, 9], [-30, 42, 9], [15, -30, 10], [15, -54, 10]], lamps: [[44, 110], [44, -170]], benches: [] });
+const houseOf = (id: string, name: string, look: keyof typeof HOUSES): hall.Hall => ({ id, name, zone: OFF, near: CA, look: { ...HOUSES[look], lot: HOUSE_LOT } });
+const houses: hall.Hall[] = [houseOf('house', 'House', 'white'), houseOf('house-brick', 'Brick house', 'brick'), houseOf('house-yellow', 'Yellow house', 'yellow'), houseOf('house-tall', 'Three-floor house', 'blue')];
+
 /** By part of campus, in the order the page lists them. */
-export const RUTGERS_HALLS: readonly hall.Hall[] = [...collegeAve, ...busch, ...livingston, ...cookDouglass, ...offCampus, somewhereElse];
+export const RUTGERS_HALLS: readonly hall.Hall[] = onTheirBlocks([...collegeAve, ...busch, ...livingston, ...cookDouglass, ...houses, ...offCampus, somewhereElse]);

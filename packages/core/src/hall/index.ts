@@ -69,6 +69,17 @@ export interface Wing {
   readonly ground?: string;
   readonly main?: string;
   readonly top?: string;
+  /** A roof of its own, for a building that is not the hall. Left out, the hall's. */
+  readonly cap?: Roof;
+}
+
+export interface Roof {
+  readonly color: Ink;
+  readonly line: Ink;
+  readonly edge: Ink;
+  readonly lip?: number;
+  readonly pitch?: number;
+  readonly dormers?: number;
 }
 
 /** A solid block: on the ground, or on the roof of the wing under it. */
@@ -82,6 +93,8 @@ export interface Block {
   readonly z?: number | 'roof';
   /** Once for each storey from this one up, the same height over each floor: balconies. */
   readonly each?: number;
+  /** With `each`: up to this storey, for a building that is not as tall as the hall. */
+  readonly to?: number;
   readonly color: Ink;
 }
 
@@ -114,6 +127,18 @@ export interface Lot {
   readonly shrubs?: ReadonlyArray<readonly [number, number, number]>;
   /** What stands on the horizon. */
   readonly far: 'trees' | 'town';
+  /** A lane a bus comes along, from one end to the other, and where on it the bus stops. */
+  readonly bus?: Lane & { readonly stop: number };
+  /** Walks people go along. */
+  readonly folk?: readonly Lane[];
+}
+
+/** A line over the ground: `x` runs along x at a fixed y, `y` the other way. */
+export interface Lane {
+  readonly run: 'x' | 'y';
+  readonly at: number;
+  readonly from: number;
+  readonly to: number;
 }
 
 export interface HallLook {
@@ -124,10 +149,21 @@ export interface HallLook {
   readonly main: string;
   readonly top?: string;
   readonly wings: readonly Wing[];
-  readonly roof: { readonly color: Ink; readonly line: Ink; readonly edge: Ink; readonly lip?: number; readonly pitch?: number; readonly dormers?: number };
+  readonly roof: Roof;
   readonly blocks?: readonly Block[];
   readonly features?: readonly Feature[];
   readonly lot: Lot;
+  /** The buildings next to it and over the road. */
+  readonly around?: Around;
+}
+
+/** The block a hall stands on: buildings nobody here lives in, each wing with its own floors, skins and roof. */
+export interface Around {
+  readonly skins: Readonly<Record<string, Skin>>;
+  readonly wings: readonly Wing[];
+  /** `wing` counts within `wings` here. */
+  readonly features?: readonly Feature[];
+  readonly blocks?: readonly Block[];
 }
 
 /** A hall a player can say they live in. */
@@ -161,4 +197,24 @@ export function windowsAlong(windows: Windows, storey: number, width: number): n
 export function skinOf(look: HallLook, wing: Wing, storey: number, floors: number): Skin | undefined {
   const name = storey === 0 ? (wing.ground ?? (wing.main ? wing.main : look.ground)) : storey === floors - 1 ? (wing.top ?? (wing.main ? wing.main : (look.top ?? look.main))) : (wing.main ?? look.main);
   return look.skins[name];
+}
+
+/** A hall and its block as one building plan, for drawing: the hall's own wings come first and keep their numbers. */
+export function withAround(look: HallLook): HallLook {
+  const { around, ...own } = look;
+  if (!around) return look;
+  const n = look.wings.length;
+  return {
+    ...own,
+    skins: { ...around.skins, ...look.skins },
+    wings: [...look.wings, ...around.wings],
+    features: [...(look.features ?? []), ...(around.features ?? []).map((f) => ({ ...f, wing: f.wing + n }))],
+    blocks: [...(look.blocks ?? []), ...(around.blocks ?? [])],
+  };
+}
+
+/** A hall without its block: all a small picture of it needs. */
+export function alone(look: HallLook): HallLook {
+  const { around: _, ...own } = look;
+  return own;
 }

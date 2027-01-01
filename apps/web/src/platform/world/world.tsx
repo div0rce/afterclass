@@ -8,12 +8,12 @@
 // `transform` alone. Nothing here decides anything, and nothing here can be pressed.
 import { memo, useEffect, useId, useMemo, useRef, type CSSProperties, type ReactElement } from 'react';
 import type { hall, room as rules } from '@quad/core';
-import { LIGHTS, MARGIN, drawing, groundColor, prepare, type Kit, type Scene } from './draw';
+import { HORIZON, LIGHTS, MARGIN, drawing, groundColor, prepare, type Kit, type Scene } from './draw';
 import { CLOUDS, FALLS, GLINT, LARGE, PAINT, PUFFS, RAYS, SEAS, SMALL, puffOf, type Kind } from './sky';
+import { busSprite, busTrip, groundSpot, litInk, shelterSprite, walkerSprite, walkersIn, type Sprite } from './life';
 import './world.css';
 
-/** The ground meets the sky this many art cells over the room's back corner. */
-export const HORIZON = 96;
+export { HORIZON };
 /** A square of the picture, in art cells. */
 export const SQUARE = 256;
 /** How far a square runs on under the next: laid edge to edge, a zoom that is no whole number shows a hairline between them. */
@@ -217,6 +217,49 @@ export function skyOver(seen: Seen | null): { readonly x: number; readonly scale
 }
 const SPAN = { least: 160, most: 420 } as const;
 
+// ---- what moves on the block -------------------------------------------------------------------------
+
+/** A drawing of what moves, standing on its own spot. */
+export function Drawn({ sprite, sky, className }: { readonly sprite: Sprite; readonly sky: Pick<rules.Sky, 'light' | 'weather'>; readonly className?: string }): ReactElement {
+  return (
+    <svg className={className} style={{ left: -sprite.ox, top: -sprite.oy }} width={sprite.w} height={sprite.h} viewBox={`0 0 ${sprite.w} ${sprite.h}`} shapeRendering="crispEdges">
+      {sprite.layers.map((l) => (
+        <path key={l.color} fill={litInk(l, sky.light, sky.weather ?? 'clear')} d={l.runs.map(([x, y, n]) => `M${x} ${y}h${n}v1h-${n}z`).join('')} />
+      ))}
+    </svg>
+  );
+}
+
+/** The bus, its stop and the people on the walks. With less motion asked for, the bus waits at the stop and everyone stands still. */
+const Life = memo(function Life({ lot, depth, under, light, weather }: { readonly lot: hall.Lot; readonly depth: number; readonly under: number; readonly light: rules.Light; readonly weather: rules.Weather }): ReactElement {
+  const sky = { light, weather };
+  const bus = lot.bus ? busTrip(lot.bus, depth, under) : null;
+  const kerb = lot.bus ? (lot.bus.run === 'x' ? groundSpot(lot.bus.stop, lot.bus.at + 31, depth, under) : groundSpot(lot.bus.at - 29, lot.bus.stop, depth, under)) : null;
+  const shelter = lot.bus && kerb ? (
+    <div className="hs-thing" style={{ left: kerb.x, top: kerb.y }}>
+      <Drawn sprite={shelterSprite(lot.bus.run)} sky={sky} />
+    </div>
+  ) : null;
+  return (
+    <div className="hs-life">
+      {walkersIn(lot, sky, depth, under).map((w) => (
+        <div key={w.who} className="hs-thing hs-walker" data-away={w.away ? '' : undefined} data-look="live" style={{ left: w.trip.x, top: w.trip.y, '--hs-dx': `${w.trip.dx}px`, '--hs-dy': `${w.trip.dy}px`, '--hs-at': 0.3 + w.begun * 0.5, animationDuration: `${w.takes}s`, animationDelay: `${-w.takes * w.begun}s` } as CSSProperties}>
+          <Drawn sprite={walkerSprite(w.who, w.away, 0)} sky={sky} className="hs-step" />
+          <Drawn sprite={walkerSprite(w.who, w.away, 1)} sky={sky} className="hs-step" />
+        </div>
+      ))}
+      {/* On a road along the right face the shelter is behind the bus, on the other in front of it. */}
+      {lot.bus?.run === 'y' ? shelter : null}
+      {bus && lot.bus ? (
+        <div className="hs-thing hs-bus" data-look="live" style={{ left: bus.stop.x, top: bus.stop.y, '--hs-in-x': `${-bus.in.dx}px`, '--hs-in-y': `${-bus.in.dy}px`, '--hs-out-x': `${bus.out.dx}px`, '--hs-out-y': `${bus.out.dy}px` } as CSSProperties}>
+          <Drawn sprite={busSprite(lot.bus.run)} sky={sky} />
+        </div>
+      ) : null}
+      {lot.bus?.run === 'x' ? shelter : null}
+    </div>
+  );
+});
+
 export interface WorldProps {
   /** The hall, or null for the made-up building. */
   readonly look: hall.HallLook;
@@ -253,6 +296,7 @@ export function World({ look, depth, under, homes, sky, seen }: WorldProps): Rea
       </div>
       <div className="hs-base" style={{ top: -HORIZON, background: groundColor({ season, light, weather, white }) }} />
       {area ? <Ground scene={scene} seen={area} /> : null}
+      <Life lot={scene.look.lot} depth={depth} under={under} light={light} weather={weather} />
     </div>
   );
 }

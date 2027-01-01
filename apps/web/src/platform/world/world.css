@@ -46,6 +46,88 @@
   background: linear-gradient(to top, var(--hs-low) 0 26px, var(--hs-lower) 26px 58px, var(--hs-upper) 58px 104px, var(--hs-high) 104px);
 }
 
+/* ---- What moves on the block: the bus comes, waits at its stop and goes; people walk -------------- */
+
+.hs-life {
+  left: 0;
+  top: 0;
+}
+
+.hs-thing,
+.hs-thing > svg {
+  position: absolute;
+}
+
+.hs-bus {
+  animation: hs-bus 34s linear infinite;
+}
+
+@keyframes hs-bus {
+  0% {
+    transform: translate(var(--hs-in-x), var(--hs-in-y));
+    opacity: 0;
+    animation-timing-function: linear;
+  }
+  3% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.3, 0.45, 0.35, 1);
+  }
+  26%,
+  46% {
+    transform: translate(0, 0);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.6);
+  }
+  70% {
+    opacity: 1;
+  }
+  74%,
+  100% {
+    transform: translate(var(--hs-out-x), var(--hs-out-y));
+    opacity: 0;
+  }
+}
+
+.hs-walker {
+  animation: hs-walk linear infinite;
+}
+
+.hs-walker[data-away] {
+  animation-direction: reverse;
+}
+
+@keyframes hs-walk {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  4%,
+  96% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--hs-dx), var(--hs-dy));
+    opacity: 0;
+  }
+}
+
+.hs-step {
+  animation: hs-step 0.56s steps(1) infinite;
+}
+
+.hs-step + .hs-step {
+  animation-delay: -0.28s;
+}
+
+@keyframes hs-step {
+  0% {
+    visibility: visible;
+  }
+  50%,
+  100% {
+    visibility: hidden;
+  }
+}
+
 /* Ground that is not drawn yet is plain ground, not a hole. */
 .hs-base {
   left: -4000px;
@@ -175,8 +257,20 @@
   .hs-rays,
   .hs-twinkle,
   .hs-cloud,
-  .hs-fall {
+  .hs-fall,
+  .hs-bus,
+  .hs-walker,
+  .hs-step {
     animation: none;
+  }
+
+  /* Nobody stands on the edge of the picture: they are out on the walk, one foot still. */
+  .hs-walker {
+    transform: translate(calc(var(--hs-dx) * var(--hs-at)), calc(var(--hs-dy) * var(--hs-at)));
+  }
+
+  .hs-step + .hs-step {
+    display: none;
   }
 
   .rm-world[data-glide] .hs-far {
