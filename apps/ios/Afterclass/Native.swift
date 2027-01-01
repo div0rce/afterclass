@@ -181,7 +181,9 @@ extension Browser {
         case "buzzes":
             let at = (ask["at"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
             let (title, body, path) = (ask["title"] as? String ?? "", ask["body"] as? String ?? "", ask["path"] as? String)
-            Task { replyHandler(await Buzz.hold(at, title: title, body: body, path: path), nil) }
+            // Its turn is taken here, as the message comes in, and not when the task gets round to it.
+            let held = Buzz.hold(at, title: title, body: body, path: path)
+            Task { replyHandler(await held.value, nil) }
         default:
             replyHandler(nil, "unknown")
         }

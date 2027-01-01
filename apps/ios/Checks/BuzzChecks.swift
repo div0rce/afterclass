@@ -13,3 +13,25 @@ func buzzChecks() {
     check("a tap opens the room", Buzzes.path("/party/ABCD") == "/party/ABCD")
     check("and never another site", Buzzes.path("//evil.example") == "/" && Buzzes.path("https://evil.example") == "/" && Buzzes.path(nil) == "/")
 }
+
+/// A night put away one buzz at a time, and a player who leaves halfway through (Rules/InTurn.swift).
+@MainActor
+func inTurnChecks() async {
+    let turns = InTurn()
+    var held: [Int] = []
+    let night = turns.add {
+        for i in 0 ..< 5 {
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 2_000_000)
+            held.append(i)
+        }
+        return held.count
+    }
+    let left = turns.add {
+        held.removeAll()
+        return held.count
+    }
+    let (all, none) = (await night.value, await left.value)
+    check("a night is put away whole before the next call", all == 5)
+    check("and nothing comes back after it is cleared", none == 0 && held.isEmpty)
+}

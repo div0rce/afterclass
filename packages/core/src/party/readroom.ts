@@ -90,6 +90,8 @@ export interface ReadroomState {
   readonly skips: number;
   readonly spot: number | null;
   readonly guesses: Readonly<Record<string, number>>;
+  /** How far off the closest guess was, from the reveal on: what was paid stays what is shown, whoever leaves. */
+  readonly best: number | null;
   readonly scores: Readonly<Record<string, number>>;
   /** Every guess made tonight, for who read whom at the end. */
   readonly reads: readonly Guess[];
@@ -104,14 +106,14 @@ function reveal(s: ReadroomState, at: number): ReadroomState {
   const best = Math.min(...offs.map((g) => g.off));
   const scores = { ...s.scores };
   for (const g of offs) scores[g.by] = (scores[g.by] ?? 0) + points(g.off, best);
-  return { ...s, phase: 'show', endsAt: at + SHOW_MS, scores, reads: [...s.reads, ...offs] };
+  return { ...s, phase: 'show', endsAt: at + SHOW_MS, scores, best, reads: [...s.reads, ...offs] };
 }
 
 /** The next person is on the spot, or that was everyone. */
 function next(s: ReadroomState, at: number): ReadroomState {
   const queue = s.queue.slice(1);
   if (!queue.length) return { ...s, queue, phase: 'over' };
-  return { ...s, queue, turn: s.turn + 1, deck: s.deck.slice(1), phase: 'place', endsAt: at + PLACE_MS, spot: null, guesses: {}, skips: SKIPS };
+  return { ...s, queue, turn: s.turn + 1, deck: s.deck.slice(1), phase: 'place', endsAt: at + PLACE_MS, spot: null, guesses: {}, best: null, skips: SKIPS };
 }
 
 const allIn = (s: ReadroomState): boolean => s.players.every((p) => p === s.queue[0] || s.guesses[p] !== undefined);
@@ -165,7 +167,7 @@ export const readroom: PartyGame<ReadroomState> = {
 
   start: ({ players, seed, at }) => ({
     seed, phase: 'place', endsAt: at + PLACE_MS, players: [...players], queue: shuffled(players, `${seed}:order`), turn: 1, turns: players.length,
-    deck: shuffled(LINES.map((_, i) => i), `${seed}:lines`), skips: SKIPS, spot: null, guesses: {}, scores: Object.fromEntries(players.map((p) => [p, 0])), reads: [],
+    deck: shuffled(LINES.map((_, i) => i), `${seed}:lines`), skips: SKIPS, spot: null, guesses: {}, best: null, scores: Object.fromEntries(players.map((p) => [p, 0])), reads: [],
   }),
 
   move(s, userId, raw, at) {
@@ -207,13 +209,12 @@ export const readroom: PartyGame<ReadroomState> = {
     const on = s.queue[0] ?? '';
     const yours = viewer !== null && viewer === on;
     const open = s.phase === 'show';
-    const best = Math.min(...Object.values(s.guesses).map((x) => Math.abs(x - (s.spot ?? 0))));
     return {
       phase: s.phase, endsAt: s.endsAt, turn: s.turn, turns: s.turns, on: name(on), line: LINES[s.deck[0] ?? 0] as readonly [string, string], yours, skips: yours ? s.skips : 0,
       mine: viewer === null ? null : yours ? s.spot : (s.guesses[viewer] ?? null),
       locked: Object.keys(s.guesses).map(name),
       spot: open ? s.spot : null,
-      drops: open ? Object.entries(s.guesses).map(([p, x]) => ({ handle: name(p), x, points: points(Math.abs(x - (s.spot as number)), best) })) : [],
+      drops: open ? Object.entries(s.guesses).map(([p, x]) => ({ handle: name(p), x, points: points(Math.abs(x - (s.spot as number)), s.best ?? 0) })) : [],
       scores: board(s, name),
     };
   },

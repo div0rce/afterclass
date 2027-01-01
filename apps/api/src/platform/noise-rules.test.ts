@@ -25,6 +25,22 @@ function vote(s: S, right: number): S {
 }
 
 describe('Noise Complaint', () => {
+  it('keeps a vote as it was counted, whoever leaves between the count and the end of the round', () => {
+    // Three of five named the faker: one fewer would not have been enough.
+    const s = vote(until(begin(5), 'vote'), 3);
+    expect(s.phase).toBe('steal');
+    const faker = s.fakers[0]!;
+    const told = g.tick(s, g.deadline(s)!);
+    for (const gone of s.players.filter((p) => p !== faker)) {
+      const left = g.tick(g.drop(s, gone, 2), g.deadline(s)!);
+      expect(left.phase).toBe('show');
+      for (const p of left.players) expect(left.scores[p] ?? 0, `${gone} left, ${p}`).toBe(told.scores[p] ?? 0);
+      const votes = (x: S): number => (g.view(x, null, name) as V).reveal!.votes.find((v) => v.handle === name(faker))!.votes;
+      expect(votes(left)).toBe(votes(told));
+      expect(votes(g.drop(told, gone, 3))).toBe(votes(told));
+    }
+  });
+
   it('has everybody fake it once, and each beat is a real one that starts on the one', () => {
     for (let k = b.MIN_BAND; k <= b.MAX_BAND; k += 1) {
       let s = begin(k, `k${k}`);

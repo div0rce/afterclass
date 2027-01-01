@@ -3,9 +3,17 @@
 import Foundation
 import UserNotifications
 
+@MainActor
 enum Buzz {
+    private static let turns = InTurn()
+
     /// Hold a buzz at each of these moments in place of any held before. None clears them. False if nothing is held.
-    static func hold(_ at: [Double], title: String, body: String, path: String?) async -> Bool {
+    /// One at a time, in the order asked: a night still being put away can't add to what a later call has cleared.
+    static func hold(_ at: [Double], title: String, body: String, path: String?) -> Task<Bool, Never> {
+        turns.add { await replace(at, title: title, body: body, path: path) }
+    }
+
+    private static func replace(_ at: [Double], title: String, body: String, path: String?) async -> Bool {
         let center = UNUserNotificationCenter.current()
         let held = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Buzzes.prefix) }
         center.removePendingNotificationRequests(withIdentifiers: held)

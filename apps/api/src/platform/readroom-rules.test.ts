@@ -26,6 +26,20 @@ describe('Read the Room', () => {
     expect(s.scores[on]).toBe(0);
   });
 
+  it('shows the points that were paid, whoever leaves during the reveal', () => {
+    let s = begin(4);
+    const [on, ...rest] = [s.queue[0]!, ...s.players.filter((p) => p !== s.queue[0])];
+    s = say(s, on, { t: 'place', x: 50 });
+    [50, 50 + read.NEAR, 90].forEach((x, i) => (s = say(s, rest[i]!, { t: 'guess', x })));
+    expect(s.phase).toBe('show');
+    for (const gone of rest) {
+      const left = g.drop(s, gone, 2_000);
+      const { drops } = g.view(left, null, name) as party.read.ReadroomView;
+      expect(drops.length).toBe(2);
+      for (const d of drops) expect(d.points, d.handle).toBe(s.scores[d.handle.slice(1)]);
+    }
+  });
+
   it('tells nobody where they put themselves, or what anyone guessed, until every guess is in', () => {
     let s = begin();
     const on = s.queue[0]!;

@@ -30,7 +30,7 @@ This is a **night game** ([PARTY.md](PARTY.md) §4): a locked phone is not dropp
 1. Web push goes out once a day at most ([NOTIFICATIONS.md](NOTIFICATIONS.md)), so a night does not use it.
 2. In the iPhone app, a page hands the phone every moment of the night at once (`holdBuzzes`), and iOS holds them as local notifications. They need no signal and no server. iOS is asked for permission by a tap on "Buzz me when it's locked", never by itself.
 3. They all say "Something new in the room." The app holds 60 at most.
-4. They are cleared when the night ends, when the player leaves it, and when a new night is handed over. Picking who it was is still the night: nothing is let go of there.
+4. They are cleared when the night ends, when the player leaves it, and when a new night is handed over. Picking who it was is still the night: nothing is let go of there. Calls are worked through in the order they came (`InTurn.swift`), so a night still being put away cannot add to what leaving has cleared.
 5. In a browser there is no buzz. The new notes are there when somebody looks.
 
 ## 5. The missions

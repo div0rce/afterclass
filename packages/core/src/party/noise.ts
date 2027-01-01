@@ -146,7 +146,8 @@ export const noise: PartyGame<NoiseState> = {
 
   /** A round whose faker left is over, and nobody gets anything for it. */
   drop(s, userId, at) {
-    const votes = Object.fromEntries(Object.entries(s.votes).filter(([by, who]) => by !== userId && who !== userId));
+    // Once the votes are counted they stay as they were counted, whoever leaves after.
+    const votes = s.phase === 'steal' || s.phase === 'show' ? s.votes : Object.fromEntries(Object.entries(s.votes).filter(([by, who]) => by !== userId && who !== userId));
     const now: NoiseState = { ...s, players: s.players.filter((p) => p !== userId), votes };
     if (s.phase === 'over') return now;
     if (s.fakers[0] === userId) return next(now, at);
