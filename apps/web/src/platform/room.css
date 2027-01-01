@@ -221,6 +221,13 @@ html:has(.rm-game) {
   cursor: grabbing;
 }
 
+/* A room as a picture on a page: the page scrolls under it like any other. */
+.rm-view--still,
+.rm-view--still:active {
+  cursor: inherit;
+  touch-action: auto;
+}
+
 .rm-world {
   position: absolute;
   left: 0;

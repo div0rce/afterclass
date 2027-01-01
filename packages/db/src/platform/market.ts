@@ -152,6 +152,7 @@ export function market(db: Db) {
       if (await isListed(tx, input.userId, input.itemId)) return { kind: 'listed' };
       await tx.equippedItem.deleteMany({ where: { userId: input.userId, itemId: input.itemId } });
       await tx.roomPlacement.deleteMany({ where: { userId: input.userId, itemId: input.itemId } }); // a listed copy is not on show in the room either
+      await tx.householdPiece.deleteMany({ where: { userId: input.userId, itemId: input.itemId } }); // nor in the one shared with roommates
       const row = await tx.marketListing.create({
         data: { tenantId: input.tenantId, itemId: input.itemId, sellerId: input.userId, price: input.price, feeBps: input.limits.feeBps, createdAt: input.now },
         select: { id: true },

@@ -76,6 +76,8 @@ enum Surfaces {
         ("moderation", ["moderation"]),
         ("moderation.quad", ["moderation", "quad"]),
         ("passing", ["passing"]),
+        ("household", ["home"]),
+        ("household.room", ["home", "room"]),
         ("policy", ["policy"]),
         ("desk.section", ["admin", "*"]),
         ("desk.event", ["admin", "events", "*"]),

@@ -138,6 +138,83 @@ const EXAM = [
   },
 }));
 
+// ---- Home (docs/HOUSEHOLD.md) ------------------------------------------------------------------------
+/** Whether this commit has the household's page at all. */
+const atHome = (page) => page.locator('.hh-front').waitFor({ timeout: 10000 }).then(() => true, () => false);
+/** A tap scrolls the page to it. The room is painted only while it is in sight, so the picture is taken from the top. */
+const fromTheTop = async (page, settle) => {
+  await page.evaluate(() => globalThis.scrollTo(0, 0));
+  await settle(page);
+};
+
+async function homeOpened({ page, settle, shoot }) {
+  if (!(await atHome(page))) return;
+  await page.getByRole('button', { name: /^Dishes/ }).click();
+  await page.locator('.hh-photo img').waitFor({ timeout: 10000 });
+  await fromTheTop(page, settle);
+  await shoot('a chore with its photo');
+  await page.getByRole('button', { name: /^Trash/ }).click();
+  await page.getByRole('button', { name: 'Swap', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a cost' }).click();
+  await page.getByRole('button', { name: /^Food/ }).last().click();
+  await page.getByRole('button', { name: 'Move out' }).click();
+  await fromTheTop(page, settle);
+  await shoot('a swap, a cost, a jar and moving out');
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await fromTheTop(page, settle);
+  await shoot('the list being changed');
+}
+
+/** What only days can bring, written into the tables and taken out again: a swap asked for, dust, a whole week. */
+async function homeThroughTheWeek({ page, settle, shoot, db, games }) {
+  if (!(await atHome(page))) return;
+  const show = async (name) => {
+    await page.reload();
+    await atHome(page);
+    await settle(page);
+    await shoot(name);
+  };
+  const week = (await db.query('SELECT id, household_id, day, done_at, user_id, swap_for_id, swap_by_id FROM household_turns')).rows;
+  const home = week[0].household_id;
+  const back = async () => {
+    for (const t of week) await db.query('UPDATE household_turns SET day = $2, done_at = $3, user_id = $4, swap_for_id = $5, swap_by_id = $6 WHERE id = $1', [t.id, t.day, t.done_at, t.user_id, t.swap_for_id, t.swap_by_id]);
+    await db.query('UPDATE households SET buff_until = NULL WHERE id = $1', [home]);
+  };
+  try {
+    await db.query("UPDATE household_turns mine SET swap_for_id = theirs.id, swap_by_id = theirs.user_id FROM household_turns theirs WHERE mine.common = 'dishes' AND theirs.common = 'trash'");
+    await show('a swap to answer');
+    await back();
+    await db.query("UPDATE household_turns SET day = (day::date - 7)::text WHERE common IN ('trash', 'fridge', 'bathroom')");
+    await show('dust where chores slipped');
+    await back();
+    await db.query('UPDATE household_turns SET done_at = now()');
+    await db.query("UPDATE households SET buff_until = now() + interval '7 days', buff_percent = 10 WHERE id = $1", [home]);
+    await show('a whole week');
+    await back();
+    games({ household: { enabled: false } });
+    await page.reload();
+    await page.getByText('Not open yet').waitFor({ timeout: 10000 });
+    await settle(page);
+    await shoot('switched off');
+  } finally {
+    await back();
+  }
+}
+
+/** Nobody's roommate yet, then asked in. */
+async function homeBefore({ page, settle, shoot, db }) {
+  if (!(await atHome(page))) return;
+  await db.query("INSERT INTO household_invites(household_id, user_id, by_user_id, created_at) SELECT household_id, $1, user_id, now() FROM household_members WHERE user_id = $2", [`look_${PEOPLE.fresh}`, `look_${PEOPLE.active}`]);
+  try {
+    await page.reload();
+    await page.getByRole('button', { name: 'Move in' }).waitFor({ timeout: 10000 });
+    await settle(page);
+    await shoot('asked in');
+  } finally {
+    await db.query('DELETE FROM household_invites WHERE user_id = $1', [`look_${PEOPLE.fresh}`]);
+  }
+}
+
 export const FLOWS = [
   // A visitor: the opening, the email and the code.
   {
@@ -553,6 +630,26 @@ export const FLOWS = [
       await page.locator('.hl-hall .hl-name').first().waitFor({ timeout: 10000 });
       await settle(page);
       await shoot('Where do you live?');
+    },
+  },
+  // Home, where roommates keep up a place (docs/HOUSEHOLD.md §7). The seed left them in the middle of their week.
+  { path: '/home', as: 'active', walk: homeOpened },
+  { path: '/home', as: 'app', walk: homeOpened },
+  { path: '/home', as: 'active', walk: homeThroughTheWeek },
+  { path: '/home', as: 'new', walk: homeBefore },
+  {
+    path: '/home/room',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const dock = page.locator('.rm-dock-key', { hasText: 'Pieces' });
+      if (!(await dock.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before it
+      await dock.click();
+      await settle(page);
+      await shoot('Pieces');
+      await page.getByRole('button', { name: 'Close' }).click();
+      await page.locator('.rm-view .rm-piece').first().click();
+      await settle(page);
+      await shoot('a piece picked');
     },
   },
   ...VALENTINE,

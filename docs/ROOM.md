@@ -214,6 +214,10 @@ On the last day of classes the room is kept as it stands, under the term's name:
 - Only the owner can look at it. A clock key at the side of the room opens the kept ones, by term; a kept room is drawn in the evening light of that day with its term at the top, nothing in it to move, and a key back to now.
 - It goes when the room does, which is when the account does.
 
+## 9d. A room shared by roommates
+
+A household's room ([HOUSEHOLD.md](HOUSEHOLD.md) §5) is drawn by this room's scene and placed by its rules. `RoomPicture` (`room-scene.tsx`) draws any room still, inside a page; `standingTiles` stands up to eight people on free tiles, near the middle and apart. It changes nothing about a player's own room: a piece can stand in both, and it has no visits, stamps or loan.
+
 ## 10. Later
 
 The spring plan's later parts, not built yet: a picture of the room to share, moving day each fall, and the room's cards in the feed.

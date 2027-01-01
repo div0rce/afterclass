@@ -228,7 +228,9 @@ describe('a photo in the iPhone app goes nowhere', () => {
   });
 
   it('is asked for in words that say so, and is not in the picture iOS keeps of the screen', () => {
-    expect(file('../../../ios/Info.plist')).toContain('The photo stays on your phone.');
+    expect(file('../../../ios/Info.plist')).toContain('The character photo stays on your phone.');
+    // A photo of a chore is sent to the household (docs/HOUSEHOLD.md §4), so the promise names the one it is about.
+    expect(file('../../../ios/Info.plist')).toMatch(/<string>Scan a drop code, take a photo to start your character, or show your roommates a finished chore\./);
     expect(code('Selfie.swift')).toContain('.opacity(phase == .active ? 1 : 0)');
   });
 

@@ -44,6 +44,7 @@ The games and the player-facing systems around them.
 - [MOMENTS.md](MOMENTS.md): Playable Moments (what a finished game leaves for the next player: the contract every game shares, the hook, who is shown what)
 - [CHARACTER.md](CHARACTER.md): Characters (the person every player styles: the picks, the art, the maker, the icons put away)
 - [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
+- [HOUSEHOLD.md](HOUSEHOLD.md): Household (roommates who said yes: one chore list, one shopping list, who paid what, and a room they share)
 - [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
 - [BLACKOUT.md](BLACKOUT.md): Blackout (launch week's event: dark halls, lit by whoever shows up that day)
 - [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, then one match; the pairing engine, what a match sees, and when it is deleted)
@@ -168,4 +169,5 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0048-solo-runs.md](adr/0048-solo-runs.md): ADR-0048: Solo Runs: the Server Plays the Run Again
 - [0051-party-rooms.md](adr/0051-party-rooms.md): ADR-0051: Party Rooms: Several Phones Join One Room by Its Code
 - [0052-passback-and-space-bus.md](adr/0052-passback-and-space-bus.md): ADR-0052: Pass It Back and Space Bus: Secrets on Phones in the Open, and One Sky over Many
+- [0055-the-household.md](adr/0055-the-household.md): ADR-0055: The Household: Roommates Who Said Yes, No Blame, No Money Moved
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves

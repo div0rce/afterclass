@@ -164,6 +164,16 @@ export interface RewardsConfig {
     /** Hands one player may lock in a campus day. Zero: the quick match is off. */
     readonly perDay: number;
   };
+  /** The household (docs/HOUSEHOLD.md §3). */
+  readonly household: {
+    /** Tickets to each roommate who did a chore, once for each time it comes round. */
+    readonly chore: number;
+    /** Chores that pay one player in a campus day. */
+    readonly choresPerDay: number;
+    /** What finishing the whole week's list adds to everybody's tickets from playing, in percent, and for how many days. */
+    readonly buffPercent: number;
+    readonly buffDays: number;
+  };
   /** The room's expansions (docs/ROOM.md §6): what each loan is for, in tickets. Paid from play, never charged. */
   readonly room: {
     readonly loft: number;
@@ -241,6 +251,7 @@ export const DEFAULT_REWARDS: RewardsConfig = {
   experiments: { act: 1 },
   winback: { on: 1 },
   quick: { perDay: 20 },
+  household: { chore: 10, choresPerDay: 3, buffPercent: 10, buffDays: 7 },
   room: { loft: 600, nook: 1200 },
 };
 
@@ -303,6 +314,8 @@ export function mergeRewards(patch: unknown): RewardsConfig {
     // A day, not an amount: the overlay's ceiling for amounts would refuse every real date.
     // More than fifty hands a day is a grind, not a filler.
     quick: { perDay: Math.min(50, merged.quick.perDay) },
+    // A buff past double, or longer than the week that earned it, is not a small thank-you any more.
+    household: { ...merged.household, buffPercent: Math.min(100, merged.household.buffPercent), buffDays: Math.min(7, merged.household.buffDays) },
     // A loan of nothing would never close.
     room: { loft: Math.max(1, merged.room.loft), nook: Math.max(1, merged.room.nook) },
     feed: { learnFrom: learnDay(isRecord(patch) && isRecord(patch['feed']) ? patch['feed']['learnFrom'] : undefined) ?? DEFAULT_REWARDS.feed.learnFrom },

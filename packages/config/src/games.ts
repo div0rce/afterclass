@@ -9,7 +9,7 @@
 // Until AFTERCLASS_WEEK1_AT holds a real time, launch is not set: no game has a date, none is
 // released, and no release alert goes out.
 import { readFileSync } from 'node:fs';
-import { blackout, daily, platform, valentine } from '@quad/core';
+import { blackout, daily, household, platform, valentine } from '@quad/core';
 import { campusCalendar, promoPushesAllowed } from './liveops.js';
 import { GAMES, RERUN_WEEKS, WEEKLY_GAMES } from './platform.js';
 import { listTenants } from './tenants.js';
@@ -325,6 +325,14 @@ export function seasonPins(id: string, env: Env = process.env): { readonly first
  */
 export function blackoutEnabled(env: Env = process.env): boolean {
   return readOverrides(env)[blackout.BLACKOUT]?.enabled === true;
+}
+
+/**
+ * Whether the household is on (docs/HOUSEHOLD.md): an operator has enabled it in AFTERCLASS_GAMES_FILE
+ * (`{ "household": { "enabled": true } }`). It is not a game, so it has no registry entry.
+ */
+export function householdEnabled(env: Env = process.env): boolean {
+  return readOverrides(env)[household.HOUSEHOLD]?.enabled === true;
 }
 
 /**

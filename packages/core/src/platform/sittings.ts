@@ -28,6 +28,7 @@ export const DID_ROUTES = [
   { method: 'POST', route: '/api/v1/quick', did: 'quick.lock', surface: 'feed' },
   { method: 'POST', route: '/api/v1/moments/:id/try', did: 'moment.try', surface: 'feed' },
   { method: 'PUT', route: '/api/v1/room/placements/:itemId', did: 'room.place', surface: 'room' },
+  { method: 'POST', route: '/api/v1/household/turns/:id/done', did: 'household.chore', surface: 'household' },
   { method: 'POST', route: '/api/v1/room/loans', did: 'room.loan', surface: 'room' },
   { method: 'POST', route: '/api/v1/rooms/:handle/stamp', did: 'room.stamp', surface: 'room.visit' },
   { method: 'POST', route: '/api/v1/drops/:code/claim', did: 'drop.claim', surface: 'drop' },

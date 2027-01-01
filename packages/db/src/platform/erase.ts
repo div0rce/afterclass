@@ -8,6 +8,7 @@
 import type { Db, Tx } from './shared.js';
 import { markGuildWeeks } from './shared.js';
 import { departGuild } from './guilds.js';
+import { departHousehold } from './household.js';
 
 /**
  * What deleting an account does with each column that points at it.
@@ -70,6 +71,12 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'Sitting.userId': 'delete', // their visits; one still open when they delete is stored after, and the timed pass takes it
   'PassingPref.userId': 'delete',
   'PassingCode.userId': 'delete', // nothing another phone heard can name them after this
+  'HouseholdInvite.userId': 'delete',
+  'HouseholdInvite.byUserId': 'delete',
+  'HouseholdHelper.userId': 'delete',
+  'HouseholdGrocery.userId': 'delete',
+  'HouseholdCost.paidById': 'delete', // who it was for goes with it
+  'HouseholdShare.userId': 'delete',
   // ---- Between them and other players: ended ---------------------------------------------------------
   'RoomFloor.userId': 'delete', // the floors friends' rooms had in their building
   'RoomFloor.friendUserId': 'delete', // and their floor in each friend's
@@ -85,6 +92,10 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'DuoEntry.userId': 'delete',
   'DuoPair.userA': 'delete',
   'DuoPair.userB': 'delete',
+  'HouseholdMember.userId': 'special', // departHousehold: their photos, thumbs and things go with the row; a home nobody is left in ends
+  'HouseholdTurn.userId': 'special', // departHousehold: what was theirs to do goes to the others, and what is past is nobody's
+  'HouseholdTurn.swapById': 'special',
+  'HouseholdCost.addedById': 'special', // what a roommate paid stays theirs, with nobody named as its writer
   'GuildMember.userId': 'special', // departGuild: the crew gets a new owner, or closes if they were alone
   'MarketListing.sellerId': 'special', // open listings are taken down; sales stay
   'MoneyEvent.userId': 'special', // retain payment totals without the account link
@@ -145,7 +156,9 @@ function lockConflict(err: unknown): boolean {
 type Deleter = { deleteMany(args: { where: Record<string, string> }): Promise<{ count: number }> };
 
 /** Delete everything that was only theirs (the `delete` entries of the plan), in the plan's order. */
-async function scrub(tx: Tx, userId: string): Promise<void> {
+async function scrub(tx: Tx, userId: string, now = new Date()): Promise<void> {
+  // Here, so a late yes to an invitation is undone too. UTC's day is at most one off the campus's: that only moves who takes over a chore due this minute.
+  await departHousehold(tx, userId, now.toISOString().slice(0, 10), true);
   await tx.moneyEvent.updateMany({ where: { userId }, data: { userId: null } });
   // A text still waiting to tell someone about them (a friend request, a crew invite) loses the name,
   // whatever username it was written under, and is not sent if it was about nobody else.
@@ -196,7 +209,7 @@ export function erasure(db: Db) {
       if ((await openCheckouts(userId, tx)).some((id) => !closed.includes(id))) return 'checkout_open';
 
       await departGuild(tx, userId, now);
-      await scrub(tx, userId);
+      await scrub(tx, userId, now);
       // Other players' inboxes hold the name as it was written (a friend request, a crew invite):
       // those notices go, so the name is not shown on, or linked from, after someone else takes it.
       // Notices say who they are from (`from`, never sent to a browser), so one written under an

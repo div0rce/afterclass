@@ -26,6 +26,7 @@
 //   tap and off in one tap in Settings (when PUSH_DEV_LOG=1 puts push on for the run)
 //   the campus bracket: staff write a field and put it on, a player votes and sees the split (when it is on)
 //   Valentine from the arcade's cover to a match, on dates it sets itself (scripts/e2e-valentine.mjs)
+//   roommates: two players on two phones, from the ask to moving out (scripts/e2e-household.mjs)
 //   Blackout: a player picks the campus they light, once, and the page shows the server's counts (when it is on)
 //   Squirrels, by keyboard (when it is on): a visitor's practice match, a student's match against the
 //   computer, and two students meeting, each with its result and what the server kept of it
@@ -56,6 +57,7 @@ import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
 import { walkExam } from './e2e-exam.mjs';
 import { walkParty } from './e2e-party.mjs';
 import { walkPhones } from './e2e-phones.mjs';
+import { walkHousehold } from './e2e-household.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
@@ -2915,6 +2917,9 @@ try {
 
   // ---- Valentine, from the cover on the arcade to a match ----------------------------------------------
   await walkValentine({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, json, signInQuietly, staff, errors });
+
+  // ---- Roommates: one household on two phones (docs/HOUSEHOLD.md) ----------------------------------------
+  await walkHousehold({ browser, WEB, run, go, shots, check, text, until, json, signInQuietly, stranger: staffContext, errors });
 
   // ---- Blackout: a player picks the campus they light, once, and sees it (docs/BLACKOUT.md) --------------
   // The event's days are the campus's launch week, so what can be pressed depends on the day this runs.

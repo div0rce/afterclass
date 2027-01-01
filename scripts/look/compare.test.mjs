@@ -92,3 +92,11 @@ test('staff pages that count what players do are photographed before anyone walk
   const capture = await (await import('node:fs/promises')).readFile(new URL('./capture.mjs', import.meta.url), 'utf8');
   assert.ok(capture.indexOf('urls: counts }') > 0 && capture.indexOf('urls: counts }') < capture.indexOf('Promise.all(lines'));
 });
+
+test('every page has a picture of its own, the front page and /home too', async () => {
+  const { pages, pictureName, sharedNames } = await import('../pages.mjs');
+  assert.notEqual(pictureName('/'), pictureName('/home'));
+  assert.equal(pictureName('/room-the whole hall'), 'room-the-whole-hall');
+  assert.deepEqual(sharedNames(pages().map(pictureName)), []);
+  assert.deepEqual(sharedNames(['out/home@phone', 'out/room@phone', 'out/home@phone', 'out/home@phone']), ['out/home@phone']);
+});

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { valentine } from '@quad/core';
+import { household, valentine } from '@quad/core';
 import PolicyPage from './policy/page';
 
 // The legal pages name Afterclass and its own address, never a person or a personal inbox.
@@ -72,6 +72,30 @@ describe('the privacy policy on Valentine (ADR-0036)', () => {
     expect(kept).toMatch(/deleted for everyone\. Leaving Valentine deletes yours at once/);
     // The one list item of what deleting an account deletes, however its lines are wrapped.
     for (const text of [page, doc]) expect(text.slice(text.indexOf('Delete your account')).replace(/\s+/g, ' ')).toMatch(/deletes your email address,[^;]* everything you gave to Valentine,[^;]*;/);
+  });
+});
+
+describe('the privacy policy on the household (ADR-0055)', () => {
+  const page = readFileSync(new URL('privacy/page.tsx', import.meta.url), 'utf8');
+  const doc = readFileSync(new URL('../../../../../docs/PRIVACY.md', import.meta.url), 'utf8');
+  const line = (text: string, has: string): string => text.split('\n').find((l) => l.includes(has)) ?? '';
+
+  it('says the same on the page as in the doc, with the numbers the code keeps to', () => {
+    const row = /^\| \*\*(Your household, [^*]*)\*\*: (.*) \|$/.exec(line(doc, '| **Your household'));
+    const [what, why, who] = row?.[2]?.split(' | ') ?? [];
+    expect(line(page, "['Your household, ")).toBe(`  ['${row?.[1]}: ${what}', '${why}', '${who}'],`);
+    expect(what).toMatch(/without the place, time or camera in the file/);
+    expect(why).toMatch(/We never move money/);
+    const kept = line(doc, '- **Your household:**').replace(/^- \*\*(.*?)\*\* /, '<li><strong>$1</strong> ');
+    expect(line(page, '<li><strong>Your household:').trim()).toBe(`${kept}</li>`);
+    expect(kept).toContain(`deleted after ${household.PHOTO_KEEP_DAYS} days`);
+  });
+
+  it('names it among what a deleted account loses, and says who looks at a photo', () => {
+    for (const text of [page, doc]) {
+      expect(text.slice(text.indexOf('Delete your account')).replace(/\s+/g, ' ')).toMatch(/deletes your email address,[^;]* your place in a household with your photos and what you paid and owed there,[^;]*;/);
+      expect(text).toContain('A photo of a chore may be looked at the same way, on that server only, and only a yes or no is kept with it.');
+    }
   });
 });
 
