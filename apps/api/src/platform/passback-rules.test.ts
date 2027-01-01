@@ -85,11 +85,11 @@ describe('secrets', () => {
     s = go(s, 'p0', { t: 'throw', id: 900, way: 'right' })!;
     expect(view(s, 'p1').you!.things).toEqual([{ id: 900, kind: 'note', q: 3, letter: s.questions[3]!.wrong, under: false, flew: { by: 'left', at: T + 100 } }]);
     let f = papered(set(plain(opened(4)), 'p0', { role: 'friend', left: 1 }), 'p0', 5);
-    f = go(f, 'p0', { t: 'point', at: 'p3' })!;
+    f = go(f, 'p0', { t: 'point', seat: 3 })!;
     expect(view(f, 'p3').you).toMatchObject({ gift: T + 100, role: 'cheater' });
     expect(JSON.stringify(view(f, 'p3').you)).not.toContain('@p0"}]');
     const v = { ...opened(5), phase: 'vote' as const, phaseEnds: T + x.VOTE_MS };
-    expect(view(go(v, 'p0', { t: 'vote', at: 'p2' })!, 'p2')).toMatchObject({ votes: 1, you: { vote: null } });
+    expect(view(go(v, 'p0', { t: 'vote', seat: 2 })!, 'p2')).toMatchObject({ votes: 1, you: { vote: null } });
   });
 
   it('tells everybody everything once it is over', () => {
@@ -200,8 +200,8 @@ describe('TAs', () => {
   it('come to the phone a snitch points at, three times and no more', () => {
     for (const to of ['p1', 'p7']) {
       let s: State = { ...set(plain(opened(8)), 'p0', { role: 'snitch', left: 1 }), things: [], tas: [ta('p4', 'p5')], nextTaAt: Infinity };
-      s = go(s, 'p0', { t: 'point', at: to })!;
-      expect(go(s, 'p0', { t: 'point', at: to })).toBeNull();
+      s = go(s, 'p0', { t: 'point', seat: Number(to[1]) })!;
+      expect(go(s, 'p0', { t: 'point', seat: Number(to[1]) })).toBeNull();
       let there = Infinity;
       for (let at = T + 200; at < T + 15_000; at += 100) {
         s = x.passback.tick(s, at);
@@ -210,7 +210,7 @@ describe('TAs', () => {
       expect(there).toBeLessThan(T + 7_000);
     }
     expect(opened(5).table.seats.map((u) => opened(5).sitters[u]!.left).sort()).toEqual([0, 0, 0, 0, x.CALLS]);
-    expect(go(plain(opened(4)), 'p0', { t: 'point', at: 'p1' })).toBeNull();
+    expect(go(plain(opened(4)), 'p0', { t: 'point', seat: 1 })).toBeNull();
   });
 });
 
@@ -249,10 +249,10 @@ describe('the end', () => {
     s = set(set(plain(s), 'p4', { role: 'snitch' }), 'p0', {});
     s = x.passback.tick(s, T + x.EXAM_MS);
     expect(s).toMatchObject({ phase: 'vote', passed: false });
-    expect(go(s, 'p1', { t: 'vote', at: 'p1' }, s.phaseAt)).toBeNull();
+    expect(go(s, 'p1', { t: 'vote', seat: 1 }, s.phaseAt)).toBeNull();
     const end = (votes: Record<string, string>): Record<string, number> => {
       let v = s;
-      for (const [u, at] of Object.entries(votes)) v = go(v, u, { t: 'vote', at }, s.phaseAt + 10)!;
+      for (const [u, at] of Object.entries(votes)) v = go(v, u, { t: 'vote', seat: Number(at[1]) }, s.phaseAt + 10)!;
       v = x.passback.tick(v, s.phaseEnds);
       return Object.fromEntries(x.passback.results(v)!.map((r) => [r.userId, r.score]));
     };

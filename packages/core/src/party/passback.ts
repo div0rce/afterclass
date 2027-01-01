@@ -327,9 +327,9 @@ export type PassbackMove =
   /** Everything under the paper, or everything back out. */
   | { readonly t: 'hide' }
   | { readonly t: 'show' }
-  /** Tap a phone on the seating plan. What it does is between you and your role. */
-  | { readonly t: 'point'; readonly at: string }
-  | { readonly t: 'vote'; readonly at: string };
+  /** Tap a phone on the seating plan, by seat: a page knows nobody's id. What it does is between you and your role. */
+  | { readonly t: 'point'; readonly seat: number }
+  | { readonly t: 'vote'; readonly seat: number };
 
 const whole = (q: unknown): q is number => typeof q === 'number' && Number.isInteger(q) && q >= 0 && q < QUESTIONS;
 /** What someone could answer question `q` with right now. */
@@ -364,11 +364,12 @@ function point(s: PassbackState, me: string, to: string, at: number): boolean {
 
 function play(s: PassbackState, me: string, raw: unknown, at: number): boolean {
   if (!s.table.seats.includes(me) || typeof raw !== 'object' || raw === null) return false;
-  const m = raw as { readonly t?: unknown; readonly q?: unknown; readonly by?: unknown; readonly id?: unknown; readonly way?: unknown; readonly at?: unknown };
+  const m = raw as { readonly t?: unknown; readonly q?: unknown; readonly by?: unknown; readonly id?: unknown; readonly way?: unknown; readonly seat?: unknown };
+  const them = typeof m.seat === 'number' ? s.table.seats[m.seat] : undefined;
   const you = sitter(s, me);
   if (m.t === 'vote') {
-    if (s.phase !== 'vote' || m.at === me || !s.table.seats.includes(m.at as string)) return false;
-    change(s, me, { vote: m.at as string });
+    if (s.phase !== 'vote' || !them || them === me) return false;
+    change(s, me, { vote: them });
     if (s.table.seats.every((u) => sitter(s, u).vote !== null)) s.phase = 'over';
     return true;
   }
@@ -427,7 +428,7 @@ function play(s: PassbackState, me: string, raw: unknown, at: number): boolean {
       return true;
     }
     case 'point':
-      return typeof m.at === 'string' && s.table.seats.includes(m.at) && point(s, me, m.at, at);
+      return them !== undefined && point(s, me, them, at);
     default:
       return false;
   }
@@ -481,7 +482,8 @@ export interface PassbackView {
     readonly tas: readonly TaView[];
     /** When somebody filled in this paper. It does not say who. */
     readonly gift: number | null;
-    readonly vote: string | null;
+    /** The seat this player voted for. */
+    readonly vote: number | null;
   } | null;
 }
 
@@ -608,7 +610,7 @@ export const passback: PartyGame<PassbackState> = {
           ...(t.next === viewer && t.on !== viewer ? [{ id: t.id, at: t.until, from: edge(viewer, t.on) }] : []),
         ]),
         gift: you.gift,
-        vote: you.vote === null ? null : name(you.vote),
+        vote: you.vote === null ? null : s.table.seats.indexOf(you.vote),
       },
     };
   },

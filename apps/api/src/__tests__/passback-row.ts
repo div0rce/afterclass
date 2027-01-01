@@ -41,11 +41,11 @@ function choose(s: State, me: string, at: number, careful: boolean, rats: boolea
   if (careful && watched && shown.length) return { t: 'hide' };
   if (rats && you.role === 'snitch' && you.left > 0 && at - s.phaseAt > 20_000 * (4 - you.left)) {
     const busy = s.table.seats.find((u) => u !== me && !out(s, u) && s.things.some((t) => t.on === u && !t.under));
-    if (busy) return { t: 'point', at: busy };
+    if (busy) return { t: 'point', seat: s.table.seats.indexOf(busy) };
   }
   if (you.role === 'friend' && you.left > 0 && you.paper.filter(Boolean).length >= x.PASS_MARK) {
     const poor = s.table.seats.filter((u) => u !== me && !out(s, u)).sort((a, b) => s.sitters[a]!.paper.filter(Boolean).length - s.sitters[b]!.paper.filter(Boolean).length)[0];
-    if (poor) return { t: 'point', at: poor };
+    if (poor) return { t: 'point', seat: s.table.seats.indexOf(poor) };
   }
   if (you.work) return at - you.work.at >= x.WORK_MS[you.work.by] ? { t: 'done' } : null;
   const blank = you.paper.flatMap((a, q) => (a === null ? [q] : []));
