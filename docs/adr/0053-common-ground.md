@@ -36,7 +36,7 @@ An order like that is worth nothing if a page can look ahead. A first idea tied 
 
 ## 5. Affected Docs / Contracts
 
-New `@quad/core` module `ground`. New tables `ground_lives`, `ground_camps` and `ground_days` (migration `20270306120000_common_ground`, additive). New routes under `/api/v1/ground`. New registry cadence `pair`: a game for two that is open at any hour and belongs to no week. New moment `ground.beat`. New visit action `ground.day`. `API.md`, `DATABASE.md`, `FRONTEND.md`, `MOMENTS.md`, `ANALYTICS.md`, `PRIVACY.md` and `/privacy`.
+New `@quad/core` module `ground`. New tables `ground_lives`, `ground_camps` and `ground_days` (migration `20270311090000_common_ground`, additive). New routes under `/api/v1/ground`. New registry cadence `pair`: a game for two that is open at any hour and belongs to no week. New moment `ground.beat`. New visit action `ground.day`. `API.md`, `DATABASE.md`, `FRONTEND.md`, `MOMENTS.md`, `ANALYTICS.md`, `PRIVACY.md` and `/privacy`.
 
 ## 6. When to Revisit
 
