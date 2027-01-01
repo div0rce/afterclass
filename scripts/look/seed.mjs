@@ -301,6 +301,8 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
   // What a club has on (docs/CLUBS.md): the active player's crew is a club staff checked, with tonight's event and a
   // later one, and another crew is asking to be. Straight into the tables, so the hours are the same on every run.
   await step("a club's events", async () => {
+    // Made on both sides, so the pages a crew is on are compared with the same crews.
+    await send(pal, 'post', '/api/v1/guilds', { name: 'Look House', tag: 'HOUSE', description: 'A house asking to be checked.', visibility: 'public' });
     if (!(await db.query("SELECT to_regclass('club_events') AS t")).rows[0].t) return; // the base may not have it yet
     await db.query("UPDATE guilds SET kind = 'club' WHERE slug = 'look-crew' AND tenant_id = $1", [tenant]);
     for (const [id, days, hour, title, place, picture] of [
@@ -317,7 +319,6 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     }
     await db.query("INSERT INTO club_replies(event_id, user_id, at) SELECT 'look_ev1', id, now() FROM \"User\" WHERE email LIKE 'lookcrowd1x%@rutgers.edu'");
     await send(active, 'put', '/api/v1/clubs/events/look_ev2/going', { going: true });
-    await send(pal, 'post', '/api/v1/guilds', { name: 'Look House', tag: 'HOUSE', description: 'A house asking to be checked.', visibility: 'public' });
     await send(pal, 'post', '/api/v1/clubs/look-house/ask', { kind: 'house' });
   });
 

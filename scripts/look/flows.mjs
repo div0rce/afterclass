@@ -497,6 +497,22 @@ export const FLOWS = [
     },
   })),
   {
+    // What a member's club has on, in their feed the day of it (docs/CLUBS.md §2).
+    path: '/feed',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const card = page.locator('.fd-card[data-kind="club"]');
+      for (let turn = 0; turn < 12 && (await card.count()) === 0; turn += 1) {
+        await page.locator('.fd').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+        await page.waitForTimeout(400);
+      }
+      if ((await card.count()) === 0) return; // a commit from before there were clubs
+      await card.first().evaluate((el) => el.closest('.fd').scrollTo({ top: el.offsetTop }));
+      await settle(page);
+      await shoot("a club's event");
+    },
+  },
+  {
     // A shop's deal: what it asks before it starts, and the cashier's screen (docs/SPONSORS.md §9.1). Nothing is
     // used here: the first is closed again, and the second was started by the seed.
     path: '/you',
