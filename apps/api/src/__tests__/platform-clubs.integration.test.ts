@@ -217,7 +217,7 @@ describe('events', () => {
     const card = async (p: Player) => (await call<feed.FeedResponse>(world, p, 'GET', '/api/v1/feed')).body.cards.find((c) => c.kind === 'club');
     expect(await card(ana)).toBeUndefined();
     later(DAY);
-    expect(await card(ana)).toMatchObject({ title: 'Blitz night', club: 'Chess Night', day: 'tomorrow' });
+    expect(await card(ana)).toMatchObject({ title: 'Blitz night', club: 'Chess Night', day: 'tomorrow', zone: 'America/New_York' });
     expect(await card(ben)).toBeUndefined();
     later(DAY - 3_600_000);
     expect(await card(ana)).toMatchObject({ day: 'today' });

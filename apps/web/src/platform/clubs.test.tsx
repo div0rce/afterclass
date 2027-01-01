@@ -6,6 +6,7 @@ import { clubs as rules } from '@quad/core';
 import { PICTURE } from './club-art';
 import { dayName, goingLine, myRaceLine, raceLine, timeOf } from './club-words';
 import { ClubCorner, Race, YourCrew } from './clubs';
+import { Stored } from './feed-stored';
 
 const NY = 'America/New_York';
 const act = async (): Promise<boolean> => true;
@@ -103,4 +104,14 @@ describe('the race', () => {
     expect(race({ halls: [] })).toContain('A hall goes up once 10 people there count.');
     expect(rules.HALL_MIN).toBe(10);
   });
+});
+
+it("draws a club's card on the campus's clock, so the page on the calendar is the day the line says", () => {
+  // 11:59 PM on January 21 on campus is already the 22nd in UTC and the 22nd in Tokyo.
+  for (const zone of [NY, 'Asia/Tokyo']) {
+    const card = { id: 'club:1', kind: 'club', title: 'Dumpling night', place: 'The courtyard', startsAt: '2027-01-22T04:59:00.000Z', club: 'Look Crew', day: 'today', zone } as const;
+    const html = renderToStaticMarkup(<Stored card={card} quadUrl={null} />);
+    expect(html).toContain(zone === NY ? 'today at 11:59 PM' : 'today at 1:59 PM');
+    expect(html).toContain(zone === NY ? '>21<' : '>22<');
+  }
 });

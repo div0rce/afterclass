@@ -66,7 +66,7 @@ const STORED: feed.StoredCard[] = [
   { id: 'bracket:1', kind: 'bracket', title: 'Best spot on campus', winner: 'The Yard', votes: 1204, voters: 310 },
   { id: 'roomweek:1', kind: 'roomweek', week: '2027-01-18', owner: ana, mine: false }, { id: 'roomweek:2', kind: 'roomweek', week: '2027-01-18', owner: ana, mine: true },
   { id: 'event:1', kind: 'event', slug: 'finals-cup', title: 'Finals Cup', startsAt: '2027-01-22T23:00:00.000Z', open: true }, { id: 'event:2', kind: 'event', slug: 'finals-cup', title: 'Finals Cup', startsAt: '2027-01-22T23:00:00.000Z', open: false },
-  { id: 'club:1', kind: 'club', title: 'Dumpling night', place: 'The courtyard', startsAt: '2027-01-21T23:00:00.000Z', club: 'Night Owls', day: 'today' }, { id: 'club:2', kind: 'club', title: 'Open mic, bring a friend', place: 'Student center, room 120', startsAt: '2027-01-22T23:30:00.000Z', club: 'Night Owls', day: 'tomorrow' },
+  { id: 'club:1', kind: 'club', title: 'Dumpling night', place: 'The courtyard', startsAt: '2027-01-22T04:59:00.000Z', club: 'Night Owls', day: 'today', zone: 'America/New_York' }, { id: 'club:2', kind: 'club', title: 'Open mic, bring a friend', place: 'Student center, room 120', startsAt: '2027-01-22T23:30:00.000Z', club: 'Night Owls', day: 'tomorrow', zone: 'America/New_York' },
   { id: 'note:1', kind: 'note', line: 'Quad is back on Monday.', href: '/arcade', at }, { id: 'note:2', kind: 'note', line: 'Quad is back on Monday.', href: null, at },
 ];
 const NEWS: feed.NewsCard[] = [

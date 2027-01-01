@@ -6,5 +6,6 @@
 /whats-on
 /guilds/*
 /feed
+/admin
 /admin/*
 /privacy

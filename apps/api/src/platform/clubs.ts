@@ -78,7 +78,7 @@ export function createClubs(platform: Platform) {
   }
 
   /** The feed's card for a member: what their club has on today or tomorrow, the soonest two. */
-  async function tell(tenantId: string, userId: string | null, now: Date): Promise<Array<{ id: string; kind: 'club'; title: string; place: string; startsAt: string; club: string; day: 'today' | 'tomorrow' }>> {
+  async function tell(tenantId: string, userId: string | null, now: Date): Promise<Array<{ id: string; kind: 'club'; title: string; place: string; startsAt: string; club: string; day: 'today' | 'tomorrow'; zone: string }>> {
     if (userId === null || !campusPartEnabled('clubs')) return [];
     const mine = await repo.guilds.membership(tenantId, userId);
     if (!mine) return [];
@@ -86,7 +86,7 @@ export function createClubs(platform: Platform) {
     const today = contracts.localDay(now, zone);
     return (await repo.clubs.ofClub(mine.guildId, now)).flatMap((e) => {
       const day = rules.remindOn(contracts.localDay(e.startsAt, zone), today);
-      return day ? [{ id: `club:${e.id}:${day}`, kind: 'club' as const, title: e.title, place: e.place, startsAt: e.startsAt.toISOString(), club: e.club.name, day }] : [];
+      return day ? [{ id: `club:${e.id}:${day}`, kind: 'club' as const, title: e.title, place: e.place, startsAt: e.startsAt.toISOString(), club: e.club.name, day, zone }] : [];
     }).slice(0, 2);
   }
 

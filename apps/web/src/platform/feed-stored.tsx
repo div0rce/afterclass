@@ -254,9 +254,9 @@ export function Stored({ card, quadUrl, campus = null }: { readonly card: Exclud
   }
   if (card.kind === 'club') {
     return (
-      <Card room="events" kind="club" scene={<EventScene {...eventPage(card.startsAt, readerZone())} />}>
+      <Card room="events" kind="club" scene={<EventScene {...eventPage(card.startsAt, card.zone)} />}>
         <h2 className="fd-line">{card.title}</h2>
-        <p className="fd-sub">{clubSub(card, readerZone())}</p>
+        <p className="fd-sub">{clubSub(card)}</p>
         <Link className="fd-key" href="/whats-on">
           See what&apos;s on
         </Link>

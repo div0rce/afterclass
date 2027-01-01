@@ -259,8 +259,8 @@ export function eventWhen(startsAt: string, zone: string): string {
 }
 
 /** "Chess Night, tomorrow, 7 PM, Lucy Stone Hall": under a club's event on its members' feed. */
-export function clubSub(card: Pick<ClubCard, 'club' | 'day' | 'startsAt' | 'place'>, zone: string): string {
-  const time = new Date(card.startsAt).toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone }).replace(':00', '');
+export function clubSub(card: Pick<ClubCard, 'club' | 'day' | 'startsAt' | 'place' | 'zone'>): string {
+  const time = new Date(card.startsAt).toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: card.zone }).replace(':00', '');
   return `${card.club}, ${card.day === 'today' ? 'today' : 'tomorrow'} at ${time}, ${card.place}`;
 }
 

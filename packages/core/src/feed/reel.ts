@@ -252,7 +252,7 @@ function storedFace(card: StoredCard, ctx: FaceContext): Face {
     }
     case 'hunt': return { room: 'hunt', word: 'Hunt', line: huntLine(card), ...sub(huntSub(card)), key: { label: 'See The Hunt', href: '/hunt' }, people: [], scene: { art: 'hunt', words: { finds: n(card.result.finds) } } };
     case 'event': return eventFace(card, ctx);
-    case 'club': return { room: 'events', line: card.title, sub: clubSub(card, ctx.zone), key: { label: "See what's on", href: '/whats-on' }, people: [], scene: { art: 'event', words: { ...eventPage(card.startsAt, ctx.zone) } } };
+    case 'club': return { room: 'events', line: card.title, sub: clubSub(card), key: { label: "See what's on", href: '/whats-on' }, people: [], scene: { art: 'event', words: { ...eventPage(card.startsAt, card.zone) } } };
     case 'note': return { room: 'feed', line: card.line, ...(card.href ? { key: { label: 'Open', href: card.href } } : {}), people: [], scene: { art: 'note' } };
   }
 }

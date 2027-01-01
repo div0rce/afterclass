@@ -468,6 +468,8 @@ export interface ClubCard {
   readonly startsAt: string;
   readonly club: string;
   readonly day: 'today' | 'tomorrow';
+  /** The campus's clock, which `day` was read on: the page and the time are too, wherever the reader is. */
+  readonly zone: string;
 }
 
 /** The longest line a staff note may be, and the notes one catch-up shows. */

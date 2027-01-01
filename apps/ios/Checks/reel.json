@@ -1005,7 +1005,7 @@
     "face": {
      "room": "events",
      "line": "Dumpling night",
-     "sub": "Night Owls, today at 11 PM, The courtyard",
+     "sub": "Night Owls, today at 11:59 PM, The courtyard",
      "key": {
       "label": "See what's on",
       "href": "/whats-on"
@@ -1026,7 +1026,7 @@
     "face": {
      "room": "events",
      "line": "Open mic, bring a friend",
-     "sub": "Night Owls, tomorrow at 11:30 PM, Student center, room 120",
+     "sub": "Night Owls, tomorrow at 6:30 PM, Student center, room 120",
      "key": {
       "label": "See what's on",
       "href": "/whats-on"
