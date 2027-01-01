@@ -63,6 +63,7 @@ import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
 import { walkExam } from './e2e-exam.mjs';
 import { walkParty } from './e2e-party.mjs';
 import { walkPhones } from './e2e-phones.mjs';
+import { walkPregame } from './e2e-pregame.mjs';
 import { walkHousehold } from './e2e-household.mjs';
 import { walkGround } from './e2e-ground.mjs';
 import { walkHouses } from './e2e-house.mjs';
@@ -3201,6 +3202,8 @@ try {
   await walkParty({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, page, playerContext, staff, boss, errors });
   // Pass It Back and Space Bus, on five phones.
   await walkPhones({ browser, WEB, run, sql, go, check, text, until, signInQuietly, page, playerContext, staff, errors });
+  // The seven pregame games, on five phones.
+  await walkPregame({ browser, WEB, run, sql, go, check, text, until, signInQuietly, page, playerContext, staff, errors });
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.

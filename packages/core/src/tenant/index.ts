@@ -66,6 +66,8 @@ export interface CampusWords {
   readonly diningHalls: readonly string[];
   /** What the last bus of the night is called. */
   readonly lastBus: string;
+  /** What students call being sent the wrong way by the place itself. It names the bus game there (docs/WRONG_STOP.md). */
+  readonly wrongStop?: string;
 }
 
 /** The route that reaches one part of campus soonest, as its sign reads. */

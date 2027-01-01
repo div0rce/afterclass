@@ -1,0 +1,171 @@
+/* apps/web — Snitch (sn-*, docs/SNITCH.md). Two folded notes on a green school desk. */
+
+.sn {
+  --wall: #1f5a4a;
+  --pop: var(--ticket);
+
+  grid-template-rows: 52px minmax(0, 1fr) minmax(0, 1.3fr) auto auto;
+  gap: 12px;
+  padding: 0 16px 8px;
+}
+
+.sn-left {
+  align-self: center;
+  justify-self: end;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.sn-note {
+  position: relative;
+  display: grid;
+  min-height: 0;
+}
+
+.sn-note[data-tone='yours'] {
+  --note: #ff8fb8;
+  --flap: #ffb3cf;
+
+  rotate: -1.5deg;
+}
+
+.sn-note[data-tone='theirs'] {
+  --note: #7ec8ff;
+  --flap: #a9dbff;
+
+  rotate: 1deg;
+}
+
+.sn-fold {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 88px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.sn-fold > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(8px 8px 0 #0b0d1c);
+}
+
+.sn-fold > b {
+  position: absolute;
+  bottom: 8px;
+  padding: 4px 8px;
+  background: var(--note);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.sn-seal {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 24px;
+}
+
+.sn-open {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  border: 4px solid var(--ink);
+  background: repeating-linear-gradient(var(--paper) 0 30px, #b9cbe8 30px 32px);
+  box-shadow: 8px 8px 0 var(--ink);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 32px;
+  text-wrap: balance;
+}
+
+.sn-stamp {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 12px;
+  border: 4px solid var(--ink);
+  border-radius: 8px;
+  background: var(--good);
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+  text-transform: uppercase;
+  rotate: 8deg;
+  pointer-events: none;
+}
+
+.sn-watch {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+
+.sn-watch > p {
+  align-self: center;
+}
+
+.sn-one {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 16px;
+  min-height: 0;
+}
+
+.sn-one:not(:only-child) .sn-open {
+  padding: 4px;
+  font-size: 1rem;
+}
+
+.sn-one:not(:only-child) .sn-fold > b {
+  font-size: 1rem;
+}
+
+.sn > .gk-key {
+  margin-bottom: 4px;
+}
+
+.sn--who {
+  grid-template-rows: none;
+  align-content: center;
+  justify-items: center;
+  gap: 24px;
+  padding: 56px 16px 16px;
+}
+
+.sn--who .sn-note {
+  width: min(100%, 280px);
+  height: 152px;
+}
+
+.sn-nights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+}
+
+.sn--who .sn-fold > b {
+  font-size: 1rem;
+}

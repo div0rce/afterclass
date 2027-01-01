@@ -1,0 +1,272 @@
+/* apps/web — what the seven pregame games share (gk-*, docs/PARTY.md §6b): the frame, the clock, faces,
+   keys and the list at the end. Each game brings its own colours: --wall behind everything, --pop for the one
+   thing to press. Type in four sizes (0.75, 1, 1.5, 2.5) and one display number; gaps are multiples of 4. The
+   top left 52 px are the room's own key.
+   The frame is in :where() so a game's own sheet wins whichever of the two a page loads first. */
+
+:where(.gk) {
+  --wall: var(--night);
+  --pop: var(--room);
+  --on-wall: var(--paper);
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 430px;
+  overflow: hidden;
+  background: var(--wall);
+  color: var(--on-wall);
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.gk :is(p, h2),
+.gk-end h2 {
+  margin: 0;
+}
+
+.gk h2,
+.gk-end h2 {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.gk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gk-small {
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* The clock: a number in a pill, filled as far as there is time. */
+.gk-count {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 96px;
+  height: 40px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--paper) 12%, var(--ink));
+  color: var(--paper);
+}
+
+.gk-count i {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--paper) 40%, var(--ink));
+  transform: scaleX(var(--share));
+  transform-origin: left;
+  transition: transform 200ms linear;
+}
+
+.gk-count[data-late='true'] i {
+  background: color-mix(in srgb, var(--bad) 70%, var(--ink));
+}
+
+.gk-count b {
+  position: relative;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.gk-noface {
+  display: inline-block;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 25%;
+  background: color-mix(in srgb, var(--paper) 40%, var(--ink));
+}
+
+.gk-name {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gk-people {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gk-people li {
+  position: relative;
+  min-width: 0;
+}
+
+.gk-people li > * {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 56px;
+  padding: 4px;
+  border: 3px solid transparent;
+  border-radius: 16px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.gk-people button {
+  border-color: var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  cursor: pointer;
+}
+
+.gk-people button:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.gk-people li[data-off='true'] {
+  opacity: 0.45;
+}
+
+.gk-people li[data-marked='true'] button {
+  background: var(--pop);
+}
+
+.gk-key {
+  min-height: 56px;
+  padding: 8px 20px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: var(--pop);
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1;
+  text-transform: uppercase;
+  box-shadow: 0 6px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+}
+
+.gk-key:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 var(--ink);
+}
+
+.gk-key:active:not(:disabled) {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.gk-key:disabled {
+  background: color-mix(in srgb, var(--wall) 70%, var(--paper));
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+  cursor: default;
+}
+
+.gk-key--quiet {
+  background: var(--paper);
+}
+
+/* The end, in the lobby. */
+.gk-end {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  justify-items: center;
+  width: min(100%, 360px);
+  text-align: center;
+}
+
+.gk-winners {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+:where(.gk-end) ol {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:where(.gk-end) li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--deck);
+  text-align: left;
+}
+
+.gk-end li[data-first='true'] {
+  background: var(--room);
+  color: var(--ink);
+}
+
+.gk-end li .gk-name {
+  font-size: 1rem;
+  line-height: 20px;
+}
+
+.gk-end li b {
+  grid-column: 3;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.gk-end-note {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gk-key,
+  .gk-count i {
+    transition: none;
+  }
+}

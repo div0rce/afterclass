@@ -103,6 +103,14 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'kitchen', slug: 'kitchen', name: 'ORDER UP', tagline: 'One kitchen. Every phone is a station.', week: 0, cadence: 'open' },
   { id: 'passback', slug: 'passback', name: 'PASS IT BACK', tagline: 'The whole row is cheating.', week: 0, cadence: 'open' },
   { id: 'spacebus', slug: 'spacebus', name: 'SPACE BUS', tagline: 'One sky. Every phone is a window.', week: 0, cadence: 'open' },
+  { id: 'readroom', slug: 'readroom', name: 'READ THE ROOM', tagline: 'Guess where they put themselves.', week: 0, cadence: 'open' },
+  { id: 'due', slug: 'due', name: 'DUE AT 11:59', tagline: 'Your part is on their phone.', week: 0, cadence: 'open' },
+  { id: 'snitch', slug: 'snitch', name: 'SNITCH', tagline: 'Somebody knows what you are up to.', week: 0, cadence: 'open' },
+  { id: 'firealarm', slug: 'firealarm', name: 'FIRE ALARM', tagline: 'Get it off your phone.', week: 0, cadence: 'open' },
+  { id: 'ontrial', slug: 'ontrial', name: 'ON TRIAL', tagline: 'Defend the indefensible.', week: 0, cadence: 'open' },
+  // A campus may call this one by a name of its own (`words.wrongStop`).
+  { id: 'wrongstop', slug: 'wrongstop', name: 'WRONG STOP', tagline: 'One bus. Nobody can see everything.', week: 0, cadence: 'open' },
+  { id: 'noise', slug: 'noise', name: 'NOISE COMPLAINT', tagline: 'One of you has no beat.', week: 0, cadence: 'open' },
   // Common Ground (docs/GROUND.md): two strangers, one camp, for as long as they last. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'ground', slug: 'ground', name: 'COMMON GROUND', tagline: 'Promise first. Find out after.', week: 0, cadence: 'pair', path: '/ground' },
   // Drunk Deadline (docs/DEADLINE.md): a solo game for players who said they are 18 or over. Off until an operator enables it.

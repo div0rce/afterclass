@@ -58,6 +58,13 @@ The games and the player-facing systems around them.
 - [KITCHEN.md](KITCHEN.md): Order Up (the first party room game: one kitchen, every phone a station)
 - [PASSBACK.md](PASSBACK.md): Pass It Back (the exam the room cheats on together, with secret roles)
 - [SPACEBUS.md](SPACEBUS.md): Space Bus (one sky, and every phone is a window on it)
+- [READ_THE_ROOM.md](READ_THE_ROOM.md): Read the Room (put yourself on a line, everyone guesses where)
+- [DUE.md](DUE.md): Due at 11:59 (a group project, and every piece is on somebody else's phone)
+- [SNITCH.md](SNITCH.md): Snitch (secret missions that run under the whole night)
+- [FIRE_ALARM.md](FIRE_ALARM.md): Fire Alarm (do its job, then throw it at somebody)
+- [ON_TRIAL.md](ON_TRIAL.md): On Trial (a stupid charge, two lawyers and a jury)
+- [WRONG_STOP.md](WRONG_STOP.md): Wrong Stop (one bus, and every phone is one job on it)
+- [NOISE_COMPLAINT.md](NOISE_COMPLAINT.md): Noise Complaint (everybody has the beat but one)
 - [GROUND.md](GROUND.md): Common Ground (two strangers, one camp: promise first, find out after)
 - [HOUSE.md](HOUSE.md): Not on the List (talk your way into the party: five spots, three ways, a house that guesses)
 - [CLUBS.md](CLUBS.md): Clubs, What's On, the Hall Race and Top Played (crews staff checked, their events, and a campus's own arcade)
@@ -175,6 +182,7 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0052-passback-and-space-bus.md](adr/0052-passback-and-space-bus.md): ADR-0052: Pass It Back and Space Bus: Secrets on Phones in the Open, and One Sky over Many
 - [0055-the-household.md](adr/0055-the-household.md): ADR-0055: The Household: Roommates Who Said Yes, No Blame, No Money Moved
 - [0056-houses-clubs-and-the-hall-race.md](adr/0056-houses-clubs-and-the-hall-race.md): ADR-0056: Houses, Clubs and the Hall Race: Nobody Listed, and a House That Never Sees Your Pick
+- [0057-seven-pregame-games.md](adr/0057-seven-pregame-games.md): ADR-0057: Seven Pregame Games: Secrets Stay on the Phone They Belong To, and a Game That Lasts All Night
 - [0050-games-for-adults.md](adr/0050-games-for-adults.md): ADR-0050: Games for Adults: Shown to Nobody Who Hasn't Said 18 or Over
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves
 - [0054-the-date-on-the-bus.md](adr/0054-the-date-on-the-bus.md): ADR-0054: The Date on the Bus: One Story, Two Seats, and Only the First Ride Counts

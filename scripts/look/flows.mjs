@@ -17,6 +17,7 @@ import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
 import { PARTY } from './party.mjs';
 import { PHONES } from './phones.mjs';
+import { PREGAME } from './pregame.mjs';
 import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
 import { GROUND } from './ground.mjs';
 import { VALENTINE } from './valentine.mjs';
@@ -740,6 +741,7 @@ export const FLOWS = [
   ...VALENTINE,
   ...PARTY,
   ...PHONES,
+  ...PREGAME,
   ...GROUND,
   { path: '/canvas', as: 'active', walk: quadInPlay },
   { path: '/canvas', as: 'app', walk: quadInPlay },

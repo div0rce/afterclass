@@ -92,6 +92,16 @@ describe('a phone that goes dark during a game', () => {
     expect(back.state.game?.players).toEqual(['ana', 'ben', 'cat']);
   });
 
+  it('is never left behind in a night game, which is played with phones in pockets', () => {
+    const table = { high: { ...TEST_GAMES['high'], night: true } } as party.GameTable;
+    const dark = party.apply(started(), here(T, 'ana'), table);
+    expect(dark).toMatchObject({ verdict: 'idle', state: { game: { players: ['ana', 'ben', 'cat'] } } });
+    expect(dark.state.game?.away ?? {}).toEqual({});
+    // Leaving the room still is leaving.
+    expect(party.apply(dark.state, { t: 'leave', userId: 'cat', at: T + 1 }, table).state.game?.players ?? []).not.toContain('cat');
+    expect(Object.values(party.GAMES).filter((g) => g.night).map((g) => g.id)).toEqual(['snitch']);
+  });
+
   it('is left behind after that: out of this game, still in the room, in the next one', () => {
     const dark = run(started(), here(T, 'ana', 'ben')).state;
     expect(party.deadlineOf(dark, TEST_GAMES)).toBe(Math.min(T0 + 10 + LOCK_MS, T + party.BACK_MS));

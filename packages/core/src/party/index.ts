@@ -10,14 +10,28 @@
 import * as character from '../character/index.js';
 import type { PlayerCard } from '../platform/index.js';
 
+import { due1159 } from './due.js';
+import { firealarm } from './firealarm.js';
 import { kitchen } from './kitchen.js';
+import { noise } from './noise.js';
+import { ontrial } from './ontrial.js';
 import { passback } from './passback.js';
+import { readroom } from './readroom.js';
+import { snitch } from './snitch.js';
 import { spacebus } from './spacebus.js';
+import { wrongstop } from './wrongstop.js';
 
 export * from './table.js';
 export * as orderUp from './kitchen.js';
 export * as exam from './passback.js';
 export * as space from './spacebus.js';
+export * as read from './readroom.js';
+export * as project from './due.js';
+export * as secret from './snitch.js';
+export * as fire from './firealarm.js';
+export * as trial from './ontrial.js';
+export * as stops from './wrongstop.js';
+export * as beat from './noise.js';
 
 /** No vowels, so a code never spells a word; no letters that read as each other out loud. */
 export const CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
@@ -89,6 +103,11 @@ export interface PartyGame<S = unknown> {
   results(state: S): readonly Result[] | null;
   /** Everyone wins or loses together: every player has the same score, and nobody has a place. */
   readonly together?: boolean;
+  /**
+   * It runs for hours under everything else, with phones in pockets: a locked phone is not a lost player,
+   * so nobody is dropped for it (docs/PARTY.md §4). Leaving the room still is leaving.
+   */
+  readonly night?: boolean;
   /** What the lobby shows of how it ended, until the next game starts: who it was, or what got you. Everyone in the room sees it. */
   ending?(state: S, name: (userId: string) => string): unknown;
 }
@@ -257,7 +276,7 @@ export function apply(state: RoomState, cmd: RoomCmd, games: GameTable): Applied
     case 'here': {
       const g = state.game;
       const def = g ? games[g.id] : undefined;
-      if (!g || !def) return same('idle');
+      if (!g || !def || def.night) return same('idle');
       const was = g.away ?? {};
       const away = Object.fromEntries(g.players.filter((p) => !cmd.here.includes(p)).map((p) => [p, was[p] ?? cmd.at]));
       const ids = Object.keys(away);
@@ -388,4 +407,11 @@ export const GAMES: GameTable = {
   kitchen: kitchen as PartyGame,
   passback: passback as PartyGame,
   spacebus: spacebus as PartyGame,
+  readroom: readroom as PartyGame,
+  due: due1159 as PartyGame,
+  snitch: snitch as PartyGame,
+  firealarm: firealarm as PartyGame,
+  ontrial: ontrial as PartyGame,
+  wrongstop: wrongstop as PartyGame,
+  noise: noise as PartyGame,
 };

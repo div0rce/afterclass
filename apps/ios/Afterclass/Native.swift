@@ -178,6 +178,10 @@ extension Browser {
             let body = ask["body"] as? String ?? ""
             let path = ask["path"] as? String ?? "/"
             Task { replyHandler(await Native.remind(at: at, title: title, body: body, path: path), nil) }
+        case "buzzes":
+            let at = (ask["at"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+            let (title, body, path) = (ask["title"] as? String ?? "", ask["body"] as? String ?? "", ask["path"] as? String)
+            Task { replyHandler(await Buzz.hold(at, title: title, body: body, path: path), nil) }
         default:
             replyHandler(nil, "unknown")
         }

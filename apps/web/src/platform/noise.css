@@ -1,0 +1,141 @@
+/* apps/web — Noise Complaint (nc-*, docs/NOISE_COMPLAINT.md). One drum, as big as the phone is wide, on a
+   downstairs neighbour's ceiling. */
+
+.nc {
+  --wall: #3b2a72;
+  --pop: var(--ticket);
+
+  grid-template-rows: 52px 72px minmax(0, 1fr) 32px;
+  justify-items: center;
+  padding: 0 12px 12px;
+  background:
+    linear-gradient(-45deg, transparent 47%, #493688 47% 53%, transparent 53%) 0 0 / 48px 48px,
+    var(--wall);
+}
+
+.nc-top {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+  width: 100%;
+  height: 52px;
+}
+
+.nc-part {
+  align-self: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.nc-pad {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.nc-pad .nc-drum {
+  width: 100%;
+  height: 100%;
+  max-width: 420px;
+}
+
+.nc-pad:disabled .nc-drum {
+  opacity: 0.85;
+}
+
+.nc-pad[data-hit='1'] .nc-drum {
+  animation: nc-hit-a 120ms ease-out;
+}
+
+.nc-pad[data-hit='0']:active .nc-drum {
+  animation: nc-hit-b 120ms ease-out;
+}
+
+.nc--card {
+  grid-template-rows: none;
+  align-content: center;
+  gap: 20px;
+  padding: 0 16px 16px;
+}
+
+.nc--card .nc-top {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  width: auto;
+}
+
+.nc-four {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: min(100%, 320px, 44vh);
+}
+
+.nc-four button {
+  display: grid;
+  padding: 8px;
+  border: 4px solid transparent;
+  border-radius: 24px;
+  background: none;
+  cursor: pointer;
+}
+
+.nc-four button[aria-pressed='true'] {
+  border-color: var(--ticket);
+  background: color-mix(in srgb, var(--wall) 60%, var(--ink));
+}
+
+.nc-four .nc-drum {
+  width: 100%;
+}
+
+.nc-faker {
+  position: relative;
+  display: grid;
+}
+
+.nc-faker .ac-avatar,
+.nc-faker .gk-noface {
+  outline: 5px solid var(--ink);
+  box-shadow: 10px 10px 0 var(--ink);
+}
+
+.nc-faker .nc-drum {
+  position: absolute;
+  right: -64px;
+  bottom: -24px;
+}
+
+.nc .gk-people li[data-state='faker'] > * {
+  border-color: var(--ticket);
+}
+
+.nc-votes {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+@keyframes nc-hit-a {
+  40% { transform: scale(0.95); }
+}
+
+@keyframes nc-hit-b {
+  40% { transform: scale(0.95); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nc-pad .nc-drum {
+    animation: none !important;
+  }
+}
