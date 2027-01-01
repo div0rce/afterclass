@@ -10,14 +10,28 @@
 import * as character from '../character/index.js';
 import type { PlayerCard } from '../platform/index.js';
 
+import { due1159 } from './due.js';
+import { firealarm } from './firealarm.js';
 import { kitchen } from './kitchen.js';
+import { noise } from './noise.js';
+import { ontrial } from './ontrial.js';
 import { passback } from './passback.js';
+import { readroom } from './readroom.js';
+import { snitch } from './snitch.js';
 import { spacebus } from './spacebus.js';
+import { wrongstop } from './wrongstop.js';
 
 export * from './table.js';
 export * as orderUp from './kitchen.js';
 export * as exam from './passback.js';
 export * as space from './spacebus.js';
+export * as read from './readroom.js';
+export * as project from './due.js';
+export * as secret from './snitch.js';
+export * as fire from './firealarm.js';
+export * as trial from './ontrial.js';
+export * as stops from './wrongstop.js';
+export * as beat from './noise.js';
 
 /** No vowels, so a code never spells a word; no letters that read as each other out loud. */
 export const CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
@@ -89,6 +103,11 @@ export interface PartyGame<S = unknown> {
   results(state: S): readonly Result[] | null;
   /** Everyone wins or loses together: every player has the same score, and nobody has a place. */
   readonly together?: boolean;
+  /**
+   * It runs for hours under everything else, with phones in pockets: a locked phone is not a lost player,
+   * so nobody is dropped for it (docs/PARTY.md §4). Leaving the room still is leaving.
+   */
+  readonly night?: boolean;
   /** What the lobby shows of how it ended, until the next game starts: who it was, or what got you. Everyone in the room sees it. */
   ending?(state: S, name: (userId: string) => string): unknown;
 }
@@ -174,7 +193,9 @@ function dropPlayer(state: RoomState, userId: string, at: number, games: GameTab
   // Below the game's minimum there is no game left to play: back to the lobby, with no results.
   if (!def || players.length < def.minPlayers) return { ...state, game: null, played: g.n };
   const away = Object.fromEntries(Object.entries(g.away ?? {}).filter(([p]) => p !== userId));
-  return land({ ...state, game: { ...g, players, away, state: def.drop(g.state, userId, at) } }, games);
+  // What ran out before they left is settled first, as it is for a move: leaving can't finish something already too late.
+  const now = def.tick(g.state, at);
+  return land({ ...state, game: { ...g, players, away, state: def.results(now) ? now : def.drop(now, userId, at) } }, games);
 }
 
 /** Players who have been away for longer than `BACK_MS` are dropped. They stay in the room and play the next game. */
@@ -257,12 +278,14 @@ export function apply(state: RoomState, cmd: RoomCmd, games: GameTable): Applied
     case 'here': {
       const g = state.game;
       const def = g ? games[g.id] : undefined;
-      if (!g || !def) return same('idle');
+      if (!g || !def || def.night) return same('idle');
       const was = g.away ?? {};
       const away = Object.fromEntries(g.players.filter((p) => !cmd.here.includes(p)).map((p) => [p, was[p] ?? cmd.at]));
       const ids = Object.keys(away);
       if (ids.length === Object.keys(was).length && ids.every((p) => was[p] !== undefined)) return same('idle');
-      return { state: land({ ...state, game: { ...g, away, state: def.dark ? def.dark(g.state, ids, cmd.at) : g.state } }, games), verdict: 'ok', closed: false };
+      // Settled first here too: a phone that goes dark after a deadline can't make what missed it count.
+      const now = def.tick(g.state, cmd.at);
+      return { state: land({ ...state, game: { ...g, away, state: def.dark && !def.results(now) ? def.dark(now, ids, cmd.at) : now } }, games), verdict: 'ok', closed: false };
     }
     case 'tick': {
       const late = overdue(state, cmd.at, games);
@@ -388,4 +411,11 @@ export const GAMES: GameTable = {
   kitchen: kitchen as PartyGame,
   passback: passback as PartyGame,
   spacebus: spacebus as PartyGame,
+  readroom: readroom as PartyGame,
+  due: due1159 as PartyGame,
+  snitch: snitch as PartyGame,
+  firealarm: firealarm as PartyGame,
+  ontrial: ontrial as PartyGame,
+  wrongstop: wrongstop as PartyGame,
+  noise: noise as PartyGame,
 };

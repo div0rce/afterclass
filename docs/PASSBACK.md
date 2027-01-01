@@ -44,7 +44,7 @@ The snitch's and the saboteur's own papers do not count toward the row. After th
 
 **No phone is ever sent another player's role**, brain, paper or things until the lobby afterward. Phones lie in the open, so the page keeps the secret as well:
 
-1. A role shows only while its owner holds a finger on **Hold to see who you are**.
+1. A role shows only while its owner holds a finger on **Hold to see who you are**. A screen reader, which can't hold, opens it with a click and shuts it with another; left open, it shuts after 8 seconds.
 2. Every screen is drawn the same for every role. The seating plan is on everyone's phone, opens and closes the same way, and does something only for the snitch and the good friend.
 3. A gift, a bad note and a called TA are not signed.
 

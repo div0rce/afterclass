@@ -91,7 +91,7 @@ All errors share one envelope: `{ "error": { "code": string, "message": string, 
 | Not found | 404 | `NOT_FOUND` | also used for cross-tenant (no existence leak) |
 | Conflict | 409 | `CONFLICT` | e.g., idempotency replay mismatch, state conflict |
 | **Cooldown active** | 429 | `COOLDOWN_ACTIVE` | includes `Retry-After` + remaining ms in `details` (`P-COOL-5/7`) |
-| Rate limited | 429 | `RATE_LIMITED` | distinct from cooldown; abuse/edge throttle |
+| Rate limited | 429 | `RATE_LIMITED` | distinct from cooldown; abuse/edge throttle. The message says how long until the next try (`waitWords`), the same as `Retry-After` |
 | Tenant mismatch | 404 | `TENANT_MISMATCH` | surfaced as not-found to the client (`API-INV-11`) |
 | Internal error | 500 | `INTERNAL` | opaque to client; correlate via `requestId` |
 | Database busy | 503 | `INTERNAL` | a transaction or lock wait timed out, or the pool was exhausted; nothing was written; `Retry-After: 1`; resend with the same `Idempotency-Key` |

@@ -63,6 +63,7 @@ import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
 import { walkExam } from './e2e-exam.mjs';
 import { walkParty } from './e2e-party.mjs';
 import { walkPhones } from './e2e-phones.mjs';
+import { walkPregame } from './e2e-pregame.mjs';
 import { walkHousehold } from './e2e-household.mjs';
 import { walkGround } from './e2e-ground.mjs';
 import { walkHouses } from './e2e-house.mjs';
@@ -3004,10 +3005,16 @@ try {
       }, (c) => c !== 'tap', 20000);
       return cue !== 'tap';
     };
+    // On a slow machine nobody has defended for half a minute by now, so the computer can win between the two
+    // presses and take the key away. The match is over either way; who won is checked where it matters.
     const giveUp = async (p) => {
-      await p.getByRole('button', { name: 'Give up' }).click();
-      await p.getByRole('button', { name: 'Sure?' }).click();
-      await p.locator('.sq-verdict').waitFor();
+      const over = p.locator('.sq-verdict').waitFor();
+      const quit = async () => {
+        await p.getByRole('button', { name: 'Give up' }).click();
+        await p.getByRole('button', { name: 'Sure?' }).click();
+      };
+      await Promise.race([over, quit().catch(() => {})]);
+      await over;
     };
     const visitorContext = await browser.newContext({ viewport: SIZES.phone });
     const visitor = await visitorContext.newPage();
@@ -3095,6 +3102,11 @@ try {
     check('a lobby that cannot be read leaves the result up', (await there.locator('.sq-verdict').count()) === 1, await text(there.locator('.sq')));
     await device.close();
   }
+
+  // A run waits when a frame takes over a quarter of a second, as if the player had looked away (AWAY_MS in
+  // run-client.ts). Every page still open draws its own scene, and on a machine with no graphics card the games
+  // below then stand still until the suite gives up. So whatever the walks above left open is put away first.
+  for (const context of browser.contexts()) for (const left of context.pages()) if (left !== page) await left.goto('about:blank');
 
   // ---- Last Bus: a visitor practises, and a student's run is scored by the server (docs/LAST_BUS.md) ----------
   const busHome = await playerContext.request.get(`${WEB}/api/v1/runs/bus`);
@@ -3201,6 +3213,8 @@ try {
   await walkParty({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, page, playerContext, staff, boss, errors });
   // Pass It Back and Space Bus, on five phones.
   await walkPhones({ browser, WEB, run, sql, go, check, text, until, signInQuietly, page, playerContext, staff, errors });
+  // The seven pregame games, on five phones.
+  await walkPregame({ browser, WEB, run, sql, go, check, text, until, signInQuietly, page, playerContext, staff, errors });
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.

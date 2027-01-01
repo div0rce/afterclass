@@ -50,6 +50,7 @@ Tests are how Quad earns the right to claim correctness (`PROC-DP-4`). **In scop
 | **Order Up** | every number in [KITCHEN.md](KITCHEN.md); the same seed and moves give the same night; food taken early, chopped too fast or thrown from another phone refused; a thing on exactly one phone at every step, a drop-out included; an order seen only on its own phone; crews of 2 to 8 can get through; played by hand in a browser per player (`KITCHEN.md` §7) |
 | **Pass It Back** | every number in [PASSBACK.md](PASSBACK.md); no phone is ever sent another player's role, and the page looks the same for every role; an answer finished too soon or read off another desk refused; rows of 4 to 8 can pass; played by five browsers in one room (`PASSBACK.md` §9) |
 | **Space Bus** | every number in [SPACEBUS.md](SPACEBUS.md); the same sky on page and server over a hundred random flights; even teams at every size; a move can only be a turn; eight phones steering at once; a bus flown from one browser into the next (`SPACEBUS.md` §6) |
+| **The pregame seven** | every number in each game's own doc ([PARTY.md](PARTY.md) §6b); no phone is sent another's secret, the room's deadline included; each ends by its own clock with nobody tapping; no word about drinking in any list; four hours of Snitch with every phone locked; each played by several browsers to its end (`PARTY.md` §9) |
 | **Deployment** | migration dry-run; smoke; rollback drill; tenant-routing; Redis eviction-policy |
 
 ### 5.1 Replay check (canvas replay determinism)

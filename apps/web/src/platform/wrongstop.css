@@ -1,0 +1,527 @@
+/* apps/web — Wrong Stop (rs-*, docs/WRONG_STOP.md). The inside of a campus bus: pale panels, one yellow cord,
+   and windows with the street going by. */
+
+.rs {
+  --wall: #d9dccb;
+  --on-wall: var(--ink);
+  --pop: #ff7a5c;
+
+  grid-template-rows: 56px minmax(0, 1fr);
+  padding: 0 12px 12px;
+}
+
+.rs[data-crash='true'] {
+  animation: rs-crash 220ms linear 4;
+}
+
+.rs-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 60px;
+}
+
+.rs-top .gk-count {
+  width: 64px;
+}
+
+.rs-made {
+  font-weight: 700;
+}
+
+.rs-made b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.rs-strikes {
+  display: flex;
+  gap: 4px;
+}
+
+.rs-strikes i {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #f2f3e8;
+}
+
+.rs-strikes i[data-on='true'] {
+  background:
+    linear-gradient(45deg, transparent 42%, var(--ink) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--ink) 42% 58%, transparent 58%),
+    var(--bad);
+}
+
+.rs-places {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+.rs-places > * {
+  min-height: 0;
+}
+
+/* The windshield, and what it comes to on the dashboard under it. */
+.rs-front {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 44px;
+}
+
+.rs-road {
+  position: relative;
+  overflow: hidden;
+  border: 6px solid var(--ink);
+  border-radius: 24px 24px 0 0;
+  background:
+    linear-gradient(90deg, #7fb069 0 10%, #f7f4ea 10% 11.5%, #4a4f63 11.5% 88.5%, #f7f4ea 88.5% 90%, #7fb069 90%);
+}
+
+.rs-lines {
+  position: absolute;
+  inset: -80px 11.5% 0;
+  background: repeating-linear-gradient(#f7f4ea 0 40px, transparent 40px 80px) 33.3% 0 / 6px 100% no-repeat, repeating-linear-gradient(#f7f4ea 0 40px, transparent 40px 80px) 66.6% 0 / 6px 100% no-repeat;
+  animation: rs-road 500ms linear infinite;
+}
+
+.rs-block {
+  position: absolute;
+  right: 12%;
+  left: 12%;
+  top: calc(var(--near) * 78%);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+}
+
+.rs-block i {
+  width: 88%;
+}
+
+.rs-block .rs-goose {
+  grid-column: 1 / -1;
+  width: 96px;
+}
+
+.rs-say {
+  border-radius: 0 0 24px 24px;
+  background: var(--ink);
+  color: var(--ticket);
+  font-size: 1.5rem;
+  line-height: 40px;
+}
+
+/* The wheel. */
+.rs-wheel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 16px 8px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  background: #8b93b8;
+}
+
+.rs-helm {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 72px;
+  align-items: center;
+  justify-items: center;
+  gap: 8px;
+  min-height: 0;
+  height: 100%;
+}
+
+.rs-wheel .gk-key {
+  width: 72px;
+  min-height: 88px;
+  padding: 0;
+}
+
+.rs-wheel .gk-key svg {
+  width: 40px;
+}
+
+.rs-rim {
+  width: 100%;
+  max-width: 200px;
+  max-height: 100%;
+  transition: rotate 160ms ease-out;
+}
+
+.rs-lanes {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  justify-content: center;
+  gap: 4px;
+}
+
+.rs-lanes i {
+  height: 28px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #4a4f63;
+}
+
+.rs-lanes i[data-on='true'] {
+  background: var(--ticket);
+}
+
+/* The side window and the doors under it. */
+.rs-side {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.rs-window {
+  position: relative;
+  overflow: hidden;
+  border: 6px solid var(--ink);
+  border-radius: 24px;
+  background: #8fd3ff;
+}
+
+.rs-street {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.rs-street g {
+  animation: rs-by 2.4s linear infinite;
+}
+
+.rs-street g g,
+.rs-side[data-open='true'] .rs-street g {
+  animation: none;
+}
+
+.rs-sign {
+  position: absolute;
+  top: 12%;
+  display: grid;
+  gap: 4px;
+  width: min(200px, calc(100% - 16px));
+  padding: 12px 8px;
+  border: 5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  /* It slides in from the right and stands on the left edge as the bus reaches it. */
+  left: calc((1 - var(--near)) * (100% - min(200px, 100% - 16px) - 8px) + 4px);
+}
+
+.rs-sign small,
+.rs-list small {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.rs-sign b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.rs-doors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: 8px;
+}
+
+.rs-doors .gk-key {
+  min-height: 72px;
+}
+
+/* With the phone to itself, a place fills it. */
+[data-count='1'] .rs-helm {
+  grid-template: minmax(0, 1fr) 104px / repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+[data-count='1'] .rs-rim {
+  grid-area: 1 / 1 / 2 / 3;
+  max-width: 272px;
+}
+
+[data-count='1'] .rs-helm .gk-key {
+  grid-row: 2;
+  width: 100%;
+  height: 88px;
+}
+
+[data-count='1'] .rs-list {
+  grid-auto-flow: row;
+  grid-auto-rows: minmax(0, auto);
+  align-content: center;
+  gap: 24px;
+}
+
+[data-count='1'] .rs-list .rs-rider {
+  max-height: 36vh;
+}
+
+[data-count='1'] .rs-aisle > span > span {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+[data-count='1'] .rs-aisle .rs-rider {
+  max-height: 100%;
+}
+
+/* The cord, and who is standing where. */
+.rs-cord {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.rs-cord > button {
+  position: relative;
+  grid-row: 1;
+  display: grid;
+  justify-items: center;
+  height: 88px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.rs-cord > button svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 64px;
+}
+
+.rs-cord > button b {
+  position: relative;
+  align-self: end;
+  padding: 8px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: var(--ticket);
+  font-size: 1rem;
+  line-height: 24px;
+}
+
+.rs-cord[data-pulled='true'] > button b {
+  background: var(--bad);
+}
+
+.rs-aisle {
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+}
+
+.rs-aisle > span {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 32px;
+  min-height: 0;
+  overflow: hidden;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: #aebfd6;
+}
+
+.rs-aisle > span > span {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  min-height: 0;
+}
+
+.rs-aisle > span > b {
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 1rem;
+  line-height: 32px;
+  text-transform: uppercase;
+}
+
+.rs-rider {
+  width: 100%;
+  height: 100%;
+  max-height: 168px;
+}
+
+/* The list. */
+.rs-list {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border: 4px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: inset 0 12px 0 #c98f52;
+}
+
+.rs-list > span {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.rs-list .rs-rider {
+  height: auto;
+  max-height: 20vh;
+}
+
+.rs-list b {
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.rs-list .rs-at {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.rs-horn {
+  display: grid;
+  place-items: center;
+  border: 6px solid var(--ink);
+  border-radius: 32px;
+  background: #e0263b;
+  color: var(--paper);
+  box-shadow: inset 0 0 0 12px #ff5a5f;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.rs-horn b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  font-weight: 400;
+  text-transform: uppercase;
+}
+
+.rs-horn:active {
+  box-shadow: inset 0 0 0 24px #b3182b;
+}
+
+/* Between stops. */
+.rs-swap {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+}
+
+.rs-swap .rs-goose {
+  width: 160px;
+}
+
+.rs-last {
+  padding: 8px 20px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: var(--bad);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+  text-transform: uppercase;
+  rotate: -3deg;
+}
+
+.rs-last[data-good='true'] {
+  background: var(--good);
+}
+
+.rs-next {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 16px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: 8px 8px 0 var(--ink);
+  font-weight: 700;
+}
+
+.rs-next b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  font-weight: 400;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.rs-total {
+  color: var(--ticket);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 7rem;
+  font-weight: 400;
+  line-height: 0.9;
+}
+
+@keyframes rs-road {
+  to { transform: translateY(80px); }
+}
+
+@keyframes rs-by {
+  to { transform: translateX(-300px); }
+}
+
+@keyframes rs-crash {
+  25% { transform: translate(6px, -4px) rotate(1deg); }
+  75% { transform: translate(-6px, 4px) rotate(-1deg); }
+}
+
+@media (max-height: 600px) {
+  .rs-wheel {
+    gap: 4px;
+    padding: 8px;
+  }
+
+  .rs-next b {
+    font-size: 1.5rem;
+  }
+
+  .rs-doors .gk-key {
+    min-height: 56px;
+  }
+
+  .rs-wheel .gk-key {
+    min-height: 64px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-lines,
+  .rs-street g,
+  .rs[data-crash='true'] {
+    animation: none;
+  }
+
+  .rs-rim {
+    transition: none;
+  }
+}

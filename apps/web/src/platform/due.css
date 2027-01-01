@@ -1,0 +1,423 @@
+/* apps/web — Due at 11:59 (du-*, docs/DUE.md). A desk at night lit by one laptop: the paper is the bright
+   thing on it, every part has its own colour and its own picture. */
+
+.du {
+  --wall: #26306b;
+  --pop: var(--good);
+
+  grid-template-rows: 60px auto 32px minmax(0, 1fr) 72px;
+  padding: 0 8px;
+}
+
+.du-clock {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--ticket);
+}
+
+.du-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-left: 52px;
+}
+
+.du-low {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  color: var(--paper);
+}
+
+.du-low svg {
+  width: 40px;
+}
+
+.du-low b {
+  font-size: 1.5rem;
+  color: var(--bad);
+}
+
+.du[data-dying='true'] {
+  --wall: #571f3a;
+}
+
+.du .gk-people {
+  gap: 4px;
+  align-self: start;
+}
+
+.du .gk-people li > * {
+  padding: 4px 4px 8px;
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--wall) 70%, var(--ink));
+}
+
+.du .gk-people button {
+  background: var(--ticket);
+}
+
+.du .gk-people li[data-state='dark'] > * {
+  opacity: 0.4;
+}
+
+.du > .gk-small {
+  align-self: center;
+}
+
+.du-pips {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.du-pips i {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+}
+
+.du-pips i[data-on='true'] {
+  background: var(--good);
+}
+
+.du [data-part='0'] { --part: #ffb84d; }
+.du [data-part='1'] { --part: #7ee0ff; }
+.du [data-part='2'] { --part: #ff8fb8; }
+.du [data-part='3'] { --part: #c9a7ff; }
+.du [data-part='4'] { --part: #9be564; }
+.du [data-part='5'] { --part: #ff8f6b; }
+.du [data-part='6'] { --part: #ffe066; }
+.du [data-part='7'] { --part: #8fb4ff; }
+
+.du-desk {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(64px, 112px);
+  gap: 12px;
+  align-content: center;
+  min-height: 0;
+  padding: 4px 8px;
+}
+
+.du-piece,
+.du-charger {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  cursor: grab;
+  touch-action: none;
+}
+
+.du-piece {
+  /* A torn corner of the page it came out of. */
+  clip-path: polygon(0 6%, 9% 0, 62% 3%, 70% 0, 100% 4%, 97% 38%, 100% 52%, 96% 96%, 58% 100%, 40% 95%, 8% 100%, 2% 62%, 5% 40%);
+  background: var(--part);
+}
+
+.du-piece:nth-child(odd) {
+  rotate: -3deg;
+}
+
+.du-piece:nth-child(even) {
+  rotate: 2deg;
+}
+
+.du-piece svg {
+  width: 36px;
+}
+
+.du-piece b {
+  overflow: hidden;
+  font-size: 1rem;
+  text-align: left;
+}
+
+.du-piece[data-new='true'],
+.du-charger {
+  animation: du-in 260ms ease-out;
+}
+
+.du-piece[aria-pressed='true'],
+.du-charger[aria-pressed='true'] {
+  filter: drop-shadow(0 0 0 #fff) brightness(1.15);
+  scale: 1.08;
+}
+
+.du [data-drag='true'] {
+  z-index: 3;
+  cursor: grabbing;
+}
+
+.du-charger {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  justify-self: center;
+  width: 144px;
+  padding: 0;
+  background: none;
+}
+
+.du-charger svg {
+  width: 112px;
+  height: 100%;
+}
+
+.du-mine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 8px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 12px 0 0 var(--part);
+}
+
+.du-mine svg {
+  width: 32px;
+  margin-left: 8px;
+}
+
+.du-mine b {
+  flex: 1;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.du-mine .du-pips i {
+  width: 20px;
+  height: 20px;
+  border-width: 3px;
+}
+
+.du-mine[data-done='true'] {
+  background: var(--good);
+}
+
+.du-dead {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 24px;
+  background: #000;
+  color: #8d90a8;
+}
+
+.du-dead svg {
+  width: 120px;
+}
+
+.du--submit,
+.du--grade,
+.du--watch {
+  grid-template-rows: none;
+  align-content: center;
+  justify-items: center;
+  gap: 24px;
+  padding: 56px 16px 16px;
+}
+
+.du-submit {
+  width: min(72vw, 288px);
+  aspect-ratio: 1;
+  border: 6px solid var(--ink);
+  border-radius: 50%;
+  background: var(--good);
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 2.5rem;
+  text-transform: uppercase;
+  box-shadow: 0 16px 0 var(--ink);
+  cursor: pointer;
+}
+
+.du-submit:active,
+.du-submit:disabled {
+  transform: translateY(14px);
+  box-shadow: 0 2px 0 var(--ink);
+  filter: saturate(0.5);
+}
+
+.du-pressed {
+  display: flex;
+  gap: 8px;
+}
+
+.du-pressed i {
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--wall) 60%, #fff);
+}
+
+.du-pressed i[data-on='true'] {
+  background: var(--good);
+}
+
+.du-paper {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(64vw, 248px);
+  aspect-ratio: 0.78;
+  border: 4px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 12px 12px 0 var(--ink);
+  rotate: -3deg;
+}
+
+.du-paper > span {
+  position: absolute;
+  inset: 24px;
+  display: grid;
+  align-content: space-between;
+}
+
+.du-paper i {
+  height: 8px;
+  border-radius: 4px;
+  background: #c9c5b4;
+}
+
+.du-paper i:last-child {
+  width: 60%;
+}
+
+.du-paper b {
+  position: relative;
+  color: #d2263c;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 9rem;
+  font-weight: 400;
+  line-height: 1;
+  rotate: -9deg;
+  animation: du-stamp 260ms cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+}
+
+.du-grades {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.du-grades li {
+  display: grid;
+  grid-template-columns: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.du-grades li:empty {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--paper) 50%, transparent);
+  background: none;
+}
+
+.du-grades li[data-fail='true'] {
+  background: var(--bad);
+}
+
+.du-gpa {
+  color: var(--ticket);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 5rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+@keyframes du-in {
+  from {
+    transform: translateY(-120px);
+  }
+}
+
+@keyframes du-stamp {
+  from {
+    scale: 2;
+    opacity: 0;
+  }
+}
+
+@media (max-height: 600px) {
+  .du-desk {
+    grid-auto-rows: minmax(52px, 72px);
+    gap: 8px;
+  }
+
+  .du .gk-people .ac-avatar {
+    --size: 32px !important;
+  }
+
+  .du-submit {
+    width: 208px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .du-piece[data-new='true'],
+  .du-charger,
+  .du-paper b {
+    animation: none;
+  }
+}
+
+/* The clock gives way to the battery on a narrow phone. */
+.du[data-dying='true'] .du-clock {
+  font-size: 1.5rem;
+}
+
+@media (max-width: 340px) {
+  /* Room for "Sources", the widest word on a piece. */
+  .du-piece {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .du-piece svg {
+    width: 28px;
+  }
+
+  .du-clock,
+  .du-submit {
+    font-size: 1.5rem;
+  }
+}
+
+/* A dead phone shows nothing of what was on it, to a screen reader either. */
+.du[data-dead='true'] > :not(.du-dead) {
+  visibility: hidden;
+}

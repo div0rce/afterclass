@@ -62,7 +62,7 @@ Only a player who has said they are 18 or over (`adultAttestedAt`, `PRIVACY.md`)
 | The iPhone app, whoever asks | Nothing is open. Its App Store age answers have to declare alcohol references first |
 | 18 or over | The game |
 
-None of the first four is sent the game's name, its picture, a score or the page's code. The arcade, the boards, the feed, profiles and friends' "last played" leave it out for them too (`adults.ts`), and so do the feed's cards on how a try ended, also for a player whose answer changed since. The page is not in a search engine and has no link card.
+None of the first four is shown the game's name or sent its picture, a score or the page's code. The name itself can be read in the site's own list of games and on `/privacy`, which ADR-0050 §3 accepts. The arcade, the boards, the feed, profiles and friends' "last played" leave it out for them too (`adults.ts`), and so do the feed's cards on how a try ended, also for a player whose answer changed since. The page is not in a search engine and has no link card.
 
 ## 6. Words
 

@@ -70,6 +70,7 @@ export const TENANTS: readonly tenant.TenantConfig[] = [
       buses: ['A', 'B', 'C', 'EE', 'F', 'H', 'LX', 'REXB', 'REXL'],
       diningHalls: ['Busch Dining Hall', 'Livingston Dining Commons', 'Neilson Dining Hall', 'The Atrium'],
       lastBus: 'Knight Mover',
+      wrongStop: 'RU Screw',
     },
   },
 ];

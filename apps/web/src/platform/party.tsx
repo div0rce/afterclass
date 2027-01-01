@@ -12,16 +12,24 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Form
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { party } from '@quad/core';
+import { Name } from './party-name';
 import { api, useApi } from './api';
 import { setPref, usePref } from './feed-juice';
+import { DueEnding, DueScreen } from './due';
+import { FirealarmEnding, FirealarmScreen } from './firealarm';
 import { KitchenEnding, KitchenScreen } from './kitchen';
 import { bleed } from './native';
+import { NoiseEnding, NoiseScreen } from './noise';
+import { OntrialEnding, OntrialScreen } from './ontrial';
 import { PassbackEnding, PassbackScreen } from './passback';
 import { Avatar, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { Qr } from './qr';
+import { ReadroomEnding, ReadroomScreen } from './readroom';
+import { SnitchEnding, SnitchScreen } from './snitch';
 import { SpacebusEnding, SpacebusScreen } from './spacebus';
 import { SignInLink, roomStyle } from './ui';
+import { WrongstopEnding, WrongstopScreen, nameFor } from './wrongstop';
 
 type View = party.RoomView;
 type Seen = { readonly in: true; readonly room: View } | { readonly in: false; readonly door: party.RoomDoor };
@@ -138,7 +146,7 @@ function Phone({ member, taken, seat, count, you, waving, onPress, label }: { re
         </span>
         {member.host ? <Sprite name="crown" size={16} className="pty-crown" /> : null}
       </span>
-      <span className="pty-handle">{you ? 'you' : `@${member.handle}`}</span>
+      <span className="pty-handle"><Name of={you ? 'you' : `@${member.handle}`} /></span>
     </>
   );
   return (
@@ -307,33 +315,66 @@ export function PartyHomeRoom(): ReactElement {
  * The screens of the games a room can play, by game id. A game the page has no screen for (an older
  * page, a newer server) says so and offers a reload.
  */
-export const SCREENS: Readonly<Record<string, (props: { readonly room: View; readonly move: (move: unknown) => Promise<string> }) => ReactElement>> = { kitchen: KitchenScreen, passback: PassbackScreen, spacebus: SpacebusScreen };
+export const SCREENS: Readonly<Record<string, (props: { readonly room: View; readonly move: (move: unknown) => Promise<string> }) => ReactElement>> = {
+  kitchen: KitchenScreen,
+  passback: PassbackScreen,
+  spacebus: SpacebusScreen,
+  readroom: ReadroomScreen,
+  due: DueScreen,
+  snitch: SnitchScreen,
+  firealarm: FirealarmScreen,
+  ontrial: OntrialScreen,
+  wrongstop: WrongstopScreen,
+  noise: NoiseScreen,
+};
 /** What a game shows of its end in the lobby, above the results. A game without one shows the results alone. */
-export const ENDINGS: Readonly<Record<string, (props: { readonly last: NonNullable<View['last']> }) => ReactElement>> = { kitchen: KitchenEnding, passback: PassbackEnding, spacebus: SpacebusEnding };
+export const ENDINGS: Readonly<Record<string, (props: { readonly room: Pick<View, 'members'>; readonly last: NonNullable<View['last']> }) => ReactElement>> = {
+  kitchen: KitchenEnding,
+  passback: PassbackEnding,
+  spacebus: SpacebusEnding,
+  readroom: ReadroomEnding,
+  due: DueEnding,
+  snitch: SnitchEnding,
+  firealarm: FirealarmEnding,
+  ontrial: OntrialEnding,
+  wrongstop: WrongstopEnding,
+  noise: NoiseEnding,
+};
 
 /** How the last game ended: the game's own ending where it draws one, or else who came where. */
-export function Ended({ last }: { readonly last: NonNullable<View['last']> }) {
+export function Ended({ last, room = { members: [] } }: { readonly last: NonNullable<View['last']>; readonly room?: Pick<View, 'members'> }) {
   const Ending = ENDINGS[last.gameId];
-  if (Ending) return <Ending last={last} />;
+  if (Ending) return <Ending room={room} last={last} />;
   if (last.together) return null;
   return (
     <ol className="pty-results">
       {last.results.map((r) => (
         <li key={r.handle} data-place={r.place}>
           <span className="pty-place">{r.place}</span>
-          <span className="pty-who">@{r.handle}</span>
+          <span className="pty-who"><Name of={`@${r.handle}`} /></span>
           <span className="pty-score">{r.score}</span>
         </li>
       ))}
     </ol>
   );
 }
-/** What each game is called on its key. */
-export const GAME_NAMES: Readonly<Record<string, string>> = { kitchen: 'Order Up', passback: 'Pass It Back', spacebus: 'Space Bus' };
+/** What each game is called on its key. Wrong Stop goes by the campus's own name for it, where it has one. */
+export const GAME_NAMES: Readonly<Record<string, string>> = {
+  kitchen: 'Order Up',
+  passback: 'Pass It Back',
+  spacebus: 'Space Bus',
+  readroom: 'Read the Room',
+  due: 'Due at 11:59',
+  snitch: 'Snitch',
+  firealarm: 'Fire Alarm',
+  ontrial: 'On Trial',
+  wrongstop: 'Wrong Stop',
+  noise: 'Noise Complaint',
+};
 
 /** The key that starts a game: the one just played can be had again in one tap. */
-export function startLabel(room: Pick<View, 'last'>, id: string): string {
-  const name = GAME_NAMES[id] ?? id;
+export function startLabel(room: Pick<View, 'last'>, id: string, campus?: string): string {
+  const name = id === 'wrongstop' ? nameFor(campus) : (GAME_NAMES[id] ?? id);
   return room.last?.gameId === id ? `${name} again` : name;
 }
 
@@ -618,12 +659,12 @@ export function PartyRoom(): ReactElement {
     ) : (
       <section className="pty-stage" data-after={!room.game && room.last !== null}>
         <Code code={room.code} />
-        {!room.game && room.last ? <Ended last={room.last} /> : null}
+        {!room.game && room.last ? <Ended last={room.last} room={room} /> : null}
         {!room.game && room.you.host && room.games.length ? (
-          <div className="pty-games">
+          <div className="pty-games" data-many={room.games.length > 3}>
             {gameOrder(room).map((g) => (
               <button key={g.id} type="button" className="pty-key" disabled={room.members.length < g.minPlayers || room.members.length > g.maxPlayers} onClick={() => void act('start', { game: g.id })}>
-                {startLabel(room, g.id)}
+                {startLabel(room, g.id, player?.university.slug)}
               </button>
             ))}
           </div>

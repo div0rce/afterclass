@@ -17,6 +17,7 @@ import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
 import { PARTY } from './party.mjs';
 import { PHONES } from './phones.mjs';
+import { PREGAME } from './pregame.mjs';
 import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
 import { GROUND } from './ground.mjs';
 import { VALENTINE } from './valentine.mjs';
@@ -740,6 +741,7 @@ export const FLOWS = [
   ...VALENTINE,
   ...PARTY,
   ...PHONES,
+  ...PREGAME,
   ...GROUND,
   { path: '/canvas', as: 'active', walk: quadInPlay },
   { path: '/canvas', as: 'app', walk: quadInPlay },
@@ -770,14 +772,18 @@ export const FLOWS = [
     async walk({ page, settle, shoot }) {
       const play = page.getByRole('button', { name: 'Play', exact: true });
       if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
+      await page.clock.install();
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
       await play.click();
       const over = page.locator('.lb-over');
-      // Away from the doors until they shut, 25 seconds in.
-      for (const end = Date.now() + 60000; Date.now() < end && (await over.count()) === 0; ) {
+      // Away from the doors until they shut, 25 seconds in. The page's clock is moved by hand: a run adds nothing for
+      // a frame longer than a quarter of a second, and with two sites being photographed at once most of them are.
+      for (let i = 0; i < 300 && (await over.count()) === 0; i += 1) {
         await page.keyboard.press('ArrowDown');
-        await page.waitForTimeout(150);
+        await page.clock.fastForward(150);
       }
       await over.waitFor({ timeout: 1000 });
+      await page.clock.resume();
       await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; }); // as above
       await page.locator('.lb-canvas, .lb-fx, .lb-top, .lb-big, .lb-stats dd, .lb-score small').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
       await settle(page);

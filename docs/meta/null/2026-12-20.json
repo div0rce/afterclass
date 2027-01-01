@@ -2009,7 +2009,7 @@
       "id": "party-rooms",
       "kind": "feature",
       "decision": "build",
-      "because": "The owner asked for games several phones in one room play together (2026-12-25). Every such game needs the same thing first: one phone opens a room, the rest join by a code or a QR, and all of them see the same table within a moment. This is that room with its first game, Order Up, a kitchen for 2 to 8 phones, and two more: Pass It Back, an exam with secret roles, and Space Bus, one sky over every phone (all asked for 2027-01-01). Each has a switch of its own and all are shut until an operator turns them on. It carries no typed text (NG-CHAT stands) and shows handles only. A closed room and who sat in it are deleted after a day.",
+      "because": "The owner asked for games several phones in one room play together (2026-12-25). Every such game needs the same thing first: one phone opens a room, the rest join by a code or a QR, and all of them see the same table within a moment. This is that room with its first game, Order Up, a kitchen for 2 to 8 phones, and two more: Pass It Back, an exam with secret roles, and Space Bus, one sky over every phone (all asked for 2027-01-01). Seven more, picked by the owner on 2026-12-25 and asked for on 2027-01-01, are games about the people in the room: Read the Room, Due at 11:59, Snitch, Fire Alarm, On Trial, Wrong Stop and Noise Complaint. Each has a switch of its own and all are shut until an operator turns them on. It carries no typed text (NG-CHAT stands) and shows handles only. A closed room and who sat in it are deleted after a day.",
       "evidence": [
         {
           "file": "docs/adr/0051-party-rooms.md",
@@ -2049,6 +2049,37 @@
         },
         {
           "file": "scripts/e2e-phones.mjs"
+        },
+        {
+          "file": "docs/adr/0057-seven-pregame-games.md",
+          "has": "What a player should not know is never sent"
+        },
+        {
+          "file": "apps/api/src/platform/readroom-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/due-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/snitch-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/firealarm-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/ontrial-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/wrongstop-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/noise-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-pregame.integration.test.ts"
+        },
+        {
+          "file": "scripts/e2e-pregame.mjs"
         }
       ],
       "covers": {

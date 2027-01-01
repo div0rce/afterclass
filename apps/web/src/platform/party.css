@@ -206,6 +206,24 @@ button.pty-tap {
   white-space: nowrap;
 }
 
+/* A name too long for its place is cut before its last letters, which are often all that tells two apart (party-name.tsx). */
+.pty-cut {
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: bottom;
+  white-space: pre;
+}
+
+.pty-cut > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pty-cut > :last-child {
+  flex: none;
+}
+
 /* Nine and more: smaller phones and shorter names, so twelve still lie side by side. */
 .pty-table[data-crowd='true'] .pty-phone {
   margin: -6px 0;
@@ -498,6 +516,20 @@ html:has(.pty-play) :is(.ac-bar, .ac-tabs, .ac-foot) {
   display: grid;
   gap: 16px;
   justify-items: center;
+}
+
+/* A shelf of them goes two by two, so the table is still on the first screen. */
+.pty-games[data-many='true'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 8px;
+  width: min(100%, 360px);
+}
+
+.pty-games[data-many='true'] .pty-key {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 4px;
+  font-size: 0.75rem;
 }
 
 .pty-menu-keys {

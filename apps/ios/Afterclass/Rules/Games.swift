@@ -19,6 +19,13 @@ enum Games {
         "kitchen": "ORDER UP",
         "passback": "PASS IT BACK",
         "spacebus": "SPACE BUS",
+        "readroom": "READ THE ROOM",
+        "due": "DUE AT 11:59",
+        "snitch": "SNITCH",
+        "firealarm": "FIRE ALARM",
+        "ontrial": "ON TRIAL",
+        "wrongstop": "WRONG STOP",
+        "noise": "NOISE COMPLAINT",
         "ground": "COMMON GROUND",
     ]
     /// The campuses a visitor can look at.

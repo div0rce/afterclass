@@ -1,0 +1,4 @@
+# Seven more games for a pregame room (asked for Jan 1): their screens and endings, and with more than three
+# games on the lobby's start keys stand two to a row. Off as they ship, no page changes.
+/party
+/party/*

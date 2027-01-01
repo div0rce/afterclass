@@ -1,0 +1,183 @@
+/* apps/web — Read the Room (rr-*, docs/READ_THE_ROOM.md). The phone is two flat colours and the edge between
+   them is the answer. */
+
+.rr {
+  --wall: #43315f;
+  --pop: var(--ticket);
+  --upper: #ff8f6b;
+  --lower: #5fd0c5;
+
+  grid-template-rows: 60px minmax(0, 1fr) 84px;
+}
+
+.rr-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px 8px 64px;
+}
+
+.rr-on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rr-on .gk-name {
+  font-size: 1rem;
+  line-height: 20px;
+}
+
+.rr-field {
+  position: relative;
+  margin: 0 8px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(var(--upper) 0 var(--split), var(--ink) var(--split) calc(var(--split) + 4px), var(--lower) calc(var(--split) + 4px));
+  color: var(--ink);
+}
+
+.rr-field[data-live='true'] {
+  cursor: grab;
+}
+
+.rr-end {
+  position: absolute;
+  right: 20px;
+  left: 20px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.5rem, 7.6vw, 2.25rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-align: left;
+  text-transform: uppercase;
+  text-wrap: balance;
+  pointer-events: none;
+}
+
+.rr-end[data-end='top'] {
+  top: 20px;
+}
+
+.rr-end[data-end='bottom'] {
+  bottom: 20px;
+  text-align: right;
+}
+
+.rr-me {
+  position: absolute;
+  top: clamp(36px, var(--split), calc(100% - 36px));
+  right: 16px;
+  display: grid;
+  padding: 4px;
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--ink);
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+.rr-drop {
+  position: absolute;
+  top: clamp(24px, var(--y), calc(100% - 24px));
+  left: calc(20px + var(--x) * (100% - 200px));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  translate: 0 -50%;
+  animation: rr-land 420ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  animation-delay: calc(var(--i) * 60ms);
+}
+
+.rr-drop .ac-avatar,
+.rr-drop .gk-noface {
+  outline: 3px solid var(--ink);
+}
+
+.rr-drop b {
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--ticket);
+  font-size: 1rem;
+  line-height: 24px;
+}
+
+.rr[data-phase='show'] .rr-end {
+  opacity: 0.35;
+}
+
+.rr-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px;
+}
+
+.rr-foot .gk-key:last-of-type {
+  flex: 1;
+}
+
+.rr-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: var(--paper);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.rr-over {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  width: 100%;
+}
+
+.rr-pair {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 360px);
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--deck);
+  text-align: left;
+}
+
+.rr-pair > span {
+  display: flex;
+}
+
+.rr-pair .ac-avatar + .ac-avatar {
+  margin-left: -8px;
+}
+
+.rr-pair p {
+  min-width: 0;
+  margin: 0;
+}
+
+@keyframes rr-land {
+  from {
+    transform: translateY(-60vh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rr-drop {
+    animation: none;
+  }
+}

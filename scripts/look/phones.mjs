@@ -4,19 +4,19 @@
 // the real server gives these states is walked by scripts/e2e-phones.mjs.
 import { LOOK } from './seed.mjs';
 
-const CODE = 'ZZZZ';
-const NOW = Date.UTC(2027, 0, 8, 2);
+export const CODE = 'ZZZZ';
+export const NOW = Date.UTC(2027, 0, 8, 2);
 const WIDE = 1000;
 const TALL = 1500;
-const LONG = 'W'.repeat(24);
-const PEOPLE = ['lookactive', LONG, 'lookpal', 'lookmate', 'lookfive', 'looksix', 'lookseven', 'lookeight'];
+export const LONG = 'W'.repeat(24);
+export const PEOPLE = ['lookactive', LONG, 'lookpal', 'lookmate', 'lookfive', 'looksix', 'lookseven', 'lookeight', 'looknine', 'lookten', 'lookeleven', 'looktwelve'];
 const member = (handle) => ({ handle, card: { handle, look: LOOK }, host: handle === 'lookactive', here: true, playing: true });
 
-const room = (count, id, view, more = {}) => ({
+export const room = (count, id, view, more = {}) => ({
   code: CODE, seq: NOW, now: NOW, you: { handle: 'lookactive', host: true, playing: view?.you !== null }, members: PEOPLE.slice(0, count).map(member), room: 12,
   games: [{ id: 'passback', minPlayers: 4, maxPlayers: 8 }, { id: 'spacebus', minPlayers: 2, maxPlayers: 8 }], game: view ? { id, n: 1, deadline: null, view } : null, last: null, ...more,
 });
-const after = (count, gameId, together, ending) => room(count, gameId, null, { last: { gameId, n: 1, together, ending, results: PEOPLE.slice(0, count).map((handle) => ({ handle, score: 2, place: 1 })) } });
+export const after = (count, gameId, together, ending) => room(count, gameId, null, { last: { gameId, n: 1, together, ending, results: PEOPLE.slice(0, count).map((handle) => ({ handle, score: 2, place: 1 })) } });
 
 // ---- Pass It Back --------------------------------------------------------------------------------------
 const QUESTIONS = ['How many sides does a hexagon have?', 'What is 12 times 12?', 'Which planet is the biggest?', 'What does DNA stand for?', 'What is the capital of Australia?', 'Who wrote Beloved?', 'What is the derivative of x squared?', 'What year did the Berlin Wall fall?', 'Solve for x: 3x + 7 = 22.', 'What is the powerhouse of the cell?'];
@@ -79,7 +79,7 @@ const spacebusEnds = [
   ['a tie', () => after(2, 'spacebus', false, { points: [3, 3], pilots: [pilot('lookactive', 0, 3), pilot(LONG, 1, 3)] })],
 ];
 
-const flow = (game, drawn, screens, more) => ({
+export const flow = (game, drawn, screens, more) => ({
   path: `/party/${CODE}`,
   as: 'active',
   async walk({ page, settle, shoot }) {

@@ -24,6 +24,7 @@ describe('the default write budget', () => {
       expect(refused.statusCode).toBe(429);
       expect(refused.json()).toMatchObject({ error: { code: 'RATE_LIMITED' } });
       expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+      expect(refused.json().error.message).toMatch(/^Too many tries\. Try again in (a|\d+) (second|minute)s?\.$/);
     } finally {
       await app.close();
     }

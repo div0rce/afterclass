@@ -8,6 +8,7 @@ import './spacebus.css';
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactElement } from 'react';
 import { party, tenant } from '@quad/core';
 import { getTenantBySlug } from '@quad/config';
+import { Name } from './party-name';
 import { feel } from './feed-juice';
 import { left, useServerClock } from './passback-clock';
 import { usePlayer } from './player';
@@ -307,7 +308,7 @@ export function SpacebusScreen({ room, move: send }: { readonly room: Room; read
               {view.pilots.slice(0, view.sky.windows).map((p, i) => (
                 <li key={p ?? i} data-team={view.sky.buses[i]?.team} data-you={i === you}>
                   <span className="spb-phone" />
-                  <span className="spb-name">{i === you ? 'you' : p === null ? 'Computer' : `@${p}`}</span>
+                  <span className="spb-name"><Name of={i === you ? 'you' : p === null ? 'Computer' : `@${p}`} /></span>
                 </li>
               ))}
             </ol>
@@ -343,7 +344,7 @@ export function SpacebusEnding({ last }: { readonly last: NonNullable<Room['last
                 .filter((p) => p.team === t)
                 .map((p, i) => (
                   <li key={p.handle ?? `computer-${i}`}>
-                    <span className="spb-name">{p.handle === null ? 'Computer' : `@${p.handle}`}</span>
+                    <span className="spb-name"><Name of={p.handle === null ? 'Computer' : `@${p.handle}`} /></span>
                     <span>{p.knockouts}</span>
                   </li>
                 ))}

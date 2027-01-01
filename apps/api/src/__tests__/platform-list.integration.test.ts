@@ -159,7 +159,9 @@ describe('a member at their own door', () => {
     const [ana, ben] = [await signIn(world, 'ana'), await signIn(world, 'ben')];
     const id = await house(ana);
     let heardWrong = 0;
-    for (let round = 0; round < 12; round++) {
+    // A hint is wrong one time in three and the dice are the server's, so this plays on until one was, up to the 30 runs a
+    // minute a player may start: twelve rounds alone all hear the truth about once in 130 runs.
+    for (let round = 0; round < 12 || (heardWrong === 0 && round < 30); round++) {
       await door(ana);
       const run = (await begin(ben, id)).body;
       expect(run).toMatchObject({ phase: 'door', guard: null });

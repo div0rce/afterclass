@@ -30,6 +30,7 @@ import { householdEnabled } from '@quad/config/games';
 import type { CardRow, HouseholdRows, HouseholdTurnRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, packed, param, requireAccount, toCard } from './http.js';
+import { openRoom } from './room.js';
 import { campusPlace, campusZone } from './streaks.js';
 
 export const HOUSEHOLD_METRIC = 'household';
@@ -372,8 +373,12 @@ export function makeHouseholdRoutes(platform: Platform): FastifyPluginAsync {
     async function shared(account: Who): Promise<rules.SharedRoom | null> {
       const now = platform.now();
       const today = todayOf(account);
-      const [at, rows, held] = await Promise.all([home.pieces(account.userId), home.read(account.userId, today), repo.rooms.holdings(account.userId)]);
+      const [at, rows] = await Promise.all([home.pieces(account.userId), home.read(account.userId, today)]);
       if (!at || !rows) return null;
+      // Everybody has the starter pieces to bring, also a roommate who has never been to their own room.
+      // Without the catalog there is nothing to hand out, and the shared room opens all the same.
+      await openRoom(platform, account).catch((err: unknown) => platform.warn('a roommate got no starter pieces', err));
+      const held = await repo.rooms.holdings(account.userId);
       const cards = await repo.accounts.cards(at.members);
       const handle = (id: string): string => cards.get(id)?.handle ?? '';
       const toItem = (i: { id: string; kind: string; name: string; rarity: string; art: unknown }, id = i.id): roomRules.RoomItem => ({ id, kind: i.kind as art.ItemKind, name: i.name, rarity: i.rarity, art: i.art as art.ItemArt, ...roomRules.footprint(i.art as art.ItemArt) });

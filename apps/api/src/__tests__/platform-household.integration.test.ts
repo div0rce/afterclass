@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { household as rules } from '@quad/core';
-import { ROOM_CATALOG } from '../platform/catalog-room.js';
+import { ROOM_CATALOG, STARTER } from '../platform/catalog-room.js';
 import { UCompute } from '../services/ucompute.js';
 import { PHONE_PHOTO, TELLTALES } from './chore-photo.js';
 import { PLATFORM_HOST, TENANT_ID, call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, type Player, type World } from './harness.js';
@@ -469,6 +469,13 @@ describe('the shared room', () => {
     expect(both.body.people.map((p) => p.handle)).toEqual(['ana', 'ben']);
     const spot = both.body.standing[0]!;
     expect((await put(ben, FERN, { surface: spot.surface, x: spot.x, y: spot.y })).body.error?.details?.reason).toBe('taken');
+  });
+
+  it('gives a roommate who never opened their own room the starter pieces to bring', async () => {
+    await prisma.inventoryItem.deleteMany({ where: { userId: ben.userId } });
+    expect(await prisma.room.count({ where: { userId: ben.userId } })).toBe(0);
+    expect((await room(ben)).mine.map((i) => i.id).sort()).toEqual([...STARTER.grant].sort());
+    expect((await put(ben, 'fur_twin_xl')).status).toBe(200);
   });
 
   it('lets each move only their own things, and those leave with them', async () => {

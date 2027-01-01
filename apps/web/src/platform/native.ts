@@ -188,3 +188,13 @@ export async function turnRemindOff(): Promise<void> {
 export const WAKE = 'afterclass:wake';
 /** Said by the app on `window`: a second tap on the tab that is up, so go back to the top. */
 export const TOP = 'afterclass:top';
+
+/** What a buzz in the middle of a night says. It is the same on every phone, and gives nothing away to whoever reads it over a shoulder. */
+export const BUZZ_SAYS: Pick<push.PushMessage, 'title' | 'body'> = { title: 'Afterclass', body: 'Something new in the room.' };
+
+/**
+ * Hold a buzz on this phone for each of these moments (ms since 1970), replacing any held before; none
+ * clears them. It is how a game that goes on with phones in pockets reaches a locked one (docs/SNITCH.md §4).
+ * False outside the app, and in an app too old to know how.
+ */
+export const holdBuzzes = async (at: readonly number[]): Promise<boolean> => (await ask({ do: 'buzzes', at: [...at], ...BUZZ_SAYS, path: typeof window === 'undefined' ? '/party' : window.location.pathname })) === true;

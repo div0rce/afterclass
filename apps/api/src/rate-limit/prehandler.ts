@@ -27,6 +27,12 @@ export function isRateLimit(handler: unknown): boolean {
   return typeof handler === 'function' && made.has(handler);
 }
 
+/** How long until the budget is back, in words a player reads. Never shorter than it is. */
+export function waitWords(sec: number): string {
+  const [n, unit] = sec < 60 ? [Math.max(1, Math.ceil(sec)), 'second'] : sec <= 3540 ? [Math.ceil(sec / 60), 'minute'] : [Math.ceil(sec / 3600), 'hour'];
+  return n === 1 ? (unit === 'hour' ? 'an hour' : `a ${unit}`) : `${n} ${unit}s`;
+}
+
 export function makeRateLimit(limiter: RateLimiter, opts: RateLimitOptions) {
   const handler = async function rateLimit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const { by } = opts;
@@ -48,7 +54,7 @@ export function makeRateLimit(limiter: RateLimiter, opts: RateLimitOptions) {
     if (!result.allowed) {
       void reply.header('Retry-After', String(result.resetSec));
       const body: dto.ErrorResponse = {
-        error: { code: 'RATE_LIMITED', message: 'Too many requests — slow down.', requestId: request.id },
+        error: { code: 'RATE_LIMITED', message: `Too many tries. Try again in ${waitWords(result.resetSec)}.`, requestId: request.id },
       };
       await reply.status(429).send(body);
     }

@@ -49,7 +49,7 @@ The amounts are `household` in the reward table (`apps/api/src/platform/rewards.
 
 One room for everybody, drawn by the dorm room's own code ([ROOM.md](ROOM.md)). Up to eight characters stand in it, apart from each other, clear of the furniture.
 
-- Each person puts in what they own. Only they can move it or take it out. A piece can stand here and in its owner's own room.
+- Each person puts in what they own. The first visit here also opens their own room if they never have, so the starter pieces are there to bring. Only they can move it or take it out. A piece can stand here and in its owner's own room.
 - The last floor or wallpaper laid is the one that shows.
 - A piece put up for sale leaves the room. So does everything of somebody who moves out.
 - Dust (§3.6) and shine (§3.7) are drawn over it.
