@@ -7,13 +7,16 @@
 #   pull-backup.sh status             what is here
 #   pull-backup.sh restore <copy> <new file>   decrypt one, checked, to hand to pg_restore
 #   pull-backup.sh install | uninstall          the launchd job (uninstall leaves the copies)
-# Settings, in <folder>/settings: SSH_HOST, a host in ~/.ssh/config that reaches the operator host
-# without a question; READY, optionally, a command that fails when a sign-in is needed first.
+# Settings, in <folder>/settings: SSH_HOST, a host that reaches the operator host without a question,
+# named in <folder>/ssh_config or, without that file, in ~/.ssh/config; READY, optionally, a command
+# that fails when a sign-in is needed first (`cloudflared access token` exits 0 either way: read what
+# it prints).
 set -euo pipefail
 umask 077
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" # launchd gives a short one, and the way to the host may need cloudflared
 D="${AFTERCLASS_BACKUP_DIR:-$HOME/Library/Application Support/Afterclass Backups}"
 KEEP=2                 # copies that stay
+MAX_DAYS=20            # and none older than this once a new one is here: the privacy page says about three weeks
 EVERY_HOURS=44         # under two days, so a check that comes a little early still counts
 MAX_MB=50              # the folder never grows past this
 STALE_DAYS=6           # say something when the newest copy is older
@@ -60,7 +63,11 @@ settings() {
   . "$D/settings"
   [ -n "${SSH_HOST:-}" ] || fail "SSH_HOST is not set"
 }
-host() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$SSH_HOST" "$1" < /dev/null; }
+host() {
+  local config=()
+  [ ! -f "$D/ssh_config" ] || config=(-F "$D/ssh_config")
+  ssh ${config[@]+"${config[@]}"} -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 "$SSH_HOST" "$1" < /dev/null
+}
 
 run() {
   settings
@@ -88,8 +95,12 @@ run() {
   [ "$(crypt -d -in "$part" 2> /dev/null | sha)" = "$sum" ] || fail "the copy does not read back"
   echo "$sum" > "$out.sha256"
   mv "$part" "$out"
-  # Older copies go only after a good new one.
-  copies | awk -v keep="$KEEP" '{ f[NR] = $0 } END { for (i = 1; i <= NR - keep; i++) print f[i] }' | while IFS= read -r old; do rm -f "$old" "$old.sha256"; done
+  # Older copies go only after a good new one: while the host is gone they may be all there is.
+  local old left; left=$(copies | wc -l)
+  copies | while IFS= read -r old; do
+    if [ "$old" != "$out" ] && { [ "$left" -gt "$KEEP" ] || [ "$(age_hours "$old")" -ge $((MAX_DAYS * 24)) ]; }; then rm -f "$old" "$old.sha256"; fi
+    left=$((left - 1))
+  done
   say "copied $name ($((size / 1024)) KB); $(copies | wc -l | tr -d ' ') kept"
 }
 

@@ -10,7 +10,8 @@ D="$AFTERCLASS_BACKUP_DIR" H="$T/host/quad/backups"
 mkdir -p "$D" "$H" "$T/stub"; : > "$LOG"
 stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" > "$T/stub/$1"; chmod +x "$T/stub/$1"; }
 # ssh runs the command as the host would, from the host's home. An "answer" file replaces what it says.
-stub ssh '[ ! -f "'"$T"'/away" ] || exit 255
+stub ssh 'echo "ssh $*" >> "$LOG"
+[ ! -f "'"$T"'/away" ] || exit 255
 if [ -f "'"$T"'/answer" ]; then cat "'"$T"'/answer"; exit 0; fi
 export HOME="'"$T"'/host"
 case "${*: -1}" in cat*) if [ -f "'"$T"'/cut" ]; then bash -c "${*: -1}" | head -c 1000; exit 0; fi ;; esac
@@ -45,6 +46,7 @@ is "the key is not in the folder or the job" "$(grep -rlF "$key" "$HOME" | wc -l
 
 run run
 is "the first run copies" "$rc $(kept)" "0 quad-20270101-033000 "
+is "asking nothing and trusting only a host it knows" "$(grep '^ssh' "$LOG" | grep -vc 'BatchMode=yes -o StrictHostKeyChecking=yes' || true)" 0
 c="$D/quad-20270101-033000.dump.enc"
 is "the copy cannot be read as it is" "$(grep -c 'PGDMP\|player@' "$c" || true)" 0
 is "nor opened by another user" "$(stat -c %a "$c" 2> /dev/null || stat -f %Lp "$c")" 600
@@ -57,7 +59,8 @@ dump 20270102-033000; age "$c" 20; run run
 is "a day later there is nothing to do" "$rc $(kept)" "0 quad-20270101-033000 "
 age "$c" 47; run run
 is "on the second day it copies" "$rc $(kept)" "0 quad-20270101-033000 quad-20270102-033000 "
-dump 20270104-033000; run run --now
+dump 20270104-033000; touch "$D/ssh_config"; run run --now
+is "its own ssh file is used when there is one" "$(grep -c "^ssh -F $D/ssh_config " "$LOG")" 2
 is "only the newest two stay" "$rc $(kept)" "0 quad-20270102-033000 quad-20270104-033000 "
 is "with their checksums and nothing half done" "$(count '*.sha256') $(count unfinished) $(count .lock)" "2 0 0"
 before=$(kept)
@@ -80,6 +83,12 @@ echo "quad-20270106-033000.dump 40000000 $zero" > "$T/answer"; run run --now; mv
 is "a dump too big for the space is refused" "$rc $(says 'no longer fit') $(kept)" "1 1 $before"
 printf 'SSH_HOST=home\nREADY=false\n' > "$D/settings"; run run --now
 is "a sign-in that is needed is not asked for" "$rc $(says 'needs a sign-in')" "1 1"
+
+echo 'SSH_HOST=home' > "$D/settings"; for n in $before; do age "$D/$n.dump.enc" 720; done; touch "$T/away"; run run; mv "$T/away" "$T/away.off"
+is "a month without the host keeps the old copies" "$rc $(kept)" "1 $before"
+run run
+is "and the first good one after it removes what is past three weeks" "$rc $(kept)" "0 quad-20270106-033000 "
+before=$(kept)
 
 run uninstall
 is "uninstall stops the job and keeps the copies" "$(find "$HOME/Library/LaunchAgents" -name '*.plist' | wc -l | tr -d ' ') $(kept)" "0 $before"
