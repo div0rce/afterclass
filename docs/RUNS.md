@@ -4,7 +4,7 @@ A solo run is a game one player plays alone, in about a minute, for a score othe
 
 Each game stays behind its registry entry (`cadence: 'arcade'` in `packages/config/src/platform.ts`). The entry has no `enabled`, so a game is off until an operator turns it on in `AFTERCLASS_GAMES_FILE` (`{ "bus": { "enabled": true } }`). Off, its page says so and its routes refuse.
 
-**Related:** ADR-0048, `MOMENTS.md`, `LEADERBOARDS.md`, `SECURITY.md`
+**Related:** ADR-0048, ADR-0060 (upgrades), `MOMENTS.md`, `LEADERBOARDS.md`, `SECURITY.md`
 **Code:**
 - `packages/core/src/runs/index.ts`: the clock, the dice, the log, the replay and the verdict. Pure.
 - `packages/core/src/<game>/index.ts`: one game's rules, as `runs.RunRules`. Pure.
@@ -61,6 +61,8 @@ No tickets are paid for a score, and a result never leads to a shop.
 - The log is dropped after seven days. The score stays while the account does, because the boards are read from these rows.
 - Deleting an account deletes its rows.
 
+`solo_progress`: one row for each player and game with a shop: what they earned, the upgrades they hold and how far they got (§8).
+
 ## 7. Adding a solo game
 
 1. Write its rules in `packages/core/src/<game>/` as `runs.RunRules`, with tests that pin its numbers and replay a hundred seeds to the same state. A change that scores an old log differently raises `version`.
@@ -68,3 +70,20 @@ No tickets are paid for a score, and a result never leads to a shop.
 3. Build its page on `run-client.ts`, and its picture on `toon.ts` if it is drawn in three.js.
 4. Add it to `apps/api/src/__tests__/platform-runs.integration.test.ts`, to `scripts/e2e-games.json`, and to the look check.
 5. A game for adults also says `adults: true` in `GAMES`. That alone keeps it off the public arcade, the boards, the feed, profiles and the iPhone app for everybody who has not said 18 or over, and every route in §1 and §2 refuses them (ADR-0050). Its cover goes in `adult-covers.tsx`, not `covers.tsx`, and its page is a door that loads the game as a file of its own. It stays out of `e2e-games.json`: its own walk and its look flows turn it on while they run.
+
+## 8. Upgrades
+
+A game can have a **shop**: upgrades a player earns by playing it (ADR-0060). It says so with `shop` in its `RunRules`: each upgrade with the price of every level, what a finished run brought in, and how far it got. Then it has two kinds of run.
+
+| | Plain | Kit |
+|---|---|---|
+| The player brings | nothing | the upgrades they hold |
+| The seed | one a campus a day, the same for everybody | its own |
+| Boards, today's five and "beat this" cards | yes | never |
+| Earns | nothing | what the game's `earned` says |
+
+- **The server says what a run was played with.** It reads the upgrades when it deals the run and keeps a copy on it, and the replay uses that copy. A page never says what it owns, and an upgrade bought halfway changes the next run.
+- **What is left to spend is not stored.** It is what was earned less the price of what is held, so the two cannot drift. What a run earned is added in the same transaction that finishes it, so a run pays once.
+- **Nothing here is ever sold.** Tickets, money, an ad or a friend buy no upgrade, no coin and no extra run, and no reward is random.
+- A day's seed is signed with the site's secret, so nobody can work out tomorrow's from this code.
+- A visitor can play both kinds as practice. Nothing is kept.

@@ -32,6 +32,8 @@ The first word of a name says what picks it: `next` is the homepage card (the br
 | `fixed.daily` | One game a day that ends at midnight, and a push when it settles | No | No | Same as anyone | Settings, or the link in it |
 | `fixed.rival` | Tells you somebody passed you | No | Yes | Same as anyone | Settings, or the link in it |
 | `fixed.crew` | A crew’s weekly challenge | No | No | Same as anyone | Pass it by |
+| `fixed.gear` | Upgrades for a solo game, earned by playing it and never sold | No | Yes | Same as anyone | Pass it by |
+| `fixed.today` | One run a day of a solo game, the same for the whole campus | No | No | Same as anyone | Pass it by |
 | `fixed.invite` | Tickets for a friend who joins and plays | No | No | Same as anyone | Pass it by |
 | `fixed.drop` | A limited item to scan at a place, with the stock that is left | No | No | Same as anyone | Pass it by |
 | `fixed.text` | A text, only to a player who asked for texts | No | Yes | Same as anyone | Settings, or the link in it |
@@ -69,4 +71,4 @@ Write its entry first. If a ban catches it, it is not built: changing a ban take
 
 ## Document Control
 
-- **Path:** `docs/HOOKS.md` · **Owner:** product owner · **Linked:** ADR-0015, ADR-0023, ADR-0045, ADR-0046, ADR-0039, ADR-0044, `NON_GOALS.md`
+- **Path:** `docs/HOOKS.md` · **Owner:** product owner · **Linked:** ADR-0015, ADR-0023, ADR-0045, ADR-0046, ADR-0039, ADR-0044, ADR-0060, `NON_GOALS.md`

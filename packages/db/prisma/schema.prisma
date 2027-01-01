@@ -277,6 +277,7 @@ model User {
   duelSeatsA        DuelMatch[]          @relation("duelSeatA")
   duelSeatsB        DuelMatch[]          @relation("duelSeatB")
   soloRuns          SoloRun[]
+  soloProgress SoloProgress[]
   groundLife        GroundLife?
   groundSeatsA      GroundCamp[]         @relation("groundSeatA")
   groundSeatsB      GroundCamp[]         @relation("groundSeatB")
@@ -3336,6 +3337,9 @@ model SoloRun {
   score    Int?
   ticks    Int?
   log      Json?
+  // plain: nothing brought, and ranked. kit: with what the player had earned when it was dealt (ADR-0060).
+  kind     String    @default("plain")
+  kit      Json?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -3344,6 +3348,21 @@ model SoloRun {
   @@index([userId, game, score])
   @@index([beganAt])
   @@map("solo_runs")
+}
+
+// What a player has earned in one solo game and the upgrades they hold in it (ADR-0060). What they
+// have left is worked out from the two, so no balance is stored.
+model SoloProgress {
+  userId String @map("user_id")
+  game   String
+  earned Int    @default(0)
+  kit    Json   @default("{}")
+  reach  Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, game])
+  @@map("solo_progress")
 }
 
 // Party rooms (docs/PARTY.md): several phones in one place join one room by its code. A room's truth

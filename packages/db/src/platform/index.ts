@@ -186,7 +186,7 @@ export type { ProofActRow, ProofRepository, ProofRow } from './proof.js';
 export type { MoneyRepository } from './money.js';
 export type { BrainRepository } from './brain.js';
 export { brain as brainStore } from './brain.js';
-export type { RunsRepository, SoloDeal } from './runs.js';
+export type { RunsRepository, SoloDeal, SoloGear } from './runs.js';
 export type { DuelFinished, DuelStanding, DuelsRepository } from './duels.js';
 export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';
 export { layoutOf } from './rooms.js';

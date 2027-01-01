@@ -27,6 +27,9 @@ export interface RunOptions {
 export class Solo<S> {
   phase: RunPhase = 'idle';
   state: S | null = null;
+  /** What kind of run is on, or was asked for last, and what the player brought to it. */
+  kind: runs.RunKind = 'plain';
+  kit: runs.Kit = {};
   /** The run on screen counts for nothing. */
   practice = false;
   /** What the server said of the finished run. Null in practice, and until it answers. */
@@ -51,11 +54,16 @@ export class Solo<S> {
     return this.opts.send ? this.opts.send<T>(path, body) : api<T>('POST', path, body);
   }
 
-  /** Ask for a run. It starts when `go` is called, so the page can count the player in. */
-  async play(): Promise<boolean> {
+  /**
+   * Ask for a run. `kind` matters only in a game with a shop. `kit` is what a visitor's practice run brings:
+   * the server says what a counted one does. It starts when the answer lands.
+   */
+  async play(kind: runs.RunKind = 'plain', kit: runs.Kit = {}): Promise<boolean> {
     if (this.phase === 'dealing' || this.phase === 'playing' || this.phase === 'sending') return false;
     const turn = (this.turn += 1);
     this.practice = !this.opts.counts();
+    this.kind = kind;
+    this.kit = kit;
     this.done = null;
     this.problem = '';
     this.unsent = false;
@@ -63,7 +71,7 @@ export class Solo<S> {
     if (!this.practice) {
       this.phase = 'dealing';
       this.opts.onChange();
-      const { data, message } = await this.post<runs.RunDeal>(`/api/v1/runs/${this.rules.id}`, {});
+      const { data, message } = await this.post<runs.RunDeal>(`/api/v1/runs/${this.rules.id}`, { kind });
       if (turn !== this.turn) return false;
       if (!data || data.version !== this.rules.version) {
         this.phase = 'idle';
@@ -73,8 +81,9 @@ export class Solo<S> {
       }
       this.id = data.id;
       seed = data.seed;
+      this.kit = data.kit;
     }
-    this.state = this.rules.start(seed);
+    this.state = this.rules.start(seed, this.kit);
     this.log = [];
     this.ticks = 0;
     this.owed = 0;

@@ -99,6 +99,8 @@ export const FIXED_HOOKS = {
   daily: { ...PLAY, does: 'One game a day that ends at midnight, and a push when it settles', personal: false, stop: 'setting', proof: `${API}daily.integration.test.ts` },
   rival: { ...PLAY, does: 'Tells you somebody passed you', stop: 'setting', proof: `${API}rivals.integration.test.ts` },
   crew: { ...PLAY, does: 'A crew’s weekly challenge', personal: false, prize: 'cosmetic', proof: `${API}guild-weeks.integration.test.ts` },
+  gear: { ...PLAY, does: 'Upgrades for a solo game, earned by playing it and never sold', prize: 'power', proof: `${API}gear.integration.test.ts` },
+  today: { ...PLAY, does: 'One run a day of a solo game, the same for the whole campus', personal: false, proof: `${API}gear.integration.test.ts` },
   invite: { ...PLAY, does: 'Tickets for a friend who joins and plays', personal: false, prize: 'cosmetic', proof: `${API}invites.integration.test.ts` },
   drop: { ...PLAY, does: 'A limited item to scan at a place, with the stock that is left', personal: false, prize: 'cosmetic', proof: `${API}drops.integration.test.ts` },
   text: { ...PLAY, does: 'A text, only to a player who asked for texts', stop: 'setting', proof: `${API}texts.integration.test.ts` },
