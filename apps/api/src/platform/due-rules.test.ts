@@ -100,6 +100,21 @@ describe('Due at 11:59', () => {
     expect(now.phase).toBe('grade');
   });
 
+  it('takes no paper that missed its moment, whoever goes dark or leaves before the room catches up', () => {
+    const at = T0 + 1_000;
+    let pressing = sendAll(working(5), T0);
+    for (const p of ['p0', 'p1', 'p2', 'p3']) pressing = say(pressing, p, { t: 'submit' }, at);
+    const members = people(5).map((userId) => ({ userId, joinedAt: 0 }));
+    const room: party.RoomState = { hostId: 'p0', members, barred: [], last: null, played: 0, game: { id: 'due', n: 1, players: people(5), state: pressing } };
+    const after = (cmd: party.RoomCmd): S => party.apply(room, cmd, party.GAMES).state.game!.state as S;
+    for (const gone of [(t: number): party.RoomCmd => ({ t: 'here', here: ['p0', 'p1', 'p2', 'p3'], at: t }), (t: number): party.RoomCmd => ({ t: 'leave', userId: 'p4', at: t })]) {
+      const late = after(gone(at + d.TOGETHER_MS));
+      expect([late.grades, late.misses]).toEqual([[], 1]);
+      // In time the same thing hands it in: everybody left has pressed.
+      expect(after(gone(at + d.TOGETHER_MS - 1)).phase).toBe('grade');
+    }
+  });
+
   it('grades by the clock that is left, and an F is not the end of the semester', () => {
     expect([60, 50, 49, 35, 20, 10, 1, 0].map((left) => d.gradeFor(left, 100))).toEqual(['A', 'A', 'B+', 'B+', 'B', 'C', 'D', 'F']);
     expect(d.gpa(['A', 'B+', 'F'])).toBe(2.5);

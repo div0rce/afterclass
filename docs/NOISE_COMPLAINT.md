@@ -9,7 +9,7 @@ It has a switch of its own: `{ "party": { "enabled": true }, "noise": { "enabled
 ## 1. A round
 
 1. 5 seconds to get ready, then 15 of the beat, which starts at the same moment on every phone. It is eight steps long with 3 to 5 taps in it, and each round is a little faster.
-2. **One phone has no beat.** Its drum looks as busy as the others, so a look at the screen says nothing, and it says so in words only its owner is close enough to read.
+2. **One phone has no beat.** Its drum is as busy as the others, and every phone's drum is turned its own way, so a different pattern is normal and a look across the table says nothing. It says so in words only its owner is close enough to read.
 3. 15 seconds to vote. The faker is caught when more people name them than name anybody else.
 4. A faker who is caught has 12 seconds to pick the real beat out of four.
 5. Everybody fakes once.
@@ -25,7 +25,7 @@ Getting away with it is 3. Caught, but knew the beat: 2. Naming the faker is 1. 
 ## 4. The screen
 
 1. The steps light up in time on the server's clock, so phones side by side agree.
-2. The page makes no sound of its own: the table is the drum.
+2. The page makes no sound while people drum: the table is the drum. Only the faker's four beats, after they are caught, can be played out loud.
 3. With reduced motion the step that is on is still marked, without moving.
 
 ## 5. When somebody drops

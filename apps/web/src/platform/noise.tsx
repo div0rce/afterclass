@@ -1,8 +1,8 @@
 'use client';
 
 // apps/web — Noise Complaint in a party room (docs/NOISE_COMPLAINT.md): one drum on every phone, turning at the
-// same time off the server's clock. The faker's drum turns and lights like the others and shows no beat, so a
-// look across the table says nothing.
+// same time off the server's clock. Each phone's drum is turned its own way, so no two look alike and the faker's,
+// which shows a made-up beat, is not the odd one out.
 import './noise.css';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { party } from '@quad/core';
@@ -21,21 +21,24 @@ export const stepAt = (now: number, downbeat: number, step: number): number | nu
 
 /**
  * What is drawn on a faker's drum: as many pegs as on a real one, one of them on the first step as a real one
- * always has, and the same all round, so a look across the table tells nobody anything.
+ * always has.
  */
 export const dummy = (count: number, round: number): number[] => [0, ...Array.from({ length: count - 1 }, (_, i) => ((i * 3 + round * 5) % (STEPS - 1)) + 1)];
 
+/** How far a phone's drum is turned. Side by side no two line up, so a drum that looks different gives nobody away. */
+export const turnOf = (seat: number, round: number): number => (seat * 3 + round) % STEPS;
+
 const spot = (i: number, r: number): { x: number; y: number } => ({ x: 100 + r * Math.sin((i * 2 * Math.PI) / STEPS), y: 100 - r * Math.cos((i * 2 * Math.PI) / STEPS) });
 
-/** One beat as a drum seen from above: eight pegs round the rim, the big ones are where you hit it. */
-export function Drum({ hits, at, size }: { readonly hits: readonly number[]; readonly at: number | null; readonly size?: number }): ReactElement {
+/** One beat as a drum seen from above: eight pegs round the rim, the big ones are where you hit it. `turn` is the peg the first step sits on. */
+export function Drum({ hits, at, size, turn = 0 }: { readonly hits: readonly number[]; readonly at: number | null; readonly size?: number; readonly turn?: number }): ReactElement {
   return (
     <svg className="nc-drum" viewBox="0 0 200 200" aria-hidden="true" stroke="#0b0d1c" strokeWidth="5" {...(size ? { width: size, height: size } : {})}>
       <circle cx="106" cy="106" r="92" fill="#0b0d1c" stroke="none" />
       <circle cx="100" cy="100" r="92" fill="var(--rim, #d14b8f)" />
       <circle cx="100" cy="100" r="54" fill="#f7f4ea" />
       {Array.from({ length: STEPS }, (_, i) => {
-        const { x, y } = spot(i, 73);
+        const { x, y } = spot(i + turn, 73);
         const hit = hits.includes(i);
         const on = at !== null && at % STEPS === i;
         return <circle key={i} cx={x} cy={y} r={hit ? 15 : 6} fill={on ? '#f7f4ea' : hit ? '#ffd635' : '#7c2a58'} strokeWidth={hit ? 5 : 3} />;
@@ -67,7 +70,6 @@ function Playing({ room, view, you }: { readonly room: Room; readonly view: View
   const ready = view.phase === 'ready';
   const hit = (): void => {
     setDown((n) => n + 1);
-    play('turn');
     buzz('thud');
   };
   const taps = party.beat.tapsIn(view.round);
@@ -82,7 +84,7 @@ function Playing({ room, view, you }: { readonly room: Room; readonly view: View
         <p className="nc-part">{at === null ? 'Wait for it' : 'Everybody'}</p>
       )}
       <button type="button" className="nc-pad" data-hit={down % 2} disabled={ready} aria-label={you.fake ? 'Drum. You have no beat.' : `Drum. Hit it on ${(you.beat ?? []).map((b) => b + 1).join(', ')} of ${STEPS}.`} onPointerDown={hit} onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && hit()}>
-        <Drum hits={you.beat ?? dummy(taps, view.round)} at={at} />
+        <Drum hits={you.beat ?? dummy(taps, view.round)} at={at} turn={turnOf(you.seat, view.round)} />
       </button>
       <p className="gk-small">Round {view.round + 1}</p>
     </div>
