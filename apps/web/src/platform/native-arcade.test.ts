@@ -210,7 +210,7 @@ describe('the arcade in the iPhone app', () => {
 
   it('has the picture of every game it can be sent', () => {
     const drawings = JSON.parse(read('../../../ios/Afterclass/Drawings.json')) as Record<string, unknown>;
-    for (const cover of ['quad', 'rps', 'bracket', 'hunt', 'valentine', 'squirrels', 'list', 'encore', 'sixdegrees', 'outbreak', 'hitman', 'button']) {
+    for (const cover of ['quad', 'rps', 'bracket', 'hunt', 'valentine', 'squirrels', 'list', 'exam', 'encore', 'sixdegrees', 'outbreak', 'hitman', 'button']) {
       expect(coverOf(cover), cover).toBeDefined();
       expect(drawings[`cover.${cover}`], cover).toBeDefined();
       if (coverOf(cover)?.Stage) expect(drawings[`stage.${cover}`], `${cover}'s stage`).toBeDefined();

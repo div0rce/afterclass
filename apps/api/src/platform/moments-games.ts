@@ -7,6 +7,7 @@
 //   rps    replay   a bracket match from the point its winner was one round from out
 //   quad   turf     a ninth of the canvas one player holds; decided by what the reader paints
 //   bus        beat  a solo run's score (docs/RUNS.md); decided by the reader's next run
+//   exam       beat  the same, with a GPA as the score
 //   squirrels  beat  the fries a player had left when they won; decided by the reader's next match
 import { moments as rules, platform as contracts, quick, rps } from '@quad/core';
 import { campusOffers } from '@quad/config';

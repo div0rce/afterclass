@@ -6,7 +6,7 @@ import { Suspense, useEffect, useRef, useState, type CSSProperties, type ReactEl
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { listTenants } from '@quad/config';
-import type { platform } from '@quad/core';
+import { platform } from '@quad/core';
 import './scores.css';
 import { api, useApi } from './api';
 import { Avatar, ItemArt, Sprite } from './pixels';
@@ -70,7 +70,7 @@ function Who({ row }: { readonly row: platform.ScoreRow }): ReactElement | null 
 function Score({ row, unit }: { readonly row: platform.ScoreRow; readonly unit: string }): ReactElement {
   return (
     <span className="ac-score">
-      {count(row.score)}
+      {platform.scoreText(unit, row.score)}
       <span className="ac-sr">{` ${unit}`}</span>
     </span>
   );

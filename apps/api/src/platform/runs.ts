@@ -9,7 +9,7 @@
 // sooner than it takes to play. A run that failed the check is not stored and its deal stays out.
 import { randomInt } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import { bus, moments, platform as contracts, runs as rules } from '@quad/core';
+import { bus, exam, moments, platform as contracts, runs as rules } from '@quad/core';
 import { campusOffers, getTenantById } from '@quad/config';
 import { arcadeGameEnabled } from '@quad/config/games';
 import { body, fail, noStore, param, requireAccount, toCard } from './http.js';
@@ -25,6 +25,7 @@ type Rules = rules.RunRules<unknown>;
 export const RUN_RULES: Readonly<Record<string, Rules>> = {
   // Nothing here looks inside a game's state, so each game's own type ends here.
   bus: bus.RULES as unknown as Rules,
+  exam: exam.RULES as unknown as Rules,
 };
 
 /** Players on today's short board. */

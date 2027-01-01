@@ -604,6 +604,58 @@ function ButtonCover() {
   );
 }
 
+// ---- EYES DOWN: the sheet everybody knows, and somebody looking over the top of theirs.
+
+const SHEET = '#96f2d3';
+
+/** The one looking at somebody else's paper, as plain shapes: the cover and the game's shared-link card draw the same one. */
+export function peeker(): ReactElement {
+  return (
+    <>
+      <path d="M62 262C44 150 82 100 150 100C218 100 256 150 238 262Z" fill="#5b3620" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+      <path d="M76 300C66 196 88 150 150 150C212 150 234 196 224 300Z" fill="#e3ad7f" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+      <path d="M74 200C76 136 112 122 152 124C198 126 224 148 226 200C206 190 196 174 192 158C164 176 110 182 74 200Z" fill="#5b3620" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+      <path d="M90 196L134 204M210 196L166 204" fill="none" stroke={INK} strokeWidth="9" strokeLinecap="round" />
+      <ellipse cx="116" cy="232" rx="25" ry="21" fill="#fff" stroke={INK} strokeWidth="5" />
+      <ellipse cx="184" cy="232" rx="25" ry="21" fill="#fff" stroke={INK} strokeWidth="5" />
+      <g className="ac-x-eyes">
+        <circle cx="129" cy="233" r="11" fill={INK} />
+        <circle cx="197" cy="233" r="11" fill={INK} />
+      </g>
+      {/* One drop of sweat. */}
+      <path d="M82 222C74 236 70 242 70 249C70 263 92 263 92 249C92 242 88 234 82 222Z" fill="#fff" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+    </>
+  );
+}
+
+/** One row of the answer sheet: five bubbles, one of them filled in. */
+const answerRow = (y: number, filled: number): ReactElement => (
+  <g key={y} stroke="#2aa583" strokeWidth="5">
+    {[38, 94, 150, 206, 262].map((x, i) => (
+      <ellipse key={x} cx={x} cy={y} rx="20" ry="13" fill={i === filled ? INK : 'none'} {...(i === filled ? { stroke: INK } : {})} />
+    ))}
+  </g>
+);
+
+function ExamCover() {
+  return (
+    <Poster field={SHEET}>
+      {[96, 136, 176, 216, 256].map((y, i) => answerRow(y, [1, 4, 0, 3, 2][i] as number))}
+      {peeker()}
+      <path d="M30 270H270V420H30Z" fill={PAPER} stroke={INK} strokeWidth="6" strokeLinejoin="round" />
+      {[70, 94, 118, 176, 200, 224].map((x) => (
+        <rect key={x} x={x} y="252" width="22" height="42" rx="11" fill="#e3ad7f" stroke={INK} strokeWidth="5" />
+      ))}
+      <text className="ac-art-display" x="22" y="68" fontSize="64" fill={INK} textLength="256" lengthAdjust="spacingAndGlyphs">
+        EYES
+      </text>
+      <text className="ac-art-display" x="50" y="370" fontSize="54" fill={INK} textLength="200" lengthAdjust="spacingAndGlyphs">
+        DOWN
+      </text>
+    </Poster>
+  );
+}
+
 interface Cover {
   /** The game's signature color: its featured panel and the edge its cover shows on hover. */
   readonly color: string;
@@ -627,6 +679,7 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   valentine: { color: ROOMS.valentine.color, ink: ROOMS.valentine.ink, Art: ValentineCover },
   squirrels: { color: '#5cb646', ink: INK, Art: SquirrelsCover },
   list: { color: DOOR, ink: INK, Art: ListCover },
+  exam: { color: SHEET, ink: INK, Art: ExamCover },
 };
 
 /** A game for later: a cover and a name. Not in the registry, so it has no week, no page and no date. */

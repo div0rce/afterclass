@@ -5,7 +5,7 @@
 // This file is the whole contract. It is pure: the types every game fills in, the rule that turns
 // measured facts into the one line a card leads with, and the order one reader meets moments in.
 // A game never writes a line of its own, so a card can only say what a stored number says (ADR-0015).
-import type { PlayerCard } from '../platform/index.js';
+import { gpaText, type PlayerCard } from '../platform/index.js';
 
 /**
  * What the reader is asked to do.
@@ -217,6 +217,9 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
   },
   bus: {
     beat: { base: (c) => `@${c.owner.handle} caught the last bus with ${many(c.facts.score ?? 0, 'point', 'points')}.`, key: 'Beat it', poster: 'Shove' },
+  },
+  exam: {
+    beat: { base: (c) => `@${c.owner.handle} got a ${gpaText(c.facts.score ?? 0)} and learned nothing.`, key: 'Beat it', poster: 'Cheat' },
   },
 };
 

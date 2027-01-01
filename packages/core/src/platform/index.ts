@@ -726,6 +726,13 @@ export interface ScoreBoard {
   readonly public: boolean;
 }
 
+/** The unit of a board whose scores are hundredths of a grade point (docs/EYES_DOWN.md §4). */
+export const GPA_UNIT = 'GPA';
+/** 317 as "3.17". */
+export const gpaText = (score: number): string => `${Math.trunc(score / 100)}.${String(Math.trunc(score) % 100).padStart(2, '0')}`;
+/** A score as a player reads it: "1,240", or "3.17" on a board counted in GPA. */
+export const scoreText = (unit: string, score: number): string => (unit === GPA_UNIT ? gpaText(score) : score.toLocaleString('en-US'));
+
 /** GET /api/v1/scores/boards */
 export interface ScoreBoardsResponse {
   readonly boards: readonly ScoreBoard[];
