@@ -116,6 +116,30 @@ export const liftTheMouse = (page) => page.mouse.move(-10, -10);
  * comes under the mouse, and a strip scrolled sideways. Every look check starts with this, so none of these faults can
  * come back unseen.
  */
+async function tellWhy(browser, page, seen) {
+  console.log(`why: browser ${browser.version()} html ${await page.evaluate(() => JSON.stringify([document.body.innerHTML, document.documentElement.scrollHeight, [...document.querySelectorAll('*')].filter((e) => e.scrollTop || e.scrollLeft).map((e) => e.tagName)]))}`);
+  for (const n of [1, 2, 3]) {
+    const one = seen.find((each) => each.as === n);
+    if (one) console.log(`why: picture ${n} ${one.shot.toString('base64')}`);
+  }
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  const pattern = async (name, before) => {
+    const all = [];
+    for (let i = 0; i < 12; i += 1) {
+      await before();
+      const shot = (await page.screenshot()).toString('base64');
+      if (!all.includes(shot)) all.push(shot);
+      process.stdout.write(`${i === 0 ? `why: ${name}: ` : ' '}${all.indexOf(shot) + 1}`);
+      await sleep(20);
+    }
+    console.log('');
+  };
+  await pattern('as it is', () => still(page));
+  await pattern('without the strips', () => page.evaluate(stillTheClocks));
+  await pattern('only the strips', () => page.evaluate(holdTheStrips));
+  await pattern('nothing but the watch', () => undefined);
+  await pattern('strips, then a wait', async () => { await still(page); await sleep(100); });
+}
 export async function holdsStill(browser) {
   const page = await browser.newPage({ viewport: { width: 300, height: 200 } });
   try {
@@ -142,6 +166,7 @@ export async function holdsStill(browser) {
     // Stricter than the camera, which wants three the same in ten: a first picture taken while a busy machine is still
     // drawing the page is no fault (Jan 1), and a clock that ticks never gives five.
     const { steady } = await steadyShot(take, () => new Promise((done) => setTimeout(done, 20)), { same: 5 });
+    if (!steady) await tellWhy(browser, page, seen);
     if (!steady) throw new Error(`the look check cannot hold a ticking clock still: pictures ${seen.map((one) => one.as).join(' ')} (scripts/look/still.mjs)`);
     if ((await page.locator('button:hover').count()) > 0) throw new Error('the look check leaves the mouse on the page (scripts/look/still.mjs)');
     const said = await page.locator('time').allTextContents();
