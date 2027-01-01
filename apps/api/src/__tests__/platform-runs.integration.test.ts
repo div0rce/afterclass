@@ -29,6 +29,13 @@ async function play(p: Player, every = 14): Promise<{ id: string; score: number;
   return { id: body.id, score: state.banked, done: out.body };
 }
 
+/** How long a run lasts when the player never touches the phone. */
+function idle(seed: number): number {
+  const s = bus.start(seed);
+  while (s.phase !== 'over') bus.step(s);
+  return s.at;
+}
+
 beforeEach(async () => {
   await reset();
   await seedWorld();
@@ -141,6 +148,12 @@ describe('solo runs', () => {
     const [card] = await cards(cat);
     expect(card).toMatchObject({ type: 'beat', owner: { handle: 'ana' }, facts: { score: hers.score } });
     expect(await cards(ana)).toEqual([]);
+    // A worse run the same day is counted and changes nothing for anybody else.
+    const { body: poor } = await deal(ana);
+    const nothing = idle(poor.seed);
+    world.clock.now += Math.ceil((nothing * 1000) / runs.TPS);
+    expect((await send(ana, poor.id, [])).body).toMatchObject({ before: hers.score });
+    expect((await cards(cat))[0]).toMatchObject({ facts: { score: hers.score } });
     expect((await call<moments.TryResponse>(world, cat, 'POST', `/api/v1/moments/${card?.moment}/try`, {})).body).toMatchObject({ outcome: 'open' });
     world.clock.now += 1000;
     const his = await play(cat, 14);

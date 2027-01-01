@@ -538,6 +538,27 @@ export const FLOWS = [
       await shoot('a lost practice match');
     },
   },
+  {
+    // A practice run that missed the first bus. What the crowd did differs from run to run, so the stop and the counts are put out of sight.
+    path: '/bus',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      const play = page.getByRole('button', { name: 'Play', exact: true });
+      if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
+      await play.click();
+      const over = page.locator('.lb-over');
+      // Away from the doors until they shut, 25 seconds in.
+      for (const end = Date.now() + 60000; Date.now() < end && (await over.count()) === 0; ) {
+        await page.keyboard.press('ArrowDown');
+        await page.waitForTimeout(150);
+      }
+      await over.waitFor({ timeout: 1000 });
+      await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; }); // as above
+      await page.locator('.lb-canvas, .lb-fx, .lb-top, .lb-big, .lb-stats dd, .lb-score small').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
+      await settle(page);
+      await shoot('a missed bus');
+    },
+  },
   // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
   {
     path: '/partners/deal',

@@ -181,6 +181,13 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
     await send(active, 'post', '/api/v1/daily/start', {});
     for (let i = 1; i <= 5; i += 1) await send(active, 'post', '/api/v1/daily/answer', { position: i, text: 'alpha' });
   });
+  // Two runs of Last Bus, the player's and a friend's, straight into the table: what a run scores is held by its own tests.
+  await step('a day of Last Bus', async () => {
+    if (!(await db.query("SELECT to_regclass('solo_runs') AS t")).rows[0].t) return; // the base may not have it yet
+    for (const [who, score] of [[PEOPLE.active, 2310], [PEOPLE.pal, 2945]]) {
+      await db.query(`INSERT INTO solo_runs(id, tenant_id, user_id, game, seed, version, began_at, ended_at, day, score, ticks) SELECT $1, $2, id, 'bus', 1, 1, now(), now(), to_char(now() AT TIME ZONE 'America/New_York', 'YYYY-MM-DD'), $3, 1500 FROM "User" WHERE "publicHandle" = $4`, [`lookrun-${who}`, tenant, score, who]);
+    }
+  });
   // Blackout's second night (run.sh turns it on): a crowd that showed up today, straight into the tables, more for
   // some campuses than others. They are on both sides of a comparison, the event or not. The active player has picked
   // a side and their window is on; the new one has not.

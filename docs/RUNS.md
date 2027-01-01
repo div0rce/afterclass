@@ -43,7 +43,7 @@ A visitor plays the same game with a seed of the page's own. That is practice: n
 ## 4. What a finished run does
 
 1. `recordPlay`, once for each run: streak, points and top played.
-2. `scored`, which makes a `beat` moment for the feed (`MOMENTS.md`) and decides any try this player had open in the game. A try is decided by the first run dealt after it was taken.
+2. `scored`, which makes a `beat` moment for the feed (`MOMENTS.md`) when the run is the player's best of the day, and decides any try this player had open in the game. A try is decided by the first run dealt after it was taken.
 3. The answer: the score, the player's best before it, and where they stand today.
 
 No tickets are paid for a score, and a result never leads to a shop.

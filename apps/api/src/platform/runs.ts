@@ -144,11 +144,13 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       const day = today(tenantId);
       if (!(await repo.runs.finish({ id: run.id, userId, score: judged.score, ticks: judged.ticks, log: judged.log, day, now }))) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
 
+      const before = await repo.runs.best(userId, game, day, run.id);
       await recordPlay(platform, { tenantId, userId, gameId: game, instanceId: game, key: `run:${run.id}`, score: 1, at: now });
-      await scored(platform, { tenantId, userId, game, about: run.id, score: judged.score, min: 1, play: STORY[game]?.(judged.state) ?? {}, began: run.beganAt, expiresAt: new Date(now.getTime() + moments.DUEL_DAYS * DAY_MS), now });
+      // What others are left to beat is the best of the day: a poor run after a good one decides tries and leaves the good one up.
+      await scored(platform, { tenantId, userId, game, about: run.id, score: judged.score, min: Math.max(1, before.today ?? 1), play: STORY[game]?.(judged.state) ?? {}, began: run.beganAt, expiresAt: new Date(now.getTime() + moments.DUEL_DAYS * DAY_MS), now });
       onPlay({ tenantId, userId }, game);
 
-      const [before, ranked] = await Promise.all([repo.runs.best(userId, game, day, run.id), standing(platform, game, tenantId, day)]);
+      const ranked = await standing(platform, game, tenantId, day);
       noStore(reply);
       return reply.send({ score: judged.score, before: before.ever, place: ranked.find((r) => r.id === userId)?.rank ?? null, of: ranked.length } satisfies rules.RunDone);
     });

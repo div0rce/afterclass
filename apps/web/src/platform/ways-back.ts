@@ -33,6 +33,7 @@ const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
   ['/rps', '/arcade'],
   ['/valentine', '/arcade'],
   ['/squirrels', '/arcade'],
+  ['/bus', '/arcade'],
   ['/deadline', '/arcade'],
   // The Terms are where a player meets the content policy.
   ['/policy', '/terms'],

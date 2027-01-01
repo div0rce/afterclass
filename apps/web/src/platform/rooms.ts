@@ -30,7 +30,7 @@ export const ROOMS = {
   wrapped: { href: '/wrapped', label: 'Wrapped', icon: 'star', color: '#ffd635', ink: INK },
   rps: { href: '/rps', label: 'RPS', icon: 'bracket', color: '#ff5c5c', ink: INK },
   squirrels: { href: '/squirrels', label: 'Squirrels', icon: 'pad', color: '#ffcf40', ink: INK },
-  deadline: { href: '/deadline', label: '18+', icon: 'clock', color: '#b8c4ff', ink: INK },
+  bus: { href: '/bus', label: 'Last Bus', icon: 'pad', color: '#ffa629', ink: INK },
   bracket: { href: '/bracket', label: 'Bracket', icon: 'bracket', color: '#ffd635', ink: INK },
   blackout: { href: '/blackout', label: 'Blackout', icon: 'bolt', color: '#ffc94d', ink: INK },
   valentine: { href: '/valentine', label: 'Valentine', icon: 'heart', color: '#ff8fb1', ink: INK },
@@ -51,6 +51,7 @@ export const ROOMS = {
   policy: { href: '/policy', label: 'Content policy', icon: 'shield', color: '#f7f4ea', ink: INK },
   partners: { href: '/partners', label: 'Partners', icon: 'flag', color: '#ffb7a1', ink: INK },
   admin: { href: '/admin', label: 'Staff desk', icon: 'shield', color: '#f7f4ea', ink: INK },
+  deadline: { href: '/deadline', label: '18+', icon: 'clock', color: '#b8c4ff', ink: INK },
   account: { href: '/signin', label: 'Sign in', icon: 'person', color: '#ffd635', ink: INK },
 } as const satisfies Record<string, RoomDef>;
 
@@ -65,7 +66,7 @@ const inside = (pathname: string, href: string): boolean => pathname === href ||
 /** Whether a page is one of the arcade's own games: its tab stays lit in them, and their way back is the
  *  arcade (ways-back.ts). */
 export function arcadeHolds(pathname: string): boolean {
-  return ['/daily', '/rps', '/hunt', '/bracket', '/blackout', '/valentine', '/squirrels', '/deadline'].some((href) => inside(pathname, href));
+  return ['/daily', '/rps', '/hunt', '/bracket', '/blackout', '/valentine', '/squirrels', '/bus', '/deadline'].some((href) => inside(pathname, href));
 }
 
 /** Rooms reached from the You hub: every room the tab bar does not hold. */

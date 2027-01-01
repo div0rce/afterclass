@@ -69,6 +69,15 @@ describe('a moment card before it is played', () => {
     expect(plateOf(win)).toBe('14');
   });
 
+  it("a Last Bus score leads into the game, with the points to beat", () => {
+    const run = card({ game: 'bus', facts: { score: 1240 }, play: {} });
+    const out = html(run);
+    expect(out).toContain('@ana caught the last bus with 1,240 points.');
+    expect(out).toContain('Beat it');
+    expect(momentHref('bus', null)).toBe('/bus');
+    expect(momentRoom('bus')).toBe('bus');
+  });
+
   it('keeps the number and the poster word clear of the rail of keys down the right of a card', () => {
     // The rail covers a scene from about x 320 of 400; the plate of a card with a number is drawn left of the player.
     for (const c of [DAILY, QUICK, RPS, QUAD]) {
