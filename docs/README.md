@@ -46,7 +46,7 @@ The games and the player-facing systems around them.
 - [ROOM.md](ROOM.md): Room (the dorm room a player furnishes, visits, stamps and the loan for more room)
 - [BRACKET.md](BRACKET.md): The Campus Bracket (a field voted down to one, a round a campus day)
 - [BLACKOUT.md](BLACKOUT.md): Blackout (launch week's event: dark halls, lit by whoever shows up that day)
-- [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, then one match; the pairing engine, what a match sees, and when it is deleted)
+- [VALENTINE.md](VALENTINE.md): Valentine (fourteen days of small games before February 14, one of them a date on the campus bus, then one match; the pairing engine, what a match sees, and when it is deleted)
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
 - [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
 - [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
@@ -159,3 +159,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0045-the-brain.md](adr/0045-the-brain.md): ADR-0045: The Brain: Every Homepage Move Scored in Cents over Thirty Days
 - [0047-head-to-head-games.md](adr/0047-head-to-head-games.md): ADR-0047: Head-to-Head Games: a Computer That Matches You and Says So, and No Fixed Results
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves
+- [0054-the-date-on-the-bus.md](adr/0054-the-date-on-the-bus.md): ADR-0054: The Date on the Bus: One Story, Two Seats, and Only the First Ride Counts

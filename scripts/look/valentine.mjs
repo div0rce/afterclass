@@ -65,6 +65,60 @@ async function visitor(at) {
   await shoot('on, a visitor');
 }
 
+/**
+ * Day 10, the date on the bus (docs/VALENTINE.md §3a): every moment from both seats, what came of each, and
+ * the four endings. `done`: the picture after each choice is taken too.
+ */
+const RIDES = [
+  { seat: 'on', ending: 'getting off together', into: 'Women', picks: [0, 0, 1, 1, 0, 2, 0, 1], moments: true, done: true },
+  { seat: 'sat', ending: 'a wave', into: 'Men', picks: [0, 1, 2, 0, 2, 1, 2, 2], moments: true },
+  { seat: 'sat', ending: 'a number', into: 'Nonbinary people', picks: [1, 0, 1, 1, 1, 0, 0, 0] },
+  { seat: 'on', ending: 'the stop missed', into: 'Men', picks: [1, 1, 0, 1, 1, 0, 0, 3] },
+];
+async function bus(at) {
+  const { page, settle, shoot } = at;
+  if (!(await season(at, 10))) return;
+  const listening = (selector) => page.locator(`${selector}:not([aria-disabled])`);
+  for (const [n, ride] of RIDES.entries()) {
+    await forget(at);
+    // Which seat a first ride is in comes from the account's id, new with every database: it is set here.
+    await page.route('**/api/v1/valentine', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({ response, json: body.ride ? { ...body, ride: { ...body.ride, seat: ride.seat } } : body });
+    });
+    await page.reload();
+    await line(page, 'Day 10.');
+    await key(page, 'Play').click();
+    await page.locator('.vl-opt').first().waitFor();
+    // The build before the bus has a day of cards here.
+    if ((await key(page, ride.into).count()) === 0) break;
+    await key(page, ride.into).click();
+    if (n === 0) {
+      await settle(page);
+      await shoot('the bus, who sits across');
+    }
+    await key(page, 'Get on').click();
+    const shots = async (what) => {
+      await settle(page);
+      await shoot(`the bus, ${ride.seat === 'on' ? 'getting on' : 'already there'}, ${what}`);
+    };
+    for (const [i, pick] of ride.picks.entries()) {
+      await listening('.vr-act').first().waitFor();
+      if (ride.moments) await shots(`moment ${i + 1}`);
+      await page.locator('.vr-act').nth(pick).click();
+      if (i === ride.picks.length - 1) break;
+      const next = listening('.vl-key').filter({ hasText: 'Next' });
+      await next.waitFor();
+      if (ride.done) await shots(`moment ${i + 1}, done`);
+      await next.click();
+    }
+    await listening('.vl-key').filter({ hasText: 'Ride again' }).waitFor({ timeout: 10_000 });
+    await shots(ride.ending);
+  }
+  await page.unroute('**/api/v1/valentine');
+}
+
 async function room(at) {
   const { page, settle, shoot, db } = at;
   const looked = async (name, says) => {
@@ -101,6 +155,8 @@ async function room(at) {
   await shoot('a card, answered');
   await key(page, 'Back').click();
   await looked('playing without joining', 'Day 3.');
+  await bus(at);
+  firstDay = await season(at, 3);
   await forget(at);
   await pool(at, firstDay, survey);
   await page.getByText('You are in. Matches come out').waitFor();
