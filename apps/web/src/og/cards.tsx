@@ -233,8 +233,8 @@ export function examCard(): ReactElement {
           <rect key={x} x={x} y="272" width="22" height="40" rx="11" fill="#e3ad7f" stroke={INK} strokeWidth="5" />
         ))}
       </svg>
-      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 90, fontSize: 200, lineHeight: 1, letterSpacing: -6, color: INK }}>EYES</div>
-      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 300, fontSize: 176, lineHeight: 1, letterSpacing: -6, color: INK }}>DOWN</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 150, fontSize: 162, lineHeight: 1, letterSpacing: -6, color: INK }}>EYES</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 318, fontSize: 142, lineHeight: 1, letterSpacing: -6, color: INK }}>DOWN</div>
     </div>
   );
 }
