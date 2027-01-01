@@ -1,0 +1,71 @@
+// Afterclass — a party room and Order Up in it, for the look check (docs/PARTY.md, docs/KITCHEN.md). A room
+// needs several phones and a kitchen never stands still, so the server's answer is written here: what is
+// photographed is how each state is drawn. That the real server gives these, and that a game can be played
+// through, is walked by scripts/e2e-party.mjs.
+import { LOOK } from './seed.mjs';
+
+const CODE = 'ZZZZ';
+const person = (handle, more = {}) => ({ handle, card: { handle, look: LOOK }, host: false, here: true, playing: true, ...more });
+const MEMBERS = [person('lookactive', { host: true }), person('W'.repeat(24)), person('lookpal', { here: false }), person('lookmate')];
+const ENDING = { gameId: 'kitchen', n: 1, together: true, results: MEMBERS.map((m) => ({ handle: m.handle, score: 1350, place: 1 })), ending: { round: 4, served: 11, walked: ['deluxe', 'float', 'combo'], closed: true } };
+const edge = (way, handle, station, dark = false) => ({ way, handle, stations: [station], dark });
+const food = (id, part, state) => ({ id, part, state });
+
+const YOU = {
+  stations: ['board'],
+  edges: [edge('up', 'lookpal', 'window', true), edge('right', 'W'.repeat(24), 'grill'), edge('left', 'lookmate', 'fryer')],
+  crates: ['patty', 'fries'], counter: [food(1, 'tomato', 'raw'), food(2, 'fries', 'ready'), food(3, 'toast', 'burnt'), food(4, 'scoop', 'ready')], tool: [{ ...food(5, 'lettuce', 'raw'), since: 1 }], plate: [], orders: [], fire: null,
+};
+/** One picture of the room as the server would send it now. The orders have hours left, so nothing runs out while it is photographed. */
+function room(game, last = null, you = { host: true, playing: true }) {
+  const now = Date.now();
+  const at = (ms) => now + ms;
+  const order = (id, dish) => ({ id, dish, at: at(-3_600_000), until: at(3_600_000) });
+  const view = game && {
+    phase: 'cook', round: 2, endsAt: at(3_600_000), problem: 'fire', score: 450, served: 4, walkouts: 1, lightsUntil: 0, said: null, ...game,
+    you: game.you === null ? null : { ...YOU, ...game.you, orders: (game.you?.orders ?? []).map((dish, i) => order(i + 1, dish)) },
+  };
+  return { code: CODE, seq: now, now, you: { handle: 'lookactive', ...you }, members: MEMBERS, room: 12, games: [{ id: 'kitchen', minPlayers: 2, maxPlayers: 8 }], game: view ? { id: 'kitchen', n: 2, deadline: null, view } : null, last };
+}
+
+const SCREENS = [
+  ['a room of four', () => room(null)],
+  ['after a night', () => room(null, ENDING)],
+  ['your station', () => room({ phase: 'ready', round: 1, you: { counter: [], tool: [] } })],
+  ['the board in play', () => room({ you: { orders: ['deluxe', 'float'] } })],
+  ['six orders at once', () => room({ round: 5, you: { counter: [], tool: [], orders: ['deluxe', 'combo', 'melt', 'basket', 'salad', 'treat'] } })],
+  ['the window', () => room({ you: { stations: ['window'], tool: [], counter: [food(1, 'tomato', 'ready')], plate: [food(6, 'patty', 'ready'), food(7, 'lettuce', 'ready')], crates: ['patty'] } })],
+  ['two stations on one phone', () => room({ round: 1, you: { stations: ['board', 'window'], edges: [edge('up', 'lookpal', 'grill')], tool: [], counter: [], crates: ['patty', 'toast'] } })],
+  ...['grill', 'fryer', 'drinks', 'cold'].map((station) => [`the ${station}`, () => room({ you: { stations: [station], tool: [], counter: [] } })]),
+  ['a fire', () => room({ you: { stations: ['fryer'], tool: [], counter: [], fire: 'fryer' } })],
+  ['lights out', () => room({ round: 3, lightsUntil: Date.now() + 3_600_000, you: { orders: ['melt'] } })],
+  ...[1, 2, 3, 4].map((round) => [`after round ${round}`, () => room({ phase: 'rest', round, you: { counter: [], tool: [] } })]),
+  ['watching', () => room({ you: null }, null, { host: false, playing: false })],
+];
+
+export const PARTY = [
+  {
+    path: `/party/${CODE}`,
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      let now = SCREENS[0][1];
+      await page.route(`**/api/v1/party/rooms/${CODE}`, (route) => route.fulfill({ json: { in: true, room: now() } }));
+      // The live stream stays open and says nothing, so the picture on the page is the one it read.
+      await page.route(`**/api/v1/party/rooms/${CODE}/stream`, () => {});
+      for (const [name, picture] of SCREENS) {
+        now = picture;
+        await page.reload();
+        const drawn = page.locator(picture().game ? '.kt' : '.pty-qr');
+        if (!(await drawn.waitFor({ timeout: 10000 }).then(() => true, () => false))) {
+          if (name === SCREENS[0][0]) return; // a commit from before there were rooms
+          throw new Error(`"${name}" was not drawn`);
+        }
+        await settle(page);
+        await shoot(name);
+      }
+      await page.getByRole('button', { name: 'Menu' }).click();
+      await settle(page);
+      await shoot('the menu in a game');
+    },
+  },
+];

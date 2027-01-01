@@ -17,7 +17,8 @@ Three facts shape the answer. A web page on an iPhone cannot find nearby phones 
 5. **Usernames and avatars only**, players of one campus only, signed in only. A block between two players hides the room from the one arriving. The host can remove a player.
 6. **A new cadence, `open`,** in the games registry: on every day with no week, round or daily reset. Rooms are off until an operator enables them.
 7. **Nothing is kept.** A closed room and its member rows are deleted a day after it closed.
-8. **No game ships in this change.** The game table is empty; the tests play a test-only game through the real routes.
+8. **Each game has a switch of its own.** The first is Order Up (`docs/KITCHEN.md`); it and the room ship switched off. The room's tests play a test-only game through the real routes.
+8a. **A phone that goes dark keeps its seat for 20 seconds**, then the game goes on without it. Things that cross phones name the one phone they are on, and a throw is one step on the server, so none is ever lost or doubled.
 9. **No alcohol in the product.** The games a room carries are written to need none.
 
 ## 3. Consequences
@@ -27,7 +28,7 @@ Three facts shape the answer. A web page on an iPhone cannot find nearby phones 
 + No new moderation surface: there is nothing to report in a room but a username, which already has its own rules.
 − The streams are held in one API process. A second node needs the fan-out moved to Redis.
 − A code can be guessed: 160,000 codes, 30 tries a minute per account, same campus only. A guesser reaches a door that shows a host's username and a count, and can sit down; the host can remove them.
-− Until a game ships, a room is only a lobby.
+− Every move is one write under the room's lock. That suits games of taps and throws; a game that steers many times a second needs a faster path.
 
 ## 4. Alternatives considered
 

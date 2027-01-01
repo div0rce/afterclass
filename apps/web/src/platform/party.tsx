@@ -13,6 +13,9 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { party } from '@quad/core';
 import { api, useApi } from './api';
+import { setPref, usePref } from './feed-juice';
+import { KitchenEnding, KitchenScreen } from './kitchen';
+import { bleed } from './native';
 import { Avatar, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { Qr } from './qr';
@@ -162,15 +165,15 @@ function Table({ members, taken = 0, you, room, waving, onPress, children }: { r
   );
 }
 
-function Code({ code }: { readonly code: string }): ReactElement {
+function Code({ code, as: Tag = 'h1' }: { readonly code: string; readonly as?: 'h1' | 'p' }): ReactElement {
   return (
-    <h1 className="pty-code" aria-label={`Room ${[...code].join(' ')}`}>
+    <Tag className="pty-code" aria-label={`Room ${[...code].join(' ')}`}>
       {[...code].map((c, i) => (
         <span key={i} aria-hidden="true">
           {c}
         </span>
       ))}
-    </h1>
+    </Tag>
   );
 }
 
@@ -299,9 +302,88 @@ export function PartyHomeRoom(): ReactElement {
  * The screens of the games a room can play, by game id. A game the page has no screen for (an older
  * page, a newer server) says so and offers a reload.
  */
-export const SCREENS: Readonly<Record<string, (props: { readonly room: View; readonly move: (move: unknown) => Promise<string> }) => ReactElement>> = {};
+export const SCREENS: Readonly<Record<string, (props: { readonly room: View; readonly move: (move: unknown) => Promise<string> }) => ReactElement>> = { kitchen: KitchenScreen };
+/** What a game shows of its end in the lobby, above the results. A game without one shows the results alone. */
+export const ENDINGS: Readonly<Record<string, (props: { readonly last: NonNullable<View['last']> }) => ReactElement>> = { kitchen: KitchenEnding };
 /** What each game is called on its key. */
-export const GAME_NAMES: Readonly<Record<string, string>> = {};
+export const GAME_NAMES: Readonly<Record<string, string>> = { kitchen: 'Order Up' };
+
+/** The key that starts a game: the one just played can be had again in one tap. */
+export function startLabel(room: Pick<View, 'last'>, id: string): string {
+  const name = GAME_NAMES[id] ?? id;
+  return room.last?.gameId === id ? `${name} again` : name;
+}
+
+/** The games in the order the host sees them: the one just played last, so "the next game" is the first key. */
+export function gameOrder(room: Pick<View, 'last' | 'games'>): View['games'] {
+  return [...room.games].sort((a, b) => Number(a.id === room.last?.gameId) - Number(b.id === room.last?.gameId));
+}
+
+/**
+ * The frame every game is played in: the whole phone, safe areas kept clear. The one thing the room lays
+ * over a game is the key in the corner, and everything that is not the game is behind it.
+ */
+function Play({ room, children, onStop, onLeave }: { readonly room: View; readonly children: ReactElement; readonly onStop: () => void; readonly onLeave: () => void }): ReactElement {
+  const menu = useRef<HTMLDialogElement>(null);
+  const sound = usePref('sound');
+  useEffect(() => {
+    bleed(true);
+    return () => bleed(false);
+  }, []);
+  // A phone lying on a table mid-game stays awake where its browser allows that.
+  useEffect(() => {
+    let lock: { release: () => Promise<void> } | null = null;
+    let over = false;
+    const keep = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      void navigator.wakeLock?.request('screen').then(
+        (got) => {
+          if (over) void got.release();
+          else lock = got;
+        },
+        () => undefined,
+      );
+    };
+    keep();
+    document.addEventListener('visibilitychange', keep);
+    return () => {
+      over = true;
+      document.removeEventListener('visibilitychange', keep);
+      void lock?.release();
+    };
+  }, []);
+  return (
+    <section className="pty-play">
+      <div className="pty-play-in">
+        {children}
+        <button type="button" className="pty-menu" aria-label="Menu" onClick={() => menu.current?.showModal()}>
+          <span />
+          <span />
+          <span />
+        </button>
+      </div>
+      <dialog ref={menu} className="pty-ask" aria-label="Menu">
+        <Code code={room.code} as="p" />
+        <div className="pty-menu-keys">
+          <button type="button" className="pty-key" onClick={() => menu.current?.close()}>
+            Keep playing
+          </button>
+          <button type="button" className="pty-key pty-key--quiet" aria-pressed={sound} onClick={() => setPref('sound', !sound)}>
+            {sound ? 'Sound is on' : 'Sound is off'}
+          </button>
+          {room.you.host ? (
+            <button type="button" className="pty-key pty-key--quiet" onClick={onStop}>
+              End game
+            </button>
+          ) : null}
+          <button type="button" className="pty-key pty-key--quiet" onClick={onLeave}>
+            Leave
+          </button>
+        </div>
+      </dialog>
+    </section>
+  );
+}
 
 type Phase = { readonly at: 'loading' } | { readonly at: 'door'; readonly door: party.RoomDoor } | { readonly at: 'in' } | { readonly at: 'gone'; readonly why: 'closed' | 'removed' | 'none' | 'off' } | { readonly at: 'error'; readonly message: string };
 
@@ -318,6 +400,7 @@ export function PartyRoom(): ReactElement {
   const [removing, setRemoving] = useState<string | null>(null);
   const [big, setBig] = useState(false);
   const [turn, setTurn] = useState(0);
+  const [awake, setAwake] = useState(true);
   const asked = useRef<HTMLDialogElement>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
@@ -343,10 +426,17 @@ export function PartyRoom(): ReactElement {
     };
   }, [player, code, take, turn]);
 
+  // A locked phone lets go of the room, so the table sees it dark at once, and takes its seat again on waking.
+  useEffect(() => {
+    const look = (): void => setAwake(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, []);
+
   // Inside: follow it live.
   const inside = phase.at === 'in';
   useEffect(() => {
-    if (!inside || !code) return undefined;
+    if (!inside || !code || !awake) return undefined;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const later = (run: () => void, ms: number): void => {
       const t = setTimeout(() => {
@@ -372,7 +462,7 @@ export function PartyRoom(): ReactElement {
       stop();
       timers.forEach(clearTimeout);
     };
-  }, [inside, code, take, turn]);
+  }, [inside, code, take, turn, awake]);
 
   useEffect(() => {
     const d = asked.current;
@@ -483,31 +573,16 @@ export function PartyRoom(): ReactElement {
       if (m.handle === room.you.handle) return () => void act('wave');
       return room.you.host ? () => setRemoving(m.handle) : undefined;
     };
-    stage = (
-      <section className="pty-stage" data-playing={room.game !== null}>
+    const Ending = room.last ? ENDINGS[room.last.gameId] : undefined;
+    stage = room.game && Screen ? (
+      <Play room={room} onStop={() => void act('stop')} onLeave={() => void leave()}>
+        <Screen room={room} move={(move) => act('move', { move })} />
+      </Play>
+    ) : (
+      <section className="pty-stage" data-after={!room.game && room.last !== null}>
         <Code code={room.code} />
-        {room.game && Screen ? (
-          <Screen room={room} move={(move) => act('move', { move })} />
-        ) : (
-          <Table members={room.members} you={room.you.handle} room={room.room} waving={waving} onPress={press}>
-            {room.game ? null : (
-              <button type="button" className="pty-qr" onClick={() => setBig(true)} aria-label="Make the code bigger">
-                <Qr text={roomUrl(origin, room.code)} label={`Scan to join room ${room.code}`} />
-              </button>
-            )}
-          </Table>
-        )}
-        {room.game && !Screen ? (
-          <>
-            <p className="pty-line">This game needs a newer Afterclass.</p>
-            <button type="button" className="pty-key" onClick={() => window.location.reload()}>
-              Reload
-            </button>
-          </>
-        ) : line ? (
-          <p className="pty-line">{line}</p>
-        ) : null}
-        {!room.game && room.last ? (
+        {!room.game && room.last && Ending ? <Ending last={room.last} /> : null}
+        {!room.game && room.last && !room.last.together ? (
           <ol className="pty-results">
             {room.last.results.map((r) => (
               <li key={r.handle} data-place={r.place}>
@@ -518,13 +593,32 @@ export function PartyRoom(): ReactElement {
             ))}
           </ol>
         ) : null}
-        {!room.game && room.you.host
-          ? room.games.map((g) => (
+        {!room.game && room.you.host && room.games.length ? (
+          <div className="pty-games">
+            {gameOrder(room).map((g) => (
               <button key={g.id} type="button" className="pty-key" disabled={room.members.length < g.minPlayers || room.members.length > g.maxPlayers} onClick={() => void act('start', { game: g.id })}>
-                {GAME_NAMES[g.id] ?? g.id}
+                {startLabel(room, g.id)}
               </button>
-            ))
-          : null}
+            ))}
+          </div>
+        ) : null}
+        <Table members={room.members} you={room.you.handle} room={room.room} waving={waving} onPress={press}>
+          {room.game ? null : (
+            <button type="button" className="pty-qr" onClick={() => setBig(true)} aria-label="Make the code bigger">
+              <Qr text={roomUrl(origin, room.code)} label={`Scan to join room ${room.code}`} />
+            </button>
+          )}
+        </Table>
+        {room.game ? (
+          <>
+            <p className="pty-line">This game needs a newer Afterclass.</p>
+            <button type="button" className="pty-key" onClick={() => window.location.reload()}>
+              Reload
+            </button>
+          </>
+        ) : line ? (
+          <p className="pty-line">{line}</p>
+        ) : null}
         {note ? (
           <p className="pty-note" role="alert">
             {note}

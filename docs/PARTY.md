@@ -1,10 +1,10 @@
 # Party Rooms
 
-Several phones in one room, on one table. One player opens a room and its code is on their screen; the others scan it or type it, and every phone shows the same table within a moment. A game played in a room plugs into it (§6). **No game ships with the room yet**: this is the part every such game needs first (ADR-0051).
+Several phones in one room, on one table. One player opens a room and its code is on their screen; the others scan it or type it, and every phone shows the same table within a moment. A game played in a room plugs into it (§6). The first is Order Up ([KITCHEN.md](KITCHEN.md)).
 
 Code: rules in `packages/core/src/party/`, routes, the live stream and the timed passes in `apps/api/src/platform/party.ts`, storage in `packages/db/src/platform/party.ts`, the pages in `apps/web/src/platform/party.tsx` (`/party`, `/party/[code]`).
 
-Rooms sit behind their registry entry (`party` in `@quad/config` `GAMES`, cadence `open`: on every day, with no week and no round). Until an operator enables it (`{ "party": { "enabled": true } }` in `AFTERCLASS_GAMES_FILE`) every route answers 404 and the timed passes do nothing.
+Rooms sit behind their registry entry (`party` in `@quad/config` `GAMES`, cadence `open`: on every day, with no week and no round). Until an operator enables it (`{ "party": { "enabled": true } }` in `AFTERCLASS_GAMES_FILE`) every route answers 404 and the timed passes do nothing. Each game has a switch of its own beside it (`{ "kitchen": { "enabled": true } }`); one that is off is not offered and cannot be started. The arcade's shelf has one cover for the room, and only while the room and at least one of its games are on (`openRooms` in `@quad/config/lineup`).
 
 ## 1. A room
 
@@ -34,7 +34,8 @@ Rooms sit behind their registry entry (`party` in `@quad/config` `GAMES`, cadenc
 
 1. Every change to a room (a join, a leave, a move) is made under the room's row lock and adds one to its `seq`. Two moves at the same instant are applied one after the other, never lost.
 2. A member holds one stream open (`GET /api/v1/party/rooms/{code}/stream`, server-sent events). After each change every phone is sent **its own picture** of the room (`RoomView`), because a game may show each player something different. A frame with an older `seq` than the page holds is dropped.
-3. A phone whose stream drops reads the room again and reconnects. A member's phone is drawn lit while their stream is open and dark while it is not.
+3. A phone whose stream drops reads the room again and reconnects. A member's phone is drawn lit while their stream is open and dark while it is not. A page that is hidden (a locked phone, another app) closes its stream itself, so the others see it at once, and opens it again when it is looked at.
+   **In a game a dark phone has 20 seconds (`BACK_MS`) to come back to its own seat.** The game is told at once which phones are dark (`dark`), so it can keep things off them. After the 20 seconds the player is dropped from the game and keeps their place in the room.
 4. A game's deadline is stored on the room. A pass that runs each second settles every room whose deadline is due, so a round ends on time whether or not anyone taps.
 5. The streams are held in the API process. Production runs one API node; a second node needs the fan-out moved to Redis first.
 
@@ -46,12 +47,22 @@ Rooms sit behind their registry entry (`party` in `@quad/config` `GAMES`, cadenc
 
 ## 6. Games
 
-1. A game is one object that meets `PartyGame` (`packages/core/src/party/index.ts`): `start`, `move`, `tick`, `drop`, `deadline`, `view`, `results`. It is pure: no clock, no I/O, and anything random comes from the seed it is started with.
+1. A game is one object that meets `PartyGame` (`packages/core/src/party/index.ts`): `start`, `move`, `tick`, `drop`, `deadline`, `view`, `results`, and where it needs them `dark` (whose phone is asleep), `together` (one score for all) and `ending` (what the lobby shows of how it ended). It is pure: no clock, no I/O, and anything random comes from the seed it is started with.
 2. The host starts a game from the lobby when the room has as many players as the game needs. The players of a game are the members at that moment; a player who joins later watches until the next one.
 3. **The server decides.** A move is checked by the game on the server; a refused move changes nothing. `view` decides what each player may see, so a secret never reaches a phone that should not hold it.
 4. A game ends by its own rules, or when the host stops it. Its results (username, score, place) stay in the lobby until the next game starts.
 5. A room game pays no tickets and has no entry price (ADR-0015).
-6. The shipped table (`party.GAMES`) is empty. The tests play a test-only game (`apps/api/src/__tests__/party-game.ts`) through the real routes.
+6. Shipped (`party.GAMES`): Order Up (`kitchen`, 2 to 8, [KITCHEN.md](KITCHEN.md)). The room's own tests play a test-only game (`apps/api/src/__tests__/party-game.ts`) through the real routes.
+7. On the page a game is one line each in `SCREENS`, `GAME_NAMES` and, for an end of its own, `ENDINGS` (`party.tsx`). It is drawn in a frame that fills the phone (`.pty-play`): safe areas are kept clear, the bars behind it are hidden, and the screen stays awake where the browser allows it. The room lays one key over it, in a 52 px square top left: the code, sound, End game for the host, Leave.
+8. Between games there is one screen: how it went, the next game's key, the table. The game just played is offered again in one tap, after the others.
+
+## 6a. The table
+
+`packages/core/src/party/table.ts` is what games that cross phones share.
+
+1. Phones lie in a `ring` (everyone facing the middle, seats clockwise) or in `rows` of two. `neighbors` gives the seat past each edge. In a ring that is the seat on either side, and the one straight across when the count is even.
+2. `toss` moves a thing off an edge. A thing names the one player it is on and a throw rewrites that name in one step, so it is never on two phones or none. Past an edge with nobody it is refused; at a dark or full phone it is back with the thrower in the same step, marked with why.
+3. `flew` is only for drawing the trip: a third of a second at most (`FLIGHT_MS`).
 
 ## 7. What a room never carries
 
@@ -68,4 +79,5 @@ Per player: 10 rooms opened an hour; 30 looks at a door or joins a minute; 60 ot
 - Rules: `apps/api/src/platform/party-rules.test.ts` (codes, joining, leaving, removal, a game from start to results, secrets, deadlines, a dropped player).
 - Routes, storage and the stream against Postgres: `apps/api/src/__tests__/platform-party.integration.test.ts`.
 - Page helpers and the stream reader: `apps/web/src/platform/party.test.ts`.
-- Two phones in a real browser: the party section of `scripts/e2e-platform.mjs`; both pages are walked for fit by `scripts/e2e-layout.mjs`.
+- Seats, neighbors and throws: `apps/api/src/platform/party-table.test.ts`.
+- One browser per player: `scripts/e2e-party.mjs`, called by `pnpm test:e2e:platform`; how each screen looks: `scripts/look/party.mjs`; both pages are walked for fit by `scripts/e2e-layout.mjs`.
