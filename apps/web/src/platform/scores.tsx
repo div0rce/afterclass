@@ -25,6 +25,7 @@ const NOBODY: Readonly<Record<platform.ScorePeriod, string>> = {
 const HOW: Readonly<Record<string, string>> = {
   'quad.placed': 'Place a pixel',
   'quad.standing': 'Place a pixel and keep it standing',
+  'bus.best': 'Catch the last bus',
   points: 'Unlock an achievement',
   invites: 'Invite a friend',
   guilds: 'Play with your crew',
@@ -35,6 +36,7 @@ export function firstKey(boardId: string, quadUrl: string | null): { readonly la
   if (boardId === 'points') return { label: 'See what unlocks', href: '/achievements' };
   if (boardId === 'invites') return { label: 'Invite a friend', href: '/invite' };
   if (boardId === 'guilds') return { label: 'Find a crew', href: '/guilds' };
+  if (boardId === 'bus.best') return { label: 'Play Last Bus', href: '/bus' };
   if (boardId.startsWith('quad.') && quadUrl) return { label: 'Place the first pixel', href: new URL('/canvas', quadUrl).toString() };
   return { label: 'Open the arcade', href: '/arcade' };
 }

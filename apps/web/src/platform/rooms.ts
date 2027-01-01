@@ -30,6 +30,7 @@ export const ROOMS = {
   wrapped: { href: '/wrapped', label: 'Wrapped', icon: 'star', color: '#ffd635', ink: INK },
   rps: { href: '/rps', label: 'RPS', icon: 'bracket', color: '#ff5c5c', ink: INK },
   squirrels: { href: '/squirrels', label: 'Squirrels', icon: 'pad', color: '#ffcf40', ink: INK },
+  bus: { href: '/bus', label: 'Last Bus', icon: 'pad', color: '#ffa629', ink: INK },
   exam: { href: '/exam', label: 'Eyes Down', icon: 'pencil', color: '#96f2d3', ink: INK },
   bracket: { href: '/bracket', label: 'Bracket', icon: 'bracket', color: '#ffd635', ink: INK },
   blackout: { href: '/blackout', label: 'Blackout', icon: 'bolt', color: '#ffc94d', ink: INK },
@@ -65,7 +66,7 @@ const inside = (pathname: string, href: string): boolean => pathname === href ||
 /** Whether a page is one of the arcade's own games: its tab stays lit in them, and their way back is the
  *  arcade (ways-back.ts). */
 export function arcadeHolds(pathname: string): boolean {
-  return ['/daily', '/rps', '/hunt', '/bracket', '/blackout', '/valentine', '/squirrels', '/exam'].some((href) => inside(pathname, href));
+  return ['/daily', '/rps', '/hunt', '/bracket', '/blackout', '/valentine', '/squirrels', '/bus', '/exam'].some((href) => inside(pathname, href));
 }
 
 /** Rooms reached from the You hub: every room the tab bar does not hold. */

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
 import { ImageResponse } from 'next/og';
 import { rejectName } from '@quad/config';
-import { RIVAL_CELLS, WORDMARK_CELLS, fryThief, peeker } from '@/platform/covers';
+import { RIVAL_CELLS, WORDMARK_CELLS, busDoors, fryThief, peeker } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
 import { identicon } from './mark';
@@ -235,6 +235,20 @@ export function examCard(): ReactElement {
       </svg>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 90, fontSize: 200, lineHeight: 1, letterSpacing: -6, color: INK }}>EYES</div>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 300, fontSize: 176, lineHeight: 1, letterSpacing: -6, color: INK }}>DOWN</div>
+    </div>
+  );
+}
+
+/** Last Bus's link preview: its name on the sign, and somebody in the doors. */
+export function busCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#d8402c', position: 'relative' }}>
+      <svg width={600} height={600} viewBox="-20 108 340 314" preserveAspectRatio="xMidYMin slice" style={{ position: 'absolute', left: 300, top: 214 }}>
+        {busDoors()}
+      </svg>
+      <div style={{ display: 'flex', position: 'absolute', left: 50, top: 36, width: 1100, height: 180, alignItems: 'center', justifyContent: 'center', borderRadius: 24, background: '#06070f' }}>
+        <div style={{ ...display, display: 'flex', fontSize: 150, lineHeight: 1, letterSpacing: -4, color: ROOMS.bus.color }}>LAST BUS</div>
+      </div>
     </div>
   );
 }

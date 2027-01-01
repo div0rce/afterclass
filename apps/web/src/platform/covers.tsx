@@ -425,6 +425,57 @@ function ListCover() {
   );
 }
 
+// ---- LAST BUS: the doors are closing, and somebody is in them.
+
+const COACH = '#d8402c';
+const SIGN = '#ffa629';
+
+/** The doors and who is caught in them, as plain shapes: the cover and the game's shared-link card draw the same ones. */
+export function busDoors(): ReactElement {
+  const edge = { stroke: INK, strokeWidth: 6, strokeLinejoin: 'round' } as const;
+  return (
+    <>
+      <rect x="40" y="112" width="220" height="310" fill="#ffe3a3" {...edge} />
+      <path d="M104 420V330C104 296 122 282 150 282C178 282 196 296 196 330V420Z" fill="#2743ff" {...edge} />
+      <path d="M134 262H166V296C158 306 142 306 134 296Z" fill="#a8683c" {...edge} />
+      <path d="M150 164C180 164 192 186 190 218C188 252 174 276 150 276C126 276 112 252 110 218C108 186 120 164 150 164Z" fill="#b97a4a" {...edge} />
+      <path d="M106 200C102 160 122 140 150 140C178 140 198 160 194 200C168 190 132 190 106 200Z" fill="#f7f4ea" {...edge} />
+      <circle cx="150" cy="136" r="12" fill="#f7f4ea" {...edge} />
+      <circle cx="134" cy="220" r="13" fill="#fff" stroke={INK} strokeWidth="5" />
+      <circle cx="166" cy="220" r="13" fill="#fff" stroke={INK} strokeWidth="5" />
+      <circle cx="134" cy="223" r="5" fill={INK} />
+      <circle cx="166" cy="223" r="5" fill={INK} />
+      <path d="M138 250C140 242 160 242 162 250C160 258 140 258 138 250Z" fill={INK} />
+      <g className="ac-u-l">
+        <rect x="-20" y="112" width="128" height="310" fill="#b8311f" {...edge} />
+        <rect x="6" y="136" width="82" height="262" rx="10" fill="#8fd0e6" {...edge} />
+        <path d="M24 330L70 196M24 372L70 238" stroke="#d5f1fa" strokeWidth="10" strokeLinecap="round" />
+        <rect x="100" y="112" width="14" height="310" fill={INK} />
+      </g>
+      <g className="ac-u-r">
+        <rect x="192" y="112" width="128" height="310" fill="#b8311f" {...edge} />
+        <rect x="212" y="136" width="82" height="262" rx="10" fill="#8fd0e6" {...edge} />
+        <path d="M230 330L276 196M230 372L276 238" stroke="#d5f1fa" strokeWidth="10" strokeLinecap="round" />
+        <rect x="186" y="112" width="14" height="310" fill={INK} />
+      </g>
+      <path d="M84 300C84 288 96 286 100 294C102 284 114 286 114 296C120 290 130 296 126 306L118 330C114 342 92 342 88 328Z" fill="#b97a4a" {...edge} />
+      <path d="M216 300C216 288 204 286 200 294C198 284 186 286 186 296C180 290 170 296 174 306L182 330C186 342 208 342 212 328Z" fill="#b97a4a" {...edge} />
+    </>
+  );
+}
+
+function BusCover() {
+  return (
+    <Poster field={COACH}>
+      {busDoors()}
+      <rect x="20" y="24" width="260" height="68" rx="10" fill="#06070f" stroke={INK} strokeWidth="6" />
+      <text className="ac-art-display" x="150" y="72" fontSize="40" fill={SIGN} textAnchor="middle" textLength="224" lengthAdjust="spacingAndGlyphs">
+        LAST BUS
+      </text>
+    </Poster>
+  );
+}
+
 // ---- A week that brings a game back: the season's covers, fanned like a hand of cards.
 
 function EncoreCover() {
@@ -678,6 +729,7 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   // never the game on top, so it brings no stage.
   valentine: { color: ROOMS.valentine.color, ink: ROOMS.valentine.ink, Art: ValentineCover },
   squirrels: { color: '#5cb646', ink: INK, Art: SquirrelsCover },
+  bus: { color: COACH, ink: '#fff', Art: BusCover },
   list: { color: DOOR, ink: INK, Art: ListCover },
   exam: { color: SHEET, ink: INK, Art: ExamCover },
 };
