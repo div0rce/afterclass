@@ -59,7 +59,7 @@ export function isPlay(raw: unknown): raw is Play {
 
 /** What a game hands over after it has committed its own result. */
 export interface MomentDraft {
-  /** The game's id in the registry (`daily`, `quick`, `rps`, `quad`, `squirrels`). */
+  /** The game's id in the registry (`daily`, `quick`, `rps`, `quad`, `squirrels`, `ground`). */
   readonly game: string;
   readonly type: MomentType;
   /** Whose play it was. */
@@ -214,6 +214,19 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
   squirrels: {
     // The computer is always called the computer (ADR-0047). A student who lost is never on the card.
     beat: { base: (c) => `@${c.owner.handle} ${c.play['computer'] === true ? 'beat the computer' : 'won'} with ${many(c.facts.score ?? 0, 'fry', 'fries')} left. Win with more.`, key: 'Play Squirrels', poster: 'Fries' },
+  },
+  ground: {
+    // Whoever they were with is never named: a stranger, or the computer when it was the computer.
+    beat: {
+      base: (c) => {
+        const who = `@${c.owner.handle}`;
+        const days = many(c.facts.score ?? 0, 'day', 'days');
+        const computer = c.play['computer'] === true;
+        if (c.play['how'] === 'robbed') return `${who}, after ${days}: ${computer ? 'the computer' : 'their partner'} took everything and left.`;
+        return c.play['how'] === 'together' ? `${who} and ${computer ? 'the computer' : 'a stranger'} have lasted ${days}.` : `${who} lasted ${days}.`;
+      },
+      key: 'Start your own', poster: 'Days', beat: (who) => `You outlasted ${who}.`,
+    },
   },
 };
 

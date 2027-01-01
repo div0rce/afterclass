@@ -28,6 +28,8 @@ declare module 'fastify' {
     runValentine?: () => Promise<void>;
     /** Delete finished head-to-head matches past their keep time (docs/DUELS.md §7). */
     runDuels?: () => Promise<void>;
+    /** Delete Common Ground runs past their keep time (docs/GROUND.md §7). */
+    runGround?: () => Promise<void>;
   }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */

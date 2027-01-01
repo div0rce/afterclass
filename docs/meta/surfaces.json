@@ -476,6 +476,16 @@
       "note": "Squirrels, the first head-to-head game: the deck, the queue, a live match and its result (docs/SQUIRRELS.md). Shut until the game is on."
     },
     {
+      "id": "ground",
+      "kind": "page",
+      "route": "/ground",
+      "file": "apps/web/src/app/(platform)/ground/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Common Ground: the camp, the clearing, a day with one other player, and how it ended (docs/GROUND.md). Shut until the game is on."
+    },
+    {
       "id": "valentine",
       "kind": "page",
       "route": "/valentine",

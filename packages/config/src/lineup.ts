@@ -2,7 +2,7 @@
 // The website draws it (apps/web/src/platform/landing.tsx) and the API sends it to the iPhone app
 // (GET /api/v1/arcade), so both read the season from this one place. Server-only, like the schedule.
 import { valentine, type platform } from '@quad/core';
-import { dailyGameEnabled, duelGameEnabled, loadGames, loadWeeks, valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from './games.js';
+import { dailyGameEnabled, duelGameEnabled, loadGames, loadWeeks, pairGameEnabled, valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from './games.js';
 import { GAMES, getGame, LATER_GAMES } from './platform.js';
 
 type Env = Record<string, string | undefined>;
@@ -71,14 +71,19 @@ export function announced(now: number, env: Env = process.env): readonly SoonGam
   return valentineAnnounced(now, env) ? [{ id: game.id, name: game.name, tagline: game.tagline }] : [];
 }
 
-/** A head-to-head game that is on (docs/DUELS.md): it has no week, and is played on the platform itself. */
+/** A head-to-head game (docs/DUELS.md) or a game for two (docs/GROUND.md) that is on: it has no week, and is played on the platform itself. */
 export interface DuelGame extends Pick<ScheduledGame, 'id' | 'name' | 'tagline'> {
   readonly path: string;
+  /** The word over its cover. Left out: "1v1". */
+  readonly when?: string;
 }
 
-/** The head-to-head games that are on. */
+/** The head-to-head games that are on, then the games for two. */
 export function openDuels(env: Env = process.env): readonly DuelGame[] {
-  return GAMES.flatMap(({ id, name, tagline, path }) => (path && duelGameEnabled(id, env) ? [{ id, name, tagline, path }] : []));
+  return [
+    ...GAMES.flatMap(({ id, name, tagline, path }) => (path && duelGameEnabled(id, env) ? [{ id, name, tagline, path }] : [])),
+    ...GAMES.flatMap(({ id, name, tagline, path }) => (path && pairGameEnabled(id, env) ? [{ id, name, tagline, path, when: '2 players' }] : [])),
+  ];
 }
 
 /** How many weeks ahead the arcade lists. */
@@ -200,7 +205,7 @@ function cover(entry: ShelfEntry): platform.ArcadeCover {
     return { key: id, cover: id, name, tagline, when, ...(href ? { url: href } : {}) };
   }
   // Open at any hour, against another student or the computer.
-  if (entry.kind === 'duel') return { key: id, cover: id, name, tagline, when: '1v1', url: entry.game.path };
+  if (entry.kind === 'duel') return { key: id, cover: id, name, tagline, when: entry.game.when ?? '1v1', url: entry.game.path };
   const { game } = entry;
   const when = !game.playable ? 'Ended' : entry.kind === 'played' ? 'Still open' : isEarlyAccess(game) ? 'Early access' : 'Out now';
   return { key: id, cover: id, name, tagline, when, ...(game.playable ? { url: game.url } : {}) };

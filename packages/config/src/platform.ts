@@ -48,8 +48,11 @@ export interface GameSeed {
    *
    * A duel is a head-to-head game (docs/DUELS.md): two players, a match a minute or two long, open at
    * any hour once it is on. It has no week and no release slot.
+   *
+   * A pair game is played with somebody and not against them, each in their own time (docs/GROUND.md). It is
+   * open at any hour once it is on, and has no week either.
    */
-  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel';
+  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel' | 'pair';
   /**
    * The week of the schedule a staged game is planned for (ADR-0031). The arcade lists it in that
    * week; the game still opens only when staff open it, and it never becomes the current game.
@@ -77,6 +80,8 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'valentine', slug: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.', week: 0, cadence: 'seasonal', path: '/valentine' },
   // Squirrels (docs/SQUIRRELS.md): the first head-to-head game. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'squirrels', slug: 'squirrels', name: 'SQUIRRELS', tagline: 'Guard your fries. Send squirrels.', week: 0, cadence: 'duel', path: '/squirrels' },
+  // Common Ground (docs/GROUND.md): two strangers, one camp, for as long as they last. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
+  { id: 'ground', slug: 'ground', name: 'COMMON GROUND', tagline: 'Promise first. Find out after.', week: 0, cadence: 'pair', path: '/ground' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */

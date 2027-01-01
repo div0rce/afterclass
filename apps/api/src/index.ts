@@ -77,6 +77,9 @@ async function main(): Promise<void> {
   // It runs while they are off too: what was played before is still held to that month.
   const runDuels = app.runDuels;
   if (runDuels) every(3_600_000, 'duels', runDuels);
+  // Common Ground keeps a finished run for a month (docs/GROUND.md §7), on or off.
+  const runGround = app.runGround;
+  if (runGround) every(3_600_000, 'ground', runGround);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

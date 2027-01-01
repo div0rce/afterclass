@@ -1868,6 +1868,70 @@
     }
    },
    {
+    "id": "m20",
+    "kind": "moment",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "ground",
+     "word": "Days",
+     "line": "@ben and a stranger have lasted 120 days.",
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "120"
+      }
+     }
+    },
+    "moment": {
+     "id": "m20-moment",
+     "throws": 0,
+     "key": "Start your own",
+     "href": "/ground"
+    }
+   },
+   {
+    "id": "m21",
+    "kind": "moment",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "ground",
+     "word": "Days",
+     "line": "@ben, after 41 days: their partner took everything and left.",
+     "scene": {
+      "art": "moment.glad",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ],
+      "words": {
+       "plate": "41"
+      }
+     }
+    },
+    "moment": {
+     "id": "m21-moment",
+     "throws": 0,
+     "key": "Start your own",
+     "href": "/ground"
+    }
+   },
+   {
     "id": "m18",
     "kind": "moment",
     "mix": true,

@@ -1,0 +1,762 @@
+'use client';
+
+// apps/web — the Common Ground room (docs/GROUND.md): the camp, the twenty seconds in the clearing and
+// how it ended, on one page. The wood is drawn by `ground-scene`, the words come from `ground-words`, and
+// the server decides everything: this file shows the `View` it was last sent and sends back where the
+// player walked, a word, a 0 or a 1 and a number.
+//
+// The evening is played here tick by tick with the same rules the server replays it by. Keyboard: the
+// arrows or WASD walk, and every key on the page is a button.
+import './ground.css';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import Link from 'next/link';
+import { character, ground as g } from '@quad/core';
+import { api, remember, useApi, type ApiResult } from './api';
+import { feel, play, useCalm } from './feed-juice';
+import type { Painter, Scene } from './ground-scene';
+import { deedOf, endingLine, morningLine, optionWords, shortLine, shortName, some, truthLine, whoOf, whomOf } from './ground-words';
+import { Avatar } from './pixels';
+import { usePlayer } from './player';
+import { Menu, MenuItem, seg, useConfirm, useReport } from './social';
+import { Notice, SignInLink, roomStyle } from './ui';
+
+const PATH = '/api/v1/ground';
+/** How often the page asks while it waits: soon at first, then less. */
+const SOON_MS = 1_500;
+const LATER_MS = 8_000;
+const SOON_FOR_MS = 60_000;
+/** A thumb closer to where it came down than this is standing still. */
+const DEAD_ZONE = 10;
+const VISITOR = character.STARTERS[0]!;
+/** Who stands at the other fire before anybody does: never the player's own face. */
+const otherThan = (look: string): string => character.STARTERS.find((s) => s !== look && s !== VISITOR) ?? VISITOR;
+
+/** An evening under way: on this page's clock, and by the server's rules. */
+interface Evening {
+  readonly day: number;
+  readonly clearing: g.Clearing;
+  readonly run: g.Run;
+  readonly turns: [number, number][];
+  /** A walk round the fire while a partner is found: nothing in it counts. */
+  readonly idle: boolean;
+  startedAt: number;
+  from: { x: number; y: number };
+  heading: number;
+  over: boolean;
+}
+
+const KEYS: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
+};
+
+function begun(spec: g.ClearingSpec, day: number, idle: boolean): Evening {
+  const run = g.begin();
+  return { day, clearing: g.layOut(spec), run, turns: [], idle, startedAt: performance.now(), from: { x: run.x, y: run.y }, heading: g.STILL, over: false };
+}
+
+/** A store and how much of it there is. */
+function Count({ good, n, icons }: { readonly good: g.Good; readonly n: number; readonly icons: Readonly<Record<g.Good, string>> | null }): ReactElement {
+  return (
+    <span className="gr-count">
+      {/* eslint-disable-next-line @next/next/no-img-element -- drawn on this page: a data address */}
+      {icons ? <img src={icons[good]} alt="" draggable={false} /> : <i />}
+      <b>{n}</b>
+      <span className="ac-sr"> {good}</span>
+    </span>
+  );
+}
+
+export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
+  const { player } = usePlayer();
+  const calm = useCalm();
+  const home = useApi<g.View>(open && player ? PATH : null);
+  const [mine, setMine] = useState<g.View | null>(null);
+  // Whichever was sent later: an act's answer, or the page's own asking.
+  const view = mine && (!home.data || mine.now >= home.data.now) ? mine : (home.data ?? null);
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState('');
+  const [away, setAway] = useState(false);
+  const [near, setNear] = useState(true);
+  const [moved, setMoved] = useState(false);
+  const [drawn, setDrawn] = useState(true);
+  const [icons, setIcons] = useState<Readonly<Record<g.Good, string>> | null>(null);
+  const [wish, setWish] = useState<{ readonly day: number; readonly ask: g.Ask } | null>(null);
+  const { report, dialog: reporting } = useReport();
+  const { ask: confirm, dialog: asking } = useConfirm();
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const meBubble = useRef<HTMLParagraphElement>(null);
+  const theirBubble = useRef<HTMLParagraphElement>(null);
+  const barRef = useRef<HTMLElement>(null);
+  const carryRef = useRef<HTMLElement>(null);
+  const stickRef = useRef<HTMLSpanElement>(null);
+  const evening = useRef<Evening | null>(null);
+  const thumb = useRef<{ readonly id: number; readonly x: number; readonly y: number } | null>(null);
+  const held = useRef(new Set<string>());
+  const painter = useRef<Painter | null>(null);
+  const flying = useRef(false);
+
+  const camp = view?.at === 'camp' ? view.camp : null;
+  const me = view?.me ?? null;
+  const step = camp?.step ?? null;
+  const look = player?.card.look ?? VISITOR;
+  const at: 'wait' | 'shut' | 'visitor' | g.View['at'] = !open ? 'shut' : player === undefined ? 'wait' : player === null ? 'visitor' : view ? (view.open || view.at === 'over' ? view.at : 'shut') : home.error ? 'shut' : 'wait';
+  const live = at === 'looking' || at === 'camp' || at === 'over';
+
+  /** Out in the clearing: for an evening that counts, or for a walk while a partner is found. */
+  const out = away ? { idle: false } : at === 'looking' ? { idle: true } : null;
+
+  const take = useCallback((res: ApiResult<g.View>): boolean => {
+    if (res.ok && res.data) {
+      const fresh = res.data;
+      setMine((was) => (was && was.now > fresh.now ? was : fresh));
+      remember(PATH, fresh);
+      return true;
+    }
+    return false;
+  }, []);
+
+  /** One act, and the view it leaves. A page that was behind asks where it really is. */
+  const act = useCallback(async (what: string, input: Record<string, unknown> = {}): Promise<boolean> => {
+    if (flying.current) return false;
+    flying.current = true;
+    setBusy(true);
+    setWrong('');
+    const res = await api<g.View>('POST', `${PATH}/${what}`, input);
+    const ok = take(res);
+    if (!ok) {
+      if (res.status === 409) take(await api<g.View>('GET', PATH));
+      else setWrong(res.message);
+    }
+    flying.current = false;
+    setBusy(false);
+    return ok;
+  }, [take]);
+
+  // ---- Asking again while somebody else has the next move ----------------------------------------------
+
+  const waiting = at === 'looking' || (at === 'camp' && !out);
+  const eager = at === 'looking' || step === 'done';
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const since = Date.now();
+    let timer: ReturnType<typeof setTimeout>;
+    let gone = false;
+    const again = async (): Promise<void> => {
+      if (document.visibilityState === 'visible' && !flying.current) {
+        const res = await api<g.View>('GET', PATH);
+        if (!gone && !flying.current) take(res);
+      }
+      if (!gone) timer = setTimeout(() => void again(), eager && Date.now() - since < SOON_FOR_MS ? SOON_MS : LATER_MS);
+    };
+    timer = setTimeout(() => void again(), eager ? SOON_MS : LATER_MS);
+    const back = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      clearTimeout(timer);
+      void again();
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [waiting, eager, take]);
+
+  // ---- The evening ---------------------------------------------------------------------------------------
+
+  const gather = async (): Promise<void> => {
+    if (flying.current || !camp) return;
+    flying.current = true;
+    setBusy(true);
+    setWrong('');
+    const res = await api<g.SetOutResponse>('POST', `${PATH}/gather`, { day: camp.day });
+    if (res.ok && res.data) {
+      evening.current = begun(res.data.clearing, res.data.day, false);
+      setNear(true);
+      setAway(true);
+      play('turn');
+    } else if (res.status === 409) take(await api<g.View>('GET', PATH));
+    else setWrong(res.message);
+    flying.current = false;
+    setBusy(false);
+  };
+
+  const comeBack = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    comeBack.current = () => {
+      const e = evening.current;
+      if (!e || e.over || e.idle || e.run.tick < 1) return;
+      e.over = true;
+      const trail: g.Trail = { turns: e.turns.filter(([tick]) => tick < e.run.tick), end: e.run.tick };
+      feel(g.haulOf(e.run).back ? 'right' : 'wrong');
+      void (async () => {
+        flying.current = true;
+        setBusy(true);
+        let res = await api<g.View>('POST', `${PATH}/haul`, { day: e.day, trail });
+        // The walk is done and only has to arrive: a dropped connection gets three more goes.
+        for (let tries = 0; tries < 3 && (res.status === 0 || res.details?.['reason'] === 'early'); tries++) {
+          await new Promise((resolve) => setTimeout(resolve, 900));
+          res = await api<g.View>('POST', `${PATH}/haul`, { day: e.day, trail });
+        }
+        if (!take(res)) {
+          setWrong(res.details?.['reason'] === 'late' ? 'That took too long to arrive. Go out again.' : res.status === 409 ? '' : res.message);
+          take(await api<g.View>('GET', PATH));
+        }
+        flying.current = false;
+        setBusy(false);
+        evening.current = null;
+        setAway(false);
+      })();
+    };
+  });
+
+  // While somebody is being found there is a fire and a clearing to walk round.
+  useEffect(() => {
+    if (at !== 'looking') return undefined;
+    evening.current = begun({ seed: Math.floor(Math.random() * 2 ** 31), par: g.parOf(1), woodIn100: 60 }, 0, true);
+    return () => {
+      if (evening.current?.idle) evening.current = null;
+    };
+  }, [at]);
+
+  const steer = (dx: number, dy: number): void => {
+    const e = evening.current;
+    if (!e || e.over) return;
+    e.heading = g.headingTo(Math.round(dx), Math.round(dy));
+    if (e.heading !== g.STILL) setMoved(true);
+  };
+
+  function down(e: ReactPointerEvent<HTMLCanvasElement>): void {
+    if (!evening.current || thumb.current) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    thumb.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    const stick = stickRef.current;
+    if (!stick) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    stick.style.left = `${e.clientX - box.left}px`;
+    stick.style.top = `${e.clientY - box.top}px`;
+    stick.style.setProperty('--gr-dx', '0px');
+    stick.style.setProperty('--gr-dy', '0px');
+    stick.dataset['on'] = '';
+  }
+  function drag(e: ReactPointerEvent<HTMLCanvasElement>): void {
+    const from = thumb.current;
+    if (!from || from.id !== e.pointerId) return;
+    const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
+    const far = Math.hypot(dx, dy);
+    if (far < DEAD_ZONE) steer(0, 0);
+    else steer(dx, dy);
+    const most = Math.min(1, 28 / Math.max(1, far));
+    stickRef.current?.style.setProperty('--gr-dx', `${dx * most}px`);
+    stickRef.current?.style.setProperty('--gr-dy', `${dy * most}px`);
+  }
+  function up(e: ReactPointerEvent<HTMLCanvasElement>): void {
+    if (thumb.current?.id !== e.pointerId) return;
+    thumb.current = null;
+    if (stickRef.current) delete stickRef.current.dataset['on'];
+    steer(0, 0);
+  }
+
+  const walking = out !== null;
+  useEffect(() => {
+    if (!walking) return undefined;
+    const keys = held.current;
+    const turn = (): void => {
+      const [dx, dy] = [...keys].reduce<[number, number]>(([x, y], k) => [x + (KEYS[k]?.[0] ?? 0), y + (KEYS[k]?.[1] ?? 0)], [0, 0]);
+      const e = evening.current;
+      if (!e || e.over) return;
+      e.heading = g.headingTo(dx, dy);
+      if (e.heading !== g.STILL) setMoved(true);
+    };
+    const name = (e: KeyboardEvent): string => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    const press = (e: KeyboardEvent): void => {
+      if (!KEYS[name(e)] || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault();
+      keys.add(name(e));
+      turn();
+    };
+    const lift = (e: KeyboardEvent): void => {
+      if (keys.delete(name(e))) turn();
+    };
+    const drop = (): void => {
+      keys.clear();
+      turn();
+    };
+    window.addEventListener('keydown', press);
+    window.addEventListener('keyup', lift);
+    window.addEventListener('blur', drop);
+    return () => {
+      keys.clear();
+      window.removeEventListener('keydown', press);
+      window.removeEventListener('keyup', lift);
+      window.removeEventListener('blur', drop);
+    };
+  }, [walking]);
+
+  // On a phone a drag in from the screen's edge goes back a page. Not from the clearing.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const hold = (e: TouchEvent): void => {
+      if (evening.current) e.preventDefault();
+    };
+    canvas.addEventListener('touchstart', hold, { passive: false });
+    return () => canvas.removeEventListener('touchstart', hold);
+  }, []);
+
+  // ---- The picture ---------------------------------------------------------------------------------------
+
+  const partner = camp?.partner ?? view?.over?.partner ?? null;
+  const still: Scene = {
+    view: 'camp',
+    me: { look },
+    ...(partner ? { them: { look: partner.computer ? null : (partner.card?.look ?? otherThan(look)) } } : live ? {} : { them: { look: otherThan(look) } }),
+    wood: me?.wood ?? 0, food: me?.food ?? 0, huts: me?.huts ?? (live ? 0 : 1),
+    deep: step === 'gather' ? 0.22 : step === 'answer' ? 0.55 : step === 'choose' ? 0.65 : step === 'ask' ? 0.75 : 0.9,
+    storm: Boolean(camp && me?.storm && step !== 'gather'),
+  };
+  const scene = useRef<Scene>(still);
+  useEffect(() => {
+    scene.current = still;
+  });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    let gone = false;
+    let raf = 0;
+    const reduced = calm || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let wasNear = true;
+    // The camp keeps its place while the dock under it grows and shrinks from step to step.
+    let room = { w: 0, h: 0, under: 0 };
+    const frame = (): void => {
+      raf = requestAnimationFrame(frame);
+      const p = painter.current;
+      if (!p) return;
+      const now = performance.now();
+      const dock = dockRef.current;
+      // On a phone held sideways the dock stands at the right, and the wood has what is left of it.
+      const aside = dock !== null && dock.offsetLeft > 0 && dock.offsetLeft + dock.offsetWidth >= canvas.clientWidth;
+      const [top, bottom, right] = [topRef.current?.offsetHeight ?? 0, aside ? 0 : (dock?.offsetHeight ?? 0), aside ? dock.offsetWidth : 0];
+      // The look check waits for it (scripts/look/drawn.mjs).
+      canvas.dataset['drawn'] = '';
+      const e = evening.current;
+      if (!e) {
+        const { clientWidth: w, clientHeight: h } = canvas;
+        if (room.w !== w || room.h !== h) room = { w, h, under: 0 };
+        room.under = Math.max(room.under, bottom && Math.min(Math.max(bottom, 324), h * 0.56));
+        p.frame(scene.current, now, { top, bottom: room.under, right });
+        for (const [who, el] of [['me', meBubble.current], ['them', theirBubble.current]] as const) {
+          if (!el) continue;
+          const head = p.head(who);
+          const half = el.offsetWidth / 2;
+          const x = Math.max(half + 12, Math.min(canvas.clientWidth - right - half - 12, head.x));
+          el.style.transform = `translate(${Math.round(x - half)}px, ${Math.round(head.y - el.offsetHeight - 12)}px)`;
+          el.style.setProperty('--gr-tail', `${Math.round(head.x - x + half)}px`);
+        }
+        return;
+      }
+      const due = (now - e.startedAt) / g.TICK_MS;
+      while (!e.over && e.run.tick + 1 <= Math.min(due, g.DARK_TICKS)) {
+        if (e.run.heading !== e.heading) {
+          e.run.heading = e.heading;
+          e.turns.push([e.run.tick, e.heading]);
+        }
+        e.from = { x: e.run.x, y: e.run.y };
+        const had = e.run.taken.length;
+        const safe = e.run.safe.wood + e.run.safe.food;
+        g.step(e.clearing, e.run);
+        if (!e.idle && e.run.taken.length > had) feel('tap');
+        if (!e.idle && e.run.safe.wood + e.run.safe.food > safe) feel('right');
+      }
+      const home = g.atFire(e.run);
+      if (home !== wasNear) {
+        wasNear = home;
+        setNear(home);
+      }
+      const gone = e.run.tick / g.DARK_TICKS;
+      p.frame({ view: 'field', me: scene.current.me, clearing: e.clearing, run: e.run, from: e.from, part: e.over ? 1 : Math.min(1, Math.max(0, due - e.run.tick)), deep: e.idle ? 0.35 : gone }, now, { top, bottom, right });
+      barRef.current?.style.setProperty('--gr-part', String(1 - gone));
+      if (carryRef.current) {
+        const { carrying, safe } = e.run;
+        const text = `${safe.wood + carrying.wood}|${safe.food + carrying.food}`;
+        if (carryRef.current.dataset['has'] !== text) {
+          carryRef.current.dataset['has'] = text;
+          const [wood, food] = carryRef.current.querySelectorAll('b');
+          if (wood && food) [wood.textContent, food.textContent] = text.split('|') as [string, string];
+        }
+      }
+      if (e.idle && e.run.tick >= g.DARK_TICKS) evening.current = begun({ seed: Math.floor(Math.random() * 2 ** 31), par: g.parOf(1), woodIn100: 60 }, 0, true);
+      else if (!e.over && e.run.tick >= g.DARK_TICKS) comeBack.current();
+    };
+    void import('./ground-scene')
+      .then(({ createPainter, iconOf: icon }) => {
+        if (gone) return;
+        painter.current = createPainter(canvas, reduced);
+        setIcons({ wood: icon('wood'), food: icon('food') });
+        raf = requestAnimationFrame(frame);
+      })
+      .catch(() => {
+        if (!gone) setDrawn(false);
+      });
+    return () => {
+      gone = true;
+      cancelAnimationFrame(raf);
+      painter.current?.dispose();
+      painter.current = null;
+    };
+  }, [calm]);
+
+  // ---- Words ---------------------------------------------------------------------------------------------
+
+  const ask = camp ? (wish?.day === camp.day ? wish.ask : camp.wish) : null;
+  const setAsk = (next: g.Ask): void => {
+    if (camp) setWish({ day: camp.day, ask: { ...next, n: Math.max(1, Math.min(g.MOST_ASKED, next.n)) } });
+  };
+  const heard = camp && step !== 'answer' ? camp.theirAnswer : null;
+  const said = !camp ? '' : step === 'answer' ? `${whoOf(camp.partner)} needs ${some(camp.theirAsk)}.` : heard ? (heard === 'silent' ? "They didn't answer." : `${whoOf(camp.partner)} said ${heard} to ${some(camp.myAsk)}.`) : '';
+  const status = at === 'looking' ? 'Looking for somebody to camp with.' : out && !out.idle ? 'Twenty seconds to gather. The arrow keys walk.' : said;
+
+  const block = (handle: string): void =>
+    confirm({
+      title: `Block @${handle}?`, body: 'You part here and never meet again. They are not told.', action: 'Block', tone: 'bad',
+      run: async () => {
+        const res = await api('PUT', `/api/v1/blocks/${seg(handle)}`);
+        if (!res.ok) return setWrong(res.message);
+        take(await api<g.View>('GET', PATH));
+      },
+    });
+
+  const stepKeys = (e: ReactKeyboardEvent): void => {
+    const by = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -1 : 0;
+    if (!by || !ask) return;
+    e.preventDefault();
+    setAsk({ ...ask, n: ask.n + by });
+  };
+
+  return (
+    <div className="gr" style={roomStyle('ground')} {...(live ? { 'data-live': '' } : {})} {...(out ? { 'data-out': '' } : {})} data-step={at === 'camp' ? (step ?? '') : at}>
+      <title>Common Ground · Afterclass</title>
+      <p className="ac-sr" role="status">
+        {status}
+      </p>
+      <div className="gr-stage">
+        <canvas className="gr-canvas" ref={canvasRef} onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={up} aria-hidden="true" />
+        <span className="gr-stick" ref={stickRef} aria-hidden="true">
+          <i />
+        </span>
+        {drawn ? null : <p className="gr-blank">This device can&apos;t draw the woods.</p>}
+
+        {!live ? (
+          <div className="gr-title">
+            <h1>Common Ground</h1>
+            <p>Promise first. Find out after.</p>
+          </div>
+        ) : null}
+
+        {live ? (
+          <div className="gr-top" ref={topRef}>
+            <Link className="gr-back" href="/arcade" aria-label="Back to the arcade">
+              <svg viewBox="0 0 9 9" width="18" height="18" shapeRendering="crispEdges" aria-hidden="true">
+                <path d="M5 0h2v2H5zM3 2h2v1H3zM2 3h2v3H2zM3 6h2v1H3zM5 7h2v2H5z" fill="currentColor" />
+              </svg>
+            </Link>
+            {out && !out.idle ? (
+              <>
+                <h1 className="ac-sr">Day {me?.day}</h1>
+                <span className="gr-sun" role="img" aria-label="Daylight left">
+                  <i ref={barRef} />
+                </span>
+              </>
+            ) : at === 'camp' && me ? (
+              <h1 className="gr-day">Day {me.day}</h1>
+            ) : (
+              <h1 className="ac-sr">Common Ground</h1>
+            )}
+            {at === 'camp' && partner && !out ? (
+              <div className="gr-who">
+                {partner.card ? <Avatar card={partner.card} size={32} /> : <span className="gr-cpu">CPU</span>}
+                <b>{partner.card ? `@${partner.card.handle}` : 'Computer'}</b>
+                {partner.card ? (
+                  <Menu label={`@${partner.card.handle}`}>
+                    <MenuItem icon="flag" onClick={() => report('player', partner.card!.handle, `@${partner.card!.handle}`)}>
+                      Report
+                    </MenuItem>
+                    <MenuItem icon="lock" tone="bad" onClick={() => block(partner.card!.handle)}>
+                      Block
+                    </MenuItem>
+                  </Menu>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {camp && !out ? (
+          <>
+            {step === 'answer' || heard ? (
+              <p className="gr-bubble" data-who="them" {...(step !== 'answer' && heard === 'silent' ? { 'data-none': '' } : {})} ref={theirBubble}>
+                {step === 'answer' ? <>I need {some(camp.theirAsk)}.</> : heard === 'okay' ? <>Okay, {some(camp.myAsk)}.</> : heard === 'no' ? 'No.' : 'No answer'}
+              </p>
+            ) : null}
+            {step === 'choose' && camp.answer && camp.answer !== 'silent' ? (
+              <p className="gr-bubble" data-who="me" ref={meBubble}>
+                {camp.answer === 'okay' ? 'Okay.' : 'No.'}
+              </p>
+            ) : null}
+          </>
+        ) : null}
+
+        {live ? (
+          <div className="gr-dock" ref={dockRef}>
+            {wrong ? <Notice tone="bad">{wrong}</Notice> : null}
+
+            {out ? (
+              <div className="gr-bag">
+                {out.idle ? null : (
+                  <span className="gr-carry" ref={carryRef}>
+                    <Count good="wood" n={0} icons={icons} />
+                    <Count good="food" n={0} icons={icons} />
+                  </span>
+                )}
+                {out.idle ? (
+                  <p className="gr-say">
+                    Looking for somebody.
+                    <small>{moved ? 'Nobody in eight seconds and the computer joins you.' : 'Drag to walk.'}</small>
+                  </p>
+                ) : (
+                  <p className="gr-hint">{!moved ? 'Drag to walk' : near ? 'Safe by the fire' : 'Back before dark, or drop half'}</p>
+                )}
+                {out.idle ? (
+                  <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void act('rest')}>
+                    Cancel
+                  </button>
+                ) : (
+                  <button type="button" className="ac-btn" disabled={busy || !near || !moved} onClick={() => comeBack.current()}>
+                    Done
+                  </button>
+                )}
+              </div>
+            ) : null}
+
+            {camp && me && !out ? (
+              <>
+                <div className="gr-stores">
+                  <Count good="wood" n={me.wood} icons={icons} />
+                  <Count good="food" n={me.food} icons={icons} />
+                  <span className="gr-health" role="img" aria-label={`${me.health} of ${g.FULL_HEALTH} health`}>
+                    <i style={{ width: `${(100 * me.health) / g.FULL_HEALTH}%` }} />
+                    <b>{me.health}</b>
+                  </span>
+                  <p className="gr-night" {...(me.storm ? { 'data-storm': '' } : {})}>
+                    {me.storm ? 'Storm tonight' : 'Tonight'} takes {me.tonight.wood} wood, {me.tonight.food} food{me.stormIn === 1 ? '. Storm tomorrow' : ''}
+                  </p>
+                </div>
+
+                {step === 'gather' ? (
+                  <div className="gr-turn">
+                    {camp.morning ? (
+                      <div className="gr-news" data-kept={camp.morning.answer === 'okay' ? String(camp.morning.kept) : 'none'}>
+                        <p className="gr-say">{morningLine(camp.morning, camp.partner)}</p>
+                        <p className="gr-delta">
+                          {camp.morning.mine.got.wood + camp.morning.mine.got.food > 0 ? <span data-way="up">+{camp.morning.mine.got.wood ? `${camp.morning.mine.got.wood} wood` : `${camp.morning.mine.got.food} food`}</span> : null}
+                          {camp.morning.mine.change ? (
+                            <span data-way={camp.morning.mine.change < 0 ? 'down' : 'up'}>
+                              {camp.morning.mine.change < 0 ? '−' : '+'}
+                              {Math.abs(camp.morning.mine.change)} health
+                            </span>
+                          ) : null}
+                          {shortLine(camp.morning.mine.short) ? <small>{shortLine(camp.morning.mine.short)}</small> : null}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="gr-say">
+                        {camp.tookOver ? 'The computer took their place.' : `You and ${whomOf(camp.partner)}.`}
+                        <small>{camp.tookOver ? 'They went, and not with your things.' : 'Last as long as you can.'}</small>
+                      </p>
+                    )}
+                    <button type="button" className="ac-btn gr-key" disabled={busy} onClick={() => void gather()}>
+                      Gather
+                    </button>
+                  </div>
+                ) : null}
+
+                {step === 'answer' ? (
+                  <div className="gr-turn">
+                    {camp.haul ? (
+                      <p className="gr-delta">
+                        {camp.haul.wood ? <span data-way="up">+{camp.haul.wood} wood</span> : null}
+                        {camp.haul.food ? <span data-way="up">+{camp.haul.food} food</span> : null}
+                        {camp.haul.wood + camp.haul.food === 0 && camp.haul.back ? <small>You came back with nothing.</small> : null}
+                        {camp.haul.back ? null : <small>You dropped half in the dark.</small>}
+                      </p>
+                    ) : null}
+                    <p className="gr-say">
+                      {whoOf(camp.partner)} needs {some(camp.theirAsk)}.<small>You see what you can do once you have answered.</small>
+                    </p>
+                    <div className="gr-answers">
+                      <button type="button" className="ac-btn gr-key" disabled={busy} onClick={() => void act('answer', { day: camp.day, answer: 'okay' })}>
+                        Okay
+                      </button>
+                      <button type="button" className="ac-btn ac-btn--quiet gr-key" disabled={busy} onClick={() => void act('answer', { day: camp.day, answer: 'no' })}>
+                        No
+                      </button>
+                      <button type="button" className="gr-nothing" disabled={busy} onClick={() => void act('answer', { day: camp.day, answer: 'silent' })}>
+                        Say nothing
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {step === 'choose' && camp.options ? (
+                  <div className="gr-turn">
+                    <p className="gr-say">
+                      {camp.answer === 'okay' ? `You said okay to ${some(camp.theirAsk)}.` : camp.answer === 'no' ? 'You said no.' : 'You said nothing.'}
+                      <small>Tonight you can do one of these.</small>
+                    </p>
+                    <div className="gr-options">
+                      {camp.options.map((o, i) => {
+                        const words = optionWords(o, camp.theirAsk, camp.answer);
+                        return (
+                          <button key={i} type="button" className="gr-option" data-kind={g.kindOf(o)} disabled={busy} onClick={() => void act('choose', { day: camp.day, pick: i })}>
+                            <b>{words.name}</b>
+                            <small>{words.line}</small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
+                {step === 'ask' && ask ? (
+                  <div className="gr-turn">
+                    <p className="gr-say">What do you need tomorrow?</p>
+                    <div className="gr-ask">
+                      <div className="gr-goods" role="group" aria-label="Wood or food">
+                        {(['wood', 'food'] as const).map((good) => (
+                          <button key={good} type="button" aria-pressed={ask.good === good} onClick={() => setAsk({ ...ask, good })}>
+                            {/* eslint-disable-next-line @next/next/no-img-element -- drawn on this page: a data address */}
+                            {icons ? <img src={icons[good]} alt="" draggable={false} /> : null}
+                            {good === 'wood' ? 'Wood' : 'Food'}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="gr-number" role="group" aria-label="How much" onKeyDown={stepKeys}>
+                        <button type="button" aria-label="One less" disabled={ask.n <= 1} onClick={() => setAsk({ ...ask, n: ask.n - 1 })}>
+                          −
+                        </button>
+                        <output aria-live="polite">{ask.n}</output>
+                        <button type="button" aria-label="One more" disabled={ask.n >= g.MOST_ASKED} onClick={() => setAsk({ ...ask, n: ask.n + 1 })}>
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <button type="button" className="ac-btn gr-key" disabled={busy} onClick={() => void act('ask', { day: camp.day, ask })}>
+                      Ask for {some(ask)}
+                    </button>
+                  </div>
+                ) : null}
+
+                {step === 'done' ? (
+                  <div className="gr-turn">
+                    <p className="gr-say">
+                      Waiting for {whomOf(camp.partner)}.
+                      <small>{camp.mayMoveOn ? 'They have been gone a day. You can go, and it is no betrayal.' : 'Nothing happens without you. Come back whenever.'}</small>
+                    </p>
+                    <div className="gr-answers">
+                      {camp.mayMoveOn ? (
+                        <button type="button" className="ac-btn gr-key" disabled={busy} onClick={() => void act('on', { day: camp.day })}>
+                          Move on
+                        </button>
+                      ) : null}
+                      <Link className="ac-btn ac-btn--quiet gr-key" href="/arcade">
+                        Play something else
+                      </Link>
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+
+            {at === 'over' && view?.over ? (
+              <div className="gr-end">
+                <p className="gr-verdict">
+                  {view.over.lasted} {view.over.lasted === 1 ? 'day' : 'days'}
+                </p>
+                <p className="gr-say">
+                  {endingLine(view.over)}
+                  <small>{view.over.newBest && view.over.lasted > 0 ? 'Your best yet.' : `Your best is ${view.best}.`}</small>
+                </p>
+                {view.over.story.length ? (
+                  <section className="gr-story" aria-labelledby="gr-story">
+                    <h2 id="gr-story">What {whomOf(view.over.partner)} could do</h2>
+                    {/* The last day first: it is the one that ended it. It scrolls, so the arrow keys have to be able to reach it. */}
+                    <ol tabIndex={0}>
+                      {view.over.story.toReversed().map(({ day, them }) => (
+                        <li key={day} data-kept={them.answer === 'okay' ? String(them.kept) : 'none'}>
+                          <b>{day}</b>
+                          <p>{truthLine(them)}</p>
+                          <span>
+                            {them.options.map((o, i) => (
+                              <em key={i} {...(i === them.pick ? { 'data-picked': '' } : {})}>
+                                {shortName(o)}
+                                {i === them.pick ? <span className="ac-sr"> (they {deedOf(o)})</span> : null}
+                              </em>
+                            ))}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                ) : null}
+                <div className="gr-answers">
+                  <button type="button" className="ac-btn gr-key" disabled={busy || !view.open} onClick={() => void act('find')}>
+                    {view.me ? 'Find somebody new' : 'Start again'}
+                  </button>
+                  <button type="button" className="gr-nothing" disabled={busy} onClick={() => void act('rest')}>
+                    Not now
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {live ? null : (
+        <div className="gr-lobby">
+          {wrong || (at === 'shut' && home.error) ? <Notice tone="bad">{wrong || home.error}</Notice> : null}
+          {at === 'visitor' ? (
+            <>
+              <p className="gr-say">Two of you, one camp, and a promise to keep.</p>
+              <SignInLink className="ac-btn gr-key" />
+            </>
+          ) : at === 'shut' ? (
+            <>
+              <p className="gr-say">Common Ground isn&apos;t open yet.</p>
+              <Link className="ac-btn gr-key" href="/arcade">
+                See what is
+              </Link>
+            </>
+          ) : (
+            <>
+              <p className="gr-say">
+                {me ? `Day ${me.day}. ${me.wood} wood, ${me.food} food.` : 'Two strangers, one camp.'}
+                {view && view.best > 0 ? <small>Your best is {view.best} {view.best === 1 ? 'day' : 'days'}.</small> : null}
+              </p>
+              <button type="button" className="ac-btn gr-key" disabled={busy || at === 'wait'} onClick={() => void act('find')}>
+                {me ? 'Carry on' : 'Play'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {reporting}
+      {asking}
+    </div>
+  );
+}

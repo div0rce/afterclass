@@ -84,6 +84,10 @@ A win because the other side left is not a win to beat, and decides nothing. Lea
 
 The rest of the head-to-head games (`DUELS.md`) need only their words and their judge: what a player has left is part of every game's rules (`duel.Rules.left`), and the match server hands it over for all of them.
 
+### 5.6 Common Ground: `beat`
+
+Every tenth day two players last together, a betrayal from day 5 on, and the end of a run of ten days or more leave the number of days of the one it is about, for fourteen days or until that player's next one. The card names its owner, never the other one, and says when it was with the computer. A try is decided by the reader's own run: the night they live past the number beats it, and a run that ends first misses. A try stays open fourteen days, because a run is played when there is a minute and not in one go (`GROUND.md` §6).
+
 ## 6. Adding a game
 
 1. **Commit first, then offer.** After the game's own transaction: `offerMoment(platform, { tenantId, game, type, ownerId, about, facts, play, expiresAt })` (`apps/api/src/platform/moments.ts`). A game with a score calls `scored` instead, which also decides the player's own open tries.

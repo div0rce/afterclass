@@ -437,6 +437,22 @@ Two players, a match a minute or two long (`DUELS.md`). The queue and the match 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/duels/{game}` | signed in | own university | — | `DuelHome` `{open, color, rating, tier, next, played, won, lost, streak}`: `open` false while the game is off or not offered here; `next` is the next lobby up and how far away it is. `no-store` | 401,404 (no such game),429 | `DUELS` §3 |
 
+### 12.3b-1a Afterclass: Common Ground
+
+Two players, one camp, a day to a turn (`GROUND.md`). All of it is REST. Every answer is the whole `View`, so a page that was behind is right again after any call. While the game is off every route answers 404. Refusals carry `details.reason`: `day` (another day than the camp's), `turn` (not the step for that), `early` and `late` (a walk that could not be over yet, or came too long after dark), `bad`. `no-store`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/ground` | participant | own university | — | `View` `{open, now, best, at, looking, me, camp, over}`. `camp.options` is null until the answer is locked; `camp.partner` is a player card or the computer, and nothing else of theirs | 401,404,429 | `GROUND` §4 |
+| POST | `/api/v1/ground/find` | participant | own university | — | `View`: in a camp, or looking. The page asks again while it looks | 401,404,429 | `GROUND` §6 |
+| POST | `/api/v1/ground/rest` | participant | own university | — | `View`: stops looking, or puts the ending away | 401,404,429 | `GROUND` §8 |
+| POST | `/api/v1/ground/gather` | participant | own university | `{day}` | `{clearing, day}`: what the evening's clearing is laid out from. The twenty seconds begin | 401,404,409,429 | `GROUND` §3 |
+| POST | `/api/v1/ground/haul` | participant | own university | `{day, trail: {turns, end}}`: the walk, never what it gathered | `View` | 401,404,409,422,429 | `GROUND` §3 |
+| POST | `/api/v1/ground/answer` | participant | own university | `{day, answer}`: `okay`, `no` or `silent` | `View`, now with two options | 401,404,409,422,429 | `GROUND` §4 |
+| POST | `/api/v1/ground/choose` | participant | own university | `{day, pick}`: 0 or 1 | `View` | 401,404,409,422,429 | `GROUND` §4 |
+| POST | `/api/v1/ground/ask` | participant | own university | `{day, ask: {good, n}}`, 1 to 12 | `View`; the night falls if the other one is done | 401,404,409,422,429 | `GROUND` §1 |
+| POST | `/api/v1/ground/on` | participant | own university | `{day}` | `View`: moved on from a partner gone for a day | 401,404,409,429 | `GROUND` §5 |
+
 ### 12.3b-2 Afterclass: Semester Wrapped
 
 One player's term, a number to a card (`WRAPPED.md`).

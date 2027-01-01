@@ -29,6 +29,8 @@
 //   Blackout: a player picks the campus they light, once, and the page shows the server's counts (when it is on)
 //   Squirrels, by keyboard (when it is on): a visitor's practice match, a student's match against the
 //   computer, and two students meeting, each with its result and what the server kept of it
+//   Common Ground (when it is on): two students on a phone and a laptop, a day together, a loss and a new run
+//   (scripts/e2e-ground.mjs)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -49,6 +51,7 @@ import { paintedPhoto } from './painted-photo.mjs';
 import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
+import { walkGround } from './e2e-ground.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
@@ -2896,6 +2899,9 @@ try {
 
   // ---- Valentine, from the cover on the arcade to a match ----------------------------------------------
   await walkValentine({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, json, signInQuietly, staff, errors });
+
+  // ---- Common Ground: two students, one camp --------------------------------------------------------------
+  await walkGround({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, unfurls, errors });
 
   // ---- Blackout: a player picks the campus they light, once, and sees it (docs/BLACKOUT.md) --------------
   // The event's days are the campus's launch week, so what can be pressed depends on the day this runs.

@@ -391,6 +391,63 @@ function SquirrelsCover() {
   );
 }
 
+// ---- COMMON GROUND: two fires in one wood. Yours is high, theirs is nearly out.
+
+const FLAMES = [
+  { d: 'M0 0C-46 0-62-30-54-62C-50-80-36-90-34-112C-18-104-10-92-10-78C0-98 2-122-8-146C26-130 56-92 56-52C56-22 38 0 0 0Z', fill: '#e0432f' },
+  { d: 'M0-2C-32-2-42-24-36-44C-32-58-22-64-20-78C-6-70-4-60 0-52C8-64 10-78 8-92C28-76 40-54 38-34C36-14 22-2 0-2Z', fill: '#ff9a3c' },
+  { d: 'M0-4C-18-4-22-18-18-30C-14-40-6-44-2-56C10-46 20-34 20-22C20-10 12-4 0-4Z', fill: '#ffd635' },
+] as const;
+
+/** One campfire, its foot at 0, 0: what burns on it and the logs across it. The cover and the game's shared-link card draw the same two. */
+export function campfire(x: number, y: number, k: number, high = 1): ReactElement {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${k})`}>
+      <ellipse cx="0" cy="18" rx="96" ry="22" fill={INK} fillOpacity="0.35" />
+      <g transform={`scale(${high})`}>
+        {FLAMES.map((f, i) => (
+          <path key={f.fill} d={f.d} fill={f.fill} {...(i === 0 ? { stroke: INK, strokeWidth: 6 / high, strokeLinejoin: 'round' as const } : {})} />
+        ))}
+      </g>
+      <g stroke={INK} strokeWidth="6" strokeLinejoin="round">
+        <path d="M-66-6L54 16L50 34L-70 12Z" fill="#7d4d30" />
+        <path d="M66-6L-54 16L-50 34L70 12Z" fill="#a86f43" />
+        <ellipse cx="-52" cy="25" rx="8" ry="10" fill="#e9c08c" />
+        <ellipse cx="52" cy="25" rx="8" ry="10" fill="#e9c08c" />
+      </g>
+    </g>
+  );
+}
+
+/** A pine, its foot at 0, 0. */
+export function pineTree(x: number, y: number, k: number, fill: string): ReactElement {
+  return <path d="M0-190L34-128H20L52-76H32L68-14H10V0H-10V-14H-68L-32-76H-52L-20-128H-34Z" fill={fill} stroke={INK} strokeWidth="6" strokeLinejoin="round" transform={`translate(${x} ${y}) scale(${k})`} />;
+}
+
+function GroundCover() {
+  return (
+    <Poster field="#1c3350">
+      <circle cx="244" cy="146" r="22" fill={PAPER} />
+      <circle cx="235" cy="140" r="20" fill="#1c3350" />
+      {pineTree(150, 262, 0.62, '#234a55')}
+      {pineTree(206, 268, 0.7, '#234a55')}
+      {pineTree(94, 268, 0.66, '#234a55')}
+      {pineTree(34, 282, 0.9, '#2b6b4a')}
+      {pineTree(276, 282, 0.84, '#2b6b4a')}
+      <path d="M-10 262C70 246 230 246 310 262V410H-10Z" fill="#2f5d46" />
+      <path d="M-10 350C60 322 180 316 310 340V410H-10Z" fill="#6b5340" />
+      {campfire(232, 292, 0.42, 0.62)}
+      <g className="ac-n-head">{campfire(106, 354, 0.98)}</g>
+      <text className="ac-art-display" x="21" y="58" fontSize="52" fill={PAPER} textLength="258" lengthAdjust="spacingAndGlyphs">
+        COMMON
+      </text>
+      <text className="ac-art-display" x="21" y="108" fontSize="52" fill={PAPER} textLength="258" lengthAdjust="spacingAndGlyphs">
+        GROUND
+      </text>
+    </Poster>
+  );
+}
+
 // ---- A week that brings a game back: the season's covers, fanned like a hand of cards.
 
 function EncoreCover() {
@@ -592,6 +649,7 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   // never the game on top, so it brings no stage.
   valentine: { color: ROOMS.valentine.color, ink: ROOMS.valentine.ink, Art: ValentineCover },
   squirrels: { color: '#5cb646', ink: INK, Art: SquirrelsCover },
+  ground: { color: '#1c3350', Art: GroundCover },
 };
 
 /** A game for later: a cover and a name. Not in the registry, so it has no week, no page and no date. */
