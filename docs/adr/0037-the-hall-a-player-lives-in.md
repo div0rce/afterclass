@@ -43,7 +43,7 @@ Where a student lives is the most sensitive fact this product could hold: with a
 ## 6. When to Revisit
 
 - A second campus turns on rooms: its halls, place and weather station are its tenant's data.
-- Anyone asks for a feature that groups players by hall (a hall leaderboard, "people in your building"). That is a new decision, not a use of this one.
+- Anyone asks for a feature that groups players by hall (a hall leaderboard, "people in your building"). That is a new decision, not a use of this one. ADR-0056 is that decision for the hall race: one week a semester, each player choosing to count.
 - A building asks for a paid placement: that is a sponsor (`SPONSORS.md`), labeled as one, and separate from where a player says they live.
 
 ## Document Control

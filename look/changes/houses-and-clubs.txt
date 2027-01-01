@@ -1,0 +1,10 @@
+# Houses, clubs and the campus's own arcade (the voice note plan, asked for Dec 31): Not on the List joins the arcade's shelf, What's on and Top played this week are on the arcade, a crew's page says whether it is a club or a house and what it has on, a member's feed shows their club's event, the staff desk has a Clubs room, and the privacy page says what is kept.
+/
+/arcade
+/signin
+/list
+/whats-on
+/guilds/*
+/feed
+/admin/*
+/privacy

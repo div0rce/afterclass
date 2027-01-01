@@ -84,6 +84,10 @@ A win because the other side left is not a win to beat, and decides nothing. Lea
 
 The rest of the head-to-head games (`DUELS.md`) need only their words and their judge: what a player has left is part of every game's rules (`duel.Rules.left`), and the match server hands it over for all of them.
 
+### 5.6 Not on the List: `beat`
+
+Getting into a house, or as far as its stairs, leaves the score for seven days or until that player does it again. The reader answers by trying the same house (`HOUSE.md`): a try that began after they took it up and gets further beats it, as far is level, and less misses. Nobody scores more than getting in, so getting in always beats it. Left alone for 24 hours it is missed. A real house that has shut its door since is not offered. The card names the house, which its members switched on themselves, and never who had the door.
+
 ## 6. Adding a game
 
 1. **Commit first, then offer.** After the game's own transaction: `offerMoment(platform, { tenantId, game, type, ownerId, about, facts, play, expiresAt })` (`apps/api/src/platform/moments.ts`). A game with a score calls `scored` instead, which also decides the player's own open tries.

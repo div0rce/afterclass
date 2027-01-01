@@ -50,6 +50,8 @@ The games and the player-facing systems around them.
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
 - [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
 - [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
+- [HOUSE.md](HOUSE.md): Not on the List (talk your way into the party: five spots, three ways, a house that guesses)
+- [CLUBS.md](CLUBS.md): Clubs, What's On, the Hall Race and Top Played (crews staff checked, their events, and a campus's own arcade)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
@@ -158,4 +160,5 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0044-the-list-of-hooks.md](adr/0044-the-list-of-hooks.md): ADR-0044: The List of Hooks, and the Check Behind It
 - [0045-the-brain.md](adr/0045-the-brain.md): ADR-0045: The Brain: Every Homepage Move Scored in Cents over Thirty Days
 - [0047-head-to-head-games.md](adr/0047-head-to-head-games.md): ADR-0047: Head-to-Head Games: a Computer That Matches You and Says So, and No Fixed Results
+- [0056-houses-clubs-and-the-hall-race.md](adr/0056-houses-clubs-and-the-hall-race.md): ADR-0056: Houses, Clubs and the Hall Race: Nobody Listed, and a House That Never Sees Your Pick
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves
