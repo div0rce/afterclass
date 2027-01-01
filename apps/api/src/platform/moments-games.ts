@@ -6,6 +6,7 @@
 //   quick  ghost    a player on a run of wins, met hand against hand in the card
 //   rps    replay   a bracket match from the point its winner was one round from out
 //   quad   turf     a ninth of the canvas one player holds; decided by what the reader paints
+//   bus        beat  a solo run's score (docs/RUNS.md); decided by the reader's next run
 //   squirrels  beat  the fries a player had left when they won; decided by the reader's next match
 import { moments as rules, platform as contracts, quick, rps } from '@quad/core';
 import { campusOffers } from '@quad/config';
@@ -13,6 +14,7 @@ import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
 import { dailyOpen } from './daily.js';
 import { duelOpen } from './duel.js';
+import { RUN_RULES, runOpen } from './runs.js';
 import { beatOutcome, endMoments, factsOf, offerMoment, playOf, type MomentCtx, type MomentGame, type OpenTry } from './moments.js';
 import { lockHand, quickPerDay } from './quick.js';
 import { turningPointOf } from './rps.js';
@@ -167,5 +169,17 @@ const squirrelsBeat: MomentGame = {
   own: { hours: rules.DUEL_HOURS, decide: async (_platform, attempt, now) => (now.getTime() - attempt.at.getTime() >= rules.DUEL_HOURS * HOUR_MS ? 'missed' : null) },
 };
 
+/**
+ * A solo run's score, for anyone to beat. Each run is its own crowd, so a try is decided by the
+ * reader's next run that began after they took it, like a head-to-head win.
+ */
+const soloBeat = (game: string): MomentGame => ({
+  game, type: 'beat',
+  open: async ({ tenantId }) => runOpen(game, tenantId),
+  parse: () => ({}),
+  judge: async () => ({ outcome: 'open' }),
+  own: squirrelsBeat.own as NonNullable<MomentGame['own']>,
+});
+
 /** Every game that makes moments today. A new game adds itself here (docs/MOMENTS.md §6). */
-export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat];
+export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat, ...Object.keys(RUN_RULES).map(soloBeat)];

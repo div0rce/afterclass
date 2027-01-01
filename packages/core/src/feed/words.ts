@@ -14,7 +14,7 @@ import type {
 import type { SponsoredCard } from './sponsor.js';
 
 /** The rooms of the platform a card can borrow its color from (`RoomKey` in apps/web/src/platform/rooms.ts). */
-export type CardRoom = 'games' | 'daily' | 'drop' | 'rps' | 'squirrels' | 'room' | 'hunt' | 'bracket' | 'blackout' | 'wrapped' | 'guilds' | 'events' | 'feed' | 'scores' | 'account';
+export type CardRoom = 'games' | 'daily' | 'drop' | 'rps' | 'squirrels' | 'bus' | 'room' | 'hunt' | 'bracket' | 'blackout' | 'wrapped' | 'guilds' | 'events' | 'feed' | 'scores' | 'account';
 
 const n = (v: number): string => v.toLocaleString('en-US');
 const some = (v: number, one: string, many: string): string => `${n(v)} ${v === 1 ? one : many}`;
@@ -351,14 +351,14 @@ export function todaySub(card: Extract<FeedCard, { kind: 'today' }>): string {
 // ---- A playable moment ----
 
 /** The room each game's moments borrow their color from. A game not listed is one of the arcade's. */
-const ROOM: Readonly<Record<string, CardRoom>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games', squirrels: 'squirrels' };
+const ROOM: Readonly<Record<string, CardRoom>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games', squirrels: 'squirrels', bus: 'bus' };
 
 export const momentRoom = (game: string): CardRoom => ROOM[game] ?? 'games';
 
 /** Where a moment that is played in its own game leads. Null: that game cannot be opened from here. */
 export function momentHref(game: string, quadUrl: string | null): string | null {
   if (game === 'daily') return '/daily';
-  if (game === 'squirrels') return '/squirrels';
+  if (game === 'squirrels' || game === 'bus') return `/${game}`;
   if (game === 'quad') return quadUrl ? onGame(quadUrl, '/canvas') : null;
   return null;
 }

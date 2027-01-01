@@ -7,6 +7,7 @@ import { ambassadors } from './ambassadors.js';
 import { daily } from './daily.js';
 import { drops } from './drops.js';
 import { duels } from './duels.js';
+import { runs } from './runs.js';
 import { feed } from './feed.js';
 import { quick } from './quick.js';
 import { moments } from './moments.js';
@@ -64,6 +65,7 @@ export function createPlatformRepository(db: Db) {
     daily: daily(db),
     drops: drops(db),
     duels: duels(db),
+    runs: runs(db),
     feed: feed(db),
     quick: quick(db),
     moments: moments(db),
@@ -171,6 +173,7 @@ export type { ProofActRow, ProofRepository, ProofRow } from './proof.js';
 export type { MoneyRepository } from './money.js';
 export type { BrainRepository } from './brain.js';
 export { brain as brainStore } from './brain.js';
+export type { RunsRepository, SoloDeal } from './runs.js';
 export type { DuelFinished, DuelStanding, DuelsRepository } from './duels.js';
 export type { WrappedCounts, WrappedRepository, WrappedWindow } from './wrapped.js';
 export { layoutOf } from './rooms.js';

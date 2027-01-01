@@ -50,6 +50,7 @@ The games and the player-facing systems around them.
 - [DAILY.md](DAILY.md): The Daily Game (five prompts, rarity scoring, settled at midnight)
 - [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
 - [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
+- [RUNS.md](RUNS.md): Solo Runs (the seed, the log, the server's own replay, boards)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop

@@ -215,6 +215,9 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
     // The computer is always called the computer (ADR-0047). A student who lost is never on the card.
     beat: { base: (c) => `@${c.owner.handle} ${c.play['computer'] === true ? 'beat the computer' : 'won'} with ${many(c.facts.score ?? 0, 'fry', 'fries')} left. Win with more.`, key: 'Play Squirrels', poster: 'Fries' },
   },
+  bus: {
+    beat: { base: (c) => `@${c.owner.handle} caught the last bus with ${many(c.facts.score ?? 0, 'point', 'points')}.`, key: 'Beat it', poster: 'Shove' },
+  },
 };
 
 export const wordsOf = (game: string, type: MomentType): GameWords | null => GAMES[game]?.[type] ?? null;

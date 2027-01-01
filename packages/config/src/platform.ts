@@ -82,6 +82,8 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'squirrels', slug: 'squirrels', name: 'SQUIRRELS', tagline: 'Guard your fries. Send squirrels.', week: 0, cadence: 'duel', path: '/squirrels' },
   // Not on the List (docs/HOUSE.md): talk your way past a house's door. Off until an operator enables it.
   { id: 'list', slug: 'list', name: 'NOT ON THE LIST', tagline: 'Talk your way into the party.', week: 0, cadence: 'arcade', path: '/list' },
+  // Last Bus (docs/LAST_BUS.md): the first solo game (docs/RUNS.md). Off until an operator enables it.
+  { id: 'bus', slug: 'bus', name: 'LAST BUS', tagline: 'Shove your way on.', week: 0, cadence: 'arcade', path: '/bus' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */

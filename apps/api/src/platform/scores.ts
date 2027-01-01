@@ -59,6 +59,14 @@ function playsBoard(gameId: string, id: string, name: string, unit: string, seas
   };
 }
 
+/** A solo game's best run a player, by campus week and all time (docs/RUNS.md §5). */
+function runBoard(gameId: string, name: string): Board {
+  return {
+    id: `${gameId}.best`, name, unit: 'points', kind: 'players', gameId: () => gameId, periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: true,
+    scores: (platform, tenantId, period) => platform.repo.runs.bests(tenantId, gameId, period === 'week' ? weekStart(platform.now(), campusZone(tenantId)).toISOString().slice(0, 10) : null),
+  };
+}
+
 export const BOARDS: readonly Board[] = [
   playsBoard('quad', 'quad.placed', 'Pixels placed', 'pixels', quadSeason),
   {
@@ -68,6 +76,7 @@ export const BOARDS: readonly Board[] = [
       return canvasId ? platform.quad.countStanding(tenantId, canvasId) : [];
     },
   },
+  runBoard('bus', 'Last Bus'),
   {
     id: 'points', name: 'Achievement points', unit: 'points', kind: 'players', periods: ['all'], scopes: PLAYER_SCOPES, public: false,
     scores: (platform, tenantId) => platform.repo.scores.points(tenantId, ACHIEVEMENT_POINTS),
