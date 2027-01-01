@@ -19,6 +19,8 @@ export interface RunRules<S> {
   readonly id: string;
   /** Goes up when a change would score an old log differently. A run dealt under another version is refused. */
   readonly version: number;
+  /** How many kinds of night there are, for a game that is different each day: `start` reads which off `seed % nights`. */
+  readonly nights?: number;
   /** No run lasts longer than this. */
   readonly maxTicks: number;
   /** More touches than a person makes in the longest run. */
@@ -37,6 +39,14 @@ export interface RunRules<S> {
 /** Seeds are 32-bit, never zero. */
 export const SEED_MAX = 0xffffffff;
 export const isSeed = (raw: unknown): raw is number => typeof raw === 'number' && Number.isInteger(raw) && raw > 0 && raw <= SEED_MAX;
+
+/** Which of a game's nights a day is: the next day is the next one, round and round. `day`: YYYY-MM-DD on the campus. */
+export const nightOf = (nights: number, day: string): number => Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000) % nights;
+/** The seed nearest to this one that is dealt on that night. */
+export function seedFor(nights: number, seed: number, night: number): number {
+  const near = seed - (seed % nights) + night;
+  return near <= 0 ? near + nights : near > SEED_MAX ? near - nights : near;
+}
 
 /** A random stream kept as one number inside a game's state, so a state can be copied and carried on. */
 export interface Dice {
@@ -126,6 +136,8 @@ export interface RunHome {
   readonly standing?: Exclude<Standing, 'player'>;
   /** What the game is called where the reader is (ADR-0062). Left out while it is not open to them. */
   readonly name?: string;
+  /** Only in a game that is different each night: which one tonight is, and the ones the reader has beaten this month. */
+  readonly nights?: { readonly tonight: number; readonly beaten: readonly number[] };
   /** The reader's best, ever and today. Null until they finish one. */
   readonly best: number | null;
   readonly today: number | null;

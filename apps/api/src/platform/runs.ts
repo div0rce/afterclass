@@ -100,14 +100,18 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       }
       const day = today(tenantId);
       const campus = getTenantById(tenantId);
-      const [best, ranked, hidden] = await Promise.all([repo.runs.best(userId, game, day), standing(platform, game, tenantId, day), repo.social.blockedWith(userId)]);
+      const { nights, version } = RUN_RULES[game] as Rules;
+      const [best, ranked, hidden, beaten] = await Promise.all([
+        repo.runs.best(userId, game, day), standing(platform, game, tenantId, day), repo.social.blockedWith(userId),
+        nights ? repo.runs.nightsBeaten(userId, game, version, nights, `${day.slice(0, 7)}-01`) : [],
+      ]);
       // A block hides two players from each other. Places stay as they are.
       const shown = ranked.filter((r) => !hidden.has(r.id)).slice(0, TOP);
       const cards = await repo.accounts.cards(shown.map((r) => r.id));
       noStore(reply);
       const open = openFor(request, game, tenantId);
       return reply.send({
-        open, ...(open ? { name: titleOf(game, fromApp(request)) } : {}), best: best.ever, today: best.today, color: campus?.theme.primary ?? null, words: campus?.words ?? null,
+        open, ...(open ? { name: titleOf(game, fromApp(request)), ...(nights ? { nights: { tonight: rules.nightOf(nights, day), beaten } } : {}) } : {}), best: best.ever, today: best.today, color: campus?.theme.primary ?? null, words: campus?.words ?? null,
         top: shown.flatMap((r) => {
           const card = cards.get(r.id);
           return card ? [{ place: r.rank, player: toCard({ ...card, displayName: null }), score: r.score, you: r.id === userId }] : [];
@@ -122,8 +126,9 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       if (!openFor(request, game, account.tenantId)) return fail(reply, request, 404, 'NOT_FOUND', "That game isn't open.");
       const shut = await refusedFor(game, account.userId);
       if (shut) return fail(reply, request, 403, 'FORBIDDEN', ADULTS_ONLY, { reason: shut });
-      const { version } = RUN_RULES[game] as Rules;
-      const seed = randomInt(1, rules.SEED_MAX);
+      const { version, nights } = RUN_RULES[game] as Rules;
+      const any = randomInt(1, rules.SEED_MAX);
+      const seed = nights ? rules.seedFor(nights, any, rules.nightOf(nights, today(account.tenantId))) : any;
       const id = await repo.runs.deal({ tenantId: account.tenantId, userId: account.userId, game, seed, version, now: platform.now() });
       noStore(reply);
       return reply.status(201).send({ id, seed, version } satisfies rules.RunDeal);

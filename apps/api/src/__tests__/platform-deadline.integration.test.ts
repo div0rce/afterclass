@@ -114,6 +114,54 @@ describe('an account that has not said 18 or over', () => {
   });
 });
 
+describe('the five nights (ADR-0062)', () => {
+  const DAY = 86_400_000;
+  const N = deadline.TROUBLES.length;
+
+  it('deals everybody on campus the same trouble, and the next one the next day', async () => {
+    const eve = await signIn(world, 'eve');
+    await says(eve, true);
+    const seen: number[] = [];
+    for (let day = 0; day < N + 1; day += 1) {
+      const nights = [(await home(ana)).body.nights, (await home(eve)).body.nights].map((n) => n?.tonight);
+      const dealt = [await deal(ana), await deal(eve), await deal(ana)].map((r) => r.body.seed % N);
+      expect(new Set([...nights, ...dealt]).size, `day ${day}`).toBe(1);
+      seen.push(dealt[0] as number);
+      world.clock.now += DAY;
+    }
+    expect(new Set(seen.slice(0, N)).size).toBe(N);
+    expect(seen[N]).toBe(seen[0]);
+  });
+
+  it('remembers a night that was handed in until the month is over, and only for the one who did', async () => {
+    const eve = await signIn(world, 'eve');
+    await says(eve, true);
+    const tonight = (await home(ana)).body.nights?.tonight as number;
+    expect((await home(ana)).body.nights?.beaten).toEqual([]);
+    const { state } = await play(ana);
+    expect(state.left).not.toBeNull();
+    expect((await home(ana)).body.nights?.beaten).toEqual([tonight]);
+    expect((await home(eve)).body.nights?.beaten).toEqual([]);
+    // A round that was never handed in beats nothing.
+    await play(eve, 1e9);
+    expect((await home(eve)).body.nights?.beaten).toEqual([]);
+    world.clock.now = Date.parse('2026-12-01T17:00:00Z');
+    expect((await home(ana)).body.nights?.beaten).toEqual([]);
+  });
+
+  it('shows who is next ahead today, by the score they really have', async () => {
+    const eve = await signIn(world, 'eve');
+    await says(eve, true);
+    const [a, b] = [await play(ana, 6), await play(eve, 14)];
+    const { top } = (await home(eve)).body;
+    expect(top.map((r) => [r.player.handle, r.score, r.you])).toEqual([['ana', a.done.score, false], ['eve', b.done.score, true]].sort((x, y) => Number(y[1]) - Number(x[1])));
+  });
+
+  it('says nothing of a night to somebody who may not play', async () => {
+    expect((await home(mia)).body).not.toHaveProperty('nights');
+  });
+});
+
 describe('the iPhone app', () => {
   it('has no such game for anybody until an operator switches it on there too', async () => {
     await play(ana);

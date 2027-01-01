@@ -14,6 +14,7 @@ import { api } from './api';
 import { createDesk, drawFace, type Desk, type DeskEvent } from './deadline-scene';
 import { feel, play, setPref, usePref } from './feed-juice';
 import { usePlayer } from './player';
+import { Nights, nightWords } from './deadline-nights';
 import { Solo, type RunPhase } from './run-client';
 import { Avatar } from './pixels';
 import { ordinal } from './social';
@@ -29,11 +30,12 @@ export function cueOf(s: dl.State): string {
   if (s.phase !== 'play') return '';
   if (s.asleep) return dl.NUDGES - s.nudges === 1 ? 'Once more' : 'Tap your head. Wake up';
   if (s.drop > 62) return 'Tap your head';
+  if (s.ring > 0) return 'Slap the phone quiet';
   if (s.step === 'lid') {
     if (s.hands.some((h) => h.grip === 'lid')) return s.hands.some((h) => h.grip === 'corner') ? 'Keep pulling' : 'Hold the corner down too';
     return s.hands.some((h) => h.grip === 'corner') ? 'Now pull the lid up' : 'Hold the corner down';
   }
-  if (s.step === 'write') return s.typed === 0 ? 'Slap any eight keys' : `${dl.KEYS_NEEDED - s.typed} more`;
+  if (s.step === 'write') return s.typed === 0 ? (s.trouble === 'cat' ? 'Slap eight keys around the cat' : 'Slap any eight keys') : `${dl.keysOf(s) - s.typed} more`;
   if (s.step === 'tabs') return 'Find History 101';
   if (s.step === 'file') return s.hands.some((h) => h.grip === 'file') ? 'Let go over the box' : 'Drag the file into the box';
   return 'Press Submit';
@@ -42,7 +44,7 @@ export function cueOf(s: dl.State): string {
 /** What got you, for a round that never went in. */
 export function whyLate(s: dl.State): string {
   if (s.faces >= 3) return `You slept on the keyboard ${s.faces} times.`;
-  const left = dl.KEYS_NEEDED - s.typed;
+  const left = dl.keysOf(s) - s.typed;
   const why: Readonly<Record<dl.Step, string>> = {
     lid: 'The laptop never opened.',
     write: `You were ${left} ${left === 1 ? 'key' : 'keys'} short.`,
@@ -53,6 +55,16 @@ export function whyLate(s: dl.State): string {
   return why[s.step];
 }
 
+/** How far behind the next player of today this player's best of today is, from the board as the server last sent it. */
+export function chase(top: readonly runs.RunRow[]): string {
+  const at = top.findIndex((r) => r.you);
+  const ahead = top[at - 1];
+  const you = top[at];
+  if (!ahead || !you) return '';
+  const by = ahead.score - you.score;
+  return by === 0 ? `Level with @${ahead.player.handle}` : `${two(by)} behind @${ahead.player.handle}`;
+}
+
 /** What is said aloud, once each time it changes. */
 function saidOf(s: dl.State | null, phase: RunPhase): string {
   if (phase !== 'playing' || !s) return '';
@@ -60,8 +72,9 @@ function saidOf(s: dl.State | null, phase: RunPhase): string {
 }
 
 /** A passable player, for the desk behind the lobby. */
-function attract(reduced: boolean): (now: number) => dl.State {
-  let seed = 11;
+function attract(reduced: boolean, night: number): (now: number) => dl.State {
+  const n = dl.TROUBLES.length;
+  let seed = runs.seedFor(n, 11, night);
   let state = dl.start(seed);
   const tick = (): void => {
     for (const did of dl.bot(state, 10)) dl.touch(state, did);
@@ -75,7 +88,7 @@ function attract(reduced: boolean): (now: number) => dl.State {
     last ??= now;
     if (now - last > 1_000) last = now;
     for (; now - last >= runs.TICK_MS; last += runs.TICK_MS) {
-      if (state.phase === 'over') state = dl.start((seed += 1));
+      if (state.phase === 'over') state = dl.start((seed += n));
       tick();
     }
     return state;
@@ -119,6 +132,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
   const { player } = usePlayer();
   // The server names it: the iPhone app has a name of its own for this game (ADR-0062).
   const name = home.name ?? 'Deadline';
+  const tonight = home.nights?.tonight ?? 0;
   const sound = usePref('sound');
   const [d, setD] = useState<Shown>({ phase: 'idle', done: null, problem: '', unsent: false, end: null });
   const [drawn, setDrawn] = useState(true);
@@ -193,7 +207,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
       return undefined;
     }
     deskRef.current = desk;
-    const demo = attract(reduced);
+    const demo = attract(reduced, tonight);
     const faceCtx = faceRef.current?.getContext('2d') ?? null;
     let raf = 0;
     let last = 0;
@@ -220,6 +234,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
       const stage = stageRef.current;
       if (stage) {
         stage.dataset['step'] = state.phase === 'play' ? state.step : state.phase;
+        stage.dataset['page'] = String(state.tabs.indexOf(0));
         if (state.phase === 'play' && state.limit - state.t < 20 * runs.TPS) stage.dataset['soon'] = '';
         else delete stage.dataset['soon'];
       }
@@ -247,7 +262,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
       deskRef.current = null;
       desk.dispose();
     };
-  }, []);
+  }, [tonight]);
 
   const spot = (e: ReactPointerEvent<HTMLCanvasElement>): readonly [number, number] => {
     const at = e.currentTarget.getBoundingClientRect();
@@ -421,7 +436,8 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
               </>
             ) : null}
             {d.problem ? <Notice tone="bad">{d.problem}</Notice> : null}
-            <p className="dl-place">{phase === 'sending' ? 'Sending…' : d.done?.place && sent ? `${ordinal(d.done.place)} of ${two(d.done.of)} today` : ' '}</p>
+            <p className="dl-place">{phase === 'sending' ? 'Sending…' : d.done?.place && sent ? [`${ordinal(d.done.place)} of ${two(d.done.of)} today`, chase(home.top)].filter(Boolean).join('. ') : ' '}</p>
+            {home.nights ? <p className="dl-next">{`Tomorrow: ${nightWords(tonight + 1)}`}</p> : null}
             <div className="dl-keys">
               {d.unsent ? (
                 <button type="button" className="ac-btn" onClick={() => void soloRef.current?.finish()}>
@@ -448,6 +464,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
           <button type="button" className="ac-btn dl-play" disabled={!drawn} onClick={start}>
             Play
           </button>
+          {home.nights ? <Nights nights={home.nights} /> : null}
           <p className="dl-how">W A S D and E. Arrows and Enter. Space for your head.</p>
           {home.top.length > 0 ? (
             <ol className="dl-board" aria-label="Today">

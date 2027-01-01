@@ -16,7 +16,8 @@ vi.mock('./api', () => ({
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/deadline', useRouter: () => ({ push: () => undefined }) }));
 import { DeadlineRoom } from './deadline';
-import { cueOf, DeadlineGame, whyLate } from './deadline-game';
+import { chase, cueOf, DeadlineGame, whyLate } from './deadline-game';
+import { nightWords } from './deadline-nights';
 import DeadlineCover from './deadline-cover';
 import { adultCovers } from './adult-covers';
 import { ArcadeShelf, ShelfOf } from './arcade-shelf';
@@ -79,6 +80,29 @@ describe('what a round says', () => {
     expect(cueOf(at({ step: 'write', asleep: true, nudges: 0 }))).toBe('Tap your head. Wake up');
     expect(cueOf(at({ phase: 'email', caught: [] }))).toBe('Email the professor: grab five nice words');
   });
+  it('says what the cat and the phone want of you', () => {
+    expect(cueOf(at({ step: 'write', trouble: 'cat' }))).toBe('Slap eight keys around the cat');
+    expect(cueOf(at({ step: 'write', trouble: 'phone', ring: 20 }))).toBe('Slap the phone quiet');
+    // Waking up comes first.
+    expect(cueOf(at({ step: 'write', trouble: 'phone', ring: 20, asleep: true }))).toBe('Tap your head. Wake up');
+    expect(cueOf(at({ step: 'write', practice: true, typed: 1 }))).toBe('3 more');
+  });
+  it('counts to the next player ahead from the board, and makes up nobody', () => {
+    const row = (handle: string, score: number, you = false): runs.RunRow => ({ place: 1, player: { handle } as platform.PlayerCard, score, you });
+    expect(chase([row('ana', 900), row('bo', 840), row('me', 828, true)])).toBe('12 behind @bo');
+    expect(chase([row('ana', 900), row('me', 900, true)])).toBe('Level with @ana');
+    for (const top of [[], [row('me', 900, true), row('ana', 1)], [row('ana', 900)]]) expect(chase(top)).toBe('');
+  });
+  it('shows tonight, and the nights handed in this month, as the server has them', () => {
+    const html = renderToStaticMarkup(<DeadlineGame home={home({ nights: { tonight: 2, beaten: [0, 2] } })} reload={() => undefined} />);
+    expect(html).toContain('Tonight: the fan is on high');
+    expect(html.match(/handed in this month/g)).toHaveLength(2);
+    expect(html.match(/not yet/g)).toHaveLength(3);
+    expect(html.match(/data-tonight/g)).toHaveLength(1);
+    expect(nightWords(5)).toBe(nightWords(0));
+    // Nothing is said of a night the server did not name.
+    expect(renderToStaticMarkup(<DeadlineGame home={home()} reload={() => undefined} />)).not.toContain('Tonight');
+  });
   it('says what got you, for every way to miss it', () => {
     expect(whyLate(at({ step: 'lid' }))).toBe('The laptop never opened.');
     expect(whyLate(at({ step: 'write', typed: 7 }))).toBe('You were 1 key short.');
@@ -89,7 +113,7 @@ describe('what a round says', () => {
     expect(whyLate(at({ step: 'submit', faces: 4 }))).toBe('You slept on the keyboard 4 times.');
   });
   it('never names a drink, a bottle or a party, in what it says or what it draws', () => {
-    for (const file of ['deadline', 'deadline-game', 'deadline-scene', 'deadline-cover']) {
+    for (const file of ['deadline', 'deadline-game', 'deadline-nights', 'deadline-scene', 'deadline-cover']) {
       const source = readFileSync(new URL(`./${file}.tsx`.replace('scene.tsx', 'scene.ts'), import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''); // the comments say what it keeps out
       expect(DRINK.exec(source)?.[0], file).toBeUndefined();
     }
@@ -115,7 +139,7 @@ describe('in the iPhone app', () => {
     expect(files.length).toBeGreaterThan(100);
     const said = (text: string): string | undefined => /\bdrunk\w*/i.exec(text)?.[0];
     for (const file of files) expect(said(readFileSync(new URL(file, app), 'utf8')), file).toBeUndefined();
-    for (const file of ['deadline-game.tsx', 'deadline-scene.ts', 'deadline-cover.tsx', '../app/(platform)/privacy/page.tsx']) expect(said(readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), file).toBeUndefined();
+    for (const file of ['deadline-game.tsx', 'deadline-nights.tsx', 'deadline-scene.ts', 'deadline-cover.tsx', '../app/(platform)/privacy/page.tsx']) expect(said(readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), file).toBeUndefined();
   });
 });
 
