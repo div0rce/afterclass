@@ -12,6 +12,8 @@ import { feel } from './native';
 import { Pixels, Sprite, patternStyle } from './pixels';
 import { corkArt, windowArt } from './room-fixed';
 import { Beam, Hour, Shades, WallShades, type Cast } from './room-light';
+import { HALL_H } from './hallway-art';
+import { Hallway, Street, type HallwayProps } from './hallway';
 import { Above, Outside, STORY, storeysBelow } from './room-outside';
 import { PLAIN_HALL } from './world/plain';
 import { boundsOf } from './world/draw';
@@ -460,7 +462,7 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Rea
       },
       onClickCapture: (e) => {
         // From across the street the pieces are too small to press: a tap on the room goes back to it.
-        if (away && !dragged.current && e.target instanceof Element && !e.target.closest('.rm-side, .rm-out-home')) {
+        if (away && !dragged.current && e.target instanceof Element && !e.target.closest('.rm-side, .rm-out-home, .hw-street')) {
           e.preventDefault();
           e.stopPropagation();
           stepBack();
@@ -667,6 +669,8 @@ interface ArtProps {
 export type SceneProps = Omit<ArtProps, 'room' | 'see' | 'still' | 'onLoft' | 'grip'> & {
   /** A shared room has no owner's side, no stamps and nobody's building round it (docs/HOUSEHOLD.md §5). */
   readonly view: Drawn & Pick<rules.RoomView, 'mine'> & Partial<Pick<rules.RoomView, 'building' | 'own' | 'hall'>>;
+  /** The hallway under the owner's own room, and the doors on its street (§13). Nobody else's room has one. */
+  readonly hallway?: HallwayProps | undefined;
   /** More keys for the column down the right edge, over the ones the drawing has. */
   readonly aside?: ReactNode;
   /** The owner let go of the picked piece somewhere new on its surface. */
@@ -1017,7 +1021,7 @@ export function RoomPicture({ room, people, extra, sides = 0 }: { readonly room:
   );
 }
 
-export function Scene({ view, picked = null, target = null, aside, onMove, onNudge, onTurn, ...taps }: SceneProps): ReactElement {
+export function Scene({ view, picked = null, target = null, aside, hallway, onMove, onNudge, onTurn, ...taps }: SceneProps): ReactElement {
   const world = worldOf(view.layout);
   const frame = useRef<HTMLDivElement | null>(null);
   // The building is the viewer's own: at its top in their room, on a floor of it in a friend's.
@@ -1026,13 +1030,14 @@ export function Scene({ view, picked = null, target = null, aside, onMove, onNud
   const neighbors = building?.neighbors ?? view.own?.neighbors ?? [];
   const look = view.hall?.look ?? PLAIN_HALL;
   // Down to the street: the last storey, and the ground in front of the door.
-  const { count } = storeysBelow(floor, neighbors, look.floors);
+  const below = storeysBelow(floor, neighbors, look.floors).count;
+  const count = hallway ? Math.max(1, below) : below;
   // The whole hall, with some sky over it and the block in front of its door.
   const whole = useMemo<Area>(() => {
     const b = boundsOf(look, world.depth * rules.TILE, count);
     return { x0: world.ox + b.x0 - 24, y0: world.oy + Math.min(b.y0 - 24, -HORIZON - SKY_UP) - floor * STORY, x1: world.ox + b.x1 + 24, y1: world.oy + b.y1 + 48 };
   }, [look, world.depth, world.ox, world.oy, count, floor]);
-  const board = useBoard(frame, world, { up: floor * STORY + SKY_UP, down: count * STORY }, building || view.mine ? floor : null, whole);
+  const board = useBoard(frame, hallway ? { w: world.w, h: world.h + HALL_H } : world, { up: floor * STORY + SKY_UP, down: count * STORY }, building || view.mine ? floor : null, whole);
   const [under, setUnder] = useState(false);
   // The piece its owner has picked can be slid where it is: furniture on the floor or the loft, a wall
   // piece along the wall. A pin stays in its slot of the corkboard.
@@ -1056,8 +1061,14 @@ export function Scene({ view, picked = null, target = null, aside, onMove, onNud
         }}
       >
         <div className="rm-origin" style={{ left: world.ox, top: world.oy }}>
-          <Outside depth={depth} sky={view.sky} floor={floor} neighbors={neighbors} hall={view.hall} seen={seen} />
+          <Outside depth={depth} sky={view.sky} floor={floor} neighbors={neighbors} hall={view.hall} seen={seen} least={hallway ? 1 : 0} board={hallway?.on.whatsOn === true} />
           <RoomArt room={room} picked={picked} target={target} grip={slide.grip} see={see} onLoft={() => setUnder((was) => !was)} {...taps} />
+          {hallway ? (
+            <>
+              <Hallway {...hallway} long={rules.COLS * rules.TILE} short={depth * rules.TILE} at={{ long: plane(1, 0.5, 0, 1, project(0, depth, -SLAB)), short: plane(1, -0.5, 0, 1, project(rules.COLS, depth, -SLAB)) }} />
+              {board.away ? <Street lot={look.lot} depth={depth * rules.TILE} under={count} on={hallway.on} scale={camera?.k ?? 1} /> : null}
+            </>
+          ) : null}
           {building ? (
             <Above depth={depth} floor={floor} sky={view.sky} neighbors={neighbors}>
               <RoomArt room={{ ...(building.home ?? EMPTY_ROOM), sky: view.sky, owner: building.me }} still />

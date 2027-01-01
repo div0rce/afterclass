@@ -8,6 +8,7 @@
 // ADR-0037); which floor a friend has in it is made up, and is the viewer's own: their friends, a floor each.
 import type { FastifyPluginAsync } from 'fastify';
 import { art, hall as halls, platform as contracts, room as rules } from '@quad/core';
+import { campusPartEnabled, householdEnabled } from '@quad/config/games';
 import { hallOf, hallsOf } from '@quad/config/halls';
 import { layoutOf, type RoomHolding, type RoomRow, type RoomStanding, type ShopItemRow } from '@quad/db';
 import { DROPS } from './catalog.js';
@@ -245,6 +246,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     const neighborRows = inBuilding ? await repo.rooms.neighbors({ tenantId: viewer.tenantId, userId: viewer.userId, day: contracts.localDay(now, zone) }) : [];
     // A room with no floor in the viewer's building (not a friend's, or the building is full) is drawn on its own.
     const floor = mine ? undefined : neighborRows.find((n) => n.userId === room.userId)?.floor;
+    const requests = mine ? await repo.social.waiting(viewer.tenantId, viewer.userId) : 0;
     const home = floor === undefined ? null : await repo.rooms.current(viewer.userId);
     const held = mine ? await repo.rooms.holdings(room.userId) : standing;
     const laid = await repo.rooms.laid(room.userId, [room.floorItemId, room.wallpaperItemId].flatMap((id) => (id ? [id] : [])));
@@ -258,7 +260,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     };
     const neighbors = neighborRows.flatMap((n) => {
       const card = cards.get(n.userId);
-      return card ? [{ card: toCard(card), floor: n.floor, lit: n.lit }] : [];
+      return card ? [{ card: toCard(card), floor: n.floor + rules.HALLWAY, lit: n.lit }] : [];
     });
     const me = cards.get(viewer.userId);
     const layout = layoutOf(loans);
@@ -297,7 +299,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       stamps: shownStamps,
       // A staff look into a room they were not let into carries no `myStamp`: they cannot stamp, so they are not asked to.
       ...(mine || lookOnly ? {} : { myStamp: rules.isStamp(myStamp) ? myStamp : null }),
-      ...(floor !== undefined && me ? { building: { floor, me: toCard(me), home: home ? ((await picture(home.id))?.picture ?? null) : null, neighbors } } : {}),
+      ...(floor !== undefined && me ? { building: { floor: floor + rules.HALLWAY, me: toCard(me), home: home ? ((await picture(home.id))?.picture ?? null) : null, neighbors } } : {}),
       ...(mine
         ? {
             own: {
@@ -316,6 +318,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
               weekly,
               ...(weekShown && cards.get(weekShown.userId) ? { week: { card: toCard(cards.get(weekShown.userId)!), mine: weekShown.userId === room.userId } } : {}),
               kept: keptRows.map((k) => ({ term: k.term, name: contracts.termByLabel(k.term)?.name ?? k.term, day: k.day })),
+              doors: { whatsOn: campusPartEnabled('clubs') || campusPartEnabled('halls'), home: householdEnabled(), requests },
               ...(party ? { party } : {}),
             },
           }

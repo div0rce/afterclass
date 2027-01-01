@@ -43,6 +43,9 @@ export function travel(from: RoomKey | null, to: RoomKey | null, stood: RoomKey 
   return to === 'room' ? toward : toward === 'right' ? 'left' : 'right';
 }
 
+/** Whether a change of screen is a bus ride: into the room from anywhere, and out of it to another tab. */
+export const rides = (from: RoomKey | null, to: RoomKey | null): boolean => (from === 'room') !== (to === 'room') && (to === 'room' || (to !== null && TABS.includes(to)));
+
 /** Pages a player only passes through. */
 const ON_THE_WAY = ['/signin', '/start'];
 
@@ -177,7 +180,8 @@ export function Motion(): ReactElement | null {
         if (state.going === to && window.location.pathname !== url.pathname) set({ going: null });
       }, RIDE_GIVE_UP_MS);
       const buses = campusRef.current;
-      const side = buses?.transit && !calm() && (from === 'room') !== (to === 'room') ? travel(from, to, stood.current) : null;
+      // A door in the hallway is headed straight for what is behind it: the bus is between the tabs.
+      const side = buses?.transit && !calm() && rides(from, to) ? travel(from, to, stood.current) : null;
       if (!side || !buses?.transit) {
         set({ going: to });
         return;
@@ -230,6 +234,17 @@ export function Motion(): ReactElement | null {
     const leave = window.setTimeout(() => set({ ride: { ...ride, phase: 'out' }, going: null }), wait);
     return () => window.clearTimeout(leave);
   }, [ride, pathname, opening]);
+
+  // A player in a hurry taps the street away.
+  const riding = ride?.phase === 'in';
+  useEffect(() => {
+    if (!riding) return undefined;
+    const hurry = (): void => {
+      if (state.ride?.phase === 'in') set({ ride: { ...state.ride, phase: 'out' }, going: null });
+    };
+    document.addEventListener('pointerdown', hurry);
+    return () => document.removeEventListener('pointerdown', hurry);
+  }, [riding]);
 
   if (!ride) return null;
   const look = { '--mo-in': `${RIDE_IN_MS}ms`, '--mo-out': `${RIDE_OUT_MS}ms` } as CSSProperties;

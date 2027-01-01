@@ -10,7 +10,7 @@ import { memo, useEffect, useId, useMemo, useRef, type CSSProperties, type React
 import type { hall, room as rules } from '@quad/core';
 import { HORIZON, LIGHTS, MARGIN, drawing, groundColor, prepare, type Kit, type Scene } from './draw';
 import { CLOUDS, FALLS, GLINT, LARGE, PAINT, PUFFS, RAYS, SEAS, SMALL, puffOf, type Kind } from './sky';
-import { busSprite, busTrip, groundSpot, litInk, shelterSprite, walkerSprite, walkersIn, type Sprite } from './life';
+import { boardSprite, busSprite, busTrip, litInk, shelterSprite, streetSpots, walkerSprite, walkersIn, type Sprite } from './life';
 import './world.css';
 
 export { HORIZON };
@@ -231,14 +231,23 @@ export function Drawn({ sprite, sky, className }: { readonly sprite: Sprite; rea
 }
 
 /** The bus, its stop and the people on the walks. With less motion asked for, the bus waits at the stop and everyone stands still. */
-const Life = memo(function Life({ lot, depth, under, light, weather }: { readonly lot: hall.Lot; readonly depth: number; readonly under: number; readonly light: rules.Light; readonly weather: rules.Weather }): ReactElement {
+const Life = memo(function Life({ lot, depth, under, light, weather, board }: { readonly board: boolean; readonly lot: hall.Lot; readonly depth: number; readonly under: number; readonly light: rules.Light; readonly weather: rules.Weather }): ReactElement {
   const sky = { light, weather };
   const bus = lot.bus ? busTrip(lot.bus, depth, under) : null;
-  const kerb = lot.bus ? (lot.bus.run === 'x' ? groundSpot(lot.bus.stop, lot.bus.at + 31, depth, under) : groundSpot(lot.bus.at - 29, lot.bus.stop, depth, under)) : null;
+  const spots = streetSpots(lot, depth, under);
+  const kerb = spots?.stop;
+  const post = board ? spots?.post : undefined;
   const shelter = lot.bus && kerb ? (
-    <div className="hs-thing" style={{ left: kerb.x, top: kerb.y }}>
-      <Drawn sprite={shelterSprite(lot.bus.run)} sky={sky} />
-    </div>
+    <>
+      {post ? (
+        <div className="hs-thing" style={{ left: post.x, top: post.y }}>
+          <Drawn sprite={boardSprite(lot.bus.run)} sky={sky} />
+        </div>
+      ) : null}
+      <div className="hs-thing" style={{ left: kerb.x, top: kerb.y }}>
+        <Drawn sprite={shelterSprite(lot.bus.run)} sky={sky} />
+      </div>
+    </>
   ) : null;
   return (
     <div className="hs-life">
@@ -269,10 +278,12 @@ export interface WorldProps {
   readonly homes: ReadonlySet<number>;
   readonly sky: rules.Sky;
   readonly seen: Seen | null;
+  /** The campus board stands by the bus stop. */
+  readonly board?: boolean;
 }
 
 /** Everything behind and under the room. It goes at the room's back corner, before anything in the building. */
-export function World({ look, depth, under, homes, sky, seen }: WorldProps): ReactElement {
+export function World({ look, depth, under, homes, sky, seen, board = false }: WorldProps): ReactElement {
   const lived = [...homes].sort((a, b) => a - b).join();
   const { season, light, weather = 'clear', white = false } = sky;
   // Every answer from the server carries the hall again. The same hall is the same drawing: it is told by what it says.
@@ -296,7 +307,7 @@ export function World({ look, depth, under, homes, sky, seen }: WorldProps): Rea
       </div>
       <div className="hs-base" style={{ top: -HORIZON, background: groundColor({ season, light, weather, white }) }} />
       {area ? <Ground scene={scene} seen={area} /> : null}
-      <Life lot={scene.look.lot} depth={depth} under={under} light={light} weather={weather} />
+      <Life lot={scene.look.lot} depth={depth} under={under} light={light} weather={weather} board={board} />
     </div>
   );
 }

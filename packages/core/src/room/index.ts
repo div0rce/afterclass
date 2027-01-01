@@ -268,6 +268,12 @@ export const isStamp = (value: unknown): value is StampId => typeof value === 's
 export const FLOORS = 24;
 
 /**
+ * Storeys between a player's room and their highest friend: the hallway, where the rest of Afterclass
+ * opens from (§13). A friend on the plan's floor `n` is drawn `n + HALLWAY` storeys under the room.
+ */
+export const HALLWAY = 1;
+
+/**
  * Who has which floor of a building after a look at who is there now. A friend who has a floor keeps
  * it. One who is no longer a friend gives theirs up. A newcomer takes the highest floor that is free
  * (floor 1 is the one under the player's own), in the order given, until the building is full. Nobody
@@ -444,7 +450,7 @@ export interface RoomStamp {
 
 /**
  * A friend whose room the viewer may enter, for the building round the room: who, the floor of the
- * viewer's building their room is on (1 is the floor under the viewer's own), and whether they played today.
+ * viewer's building their room is on (1 is the hallway under the viewer's own, so a friend's is 2 or more), and whether they played today.
  */
 export interface RoomNeighbor {
   readonly card: PlayerCard;
@@ -523,6 +529,8 @@ export interface RoomView {
     readonly week?: { readonly card: PlayerCard; readonly mine: boolean };
     /** The rooms kept at the end of earlier terms, newest first (§9c). */
     readonly kept: ReadonlyArray<{ readonly term: string; readonly name: string; readonly day: string }>;
+    /** What of the hallway's doors stand on this campus (§13), and the friend requests waiting behind the stairwell door. */
+    readonly doors: { readonly whatsOn: boolean; readonly home: boolean; readonly requests: number };
     /** The party on today, its last day, and its favor: `given` when this very answer handed it over. */
     readonly party?: { readonly name: string; readonly until: string; readonly favor: { readonly id: string; readonly name: string; readonly given: boolean } };
   };

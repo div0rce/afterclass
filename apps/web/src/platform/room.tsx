@@ -15,10 +15,12 @@ import { identicon } from '@/og/mark';
 import { api, useApi } from './api';
 import { useOpening } from './motion';
 import { bleed, feel } from './native';
+import { HereSheet, PlaceStrip, type HallwayProps } from './hallway';
 import { Avatar, ItemArt, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { HallPicker } from './room-hall';
 import { Dock, DoorStrip, GrowStrip, KeptDock, KeptStrip, OwnDock, PaintStrip, PieceDock, PiecesStrip, PinsStrip, STAMP_INK, StampDock, StampsStrip, StepKeys, VisitDock, growLine, weekLine } from './room-keys';
+import type { PlaceId } from './room-doors';
 import { Scene } from './room-scene';
 import { SignInLink, Tickets, roomStyle } from './ui';
 
@@ -179,7 +181,7 @@ export function lineUp(waiting: readonly Move[], next: Move): Move[] {
   return [...(last?.itemId === next.itemId ? waiting.slice(0, -1) : waiting), next];
 }
 
-type StripName = 'hall' | 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept';
+type StripName = 'hall' | 'pieces' | 'paint' | 'door' | 'grow' | 'pins' | 'stamps' | 'kept' | 'place' | 'here';
 
 /** A door drawn shut, for a room that is not open to you (or to anyone yet). */
 function Door({ mark }: { readonly mark: ReactNode }): ReactElement {
@@ -302,6 +304,8 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
   const [stamping, setStamping] = useState(false);
   const [strip, setStrip] = useState<StripName | null>(null);
   const [atShelf, setAtShelf] = useState(false);
+  /** The thing in the hallway whose doors are out. */
+  const [place, setPlace] = useState<PlaceId | null>(null);
   const [target, setTarget] = useState<rules.Spot | null>(null);
   // In the iPhone app the room is the whole screen, island and home bar included (room.css pads for them).
   useEffect(() => {
@@ -445,6 +449,7 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
       setStampOf(null);
       setStamping(false);
       setStrip(null);
+      setPlace(null);
       setAtShelf(false);
       setTarget(null);
       setAsking(false);
@@ -578,6 +583,22 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
       if (at.note) setNote(at.note);
     }
 
+    /** The hallway under your own room, as it is now (§13). A kept room and a friend's have none. */
+    const hallway: HallwayProps | undefined = own
+      ? {
+          on: own.doors,
+          waiting: { mail: player.unread, requests: own.doors.requests },
+          open: strip === 'place' ? place : null,
+          onOpen: (at) => {
+            reset();
+            if (place === at) return;
+            setPlace(at);
+            setStrip('place');
+          },
+          busy: inHand !== null,
+        }
+      : undefined;
+
     // ---- The keys along the bottom, for what is going on -------------------------------------------
 
     let dock: ReactElement;
@@ -703,7 +724,9 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
           onClose={reset}
         />
       );
-    } else if (strip === 'grow' && own) row = <GrowStrip own={own} busy={busy} onGrow={(expansion) => void act(() => api('POST', '/api/v1/room/loans', { expansion }))} onClose={reset} />;
+    } else if (strip === 'place' && hallway && place) row = <PlaceStrip place={place} on={hallway.on} waiting={hallway.waiting} onClose={reset} />;
+    else if (strip === 'here' && hallway) row = <HereSheet on={hallway.on} waiting={hallway.waiting} onClose={reset} />;
+    else if (strip === 'grow' && own) row = <GrowStrip own={own} busy={busy} onGrow={(expansion) => void act(() => api('POST', '/api/v1/room/loans', { expansion }))} onClose={reset} />;
     else if (strip === 'kept' && own) row = <KeptStrip kept={own.kept} onOpen={(term) => (reset(), setKeptTerm(term))} onClose={reset} />;
     else if (strip === 'stamps') row = <StampsStrip stamps={view.stamps} onOpen={(who) => (reset(), setStampOf(who))} onClose={reset} />;
     else if (strip === 'pins') row = <PinsStrip pins={pins} mine={view.mine} onOpen={(id) => (reset(), setPicked(id))} onClose={reset} />;
@@ -753,6 +776,7 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
                 },
               }
             : {})}
+          hallway={hallway}
           onBoard={() => toggle('pins')}
           onStamps={() => toggle('stamps')}
           onStamp={(who) => {
@@ -762,6 +786,9 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
           aside={
             own ? (
               <>
+                <button type="button" className="rm-round rm-round--small" onClick={() => toggle('here')} aria-expanded={strip === 'here'} aria-label="What's here">
+                  <Sprite name="list" size={16} />
+                </button>
                 {own.party ? (
                   <button type="button" className="rm-round rm-round--small rm-party" onClick={toShelf} aria-label={`${own.party.name} party, to ${day(own.party.until)}. See what is for sale`}>
                     <Sprite name="snow" size={16} />

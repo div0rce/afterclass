@@ -154,6 +154,20 @@ function shelterCells(run: 'x' | 'y'): Cells {
   ]);
 }
 
+/** The campus board: what is on, pinned under a small roof. Nothing on it is a word or a real poster. */
+function boardCells(run: 'x' | 'y'): Cells {
+  const papers = [[3, 4, 7, 10, C.cream], [12, 3, 6, 6, C.stop], [12, 11, 8, 6, '#51e9f4'], [21, 5, 7, 9, '#ff4d8f'], [30, 4, 6, 12, '#b6f03c'], [3, 16, 6, 3, '#ff7a1a']] as const;
+  const b = (a: number, c: number, w: number, d: number, h: number, z: number, paint: Box['paint']): Box => (run === 'x' ? { x: a, y: c, w, d, h, z, paint } : { x: c, y: a, w: d, d: w, h, z, paint });
+  const flat = (color: string) => (face: 0 | 1 | 2): string => (face === 1 ? shade(color, 0.84) : color);
+  const front = run === 'x' ? 0 : 1;
+  const face = (on: 0 | 1 | 2, a: number, z: number): string => {
+    if (on !== front || a < 2 || a > 37 || z < 2 || z > 21) return on === 1 ? shade(C.wood, 0.84) : C.wood;
+    const paper = papers.find(([x, y, w, h]) => a >= x && a < x + w && z >= y && z < y + h);
+    return paper ? (z === paper[1] + paper[3] - 1 && a === paper[0] + (paper[2] >> 1) ? '#d00f36' : paper[4]) : '#d2a06a';
+  };
+  return boxes([b(-18, 0, 2, 2, 12, 0, flat(C.pole)), b(16, 0, 2, 2, 12, 0, flat(C.pole)), b(-20, -1, 40, 4, 24, 12, face), b(-23, -4, 46, 10, 3, 36, flat('#0fa697'))]);
+}
+
 /** A walker, a step at a time: `o` ink, `h` hair, `s` skin, `t` top, `b` bag, `l` legs, `w` shoes, `e` eyes. */
 const HEAD = ['..ooooo..', '.ohhhhho.', 'ohhhhhhho', 'ohsssssho', 'osessseso', 'ossssssso', '.ossssso.', '..ooooo..'];
 const NAPE = ['..ooooo..', '.ohhhhho.', 'ohhhhhhho', 'ohhhhhhho', 'ohhhhhhho', 'ohhhhhhho', '.ohhhhho.', '..ooooo..'];
@@ -190,6 +204,7 @@ const once = (key: string, cells: () => Cells): Sprite => {
 };
 export const busSprite = (run: 'x' | 'y'): Sprite => once(`bus-${run}`, () => busCells(run));
 export const shelterSprite = (run: 'x' | 'y'): Sprite => once(`stop-${run}`, () => shelterCells(run));
+export const boardSprite = (run: 'x' | 'y'): Sprite => once(`board-${run}`, () => boardCells(run));
 export const walkerSprite = (who: number, away: boolean, step: 0 | 1): Sprite => once(`walker-${who % FACES}-${away}-${step}`, () => walkerCells(who, away, step));
 
 /** A drawing's color in the light of the hour. */
@@ -203,6 +218,13 @@ export function litInk(layer: Omit<Layer, 'runs'>, light: room.Light, weather: r
 
 /** Where a spot on the ground is, in cells from the room's back corner. */
 export const groundSpot = (x: number, y: number, depth: number, under: number): { readonly x: number; readonly y: number } => ({ x: 128 - depth + x - y, y: (128 + depth) / 2 + under * 48 + (x + y) / 2 });
+/** Where the bus stop and the campus board beside it stand, or null where no bus runs. */
+export function streetSpots(lot: hall.Lot, depth: number, under: number): { readonly stop: { readonly x: number; readonly y: number }; readonly post: { readonly x: number; readonly y: number } } | null {
+  if (!lot.bus) return null;
+  const { run, at, stop } = lot.bus;
+  const spot = (on: number): { readonly x: number; readonly y: number } => (run === 'x' ? groundSpot(on, at + 31, depth, under) : groundSpot(at - 29, on, depth, under));
+  return { stop: spot(stop), post: spot(stop - 72) };
+}
 const along = (lane: hall.Lane, at: number): readonly [number, number] => (lane.run === 'x' ? [at, lane.at] : [lane.at, at]);
 
 export interface Trip {
