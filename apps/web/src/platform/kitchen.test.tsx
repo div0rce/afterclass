@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { character, party } from '@quad/core';
 import { KitchenEnding, KitchenScreen, clock, flickWay, foodName, hintFor, newsFor, settle, stage, tapMove } from './kitchen';
 import { FoodArt, ProblemArt, StationSign, StationTop } from './kitchen-art';
-import { ENDINGS, Ended, GAME_NAMES, SCREENS, gameOrder, startLabel } from './party';
+import { ENDINGS, Ended, GAME_NAMES, SCREENS, gameOrder, phaseFrom, startLabel } from './party';
 
 const k = party.orderUp;
 type View = party.orderUp.KitchenView;
@@ -186,6 +186,14 @@ describe('the lobby after a night', () => {
     expect(startLabel({ last: last({}) }, 'kitchen')).toBe('Order Up again');
     expect(startLabel({ last: null }, 'kitchen')).toBe('Order Up');
   });
+});
+
+it('a busy server or a dropped line never takes a game off the phone of somebody in the room', () => {
+  const busy = { ok: false, status: 429, data: null, details: undefined, message: 'Slow down.' } as unknown as Parameters<typeof phaseFrom>[0];
+  expect(phaseFrom(busy, true)).toBeNull();
+  expect(phaseFrom({ ...busy, status: 0 }, true)).toBeNull();
+  expect(phaseFrom(busy, false)).toEqual({ at: 'error', message: 'Slow down.' });
+  expect(phaseFrom({ ...busy, status: 404 }, true)).toEqual({ at: 'gone', why: 'none' });
 });
 
 it('every game the server can start has a screen and a name here', () => {

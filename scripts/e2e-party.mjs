@@ -127,6 +127,18 @@ export async function walkParty(t) {
   await third.locator('.kt[data-watching]').waitFor();
   check("a latecomer watches and is told they're in the next one", (await third.getByText("You're in the next one.").count()) === 1);
   await fits(third, 'kitchen watching');
+  // Every glance at a phone reads the player again; the room is not read with it, or a busy night is refused and the game goes.
+  let reads = 0;
+  const count = (req) => (reads += req.method() === 'GET' && req.url().endsWith(`/party/rooms/${code}`) ? 1 : 0);
+  mate.on('request', count);
+  for (let i = 0; i < 5; i += 1) {
+    const me = mate.waitForResponse((res) => res.url().endsWith('/api/v1/account'));
+    await mate.evaluate(() => globalThis.dispatchEvent(new Event('focus')));
+    await me;
+  }
+  await mate.waitForTimeout(300);
+  mate.off('request', count);
+  check('looking back at the phone does not read the room again', reads === 0, `${reads} reads`);
 
   // One order, cooked by hand. `chip` is a thing on a counter, by what a screen reader calls it.
   const chips = async () => (await Promise.all(phones.map((p) => p.locator('.kt-chip:not([data-leaving])').count()))).reduce((a, b) => a + b, 0);
