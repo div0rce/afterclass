@@ -119,16 +119,14 @@ function useShown(run: { readonly id: string; readonly trail: readonly unknown[]
   const id = run?.id ?? '';
   const length = run?.trail.length ?? 0;
   const last = run?.result !== null;
+  // Another run: kept while drawing, so no picture of the old one's place is ever shown.
+  if (id && at.id !== id) setAt({ id, shown: length });
   useEffect(() => {
     if (!id) return undefined;
-    if (at.id !== id) {
-      setAt({ id, shown: length });
-      return undefined;
-    }
     if (shown >= length || (last && shown === length - 1)) return undefined;
     const timer = setTimeout(() => setAt({ id, shown: shown + 1 }), SHOW_MS);
     return () => clearTimeout(timer);
-  }, [id, length, shown, last, at.id]);
+  }, [id, length, shown, last]);
   return shown;
 }
 
