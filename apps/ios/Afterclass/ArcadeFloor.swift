@@ -116,7 +116,7 @@ final class ArcadeFloor: ObservableObject {
     }
 
     private func readSlot() async {
-        guard slotTurn.take(page?.top != nil) else { return }
+        guard slotTurn.take(page?.top != nil, left: Task.isCancelled) else { return }
         do {
             let answer: SlotLine.Answer = try await API.shared.send("POST", "/api/v1/slots/game", body: [String: String]())
             slot = answer.line

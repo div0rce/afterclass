@@ -299,10 +299,12 @@ struct SlotTurn {
     private var due = false
     /// The page came up, and who is looking is known.
     mutating func up() { due = true }
-    /// True once, when there is a game for the line to stand under.
-    mutating func take(_ game: Bool) -> Bool {
-        defer { if game { due = false } }
-        return due && game
+    /// True once, when there is a game for the line to stand under. A load that was `left` for a newer one never
+    /// takes the newer one's turn: its request would be dropped, and the slot would stay empty for the whole visit.
+    mutating func take(_ game: Bool, left: Bool = false) -> Bool {
+        guard game, !left else { return false }
+        defer { due = false }
+        return due
     }
 }
 
