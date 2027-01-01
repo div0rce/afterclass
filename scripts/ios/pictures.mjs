@@ -272,7 +272,7 @@ for (const [name, ...args] of [
   ['swift-start', 'none'],
   ['swift-arcade-offer', session, '-rehearse-at', 'slot'],
   ['swift-arcade-deal', session, '-rehearse-at', 'slot', '-rehearse-part', 'deal'],
-  ['swift-arcade-adults', session, '-rehearse-at', 'shelf'],
+  ['swift-arcade-adults', session, '-rehearse-at', 'cover.deadline'],
 ]) {
   const take = async () => {
     stop(PHONE);

@@ -4,6 +4,7 @@
 // The feed can be given its cards from a file on the Mac instead of the server, to photograph every kind of
 // card: `-rehearse-cards <reel.json> -rehearse-card <place in it>`, and `-rehearse-play YES` for the card once played.
 // The session "none" is a visitor, and `-rehearse-at shelf` scrolls a long page to its part of that name.
+// On the Arcade `-rehearse-at cover.squirrels` goes to that game.
 // A second screen, some seconds after the first, and everything that moves slowed down, to film a ride:
 //   … -rehearse-open /feed -rehearse-then /room -rehearse-after 8 -rehearse-pace 10
 // Or from tab to tab, the way a thumb does it on the bar, three seconds on each and longer where the bus still waits (`Ride.Stop`):
