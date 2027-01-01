@@ -162,6 +162,25 @@ export async function walkPregame(t) {
     await from.locator('.du-piece').first().waitFor();
     const thing = from.getByRole('button', { name: `A piece of the ${party.project.PARTS[s.parts[piece.of]].toLowerCase()}` }).first();
     await fits(from, 'due desk');
+    // Which parts a phone holds is the luck of the deal, so the widest name is tried on every piece, then put back.
+    const widest = party.project.PARTS.indexOf('Sources');
+    const deal = (parts) => turnTo((x) => Object.assign(x, { parts }));
+    const named = async (name) => until(() => from.locator('.du-piece b').allTextContents(), (all) => all.length > 0 && all.every((n) => n === name));
+    await deal(Object.fromEntries(Object.keys(s.parts).map((id) => [id, widest])));
+    check('every piece says Sources', (await named('Sources')).every((n) => n === 'Sources'));
+    await fits(from, 'due desk of Sources');
+    // Before the site's own font arrives the same word is wider, so it needs room to spare, not a bare fit.
+    const size = from.viewportSize();
+    await from.setViewportSize(SMALL);
+    const spare = await from.locator('.du-piece b').evaluateAll((all) => all.map((b) => {
+      const words = globalThis.document.createRange();
+      words.selectNodeContents(b);
+      return Math.round(b.clientWidth - words.getBoundingClientRect().width);
+    }));
+    check('the widest name has room to spare on the smallest phone', spare.length > 0 && Math.min(...spare) >= 8, spare.join());
+    await from.setViewportSize(size);
+    await deal(s.parts);
+    await thing.waitFor();
     await fling(from, thing, from.locator('.gk-people li').filter({ hasText: `@${to.handle}` }));
     const have = async (p) => (await now()).pieces.filter((x) => x.of === p.id && x.on === null).length;
     check('a piece flicked at whoever needs it goes into their part', (await until(() => have(to), (n) => n === 1)) === 1);

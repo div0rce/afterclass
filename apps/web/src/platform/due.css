@@ -401,6 +401,16 @@
 }
 
 @media (max-width: 340px) {
+  /* Room for "Sources", the widest word on a piece. */
+  .du-piece {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .du-piece svg {
+    width: 28px;
+  }
+
   .du-clock,
   .du-submit {
     font-size: 1.5rem;
