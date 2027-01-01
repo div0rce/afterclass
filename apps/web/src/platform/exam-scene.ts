@@ -366,8 +366,10 @@ export function createHall(canvas: HTMLCanvasElement, opts: { readonly campus: s
     last = f.now;
     const fresh = examNo !== s.exam;
     examNo = s.exam;
-    const quick = fresh || f.still ? 1 : 1 - Math.exp(-dt * 26);
-    const soft = fresh || f.still ? 1 : 1 - Math.exp(-dt * 12);
+    // With reduced motion nobody glides or bobs: everyone is drawn where the rules have them.
+    const snap = fresh || f.still || opts.reduced;
+    const quick = snap ? 1 : 1 - Math.exp(-dt * 26);
+    const soft = snap ? 1 : 1 - Math.exp(-dt * 12);
     const t = f.now / 1000;
     const out = exam.anyOut(s);
     let onMe = false;
@@ -393,7 +395,7 @@ export function createHall(canvas: HTMLCanvasElement, opts: { readonly campus: s
         b.root.position.z += (z - b.root.position.z) * quick;
         // A professor with a paper to read looks down at the table; on their feet they lean in.
         const away = w.mode === 'away';
-        const walking = w.kind === 'ta' && w.hold <= 0 && s.phase === 'write' && !f.still;
+        const walking = w.kind === 'ta' && w.hold <= 0 && s.phase === 'write' && !f.still && !opts.reduced;
         b.root.position.y = walking ? Math.abs(Math.sin(t * 7 + w.id)) * 0.05 : w.kind === 'prof' ? mix(b.root.position.y, s.stand > 0 ? 0.34 : 0, soft) : 0;
         b.root.rotation.y = face;
         b.neck.rotation.x += ((away ? -0.62 : 0) - b.neck.rotation.x) * soft;

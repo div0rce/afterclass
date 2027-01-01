@@ -124,7 +124,11 @@ const EXAM = [
     await drawHall(page, true);
     await run.frame();
     if (!until) await page.locator('.ex-gpa').waitFor({ timeout: 5000 });
-    await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; });
+    await page.evaluate(() => {
+      globalThis.requestAnimationFrame = () => 0;
+      // The hall holds still now, so it is compared like anything else, and so is what lies over it.
+      globalThis.document.querySelector('.ex-canvas').removeAttribute('data-look');
+    });
     await page.clock.runFor(1000); // a word on its way up is gone
     await page.clock.resume();
     await settle(page);

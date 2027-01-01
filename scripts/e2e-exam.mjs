@@ -31,6 +31,11 @@ export const drawHall = (page, on) => page.evaluate((draw) => {
 export async function deal(page, key, { counted = false, roll = 0.25 } = {}) {
   const at = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(at + 30000); // well ahead: on a busy machine the page's clock runs on before this arrives
+  // And the page's stopwatch reads the same at the start of every run, so the class sways the same way in every picture.
+  await page.evaluate(() => {
+    const [now, from] = [performance.now.bind(performance), performance.now()];
+    performance.now = () => 60000 + now() - from;
+  });
   if (counted) {
     const answer = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/runs/exam'));
     await key.click();

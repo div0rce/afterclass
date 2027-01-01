@@ -58,7 +58,7 @@ There is no rules page and no how-to. Each exam says what you brought, and then 
 
 Keys, for a desktop: Space holds what the question wants, A and S hold the left and the right thing, the arrows move the phone, 1 to 8 answer, Q, W and E ask a classmate, Enter goes on. For somebody who cannot hold a key down, Enter on the thing itself takes it out and puts it away.
 
-With reduced motion on, the lobby is one held moment, and nothing pulses, shakes or slides. In an exam people still walk and turn, because that is the game. The edge of the hall turns red when somebody is looking, never the whole screen.
+With reduced motion on, the lobby is one held moment, and nothing pulses, shakes or slides. In an exam people still walk and turn, because that is the game, but they do it without a bob or a glide: everyone is drawn where the rules have them. The edge of the hall turns red when somebody is looking, never the whole screen.
 
 A page that loses the player's attention (a call, another tab) puts everything away and stops the clock.
 
@@ -68,4 +68,4 @@ A page that loses the player's attention (a call, another tab) puts everything a
 - `apps/api/src/__tests__/platform-runs.integration.test.ts`: a run from deal to board to the feed.
 - `apps/web/src/platform/exam.test.tsx`: the lobby a visitor, a student and a closed game get, and what the last screen says.
 - `scripts/e2e-exam.mjs`, walked by `scripts/e2e-platform.mjs`: a visitor sits all four exams by thumb and is caught in the next run, a student plays by keyboard and the server comes to the same GPA, and every screen fits from 320 wide to a desktop. It plays the same run beside the page, so the page is checked against the rules and not against itself.
-- The look check photographs the quiz with somebody looking, a mark, the second midterm, the final and being caught, on a phone and a desktop.
+- The look check photographs the quiz with somebody looking, a mark, the second midterm, the final and being caught, on a phone and a desktop. The run is the same to the tick and the hall is stopped first, so the hall itself is compared too.
