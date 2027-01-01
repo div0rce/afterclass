@@ -307,6 +307,24 @@ export function PartyHomeRoom(): ReactElement {
 export const SCREENS: Readonly<Record<string, (props: { readonly room: View; readonly move: (move: unknown) => Promise<string> }) => ReactElement>> = { kitchen: KitchenScreen, passback: PassbackScreen, spacebus: SpacebusScreen };
 /** What a game shows of its end in the lobby, above the results. A game without one shows the results alone. */
 export const ENDINGS: Readonly<Record<string, (props: { readonly last: NonNullable<View['last']> }) => ReactElement>> = { kitchen: KitchenEnding, passback: PassbackEnding, spacebus: SpacebusEnding };
+
+/** How the last game ended: the game's own ending where it draws one, or else who came where. */
+export function Ended({ last }: { readonly last: NonNullable<View['last']> }) {
+  const Ending = ENDINGS[last.gameId];
+  if (Ending) return <Ending last={last} />;
+  if (last.together) return null;
+  return (
+    <ol className="pty-results">
+      {last.results.map((r) => (
+        <li key={r.handle} data-place={r.place}>
+          <span className="pty-place">{r.place}</span>
+          <span className="pty-who">@{r.handle}</span>
+          <span className="pty-score">{r.score}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 /** What each game is called on its key. */
 export const GAME_NAMES: Readonly<Record<string, string>> = { kitchen: 'Order Up', passback: 'Pass It Back', spacebus: 'Space Bus' };
 
@@ -575,7 +593,6 @@ export function PartyRoom(): ReactElement {
       if (m.handle === room.you.handle) return () => void act('wave');
       return room.you.host ? () => setRemoving(m.handle) : undefined;
     };
-    const Ending = room.last ? ENDINGS[room.last.gameId] : undefined;
     stage = room.game && Screen ? (
       <Play room={room} onStop={() => void act('stop')} onLeave={() => void leave()}>
         <Screen room={room} move={(move) => act('move', { move })} />
@@ -583,18 +600,7 @@ export function PartyRoom(): ReactElement {
     ) : (
       <section className="pty-stage" data-after={!room.game && room.last !== null}>
         <Code code={room.code} />
-        {!room.game && room.last && Ending ? <Ending last={room.last} /> : null}
-        {!room.game && room.last && !room.last.together ? (
-          <ol className="pty-results">
-            {room.last.results.map((r) => (
-              <li key={r.handle} data-place={r.place}>
-                <span className="pty-place">{r.place}</span>
-                <span>@{r.handle}</span>
-                <span className="pty-score">{r.score}</span>
-              </li>
-            ))}
-          </ol>
-        ) : null}
+        {!room.game && room.last ? <Ended last={room.last} /> : null}
         {!room.game && room.you.host && room.games.length ? (
           <div className="pty-games">
             {gameOrder(room).map((g) => (

@@ -8,6 +8,8 @@ const CODE = 'ZZZZ';
 const person = (handle, more = {}) => ({ handle, card: { handle, look: LOOK }, host: false, here: true, playing: true, ...more });
 const MEMBERS = [person('lookactive', { host: true }), person('W'.repeat(24)), person('lookpal', { here: false }), person('lookmate')];
 const ENDING = { gameId: 'kitchen', n: 1, together: true, results: MEMBERS.map((m) => ({ handle: m.handle, score: 1350, place: 1 })), ending: { round: 4, served: 11, walked: ['deluxe', 'float', 'combo'], closed: true } };
+/** A game that draws no ending of its own gets the list of who came where, here with the longest name there is. */
+const PLACES = { gameId: 'plain', n: 1, together: false, results: MEMBERS.map((m, i) => ({ handle: m.handle, score: 1000 - i * 50, place: i + 1 })), ending: null };
 const edge = (way, handle, station, dark = false) => ({ way, handle, stations: [station], dark });
 const food = (id, part, state) => ({ id, part, state });
 
@@ -31,6 +33,7 @@ function room(game, last = null, you = { host: true, playing: true }) {
 const SCREENS = [
   ['a room of four', () => room(null)],
   ['after a night', () => room(null, ENDING)],
+  ['who came where', () => room(null, PLACES)],
   ['your station', () => room({ phase: 'ready', round: 1, you: { counter: [], tool: [] } })],
   ['the board in play', () => room({ you: { orders: ['deluxe', 'float'] } })],
   ['six orders at once', () => room({ round: 5, you: { counter: [], tool: [], orders: ['deluxe', 'combo', 'melt', 'basket', 'salad', 'treat'] } })],

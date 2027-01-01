@@ -161,6 +161,8 @@ const pick = <T>(s: KitchenState, from: readonly T[]): T => from[Math.floor(roll
 const has = (s: KitchenState, userId: string, station: Station): boolean => s.stations[userId]?.includes(station) ?? false;
 const counterOf = (s: KitchenState, userId: string): number => s.food.filter((f) => f.on === userId && f.place === 'counter').length;
 const onTool = (s: KitchenState, userId: string, station: Station): number => s.food.filter((f) => f.on === userId && f.place === 'tool' && MADE_AT[f.part] === station).length;
+/** A thing without its last trip and its time on a station: only what it is and where. */
+const plain = ({ id, on, part, state, place }: Food): Food => ({ id, on, part, state, place });
 /** A state this file may change: the lists it adds to are its own, and everything else is replaced, never changed. */
 const copy = (s: KitchenState): KitchenState => ({ ...s, food: [...s.food], orders: [...s.orders], walked: [...s.walked] });
 type Event = Said extends infer E ? (E extends Said ? Omit<E, 'n'> : never) : never;
@@ -250,8 +252,7 @@ function trade(s: KitchenState): void {
   s.stations = { ...s.stations, [a]: s.stations[b] as readonly Station[], [b]: s.stations[a] as readonly Station[] };
   s.food = s.food.map((f) => {
     if (f.place === 'counter' || swapped(f.on) === f.on) return f;
-    const { flew: _trip, ...rest } = f;
-    return { ...rest, on: swapped(f.on) };
+    return { ...plain(f), on: swapped(f.on), ...(f.since === undefined ? {} : { since: f.since }) };
   });
   if (s.fire) s.fire = { ...s.fire, on: swapped(s.fire.on) };
   settleOrders(s);
@@ -358,7 +359,7 @@ function play(s: KitchenState, me: string, raw: unknown, at: number): boolean {
     s.food = s.food.map((f) => (f === food ? next : f));
     return true;
   };
-  const { since: _since, flew: _flew, ...still } = food;
+  const still = plain(food);
   const station = MADE_AT[food.part] as Exclude<Station, 'window'>;
   switch (m.t) {
     case 'put':
@@ -413,7 +414,7 @@ function without(s: KitchenState, gone: string): void {
   const nearest = [...seats.slice(at), ...seats.slice(0, at)];
   const loose = s.food.filter((f) => f.on === gone || (f.place !== 'counter' && !has(s, f.on, f.place === 'plate' ? 'window' : MADE_AT[f.part])));
   s.food = s.food.filter((f) => !loose.includes(f));
-  for (const { since: _since, flew: _flew, ...f } of loose) {
+  for (const f of loose.map(plain)) {
     const to = [f.on, ...nearest].find((u) => u !== gone && counterOf(s, u) < COUNTER);
     if (to) s.food.push({ ...f, on: to, place: 'counter' });
   }

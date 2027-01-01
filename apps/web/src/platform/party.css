@@ -342,6 +342,7 @@ button.pty-tap:active .pty-phone {
 .pty-back,
 .pty-results {
   display: grid;
+  width: min(100%, 320px);
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -353,13 +354,9 @@ button.pty-tap:active .pty-phone {
   font-weight: 700;
 }
 
-.pty-results {
-  width: min(100%, 320px);
-}
-
 .pty-results li {
   display: grid;
-  grid-template-columns: 24px 1fr auto;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   padding: 8px 16px;
@@ -372,6 +369,12 @@ button.pty-tap:active .pty-phone {
 .pty-results li[data-place='1'] {
   background: var(--room);
   color: var(--room-ink);
+}
+
+.pty-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pty-place,

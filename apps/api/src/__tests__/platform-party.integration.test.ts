@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { party } from '@quad/core';
 import { LOCK_MS, TEST_GAMES, type HighView } from './party-game.js';
 import { isRoom, stream } from './party-stream.js';
-import { call, makeWorld, outsider, prisma, reset, seedWorld, signIn, type Player, type World } from './harness.js';
+import { call, makeWorld, outsider, platformRepo, prisma, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const gamesFile = path.join(mkdtempSync(path.join(tmpdir(), 'party-')), 'games.json');
 writeFileSync(gamesFile, JSON.stringify({ party: { enabled: true } }));
@@ -205,7 +205,8 @@ describe('a room', () => {
   it('carries on when a member deletes their account: the chair passes and the game drops them', async () => {
     const code = await trio();
     expect((await post(ana, code, 'start', { game: 'high' })).status).toBe(200);
-    await prisma.user.delete({ where: { id: ana.userId } });
+    // The account's row stays when a player deletes their account; the plan for that (erase.ts) has to name the seat.
+    expect(await platformRepo.erasure.erase(ana.userId, new Date(), [])).toBe('ok');
     const moved = await post(ben, code, 'move', { move: { n: 4 } });
     expect(moved.status, moved.raw).toBe(200);
     expect(moved.body.room.you.host).toBe(true);
