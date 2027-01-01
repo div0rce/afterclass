@@ -1,0 +1,112 @@
+/* apps/web — the coach of a first play (fp-*, first-play-ui.tsx): a paper note with the games' ink edge,
+   laid over the stage with its tail on what it is about. Only its keys take a touch: the game under it is
+   still being played. A line about the whole stage stands at its foot, or where a game says (--fp-top,
+   --fp-foot). */
+
+.fp {
+  position: absolute;
+  inset-inline: 0;
+  top: var(--fp-top, auto);
+  bottom: var(--fp-foot, 24px);
+  z-index: 4;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.fp[data-at='over'] {
+  top: auto;
+}
+
+.fp[data-at='under'] {
+  bottom: auto;
+}
+
+.fp-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+  width: min(100% - 32px, 360px);
+  box-sizing: border-box;
+  padding: 10px 6px 10px 16px;
+  border: 3px solid var(--lit-ink);
+  border-radius: var(--radius-card);
+  background: var(--text);
+  color: var(--lit-ink);
+  box-shadow: var(--shadow-card);
+}
+
+.fp-card small {
+  grid-column: 1;
+  font-size: 0.8rem;
+  font-weight: 800;
+  opacity: 0.72;
+}
+
+.fp-card p {
+  grid-column: 1;
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.fp-skip {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  min-width: 64px;
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--radius-key);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.fp-play {
+  grid-column: 1 / -1;
+  min-height: 52px;
+  margin: 6px 10px 2px 0;
+  border: 0;
+  border-radius: var(--radius-key);
+  background: var(--ticket);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--ticket) 62%, #000);
+  color: var(--lit-ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.1rem;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.fp-skip:focus-visible,
+.fp-play:focus-visible {
+  outline: 3px solid var(--lit-ink);
+  outline-offset: 2px;
+}
+
+.fp-tail {
+  position: absolute;
+  bottom: -9px;
+  left: clamp(44px, var(--fp-tail, 50%), 100% - 44px);
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: solid var(--lit-ink);
+  border-width: 0 3px 3px 0;
+  background: var(--text);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.fp[data-at='under'] .fp-tail {
+  top: -9px;
+  bottom: auto;
+  border-width: 3px 0 0 3px;
+}
