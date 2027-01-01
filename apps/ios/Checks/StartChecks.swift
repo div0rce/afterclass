@@ -92,10 +92,28 @@ func startChecks(_ art: CharacterArt) {
     check("a keyboard is made room for as the last one stood", KeyRoom.expected(301, glass: 874, foot: 34) == 301 && KeyRoom.expected(260, glass: 667, foot: 0) == 260)
     check("or as iOS's own does, when there was none, or none that can be here", KeyRoom.expected(nil, glass: 874, foot: 34) == 336 && KeyRoom.expected(nil, glass: 956, foot: 34) == 346 && KeyRoom.expected(55, glass: 667, foot: 0) == 260 && KeyRoom.expected(700, glass: 874, foot: 34) == 336)
     check("digits have a lower one", KeyRoom.expected(nil, digits: true, glass: 874, foot: 34) == 303 && KeyRoom.expected(291, digits: true, glass: 874, foot: 34) == 291)
-    let kept = UserDefaults.standard.object(forKey: "keys.room")
+    for kind in ["keys.room", "keys.room.digits"] { UserDefaults.standard.removeObject(forKey: kind) }
     KeyRoom.missing = true
     KeyRoom.came(301, digits: true)
-    check("what one took is kept for its own kind, and says that there is one", KeyRoom.last(digits: true) == 301 && KeyRoom.last(digits: false) == kept as? Double && KeyRoom.met && !KeyRoom.missing)
+    check("what one took is kept for its own kind, and says that there is one", KeyRoom.last(digits: true) == 301 && KeyRoom.last(digits: false) == nil && KeyRoom.met && !KeyRoom.missing)
+    KeyRoom.went()
+    // As an iPhone 17 brings it: 302 first, and 328 once the row of suggestions is there. The first guess is 336.
+    var stands = KeyRoom.expected(nil, glass: 874, foot: 34)
+    for room in [302.0, 328] { stands = KeyRoom.clear(of: room, made: stands) }
+    check("the panel stands still while the first keyboard grows", stands == 336 && KeyRoom.clear(of: 302, made: 328) == 328)
+    check("and follows one that is another keyboard, up or down", KeyRoom.clear(of: 346, made: 328) == 346 && KeyRoom.clear(of: 216, made: 336) == 216 && KeyRoom.clear(of: 328, made: 0) == 328)
+    let opened = Date()
+    KeyRoom.came(302, digits: false, at: opened)
+    KeyRoom.came(328, digits: false, at: opened + 1)
+    KeyRoom.went(at: opened + 9)
+    KeyRoom.came(302, digits: false, at: opened + 20)
+    check("its height before that row is not what the next one is guessed by", KeyRoom.last(digits: false) == 328)
+    KeyRoom.went(at: opened + 21)
+    check("nor is one that was gone again at once", KeyRoom.last(digits: false) == 328)
+    KeyRoom.came(302, digits: false, at: opened + 30)
+    KeyRoom.went(at: opened + 40)
+    check("but one that stood without it is", KeyRoom.last(digits: false) == 302)
+    for kind in ["keys.room", "keys.room.digits"] { UserDefaults.standard.removeObject(forKey: kind) }
     check("the bar that stands in for one is not one", !KeyRoom.whole(0) && !KeyRoom.whole(69) && KeyRoom.whole(216))
 
     // The lounge.

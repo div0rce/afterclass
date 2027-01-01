@@ -29,6 +29,8 @@ struct Start: View {
     /// A keyboard is up, and there is half a screen left: the field, what it says back, the key and, over them, the
     /// face being named.
     @State private var typing = false
+    /// What the home bar has at its foot.
+    @State private var foot: CGFloat = 0
     /// How much of the glass the keyboard has. Room is made for it here and not by SwiftUI, so that the panel, the
     /// scene and who is in it all move by one clock.
     @State private var keyboard: CGFloat = 0
@@ -51,7 +53,7 @@ struct Start: View {
         GeometryReader { space in
             let safe = space.safeAreaInsets
             let up = typing || coming
-            let room = coming && !typing ? KeyRoom.expected(KeyRoom.last(digits: digits), digits: digits, glass: space.size.height + safe.top + safe.bottom, foot: safe.bottom) : keyboard
+            let room = self.room(glass: space.size.height + safe.top + safe.bottom, foot: safe.bottom)
             let under = max(0, room - safe.bottom)
             let seen = space.size.height + safe.top - under
             let fit = Fit(wide: space.size.width, small: glass > 0 && glass <= 700, typing: up)
@@ -60,6 +62,7 @@ struct Start: View {
                 panel(fit, most: seen - 96)
             }
             .padding(.bottom, under)
+            .onChange(of: safe.bottom, initial: true) { _, now in foot = now }
             // On every step: which of them have the screen up there turns on the phone, on the keyboard and on the camera.
             .overlay(alignment: .top) { Dusk(clock: safe.top) }
             // With a keyboard up it would be drawn across their faces, and up close across the TV.
@@ -114,18 +117,23 @@ struct Start: View {
         withAnimation(calm ? nil : Self.ride) { (typing, keyboard) = (false, 0) }
     }
 
+    /// How much there is room for: what the keyboard that is up takes, or the one on its way will.
+    private func room(glass: CGFloat, foot: CGFloat) -> CGFloat {
+        guard coming, !typing else { return keyboard }
+        return KeyRoom.expected(KeyRoom.last(digits: digits), digits: digits, glass: glass, foot: foot)
+    }
+
     /// The keyboard is on its way to standing this tall.
-    private func made(room: CGFloat) {
-        heard = room
-        // Between two fields it can be sent away and called back in one breath.
-        if coming, room == 0 { return }
+    private func made(room taken: CGFloat) {
+        heard = taken
         // The bar that stands in for a keyboard while a real one is plugged in is no reason to change the scene.
-        let up = KeyRoom.whole(room)
-        // One that settles a little lower once it is up is not followed down: the panel would drop after it, and what
-        // is under the panel is the panel's own color.
-        if up, typing, room < keyboard, keyboard - room < 24 { return coming = false }
-        if up { KeyRoom.came(Double(room), digits: digits) }
-        withAnimation(calm ? nil : Self.ride) { (typing, keyboard, coming) = (up, room, false) }
+        let up = KeyRoom.whole(taken)
+        // Asked before this one is remembered: it is what the panel stands clear of now.
+        let clear = KeyRoom.clear(of: taken, made: room(glass: glass, foot: foot))
+        if up { KeyRoom.came(taken, digits: digits) } else { KeyRoom.went() }
+        // Between two fields it can be sent away and called back in one breath.
+        if coming, taken == 0 { return }
+        withAnimation(calm ? nil : Self.ride) { (typing, keyboard, coming) = (up, up ? clear : taken, false) }
     }
 
     /// A keyboard that room was made for and that never came: there is a real one plugged in. A second and a half is
@@ -136,8 +144,10 @@ struct Start: View {
             guard coming, (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
         }
         guard coming else { return }
-        KeyRoom.missing = !KeyRoom.whole(heard)
-        withAnimation(calm ? nil : Self.ride) { (typing, keyboard, coming) = (KeyRoom.whole(heard), heard, false) }
+        let up = KeyRoom.whole(heard)
+        KeyRoom.missing = !up
+        let clear = KeyRoom.clear(of: heard, made: room(glass: glass, foot: foot))
+        withAnimation(calm ? nil : Self.ride) { (typing, keyboard, coming) = (up, up ? clear : heard, false) }
     }
 
     /// Puts the keyboard away, whichever field it is up for.
@@ -153,15 +163,25 @@ struct Start: View {
         // The code's field takes the keyboard by itself: there is nothing else to do there.
         let keys = next == .code && !KeyRoom.missing
         // Out of waiting there is nothing to slide away from.
-        if shown == .wait || calm { (shown, coming) = (next, keys) } else {
+        if shown == .wait || calm {
+            shown = next
+            expect(keys)
+        } else {
             onward = next.rawValue > shown.rawValue
             // What is leaving has to hear which way before it goes.
             Task {
-                withAnimation(Self.ride) { coming = keys }
+                withAnimation(Self.ride) { expect(keys) }
                 withAnimation(.timingCurve(0.2, 0.9, 0.25, 1, duration: 0.28)) { shown = flow.screen }
             }
         }
         AccessibilityNotification.ScreenChanged().post()
+    }
+
+    /// Whether the step takes the keyboard by itself. Digits take less room than the letters that may still be up, so it
+    /// is made anew.
+    private func expect(_ keys: Bool) {
+        if keys { typing = false }
+        coming = keys
     }
 
     private var slide: AnyTransition {
