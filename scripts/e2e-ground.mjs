@@ -187,6 +187,18 @@ export async function walkGround(t) {
     await ana.reload();
     await ana.locator('.gr-verdict').waitFor();
     check('the end counts the days that were lived', /^\d+ days$/.test(await text(ana.locator('.gr-verdict'))), await text(ana.locator('.gr-verdict')));
+    // The tail of the y, as it is drawn: the box of the line is shorter than the letters in it.
+    const clear = await ana.locator('.gr-verdict').evaluate((el) => {
+      const look = globalThis.getComputedStyle(el);
+      const pen = globalThis.document.createElement('canvas').getContext('2d');
+      pen.font = `${look.fontWeight} ${look.fontSize} ${look.fontFamily}`;
+      const ink = pen.measureText(el.textContent);
+      const box = el.getBoundingClientRect();
+      const line = Number.parseFloat(look.lineHeight);
+      const baseline = box.top + (line - ink.fontBoundingBoxAscent - ink.fontBoundingBoxDescent) / 2 + ink.fontBoundingBoxAscent;
+      return Math.round(el.nextElementSibling.getBoundingClientRect().top - baseline - ink.actualBoundingBoxDescent);
+    });
+    check('the big number stands clear of the sentence under it', clear >= 6, `${clear}px`);
     check('and shows what the other one could do, both options of every day', (await ana.locator('.gr-story li').count()) === 2 && (await ana.locator('.gr-story em').count()) === 4 && (await ana.locator('.gr-story em[data-picked]').count()) === 2);
     await look(ana, 'over');
 

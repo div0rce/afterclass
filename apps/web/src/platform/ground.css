@@ -586,6 +586,8 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
 }
 
 .gr-verdict {
+  /* The tail of the y hangs below its line; the sentence under it starts clear of it. */
+  padding-bottom: 0.2em;
   font-size: var(--gr-xl);
   letter-spacing: -0.02em;
 }
