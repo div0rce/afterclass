@@ -12,6 +12,7 @@ import { party } from '@quad/core';
 import { Name } from './party-name';
 import { feel } from './feed-juice';
 import { left, useServerNow } from './passback-clock';
+import { Peek } from './pregame-kit';
 
 type View = party.exam.PassbackView;
 type You = NonNullable<View['you']>;
@@ -141,20 +142,19 @@ function Seats({ view, you, mark, onPick, label }: { readonly view: View; readon
 }
 
 /** Who you are, for as long as a finger is on it: the phones lie in the open, and everybody's says the same. */
-function Peek({ you }: { readonly you: You }): ReactElement {
-  const [peek, setPeek] = useState(false);
-  const off = (): void => setPeek(false);
+function Role({ you }: { readonly you: You }): ReactElement {
+  const { name, line } = ROLES[you.role];
   return (
-    <button type="button" className="psb-peek" data-open={peek} onPointerDown={() => setPeek(true)} onPointerUp={off} onPointerCancel={off} onPointerLeave={off} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setPeek(true)} onKeyUp={off} onBlur={off} onContextMenu={(e) => e.preventDefault()}>
-      {peek ? (
+    <Peek
+      className="psb-peek"
+      shut={<b>Hold to see who you are</b>}
+      open={
         <>
-          <b>{ROLES[you.role].name}</b>
-          <span>{you.role === 'snitch' || you.role === 'friend' ? `${ROLES[you.role].line} ${you.left} left.` : ROLES[you.role].line}</span>
+          <b>{name}</b>
+          <span>{you.role === 'snitch' || you.role === 'friend' ? `${line} ${you.left} left.` : line}</span>
         </>
-      ) : (
-        <b>Hold to see who you are</b>
-      )}
-    </button>
+      }
+    />
   );
 }
 
@@ -441,7 +441,7 @@ function Desk({ room, view, you, move }: { readonly room: Room; readonly view: V
             }}
             label={(h) => `@${h}'s seat`}
           />
-          <Peek you={you} />
+          <Role you={you} />
           <button type="button" className="psb-key" onClick={() => setPlan(false)}>
             Back to the exam
           </button>
@@ -466,7 +466,7 @@ function Deal({ room, view, you }: { readonly room: Room; readonly view: View; r
           You can do <b>{solves}</b> of {QUESTIONS} yourself.
         </p>
       </div>
-      <Peek you={you} />
+      <Role you={you} />
       <p className="psb-clock" role="timer" data-look="live">
         {left(view.endsAt - now)}
       </p>

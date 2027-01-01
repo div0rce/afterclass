@@ -129,6 +129,13 @@ export async function walkPhones(t) {
   await phones[0].keyboard.down('Enter');
   check('until its owner holds it', (await text(phones[0].locator('.psb-peek b'))) === (roles[0] === 'snitch' ? 'The snitch' : 'Cheater'));
   await phones[0].keyboard.up('Enter');
+  // A screen reader can't hold: its click comes with no finger and no key before it.
+  await phones[0].waitForTimeout(600);
+  const tapped = () => phones[0].locator('.psb-peek').evaluate((el) => el.click());
+  await tapped();
+  check('a screen reader opens it with a click', (await text(phones[0].locator('.psb-peek b'))) === (roles[0] === 'snitch' ? 'The snitch' : 'Cheater'));
+  await tapped();
+  check('and shuts it with another', (await text(phones[0].locator('.psb-peek b'))) === 'Hold to see who you are');
   await fits(phones[3], 'passback deal');
   await turnTo((s, now) => Object.assign(s, { phaseEnds: now - 1 }));
   await Promise.all(phones.map((p) => p.locator('.psb-grid').waitFor()));
