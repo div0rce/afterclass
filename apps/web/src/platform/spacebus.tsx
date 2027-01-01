@@ -5,13 +5,13 @@
 // `space.advance`), so buses move smoothly and your own turns at once; each picture the server sends is the
 // truth and replaces the guess.
 import './spacebus.css';
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactElement } from 'react';
 import { party, tenant } from '@quad/core';
 import { getTenantBySlug } from '@quad/config';
 import { feel } from './feed-juice';
 import { left, useServerClock } from './passback-clock';
 import { usePlayer } from './player';
-import { paintSky, TEAM_INK } from './spacebus-scene';
+import { paintSky, short, TEAM_INK } from './spacebus-scene';
 
 type View = party.space.SpacebusView;
 type Sky = party.space.Sky;
@@ -220,18 +220,42 @@ export function SpacebusScreen({ room, move: send }: { readonly room: Room; read
     setStick(null);
     go(null);
   };
+  const drop = useRef(letGo);
+  useEffect(() => {
+    drop.current = letGo;
+  });
   const held = useRef(new Set<string>());
-  const key = (e: KeyboardEvent, down: boolean): void => {
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (!KEYS[k]) return;
-    e.preventDefault();
-    if (down) held.current.add(k);
-    else held.current.delete(k);
-    go(keysTo(held.current));
-  };
-
-  const pad = useRef<HTMLDivElement>(null);
-  useEffect(() => pad.current?.focus({ preventScroll: true }), []);
+  const key = useRef<(k: string, down: boolean) => boolean>(() => false);
+  useEffect(() => {
+    key.current = (name, down) => {
+      const k = name.length === 1 ? name.toLowerCase() : name;
+      if (!KEYS[k]) return false;
+      if (down) held.current.add(k);
+      else held.current.delete(k);
+      go(keysTo(held.current));
+      return true;
+    };
+  });
+  // The keys work wherever the focus is, except in the room's own menu.
+  useEffect(() => {
+    const on = (e: KeyboardEvent): void => {
+      const down = e.type === 'keydown';
+      if (down && (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]'))) return;
+      if (key.current(e.key, down)) e.preventDefault();
+    };
+    const away = (): void => {
+      held.current.clear();
+      drop.current();
+    };
+    window.addEventListener('keydown', on);
+    window.addEventListener('keyup', on);
+    window.addEventListener('blur', away);
+    return () => {
+      window.removeEventListener('keydown', on);
+      window.removeEventListener('keyup', on);
+      window.removeEventListener('blur', away);
+    };
+  }, []);
 
   const team = you === null ? null : view.sky.buses[you]?.team;
   const mates = party.WAYS.flatMap((way) => {
@@ -239,14 +263,12 @@ export function SpacebusScreen({ room, move: send }: { readonly room: Room; read
     return to === undefined ? [] : [{ way, name: view.pilots[to] === null ? 'Computer' : `@${view.pilots[to] ?? ''}` }];
   });
   const over = seen.on === null ? null : view.pilots[seen.on];
-  const say = you === null ? "You're in the next one." : seen.phase === 'ready' ? 'Put the phones in two rows.' : seen.back ? `Back in ${seen.back}` : seen.where ? (over ? `You're on @${over}'s phone` : "You're on the next phone") : flown ? '' : 'Drag to fly. It shoots by itself.';
+  const say = you === null ? "You're in the next one." : seen.phase === 'ready' ? 'Put the phones in two rows.' : seen.back ? `Back in ${seen.back}` : seen.where ? (over ? `You're on @${short(over)}'s phone` : "You're on the next phone") : flown ? '' : 'Drag to fly. It shoots by itself.';
   return (
     <div
-      ref={pad}
       className="spb"
       role="application"
       aria-label="Fly your bus: drag, or use the arrow keys"
-      tabIndex={0}
       style={{ '--near': TEAM_INK[0], '--far': TEAM_INK[1] } as CSSProperties}
       onPointerDown={(e) => {
         if (you === null) return;
@@ -258,12 +280,6 @@ export function SpacebusScreen({ room, move: send }: { readonly room: Room; read
       onPointerMove={aim}
       onPointerUp={letGo}
       onPointerCancel={letGo}
-      onKeyDown={(e) => key(e, true)}
-      onKeyUp={(e) => key(e, false)}
-      onBlur={() => {
-        held.current.clear();
-        letGo();
-      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="spb-top">
@@ -310,9 +326,9 @@ export function SpacebusScreen({ room, move: send }: { readonly room: Room; read
 }
 
 /** The lobby afterwards: two scores, and who got whom. */
-export function SpacebusEnding({ last }: { readonly last: NonNullable<Room['last']> }): ReactElement | null {
+export function SpacebusEnding({ last }: { readonly last: NonNullable<Room['last']> }): ReactElement {
   const end = last.ending as party.space.SpacebusEnding | undefined;
-  if (!end) return null;
+  if (!end) return <></>;
   const [a, b] = end.points;
   return (
     <section className="spb-end" style={{ '--near': TEAM_INK[0], '--far': TEAM_INK[1] } as CSSProperties}>

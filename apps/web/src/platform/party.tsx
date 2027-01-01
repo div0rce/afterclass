@@ -16,9 +16,11 @@ import { api, useApi } from './api';
 import { setPref, usePref } from './feed-juice';
 import { KitchenEnding, KitchenScreen } from './kitchen';
 import { bleed } from './native';
+import { PassbackEnding, PassbackScreen } from './passback';
 import { Avatar, Sprite } from './pixels';
 import { usePlayer } from './player';
 import { Qr } from './qr';
+import { SpacebusEnding, SpacebusScreen } from './spacebus';
 import { SignInLink, roomStyle } from './ui';
 
 type View = party.RoomView;
@@ -302,11 +304,11 @@ export function PartyHomeRoom(): ReactElement {
  * The screens of the games a room can play, by game id. A game the page has no screen for (an older
  * page, a newer server) says so and offers a reload.
  */
-export const SCREENS: Readonly<Record<string, (props: { readonly room: View; readonly move: (move: unknown) => Promise<string> }) => ReactElement>> = { kitchen: KitchenScreen };
+export const SCREENS: Readonly<Record<string, (props: { readonly room: View; readonly move: (move: unknown) => Promise<string> }) => ReactElement>> = { kitchen: KitchenScreen, passback: PassbackScreen, spacebus: SpacebusScreen };
 /** What a game shows of its end in the lobby, above the results. A game without one shows the results alone. */
-export const ENDINGS: Readonly<Record<string, (props: { readonly last: NonNullable<View['last']> }) => ReactElement>> = { kitchen: KitchenEnding };
+export const ENDINGS: Readonly<Record<string, (props: { readonly last: NonNullable<View['last']> }) => ReactElement>> = { kitchen: KitchenEnding, passback: PassbackEnding, spacebus: SpacebusEnding };
 /** What each game is called on its key. */
-export const GAME_NAMES: Readonly<Record<string, string>> = { kitchen: 'Order Up' };
+export const GAME_NAMES: Readonly<Record<string, string>> = { kitchen: 'Order Up', passback: 'Pass It Back', spacebus: 'Space Bus' };
 
 /** The key that starts a game: the one just played can be had again in one tap. */
 export function startLabel(room: Pick<View, 'last'>, id: string): string {

@@ -26,11 +26,11 @@ export const SHADOW_MS = 1_400;
 /** A press this short on an answer you have writes it on a slip. */
 export const TAP_MS = 280;
 
-export const ROLES: Readonly<Record<party.exam.Role, { readonly name: string; readonly line: string }>> = {
-  cheater: { name: 'Cheater', line: 'Get the whole row to seven.' },
-  snitch: { name: 'The snitch', line: 'Tap a seat to call a TA to it. Three times.' },
-  friend: { name: 'The good friend', line: 'Tap a seat to fill in their paper from yours. Once.' },
-  saboteur: { name: 'The saboteur', line: 'Every note you send turns wrong on the way.' },
+export const ROLES: Readonly<Record<party.exam.Role, { readonly name: string; readonly short: string; readonly line: string }>> = {
+  cheater: { name: 'Cheater', short: 'Cheater', line: 'Get the whole row to seven.' },
+  snitch: { name: 'The snitch', short: 'Snitch', line: 'Under Seats, tap one to call a TA to it.' },
+  friend: { name: 'The good friend', short: 'Good friend', line: 'Under Seats, tap one to fill in their paper.' },
+  saboteur: { name: 'The saboteur', short: 'Saboteur', line: 'Every note you send turns wrong on the way.' },
 };
 
 /**
@@ -101,7 +101,7 @@ function Brain({ size }: { readonly size: number }): ReactElement {
       <path d="M58 14C46 2 28 8 26 20 12 22 6 36 14 46 4 56 12 74 26 74c4 14 24 16 32 6z" fill="#ff9fb8" />
       <path d="M62 14c12-12 30-6 32 6 14 2 20 16 12 26 10 10 2 28-12 28-4 14-24 16-32 6z" fill="#ff9fb8" />
       <path d="M40 24q-10 2-8 12M28 50q10-6 16 4M44 66q-8-2-10 4M80 24q10 2 8 12M92 50q-10-6-16 4M76 66q8-2 10 4" fill="none" strokeWidth="4" />
-      <text x="60" y="68" textAnchor="middle" className="psb-size" stroke="#0b0d1c" strokeWidth="10" paintOrder="stroke" fill="#f7f4ea">
+      <text x="60" y="68" textAnchor="middle" className="psb-size" stroke="none" fill="#0b0d1c">
         {size}
       </text>
     </svg>
@@ -135,6 +135,24 @@ function Seats({ view, you, mark, onPick, label }: { readonly view: View; readon
         );
       })}
     </ol>
+  );
+}
+
+/** Who you are, for as long as a finger is on it: the phones lie in the open, and everybody's says the same. */
+function Peek({ you }: { readonly you: You }): ReactElement {
+  const [peek, setPeek] = useState(false);
+  const off = (): void => setPeek(false);
+  return (
+    <button type="button" className="psb-peek" data-open={peek} onPointerDown={() => setPeek(true)} onPointerUp={off} onPointerCancel={off} onPointerLeave={off} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setPeek(true)} onKeyUp={off} onBlur={off} onContextMenu={(e) => e.preventDefault()}>
+      {peek ? (
+        <>
+          <b>{ROLES[you.role].name}</b>
+          <span>{you.role === 'snitch' || you.role === 'friend' ? `${ROLES[you.role].line} ${you.left} left.` : ROLES[you.role].line}</span>
+        </>
+      ) : (
+        <b>Hold to see who you are</b>
+      )}
+    </button>
   );
 }
 
@@ -283,7 +301,6 @@ function Desk({ room, view, you, move }: { readonly room: Room; readonly view: V
   const now = useServerNow(room.now, 100);
   const stage = useRef<HTMLDivElement>(null);
   const [plan, setPlan] = useState(false);
-  const [peek, setPeek] = useState(false);
   const [asked, setAsked] = useState<number | null>(null);
   const [hold, setHold] = useState<{ readonly q: number; readonly by: By } | null>(null);
   const [gone, setGone] = useState<ReadonlySet<number>>(new Set());
@@ -340,7 +357,7 @@ function Desk({ room, view, you, move }: { readonly room: Room; readonly view: V
   const seven = you.paper.filter(Boolean).length;
   const me = room.you.handle;
   return (
-    <div className="psb" ref={stage} data-watched={here && !you.caught} data-danger={here && out && !you.caught}>
+    <div className="psb" ref={stage} data-plan={plan} data-watched={here && !you.caught} data-danger={here && out && !you.caught}>
       <div className="psb-top">
         <span className="psb-clock" role="timer" data-look="live">
           {left(view.endsAt - now)}
@@ -380,7 +397,7 @@ function Desk({ room, view, you, move }: { readonly room: Room; readonly view: V
             />
           ))}
         </div>
-        {you.caught ? <span className="psb-stamp">Out</span> : null}
+        {you.caught ? <span className="psb-stamp" data-layout="free">Out</span> : null}
       </div>
       <p className="psb-line" role="status">
         {lineFor(view, you, now, hold ? hold.q : asked !== null && you.paper[asked] === null && !you.ways[asked]?.length ? asked : null, told)}
@@ -417,16 +434,7 @@ function Desk({ room, view, you, move }: { readonly room: Room; readonly view: V
             }}
             label={(h) => `@${h}'s seat`}
           />
-          <button type="button" className="psb-peek" onPointerDown={() => setPeek(true)} onPointerUp={() => setPeek(false)} onPointerCancel={() => setPeek(false)} onPointerLeave={() => setPeek(false)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setPeek(true)} onKeyUp={() => setPeek(false)} onBlur={() => setPeek(false)} onContextMenu={(e) => e.preventDefault()}>
-            {peek ? (
-              <>
-                <b>{ROLES[you.role].name}</b>
-                <span>{you.role === 'snitch' || you.role === 'friend' ? `${ROLES[you.role].line} ${you.left} left.` : ROLES[you.role].line}</span>
-              </>
-            ) : (
-              <span>Hold to see who you are</span>
-            )}
-          </button>
+          <Peek you={you} />
           <button type="button" className="psb-key" onClick={() => setPlan(false)}>
             Back to the exam
           </button>
@@ -450,9 +458,8 @@ function Deal({ room, view, you }: { readonly room: Room; readonly view: View; r
         <p>
           You can do <b>{solves}</b> of {QUESTIONS} yourself.
         </p>
-        <h2>{ROLES[you.role].name}</h2>
-        <p>{ROLES[you.role].line}</p>
       </div>
+      <Peek you={you} />
       <p className="psb-clock" role="timer" data-look="live">
         {left(view.endsAt - now)}
       </p>
@@ -464,6 +471,9 @@ function Vote({ room, view, you, move }: { readonly room: Room; readonly view: V
   const now = useServerNow(room.now, 250);
   return (
     <div className="psb psb--card">
+      <span className="psb-proctor">
+        <Ta id={1} />
+      </span>
       <p className="psb-small">{view.passed ? 'The row passed.' : 'The row failed.'}</p>
       <h2>Who snitched?</h2>
       <Seats view={view} you={room.you.handle} {...(you ? { mark: you.vote, onPick: (seat: number) => { feel('tap'); void move({ t: 'vote', seat }); }, label: (h: string) => `Vote for @${h}` } : {})} />
@@ -481,6 +491,9 @@ function Watching({ room, view }: { readonly room: Room; readonly view: View }):
   const now = useServerNow(room.now, 250);
   return (
     <div className="psb psb--card">
+      <span className="psb-proctor">
+        <Ta id={2} />
+      </span>
       <h2>Exam in progress</h2>
       <Seats view={view} you={room.you.handle} />
       <p className="psb-clock" role="timer" data-look="live">
@@ -500,9 +513,9 @@ export function PassbackScreen({ room, move }: { readonly room: Room; readonly m
 }
 
 /** The lobby afterwards: how it went, and who everybody was. */
-export function PassbackEnding({ last }: { readonly last: NonNullable<Room['last']> }): ReactElement | null {
+export function PassbackEnding({ last }: { readonly last: NonNullable<Room['last']> }): ReactElement {
   const end = last.ending as party.exam.PassbackEnding | undefined;
-  if (!end) return null;
+  if (!end) return <></>;
   return (
     <section className="psb-end" data-passed={end.passed}>
       <h2>{end.passed ? 'The row passed' : end.calledOff ? 'Exam called off' : 'The row failed'}</h2>
@@ -511,7 +524,7 @@ export function PassbackEnding({ last }: { readonly last: NonNullable<Room['last
           <li key={s.handle} data-role={s.role} data-caught={s.caught}>
             <b className="psb-right">{s.caught ? 'Out' : s.right}</b>
             <span className="psb-seat-name">@{s.handle}</span>
-            <span className="psb-role">{ROLES[s.role].name.replace(/^The /, '')}</span>
+            <span className="psb-role">{ROLES[s.role].short}</span>
           </li>
         ))}
       </ol>

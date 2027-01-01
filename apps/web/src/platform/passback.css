@@ -10,6 +10,7 @@
 
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 52px 28px auto auto minmax(72px, 1fr) auto;
   box-sizing: border-box;
   width: 100%;
@@ -52,7 +53,6 @@
 }
 
 .psb-clock {
-  grid-column: 2;
   font-family: var(--font-display), 'Arial Black', sans-serif;
   font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
@@ -60,6 +60,7 @@
 }
 
 .psb-top .psb-clock {
+  grid-column: 2;
   padding: 8px 16px;
   border-radius: 12px;
   background: var(--ink);
@@ -147,13 +148,14 @@
 .psb-edge[data-way='left'],
 .psb-edge[data-way='right'] {
   top: 42%;
-  writing-mode: vertical-rl;
+  max-height: 152px;
+  box-sizing: border-box;
   padding: 12px 4px;
+  writing-mode: vertical-rl;
 }
 
 .psb-edge[data-way='left'] {
   left: 0;
-  border-radius: 0 12px 12px 0;
   rotate: 180deg;
   border-radius: 12px 0 0 12px;
 }
@@ -211,7 +213,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  height: 60px;
+  height: clamp(48px, 10.5vh, 88px);
   overflow: hidden;
   padding: 0;
   border: 3px solid var(--ink);
@@ -280,6 +282,7 @@
 
 .psb-stamp {
   position: absolute;
+  z-index: 2;
   inset: 0;
   display: grid;
   place-items: center;
@@ -316,9 +319,8 @@
   z-index: 3;
   display: grid;
   place-items: center;
-  width: 64px;
-  max-width: 100%;
-  height: 64px;
+  width: min(100%, 80px);
+  aspect-ratio: 1;
   padding: 0;
   border: 0;
   background: none;
@@ -368,8 +370,9 @@
 .psb-note {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
+  box-sizing: border-box;
+  width: 80%;
+  height: 80%;
   border: 3px solid var(--ink);
   border-radius: 2px;
   background: #fff;
@@ -565,8 +568,8 @@
 }
 
 .psb-seat-phone {
-  width: 40px;
-  height: 64px;
+  width: clamp(36px, 6vh, 52px);
+  height: clamp(44px, 9.5vh, 84px);
   border: 3px solid var(--ink);
   border-radius: 10px;
   background: var(--paper);
@@ -643,7 +646,17 @@
 }
 
 .psb--card > h2 {
-  font-size: 2.5rem;
+  font-size: min(2.5rem, 11vw);
+}
+
+/* Somebody from the exam, over the vote and the watchers' page. */
+.psb-proctor {
+  width: min(132px, 20vh);
+}
+
+.psb-proctor svg {
+  display: block;
+  width: 100%;
 }
 
 .psb-small {
@@ -755,12 +768,33 @@
   }
 }
 
-/* A short phone: smaller bubbles, one line less air. */
-@media (max-height: 600px) {
-  .psb-q {
-    height: 48px;
+/* With the seats open the desk is out of sight. */
+.psb[data-plan='true'] > :not(.psb-plan) {
+  visibility: hidden;
+}
+
+/* A narrow phone: thinner tabs, so ten questions still have room for a thumb each. */
+@media (max-width: 359px) {
+  .psb {
+    padding: 0 18px 8px;
   }
 
+  .psb-top {
+    margin: 0 -8px;
+  }
+
+  .psb-paper {
+    padding: 8px;
+  }
+
+  .psb-edge[data-way='left'],
+  .psb-edge[data-way='right'] {
+    padding: 12px 0;
+  }
+}
+
+/* A short phone: smaller bubbles, one line less air. */
+@media (max-height: 600px) {
   .psb-line {
     min-height: 40px;
   }
@@ -771,10 +805,6 @@
 
   .psb.psb--card {
     gap: 8px;
-  }
-
-  .psb-seat-phone {
-    height: 44px;
   }
 }
 

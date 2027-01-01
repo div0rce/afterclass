@@ -15,6 +15,9 @@ const TEAM_SHADE = ['#78b316', '#c2553a'] as const;
 const GLASS = '#8fd3ff';
 const PLANETS = ['#5f7cff', '#c08bff', '#ffd635', '#37b38a', '#ff9fb8'] as const;
 
+/** A name as it fits beside a bus. */
+export const short = (handle: string): string => (handle.length > 12 ? `${handle.slice(0, 11)}…` : handle);
+
 /** A number in [0, 1) that is always the same for the same thing. */
 export function fixed(n: number): number {
   let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
@@ -53,12 +56,12 @@ function planets(ctx: CanvasRenderingContext2D, windows: number): void {
     const y = at.y + 260 + fixed(seat * 7 + 2) * (TALL - 520);
     const r = 110 + fixed(seat * 7 + 3) * 90;
     const color = PLANETS[seat % PLANETS.length] as string;
-    ctx.fillStyle = 'rgb(11 13 28 / 60%)';
+    ctx.fillStyle = 'rgb(11 13 28 / 45%)';
     ctx.beginPath();
     ctx.arc(x + 16, y + 16, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.85;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -70,17 +73,26 @@ function planets(ctx: CanvasRenderingContext2D, windows: number): void {
     ctx.arc(x - r * 0.35, y - r * 0.35, r * 1.15, 0, Math.PI * 2);
     ctx.rect(x + r * 2, y - r * 2, -r * 4, r * 4);
     ctx.fill('evenodd');
+    // Craters, the same on every phone that can see this planet.
+    ctx.globalAlpha = 0.25;
+    for (let k = 0; k < 4; k += 1) {
+      const turn = fixed(seat * 31 + k) * Math.PI * 2;
+      const far = r * (0.25 + 0.5 * fixed(seat * 37 + k));
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(turn) * far, y + Math.sin(turn) * far, r * (0.1 + 0.08 * (k % 2)), 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
     // And its bus stop, because of course it has one.
     const sx = x - 8;
     const sy = y - r - 8;
-    ctx.strokeStyle = '#59627a';
+    ctx.strokeStyle = '#8d97c9';
     ctx.lineWidth = 12;
     ctx.beginPath();
     ctx.moveTo(sx, sy + 20);
     ctx.lineTo(sx, sy - 76);
     ctx.stroke();
-    ctx.fillStyle = '#59627a';
+    ctx.fillStyle = '#8d97c9';
     round(ctx, sx - 38, sy - 140, 76, 76, 14);
     ctx.fill();
     ctx.fillStyle = '#141838';
@@ -180,7 +192,7 @@ function crate(ctx: CanvasRenderingContext2D, box: party.space.Box, x: number, p
   ctx.save();
   ctx.translate(x, box.y);
   if (!p.still) ctx.rotate(Math.sin(p.now / 500 + box.id) * 0.12);
-  ctx.fillStyle = 'rgb(11 13 28 / 60%)';
+  ctx.fillStyle = 'rgb(11 13 28 / 45%)';
   round(ctx, -48, -48, 120, 120, 18);
   ctx.fill();
   ctx.fillStyle = '#ffd635';
@@ -222,7 +234,7 @@ export function paintSky(ctx: CanvasRenderingContext2D, p: Painting): void {
   const { sky } = p;
   const from = corner(sky.windows, p.pane);
   ctx.setTransform(p.width / WIDE, 0, 0, p.height / TALL, 0, 0);
-  ctx.fillStyle = '#0b0e24';
+  ctx.fillStyle = '#1b1f5c';
   ctx.fillRect(0, 0, WIDE, TALL);
   ctx.translate(-from.x, -from.y);
   for (let i = 0; i < 46; i += 1) {
@@ -230,7 +242,13 @@ export function paintSky(ctx: CanvasRenderingContext2D, p: Painting): void {
     const size = 3 + fixed(n + 5_000) * 6;
     ctx.globalAlpha = p.still ? 0.6 : 0.35 + 0.45 * Math.abs(Math.sin(p.now / 900 + i * 2));
     ctx.fillStyle = PAPER;
-    ctx.fillRect(from.x + fixed(n) * WIDE, from.y + fixed(n + 9_000) * TALL, size, size);
+    const [x, y] = [from.x + fixed(n) * WIDE, from.y + fixed(n + 9_000) * TALL];
+    ctx.fillRect(x, y, size, size);
+    // Every ninth star is a big one, with four points.
+    if (i % 9 === 0) {
+      ctx.fillRect(x - 12, y, 24 + size, size);
+      ctx.fillRect(x, y - 12, size, 24 + size);
+    }
   }
   ctx.globalAlpha = 1;
   planets(ctx, sky.windows);
@@ -279,6 +297,6 @@ export function paintSky(ctx: CanvasRenderingContext2D, p: Painting): void {
       return;
     }
     const name = p.names[i];
-    bus(ctx, b, at, p.signs[i] ?? '', i === p.you ? 'you' : name ? `@${name}` : 'Computer', i === p.you, p);
+    bus(ctx, b, at, p.signs[i] ?? '', i === p.you ? 'you' : name ? `@${short(name)}` : 'Computer', i === p.you, p);
   });
 }
