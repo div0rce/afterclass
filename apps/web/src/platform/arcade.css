@@ -89,6 +89,19 @@
   }
 }
 
+/* How many covers stand in each of the shelf's two rows, as the shelf itself counts them. */
+.ar-page:has(> [data-across='1']) {
+  --shelf: 1;
+}
+
+.ar-page:has(> [data-across='2']) {
+  --shelf: 2;
+}
+
+.ar-page:has(> [data-across='3']) {
+  --shelf: 3;
+}
+
 /* A laptop: the week's game on the left, the season beside it, today's game above the season, and
    all of it in one view (platform.css bounds --w by the window's height). */
 @media (min-width: 1100px) {

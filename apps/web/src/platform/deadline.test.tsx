@@ -116,10 +116,15 @@ describe('the cover', () => {
     expect(renderToStaticMarkup(page)).toContain('/deadline');
   });
   it('joins the shelf without leaving a row short, however many games are on', () => {
+    const css = readFileSync(new URL('./arcade.css', import.meta.url), 'utf8'); // four is its default
     const some = (name: string, n: number) => Array.from({ length: n }, (_, i) => <li key={`${name}-${i}`} />);
     for (let season = 4; season <= 16; season += 1) {
       const rows = renderToStaticMarkup(<ShelfOf season={some('season', season)} later={some('later', 4)} shown="" adults={adultCovers(shelf)} />).split('<ol ').slice(1);
       const [first = 0, more = 0] = rows.map((r) => r.split('<li').length - 1);
+      // The page's columns follow the shelf as it stands now, not as the server first counted it.
+      const beside = Number(/data-across="(\d)"/.exec(rows[0] ?? '')?.[1]);
+      expect(beside * 2, `${season} covers`).toBe(first);
+      if (beside !== 4) expect(css, `${season} covers`).toContain(`.ar-page:has(> [data-across='${beside}']) {\n  --shelf: ${beside};`);
       const across = Number(/--shelf:(\d+)/.exec(rows[1] ?? '')?.[1] ?? 1) * 2;
       expect([first % 2, more % across], `${season} covers`).toEqual([0, 0]);
       expect(first, `${season} covers`).toBeLessThanOrEqual(8);

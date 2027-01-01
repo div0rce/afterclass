@@ -183,7 +183,25 @@ export async function walkDeadline(t) {
     const { page } = ana;
     await go(page, `${WEB}/arcade`);
     await cover(page).waitFor();
-    check('a player of 18 or over has its cover on the arcade, and the rows stay full', (await page.locator('.ac-shelf > li:visible').count()) % 2 === 0);
+    // With every game on, then with exactly eight covers before this one joins: the shelf beside the stage
+    // then goes from four across to three, and the page's columns have to follow.
+    const others = JSON.parse(was);
+    for (const [games, off] of [['every game on', []], ['eight covers and this one', ['list', 'bus', 'exam']]]) {
+      writeFileSync(file, JSON.stringify({ ...others, ...Object.fromEntries(off.map((id) => [id, { enabled: false }])), deadline: { enabled: true } }));
+      await go(page, `${WEB}/arcade`);
+      await cover(page).waitFor();
+      for (const viewport of [{ width: 768, height: 1024 }, { width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+        await page.setViewportSize(viewport);
+        await sleep(150);
+        const rows = await page.locator('.ac-shelf').evaluateAll((shelves) => shelves.map((shelf) => {
+          const tops = [...shelf.children].map((li) => Math.round(li.getBoundingClientRect().top));
+          return [...new Set(tops)].map((top) => tops.filter((t) => t === top).length);
+        }));
+        check(`a player of 18 or over has its cover on the arcade, and the rows stay full: ${games} @${viewport.width}`, rows.flat().length > 0 && rows.every((of) => new Set(of).size === 1), JSON.stringify(rows));
+      }
+    }
+    turn(true);
+    await go(page, `${WEB}/arcade`);
     await cover(page).click();
     await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
     await look(page, 'lobby');

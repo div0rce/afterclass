@@ -28,7 +28,9 @@ export function ShelfOf({ season, later, shown, adults }: ShelfProps & { readonl
   const { first, more, across } = shelfRows(covers.length);
   return (
     <>
-      <ol className="ac-shelf" aria-label="This season's games">
+      {/* Two rows at any width past a phone's. The page reads how many stand in each from here (arcade.css):
+          the stage takes what they leave, also once a cover has joined. */}
+      <ol className="ac-shelf" aria-label="This season's games" data-across={Math.max(1, Math.ceil(first / 2))}>
         {covers.slice(0, first)}
       </ol>
       {more > 0 ? (

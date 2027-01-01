@@ -165,7 +165,7 @@ describe('Landing', () => {
       expect(count, day).toBeGreaterThanOrEqual(4);
       expect(count % 2, day).toBe(0);
       // The page tells the styles how many covers are half of them.
-      expect(html, day).toContain(`class="ar-page" style="--shelf:${count / 2}"`);
+      expect(html, day).toContain(`data-across="${count / 2}"`);
     }
   });
 
@@ -194,7 +194,7 @@ describe('Landing', () => {
       const page = withSoon(Date.parse(day), on);
       const count = covers(page).length;
       expect(count % 2, day).toBe(0);
-      expect(page, day).toContain(`class="ar-page" style="--shelf:${count / 2}"`);
+      expect(page, day).toContain(`data-across="${count / 2}"`);
       expect(page.match(/>VALENTINE<\/h3>/g), day).toHaveLength(1);
     }
     // Out of season it is not on the shelf at all.

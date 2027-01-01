@@ -9,7 +9,6 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import type { platform } from '@quad/core';
 import { LATER_GAMES } from '@quad/config';
-import { shelfRows } from '@quad/config/shelf';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
 import { ArcadeShelf } from './arcade-shelf';
 import { coverOf } from './covers';
@@ -102,12 +101,10 @@ export function Landing({ lineup, now, daily = false, top: topPlayed = false, wh
   const { top, shelf } = arcade(lineup, now, daily);
   const quad = lineup.games.find((g) => g.id === 'quad' && g.playable);
   const drawn = (game: platform.ArcadeCover) => <ShelfCover key={game.key} game={game} now={now} />;
-  // Two rows at any width past a phone's: the shelf is as many covers across as half of them.
-  const columns = Math.max(1, Math.ceil(shelfRows(shelf.length).first / 2));
   return (
     // Inside the Afterclass shell (app/(platform)/layout.tsx): the bar and tab bar come from there.
     <>
-      <main className="ar-page" style={{ '--shelf': columns } as CSSProperties}>
+      <main className="ar-page">
         <p className="ac-motto">New game every week.</p>
 
         {/* Signed in: one "what next" card the server chose (ADR-0021), or nothing at all. */}
