@@ -218,7 +218,7 @@ button.pty-tap {
 }
 
 .pty-table[data-crowd='true'] .pty-handle {
-  max-width: 64px;
+  max-width: min(64px, 16vw);
 }
 
 button.pty-tap:hover .pty-phone {
