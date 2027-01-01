@@ -260,7 +260,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     };
     const neighbors = neighborRows.flatMap((n) => {
       const card = cards.get(n.userId);
-      return card ? [{ card: toCard(card), floor: n.floor + rules.HALLWAY, lit: n.lit }] : [];
+      return card ? [{ card: toCard(card), floor: n.floor, lit: n.lit }] : [];
     });
     const me = cards.get(viewer.userId);
     const layout = layoutOf(loans);
@@ -299,7 +299,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       stamps: shownStamps,
       // A staff look into a room they were not let into carries no `myStamp`: they cannot stamp, so they are not asked to.
       ...(mine || lookOnly ? {} : { myStamp: rules.isStamp(myStamp) ? myStamp : null }),
-      ...(floor !== undefined && me ? { building: { floor: floor + rules.HALLWAY, me: toCard(me), home: home ? ((await picture(home.id))?.picture ?? null) : null, neighbors } } : {}),
+      ...(floor !== undefined && me ? { building: { floor, me: toCard(me), home: home ? ((await picture(home.id))?.picture ?? null) : null, neighbors } } : {}),
       ...(mine
         ? {
             own: {

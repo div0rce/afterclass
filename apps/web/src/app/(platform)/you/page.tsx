@@ -5,7 +5,7 @@
 // has no room yet, so they get the same doors as a list, with a way in; one that needs an account asks.
 import type { ReactElement } from 'react';
 import Link from 'next/link';
-import { DoorList } from '@/platform/hallway';
+import { DoorList } from '@/platform/room-places';
 import { Sprite } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
 import { ProfilePage } from '@/platform/profile-page';

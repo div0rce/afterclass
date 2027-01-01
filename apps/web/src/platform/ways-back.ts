@@ -1,8 +1,8 @@
 // apps/web — the way back from every Afterclass screen.
 //
 // Three tabs and You stand at the top: the feed, the arcade, your room, and the page behind your avatar.
-// What opens from the hallway under your room hangs from the room, and the rest from You. Any other screen shows one round key, bottom left, and that key always
-// goes somewhere: to the screen you came from when you came from inside Afterclass, and otherwise to the
+// What opens from a thing in your room hangs from the room, and the rest from You. Any other screen shows
+// one round key, bottom left, and that key always goes somewhere: to the screen you came from when you came from inside Afterclass, and otherwise to the
 // screen it hangs from here (the room for its doors, the arcade for its games, the list for one of its rows).
 // A new screen needs no entry: it hangs from You until it is given another place.
 
@@ -52,7 +52,7 @@ const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
   ['/market', '/shop'],
   ['/workshop', '/shop'],
   ['/plus', '/shop'],
-  // Everything else with a door in the hallway under your room, and a drawing of yourself for the locker.
+  // Everything else with a door in your room, and a drawing of yourself for the locker.
   ...ROOM_DOORS.filter((d) => d.place !== 'stop' && d.place !== 'post').map((d) => [d.href, '/room'] as const),
 ];
 

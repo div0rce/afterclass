@@ -1,0 +1,91 @@
+// apps/web — the things in a room that open the rest of Afterclass (docs/ROOM.md §13, ADR-0058).
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { room as rules } from '@quad/core';
+import { rides } from './motion';
+import { ROOM_DOORS, LAPTOP_ON, PLACES, doorsAt, doorsOpen, type PlaceId } from './room-doors';
+import { DoorList, Flyers, PlaceStrip, SLOTS, saysOf, type PlacesProps } from './room-places';
+import { Scene } from './room-scene';
+
+const nothing = (): void => undefined;
+const art = { type: 'pixels' as const, palette: ['#111111'], rows: ['0'.repeat(48)], foot: [2, 1] as [number, number] };
+const desk = { id: LAPTOP_ON, kind: 'furniture' as const, name: 'Dorm Desk', rarity: 'common' as const, art, w: 2, h: 1, how: 'starter' as const };
+const home: rules.RoomPicture = { layout: { loft: false, nook: false }, floor: null, wallpaper: null, standing: [{ itemId: LAPTOP_ON, surface: 'floor', x: 5, y: 0, w: 2, h: 1, turn: 0 }], items: [desk] };
+const room = (over: Partial<rules.RoomView> = {}): rules.RoomView => ({ ...home, owner: { handle: 'mira' }, mine: true, term: 'Spring 2027', sky: { season: 'winter', light: 'night' }, stamps: [], ...over }) as unknown as rules.RoomView;
+const places = (over: Partial<PlacesProps> = {}): PlacesProps => ({ on: { whatsOn: true, home: true }, waiting: { mail: 3, requests: 1 }, open: null, onOpen: nothing, busy: false, ...over });
+const things = (html: string): string[] => [...html.matchAll(/<button[^>]*data-place="(\w+)"/g)].map((m) => m[1]!).sort();
+const INSIDE: readonly PlaceId[] = ['board', 'laptop', 'window', 'you'];
+
+describe('the things in your room', () => {
+  it('are the laptop, the corkboard, the window and you, each a button that says what it opens', () => {
+    const html = renderToStaticMarkup(<Scene view={room()} places={places()} />);
+    expect(things(html)).toEqual(INSIDE);
+    expect(html).toContain('aria-label="Laptop: Shop, Daily, Mail, 3 unread"');
+    expect(html).toContain('aria-label="Window: Friends, Passing, Invite, Shared room, 1 friend request"');
+  });
+
+  it('are in the room itself: there is no floor of them under it', () => {
+    const storeys = (html: string): string | undefined => /data-storeys="(\d+)"/.exec(html)?.[1];
+    const bare = renderToStaticMarkup(<Scene view={room()} />);
+    const html = renderToStaticMarkup(<Scene view={room()} places={places()} />);
+    expect(storeys(html)).toBe(storeys(bare));
+    expect(storeys(html)).toBeDefined();
+  });
+
+  it('are only things in anybody else\'s room, and while a piece is in hand', () => {
+    expect(things(renderToStaticMarkup(<Scene view={room({ mine: false })} />))).toEqual([]);
+    const moving = renderToStaticMarkup(<Scene view={room()} places={places({ busy: true })} onPiece={nothing} />);
+    expect(things(moving)).toEqual([]);
+    expect(moving).toContain('aria-label="Dorm Desk"'); // the desk is a desk again, to be moved
+  });
+
+  it('keep the laptop when the desk is put away', () => {
+    const html = renderToStaticMarkup(<Scene view={room({ standing: [] })} places={places()} />);
+    expect(things(html)).toEqual(INSIDE);
+    expect(html).not.toContain('Dorm Desk');
+  });
+
+  it('wear a count only when something waits', () => {
+    const counts = (waiting: PlacesProps['waiting']): number => renderToStaticMarkup(<Scene view={room()} places={places({ waiting })} />).split('rp-count').length - 1;
+    expect(counts({ mail: 0, requests: 0 })).toBe(0);
+    expect(counts({ mail: 3, requests: 0 })).toBe(1);
+    expect(counts({ mail: 3, requests: 1 })).toBe(2);
+    expect(saysOf('window', doorsAt('window', {}), { mail: 0, requests: 2 })).toMatch(/, 2 friend requests$/);
+  });
+});
+
+describe('the corkboard', () => {
+  it('hangs a flyer in the places no pin has', () => {
+    const flyers = (pinned: number[]): number => renderToStaticMarkup(<Flyers on={{ whatsOn: true }} pinned={pinned} />).split('"rp-flyer"').length - 1;
+    expect(flyers([])).toBe(doorsAt('board', { whatsOn: true }).length);
+    expect(flyers([0, 1, 2, 3])).toBe(2);
+    expect(flyers([0, 1, 2, 3, 4, 5])).toBe(0);
+    expect(SLOTS).toBe(rules.BOARD_SLOTS);
+  });
+});
+
+describe('the doors', () => {
+  it('each hang on a thing that is there, and every thing has one', () => {
+    for (const place of Object.keys(PLACES) as PlaceId[]) expect(doorsAt(place, { whatsOn: true, home: true }).length, place).toBeGreaterThan(0);
+    for (const place of INSIDE) expect(doorsAt(place, {}).length, place).toBeGreaterThan(0);
+  });
+
+  it('a campus does not have are nowhere', () => {
+    expect(doorsOpen({}).filter((d) => d.needs)).toEqual([]);
+    const strip = (on: PlacesProps['on']): string => renderToStaticMarkup(<PlaceStrip place="window" on={on} waiting={{ mail: 0, requests: 0 }} onClose={nothing} />);
+    expect(strip({})).not.toContain('href="/home"');
+    expect(strip({ home: true })).toContain('href="/home"');
+  });
+
+  it('are all on the list by name, each page once', () => {
+    const html = renderToStaticMarkup(<DoorList on={{ whatsOn: true, home: true }} />);
+    const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    expect([...hrefs].sort()).toEqual([...new Set(ROOM_DOORS.map((d) => d.href))].sort());
+  });
+
+  it('come back to the room without the bus', () => {
+    expect(rides('shop', 'room')).toBe(false);
+    expect(rides('feed', 'room')).toBe(true);
+    expect(rides('room', 'friends')).toBe(false);
+  });
+});

@@ -44,7 +44,7 @@ export function travel(from: RoomKey | null, to: RoomKey | null, stood: RoomKey 
   return to === 'room' ? toward : toward === 'right' ? 'left' : 'right';
 }
 
-/** What opens from the hallway under the room: coming back from there, a player never left the building. */
+/** What opens from a thing in the room: coming back from there, a player never left the building. */
 const INDOORS: ReadonlySet<RoomKey> = new Set(ROOM_DOORS.filter((d) => d.place !== 'stop' && d.place !== 'post').map((d) => d.room));
 
 /** Whether a change of screen is a bus ride: into the room from outside the dorm, and out of it to another tab. */
@@ -185,7 +185,7 @@ export function Motion(): ReactElement | null {
         if (state.going === to && window.location.pathname !== url.pathname) set({ going: null });
       }, RIDE_GIVE_UP_MS);
       const buses = campusRef.current;
-      // A door in the hallway is headed straight for what is behind it: the bus is between the tabs.
+      // A door in the room is headed straight for what is behind it: the bus is between the tabs.
       const side = buses?.transit && !calm() && rides(from, to) ? travel(from, to, stood.current) : null;
       if (!side || !buses?.transit) {
         set({ going: to });

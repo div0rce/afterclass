@@ -96,19 +96,16 @@ export interface OutsideProps {
   readonly hall?: hall.Hall | undefined;
   /** What the screen shows, once it is known: only that much is drawn. */
   readonly seen?: Seen | null;
-  /** Storeys there are under the room at the least: one where the hallway is. */
-  readonly least?: number;
   /** The campus board stands by the bus stop (§13). */
   readonly board?: boolean;
 }
 
 /** The building from the room in view down, and the campus round it. Drawn at the room's back corner, under everything in the room. */
-export function Outside({ depth, sky, floor = 0, neighbors = [], hall: lived, seen = null, least = 0, board = false }: OutsideProps): ReactElement {
+export function Outside({ depth, sky, floor = 0, neighbors = [], hall: lived, seen = null, board = false }: OutsideProps): ReactElement {
   const look = lived?.look ?? PLAIN_HALL;
   const long = rules.COLS * T;
   const short = depth * T;
-  const { count: below, homes } = storeysBelow(floor, neighbors, look.floors);
-  const count = Math.max(least, below);
+  const { count, homes } = storeysBelow(floor, neighbors, look.floors);
   const tall = count * STORY;
   const doors = (width: number, lead: boolean): ReactNode => [...homes].map(([storey, who]) => <Home key={who.card.handle} who={who} storey={storey} count={count} look={look} width={width} lead={lead} />);
   // The corners, on screen, of the two walls under the room.
