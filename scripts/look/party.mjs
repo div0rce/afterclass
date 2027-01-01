@@ -24,7 +24,7 @@ function room(game, last = null, you = { host: true, playing: true }) {
   const at = (ms) => now + ms;
   const order = (id, dish) => ({ id, dish, at: at(-3_600_000), until: at(3_600_000) });
   const view = game && {
-    phase: 'cook', round: 2, endsAt: at(3_600_000), problem: 'fire', score: 450, served: 4, walkouts: 1, lightsUntil: 0, said: null, ...game,
+    phase: 'cook', round: 2, endsAt: at(119_000), problem: 'fire', score: 450, served: 4, walkouts: 1, lightsUntil: 0, said: null, ...game,
     you: game.you === null ? null : { ...YOU, ...game.you, orders: (game.you?.orders ?? []).map((dish, i) => order(i + 1, dish)) },
   };
   return { code: CODE, seq: now, now, you: { handle: 'lookactive', ...you }, members: MEMBERS, room: 12, games: [{ id: 'kitchen', minPlayers: 2, maxPlayers: 8 }], game: view ? { id: 'kitchen', n: 2, deadline: null, view } : null, last };
@@ -46,6 +46,25 @@ const SCREENS = [
   ['watching', () => room({ you: null }, null, { host: false, playing: false })],
 ];
 
+/** An order nobody can read whole cannot be made, so no picture on a ticket may be cut, on the smallest phone either. */
+async function ticketsWhole(page, name) {
+  const size = page.viewportSize();
+  for (const viewport of [{ width: 320, height: 568 }, size]) {
+    await page.setViewportSize(viewport);
+    const cut = await page.locator('.kt-ticket').evaluateAll((tickets) =>
+      tickets.filter((ticket) => {
+        const wait = ticket.querySelector('.kt-wait').getBoundingClientRect();
+        const own = ticket.getBoundingClientRect();
+        return [...ticket.querySelectorAll('.kt-food')].some((food) => {
+          const box = food.getBoundingClientRect();
+          return box.width < 12 || box.bottom > wait.top + 1 || box.left < own.left - 1 || box.right > own.right + 1;
+        });
+      }).map((ticket) => ticket.querySelector('b').textContent),
+    );
+    if (cut.length) throw new Error(`"${name}" at ${viewport.width} px cuts a picture on ${cut.join(', ')}`);
+  }
+}
+
 export const PARTY = [
   {
     path: `/party/${CODE}`,
@@ -64,6 +83,7 @@ export const PARTY = [
           throw new Error(`"${name}" was not drawn`);
         }
         await settle(page);
+        await ticketsWhole(page, name);
         await shoot(name);
       }
       await page.getByRole('button', { name: 'Menu' }).click();

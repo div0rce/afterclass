@@ -79,8 +79,13 @@
   color: var(--room);
 }
 
+/* One width for every time, so it does not shake as its digits change. */
 .kt-clock {
   justify-self: end;
+  box-sizing: border-box;
+  width: 3.2em;
+  padding-right: 2px;
+  text-align: end;
 }
 
 .kt-walkouts {
@@ -164,7 +169,7 @@
   background-image: linear-gradient(#d62a1f, #d62a1f);
 }
 
-/* Four and more: the pictures stand on top of each other and the name steps back. */
+/* Four and more: the pictures stand two by two and the name steps back. */
 .kt-rail ul[data-many='true'] {
   gap: 4px;
 }
@@ -187,7 +192,8 @@
 }
 
 .kt-rail ul[data-many='true'] .kt-food {
-  flex-basis: 26px;
+  flex-basis: 50%;
+  max-width: 26px;
 }
 
 .kt-none {
