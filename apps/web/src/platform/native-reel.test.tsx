@@ -66,6 +66,7 @@ const STORED: feed.StoredCard[] = [
   { id: 'bracket:1', kind: 'bracket', title: 'Best spot on campus', winner: 'The Yard', votes: 1204, voters: 310 },
   { id: 'roomweek:1', kind: 'roomweek', week: '2027-01-18', owner: ana, mine: false }, { id: 'roomweek:2', kind: 'roomweek', week: '2027-01-18', owner: ana, mine: true },
   { id: 'event:1', kind: 'event', slug: 'finals-cup', title: 'Finals Cup', startsAt: '2027-01-22T23:00:00.000Z', open: true }, { id: 'event:2', kind: 'event', slug: 'finals-cup', title: 'Finals Cup', startsAt: '2027-01-22T23:00:00.000Z', open: false },
+  { id: 'club:1', kind: 'club', title: 'Dumpling night', place: 'The courtyard', startsAt: '2027-01-22T04:59:00.000Z', club: 'Night Owls', day: 'today', zone: 'America/New_York' }, { id: 'club:2', kind: 'club', title: 'Open mic, bring a friend', place: 'Student center, room 120', startsAt: '2027-01-22T23:30:00.000Z', club: 'Night Owls', day: 'tomorrow', zone: 'America/New_York' },
   { id: 'note:1', kind: 'note', line: 'Quad is back on Monday.', href: '/arcade', at }, { id: 'note:2', kind: 'note', line: 'Quad is back on Monday.', href: null, at },
 ];
 const NEWS: feed.NewsCard[] = [
@@ -97,6 +98,8 @@ const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
   moment('m17', { game: 'quad', type: 'turf', facts: { held: 1204 }, play: { part: 'top' }, tally: { tried: 5, beat: 2 } }),
   moment('m20', { game: 'ground', facts: { score: 120 }, play: { how: 'together', computer: false } }), moment('m21', { game: 'ground', facts: { score: 41 }, play: { how: 'robbed', computer: false } }),
   moment('m18', { game: 'squirrels', facts: { score: 14 }, play: { computer: true } }), moment('m19', { game: 'squirrels', facts: { score: 1 }, relation: null }),
+  moment('m19a', { game: 'list', facts: { score: 1000, tries: 1 }, play: { house: 'theta-nu-couch', name: 'Theta Nu Couch', in: true, spot: 4, tries: 1, item: 'pizza' } }),
+  moment('m19b', { game: 'list', facts: { score: 300 }, play: { house: 'theta-nu-couch', name: 'Theta Nu Couch', in: false, spot: 3, tries: 11 } }),
 ];
 
 /** What a card on the page says, read off its markup. */
@@ -230,7 +233,7 @@ describe('what is played in a card', () => {
 
   it('a card about a game that cannot be opened from here is not sent', () => {
     const about = MIX.filter((c) => c.kind === 'pixel' || c.kind === 'moment');
-    expect(reelMix(about, { quadUrl: null }).cards.map((c) => c.id)).toEqual(['m14', 'm15', 'm16', 'm20', 'm21', 'm18', 'm19']);
+    expect(reelMix(about, { quadUrl: null }).cards.map((c) => c.id)).toEqual(['m14', 'm15', 'm16', 'm20', 'm21', 'm18', 'm19', 'm19a', 'm19b']);
   });
 });
 

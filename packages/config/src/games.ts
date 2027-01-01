@@ -284,6 +284,15 @@ export function pairGameEnabled(id: string, env: Env = process.env): boolean {
   return switchedOn(id, 'pair', env);
 }
 
+/**
+ * The parts of a campus's arcade that are not games: clubs and what's on (`clubs`), the hall race (`halls`)
+ * and the top played row (`top`). Each is off until an operator enables it in AFTERCLASS_GAMES_FILE
+ * (`{ "clubs": { "enabled": true } }`), docs/CLUBS.md.
+ */
+export const CAMPUS_PARTS = ['clubs', 'halls', 'top'] as const;
+export type CampusPart = (typeof CAMPUS_PARTS)[number];
+export const campusPartEnabled = (part: CampusPart, env: Env = process.env): boolean => readOverrides(env)[part]?.enabled === true;
+
 function switchedOn(id: string, cadence: 'daily' | 'duel' | 'arcade' | 'open' | 'pair', env: Env): boolean {
   const seed = GAMES.find((g) => g.id === id && g.cadence === cadence);
   if (!seed) return false;

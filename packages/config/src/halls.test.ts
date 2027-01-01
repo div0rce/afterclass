@@ -17,6 +17,18 @@ describe('the halls', () => {
     expect(hallOf('ten_nowhere', 'tinsley')).toBeNull();
   });
 
+  it('have one for a player whose building is not listed, shown last under every part of campus', () => {
+    for (const { id, halls } of campuses.filter((c) => c.halls.length > 0)) {
+      expect(hallOf(id, hall.OTHER_HALL)?.name, id).toBe('Somewhere else');
+      for (const zone of new Set(halls.map((h) => h.zone))) {
+        const shown = hall.hallsIn(halls, zone);
+        expect(shown.filter((h) => h.id === hall.OTHER_HALL), zone).toHaveLength(1);
+        expect(shown.at(-1)?.id, zone).toBe(hall.OTHER_HALL);
+        expect(shown.slice(0, -1).every((h) => h.zone === zone), zone).toBe(true);
+      }
+    }
+  });
+
   it('have an id and a name each, once', () => {
     for (const { id, halls } of campuses) {
       expect(new Set(halls.map((h) => h.id)).size, id).toBe(halls.length);

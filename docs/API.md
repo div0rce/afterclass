@@ -481,6 +481,34 @@ Two players, one camp, a day to a turn (`GROUND.md`). All of it is REST. Every a
 | POST | `/api/v1/ground/ask` | participant | own university | `{day, ask: {good, n}}`, 1 to 12 | `View`; the night falls if the other one is done | 401,404,409,422,429 | `GROUND` §1 |
 | POST | `/api/v1/ground/on` | participant | own university | `{day}` | `View`: moved on from a partner gone for a day | 401,404,409,429 | `GROUND` §5 |
 
+### 12.3b-1a Afterclass: Not on the List
+
+A house, a visitor and five spots (`HOUSE.md`). Every route answers 404 while the `list` switch is off, and every answer is `no-store`. Reads are held to 300 a minute per player, tries to 30, taps to 120.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/list` | signed in | own university | — | `ListResponse` `{houses: [{id, name, real, keptOut, tries, best, yours}], run}`; `run` is the reader's try that is still going | 401,404,429 | `HOUSE` §5 |
+| POST | `/api/v1/list/runs` | signed in | own university | `{house}` | 201 `ListRun`; a player already at a house is given that try back | 401,404 (no such house, or its door is shut),409 (their own house),429 | `HOUSE` §1 |
+| GET | `/api/v1/list/runs/{id}` | its visitor | own try | — | `ListRun`: what the visitor may know, never where the house is watching | 401,404,429 | `HOUSE` §2 |
+| POST | `/api/v1/list/runs/{id}/pick` | its visitor | own try | `{spot, choice}` | `ListRun` | 401,404,409 (that spot has passed, or that way is shut),429 | `HOUSE` §2 |
+| GET | `/api/v1/list/door` | a member of a house whose door is on | own house | — | `DoorResponse` `{waiting: {id, left} or null, run}`: never who is there, never the way they took | 401,404,429 | `HOUSE` §4 |
+| POST | `/api/v1/list/door/{id}/{take\|post\|move}` | the same; `post` and `move` only by the member who took it | own house | `take` none; `post` `{spot, choice}`; `move` `{spot, choice or null}` | `HouseView` with its `id` | 401,404,409 (somebody else has it, or that moment has passed),429 | `HOUSE` §2 |
+
+### 12.3b-1b Afterclass: clubs, what's on, the hall race and top played
+
+`CLUBS.md`. A part that is switched off answers 404, except the public row, which answers empty.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/whats-on` | signed in | own university | — | `WhatsOnResponse` `{today, zone, days, race, post, crew}`; `days` is null with clubs off, `race` outside its weeks. `no-store` | 401,404,429 | `CLUBS` §2, §3 |
+| POST | `/api/v1/clubs/{slug}/ask` | its owner or officer | own university | `{kind: "club" or "house"}` | 202 `{asked}` | 401,403,404,409,422,429 | `CLUBS` §1 |
+| PUT | `/api/v1/clubs/{slug}/door` | its owner or officer | own university | `{on}` | `{on}` | 401,403,404,409 (not a house),422,429 | `HOUSE` §4 |
+| POST | `/api/v1/clubs/{slug}/events` | its owner or officer | own university | `{title, place, at: "2027-01-22T19:00" on the campus clock, picture}` | 201 `{id}` | 401,403,404,409 (not marked, or five that week),422,429 (20 an hour) | `CLUBS` §2 |
+| DELETE | `/api/v1/clubs/events/{id}` | its owner or officer | own university | — | 204 | 401,403,404,429 | `CLUBS` §2 |
+| PUT | `/api/v1/clubs/events/{id}/going` | signed in | own university | `{going}` | `{going: number, mine}`; never who | 401,404,409 (over),422,429 | `CLUBS` §2 |
+| PUT | `/api/v1/halls/count` | signed in | own account | `{on}` | `HallRace` | 401,404 (no race now),409 (`no_hall`, or the race is over),422,429 | `CLUBS` §3 |
+| GET | `/api/v1/arcade/top` | public | the reader's campus, or `?campus=` | — | `TopPlayedResponse` `{games: [{id, players}], whatsOn}`; `games` is empty until three have twenty people each. `no-store` | 429 | `CLUBS` §4 |
+
 ### 12.3b-2 Afterclass: Semester Wrapped
 
 One player's term, a number to a card (`WRAPPED.md`).
@@ -630,6 +658,9 @@ What `/admin` reads besides the endpoints above and in §12.1 to §12.4. Every o
 | GET | `/api/v1/staff/second-look` | admin | own university | — | `StaffReportsResponse`: up to 20 decided reports with no second look yet, not decided by the caller and not seen by them on the open desk, in a fixed hashed order; each shows the thing as staff judged it (from the decision record), with no `status` on its guild or item, no `sentinel`, no decision, no decider | 401,403,429 | `SENTINEL` §4, `EXPERIMENTS` S-01 |
 | POST | `/api/v1/staff/second-look/{id}` | admin | own university | `{look: "breaks" \| "fine"}` | `{look}`; recorded once per report on `staff_actions` (`report.second_look`), the report itself unchanged | 401,403,404 (not a decided report here),409 (the caller decided it, saw it while it was open, or it already had its look),422,429 | `SENTINEL` §4, `EXPERIMENTS` S-01 |
 | POST | `/api/v1/staff/guilds/{slug}/{suspend\|restore\|disband}` | moderator | own university | `{reason}` | `{ok}` (suspending a suspended guild changes nothing and records nothing); `suspend` and `disband` close the open reports about the guild, each with a decision record like `POST /api/v1/staff/reports/{id}`'s plus `via` | 401,403,404,422,429 | `MODERATION` |
+| GET | `/api/v1/staff/clubs` | moderator | own university | — | `{asks: ClubAsk[]}`: crews waiting to be marked, oldest first | 401,403,429 | `CLUBS` §1 |
+| POST | `/api/v1/staff/clubs/{slug}` | moderator | own university | `{kind: "club", "house" or "crew", reason}` | `{kind}`; `crew` takes the mark off. Audited | 401,403,404,409,422,429 | `CLUBS` §1 |
+| POST | `/api/v1/staff/club-events/{id}/remove` | moderator | own university | `{reason}` | `{ok}`; closes the open reports about the event, each with its decision record. Audited | 401,403,404,422,429 | `CLUBS` §2 |
 | GET | `/api/v1/staff/scores/exclusions` | moderator | own university | `before`, `limit` (1–200, default 100) | `StaffExclusionsResponse` (who is off which board, why, by whom; `nextCursor`) | 401,403,422,429 | `LEADERBOARDS` |
 | PUT, DELETE | `/api/v1/staff/scores/exclusions/{handle}` | moderator | own university | `{board?, reason}` | `{excluded, board}` | 401,403,404,422,429 | `LEADERBOARDS` |
 | GET | `/api/v1/staff/activity` | moderator | own university | `before`, `limit` (1–100, default 50) | `StaffActivityResponse` (`staff_actions` recorded at this university, by its `tenant_id`: what, on what, who, why; `nextCursor`) | 401,403,422,429 | `MODERATION` |

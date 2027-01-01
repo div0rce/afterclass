@@ -32,7 +32,7 @@ struct HallPicker: View {
             if let halls {
                 Choices(options: zones, room: Art.room("room"), value: $zone)
                 grid {
-                    ForEach(halls.filter { $0.zone == zone }) { card($0.id, $0.name, $0.look) }
+                    ForEach(halls.filter { $0.zone == zone && $0.id != Hall.other } + halls.filter { $0.id == Hall.other }) { card($0.id, $0.name, $0.look) }
                     card(Hall.none, "Rather not say", SkyArt.kept.plain)
                 }
             } else if let refusal {

@@ -1,0 +1,375 @@
+/* apps/web — what's on, the hall race and a club's corner (wo-*): a poster, its words and one key to a row,
+   under the day it falls on (docs/DESIGN.md). Four type sizes (name, line, label, small); gaps are
+   multiples of 4. Also used on a crew's page, whose room color it takes. */
+
+.wo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.wo-name {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(2rem, 9vw, 3.5rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.wo-line {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.wo-small {
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.wo-empty {
+  padding: 20px;
+  border: 3px dashed #2f3563;
+  border-radius: 16px;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.wo-none {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.wo-fan {
+  display: flex;
+  justify-content: center;
+}
+
+.wo-fan .wo-pic {
+  width: min(30vw, 148px);
+  border: 4px solid var(--ink);
+  rotate: -8deg;
+}
+
+.wo-fan .wo-pic + .wo-pic {
+  margin-left: -16px;
+  rotate: 2deg;
+}
+
+.wo-fan .wo-pic + .wo-pic + .wo-pic {
+  rotate: 9deg;
+}
+
+/* ---- Keys ------------------------------------------------------------------------------------------ */
+
+.wo-key {
+  --shade: color-mix(in srgb, var(--room) 62%, #000);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--room);
+  color: var(--room-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 5px 0 var(--shade);
+  cursor: pointer;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.wo-key[aria-pressed='true'],
+.wo-key[aria-checked='true'] {
+  --shade: #05071a;
+
+  background: #2f3563;
+  color: var(--paper);
+}
+
+.wo-key:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 0 var(--shade);
+}
+
+.wo-key:active {
+  transform: translateY(5px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.wo-key:disabled {
+  cursor: default;
+}
+
+/* ---- Days and events ------------------------------------------------------------------------------- */
+
+.wo-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+}
+
+.wo-days {
+  display: grid;
+  align-content: start;
+  gap: 32px;
+}
+
+.wo-days:empty {
+  display: none;
+}
+
+.wo-day {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.wo-day h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.wo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wo-card {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  gap: 12px 16px;
+  padding: 12px;
+  border-radius: 20px;
+  background: #1b2146;
+}
+
+.wo-pic {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+.wo-card > .wo-pic {
+  align-self: start;
+}
+
+.wo-what {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wo-what h3 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.wo-when {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.wo-club {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -8px;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.wo-go {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 4px;
+}
+
+.wo-more {
+  margin-left: auto;
+}
+
+.wo-at {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wo-pics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.wo-pics legend {
+  margin-bottom: 8px;
+}
+
+.wo-pick {
+  padding: 4px;
+  border: 4px solid transparent;
+  border-radius: 18px;
+  background: none;
+  cursor: pointer;
+}
+
+.wo-pick[aria-pressed='true'] {
+  border-color: var(--room);
+}
+
+/* ---- The hall race --------------------------------------------------------------------------------- */
+
+.wo-race {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 24px;
+  background: #1b2146;
+}
+
+.wo-race-head {
+  display: grid;
+  gap: 4px;
+}
+
+.wo-race-name {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 400;
+  text-transform: uppercase;
+}
+
+.wo-race .wo-line {
+  font-size: 0.875rem;
+}
+
+.wo-halls {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wo-halls li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.wo-rank,
+.wo-total {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.25rem;
+}
+
+.wo-hall {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+
+.wo-bar {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: #0f1434;
+}
+
+.wo-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: #6f76a3;
+}
+
+.wo-halls li[data-mine] .wo-bar span {
+  background: var(--room);
+}
+
+.wo-mine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.wo-mine .wo-small {
+  flex: 1 1 200px;
+}
+
+.wo-crew {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 20px;
+  background: #1b2146;
+}
+
+.wo-crew h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.wo-ask {
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 1000px) {
+  .wo-page[data-race] {
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+
+  .wo-page[data-race] .wo-race {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+
+  .wo-page[data-race] .wo-days {
+    grid-column: 1;
+  }
+}

@@ -720,6 +720,118 @@
    "line": "A moderator restored the crew"
   },
   {
+   "type": "club_asked",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada asked staff to check this crew is real"
+  },
+  {
+   "type": "club_asked",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada asked staff to check this crew is real"
+  },
+  {
+   "type": "club_asked",
+   "line": "Someone asked staff to check this crew is real"
+  },
+  {
+   "type": "club_marked",
+   "actor": "ada",
+   "target": "bo",
+   "line": "Staff checked the crew is real"
+  },
+  {
+   "type": "club_marked",
+   "actor": "ada",
+   "target": "ada",
+   "line": "Staff checked the crew is real"
+  },
+  {
+   "type": "club_marked",
+   "line": "Staff checked the crew is real"
+  },
+  {
+   "type": "club_refused",
+   "actor": "ada",
+   "target": "bo",
+   "line": "Staff took the club mark off or could not confirm it"
+  },
+  {
+   "type": "club_refused",
+   "actor": "ada",
+   "target": "ada",
+   "line": "Staff took the club mark off or could not confirm it"
+  },
+  {
+   "type": "club_refused",
+   "line": "Staff took the club mark off or could not confirm it"
+  },
+  {
+   "type": "door_on",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada opened the house’s door to players"
+  },
+  {
+   "type": "door_on",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada opened the house’s door to players"
+  },
+  {
+   "type": "door_on",
+   "line": "Someone opened the house’s door to players"
+  },
+  {
+   "type": "door_off",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada shut the house’s door"
+  },
+  {
+   "type": "door_off",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada shut the house’s door"
+  },
+  {
+   "type": "door_off",
+   "line": "Someone shut the house’s door"
+  },
+  {
+   "type": "event_posted",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada posted an event"
+  },
+  {
+   "type": "event_posted",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada posted an event"
+  },
+  {
+   "type": "event_posted",
+   "line": "Someone posted an event"
+  },
+  {
+   "type": "event_cancelled",
+   "actor": "ada",
+   "target": "bo",
+   "line": "@ada took an event down"
+  },
+  {
+   "type": "event_cancelled",
+   "actor": "ada",
+   "target": "ada",
+   "line": "@ada took an event down"
+  },
+  {
+   "type": "event_cancelled",
+   "line": "Someone took an event down"
+  },
+  {
    "type": "member_carried_over",
    "actor": "ada",
    "target": "bo",

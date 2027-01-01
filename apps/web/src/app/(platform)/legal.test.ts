@@ -29,6 +29,20 @@ describe('the privacy policy on Blackout', () => {
   });
 });
 
+describe('the privacy policy on houses, clubs and the hall race (ADR-0056)', () => {
+  it('says what is kept, that nobody is listed and when it goes, on the page and in the doc alike', () => {
+    const page = readFileSync(new URL('privacy/page.tsx', import.meta.url), 'utf8').replace(/&apos;/g, "'");
+    const doc = readFileSync(new URL('../../../../../docs/PRIVACY.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    for (const text of [page, doc]) {
+      expect(text).toContain('Whoever has the door is never told who you are');
+      expect(text).toContain('Everyone at your school sees how many are going, never who.');
+      expect(text).toContain('It is off until you turn it on, and you can turn it off at any time');
+      expect(text).toMatch(/each try is deleted 30 days after it ended/);
+      expect(text).toMatch(/deletes your email address[^;]*your tries at houses, the events you said you were going to, your place in the hall race/);
+    }
+  });
+});
+
 describe('the privacy policy on how the homepage card is chosen (ADR-0023)', () => {
   const page = readFileSync(new URL('privacy/page.tsx', import.meta.url), 'utf8').replace(/&apos;/g, "'").replace(/&quot;/g, '"');
   const doc = readFileSync(new URL('../../../../../docs/PRIVACY.md', import.meta.url), 'utf8');

@@ -217,7 +217,73 @@ async function homeBefore({ page, settle, shoot, db }) {
   }
 }
 
+// ---- Not on the List and What's on (docs/HOUSE.md, docs/CLUBS.md) ------------------------------------
+// A try is drawn by the server and the hall race is a week of the calendar, so both are answered here.
+const HOUSE = { id: 'theta-nu-couch', name: 'Theta Nu Couch', real: false, keptOut: 41, tries: 2, best: 400, yours: false };
+const RUN = { id: 'look', house: { id: HOUSE.id, name: HOUSE.name }, tries: 3, best: 400, guard: 'computer', phase: 'pick', left: 600_000, spot: 0, open: [0, 1, 2], items: [], trail: [], score: 0, result: null, hint: 2 };
+const PAST = { pick: 1, guard: 0, moved: false };
+const TRIES_AT_A_HOUSE = [
+  ['the first spot', RUN],
+  ['hands full at the way in', { ...RUN, spot: 2, items: ['pizza'], open: [0, 2], trail: [PAST, { ...PAST, pick: 0, guard: 2 }], score: 200, hint: 0 }],
+  ['caught on the stairs', { ...RUN, phase: 'over', left: undefined, spot: 3, trail: [PAST, PAST, { ...PAST, pick: 2 }, { pick: 1, guard: 1, moved: true }], score: 300, result: 'caught', hint: null }],
+  ['in', { ...RUN, phase: 'over', left: undefined, spot: 4, trail: [PAST, PAST, { ...PAST, pick: 2 }, PAST, { ...PAST, pick: 2 }], items: ['pizza'], score: 1000, best: 1000, result: 'in', hint: null }],
+];
+const DOOR = { id: 'look', phase: 'move', left: 600_000, spot: 1, open: [0, 1, 2], items: [], trail: [PAST], score: 100, result: null, post: 0, hint: 2, canMove: true };
+const AT_THE_DOOR = [
+  ['nobody at your door', { waiting: null, run: null }],
+  ['someone at your door', { waiting: { id: 'look', left: 600_000 }, run: null }],
+  ['you heard something', { waiting: null, run: DOOR }],
+];
+const answerWith = (page, path, body) => page.route(path, (route) => route.fulfill({ json: body }));
+/** Whether this commit has the page at all. */
+const has = async (page, selector) => page.locator(selector).first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+
+async function triesAtAHouse({ page, settle, shoot }) {
+  if (!(await has(page, '.hs-house'))) return;
+  for (const [name, run] of TRIES_AT_A_HOUSE) {
+    await page.unrouteAll();
+    await answerWith(page, '**/api/v1/list', { houses: [HOUSE], run });
+    await answerWith(page, '**/api/v1/list/runs/look', run);
+    await page.reload();
+    await page.locator('.hs-way').nth(2).waitFor({ timeout: 10000 });
+    await settle(page);
+    await shoot(name);
+  }
+  for (const [name, door] of AT_THE_DOOR) {
+    await page.unrouteAll();
+    await answerWith(page, '**/api/v1/list', { houses: [{ ...HOUSE, id: 'crew:look', name: 'Look House', real: true, yours: true, tries: 0, best: 0 }, HOUSE], run: null });
+    await answerWith(page, '**/api/v1/list/door', door);
+    await page.reload();
+    await page.locator(door.run ? '.hs-way' : '.hs-porch').first().waitFor({ timeout: 10000 });
+    await settle(page);
+    await shoot(name);
+  }
+}
+
+const HALLS = [['Oak Hall', 18240, 64], ['Elm Hall', 15110, 71], ['The Quad', 9020, 22], ['Somewhere else', 4400, 12]].map(([name, total, players], i) => ({ id: `h${i}`, name, total, players, rank: i + 1 }));
+const RACES = [
+  ['the hall race', { state: 'on', firstDay: '2027-01-19', lastDay: '2027-01-25', halls: HALLS, mine: { hall: { id: 'h1', name: 'Elm Hall' }, counting: true, tickets: 340, place: 7 } }],
+  ['the hall race, before a hall is picked', { state: 'soon', firstDay: '2027-01-19', lastDay: '2027-01-25', halls: [], mine: { hall: null, counting: false, tickets: 0, place: null } }],
+];
+async function whatsOn({ page, settle, shoot }) {
+  if (!(await has(page, '.wo-card'))) return;
+  await page.getByRole('button', { name: 'Post an event' }).click();
+  await settle(page);
+  await shoot('posting an event');
+  const real = await (await page.request.get(new URL('/api/v1/whats-on', page.url()).href)).json();
+  for (const [name, race] of RACES) {
+    await page.unrouteAll();
+    await answerWith(page, '**/api/v1/whats-on', { ...real, race, crew: { slug: 'look-crew', name: 'Look Crew', kind: 'house', door: true } });
+    await page.reload();
+    await page.locator('.wo-race').waitFor({ timeout: 10000 });
+    await settle(page);
+    await shoot(name);
+  }
+}
+
 export const FLOWS = [
+  { path: '/list', as: 'active', walk: triesAtAHouse },
+  { path: '/whats-on', as: 'active', walk: whatsOn },
   // A visitor: the opening, the email and the code.
   {
     path: '/start',
@@ -549,6 +615,22 @@ export const FLOWS = [
       await shoot('Blackout card');
     },
   })),
+  {
+    // What a member's club has on, in their feed the day of it (docs/CLUBS.md §2).
+    path: '/feed',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const card = page.locator('.fd-card[data-kind="club"]');
+      for (let turn = 0; turn < 12 && (await card.count()) === 0; turn += 1) {
+        await page.locator('.fd').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+        await page.waitForTimeout(400);
+      }
+      if ((await card.count()) === 0) return; // a commit from before there were clubs
+      await card.first().evaluate((el) => el.closest('.fd').scrollTo({ top: el.offsetTop }));
+      await settle(page);
+      await shoot("a club's event");
+    },
+  },
   {
     // A shop's deal: what it asks before it starts, and the cashier's screen (docs/SPONSORS.md §9.1). Nothing is
     // used here: the first is closed again, and the second was started by the seed.

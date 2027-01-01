@@ -53,6 +53,8 @@ extension Rgb: Decodable {
 struct Hall: Decodable, Equatable, Identifiable, Sendable {
     /// What is stored for a player who would rather not say.
     static let none = "none"
+    /// For a player whose building is not on the list, offered under every part of campus.
+    static let other = "somewhere-else"
 
     let id: String
     let name: String

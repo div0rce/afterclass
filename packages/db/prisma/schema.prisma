@@ -73,6 +73,10 @@ model Tenant {
   soloRuns           SoloRun[]
   groundLives        GroundLife[]
   groundCamps        GroundCamp[]
+  houseRuns          HouseRun[]
+  houseMarks         HouseMark[]
+  clubEvents         ClubEvent[]
+  hallCounts         HallCount[]
 }
 
 model User {
@@ -206,6 +210,12 @@ model User {
   moments           Moment[]
   momentTries       MomentTry[]
   blackoutSides      BlackoutSide[]
+  houseRuns          HouseRun[]           @relation("houseVisitor")
+  houseDoors         HouseRun[]           @relation("houseGuard")
+  houseMarks         HouseMark[]
+  clubEvents         ClubEvent[]
+  clubReplies        ClubReply[]
+  hallCounts         HallCount[]
   campusBracketVotes CampusBracketVote[]
   valentineEntry     ValentineEntry[]
   valentineAnswers   ValentineAnswer[]
@@ -472,6 +482,12 @@ model Guild {
   status          String   @default("active") // active | suspended | disbanded
   // What officers may do, set by the owner: { invite, approve, kick, edit }. null = the defaults.
   permissions     Json?
+  // Staff checked it is real (docs/CLUBS.md): crew | club | house. `kind_asked` is what its officers asked for and
+  // nobody has decided yet. `door_open`: a house whose officers let visitors try its door in Not on the List.
+  kind            String    @default("crew")
+  kindAsked       String?   @map("kind_asked")
+  kindAskedAt     DateTime? @map("kind_asked_at")
+  doorOpen        Boolean   @default(false) @map("door_open")
 
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   createdBy User              @relation("guildCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
@@ -482,6 +498,8 @@ model Guild {
   events    GuildEvent[]
   entries   EventEntry[]
   weeks     GuildWeek[]
+  clubEvents ClubEvent[]
+  houseRuns  HouseRun[]
 
   @@unique([tenantId, slug])
   @@unique([tenantId, tag])
@@ -3669,4 +3687,104 @@ model GroundDay {
 
   @@id([campId, day])
   @@map("ground_days")
+}
+
+// Not on the List (docs/HOUSE.md). One visitor's walk through one house, as the rules keep it. `house` is a
+// made-up house's id, or `crew:<guild id>` for a real one that switched its door on. Deleted after 30 days.
+model HouseRun {
+  id          String    @id @default(cuid())
+  tenantId    String    @map("tenant_id")
+  userId      String    @map("user_id")
+  house       String
+  guildId     String?   @map("guild_id")
+  // The member who has the door. Null: the Computer, or nobody yet.
+  guardUserId String?   @map("guard_user_id")
+  run         Json
+  // When its phase ends by itself. Null once it is over.
+  byAt        DateTime? @map("by_at")
+  startedAt   DateTime  @map("started_at")
+  endedAt     DateTime? @map("ended_at")
+  result      String? // in | caught | slow
+  score       Int?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation("houseVisitor", fields: [userId], references: [id], onDelete: Cascade)
+  guard  User?  @relation("houseGuard", fields: [guardUserId], references: [id], onDelete: SetNull)
+  guild  Guild? @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, house, endedAt])
+  @@index([guildId, endedAt])
+  @@index([guardUserId, endedAt])
+  @@index([endedAt])
+  @@map("house_runs")
+}
+
+// How one player stands with one house: tries since they last got in, and their best.
+model HouseMark {
+  userId   String  @map("user_id")
+  house    String
+  tenantId String  @map("tenant_id")
+  tries    Int     @default(0)
+  best     Int     @default(0)
+  // The last try got in: the next one counts from one again.
+  gotIn    Boolean @default(false) @map("got_in")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, house])
+  @@map("house_marks")
+}
+
+// What a club or a house has on (docs/CLUBS.md). `picture` is one of our own drawings by name.
+model ClubEvent {
+  id              String   @id @default(cuid())
+  tenantId        String   @map("tenant_id")
+  guildId         String   @map("guild_id")
+  createdByUserId String   @map("created_by_user_id")
+  title           String
+  place           String
+  startsAt        DateTime @map("starts_at")
+  picture         String
+  status          String   @default("live") // live | cancelled (the club) | removed (staff)
+  createdAt       DateTime @map("created_at")
+
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  guild     Guild       @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdBy User        @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  replies   ClubReply[]
+
+  @@index([tenantId, startsAt])
+  @@index([guildId, startsAt])
+  @@map("club_events")
+}
+
+// Who said Going. Only the number is ever shown. Deleted 30 days after the event.
+model ClubReply {
+  eventId String   @map("event_id")
+  userId  String   @map("user_id")
+  at      DateTime
+
+  event ClubEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+  @@index([userId])
+  @@map("club_replies")
+}
+
+// A player who chose to count for their hall in one semester's race (ADR-0056). The hall itself is read from
+// the account when the board is added up, never copied here. Deleted with the race's result.
+model HallCount {
+  userId   String   @map("user_id")
+  firstDay String   @map("first_day")
+  tenantId String   @map("tenant_id")
+  at       DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, firstDay])
+  @@index([tenantId, firstDay])
+  @@map("hall_counts")
 }

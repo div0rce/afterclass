@@ -55,7 +55,7 @@ describe('crews in the iPhone app', () => {
       ),
     );
     const types = [...site.matchAll(/^ {4}case '(\w+)':$/gm)].map((m) => m[1] ?? '');
-    expect(types).toHaveLength(14);
+    expect(types).toHaveLength(21);
     const log = types.flatMap((type) => [{ type, actor: 'ada', target: 'bo' }, { type, actor: 'ada', target: 'ada' }, { type }].map((entry) => ({ ...entry, line: logLine({ ...entry, at: '' }) })));
     const answers = {
       can,

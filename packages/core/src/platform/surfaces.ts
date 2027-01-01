@@ -86,6 +86,9 @@ export const PAGE_SURFACES = [
   { id: 'household', route: '/home' },
   { id: 'household.room', route: '/home/room' },
   { id: 'policy', route: '/policy' },
+  { id: 'list', route: '/list' },
+  { id: 'whats-on', route: '/whats-on' },
+  { id: 'desk.clubs', route: '/admin/clubs' },
 ] as const;
 
 /**

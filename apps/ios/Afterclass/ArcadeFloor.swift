@@ -19,6 +19,7 @@ final class ArcadeFloor: ObservableObject {
     @Published private(set) var live: GameLive.Line?
     @Published private(set) var today = DailyKey(status: nil)
     @Published private(set) var rivalry: Rivalry?
+    @Published private(set) var played: TopPlayed?
     /// The server's clock less the phone's, in seconds. Countdowns run on it, so a phone set wrong opens nothing early.
     @Published private(set) var skew: TimeInterval = 0
     /// A pull on the page is being answered.
@@ -88,7 +89,8 @@ final class ArcadeFloor: ObservableObject {
         async let live: Void = readLive()
         async let today: Void = readToday()
         async let rivalry: Void = readRivalry()
-        _ = await (note, slot, live, today, rivalry)
+        async let played: Void = readPlayed()
+        _ = await (note, slot, live, today, rivalry, played)
         let ahead = ([page?.top].compactMap { $0 } + (page?.shelf ?? [])).compactMap { $0.opensAt.flatMap(Times.date) } + [closes].compactMap { $0 }
         due = ahead.filter { $0 > now }.min()
     }
@@ -141,6 +143,11 @@ final class ArcadeFloor: ObservableObject {
         } catch let said as Refusal {
             if player == self.player { today = DailyKey(status: nil, refused: said.status) }
         } catch {}
+    }
+
+    private func readPlayed() async {
+        guard let answer: TopPlayed = try? await API.shared.get("/api/v1/arcade/top") else { return }
+        played = answer
     }
 
     private func readRivalry() async {

@@ -86,6 +86,7 @@ flowchart LR
 - **Region**: a rectangular/selected area.
 - **Artwork / cluster**: a coherent offending group of cells.
 - **User / profile / handle**: a participant (for behavior, not just one pixel).
+- **Club event** (Afterclass, `club_event`): something a club or house posted on What's on (`CLUBS.md` §2). Staff take it down with `POST /api/v1/staff/club-events/{id}/remove`, which closes the reports about it.
 - **Archive / replay artifact** *(if applicable)*, content surfaced in an archived term (handled per `§15`, exceptional + audited).
 
 ---

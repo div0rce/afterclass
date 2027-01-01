@@ -19,6 +19,8 @@ import { LiveNow } from './live-client';
 import { NextCard } from './next-card';
 import { Rivalry } from './rivalry';
 import { SlotLine } from './sponsor-line';
+import { TopPlayed } from './top-played';
+import { WhatsOnArt } from './club-art';
 
 /** How far into its painting Quad's mural already is when the page opens. */
 const HEAD_START_MS = 14_000;
@@ -93,7 +95,7 @@ function ShelfCover({ game, now }: { readonly game: platform.ArcadeCover; readon
   );
 }
 
-export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineup; readonly now: number; /** The daily game is on: it is today's game, in its own band. */ readonly daily?: boolean }) {
+export function Landing({ lineup, now, daily = false, top: topPlayed = false, whatsOn = false }: { readonly lineup: Lineup; readonly now: number; /** The daily game is on: it is today's game, in its own band. */ readonly daily?: boolean; /** Top played this week is on (docs/CLUBS.md). */ readonly top?: boolean; /** What's on has a page to go to. */ readonly whatsOn?: boolean }) {
   // The page as the server words it, the same answer the iPhone app draws (GET /api/v1/arcade).
   const { top, shelf } = arcade(lineup, now, daily);
   const quad = lineup.games.find((g) => g.id === 'quad' && g.playable);
@@ -136,6 +138,16 @@ export function Landing({ lineup, now, daily = false }: { readonly lineup: Lineu
         {/* Keyed by what is shown, so a cover that arrives when a week turns over is given turns too. */}
         <ArcadeMotion key={[top?.key, ...shelf.map((game) => game.key)].join()} />
       </main>
+
+      {/* Only once enough of the campus played enough games: the server says (GET /api/v1/arcade/top). */}
+      {topPlayed ? <TopPlayed urls={Object.fromEntries([...(top?.url ? [[top.cover, top.url]] : []), ...shelf.flatMap((g) => (g.url ? [[g.cover, g.url]] : [])), ...(daily ? [['daily', '/daily']] : [])])} /> : null}
+
+      {whatsOn ? (
+        <Link className="ar-whats-on" href="/whats-on">
+          <WhatsOnArt />
+          <span>What&apos;s on</span>
+        </Link>
+      ) : null}
 
       {/* Only when two or more campuses played this week (GET /api/v1/rivalry). */}
       <Rivalry />

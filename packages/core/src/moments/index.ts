@@ -6,6 +6,7 @@
 // measured facts into the one line a card leads with, and the order one reader meets moments in.
 // A game never writes a line of its own, so a card can only say what a stored number says (ADR-0015).
 import { gpaText, type PlayerCard } from '../platform/index.js';
+import { SPOTS, gotIn, isItem } from '../house/index.js';
 
 /**
  * What the reader is asked to do.
@@ -194,6 +195,15 @@ export interface GameWords {
   readonly missed?: (who: string) => string;
 }
 
+/** A run at a house: how it ended, where, and what it took. */
+function listBase(c: Pick<MomentCard, 'facts' | 'play'>): string {
+  const item = c.play['item'];
+  const tries = Number(c.play['tries'] ?? 1);
+  const inside = c.play['in'] === true;
+  const how = inside ? gotIn(isItem(item) ? item : null) : `Caught ${SPOTS[Number(c.play['spot'] ?? 0)]?.at ?? 'outside'}.`;
+  return `${String(c.play['name'] ?? 'A house')}: ${how}${tries > 1 && !(inside && tries >= TRIES_MIN) ? ` ${many(tries, 'try', 'tries')}.` : ''}`;
+}
+
 /**
  * The games that make moments, and what each one's card says when nothing notable happened. A new
  * game is one entry here, one writer and judge in the API and one card body on the page.
@@ -233,6 +243,10 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
       },
       key: 'Start your own', poster: 'Days', beat: (who) => `You outlasted ${who}.`,
     },
+  },
+  list: {
+    // "Got in with a pizza." "Caught on the stairs. 11 tries." Who had the door is never said.
+    beat: { base: listBase, key: 'Try the door', poster: 'List' },
   },
 };
 

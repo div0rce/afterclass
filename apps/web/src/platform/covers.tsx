@@ -795,7 +795,7 @@ function ExamCover() {
   );
 }
 
-interface Cover {
+export interface Cover {
   /** The game's signature color: its featured panel and the edge its cover shows on hover. */
   readonly color: string;
   /** Type color on top of `color`: white unless the color is too light to carry it. */

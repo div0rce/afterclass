@@ -506,6 +506,26 @@
       "note": "Common Ground: the camp, the clearing, a day with one other player, and how it ended (docs/GROUND.md). Shut until the game is on."
     },
     {
+      "id": "list",
+      "kind": "page",
+      "route": "/list",
+      "file": "apps/web/src/app/(platform)/list/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Not on the List: the street of houses, a visit spot by spot, and the door for a real house's own members (docs/HOUSE.md). Shut until the game is on."
+    },
+    {
+      "id": "whats-on",
+      "kind": "page",
+      "route": "/whats-on",
+      "file": "apps/web/src/app/(platform)/whats-on/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "What clubs and houses have on, today first, and the hall race in the first week of a term (docs/CLUBS.md). Shut until an operator turns either part on."
+    },
+    {
       "id": "valentine",
       "kind": "page",
       "route": "/valentine",

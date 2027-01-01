@@ -92,6 +92,10 @@ The rest of the head-to-head games (`DUELS.md`) need only their words and their 
 
 Every tenth day two players last together, a betrayal from day 5 on, and the end of a run of ten days or more leave the number of days of the one it is about, for fourteen days or until that player's next one. The card names its owner, never the other one, and says when it was with the computer. A try is decided by the reader's own run: the night they live past the number beats it, and a run that ends first misses. A try stays open fourteen days, because a run is played when there is a minute and not in one go (`GROUND.md` §6).
 
+### 5.6 Not on the List: `beat`
+
+Getting into a house, or as far as its stairs, leaves the score for seven days or until that player does it again. The reader answers by trying the same house (`HOUSE.md`): a try that began after they took it up and gets further beats it, as far is level, and less misses. Nobody scores more than getting in, so getting in always beats it. Left alone for 24 hours it is missed. A real house that has shut its door since is not offered. The card names the house, which its members switched on themselves, and never who had the door.
+
 ## 6. Adding a game
 
 1. **Commit first, then offer.** After the game's own transaction: `offerMoment(platform, { tenantId, game, type, ownerId, about, facts, play, expiresAt })` (`apps/api/src/platform/moments.ts`). A game with a score calls `scored` instead, which also decides the player's own open tries.

@@ -28,6 +28,8 @@
 //   Valentine from the arcade's cover to a match, on dates it sets itself (scripts/e2e-valentine.mjs)
 //   roommates: two players on two phones, from the ask to moving out (scripts/e2e-household.mjs)
 //   Valentine's date on the bus, whole rides from both seats (scripts/e2e-valentine-ride.mjs)
+//   Not on the List by keyboard and with two players at one door, a crew marked a house by staff, an event
+//   posted, answered, reported and taken down (scripts/e2e-house.mjs)
 //   Blackout: a player picks the campus they light, once, and the page shows the server's counts (when it is on)
 //   Squirrels, by keyboard (when it is on): a visitor's practice match, a student's match against the
 //   computer, and two students meeting, each with its result and what the server kept of it
@@ -62,6 +64,7 @@ import { walkParty } from './e2e-party.mjs';
 import { walkPhones } from './e2e-phones.mjs';
 import { walkHousehold } from './e2e-household.mjs';
 import { walkGround } from './e2e-ground.mjs';
+import { walkHouses } from './e2e-house.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
 import { walkRide } from './e2e-valentine-ride.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
@@ -2929,6 +2932,10 @@ try {
 
   // ---- Common Ground: two students, one camp --------------------------------------------------------------
   await walkGround({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, unfurls, errors });
+
+  // ---- Houses, clubs and what's on, with two players at one door -----------------------------------------
+  if (process.env.AFTERCLASS_GAMES_FILE) await walkHouses({ browser, WEB, run, go, shots, check, text, until, json, signInQuietly, staff, errors });
+  else check('Houses can be walked in this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to the games file the API and the web app read');
 
   // ---- Blackout: a player picks the campus they light, once, and sees it (docs/BLACKOUT.md) --------------
   // The event's days are the campus's launch week, so what can be pressed depends on the day this runs.

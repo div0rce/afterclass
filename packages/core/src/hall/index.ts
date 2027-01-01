@@ -143,6 +143,10 @@ export interface Hall {
 
 /** What is stored for a player who would rather not say where they live. */
 export const NO_HALL = 'none';
+/** The hall for a player whose building is not on the campus's list: a made-up house, offered under every part of campus. */
+export const OTHER_HALL = 'somewhere-else';
+/** The halls a picker shows for one part of campus, the one for everybody else last. */
+export const hallsIn = (all: readonly Hall[], zone: string | null): Hall[] => [...all.filter((h) => h.zone === zone && h.id !== OTHER_HALL), ...all.filter((h) => h.id === OTHER_HALL)];
 
 /** Where the windows of a storey start along a wall `width` wide that begins at the near corner: only whole ones, clear of both ends. */
 export function windowsAlong(windows: Windows, storey: number, width: number): number[] {

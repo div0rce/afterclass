@@ -8,7 +8,7 @@ import { readCursor, nextCursor } from './economy.js';
 import { body, cleanText, fail, intParam, noStore, param, query, requireAccount, requireStaff } from './http.js';
 import { prepareClose, presentReports, sentinelViews, type Judged } from './sentinel.js';
 
-const TARGETS: readonly contracts.ReportTarget[] = ['item', 'guild', 'player'];
+const TARGETS: readonly contracts.ReportTarget[] = ['item', 'guild', 'player', 'club_event'];
 const REASONS: readonly contracts.ReportReason[] = ['name', 'abuse', 'impersonation', 'copyright', 'spam', 'other'];
 
 export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
@@ -32,7 +32,10 @@ export function makeStaffRoutes(platform: Platform): FastifyPluginAsync {
       let targetId: string | undefined;
       if (targetType === 'guild') targetId = (await repo.guilds.bySlug(account.tenantId, target))?.id;
       else if (targetType === 'player') targetId = (await repo.accounts.findByHandle(account.tenantId, target))?.userId;
-      else {
+      else if (targetType === 'club_event') {
+        const event = await repo.clubs.event(target);
+        if (event?.tenantId === account.tenantId && event.status === 'live') targetId = event.id;
+      } else {
         const item = await repo.economy.getItem(target);
         // Another university's community item is not this player's to see or report.
         if (item && (item.tenantId === null || item.tenantId === account.tenantId)) targetId = item.id;

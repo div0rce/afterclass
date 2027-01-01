@@ -48,6 +48,13 @@ enum CrewRules {
         case "edited": return "\(who) changed the crew"
         case "suspended": return "A moderator suspended the crew"
         case "restored": return "A moderator restored the crew"
+        case "club_asked": return "\(who) asked staff to check this crew is real"
+        case "club_marked": return "Staff checked the crew is real"
+        case "club_refused": return "Staff took the club mark off or could not confirm it"
+        case "door_on": return "\(who) opened the house’s door to players"
+        case "door_off": return "\(who) shut the house’s door"
+        case "event_posted": return "\(who) posted an event"
+        case "event_cancelled": return "\(who) took an event down"
         case "member_carried_over": return "\(whom) came over from Quad’s crews"
         case "membership_kept_as_history": return "\(whom) was in this crew on Quad and moved on to another"
         default: return type
