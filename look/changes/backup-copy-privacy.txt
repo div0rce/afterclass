@@ -1,0 +1,2 @@
+# The privacy page says an encrypted copy of the newest backup is kept on the operator's own computer.
+/privacy

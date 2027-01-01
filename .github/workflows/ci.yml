@@ -112,6 +112,9 @@ jobs:
       # What runs before each of its updates: the copy of its data and renumbered migrations.
       - name: Host test site update step
         run: bash deploy/host/testsite-before-update.test.sh
+      # The encrypted copy of the newest dump on the operator's Mac, against a stand-in host and keychain.
+      - name: Backup copy on the Mac
+        run: bash deploy/mac/pull-backup.test.sh
 
       # Turbo schedules independent workspace checks in parallel while respecting package build
       # dependencies. The root ESLint invocation covers scripts/config outside workspaces.
