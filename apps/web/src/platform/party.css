@@ -43,7 +43,7 @@
 .pty-code span {
   display: grid;
   place-items: center;
-  width: 1.05em;
+  width: 1.15em; /* a W or an M, the widest a code has, fits with room to spare */
   padding: 8px 0 12px;
   border-radius: 12px;
   background: var(--ink);
@@ -97,6 +97,7 @@
   left: var(--x);
   top: var(--y);
   display: grid;
+  justify-content: center; /* the seat is a point: what lies on it is centered over it, not hung from its left */
   justify-items: center;
   width: 0;
   height: 0;
@@ -190,7 +191,9 @@ button.pty-tap {
 }
 
 .pty-handle {
-  max-width: min(88px, 22vw); /* a side seat's name ends inside the smallest phone */
+  position: relative;
+  z-index: 1; /* a name is never under the next phone */
+  max-width: 88px;
   overflow: hidden;
   padding: 0 4px;
   border-radius: 4px;
@@ -201,6 +204,21 @@ button.pty-tap {
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Nine and more: smaller phones and shorter names, so twelve still lie side by side. */
+.pty-table[data-crowd='true'] .pty-phone {
+  margin: -6px 0;
+  scale: 0.75;
+}
+
+.pty-table[data-crowd='true'] .pty-tap {
+  gap: 0;
+  margin-top: -28px;
+}
+
+.pty-table[data-crowd='true'] .pty-handle {
+  max-width: min(64px, 16vw);
 }
 
 button.pty-tap:hover .pty-phone {
@@ -414,8 +432,11 @@ button.pty-tap:active .pty-phone {
   justify-items: center;
 }
 
-.pty-sheet .pty-code {
+/* In a dialog there is less width than on the page: four tiles fit the smallest phone's. */
+.pty-sheet .pty-code,
+.pty-ask .pty-code {
   justify-content: center;
+  font-size: clamp(2.5rem, 13vw, 3.75rem);
 }
 
 /* A game: the whole phone. Nothing behind it can be scrolled or reached. */
@@ -485,10 +506,6 @@ html:has(.pty-play) :is(.ac-bar, .ac-tabs, .ac-foot) {
 
 .pty-menu-keys .pty-key {
   width: 100%;
-}
-
-.pty-ask .pty-code {
-  justify-content: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
