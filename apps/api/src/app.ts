@@ -109,6 +109,7 @@ import { makeWorkshopRoutes } from './platform/workshop.js';
 import { makeMarketRoutes } from './platform/market.js';
 import { makeMoneyGateRoutes } from './platform/money-gates.js';
 import { makeNextRoutes, sweepDecisions } from './platform/next.js';
+import { makeWarRoutes } from './platform/war.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
@@ -445,6 +446,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const sweepHousehold = createHouseholdSweep(platform);
     await app.register(makeWrappedRoutes(platform));
     await app.register(makeNextRoutes(platform));
+    await app.register(makeWarRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
     // notices), then closing ended guild weeks, then deleting expired shop deals, then closing
     // homepage-card decisions past their 24-hour window (ADR-0021).

@@ -1,16 +1,23 @@
-// Quad's living mural on screen: `MuralStage()` fills whatever frame it is given, as the arcade's stage and
-// the feed's week card. The board itself is worked out in `Mural.swift` (docs/IOS.md §1i).
+// Quad's war on screen: `MuralStage()` fills whatever frame it is given, as the arcade's stage and the feed's
+// week card. The war is made up in `Mural.swift`, or the campus's own, played again by `CampusWar.swift` (docs/IOS.md §1i).
 import SwiftUI
 import UIKit
+
+/// Which war the stage has. Nothing is put up before that is known, so one never turns into the other.
+enum War: Equatable {
+    case asked, made, campus(CampusWar)
+}
 
 struct MuralStage: View {
     /// Off while it is scrolled away. Nothing is painted for nobody.
     var live = true
+    /// The arcade says which war it is. Anywhere else it is a made-up one.
+    var war = War.made
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        Board(still: still, runs: live && phase == .active)
+        Board(war: war, still: still, runs: live && phase == .active)
             // Quad's own red until the board is up, a moment after the page.
             .background(Drawing.color("cover.quad"))
             .accessibilityHidden(true)
@@ -18,11 +25,12 @@ struct MuralStage: View {
 }
 
 private struct Board: UIViewRepresentable {
+    let war: War
     let still: Bool
     let runs: Bool
 
     func makeUIView(context: Context) -> BoardView { BoardView(frame: .zero) }
-    func updateUIView(_ view: BoardView, context: Context) { view.show(still: still, runs: runs) }
+    func updateUIView(_ view: BoardView, context: Context) { view.show(war, still: still, runs: runs) }
     static func dismantleUIView(_ view: BoardView, coordinator: ()) { view.show(runs: false) }
 }
 
@@ -32,6 +40,10 @@ extension Mural: @unchecked Sendable {}
 private final class BoardView: UIView {
     private let board = CALayer()
     private var mural: Mural?
+    private var campus: CampusWar?
+    private var war = War.asked
+    /// How long the campus's war has been playing, in thousandths of a second.
+    private var clock = 0.0
     /// The kind of board that is up, or on its way: one that stands still, or one that paints itself.
     private var still: Bool?
     private var runs = false
@@ -50,8 +62,19 @@ private final class BoardView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("made in code") }
 
-    func show(still: Bool, runs: Bool) {
-        if self.still != still { open(still) }
+    func show(_ war: War, still: Bool, runs: Bool) {
+        if self.war != war || self.still != still {
+            (self.war, self.still, mural, campus, clock) = (war, still, nil, nil, 0)
+            switch war {
+            case .asked: break
+            case .made: open(still)
+            case .campus(var board):
+                if still { board.finish() }
+                campus = board
+                setNeedsLayout()
+                paint()
+            }
+        }
         show(runs: runs)
     }
 
@@ -62,11 +85,11 @@ private final class BoardView: UIView {
 
     /// The opening takes a moment to work out, so the page never waits for it.
     private func open(_ still: Bool) {
-        self.still = still
         Task { [weak self] in
             let made = await Task.detached(priority: .userInitiated) { Mural.opened(still: still) }.value
-            guard let self, self.still == still else { return }
+            guard let self, self.war == .made, self.still == still else { return }
             self.mural = made
+            self.setNeedsLayout()
             self.paint()
             self.play()
         }
@@ -79,7 +102,7 @@ private final class BoardView: UIView {
     }
 
     private func play() {
-        let moves = runs && still == false && mural != nil && window != nil
+        let moves = runs && still == false && (mural != nil || campus != nil) && window != nil
         if !moves {
             link?.invalidate()
             (link, last) = (nil, nil)
@@ -96,16 +119,24 @@ private final class BoardView: UIView {
         let passed = min(0.1, link.timestamp - (last ?? link.timestamp))
         last = link.timestamp
         mural?.step(passed * 1000)
+        if campus != nil {
+            clock += passed * 1000
+            campus?.show(clock)
+        }
         paint()
     }
 
+    /// How many cells the board has across and down.
+    private var size: (width: Int, height: Int) { campus.map { ($0.width, $0.height) } ?? (Mural.width, Mural.height) }
+
     private func paint() {
-        guard let mural else { return }
+        guard let pixels = campus?.pixels ?? mural?.pixels else { return }
+        let (width, height) = size
         // Red in the lowest byte, so the bytes already lie as red, green, blue and one to skip.
-        let bytes = mural.pixels.withUnsafeBytes { Data($0) }
+        let bytes = pixels.withUnsafeBytes { Data($0) }
         guard let data = CGDataProvider(data: bytes as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB),
               let picture = CGImage(
-                  width: Mural.width, height: Mural.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Mural.width * 4, space: space,
+                  width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                   provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent
               )
@@ -121,7 +152,7 @@ private final class BoardView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let dots = max(1, traitCollection.displayScale)
-        let (wide, tall) = (CGFloat(Mural.width), CGFloat(Mural.height))
+        let (wide, tall) = (CGFloat(size.width), CGFloat(size.height))
         guard bounds.width > 0, bounds.height > 0 else { return }
         let cell = (max(bounds.width / wide, bounds.height / tall) * dots).rounded(.up) / dots
         let x = ((bounds.width - wide * cell) * 0.62 * dots).rounded() / dots

@@ -1,0 +1,4 @@
+# Quad's art on the arcade is a real pixel war (asked for Jan 1): many painters, a pixel each, sides that raid
+# each other, and the campus's own last placements with a line that says so once its board has enough on it.
+/
+/arcade

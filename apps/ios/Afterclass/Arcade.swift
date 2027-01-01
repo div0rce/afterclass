@@ -104,7 +104,7 @@ struct ArcadeFront: View {
         if let game = page.top {
             // On Quad's own stage the character stands right there; anywhere else they have a band of their own.
             let onStage: Note? = game.cover == "quad" ? note.flatMap { $0.kind == .play || $0.kind == .territory ? $0 : nil } : nil
-            OnStage(game: game, height: art, playing: playing == game.key, note: onStage, look: account?.card?.look) { follow(page.quad) }
+            OnStage(game: game, height: art, clock: clock, playing: playing == game.key, war: floor.war, note: onStage, look: account?.card?.look) { follow(page.quad) }
                 .onGeometryChange(for: Bool.self, of: Glimpsed.enough) { mark(game.key, $0) }
             Panel(game: game, live: floor.live, skew: floor.skew, places: onStage, now: floor.now, play: go) { follow($0.address(on: page.quad ?? "")) }
             if onStage == nil { band(note, page) }
@@ -265,7 +265,9 @@ enum Glimpsed {
 private struct OnStage: View {
     let game: Arcade.Cover
     let height: CGFloat
+    let clock: CGFloat
     let playing: Bool
+    let war: War
     let note: Note?
     let look: String?
     let follow: () -> Void
@@ -285,6 +287,20 @@ private struct OnStage: View {
             // Quad's red paints itself up into the board.
             if game.cover == "quad" { Dissolve(color: Drawing.color("cover.quad")) }
         }
+        // Under the bar's keys, and only over the campus's own placements: what is being played.
+        .overlay(alignment: .topTrailing) {
+            if game.cover == "quad", case .campus(let board) = war {
+                Text(board.note)
+                    .font(Look.text(.footnote, .heavy))
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    .foregroundStyle(Look.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Look.paper, in: RoundedRectangle(cornerRadius: 8))
+                    .padding(.top, clock + 50)
+                    .padding(.trailing, 16)
+            }
+        }
         .overlay(alignment: .bottomLeading) {
             if let note { Asker(note: note, look: look, follow: follow).padding(.leading, 14).padding(.trailing, 12) }
         }
@@ -294,7 +310,7 @@ private struct OnStage: View {
     private func scene(_ size: CGSize, live: Bool) -> some View {
         let color = Drawing.color("cover.\(game.cover)")
         if game.cover == "quad" {
-            MuralStage(live: live)
+            MuralStage(live: live, war: war)
         } else if Drawing.has("stage.\(game.cover)") {
             // The whole scene stands on the panel, clear of the clock: its frame hangs below the stage by as
             // much as there is over it.

@@ -16,6 +16,17 @@ private struct Boards: Decodable {
     let palette: [UInt32]
     let arts, flags: [Art]
     let wars: [War]
+    let campus: Campus
+}
+private struct Campus: Decodable {
+    struct Moment: Decodable {
+        let ms: Double
+        let print: UInt32
+    }
+    let war: CampusWar.Replay
+    let note: String
+    let moments: [Moment]
+    let finished: UInt32
 }
 /// FNV-1a over rows of pixels, lowest byte first, as native-mural.test.ts works it out.
 private func mark(_ rows: [[UInt32]]) -> UInt32 {
@@ -48,4 +59,15 @@ func muralChecks() {
         for _ in 0 ..< 1800 { mural.step(33) }
         check("and a minute on, \(war.raids) raids in", mural.turn == war.turn && mural.raids == war.raids && mural.onBoard == war.sides && mark([mural.pixels]) == war.print)
     }
+    let replay = boards.campus.war
+    guard var war = CampusWar(replay) else { return check("the campus's own war can be read", false) }
+    check("the campus's own war plays as on the site, and starts over", boards.campus.moments.allSatisfy { moment in
+        war.show(moment.ms)
+        return mark([war.pixels]) == moment.print
+    })
+    check("under the same words", war.note == boards.campus.note)
+    war.finish()
+    check("with less motion it is the board as it stands", mark([war.pixels]) == boards.campus.finished)
+    let odd = CampusWar.Replay(width: replay.width, height: replay.height, colors: replay.colors, board: replay.board, placements: [replay.board.count, 0])
+    check("an answer that points off the board is not played", CampusWar(odd) == nil)
 }

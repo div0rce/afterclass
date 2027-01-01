@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { gameplay } from '@quad/core';
 import { createMural, HEIGHT, HISTORY, seeded, WIDTH, type Mural } from './campus-territories';
+import { realWar, type RealWar } from './war-replay';
 
 /** The board shown to a player who asked for less motion, picked by eye. */
 const STILL = 14;
@@ -29,31 +31,60 @@ export function catchUp(mural: Mural, over: () => boolean): boolean {
   return mural.turn >= HISTORY;
 }
 
-/** Quad's war on the Afterclass homepage: one pixel buffer, fought over in the browser and flushed every frame. */
+/** How long the stage waits to hear whether the campus has a war of its own to show. After that a made-up one is on. */
+const ASK_MS = 2000;
+
+/** The campus's own last placements, or null: no campus, too little on its board, or no answer in time. */
+async function campusWar(): Promise<RealWar | null> {
+  try {
+    const res = await fetch('/api/v1/quad/war', { credentials: 'include', signal: AbortSignal.timeout(ASK_MS) });
+    const { war } = res.ok ? ((await res.json()) as gameplay.WarResponse) : { war: null };
+    return war ? realWar(war) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Above the art, and only over real placements: what is being played. */
+export function WarNote({ count }: { readonly count: number }): React.ReactElement {
+  return <p className="pixel-war-note">Your campus: the last {count.toLocaleString('en-US')} pixels</p>;
+}
+
+/**
+ * Quad's war on the Afterclass homepage. Where the campus's own board has enough on it, its last placements are
+ * played again and the stage says so (ADR-0061). Anywhere else a made-up war is fought in the browser, and claims nothing.
+ */
 export function PixelTimelapse(): React.ReactElement {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [count, setCount] = useState(0);
   useEffect(() => {
     const canvas = ref.current!;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    canvas.width = WIDTH;
-    canvas.height = HEIGHT;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     // Every visit gets a war of its own.
     const mural = motion.matches ? opened() : createMural(seeded(Math.floor(Math.random() * 2 ** 32)));
-    const image = new ImageData(new Uint8ClampedArray(mural.pixels.buffer as ArrayBuffer), WIDTH, HEIGHT);
-    let frame = 0, last = 0, visible = false;
-    const draw = () => ctx.putImageData(image, 0, 0);
+    let real: RealWar | null = null;
+    let image: ImageData | null = null;
+    let frame = 0, last = 0, clock = 0, visible = false, left = false;
+    const draw = () => { if (image) ctx.putImageData(image, 0, 0); };
 
     function tick(now: number) {
-      // The history is played a little in each frame, so a slow phone never stands still for it. The stage's
-      // own color shows until it is done: a board nobody has painted yet is not a war.
-      const from = performance.now();
-      if (catchUp(mural, () => performance.now() - from > BUDGET)) {
-        mural.step(now - last);
-        draw();
-      }
+      const passed = now - last;
       last = now;
+      if (real) {
+        clock += Math.min(100, passed);
+        real.show(clock);
+        draw();
+      } else {
+        // The history is played a little in each frame, so a slow phone never stands still for it. The stage's
+        // own color shows until it is done: a board nobody has painted yet is not a war.
+        const from = performance.now();
+        if (catchUp(mural, () => performance.now() - from > BUDGET)) {
+          mural.step(passed);
+          draw();
+        }
+      }
       frame = requestAnimationFrame(tick);
     }
     function playback() {
@@ -62,21 +93,40 @@ export function PixelTimelapse(): React.ReactElement {
         last = performance.now();
         frame = requestAnimationFrame(tick);
       } else if (motion.matches) {
-        catchUp(mural, () => false);
+        if (real) real.finish();
+        else catchUp(mural, () => false);
         draw();
       }
     }
+
+    // Nothing is put up until it is known which war this is, so one never turns into the other.
+    void campusWar().then((found) => {
+      if (left) return;
+      real = found;
+      const { pixels, width, height } = found ?? { pixels: mural.pixels, width: WIDTH, height: HEIGHT };
+      canvas.width = width;
+      canvas.height = height;
+      image = new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer), width, height);
+      if (found) setCount(found.count);
+      playback();
+    });
 
     const io = new IntersectionObserver(([e]) => { visible = !!e?.isIntersecting; playback(); });
     io.observe(canvas);
     document.addEventListener('visibilitychange', playback);
     motion.addEventListener('change', playback);
     return () => {
+      left = true;
       cancelAnimationFrame(frame);
       io.disconnect();
       document.removeEventListener('visibilitychange', playback);
       motion.removeEventListener('change', playback);
     };
   }, []);
-  return <canvas className="pixel-war-timelapse" ref={ref} />;
+  return (
+    <>
+      <canvas className="pixel-war-timelapse" ref={ref} />
+      {count > 0 ? <WarNote count={count} /> : null}
+    </>
+  );
 }

@@ -240,6 +240,22 @@ body:has(.ac-root) {
   object-position: 62% 50%;
 }
 
+/* Over the campus's own placements only: what is being played (pixel-timelapse.tsx). */
+.ac-hero-art .pixel-war-note {
+  position: absolute;
+  top: clamp(12px, 1.8vw, 20px);
+  right: clamp(12px, 1.8vw, 20px);
+  margin: 0;
+  padding: 0.4em 0.75em 0.45em;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.2;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
 .ac-hero-card {
   align-self: flex-start;
   max-width: 100%;

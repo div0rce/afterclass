@@ -20,6 +20,7 @@ final class ArcadeFloor: ObservableObject {
     @Published private(set) var today = DailyKey(status: nil)
     @Published private(set) var rivalry: Rivalry?
     @Published private(set) var played: TopPlayed?
+    @Published private(set) var war = War.asked
     /// The server's clock less the phone's, in seconds. Countdowns run on it, so a phone set wrong opens nothing early.
     @Published private(set) var skew: TimeInterval = 0
     /// A pull on the page is being answered.
@@ -68,7 +69,7 @@ final class ArcadeFloor: ObservableObject {
     func load(_ player: String?) async {
         if player != self.player {
             // What the last player was told is not for the next one.
-            (note, decision, closes, today) = (nil, nil, nil, DailyKey(status: nil))
+            (note, decision, closes, today, war) = (nil, nil, nil, DailyKey(status: nil), .asked)
             self.player = player
         }
         asked = Date()
@@ -90,7 +91,8 @@ final class ArcadeFloor: ObservableObject {
         async let today: Void = readToday()
         async let rivalry: Void = readRivalry()
         async let played: Void = readPlayed()
-        _ = await (note, slot, live, today, rivalry, played)
+        async let war: Void = readWar()
+        _ = await (note, slot, live, today, rivalry, played, war)
         let ahead = ([page?.top].compactMap { $0 } + (page?.shelf ?? [])).compactMap { $0.opensAt.flatMap(Times.date) } + [closes].compactMap { $0 }
         due = ahead.filter { $0 > now }.min()
     }
@@ -148,6 +150,21 @@ final class ArcadeFloor: ObservableObject {
     private func readPlayed() async {
         guard let answer: TopPlayed = try? await API.shared.get("/api/v1/arcade/top") else { return }
         played = answer
+    }
+
+    /// Whose war stands on Quad's stage. Asked once a player: a board that is up is not swapped for another.
+    private func readWar() async {
+        guard page?.top?.cover == "quad", war == .asked else { return }
+        // A slow line gets the made-up war rather than an empty stage.
+        let late = Task {
+            try await Task.sleep(for: .seconds(2))
+            if war == .asked { war = .made }
+        }
+        defer { late.cancel() }
+        let player = player
+        let answer: CampusWar.Answer? = try? await API.shared.get("/api/v1/quad/war")
+        guard !Task.isCancelled, player == self.player, war == .asked else { return }
+        war = answer?.war.flatMap(CampusWar.init).map(War.campus) ?? .made
     }
 
     private func readRivalry() async {
