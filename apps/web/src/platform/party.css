@@ -97,6 +97,7 @@
   left: var(--x);
   top: var(--y);
   display: grid;
+  justify-content: center; /* the seat is a point: what lies on it is centered over it, not hung from its left */
   justify-items: center;
   width: 0;
   height: 0;
@@ -190,7 +191,7 @@ button.pty-tap {
 }
 
 .pty-handle {
-  max-width: min(88px, 20vw); /* a side seat's name ends inside the smallest phone */
+  max-width: 88px;
   overflow: hidden;
   padding: 0 4px;
   border-radius: 4px;
