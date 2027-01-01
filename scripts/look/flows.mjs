@@ -752,6 +752,18 @@ export const FLOWS = [
     async walk({ page, settle, shoot }) {
       const key = page.getByRole('button', { name: 'How Squirrels works' });
       if (!(await key.waitFor({ timeout: 10000 }).then(() => true, () => false)) || (await key.getAttribute('aria-haspopup'))) return; // a commit from before it was played
+      // Who stands where depends on how many frames the lawn got, so here every frame is a twentieth of a second,
+      // and for a picture time stands still: the same lesson to the hair, on any machine.
+      await page.addInitScript(() => {
+        const draw = globalThis.requestAnimationFrame.bind(globalThis);
+        let at = 0;
+        globalThis.heldAt = null;
+        performance.now = () => globalThis.heldAt ?? at;
+        globalThis.requestAnimationFrame = (step) => draw(() => step((at += 50)));
+      });
+      await page.reload();
+      await key.waitFor();
+      const hold = (on) => page.evaluate((to) => { globalThis.heldAt = to; }, on ? 1e7 : null);
       await key.click();
       const says = (line) => page.getByText(line, { exact: true }).waitFor({ timeout: 30000 });
       const press = async (name, line) => {
@@ -762,9 +774,12 @@ export const FLOWS = [
         }
       };
       await says('Tap it before it eats your fries');
-      await page.waitForTimeout(3000); // the lawn comes up, and the squirrel out to where it waits
+      await page.waitForTimeout(3000); // the squirrel is out to where it waits
+      await hold(true);
+      await page.waitForTimeout(700);
       await settle(page);
       await shoot('the practice round, its first step');
+      await hold(false);
       await press('target', 'Tap it before it eats your fries');
       await says('Acorns. Send a squirrel at theirs');
       await press('card-sprinter', 'Acorns. Send a squirrel at theirs');
@@ -772,6 +787,8 @@ export const FLOWS = [
       const at = await page.locator('[data-teach="guard"]').boundingBox();
       await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
       await page.waitForTimeout(1500);
+      await hold(true);
+      await page.waitForTimeout(700);
       await settle(page);
       await shoot('the practice round, where a guard can go');
     },

@@ -252,7 +252,10 @@ describe('squirrels: guards', () => {
 
   it('a beagle chases one off at a time, and a chased squirrel keeps its acorns', () => {
     const state = quiet(rich(100, ['beagle', 'sprinter']));
-    for (const pad of [0, 1, 2]) state.sides[1].cards.splice(0, 1, 'beagle'), sq.apply(state, put(1, 500 + pad * 400, 'beagle', pad));
+    for (const pad of [0, 1, 2]) {
+      state.sides[1].cards.splice(0, 1, 'beagle');
+      sq.apply(state, put(1, 500 + pad * 400, 'beagle', pad));
+    }
     state.nextIncomeAt = Infinity;
     sq.apply(state, send(0, 2000, 'sprinter'));
     const q = sent(state)[0] as sq.Squirrel;
@@ -264,7 +267,10 @@ describe('squirrels: guards', () => {
 
   it('a sprinkler stops a squirrel once, and it gets there that much later', () => {
     const state = quiet(rich(100, ['sprinkler', 'chonk']));
-    for (const pad of [0, 1, 2]) state.sides[1].cards.splice(0, 1, 'sprinkler'), sq.apply(state, put(1, 500 + pad * 400, 'sprinkler', pad));
+    for (const pad of [0, 1, 2]) {
+      state.sides[1].cards.splice(0, 1, 'sprinkler');
+      sq.apply(state, put(1, 500 + pad * 400, 'sprinkler', pad));
+    }
     sq.apply(state, send(0, 2000, 'chonk'));
     const q = sent(state)[0] as sq.Squirrel;
     const due = q.hitAt;
@@ -280,7 +286,10 @@ describe('squirrels: guards', () => {
 
   it('a bagel is eaten in place of the fries, until it is gone', () => {
     const state = quiet(rich(200, ['bagel', 'sprinter']));
-    for (const pad of [0, 1, 2]) state.sides[1].cards.splice(0, 1, 'bagel'), sq.apply(state, put(1, 500 + pad * 400, 'bagel', pad));
+    for (const pad of [0, 1, 2]) {
+      state.sides[1].cards.splice(0, 1, 'bagel');
+      sq.apply(state, put(1, 500 + pad * 400, 'bagel', pad));
+    }
     sq.apply(state, send(0, 2000, 'sprinter'));
     const q = sent(state)[0] as sq.Squirrel;
     sq.advance(state, q.hitAt + 10);
