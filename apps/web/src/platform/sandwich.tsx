@@ -13,65 +13,20 @@ import Link from 'next/link';
 import * as sw from '@quad/sandwich';
 import type { runs } from '@quad/core';
 import { useApi } from './api';
-import { buzz, feel, playNotes, type Note } from './feed-juice';
+import { buzz, feel, playNotes } from './feed-juice';
 import { Practice } from './first-play';
 import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
 import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
-import { Solo, type RunPhase } from './run-client';
+import { Solo, dayHere, type RunPhase } from './run-client';
 import { LESSON } from './sandwich-lesson';
+import { BELL, HELD_TICKS, LOOK_MS, WORD, attract, badNews, cookName, faint, feltOf, monthOf, saidOf, soundsOf, todays, verdictOf } from './sandwich-round';
 import { BUN_SIZE, builtSize, createKitchen, drawBuilt, drawBun, faceOf, loadFood, type Kitchen } from './sandwich-scene';
 import { ordinal } from './social';
 import { Notice, SignInLink, roomStyle } from './ui';
 
-/** The moment of the lobby's run shown to a player who asked for less motion. */
-const HELD_TICKS = 21 * sw.TPS;
-/** How long the finished counter is left to be looked at, top buns and all. */
-const LOOK_MS = 1_500;
-const WORD: Readonly<Record<sw.Prize, string>> = { press: 'Press', giant: 'Giant', rush: 'Rush' };
-const LAST = sw.COOKS.length - 1;
-const cookName = (rung: number): string => sw.COOKS[Math.max(0, Math.min(LAST, rung))] as string;
 const SEATS = [0, 1] as const;
-
-/** What a sandwich says when something happens to it. */
-export function saidOf({ t, n }: sw.Fx): string {
-  switch (t) {
-    case 'clean': return n > 1 ? `${n} in a row` : 'Dead center';
-    case 'soaked': return 'Soaked up';
-    case 'earned': return 'Prize!';
-    case 'squash': return 'Squashed';
-    case 'giant': return 'Giant!';
-    case 'rush': return 'Rush! Clean counts 2';
-    case 'miss': return 'Missed';
-    case 'slip': return 'Slipped!';
-    case 'splat': return 'Greased!';
-    case 'blocked': return 'Blocked';
-    case 'fell': return 'Timber!';
-    default: return '';
-  }
-}
-
-const note = (from: number, at: number, lasts: number, wave: OscillatorType, gain: number, to?: number): Note => ({ from, at, for: lasts, wave, gain, ...(to === undefined ? {} : { to }) });
-/** A run climbs a scale: each clean drop in a row is a step higher. */
-const SCALE = [440, 494, 554, 659, 740, 880, 988, 1109, 1319, 1480, 1760];
-function soundsOf({ t, n }: sw.Fx): readonly Note[] {
-  switch (t) {
-    case 'clean': {
-      const f = SCALE[Math.min(SCALE.length, n) - 1] ?? 440;
-      return [note(f, 0, 0.1, 'triangle', 0.1), note(f * 1.5, 0.06, 0.16, 'triangle', 0.08), note(110, 0, 0.08, 'sine', 0.12, 60)];
-    }
-    case 'land': return [note(150, 0, 0.09, 'triangle', 0.12, 60)];
-    case 'squash': return [note(90, 0, 0.25, 'sine', 0.2, 40), note(1200, 0.1, 0.3, 'sawtooth', 0.012, 500)];
-    case 'earned': case 'giant': case 'rush': return [523, 659, 784, 1047].map((f, i) => note(f, i * 0.07, 0.14, 'triangle', 0.08));
-    case 'miss': return [note(240, 0, 0.22, 'triangle', 0.08, 80)];
-    case 'slip': case 'splat': return [note(700, 0, 0.2, 'sawtooth', 0.035, 120)];
-    case 'fell': return [0, 1, 2, 3].map((i) => note(190 - i * 30, i * 0.07, 0.12, 'triangle', 0.1, 50));
-    case 'blocked': return [note(700, 0, 0.12, 'square', 0.03, 500)];
-    case 'throw': return [note(300, 0, 0.2, 'triangle', 0.06, 900)];
-    default: return [];
-  }
-}
 
 interface Shown {
   readonly phase: RunPhase;
@@ -83,36 +38,6 @@ interface Shown {
   /** Layers on each sandwich at the bell, and the longest run of clean drops. */
   readonly counts: readonly [number, number];
   readonly run: number;
-}
-
-/** How a finished run stands against the best before it, in words: what the next one has to do. */
-export function nearOf(score: number, before: number | null): string {
-  if (before === null) return 'Your first one';
-  if (score > before) return `New best, by ${score - before}`;
-  return score === before ? 'Your best, again' : `${before - score} short of your best`;
-}
-
-/** Two computers stacking against each other, for the counter behind the lobby. It starts over when it ends. */
-function attract(): (now: number) => sw.State {
-  let seed = 7;
-  let state = sw.start(seed, 3, true);
-  let last: number | null = null;
-  let owed = 0;
-  let rest = 0;
-  return (now) => {
-    // A tab left in the background comes back to where it was, not to a minute of catching up.
-    owed += last === null ? 0 : Math.min(100, Math.max(0, now - last));
-    last = now;
-    for (; owed >= 1000 / sw.TPS; owed -= 1000 / sw.TPS) {
-      if (!sw.over(state)) sw.step(state);
-      else if ((rest += 1) > 3 * sw.TPS) {
-        seed += 1;
-        rest = 0;
-        state = sw.start(seed, 3, true);
-      }
-    }
-    return state;
-  };
 }
 
 /** The month's sandwich: a layer for each cook beaten. */
@@ -190,16 +115,15 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
       const word = saidOf(fx);
       if (el && word) {
         el.textContent = word;
-        el.dataset['tone'] = fx.t === 'miss' || fx.t === 'slip' || fx.t === 'fell' || fx.t === 'splat' ? 'bad' : 'good';
+        el.dataset['tone'] = badNews(fx) ? 'bad' : 'good';
         el.getAnimations().forEach((a) => a.cancel());
         el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none', offset: 0.12 }, { opacity: 1, transform: 'none', offset: 0.8 }, { opacity: 0, transform: 'none' }], { duration: 1_100 });
       }
       const notes = soundsOf(fx);
-      playNotes(mine ? notes : notes.map((one) => ({ ...one, gain: one.gain * 0.27 })));
+      playNotes(mine ? notes : faint(notes));
       if (!mine) return;
-      if (fx.t === 'clean') buzz('tap');
-      else if (fx.t === 'earned' || fx.t === 'squash') buzz('right');
-      else if (fx.t === 'splat' || fx.t === 'slip' || fx.t === 'fell') buzz('wrong');
+      const felt = feltOf(fx);
+      if (felt) buzz(felt);
     };
   });
 
@@ -229,7 +153,7 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
     let was: RunPhase = 'idle';
     const solo: Solo<sw.State> = new Solo(sw.RULES, {
       counts: () => counts.current,
-      rung: () => Math.min(LAST, climbedRef.current),
+      rung: () => Math.min(sw.RUNGS - 1, climbedRef.current),
       onChange: () => {
         const s = solo.state;
         const ended = solo.phase === 'over' && was !== 'over';
@@ -294,6 +218,7 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
         passed = false;
         bell = 0;
         write(clockRef.current, '');
+        if (!teach && run.special) big(sw.SPECIALS[run.special].name);
       }
       for (const i of SEATS) {
         const n = sw.count(run.sides[i]);
@@ -313,13 +238,13 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
       if (sw.over(run) && !bell) {
         bell = now;
         big('Time');
-        playNotes([note(440, 0, 0.2, 'triangle', 0.12), note(330, 0.22, 0.35, 'triangle', 0.12)]);
+        playNotes(BELL);
       }
       // What came of it waits until the two sandwiches have been looked at.
       mark(stageRef.current, 'bell', !bell ? '' : now - bell < LOOK_MS ? 'ringing' : 'rung');
       const dock = dockRef.current;
       if (dock) {
-        const { has, need } = sw.toPrize(me.streak);
+        const { has, need } = sw.toPrize(me);
         mark(dock, 'grease', String(me.grease));
         mark(dock, 'prize', me.prizes ? 'yes' : 'no');
         mark(dock, 'run', `${has}/${need}`);
@@ -389,18 +314,19 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
   const play = (): void => (first.due ? teach() : start());
 
   const beaten = mode === 'scored' ? (home.data?.rung ?? 0) : climbed;
-  const up = Math.min(LAST, beaten);
   const facing = lesson ? 0 : (d?.rung ?? 0);
   const result = !lesson && (phase === 'over' || phase === 'sending');
   const [mine, theirs] = d?.counts ?? [0, 0];
-  const won = mine > theirs;
-  const next = d ? (won ? (d.rung < LAST ? `${cookName(d.rung + 1)} is next` : 'You beat the whole truck') : `${theirs - mine + 1} more beats ${cookName(d.rung)}`) : '';
+  const end = d ? verdictOf({ ...d, sending: phase === 'sending' }) : null;
+  const won = end?.how === 'won';
+  const month = monthOf(beaten);
+  const special = mode === 'practice' || mode === 'scored' ? todays(home.data?.day ?? dayHere()) : null;
 
   return (
     <div className="fat" style={roomStyle('sandwich')} {...(live ? { 'data-live': '' } : {})}>
       <title>Fat Sandwich · Afterclass</title>
       <p className="ac-sr" role="status">
-        {result ? `${won ? 'You win' : mine === theirs ? 'Dead even' : 'You lose'}, ${mine} to ${theirs}. ${next}.` : ''}
+        {result && end ? `${end.title}, ${mine} to ${theirs}. ${end.next}.` : ''}
       </p>
       <div className="fat-stage" ref={stageRef}>
         <div className="fat-view" data-teach="counter" data-look={live ? undefined : 'live'}>
@@ -472,26 +398,33 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
           <>
             <div className="fat-title">
               <h1>Fat Sandwich</h1>
-              <p>Stack it higher than the cook.</p>
+              {special ? (
+                <p className="fat-special">
+                  Today: {special.name}
+                  <small>{special.line}</small>
+                </p>
+              ) : (
+                <p>Stack it higher than the cook.</p>
+              )}
             </div>
             {mode === 'practice' || mode === 'scored' ? <ReplayKey title="How to play" onReplay={teach} /> : null}
           </>
         )}
 
-        {result && d ? (
-          <div className="fat-over" data-result={won ? 'won' : mine === theirs ? 'even' : 'lost'}>
-            <p className="fat-verdict">{won ? 'You win' : mine === theirs ? 'Dead even' : 'Lost lunch'}</p>
+        {result && d && end ? (
+          <div className="fat-over" data-result={end.how}>
+            <p className="fat-verdict">{end.title}</p>
             <p className="fat-score">
               {mine}
               <small>to {theirs}</small>
             </p>
             {/* One line each, always there, so nothing under them moves when the answer lands. */}
-            <p className="fat-near">{d.practice ? 'Practice. It counts nowhere.' : d.done ? nearOf(d.done.score, d.done.before) : phase === 'sending' ? 'Counting the layers…' : d.problem}</p>
+            <p className="fat-near">{end.near}</p>
             <p className="fat-place">{d.done?.place ? `${ordinal(d.done.place)} of ${d.done.of.toLocaleString('en-US')} today` : ''}</p>
             <div className="fat-next">
               <Built beaten={won ? Math.max(beaten, d.rung + 1) : beaten} />
               <p>
-                <b>{next}</b>
+                <b>{end.next}</b>
                 <small>Best run: {d.run} clean</small>
               </p>
             </div>
@@ -502,7 +435,7 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
             ) : null}
             <div className="fat-keys">
               <button type="button" className={d.unsent ? 'ac-btn ac-btn--quiet' : 'ac-btn'} disabled={phase === 'sending'} onClick={start}>
-                {won && d.rung < LAST ? 'Next cook' : 'Again'}
+                {end.key}
               </button>
               <button type="button" className="ac-btn ac-btn--quiet" disabled={phase === 'sending'} onClick={() => soloRef.current?.leave()}>
                 Done
@@ -536,8 +469,8 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
               <section className="fat-month" aria-label="This month">
                 <Built beaten={beaten} />
                 <div>
-                  <h2>{beaten > LAST ? 'You beat them all' : `Beat ${cookName(up)}`}</h2>
-                  <p>{beaten > LAST ? 'New cooks next month.' : `${beaten} of ${sw.COOKS.length} cooks beaten this month`}</p>
+                  <h2>{month.title}</h2>
+                  <p>{month.line}</p>
                 </div>
               </section>
               {mode === 'scored' && home.data ? (

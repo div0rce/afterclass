@@ -7,7 +7,7 @@
 // A game never writes a line of its own, so a card can only say what a stored number says (ADR-0015).
 import { gpaText, type PlayerCard } from '../platform/index.js';
 import { SPOTS, gotIn, isItem } from '../house/index.js';
-import { COOKS } from '../sandwich/cooks.js';
+import { cookName } from '../sandwich/cooks.js';
 
 /**
  * What the reader is asked to do.
@@ -234,7 +234,7 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
   },
   sandwich: {
     beat: {
-      base: (c) => `@${c.owner.handle} ${c.play['beaten'] === true ? `beat ${COOKS[Number(c.play['cook'])] ?? 'the cook'} with` : 'stacked'} ${many(c.facts.score ?? 0, 'layer', 'layers')}.`,
+      base: (c) => `@${c.owner.handle} ${c.play['beaten'] === true ? `beat ${Number.isInteger(c.play['cook']) ? cookName(c.play['cook'] as number) : 'the cook'} with` : 'stacked'} ${many(c.facts.score ?? 0, 'layer', 'layers')}.`,
       key: 'Beat it', poster: 'Stack',
     },
   },

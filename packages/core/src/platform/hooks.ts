@@ -102,6 +102,7 @@ export const FIXED_HOOKS = {
   invite: { ...PLAY, does: 'Tickets for a friend who joins and plays', personal: false, prize: 'cosmetic', proof: `${API}invites.integration.test.ts` },
   drop: { ...PLAY, does: 'A limited item to scan at a place, with the stock that is left', personal: false, prize: 'cosmetic', proof: `${API}drops.integration.test.ts` },
   ladder: { ...PLAY, does: 'Fat Sandwich’s cooks: beat one to meet the next, and start over each month', proof: `${API}runs.integration.test.ts` },
+  special: { ...PLAY, does: 'Fat Sandwich’s special: one rule that is different each day, for everybody', personal: false, proof: `${API}runs.integration.test.ts` },
   text: { ...PLAY, does: 'A text, only to a player who asked for texts', stop: 'setting', proof: `${API}texts.integration.test.ts` },
   release: { ...PLAY, does: 'An email when a new game is out', personal: false, stop: 'setting', proof: `${API}releases.integration.test.ts` },
   school: { ...PLAY, does: 'One email when a school somebody asked for opens', personal: false, stop: 'setting', proof: `${API}schools.integration.test.ts` },

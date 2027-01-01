@@ -11,7 +11,7 @@
 import { Box, Rot, Vec2, World, type Body } from 'planck';
 import { cooks, runs } from '@quad/core';
 
-const { COOKS } = cooks;
+const { COOKS, RUNGS, cookName } = cooks;
 const { roll } = runs;
 
 /** Ticks a second. Twice what other solo games run at: late in a run a clean drop is a window of a few hundredths. */
@@ -32,10 +32,70 @@ const MIX: readonly Food[] = ['steak', 'cheese', 'fries', 'sticks', 'egg', 'chic
 export const PRIZES = ['press', 'giant', 'rush'] as const;
 export type Prize = (typeof PRIZES)[number];
 
-export { COOKS };
+export { COOKS, RUNGS, cookName };
 /** How far one cook's hand is better than the last one's, and how much sooner it lets go. */
 const STEADIER = 1;
 const QUICKER = 0.1;
+/** What the cook on a rung is off by, and how long it waits: a tenth and a unit better each, then by less and less, and never perfect. */
+function hand(rung: number): { readonly late: number; readonly off: number } {
+  const last = COOKS.length - 1;
+  if (rung <= last) return { late: 1 - rung * QUICKER, off: T.cookError - rung * STEADIER };
+  const more = (rung - last) / (rung - last + 6);
+  return { late: (1 - last * QUICKER) * (1 - more / 2), off: (T.cookError - last * STEADIER) * (1 - more) };
+}
+
+// ---- The special of the day ------------------------------------------------------------------------
+
+/**
+ * One rule is different each day, for everybody and for the cook too (ADR-0063 §2). It is the whole game's rule that
+ * day, so today's board compares like with like. None asks for a new control, and none moves what a run comes to by
+ * much, so a best from one day still means something on the next (sandwich-rules.test.ts holds them to that).
+ */
+export const SPECIALS = {
+  grease: { name: 'Double grease', line: 'Every clean drop earns two' },
+  prizes: { name: 'Prize day', line: 'Two clean in a row wins one' },
+  giants: { name: 'Giant hour', line: 'Every tenth one is a giant burger' },
+  thin: { name: 'Thin stuff', line: 'Nothing but the flat fillings' },
+  tall: { name: 'Big fillings', line: 'Nothing but the tall ones. Watch the lean.' },
+  lunch: { name: 'Lunch rush', line: 'The rope starts out fast' },
+  steady: { name: 'Steady hands', line: 'A long run never gets harder to hit' },
+  slick: { name: 'Slippery', line: 'Everything slides more than usual' },
+} as const;
+export type Special = keyof typeof SPECIALS;
+const DECK = Object.keys(SPECIALS) as Special[];
+/** What each one puts in place of the usual numbers. */
+const FILLS: Readonly<Partial<Record<Special, readonly Food[]>>> = { thin: ['cheese', 'lettuce', 'tomato', 'egg'], tall: ['steak', 'chicken', 'sticks', 'fries'] };
+const GIANT_EVERY = 10;
+const SLICK = 0.4;
+const LUNCH = { speed: 3, speedEnd: 3.8 };
+
+/** Days since March 1 of the year 0, counted without a clock. Null for anything that is not a day. */
+function daysOf(day: string): number | null {
+  const [, y, m, d] = (/^(\d{4})-(\d{2})-(\d{2})$/.exec(day) ?? []).map(Number);
+  if (!y || !m || !d || m > 12 || d > 31) return null;
+  const year = m > 2 ? y : y - 1;
+  return year * 365 + Math.floor(year / 4) - Math.floor(year / 100) + Math.floor(year / 400) + Math.floor((153 * (m > 2 ? m - 3 : m + 9) + 2) / 5) + d;
+}
+/** The deck of one round of days: shuffled, each special once. */
+function dealt(round: number): Special[] {
+  const dice = { dice: (round * 0x9e3779b1) >>> 0 };
+  const deck = [...DECK];
+  for (let i = deck.length - 1; i > 0; i -= 1) {
+    const j = roll(dice, i + 1);
+    [deck[i], deck[j]] = [deck[j] as Special, deck[i] as Special];
+  }
+  return deck;
+}
+/** The special of a campus day (`2027-01-31`). All of them come round before one comes back, and never the same two days running. */
+export function specialOf(day: string): Special | null {
+  const days = daysOf(day);
+  if (days === null) return null;
+  const [round, at] = [Math.floor(days / DECK.length), days % DECK.length];
+  const deck = dealt(round);
+  // A deck that opens with yesterday's special opens with its second instead. Its last is never touched, so yesterday's is as it was dealt.
+  if (deck[0] === dealt(round - 1).at(-1)) [deck[0], deck[1]] = [deck[1] as Special, deck[0] as Special];
+  return deck[at] as Special;
+}
 
 /** How far over the sandwich the next layer waits. */
 const HANG = 50;
@@ -68,6 +128,10 @@ export interface Falling { readonly k: Food; readonly flat: number; readonly gre
 export interface Hanging { readonly k: Food; readonly n: number; ph: number; x: number; y: number; v: number; drop: boolean; age: number; readonly wait: number; readonly err: number }
 export interface Side {
   readonly cook: boolean;
+  /** The rule of the day, the same on both sides. */
+  readonly special: Special | null;
+  /** How many foods have come on the rope. */
+  served: number;
   readonly world: World;
   stack: Layer[];
   fall: Falling[];
@@ -93,6 +157,7 @@ export interface State extends runs.Dice {
   /** Seconds left. */
   left: number;
   readonly rung: number;
+  readonly special: Special | null;
   readonly sides: readonly [Side, Side];
   blobs: { readonly from: Seat; t: number }[];
   fx: Fx[];
@@ -114,8 +179,8 @@ export const height = (s: Side): number => s.stack.reduce((y, l) => Math.max(y, 
 /** Layers, the bottom slice left out. */
 export const count = (s: Side): number => s.stack.reduce((n, l) => n + l.n, 0);
 /** How many of the clean ones it takes to the next prize a run has so far. */
-export function toPrize(streak: number): { readonly has: number; readonly need: number } {
-  let [has, need]: [number, number] = [streak, T.prizeEvery];
+export function toPrize({ streak, special }: Pick<Side, 'streak' | 'special'>): { readonly has: number; readonly need: number } {
+  let [has, need]: [number, number] = [streak, special === 'prizes' ? T.prizeEvery - 1 : T.prizeEvery];
   while (has > need) {
     has -= need;
     need += 1;
@@ -125,13 +190,14 @@ export function toPrize(streak: number): { readonly has: number; readonly need: 
 /** How near the middle counts as clean. A longer run asks for more. */
 export function cleanFor(s: Side): number {
   let c: number = T.clean;
-  for (let i = 0; i < s.streak && c > T.cleanLeast; i += 1) c *= 0.88;
+  for (let i = 0; s.special !== 'steady' && i < s.streak && c > T.cleanLeast; i += 1) c *= 0.88;
   return Math.max(T.cleanLeast, c) * (s.rush > 0 ? T.rushClean : 1) * (topOf(s).k === 'burger' ? 2 : 1);
 }
 /** How fast the rope swings: quicker as the clock runs down, and for a longer run. */
 export function speedFor(g: State, s: Side): number {
   const k = 1 - Math.max(0, g.left) / T.round;
-  return (T.speed + (T.speedEnd - T.speed) * k * k) * Math.min(T.streakSpeedMost, 1 + T.streakSpeed * s.streak);
+  const { speed, speedEnd } = s.special === 'lunch' ? LUNCH : T;
+  return (speed + (speedEnd - speed) * k * k) * Math.min(T.streakSpeedMost, 1 + T.streakSpeed * s.streak);
 }
 
 /** How near tipping a sandwich is at its worst joint, and which way: 1 is about to go. */
@@ -154,10 +220,12 @@ function say(g: State, seat: Seat, t: Fx['t'], n = 0, x = topOf(g.sides[seat]).x
   if (g.fx.length > 40) g.fx.shift();
 }
 
-function shape(b: Body, l: Layer): void {
+const firm = (s: Side): number => (s.special === 'slick' ? SLICK : 0.85);
+
+function shape(s: Side, b: Body, l: Layer): void {
   const old = b.getFixtureList();
   if (old) b.destroyFixture(old);
-  b.createFixture({ shape: new Box((wide(l) / 2 - 0.5) * M, (tall(l) / 2) * M), density: l.k === 'burger' ? 1.4 : 1, friction: 0.85, restitution: 0 });
+  b.createFixture({ shape: new Box((wide(l) / 2 - 0.5) * M, (tall(l) / 2) * M), density: l.k === 'burger' ? 1.4 : 1, friction: firm(s), restitution: 0 });
 }
 
 /** A layer joins the sandwich, its bottom at `y`, still moving down at `v`. */
@@ -165,7 +233,7 @@ function add(g: State, s: Side, k: Food, x: number, y: number, v: number, n: num
   const l: Layer = { k, n, x, y, a: 0, flat: 1, greased: false, held: 0, at: g.at, body: null };
   s.stack.push(l);
   const body = s.world.createBody({ type: k === 'bottom' ? 'static' : 'dynamic', position: new Vec2(x * M, (y + tall(l) / 2) * M), angularDamping: 1.2, linearDamping: 0.05 });
-  shape(body, l);
+  shape(s, body, l);
   l.body = body;
   if (v) body.setLinearVelocity(new Vec2(0, -v * M));
   return l;
@@ -173,21 +241,25 @@ function add(g: State, s: Side, k: Food, x: number, y: number, v: number, n: num
 
 /** The next food. `was` is one still on the rope that this one takes the place of, mid-swing. */
 function next(g: State, s: Side, was?: Hanging): void {
+  const mix = (s.special && FILLS[s.special]) ?? MIX;
+  if (!was) s.served += 1;
+  const giant = s.giant || (s.special === 'giants' && !was && s.served % GIANT_EVERY === 0 ? T.giant : 0);
   let k: Food;
-  if (s.giant) k = 'burger';
+  if (giant) k = 'burger';
   else
-    do k = MIX[Math.floor(some(g) * MIX.length)] as Food;
+    do k = mix[Math.floor(some(g) * mix.length)] as Food;
     while (s.stack.length > 0 && topOf(s).k === k);
   const ph = some(g) < 0.5 ? -1.57 : 1.57;
-  const wait = between(g, 0.45, 1) * (1 - g.rung * QUICKER);
-  const err = ((some(g) + some(g) + some(g) - 1.5) / 0.87) * (T.cookError - g.rung * STEADIER);
-  s.cur = { k, n: s.giant || 1, ph: was?.ph ?? ph, x: was?.x ?? 0, y: was?.y ?? 0, v: 0, drop: false, age: was?.age ?? 0, wait, err };
+  const { late, off } = hand(g.rung);
+  const wait = between(g, 0.45, 1) * late;
+  const err = ((some(g) + some(g) + some(g) - 1.5) / 0.87) * off;
+  s.cur = { k, n: giant || 1, ph: was?.ph ?? ph, x: was?.x ?? 0, y: was?.y ?? 0, v: 0, drop: false, age: was?.age ?? 0, wait, err };
   s.giant = 0;
 }
 
 function makeSide(g: State, cook: boolean): Side {
   const s: Side = {
-    cook, world: new World({ gravity: new Vec2(0, -52) }), stack: [], fall: [], cur: undefined as unknown as Hanging,
+    cook, special: g.special, served: 0, world: new World({ gravity: new Vec2(0, -52) }), stack: [], fall: [], cur: undefined as unknown as Hanging,
     grease: 0, prizes: 0, streak: 0, best: 0, rush: 0, giant: 0, pause: 0, pan: 0, press: null, throwIn: 2, think: 0,
   };
   add(g, s, 'bottom', 0, 0, 0, 0);
@@ -196,8 +268,8 @@ function makeSide(g: State, cook: boolean): Side {
 }
 
 /** `both`: the computer stacks the two of them, for the counter behind the lobby. */
-export function start(seed: number, rung = 0, both = false): State {
-  const g: State = { dice: seed >>> 0, at: 0, left: T.round, rung: Math.max(0, Math.min(COOKS.length - 1, rung)), sides: [] as unknown as [Side, Side], blobs: [], fx: [], holds: 0 };
+export function start(seed: number, rung = 0, both = false, special: Special | null = null): State {
+  const g: State = { dice: seed >>> 0, at: 0, left: T.round, rung: Math.max(0, Math.min(RUNGS - 1, rung)), special, sides: [] as unknown as [Side, Side], blobs: [], fx: [], holds: 0 };
   const sides = g.sides as unknown as Side[];
   sides.push(makeSide(g, both));
   sides.push(makeSide(g, true));
@@ -300,7 +372,7 @@ function pressing(g: State, seat: Seat): void {
     l.a = a * (1 - k);
     l.y = y;
     if (l.body) {
-      shape(l.body, l);
+      shape(s, l.body, l);
       l.body.setTransform(new Vec2(l.x * M, (y + tall(l) / 2) * M), l.a);
     }
     y += tall(l);
@@ -335,7 +407,7 @@ function land(g: State, seat: Seat): void {
     top.greased = false;
     if (clean) {
       say(g, seat, 'soaked');
-      grip(top, 0.85);
+      grip(top, firm(s));
     } else {
       grip(l, 0.004);
       l.body?.setLinearVelocity(new Vec2(way * 3.2, -2));
@@ -346,9 +418,9 @@ function land(g: State, seat: Seat): void {
   if (clean) {
     s.streak += 1;
     s.best = Math.max(s.best, s.streak);
-    if (s.grease < T.maxGrease) s.grease += 1;
+    s.grease = Math.min(T.maxGrease, s.grease + (s.special === 'grease' ? 2 : 1));
     say(g, seat, 'clean', s.streak, l.x, l.y);
-    const run = toPrize(s.streak);
+    const run = toPrize(s);
     if (run.has === run.need && s.prizes < T.keep) {
       s.prizes += 1;
       say(g, seat, 'earned');
@@ -496,11 +568,12 @@ export const RULES: runs.RunRules<State> = {
   id: 'sandwich',
   version: 1,
   tps: TPS,
-  rungs: COOKS.length,
+  rungs: RUNGS,
+  daily: true,
   maxTicks: (T.round + 1) * TPS,
   // A drop takes a third of a second from rope to bread, and each one earns at most one throw and a third of a prize.
   maxTouches: T.round * 3 * 3,
-  start: (seed, rung) => start(seed, rung),
+  start: (seed, rung, day) => start(seed, rung, false, day === undefined ? null : specialOf(day)),
   isTouch, touch, step, over,
   score: (g) => count(g.sides[0]),
   cleared: beaten,
@@ -520,8 +593,8 @@ export function bot(g: State, sloppy = 4): readonly number[] | null {
   return abs(c.x - aim) < 0.6 + speedFor(g, s) * T.swing * DT * 0.5 ? DROP : null;
 }
 /** A whole run by that player, as the log it would send. */
-export function botRun(seed: number, rung = 0, sloppy = 4): { readonly log: runs.Log; readonly state: State } {
-  const g = start(seed, rung);
+export function botRun(seed: number, rung = 0, sloppy = 4, special: Special | null = null): { readonly log: runs.Log; readonly state: State } {
+  const g = start(seed, rung, false, special);
   const log: runs.Touch[] = [];
   for (let tick = 0; !over(g); tick += 1) {
     const did = bot(g, sloppy);

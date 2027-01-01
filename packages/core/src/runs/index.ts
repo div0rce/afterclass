@@ -23,11 +23,13 @@ export interface RunRules<S> {
   readonly tps?: number;
   /** A game with a ladder (docs/RUNS.md §8): how many rungs it has. The server says which one a run is played on. */
   readonly rungs?: number;
+  /** One rule changes each day (docs/RUNS.md §9): `start` is told the campus day. */
+  readonly daily?: true;
   /** No run lasts longer than this. */
   readonly maxTicks: number;
   /** More touches than a person makes in the longest run. */
   readonly maxTouches: number;
-  start(seed: number, rung?: number): S;
+  start(seed: number, rung?: number, day?: string): S;
   /** Whether these numbers (the tick left off) are a touch of this game at all. */
   isTouch(nums: readonly number[]): boolean;
   /** The player did this now. False when the moment does not allow it: nothing changed, and a page leaves it out of its log. */
@@ -85,8 +87,8 @@ export interface Replayed<S> {
 const SLICE = 150;
 
 /** Play a log from its seed, a slice at a time. */
-function* replaying<S>(rules: RunRules<S>, seed: number, log: Log, until: number, rung: number): Generator<undefined, Replayed<S>> {
-  const state = rules.start(seed, rung);
+function* replaying<S>(rules: RunRules<S>, seed: number, log: Log, until: number, rung: number, day?: string): Generator<undefined, Replayed<S>> {
+  const state = rules.start(seed, rung, day);
   let i = 0;
   let tick = 0;
   for (; tick < until && !rules.over(state); tick += 1) {
@@ -105,8 +107,8 @@ function atOnce<R>(work: Generator<undefined, R>): R {
 }
 
 /** Play a log from its seed. `until`: stop after this many ticks, for a run that was left. */
-export function replay<S>(rules: RunRules<S>, seed: number, log: Log, until = rules.maxTicks, rung = 0): Replayed<S> {
-  return atOnce(replaying(rules, seed, log, until, rung));
+export function replay<S>(rules: RunRules<S>, seed: number, log: Log, until = rules.maxTicks, rung = 0, day?: string): Replayed<S> {
+  return atOnce(replaying(rules, seed, log, until, rung, day));
 }
 
 /** A phone's clock and the server's disagree a little, and a page can open a run a moment before the answer lands. */
@@ -116,7 +118,7 @@ export const DEAL_MS = 30 * 60_000;
 
 export type Refusal = 'early' | 'late' | 'log' | 'version' | 'unfinished';
 
-interface Dealt { readonly seed: number; readonly version: number; readonly beganMs: number; readonly rung?: number | null }
+interface Dealt { readonly seed: number; readonly version: number; readonly beganMs: number; readonly rung?: number | null; readonly day?: string }
 export type Judged<S> = { readonly score: number; readonly ticks: number; readonly log: Log; readonly state: S } | { readonly refused: Refusal };
 
 function* judging<S>(rules: RunRules<S>, run: Dealt, raw: unknown, nowMs: number): Generator<undefined, Judged<S>> {
@@ -125,7 +127,7 @@ function* judging<S>(rules: RunRules<S>, run: Dealt, raw: unknown, nowMs: number
   if (took > DEAL_MS) return { refused: 'late' };
   const log = readLog(rules, raw);
   if (!log) return { refused: 'log' };
-  const out = yield* replaying(rules, run.seed, log, rules.maxTicks, run.rung ?? 0);
+  const out = yield* replaying(rules, run.seed, log, rules.maxTicks, run.rung ?? 0, run.day);
   if (!out.finished) return { refused: 'unfinished' };
   // Nobody plays a run faster than it runs.
   if (took + EARLY_MS < (out.ticks * 1000) / tpsOf(rules)) return { refused: 'early' };
@@ -170,6 +172,8 @@ export interface RunHome {
   readonly top: readonly RunRow[];
   /** In a game with a ladder: how many of its rungs the reader has beaten this month. Their next run is on the one after, or on the last. */
   readonly rung?: number;
+  /** In a game with a rule of the day: the campus day it is, which names the rule. */
+  readonly day?: string;
   /** The campus's color and its own words (bus letters), for the drawing. */
   readonly color: string | null;
   readonly words: CampusWords | null;
@@ -180,6 +184,8 @@ export interface RunDeal {
   readonly version: number;
   /** In a game with a ladder: the rung this run is played on, from 0. */
   readonly rung?: number;
+  /** In a game with a rule of the day: the campus day the run was dealt on. */
+  readonly day?: string;
 }
 export interface RunDone {
   readonly score: number;

@@ -143,7 +143,7 @@ describe('grease', () => {
 
 describe('a prize', () => {
   it('comes at three in a row, then four more, then five', () => {
-    expect([1, 2, 3, 4, 7, 8, 12].map((n) => Object.values(sw.toPrize(n)).join('/'))).toEqual(['1/3', '2/3', '3/3', '1/4', '4/4', '1/5', '5/5']);
+    expect([1, 2, 3, 4, 7, 8, 12].map((n) => Object.values(sw.toPrize({ streak: n, special: null })).join('/'))).toEqual(['1/3', '2/3', '3/3', '1/4', '4/4', '1/5', '5/5']);
     const s = quiet();
     stack(s, 2);
     expect([me(s).prizes, sw.touch(s, sw.useOf('press'))]).toEqual([0, false]);
@@ -213,6 +213,17 @@ describe('the cooks', () => {
     expect(first).toBeLessThan(15);
     expect(last).toBeGreaterThan(first + 5);
   });
+  it('never run out: past the last one, the same cook comes back a little better', () => {
+    expect([0, 6, 7, 8].map(sw.cookName)).toEqual(['First Shift', 'The Owner', 'The Owner 2', 'The Owner 3']);
+    const waits = [6, 7, 8, 20, sw.RUNGS - 1].map((rung) => sw.start(9, rung).sides[1].cur).map((c) => [c.wait, abs(c.err)]);
+    for (const [i, [wait, err]] of waits.entries()) {
+      if (i === 0) continue;
+      expect(wait).toBeLessThan((waits[i - 1] as number[])[0] as number);
+      expect(err).toBeLessThan((waits[i - 1] as number[])[1] as number);
+      expect(wait, 'a person can still keep up').toBeGreaterThan(0.08);
+      expect(err, 'never perfect').toBeGreaterThan(0);
+    }
+  });
   it('are beaten by more layers, not by as many', () => {
     const s = quiet();
     stack(s, 2);
@@ -220,6 +231,94 @@ describe('the cooks', () => {
     Object.assign(theirs, { stack: me(s).stack });
     expect(sw.beaten(s)).toBe(false);
     expect(sw.RULES.cleared?.(s)).toBe(false);
+  });
+});
+
+describe('the special of the day', () => {
+  const NAMES = Object.keys(sw.SPECIALS) as sw.Special[];
+  const days = (n: number): string[] => Array.from({ length: n }, (_, i) => new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10));
+  const special = (what: sw.Special | null): sw.State => {
+    const s = sw.start(5, 0, false, what);
+    s.sides[1].throwIn = 1e9;
+    return s;
+  };
+
+  it('is the same for everybody, never twice running, and every one comes round', () => {
+    const all = days(800).map(sw.specialOf);
+    for (const [i, one] of all.entries()) expect(one, days(800)[i]).not.toBe(all[i - 1]);
+    // Anyone who plays for two weeks has met them all, wherever they started.
+    for (let i = 0; i + 15 <= all.length; i += 1) expect(new Set(all.slice(i, i + 15)).size).toBe(NAMES.length);
+    expect(new Set(Array.from({ length: 50 }, (_, i) => all.slice(i * 8, i * 8 + 8).join())).size, 'not a timetable').toBeGreaterThan(40);
+    for (const bad of ['', '2027-1-1', '2027-13-01', 'today']) expect(sw.specialOf(bad)).toBeNull();
+  });
+  it('is what the server replays a run by, and a run without a day is a plain one', () => {
+    for (const day of days(8)) {
+      const what = sw.specialOf(day);
+      expect(sw.RULES.start(7, 0, day)).toMatchObject({ special: what, sides: [{ special: what }, { special: what }] });
+    }
+    expect(sw.RULES.start(7, 0).special).toBeNull();
+    const day = days(8).find((d) => sw.specialOf(d) === 'giants') as string;
+    const { log, state } = sw.botRun(99, 1, 2, 'giants');
+    const sent = { seed: 99, version: sw.RULES.version, beganMs: 0, rung: 1 };
+    expect(runs.judge(sw.RULES, { ...sent, day }, log, 60_000)).toMatchObject({ score: sw.count(state.sides[0]) });
+  });
+  it('changes one thing each, as its line says', () => {
+    const grease = special('grease');
+    drop(grease, 0);
+    expect(me(grease).grease).toBe(2);
+
+    const prizes = special('prizes');
+    stack(prizes, 2);
+    expect(me(prizes).prizes).toBe(1);
+    expect(sw.toPrize({ streak: 3, special: 'prizes' })).toEqual({ has: 1, need: 3 });
+
+    const giants = special('giants');
+    const seen: string[] = [me(giants).cur.k];
+    for (let i = 0; i < 20; i += 1) {
+      drop(giants, 0);
+      seen.push(me(giants).cur.k);
+    }
+    expect(seen.flatMap((k, i) => (k === 'burger' ? [i + 1] : []))).toEqual([10, 20]);
+
+    const foods = (what: sw.Special): string[] => {
+      const s = special(what);
+      stack(s, 30);
+      return [...new Set(me(s).stack.slice(1).map((l) => l.k))].sort();
+    };
+    expect(foods('thin')).toEqual(['cheese', 'egg', 'lettuce', 'tomato']);
+    expect(foods('tall')).toEqual(['chicken', 'fries', 'steak', 'sticks']);
+
+    const [plain, lunch] = [special(null), special('lunch')];
+    expect(sw.speedFor(lunch, me(lunch))).toBeGreaterThan(sw.speedFor(plain, me(plain)) * 1.2);
+
+    const steady = special('steady');
+    me(steady).streak = 20;
+    expect(sw.cleanFor(me(steady))).toBe(sw.T.clean);
+
+    const grip = (s: sw.State): number => me(s).stack[0]?.body?.getFixtureList()?.getFriction() ?? 0;
+    expect(grip(special('slick'))).toBeLessThan(grip(plain) * 0.6);
+  });
+  it('leaves a run worth about what it is on any other day, so the best still means something', () => {
+    const cooks = (what: sw.Special | null): number => {
+      let sum = 0;
+      for (let seed = 1; seed <= 12; seed += 1) {
+        const s = sw.start((seed * 2654435761) >>> 0, 3, true, what);
+        while (!sw.over(s)) sw.step(s);
+        sum += sw.count(s.sides[0]) + sw.count(s.sides[1]);
+      }
+      return sum / 24;
+    };
+    for (const what of [null, ...NAMES]) {
+      const layers = cooks(what);
+      expect(layers, `${what ?? 'a plain day'}: ${layers} layers`).toBeGreaterThan(10);
+      expect(layers, `${what ?? 'a plain day'}: ${layers} layers`).toBeLessThan(21);
+    }
+  }, 60_000);
+  it('says itself in a few words', () => {
+    for (const { name, line } of Object.values(sw.SPECIALS)) {
+      expect(name.length, name).toBeLessThanOrEqual(13);
+      expect(line.split(' ').length, line).toBeLessThanOrEqual(9);
+    }
   });
 });
 

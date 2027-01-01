@@ -75,6 +75,14 @@ No tickets are paid for a score, and a result never leads to a shop.
 
 A game can have rungs to climb (ADR-0063): its rules name how many (`rungs`), `start(seed, rung)` sets one up, and `cleared(state)` says whether a finished run beat it. Fat Sandwich has one.
 
-- **The server deals the rung** with the seed: one past the highest this player has beaten in the game this campus month. With all of them beaten, the last one is dealt again. No route takes a rung from a page.
+- **The server deals the rung** with the seed: one past the highest this player has beaten in the game this campus month. With all of them beaten, the last one is dealt again (Fat Sandwich has more than a month has room for, so nobody gets there). No route takes a rung from a page.
 - **The server decides the win**, from the same replay that gives the score, and keeps both on the run (`rung`, `cleared`).
 - `RunHome.rung` is how many are beaten this month and `RunDeal.rung` the one this run is on. A game without a ladder has neither.
+
+## 9. A rule of the day
+
+A game can play by one different rule each day (`daily: true` in its rules): `start(seed, rung, day)` is told the campus day and sets the rule up from it, so there is nothing to schedule and nothing to store.
+
+- **The day is the one the run was dealt on.** `RunDeal.day` names it, and the server works it out again from `began_at` when it judges the run, so a run over midnight is scored by the rule it was played under.
+- `RunHome.day` lets the lobby say the rule before a run. A visitor's practice uses the day on their own phone.
+- **The seed is never shared.** Every run is dealt its own: with one seed for a whole day, one player's log would score the same for anybody who sent it.

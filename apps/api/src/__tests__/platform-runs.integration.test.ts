@@ -203,16 +203,17 @@ describe('solo runs', () => {
 
   it('climb a ladder one cook at a time, decided by the server, and start over each month', async () => {
     /** A seed on which a careful player beats this cook, or on which one who does nothing does not. */
+    const special = sandwich.specialOf('2026-11-04');
     const seedFor = (rung: number): number => {
-      for (let seed = 1; ; seed += 1) if (sandwich.beaten(sandwich.botRun(seed, rung, 0).state)) return seed;
+      for (let seed = 1; ; seed += 1) if (sandwich.beaten(sandwich.botRun(seed, rung, 0, special).state)) return seed;
     };
     /** Deal, play it well or not at all, and send it. */
     const stack = async (rung: number, well: boolean): Promise<runs.RunDone> => {
       const { body: run } = await deal(ana, 'sandwich');
-      expect(run.rung, 'the cook dealt').toBe(rung);
+      expect(run, 'the cook and the day dealt').toMatchObject({ rung, day: '2026-11-04' });
       const seed = well ? seedFor(rung) : 1;
       await prisma.soloRun.update({ where: { id: run.id }, data: { seed } });
-      const log = well ? sandwich.botRun(seed, rung, 0).log : [];
+      const log = well ? sandwich.botRun(seed, rung, 0, special).log : [];
       world.clock.now += Math.ceil((sandwich.RULES.maxTicks * 1000) / sandwich.TPS);
       const out = await send(ana, run.id, log, 'sandwich');
       expect(out.status).toBe(200);
@@ -221,6 +222,8 @@ describe('solo runs', () => {
     const at = async (): Promise<number | undefined> => (await home(ana, 'sandwich')).body.rung;
 
     expect((await home(ana)).body, 'a game without a ladder says nothing of one').not.toHaveProperty('rung');
+    expect((await home(ana, 'sandwich')).body.day, 'which names the special').toBe('2026-11-04');
+    expect((await home(ana)).body, 'and a game without one names no day').not.toHaveProperty('day');
     expect(await at()).toBe(0);
     // Doing nothing beats nobody, and the same cook is dealt again.
     expect(await stack(0, false)).toMatchObject({ score: 0 });
@@ -235,8 +238,16 @@ describe('solo runs', () => {
     const last = sandwich.COOKS.length - 1;
     await prisma.soloRun.updateMany({ where: { game: 'sandwich', rung: 1 }, data: { rung: last } });
     expect(await at()).toBe(last + 1);
-    // With every cook beaten, the last one stays to be beaten again.
-    expect((await deal(ana, 'sandwich')).body.rung).toBe(last);
+    // With every cook beaten, the last one wants a rematch, and another.
+    expect((await deal(ana, 'sandwich')).body.rung).toBe(last + 1);
+    // A run is judged by the special of the day it was dealt on, also when it ends after midnight.
+    world.clock.now = Date.parse('2026-11-05T04:59:50Z');
+    const late = (await deal(ana, 'sandwich')).body;
+    expect(late.day).toBe('2026-11-04');
+    const { log, state } = sandwich.botRun(late.seed, late.rung, 2, special);
+    world.clock.now += 50_000;
+    expect((await send(ana, late.id, log, 'sandwich')).body.score).toBe(sandwich.count(state.sides[0]));
+    expect((await home(ana, 'sandwich')).body.day).toBe('2026-11-05');
     world.clock.now = Date.parse('2026-12-01T17:00:00Z');
     expect(await at()).toBe(0);
     expect((await home(ana, 'sandwich')).body.best, 'the best stays').toBeGreaterThanOrEqual(first.score);

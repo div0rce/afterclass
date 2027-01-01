@@ -39,15 +39,38 @@ Three clean drops in a row win a prize, then four more, then five. The player pi
 
 ## 4. The cooks
 
-Seven, in `cooks.ts`. Each lets go a tenth sooner than the one before and aims closer to the middle. More layers than the cook at the bell beats them; as many does not.
+Seven by name, in `cooks.ts`. Each lets go a tenth sooner than the one before and aims closer to the middle. More layers than the cook at the bell beats them; as many does not.
+
+**They do not run out.** Whoever beats The Owner meets The Owner 2, then 3, each quicker and steadier by a smaller step than the last, never perfect, for more rounds than a month has room for.
 
 Beating one opens the next. The server decides both: which cook a run is against is dealt with its seed, and whether they were beaten is read off the server's own replay (`RUNS.md` §8). On the first of the campus month everybody starts again at the first cook. The best score stays. Why a ladder, and why it gives no advantage in play: ADR-0063.
 
-What brings a player back, in `HOOKS.md` as `fixed.ladder`:
+### The special of the day
+
+One rule is different each day, for the player and the cook alike (`SPECIALS`). The lobby says it under the game's name, and it is called out as a run begins. There is nothing more to press, and nothing of it stays on the screen.
+
+| Special | What changes |
+|---|---|
+| Double grease | Every clean drop earns two |
+| Prize day | The first prize takes two clean drops in a row, not three, then three, then four |
+| Giant hour | Every tenth food is a giant burger |
+| Thin stuff | Only cheese, lettuce, tomato and egg |
+| Big fillings | Only steak, chicken, mozzarella sticks and fries: taller, so it tips sooner |
+| Lunch rush | The rope starts at 3, not 2.4 |
+| Steady hands | A run of clean drops no longer narrows the window |
+| Slippery | Less than half the grip between layers |
+
+- **It is the whole game's rule that day,** not a second mode. So there is as much to do after one round of it as on any day, and everybody on today's board played by the same rule.
+- **Nobody has to invent or schedule one.** The campus day picks it (`specialOf`): the eight are shuffled, each comes once before any comes back, and never the same two days running. Adding one is a line in `SPECIALS`, what it changes, and its test.
+- **None moves what a run comes to by much,** so a best from one day means something on the next. The test fails for one that does.
+
+### Reasons to return
+
+In `HOOKS.md` as `fixed.ladder` and `fixed.special`:
 
 - **The next minute:** the result says how far off the best it was, and its big key is the next cook, or the same one again.
-- **Tomorrow:** today's board starts empty.
-- **This month:** seven cooks, and a sandwich in the lobby that grows one layer for each beaten.
+- **Tomorrow:** another special, and today's board starts empty.
+- **This month:** seven cooks and then The Owner again and again, and a sandwich in the lobby that grows one layer for each beaten.
 
 The feed card says who was beaten: "@ana beat Night Shift with 24 layers."
 
@@ -94,11 +117,17 @@ Keys, for a desktop: Space or the down arrow drops, G throws grease, 1 to 3 pick
 
 A visitor's runs are practice, against a ladder their own page keeps until it is closed.
 
-## 9. Tests
+## 9. In the iPhone app
+
+A Swift screen, `Sandwich.swift`: the lobby, the keys, the words, the sounds and the end of a run. The counter itself is this page's own code, packed into one file and run in the phone, because a run has to come to the same sandwich there as on the server ([IOS.md](IOS.md) §1n). After changing the rules, the lesson, the scene or the words of a round: `node scripts/ios/sandwich.mjs`.
+
+## 10. Tests
 
 - `apps/api/src/platform/sandwich-rules.test.ts`: every number above, the cooks from first to last, whole runs replayed to the same sandwich, old runs still scoring the same, and the patched engine.
 - `apps/api/src/__tests__/platform-runs.integration.test.ts`: the ladder from the first cook to past the last, the feed card, and the first of the month.
 - `apps/web/src/platform/sandwich.test.tsx`: the lobby a visitor, a student and a closed game get, what a result says, the faces, and the first play done step by step.
 - `apps/web/src/platform/sandwich-art.test.ts`: the sheet is what the shapes draw.
 - `scripts/e2e-sandwich.mjs`, walked by `scripts/e2e-platform.mjs`: the first play and then a run by thumb, a run by keyboard the server counts the same, and every screen from 320 wide to a desktop. It plays the same run beside the page, so the page is checked against the rules and not against itself.
+- `apps/web/src/platform/native-sandwich.test.ts`: what the app carries is what the code makes, and a whole run in it comes to the same sandwich, touch for touch. `apps/ios/Checks/SandwichChecks.swift` does it again on a Mac.
+- `apps/web/src/platform/first-play.test.ts`: the first play, start to finish, by somebody who does what each line says.
 - The look check photographs three steps of the first play and five moments of a run (`scripts/look/sandwich.mjs`), each the same to the tick.

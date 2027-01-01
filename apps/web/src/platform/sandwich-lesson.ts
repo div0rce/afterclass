@@ -16,7 +16,7 @@ const STEPS: readonly Step<S>[] = [
   { id: 'drop', say: 'Tap now to drop it', when: centered, until: dropped },
   { id: 'throw', say: 'Dead center earns grease. Throw it.', point: 'throw', when: (s) => mine(s).grease > 0 && s.sides[1].stack.length > 2 && !sw.topOf(s.sides[1]).held, until: (s) => mine(s).grease === 0 },
   { id: 'again', say: 'Dead center again. Tap.', when: centered, until: dropped },
-  { id: 'third', say: 'Three in a row wins a prize', when: (s) => (centered(s) && sw.toPrize(mine(s).streak).has === 2) || late(s), until: (s) => dropped(s) || late(s) },
+  { id: 'third', say: 'Three in a row wins a prize', when: (s) => (centered(s) && sw.toPrize(mine(s)).has === 2) || late(s), until: (s) => dropped(s) || late(s) },
   { id: 'prize', say: 'Pick your prize', point: 'prizes', when: (s) => mine(s).prizes > 0 || late(s), until: (s) => mine(s).prizes === 0 },
   { id: 'win', say: 'Most layers at the bell wins', ms: 2_400 },
 ];

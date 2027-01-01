@@ -31,6 +31,7 @@ Two principles:
 | **React** | **19.x** | 18.2 (Next 16 floor) | UI library for `apps/web` | ✅ |
 | **three.js** | **0.188** | 0.188 | The lawn in `apps/web`'s Squirrels (`docs/SQUIRRELS.md` §7) and the stop in Last Bus (`docs/LAST_BUS.md`) and the hall in Eyes Down (`docs/EYES_DOWN.md`); loaded by those three pages only | ✅ |
 | **planck** | **1.4.2** | 1.4.2 | The weight in Fat Sandwich (`docs/SANDWICH.md` §5), on the page and on the server. Pinned exactly and patched (`patches/`), because both have to get the same sum; MIT | ✅ |
+| **esbuild** | **0.28.2** | 0.28 | Packs Fat Sandwich's own code for the iPhone app (`scripts/ios/sandwich.mjs`, `docs/IOS.md` §1n). A tool for the repo only, pinned exactly so the packed file is the same wherever it is made; MIT | ✅ |
 | **Fastify** | **5.x** | 5.0 | `apps/api` HTTP + WS server | ✅ |
 | **Prisma** | **7.x** *(verified)* | 7.0 | ORM in `@quad/db` | confirm patch |
 | **PostgreSQL** | **17** (18 acceptable) | 16 | Primary datastore (events + projections) | ✅ |

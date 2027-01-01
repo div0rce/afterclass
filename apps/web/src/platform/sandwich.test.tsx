@@ -15,8 +15,9 @@ vi.mock('./api', () => ({
   },
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/sandwich', useRouter: () => ({ push: () => undefined }) }));
-import { SandwichRoom, nearOf, saidOf } from './sandwich';
+import { SandwichRoom } from './sandwich';
 import { DRILL, LESSON } from './sandwich-lesson';
+import { nearOf, saidOf, verdictOf } from './sandwich-round';
 import { faceOf } from './sandwich-scene';
 
 const home = (more: Partial<runs.RunHome> = {}): runs.RunHome => ({ open: true, best: 21, today: 18, rung: 2, color: '#cc0033', words: null, top: [], ...more });
@@ -38,10 +39,10 @@ describe('the lobby', () => {
     expect(html).toContain('2 of 7 cooks beaten this month');
     expect(html).not.toContain('href="/shop"');
   });
-  it('says when every cook is beaten, and when the next ones come', () => {
+  it('keeps going when every cook is beaten: the last one wants a rematch', () => {
     state.home = home({ rung: sw.COOKS.length });
-    expect(draw()).toContain('You beat them all');
-    expect(draw()).toContain('New cooks next month.');
+    expect(draw()).toContain('Beat The Owner 2');
+    expect(draw()).toContain('The Owner wants a rematch.');
   });
   it('lets a visitor play, tells them it is practice and asks the server nothing about runs', () => {
     state.player = null;
@@ -49,6 +50,16 @@ describe('the lobby', () => {
     expect(state.asked).not.toContain('/api/v1/runs/sandwich');
     expect(html).toContain('This is practice.');
     expect(html).toContain(`Beat ${sw.COOKS[0]}`);
+  });
+  it("says the special of the campus's day, and a visitor's of their own, but not before it is known which", () => {
+    state.home = home({ day: '2027-01-08' });
+    const { name, line } = sw.SPECIALS[sw.specialOf('2027-01-08') as sw.Special];
+    expect(draw()).toContain(`Today: ${name}<small>${line}</small>`);
+    state.home = undefined as never;
+    expect(draw()).toContain('Stack it higher than the cook.');
+    state.player = null;
+    expect(draw()).toContain('Today: ');
+    expect(draw(false)).not.toContain('Today: ');
   });
   it('is shut, with a way back, until the game is on', () => {
     const shut = draw(false);
@@ -66,6 +77,13 @@ describe('a result', () => {
     expect(nearOf(18, 20)).toBe('2 short of your best');
     expect(nearOf(20, 20)).toBe('Your best, again');
     expect(nearOf(23, 20)).toBe('New best, by 3');
+  });
+  it('names who is next, or how many more it takes', () => {
+    const run = { practice: true, done: null, sending: false, problem: '' };
+    expect(verdictOf({ ...run, counts: [20, 14], rung: 0 })).toMatchObject({ how: 'won', next: `${sw.COOKS[1]} is next`, key: 'Next cook' });
+    expect(verdictOf({ ...run, counts: [20, 14], rung: sw.COOKS.length - 1 })).toMatchObject({ next: 'The Owner wants a rematch', key: 'Rematch' });
+    expect(verdictOf({ ...run, counts: [14, 14], rung: 2 })).toMatchObject({ how: 'even', next: `1 more beats ${sw.COOKS[2]}`, key: 'Again' });
+    expect(verdictOf({ ...run, counts: [10, 14], rung: 2 })).toMatchObject({ how: 'lost', next: `5 more beats ${sw.COOKS[2]}` });
   });
 });
 

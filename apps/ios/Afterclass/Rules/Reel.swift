@@ -456,7 +456,10 @@ enum Sound: String, CaseIterable {
     }
 
     /// The sound as samples, one channel.
-    func samples(rate: Double) -> [Float] {
+    func samples(rate: Double) -> [Float] { Self.samples(notes, rate: rate) }
+
+    /// Any few notes as samples, one channel: a game's own sounds are made the same way.
+    static func samples(_ notes: [Note], rate: Double) -> [Float] {
         let length = notes.map { $0.at + $0.length }.max() ?? 0
         var out = [Float](repeating: 0, count: Int((length * rate).rounded(.up)) + 1)
         for note in notes {
@@ -468,7 +471,7 @@ enum Sound: String, CaseIterable {
                 let pitch = note.from + ((note.to ?? note.from) - note.from) * t / note.length
                 // Up in five thousandths of a second, then down to nothing: no click at either end.
                 let loud = t < 0.005 ? t / 0.005 : 1 - (t - 0.005) / (note.length - 0.005)
-                out[first + i] += Float(Self.wave(note.wave, turn) * note.gain * loud)
+                out[first + i] += Float(wave(note.wave, turn) * note.gain * loud)
                 turn = (turn + pitch / rate).truncatingRemainder(dividingBy: 1)
             }
         }

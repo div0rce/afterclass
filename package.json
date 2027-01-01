@@ -39,6 +39,7 @@
     "check:docs-index": "node scripts/check-docs-index.mjs"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "eslint": "^9.39.5",
     "playwright": "^1.65.2",
     "turbo": "^2.11.13",

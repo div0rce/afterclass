@@ -9,7 +9,8 @@
 // Or from tab to tab, the way a thumb does it on the bar, three seconds on each and longer where the bus still waits (`Ride.Stop`):
 //   … -rehearse-open /feed -rehearse-walk arcade,feed,room,feed -rehearse-after 8
 // `-rehearse-deal ask` (or live, lost, elsewhere) puts that screen of a shop's deal up over /you,
-// and `-rehearse-part mouth` goes on to a place inside a screen that no address leads to.
+// and `-rehearse-part mouth` goes on to a place inside a screen that no address leads to. Fat Sandwich has three
+// (`SandwichScreen`): teach (the first play), run (half way) and over (a run that was won).
 // Or on the world round a room, under a sky of the caller's own choosing:
 //   … -rehearse-world '{"hall":"<id>","sky":{"season":"winter","light":"night"},"back":false}'
 // Or with something open in the room (`RoomScreen`): pieces, paint, door, hold (a piece picked up), back (across the street)

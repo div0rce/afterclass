@@ -27,18 +27,18 @@ export async function deal(page, key, { counted = false, roll = 0.25, rung = 0 }
     await key.click();
     const dealt = await (await answer).json();
     await page.locator('.fat-dock').waitFor();
-    return beside(page, dealt.seed, dealt.rung);
+    return beside(page, dealt.seed, dealt.rung, dealt.day);
   }
   await page.evaluate((n) => { Object.assign(globalThis, { realRandom: Math.random }); Math.random = () => n; }, roll);
   await key.click();
   await page.locator('.fat-dock').waitFor();
   await page.evaluate(() => { Math.random = globalThis.realRandom; });
-  return beside(page, 1 + Math.floor(roll * (runs.SEED_MAX - 1)), rung);
+  return beside(page, 1 + Math.floor(roll * (runs.SEED_MAX - 1)), rung, await page.evaluate(() => new Date().toLocaleDateString('en-CA')));
 }
 
 /** A run kept in step with the one on the page. */
-function beside(page, seed, rung) {
-  const s = sw.start(seed, rung);
+function beside(page, seed, rung, day) {
+  const s = sw.RULES.start(seed, rung, day);
   let owed = 0;
   let first = true;
   async function frame(ms = LONG) {
@@ -203,6 +203,8 @@ export async function walkSandwich(t) {
     const { context, page } = await open(await playerContext.storageState());
     const run = await deal(page, page.getByRole('button', PLAY), { counted: true });
     check('the server deals the first cook of the month', run.state.rung === 0);
+    await run.frame();
+    check('and the special of the day, which the page says as the run begins', run.state.special !== null && (await text(page.locator('.fat-big'))) === sw.SPECIALS[run.state.special].name, await text(page.locator('.fat-big')));
     // The page's clock runs ahead of the server's, which would call this run too quick to be real. It was dealt long ago.
     await sql("UPDATE solo_runs SET began_at = began_at - interval '20 minutes' WHERE tenant_id = $1 AND game = 'sandwich' AND ended_at IS NULL", [TENANT]);
     await run.play(null, { keys: true });
@@ -217,6 +219,7 @@ export async function walkSandwich(t) {
     await page.getByRole('button', { name: 'Done' }).click();
     await page.locator('.fat-board').waitFor();
     check("the lobby has today's best, and the cooks beaten", (await text(page.locator('.fat-board li[data-you] strong'))) === String(score) && (await text(page.locator('.fat-month p'))).startsWith(`${home.rung} of ${sw.COOKS.length}`), await text(page.locator('.fat-month')));
+    check('and the special of the day', (await text(page.locator('.fat-special'))).includes(sw.SPECIALS[run.state.special].line), await text(page.locator('.fat-special')));
     await fits(page, 'the lobby');
     await shots(page, 'sandwich-board');
     await context.close();

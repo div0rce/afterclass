@@ -35,6 +35,7 @@ The first word of a name says what picks it: `next` is the homepage card (the br
 | `fixed.invite` | Tickets for a friend who joins and plays | No | No | Same as anyone | Pass it by |
 | `fixed.drop` | A limited item to scan at a place, with the stock that is left | No | No | Same as anyone | Pass it by |
 | `fixed.ladder` | Fat Sandwich’s cooks: beat one to meet the next, and start over each month | No | Yes | Same as anyone | Pass it by |
+| `fixed.special` | Fat Sandwich’s special: one rule that is different each day, for everybody | No | No | Same as anyone | Pass it by |
 | `fixed.text` | A text, only to a player who asked for texts | No | Yes | Same as anyone | Settings, or the link in it |
 | `fixed.release` | An email when a new game is out | No | No | Same as anyone | Settings, or the link in it |
 | `fixed.school` | One email when a school somebody asked for opens | No | No | Same as anyone | Settings, or the link in it |

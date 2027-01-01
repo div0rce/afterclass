@@ -18,6 +18,10 @@
 /* ---- The counter ------------------------------------------------------------------------------------- */
 
 .fat-stage {
+  /* Where the coach of the first play stands: in the sky, clear of the counts and of both sandwiches. */
+  --fp-top: 136px;
+  --fp-foot: auto;
+
   position: relative;
   display: flex;
   flex-direction: column;
@@ -74,6 +78,16 @@
   font-size: var(--fat-m);
   font-weight: 800;
   text-shadow: var(--fat-inked);
+}
+
+.fat-special {
+  color: var(--room);
+}
+
+.fat-special small {
+  display: block;
+  color: var(--paper);
+  font-size: var(--fat-m);
 }
 
 /* ---- The lobby --------------------------------------------------------------------------------------- */
@@ -365,6 +379,7 @@ html:has(.fat[data-live]) {
   margin-left: 4px;
 }
 
+.fat-dock[data-run$='/2'] .fat-run i:nth-child(-n + 2),
 .fat-dock[data-run$='/3'] .fat-run i:nth-child(-n + 3),
 .fat-dock[data-run$='/4'] .fat-run i:nth-child(-n + 4),
 .fat-dock[data-run$='/5'] .fat-run i:nth-child(-n + 5),

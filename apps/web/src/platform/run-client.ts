@@ -24,6 +24,15 @@ export interface RunOptions {
   readonly seed?: () => number;
   /** In a game with a ladder: the rung a practice run is on. The server names it for a run that counts. */
   readonly rung?: () => number;
+  /** In a game with a rule of the day: the day a practice run is played on. This phone's own when it is not given. */
+  readonly day?: () => string;
+  /** What to say when the server plays by newer rules than this copy of the game. */
+  readonly old?: string;
+}
+
+/** The day it is where the player is, as the server writes one. */
+export function dayHere(now = new Date()): string {
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
 
 export class Solo<S> {
@@ -71,6 +80,7 @@ export class Solo<S> {
     this.problem = '';
     this.unsent = false;
     let rung = this.opts.rung?.() ?? 0;
+    let day = this.opts.day?.() ?? dayHere();
     let seed = this.opts.seed?.() ?? 1 + Math.floor(Math.random() * (runs.SEED_MAX - 1));
     if (!this.practice) {
       this.phase = 'dealing';
@@ -79,16 +89,17 @@ export class Solo<S> {
       if (turn !== this.turn) return false;
       if (!data || data.version !== this.rules.version) {
         this.phase = 'idle';
-        this.problem = data ? 'The game was updated. Reload the page to play.' : message;
+        this.problem = data ? (this.opts.old ?? 'The game was updated. Reload the page to play.') : message;
         this.opts.onChange();
         return false;
       }
       this.id = data.id;
       seed = data.seed;
       rung = data.rung ?? 0;
+      day = data.day ?? day;
     }
     this.rung = rung;
-    this.state = this.rules.start(seed, rung);
+    this.state = this.rules.daily ? this.rules.start(seed, rung, day) : this.rules.start(seed, rung);
     this.log = [];
     this.ticks = 0;
     this.owed = 0;

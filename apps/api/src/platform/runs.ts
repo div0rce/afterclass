@@ -117,7 +117,7 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       const cards = await repo.accounts.cards(shown.map((r) => r.id));
       noStore(reply);
       return reply.send({
-        open: openFor(request, game, tenantId), best: best.ever, today: best.today, color: campus?.theme.primary ?? null, words: campus?.words ?? null, ...(rung === null ? {} : { rung }),
+        open: openFor(request, game, tenantId), best: best.ever, today: best.today, color: campus?.theme.primary ?? null, words: campus?.words ?? null, ...(rung === null ? {} : { rung }), ...((RUN_RULES[game] as Rules).daily ? { day } : {}),
         top: shown.flatMap((r) => {
           const card = cards.get(r.id);
           return card ? [{ place: r.rank, player: toCard({ ...card, displayName: null }), score: r.score, you: r.id === userId }] : [];
@@ -132,14 +132,17 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       if (!openFor(request, game, account.tenantId)) return fail(reply, request, 404, 'NOT_FOUND', "That game isn't open.");
       const shut = await refusedFor(game, account.userId);
       if (shut) return fail(reply, request, 403, 'FORBIDDEN', ADULTS_ONLY, { reason: shut });
-      const { version } = RUN_RULES[game] as Rules;
+      const { version, daily } = RUN_RULES[game] as Rules;
+      // One reading of the clock: the day the page is told is the one the run is judged by.
+      const now = platform.now();
+      const day = contracts.localDay(now, campusZone(account.tenantId));
       const seed = randomInt(1, rules.SEED_MAX);
-      // The next rung up. With all of them beaten, the last one stays to be beaten again.
-      const up = await rungOf(platform, game, account.userId, today(account.tenantId));
+      // The next rung up, or the last one again.
+      const up = await rungOf(platform, game, account.userId, day);
       const rung = up === null ? null : Math.min((RUN_RULES[game]?.rungs ?? 1) - 1, up);
-      const id = await repo.runs.deal({ tenantId: account.tenantId, userId: account.userId, game, seed, version, rung, now: platform.now() });
+      const id = await repo.runs.deal({ tenantId: account.tenantId, userId: account.userId, game, seed, version, rung, now });
       noStore(reply);
-      return reply.status(201).send({ id, seed, version, ...(rung === null ? {} : { rung }) } satisfies rules.RunDeal);
+      return reply.status(201).send({ id, seed, version, ...(rung === null ? {} : { rung }), ...(daily ? { day } : {}) } satisfies rules.RunDeal);
     });
 
     app.post('/api/v1/runs/:game/:id', sends, async (request, reply) => {
@@ -155,7 +158,7 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       if (run.finished) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
       const now = platform.now();
       const played = RUN_RULES[game] as Rules;
-      const judged = await rules.judgeGently(played, { seed: run.seed, version: run.version, beganMs: run.beganAt.getTime(), rung: run.rung }, body(request)['log'], now.getTime(), () => breathe());
+      const judged = await rules.judgeGently(played, { seed: run.seed, version: run.version, beganMs: run.beganAt.getTime(), rung: run.rung, ...(played.daily ? { day: contracts.localDay(run.beganAt, campusZone(tenantId)) } : {}) }, body(request)['log'], now.getTime(), () => breathe());
       if ('refused' in judged) return fail(reply, request, 422, 'VALIDATION_ERROR', REFUSED[judged.refused], { reason: judged.refused });
       const day = today(tenantId);
       const cleared = played.cleared?.(judged.state) ?? null;
