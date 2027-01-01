@@ -66,16 +66,18 @@ export interface ClubEvent {
   readonly yours: boolean;
 }
 
+const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /** The days of what's on, today first. `day` is a campus date. */
 export function byDay<T extends { readonly at: string }>(events: readonly T[], dayOf: (at: Date) => string, today: string): Array<{ day: string; events: T[] }> {
   const days = new Map<string, T[]>([[today, []]]);
-  for (const e of [...events].sort((a, b) => a.at.localeCompare(b.at))) {
+  for (const e of [...events].sort((a, b) => order(a.at, b.at))) {
     // One that began last night and is still on is today's.
     const day = dayOf(new Date(e.at));
     const key = day < today ? today : day;
     days.set(key, [...(days.get(key) ?? []), e]);
   }
-  return [...days].map(([day, list]) => ({ day, events: list })).sort((a, b) => a.day.localeCompare(b.day));
+  return [...days].map(([day, list]) => ({ day, events: list })).sort((a, b) => order(a.day, b.day));
 }
 
 /** A member is told of an event the day before it and on its day. */
@@ -112,7 +114,7 @@ export interface HallRow {
 }
 /** Halls in order, the small ones left out. Level halls share a place, and read by name. */
 export function hallBoard(rows: readonly HallRow[]): Array<HallRow & { readonly rank: number }> {
-  const shown = rows.filter((r) => r.players >= HALL_MIN).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  const shown = rows.filter((r) => r.players >= HALL_MIN).sort((a, b) => b.total - a.total || order(a.name, b.name));
   return shown.map((r) => ({ ...r, rank: 1 + shown.filter((o) => o.total > r.total).length }));
 }
 
