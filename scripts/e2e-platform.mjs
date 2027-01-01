@@ -55,6 +55,7 @@ import { postSignIn } from './e2e-sign-in.mjs';
 import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
 import { walkExam } from './e2e-exam.mjs';
 import { walkParty } from './e2e-party.mjs';
+import { walkPhones } from './e2e-phones.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
@@ -3171,6 +3172,8 @@ try {
 
   // ---- A party room and the game in it, on as many phones as it has players --------------------------------
   await walkParty({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, page, playerContext, staff, boss, errors });
+  // Pass It Back and Space Bus, on five phones.
+  await walkPhones({ browser, WEB, run, sql, go, check, text, until, signInQuietly, page, playerContext, staff, errors });
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.

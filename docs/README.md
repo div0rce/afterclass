@@ -55,6 +55,8 @@ The games and the player-facing systems around them.
 - [LAST_BUS.md](LAST_BUS.md): Last Bus (shove through the crowd before the doors shut: the first solo game)
 - [PARTY.md](PARTY.md): Party Rooms (several phones join one room by its code)
 - [KITCHEN.md](KITCHEN.md): Order Up (the first party room game: one kitchen, every phone a station)
+- [PASSBACK.md](PASSBACK.md): Pass It Back (the exam the room cheats on together, with secret roles)
+- [SPACEBUS.md](SPACEBUS.md): Space Bus (one sky, and every phone is a window on it)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
@@ -165,4 +167,5 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0047-head-to-head-games.md](adr/0047-head-to-head-games.md): ADR-0047: Head-to-Head Games: a Computer That Matches You and Says So, and No Fixed Results
 - [0048-solo-runs.md](adr/0048-solo-runs.md): ADR-0048: Solo Runs: the Server Plays the Run Again
 - [0051-party-rooms.md](adr/0051-party-rooms.md): ADR-0051: Party Rooms: Several Phones Join One Room by Its Code
+- [0052-passback-and-space-bus.md](adr/0052-passback-and-space-bus.md): ADR-0052: Pass It Back and Space Bus: Secrets on Phones in the Open, and One Sky over Many
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves

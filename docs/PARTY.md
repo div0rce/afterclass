@@ -52,7 +52,7 @@ Rooms sit behind their registry entry (`party` in `@quad/config` `GAMES`, cadenc
 3. **The server decides.** A move is checked by the game on the server; a refused move changes nothing. `view` decides what each player may see, so a secret never reaches a phone that should not hold it.
 4. A game ends by its own rules, or when the host stops it. Its results (username, score, place) stay in the lobby until the next game starts.
 5. A room game pays no tickets and has no entry price (ADR-0015).
-6. Shipped (`party.GAMES`): Order Up (`kitchen`, 2 to 8, [KITCHEN.md](KITCHEN.md)). The room's own tests play a test-only game (`apps/api/src/__tests__/party-game.ts`) through the real routes.
+6. Shipped (`party.GAMES`): Order Up (`kitchen`, 2 to 8, [KITCHEN.md](KITCHEN.md)), Pass It Back (`passback`, 4 to 8, [PASSBACK.md](PASSBACK.md)) and Space Bus (`spacebus`, 2 to 8, [SPACEBUS.md](SPACEBUS.md)). The room's own tests play a test-only game (`apps/api/src/__tests__/party-game.ts`) through the real routes.
 7. On the page a game is one line each in `SCREENS`, `GAME_NAMES` and, for an end of its own, `ENDINGS` (`party.tsx`). A game with an entry there shows its players itself; without one the lobby lists who came where. It is drawn in a frame that fills the phone (`.pty-play`): safe areas are kept clear, the bars behind it are hidden, and the screen stays awake where the browser allows it. The room lays one key over it, in a 52 px square top left: the code, sound, End game for the host, Leave.
 8. Between games there is one screen: how it went, the next game's key, the table. The game just played is offered again in one tap, after the others.
 

@@ -11,9 +11,13 @@ import * as character from '../character/index.js';
 import type { PlayerCard } from '../platform/index.js';
 
 import { kitchen } from './kitchen.js';
+import { passback } from './passback.js';
+import { spacebus } from './spacebus.js';
 
 export * from './table.js';
 export * as orderUp from './kitchen.js';
+export * as exam from './passback.js';
+export * as space from './spacebus.js';
 
 /** No vowels, so a code never spells a word; no letters that read as each other out loud. */
 export const CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
@@ -382,4 +386,6 @@ export type RoomFrame =
 /** The games rooms can play, each behind a switch of its own (docs/PARTY.md §6). A new one is one line here. */
 export const GAMES: GameTable = {
   kitchen: kitchen as PartyGame,
+  passback: passback as PartyGame,
+  spacebus: spacebus as PartyGame,
 };

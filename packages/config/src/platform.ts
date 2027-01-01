@@ -93,6 +93,8 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'party', slug: 'party', name: 'PREGAME', tagline: 'Every phone in the room. One game.', week: 0, cadence: 'open', path: '/party' },
   // What a party room plays. Each is switched on by its own id; it has no path, since a room is the only way in.
   { id: 'kitchen', slug: 'kitchen', name: 'ORDER UP', tagline: 'One kitchen. Every phone is a station.', week: 0, cadence: 'open' },
+  { id: 'passback', slug: 'passback', name: 'PASS IT BACK', tagline: 'The whole row is cheating.', week: 0, cadence: 'open' },
+  { id: 'spacebus', slug: 'spacebus', name: 'SPACE BUS', tagline: 'One sky. Every phone is a window.', week: 0, cadence: 'open' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */
