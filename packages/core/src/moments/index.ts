@@ -248,6 +248,9 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
     // "Got in with a pizza." "Caught on the stairs. 11 tries." Who had the door is never said.
     beat: { base: listBase, key: 'Try the door', poster: 'List' },
   },
+  deadline: {
+    beat: { base: (c) => `@${c.owner.handle} submitted at ${String(c.play['clock'] ?? '11:59:59')}. Nobody read it. ${many(c.facts.score ?? 0, 'point', 'points')}.`, key: 'Beat it', poster: 'Late' },
+  },
 };
 
 export const wordsOf = (game: string, type: MomentType): GameWords | null => GAMES[game]?.[type] ?? null;

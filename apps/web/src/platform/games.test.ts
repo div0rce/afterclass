@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
 import { valentineStatus } from '@quad/config/games';
-import { announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openArcade, openDuels, openRooms, readArcade, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
+import { adultCovers, announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openArcade, openDuels, openRooms, readArcade, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
 import { coverOf } from './covers';
 
@@ -617,5 +617,14 @@ describe('quick arcade games', () => {
   it('hold Eyes Down, off until its own switch is on', () => {
     expect(openArcade(on({ exam: { enabled: true } }))).toEqual([{ id: 'exam', name: 'EYES DOWN', tagline: "Cheat the exam. Don't get caught.", path: '/exam' }]);
     expect(coverOf('exam')?.Art).toBeDefined();
+  });
+
+  it('only for players who said 18 or over are on no public shelf, and are their own list', () => {
+    const e = on({ list: { enabled: true }, deadline: { enabled: true } });
+    const now = at('2026-12-15T12:00:00Z');
+    expect(openArcade(e).map((g) => g.id)).toEqual(['list']);
+    expect(JSON.stringify(arcade(lineup(loadGames(e), now, loadWeeks(e), [], openDuels(e), openArcade(e)), now, false))).not.toMatch(/deadline|drunk/i);
+    expect(adultCovers(e).map((c) => [c.cover, c.url])).toEqual([['deadline', '/deadline']]);
+    expect(adultCovers(on({ deadline: { enabled: false } }))).toEqual([]);
   });
 });

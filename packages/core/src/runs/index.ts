@@ -118,8 +118,12 @@ export interface RunRow {
   readonly score: number;
   readonly you: boolean;
 }
+/** Whether a player may play a game for adults (ADR-0050). `age`: they have not said. */
+export type Standing = 'player' | 'minor' | 'age';
 export interface RunHome {
   readonly open: boolean;
+  /** Only in a game for adults that is on, and only when the reader may not play it: nothing else is sent then. */
+  readonly standing?: Exclude<Standing, 'player'>;
   /** The reader's best, ever and today. Null until they finish one. */
   readonly best: number | null;
   readonly today: number | null;

@@ -70,6 +70,7 @@ import { createHouses, makeHouseRoutes } from './platform/house.js';
 import { createBlackout, makeBlackoutRoutes } from './platform/blackout.js';
 import { createDuels, makeDuelRoutes } from './platform/duel.js';
 import { makeRunRoutes, sweepRuns } from './platform/runs.js';
+import { makeAdultArcadeRoutes } from './platform/adults.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
 import { createGround, makeGroundRoutes } from './platform/ground.js';
 import { createValentine, makeValentineRoutes } from './platform/valentine.js';
@@ -392,6 +393,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeDailyRoutes(platform, dailyGame));
     // Head-to-head games (docs/DUELS.md): each behind its game registry entry. Live matches tick inside the
     // route plugin; the listener deletes old finished matches each hour.
+    await app.register(makeAdultArcadeRoutes(platform));
     await app.register(makeRunRoutes(platform, (who, game) => {
       if (contracts.isViewSurface(game)) sittings?.signal(who, { kind: 'did', surface: game, did: 'run.play' });
     }));

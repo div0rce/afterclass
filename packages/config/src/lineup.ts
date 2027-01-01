@@ -3,7 +3,7 @@
 // (GET /api/v1/arcade), so both read the season from this one place. Server-only, like the schedule.
 import { valentine, type platform } from '@quad/core';
 import { arcadeGameEnabled, dailyGameEnabled, duelGameEnabled, loadGames, loadWeeks, openGameEnabled, pairGameEnabled, valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from './games.js';
-import { GAMES, getGame, LATER_GAMES } from './platform.js';
+import { forAdults, GAMES, getGame, LATER_GAMES } from './platform.js';
 
 type Env = Record<string, string | undefined>;
 
@@ -91,9 +91,14 @@ export function openDuels(env: Env = process.env): readonly DuelGame[] {
 /** A quick game that is on, played on the platform itself at any hour. */
 export type QuickGame = DuelGame;
 
-/** The quick arcade games that are on, in the registry's order. */
+/** The quick arcade games that are on, in the registry's order. Games for adults are left out: these go to everyone, signed in or not. */
 export function openArcade(env: Env = process.env): readonly QuickGame[] {
-  return GAMES.flatMap(({ id, name, tagline, path }) => (path && arcadeGameEnabled(id, env) ? [{ id, name, tagline, path }] : []));
+  return GAMES.flatMap(({ id, name, tagline, path }) => (path && !forAdults(id) && arcadeGameEnabled(id, env) ? [{ id, name, tagline, path }] : []));
+}
+
+/** The covers of the games for adults that are on. Only ever sent to a player who may see them (ADR-0050). */
+export function adultCovers(env: Env = process.env): readonly platform.ArcadeCover[] {
+  return GAMES.flatMap(({ id, name, tagline, path }) => (path && forAdults(id) && arcadeGameEnabled(id, env) ? [cover({ kind: 'quick', game: { id, name, tagline, path } })] : []));
 }
 
 /**

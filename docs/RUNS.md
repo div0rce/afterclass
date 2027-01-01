@@ -1,6 +1,6 @@
 # Solo Runs
 
-A solo run is a game one player plays alone, in about a minute, for a score others can believe: play, see the score and today's place, go again. This doc covers what every such game shares; each game's own rules have a doc of their own. The first is Last Bus (`LAST_BUS.md`).
+A solo run is a game one player plays alone, in about a minute, for a score others can believe: play, see the score and today's place, go again. This doc covers what every such game shares; each game's own rules have a doc of their own. The first is Last Bus (`LAST_BUS.md`). Drunk Deadline (`DEADLINE.md`) is the second, and is dealt only to an account that has said 18 or over (ADR-0050).
 
 Each game stays behind its registry entry (`cadence: 'arcade'` in `packages/config/src/platform.ts`). The entry has no `enabled`, so a game is off until an operator turns it on in `AFTERCLASS_GAMES_FILE` (`{ "bus": { "enabled": true } }`). Off, its page says so and its routes refuse.
 
@@ -67,3 +67,4 @@ No tickets are paid for a score, and a result never leads to a shop.
 2. Add it to `GAMES` with `cadence: 'arcade'` and a `path`; to `RUN_RULES` in `apps/api/src/platform/runs.ts`; to `BOARDS` in `scores.ts` (`runBoard`); to `SURFACES`; and give it its words in `moments` and its place in `feed/words.ts`. The feed card is made from `RUN_RULES`.
 3. Build its page on `run-client.ts`, and its picture on `toon.ts` if it is drawn in three.js.
 4. Add it to `apps/api/src/__tests__/platform-runs.integration.test.ts`, to `scripts/e2e-games.json`, and to the look check.
+5. A game for adults also says `adults: true` in `GAMES`. That alone keeps it off the public arcade, the boards, the feed, profiles and the iPhone app for everybody who has not said 18 or over, and every route in §1 and §2 refuses them (ADR-0050). Its cover goes in `adult-covers.tsx`, not `covers.tsx`, and its page is a door that loads the game as a file of its own. It stays out of `e2e-games.json`: its own walk and its look flows turn it on while they run.

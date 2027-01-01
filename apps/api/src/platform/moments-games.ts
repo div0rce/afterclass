@@ -6,7 +6,7 @@
 //   quick  ghost    a player on a run of wins, met hand against hand in the card
 //   rps    replay   a bracket match from the point its winner was one round from out
 //   quad   turf     a ninth of the canvas one player holds; decided by what the reader paints
-//   bus        beat  a solo run's score (docs/RUNS.md); decided by the reader's next run
+//   bus, deadline  beat  a solo run's score (docs/RUNS.md); decided by the reader's next run
 //   exam       beat  the same, with a GPA as the score
 //   list   beat     how far a player got at a house; decided by the reader's next try at it
 //   squirrels  beat  the fries a player had left when they won; decided by the reader's next match
@@ -18,6 +18,7 @@ import type { Platform } from './platform.js';
 import { listOpen } from './house.js';
 import { dailyOpen } from './daily.js';
 import { duelOpen } from './duel.js';
+import { mayKnow } from './adults.js';
 import { RUN_RULES, runOpen } from './runs.js';
 import { daysOf, groundOpen } from './ground.js';
 import { beatOutcome, endMoments, factsOf, offerMoment, playOf, type MomentCtx, type MomentGame, type OpenTry } from './moments.js';
@@ -180,7 +181,7 @@ const squirrelsBeat: MomentGame = {
  */
 const soloBeat = (game: string): MomentGame => ({
   game, type: 'beat',
-  open: async ({ tenantId }) => runOpen(game, tenantId),
+  open: async ({ platform, tenantId, userId, inApp }) => runOpen(game, tenantId) && mayKnow(platform, game, { userId, inApp: inApp === true }),
   parse: () => ({}),
   judge: async () => ({ outcome: 'open' }),
   own: squirrelsBeat.own as NonNullable<MomentGame['own']>,

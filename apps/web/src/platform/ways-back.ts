@@ -39,6 +39,7 @@ const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
   ['/list', '/arcade'],
   // What's on is reached from the arcade too; it is the campus's page and not one of the player's own.
   ['/whats-on', '/arcade'],
+  ['/deadline', '/arcade'],
   // The Terms are where a player meets the content policy.
   ['/policy', '/terms'],
   // Pages a visitor reaches from outside (a shop's pitch, a link in a mail): the front door is behind them.

@@ -1,0 +1,4 @@
+# Drunk Deadline, for players who said they are 18 or over, and switched off: its own address is new, and the
+# privacy page says what a round keeps. Its doors, its lobby, a round and its cover are photographed with it on.
+/deadline
+/privacy

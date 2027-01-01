@@ -55,6 +55,7 @@ enum Surfaces {
         ("bus", ["bus"]),
         ("exam", ["exam"]),
         ("ground", ["ground"]),
+        ("deadline", ["deadline"]),
         ("valentine", ["valentine"]),
         ("party", ["party"]),
         ("schools", ["schools"]),

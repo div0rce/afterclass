@@ -39,6 +39,7 @@
 //   and leave without a reload (when rooms are on)
 //   Common Ground (when it is on): two students on a phone and a laptop, a day together, a loss and a new run
 //   (scripts/e2e-ground.mjs)
+//   Drunk Deadline, for players who said 18 or over: who is let in, a round by mouse, one by keyboard, one lost (scripts/e2e-deadline.mjs)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -67,6 +68,7 @@ import { walkGround } from './e2e-ground.mjs';
 import { walkHouses } from './e2e-house.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
 import { walkRide } from './e2e-valentine-ride.mjs';
+import { walkDeadline } from './e2e-deadline.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
@@ -3170,6 +3172,9 @@ try {
     await walkExam({ browser, WEB, TENANT, go, shots, check, text, sql, json, playerContext, sizes: SIZES, errors });
     await unfurls(playerContext, `${WEB}/exam`);
   }
+
+  // ---- Drunk Deadline: who is let in, a round by mouse, one by keyboard and one lost ------------------------
+  await walkDeadline({ browser, WEB, sql, go, shots, check, text, signInQuietly, errors, run });
 
   // ---- The shop deal calculator: the answer and the email follow the controls (docs/SPONSORS.md §8.3) -----
   {

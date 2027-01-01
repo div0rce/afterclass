@@ -16,7 +16,7 @@ describe('chalk addresses', () => {
       'signin', 'start', 'u', 'shop', 'locker', 'friends', 'guilds', 'scores', 'achievements', 'events', 'invite', 'ambassadors', 'plus', 'store', 'workshop',
       'market', 'settings', 'admin', 'notifications', 'schools', 'you', 'terms', 'privacy', 'partners', 'games', 'unsubscribe', 'avalanche', 'rps', 'squirrels', 'exam', 'list', 'whats-on', 'daily', 'd',
       'feed', 'arcade', 'room', 'canvas', 'archives', 'moderation', 'learn', 'policy', 'api', 'r', 't', 'mail', 'afterclass', 'profiles', 'onboarding',
-      'leaderboards', 'home', 'welcome', 'valentine',
+      'leaderboards', 'home', 'welcome', 'valentine', 'deadline',
     ]);
     const seen = new Set<string>();
     for (const tenant of TENANTS) {

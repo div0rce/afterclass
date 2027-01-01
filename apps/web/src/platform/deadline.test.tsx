@@ -1,0 +1,116 @@
+// Drunk Deadline's door and words (docs/DEADLINE.md §5, ADR-0050): who is let in, what each of the others is told,
+// what every line on the page says, and the cover only the player's own arcade gets.
+import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { deadline as dl, type platform, type runs } from '@quad/core';
+
+const state = vi.hoisted(() => ({ player: undefined as unknown, home: undefined as unknown, asked: [] as (string | null)[] }));
+vi.mock('./player', () => ({ usePlayer: () => ({ player: state.player, refresh: () => Promise.resolve() }) }));
+vi.mock('./api', () => ({
+  api: vi.fn(),
+  useApi: (path: string | null) => {
+    state.asked.push(path);
+    return { data: path ? state.home : undefined, error: '', reload: () => undefined };
+  },
+}));
+vi.mock('next/navigation', () => ({ usePathname: () => '/deadline', useRouter: () => ({ push: () => undefined }) }));
+import { DeadlineRoom } from './deadline';
+import { cueOf, whyLate } from './deadline-game';
+import { AdultCovers, AdultShelf } from './adult-covers';
+
+const GAME = /drunk|11:57|submit it/i;
+const DRINK = /\b(beers?|wine|vodka|shots?|booze|alcohol|drinks?|drinking|bottles?|party|parties|keg|cups?|hangover|tipsy|wasted)\b/i;
+const home = (more: Partial<runs.RunHome> = {}): runs.RunHome => ({ open: true, best: null, today: null, color: null, words: null, top: [], ...more });
+const draw = (open = true): string => renderToStaticMarkup(<DeadlineRoom open={open} />);
+
+beforeEach(() => {
+  state.player = { card: { handle: 'ana' }, details: { age: 'adult' } };
+  state.home = home();
+  state.asked = [];
+});
+
+describe('the door', () => {
+  it('asks a visitor to sign in and the server nothing', () => {
+    state.player = null;
+    const html = draw();
+    expect(html).toContain('18 and over');
+    expect(html).toContain('Sign in');
+    expect(html).not.toMatch(GAME);
+    expect(state.asked).not.toContain('/api/v1/runs/deadline');
+  });
+  it('asks an account that never said, with both answers', () => {
+    state.home = home({ open: false, standing: 'age' });
+    const html = draw();
+    expect(html).toContain('Are you 18 or older?');
+    expect(html).toMatch(/<button[^>]*>18 or older<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Under 18<\/button>/);
+    expect(html).not.toMatch(GAME);
+  });
+  it('turns away a player under 18, with a way on', () => {
+    state.home = home({ open: false, standing: 'minor' });
+    const html = draw();
+    expect(html).toContain('The rest of the arcade is yours.');
+    expect(html).toContain('href="/arcade"');
+    expect(html).not.toMatch(GAME);
+  });
+  it('says nothing is open while the game is off', () => {
+    for (const html of [draw(false), ((state.home = home({ open: false })), draw())]) {
+      expect(html).toContain('Nothing is open here yet.');
+      expect(html).not.toMatch(GAME);
+    }
+  });
+  it('keeps the game in a file of its own, asked for only once the player is in', () => {
+    const door = readFileSync(new URL('./deadline.tsx', import.meta.url), 'utf8');
+    expect(door).toContain("import('./deadline-game')");
+    expect(door).not.toMatch(/^import [^;]*from '\.\/deadline-(game|scene|cover)'/m);
+  });
+});
+
+describe('what a round says', () => {
+  const at = (more: Partial<dl.State>): dl.State => Object.assign(dl.start(7), more);
+
+  it('has one short line for every step', () => {
+    const said = (['lid', 'write', 'tabs', 'file', 'submit'] as const).map((step) => cueOf(at({ step })));
+    expect(said).toEqual(['Hold the corner down', 'Slap any eight keys', 'Find History 101', 'Drag the file into the box', 'Press Submit']);
+    expect(cueOf(at({ step: 'write', typed: 6 }))).toBe('2 more');
+    expect(cueOf(at({ step: 'write', asleep: true, nudges: 0 }))).toBe('Tap your head. Wake up');
+    expect(cueOf(at({ phase: 'email', caught: [] }))).toBe('Email the professor: grab five nice words');
+  });
+  it('says what got you, for every way to miss it', () => {
+    expect(whyLate(at({ step: 'lid' }))).toBe('The laptop never opened.');
+    expect(whyLate(at({ step: 'write', typed: 7 }))).toBe('You were 1 key short.');
+    expect(whyLate(at({ step: 'write', typed: 6 }))).toBe('You were 2 keys short.');
+    expect(whyLate(at({ step: 'tabs' }))).toBe('You never found the class page.');
+    expect(whyLate(at({ step: 'file' }))).toBe('The file never landed in the box.');
+    expect(whyLate(at({ step: 'submit' }))).toBe('You were one button away.');
+    expect(whyLate(at({ step: 'submit', faces: 4 }))).toBe('You slept on the keyboard 4 times.');
+  });
+  it('never names a drink, a bottle or a party, in what it says or what it draws', () => {
+    for (const file of ['deadline', 'deadline-game', 'deadline-scene', 'deadline-cover']) {
+      const source = readFileSync(new URL(`./${file}.tsx`.replace('scene.tsx', 'scene.ts'), import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''); // the comments say what it keeps out
+      expect(DRINK.exec(source)?.[0], file).toBeUndefined();
+    }
+    for (const word of dl.WORDS) expect(word.text).not.toMatch(DRINK);
+  });
+});
+
+describe('the cover', () => {
+  const shelf: platform.ArcadeAdultsResponse['shelf'] = [{ key: 'deadline', cover: 'deadline', name: 'DRUNK DEADLINE', tagline: 'It’s 11:57. Submit it.', when: 'Play anytime', url: '/deadline' }];
+
+  it('opens the game', () => {
+    const html = renderToStaticMarkup(<AdultShelf shelf={shelf} />);
+    expect(html).toContain('href="/deadline"');
+    expect(html).toContain('Play DRUNK DEADLINE');
+  });
+  it('is asked for only by a player who said 18 or over', () => {
+    state.home = { shelf };
+    for (const player of [null, { details: { age: null } }, { details: { age: 'minor' } }]) {
+      state.player = player;
+      expect(renderToStaticMarkup(<AdultCovers />)).toBe('');
+    }
+    expect(state.asked.filter(Boolean)).toEqual([]);
+    state.player = { details: { age: 'adult' } };
+    expect(renderToStaticMarkup(<AdultCovers />)).toContain('/deadline');
+  });
+});

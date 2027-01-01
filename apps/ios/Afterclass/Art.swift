@@ -98,6 +98,7 @@ enum Art {
         "policy": Room(label: "Content policy", icon: "shield", color: 0xF7F4EA, ink: 0x0B0D1C),
         "partners": Room(label: "Partners", icon: "flag", color: 0xFFB7A1, ink: 0x0B0D1C),
         "admin": Room(label: "Staff desk", icon: "shield", color: 0xF7F4EA, ink: 0x0B0D1C),
+        "deadline": Room(label: "18+", icon: "clock", color: 0xB8C4FF, ink: 0x0B0D1C),
         "account": Room(label: "Sign in", icon: "person", color: 0xFFD635, ink: 0x0B0D1C),
     ]
 

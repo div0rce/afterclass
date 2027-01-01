@@ -8,6 +8,7 @@ import type { domain, platform as contracts } from '@quad/core';
 import { getGame } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, cardsOf, fail, noStore, param, query, requireAccount, toCard } from './http.js';
+import { fromApp, unknownTo } from './adults.js';
 import { friendRequest } from './texts/messages.js';
 import { checkAchievements } from './achievements.js';
 
@@ -45,12 +46,13 @@ export function makeSocialRoutes(platform: Platform): FastifyPluginAsync {
       const cards = await repo.accounts.cards([
         ...view.friends.map((f) => f.userId), ...view.incoming.map((r) => r.userId), ...view.outgoing.map((r) => r.userId), ...view.blocked,
       ]);
+      const hidden = await unknownTo(platform, view.friends.flatMap((f) => (f.lastPlayed ? [f.lastPlayed.gameId] : [])), { userId: account.userId, inApp: fromApp(request) });
       const response: contracts.FriendsResponse = {
         friends: cardsOf(view.friends, cards).map((f) => ({
           card: f.card,
           since: f.at.toISOString(),
           // The day, not the minute: enough to say "played Quad today", not enough to track anyone.
-          ...(f.lastPlayed ? { lastPlayed: { gameId: f.lastPlayed.gameId, at: f.lastPlayed.at.toISOString().slice(0, 10) } } : {}),
+          ...(f.lastPlayed && !hidden.has(f.lastPlayed.gameId) ? { lastPlayed: { gameId: f.lastPlayed.gameId, at: f.lastPlayed.at.toISOString().slice(0, 10) } } : {}),
         })),
         incoming: cardsOf(view.incoming, cards).map((r) => ({ card: r.card, at: r.at.toISOString() })),
         outgoing: cardsOf(view.outgoing, cards).map((r) => ({ card: r.card, at: r.at.toISOString() })),
