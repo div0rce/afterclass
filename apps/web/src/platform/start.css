@@ -1,5 +1,5 @@
 /* apps/web — first run (first.tsx, docs/FRONTEND.md §9b). One frame the size of what can be seen: the
-   lounge fills the top, and the panel under it is as tall as the one thing to do. On a phone the way on is
+   scene fills the top, and the panel under it is as tall as the one thing to do. On a phone the way on is
    always the lowest thing, at the thumb. An on-screen keyboard pushes it all up instead of covering it
    (first-frame.ts), and takes away what nobody needs while they type.
    Loaded with first.tsx, after rooms.css. */
@@ -9,7 +9,6 @@ html:has(.st) {
 }
 
 .st {
-  --st-edge: color-mix(in srgb, var(--room) 62%, #0b0d1c);
 
   position: fixed;
   top: var(--st-y, 0);
@@ -29,7 +28,18 @@ html:has(.st) {
 .st-scene {
   position: relative;
   min-height: 0;
-  background: #3a2f9e;
+  background: #1b2350;
+}
+
+/* The opening: the scene is the whole window, and the key lies on it. */
+.st[data-full] .st-scene {
+  grid-area: 1 / 1 / -1 / -1;
+}
+
+.st[data-full] .st-panel {
+  grid-area: 2 / 1;
+  border: 0;
+  background: none;
 }
 
 /* ---- How far along ------------------------------------------------------------------------------------ */
@@ -49,12 +59,12 @@ html:has(.st) {
   flex: 1;
   height: 8px;
   border: 2px solid var(--ink);
-  background: #6d5fe0;
+  background: #f4f1e8;
 }
 
 .st-along .is-done,
 .st-along .is-here {
-  background: var(--room);
+  background: var(--st-red);
 }
 
 /* ---- The sticker with your name on it ------------------------------------------------------------------ */
@@ -83,7 +93,27 @@ html:has(.st) {
 
 /* ---- The panel ----------------------------------------------------------------------------------------- */
 
+/* The bus's own colors: its cream paint, ink, and the red it is known by. What is in the panel reads the same names it
+   has on the night of every other page, so a field, a switch or the phone form turns over with it. */
+.st {
+  --st-red: #d8203a;
+}
+
 .st-panel {
+  --room: var(--st-red);
+  --room-ink: #fff;
+  --st-edge: #8c1024;
+  --night: #f4f1e8;
+  --deck: #fff;
+  --deck-2: #e6dfcd;
+  --line: #0b0d1c;
+  --paper: #0b0d1c;
+  --dim: #565a75;
+  --good: #0f7a44;
+  --bad: #b3122b;
+
+  color: var(--paper);
+
   position: relative;
   z-index: 1;
   max-height: calc(var(--st-h, 100dvh) - 96px);
@@ -118,54 +148,14 @@ html:has(.st) {
   overflow-wrap: anywhere;
 }
 
-/* The opening's lines: one at a time, all in the same place, each the size of the longest. */
-.st-lines {
-  display: grid;
-}
-
-.st-line {
-  grid-area: 1 / 1;
-  visibility: hidden;
-}
-
-.st-line > span {
-  display: block;
-}
-
-.st-line[data-on] {
-  visibility: visible;
-}
-
-/* By what is in it and not by which screen is up: it keeps its size while it slides away. */
-.ac-app .st-title:has(> .st-lines) {
-  font-size: clamp(1.7rem, 9vw, 2.3rem);
-  line-height: 1.08;
-}
-
-/* Said to a screen reader in one go; seen only by whoever asked for less motion, in place of the lines. */
-.st-whole {
+/* What the opening says is drawn in the scene (first-scene.css); this is the same words for a screen reader. */
+.st[data-full] .st-title {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .st-whole {
-    position: static;
-    width: auto;
-    height: auto;
-    clip-path: none;
-    white-space: normal;
-    font-size: 0.72em;
-    line-height: 1.2;
-  }
-
-  .st-line {
-    display: none;
-  }
 }
 
 /* Focus is sent here when the screen changes; it is a place to start reading, not a control. */
@@ -219,7 +209,7 @@ html:has(.st) {
 .st-back {
   background: var(--deck-2);
   color: var(--paper);
-  box-shadow: 0 8px 0 #0f1330;
+  box-shadow: 0 8px 0 #b3aa92;
 }
 
 .st-back {
@@ -276,10 +266,20 @@ html:has(.st) {
   text-align: center;
 }
 
+/* Over the scene itself, where the floor is anything from brick to boards. */
+.st[data-full] .st-fine {
+  justify-self: center;
+  padding: 4px 12px 5px;
+  border-radius: 999px;
+  background: #0b0d1c;
+  color: #f4f1e8;
+}
+
 /* ---- Fields ------------------------------------------------------------------------------------------------ */
 
 .st-step .st-field {
   min-height: 56px;
+  background: var(--deck);
   font-size: 1.15rem;
 }
 
@@ -326,7 +326,7 @@ html:has(.st) {
 }
 
 .st-code:focus-within .st-boxes > span {
-  border-color: #46509e;
+  border-color: var(--dim);
 }
 
 .st-code:focus-within .st-boxes > [data-here] {
@@ -369,7 +369,7 @@ html:has(.st) {
 }
 
 .st-at input::placeholder {
-  color: #6f76a8;
+  color: #767a94;
 }
 
 .st-at:focus-within {
@@ -421,14 +421,15 @@ html:has(.st) {
   padding: 8px;
   border: 0;
   border-radius: 16px;
-  background: var(--paper);
-  box-shadow: 0 6px 0 #a7a493;
+  background: #3d5aa8;
+  box-shadow: 0 6px 0 #26396f;
   cursor: pointer;
 }
 
 .st-pick svg {
-  width: auto;
+  width: 100%;
   height: 76px;
+  image-rendering: pixelated;
 }
 
 .st-pick:hover {
@@ -437,7 +438,7 @@ html:has(.st) {
 
 .st-pick:active,
 .st-pick[aria-pressed='true'] {
-  box-shadow: 0 0 0 #a7a493;
+  box-shadow: 0 0 0 #26396f;
   translate: 0 6px;
 }
 
@@ -558,43 +559,6 @@ html:has(.st) {
   border-radius: 8px;
 }
 
-.st-age {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.st-age legend {
-  padding: 0;
-}
-
-.st-age-key {
-  display: grid;
-  place-items: center;
-  min-height: 56px;
-  padding: 8px;
-  border: 2px solid var(--line);
-  border-radius: 16px;
-  background: var(--deck);
-  font-weight: 800;
-  text-align: center;
-  cursor: pointer;
-}
-
-.st-age-key:has(input:checked) {
-  border-color: var(--room);
-  background: var(--deck-2);
-  box-shadow: inset 0 0 0 2px var(--room);
-}
-
-.st-age-key:has(input:focus-visible) {
-  outline: 3px solid var(--paper);
-  outline-offset: 3px;
-}
-
 /* ---- Left to right --------------------------------------------------------------------------------------------- */
 
 @media (prefers-reduced-motion: no-preference) {
@@ -640,9 +604,6 @@ html:has(.st) {
     animation: st-stick 180ms cubic-bezier(0.2, 1.5, 0.4, 1);
   }
 
-  .st-line[data-on] {
-    animation: st-line 240ms cubic-bezier(0.2, 0.9, 0.25, 1);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -680,14 +641,6 @@ html:has(.st) {
 @keyframes st-here {
   50% {
     opacity: 0.55;
-  }
-}
-
-/* Each line comes in from the right too. */
-@keyframes st-line {
-  from {
-    opacity: 0;
-    transform: translateX(40px);
   }
 }
 
@@ -733,7 +686,7 @@ html:has(.st) {
 
 /* ---- Smaller, and wider ------------------------------------------------------------------------------------------ */
 
-/* Little to see (a small phone, or a keyboard up): the panel gives its room to the lounge. */
+/* Little to see (a small phone, or a keyboard up): the panel gives its room to the scene. */
 @media (max-height: 700px) {
   .st-slide {
     gap: 10px;
@@ -749,8 +702,7 @@ html:has(.st) {
   }
 }
 
-/* The tallest panel leaves so little of the lounge there that the camera goes far back (lounge.css): the sticker with
-   it, or it would be over their faces. On the very smallest the line of steps gives way too. */
+/* The tallest panel leaves so little of the scene there that the sticker is smaller, or it would be over their faces. On the very smallest the line of steps gives way too. */
 @media (max-width: 859px) and (max-height: 700px) {
   .st[data-screen='class'] .st-tag {
     bottom: 4px;
@@ -766,7 +718,7 @@ html:has(.st) {
   }
 }
 
-/* A computer: the lounge on the left, the step beside it at reading height. */
+/* A computer: the scene on the left, the step beside it at reading height. */
 @media (min-width: 860px) {
   .st {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(400px, 34vw, 520px);
@@ -794,8 +746,17 @@ html:has(.st) {
     font-size: clamp(1.8rem, 2.6vw, 2.4rem);
   }
 
-  .ac-app .st-title:has(> .st-lines) {
-    font-size: clamp(2.2rem, 3.4vw, 3.2rem);
+  .st[data-full] .st-panel {
+    display: block;
+    grid-area: 1 / 1 / -1 / -1;
+    align-self: end;
+    justify-self: start;
+    width: min(460px, 100%);
+    margin-left: calc(6vw - 40px);
+  }
+
+  .st[data-full] .st-slide {
+    padding-top: 0;
   }
 
   .st-tag {

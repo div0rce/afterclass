@@ -48,7 +48,7 @@ export async function accountResponse(platform: Platform, account: domain.Accoun
     unread,
     referralCode: row.referralCode,
     ...(card.guild ? { guild: { slug: card.guild.slug, name: card.guild.name, role: card.guild.role, ...(card.guild.tag ? { tag: card.guild.tag } : {}) } } : {}),
-    details: { graduationYear: row.graduationYear, age: row.age, instagram: row.instagram },
+    details: { graduationYear: row.graduationYear, age: row.age, ageLine: row.ageLine, instagram: row.instagram },
     characterMade: row.characterMade,
     ...(platform.testSite ? { canStartOver: true as const } : {}),
   };
@@ -138,7 +138,7 @@ export function makeAccountRoutes(platform: Platform, sessions?: AccountSessions
         handle?: string; displayName?: string | null; bio?: string | null; profileVisibility?: string;
         friendRequestPolicy?: string; activityVisibility?: string; releaseEmail?: boolean;
         mail?: Partial<contracts.MailSwitches>;
-        graduationYear?: number; adult?: boolean; instagram?: string | null;
+        graduationYear?: number; adult?: boolean; ageLine?: true; instagram?: string | null;
         profileColor?: string | null; profileCard?: string | null;
       } = {};
 
@@ -162,6 +162,11 @@ export function makeAccountRoutes(platform: Platform, sessions?: AccountSessions
       if (input['adult'] !== undefined) {
         if (typeof input['adult'] !== 'boolean') return fail(reply, request, 422, 'VALIDATION_ERROR', 'adult is true or false.');
         patch.adult = input['adult'];
+      }
+      // Gone past the line that Afterclass is 18 and over. There is nothing to take back, so only `true` is an answer.
+      if (input['ageLine'] !== undefined) {
+        if (input['ageLine'] !== true) return fail(reply, request, 422, 'VALIDATION_ERROR', 'ageLine is true.');
+        patch.ageLine = true;
       }
       if (input['instagram'] !== undefined) {
         const handle = input['instagram'] === null || input['instagram'] === '' ? null : contracts.cleanInstagram(input['instagram']);

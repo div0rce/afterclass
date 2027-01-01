@@ -125,7 +125,8 @@ private struct SettingsList: View {
             guard let year = Int(key) else { return }
             save("year", ["graduationYear": .number(year)], "Saved.")
         }
-        pick("Age", mine.details.age, Self.ages) { save("age", ["adult": .flag($0 == "adult")], "Saved.") }
+        // Only somebody who said they are under 18 has an answer to change: everybody else is past the 18 and over line.
+        if mine.details.age == "minor" { pick("Age", mine.details.age, Self.ages) { save("age", ["adult": .flag($0 == "adult")], "Saved.") } }
     }
 
     private static let ages = [

@@ -37,7 +37,7 @@ export interface ArcadeResponse {
   readonly shelf: readonly ArcadeCover[];
 }
 
-/** GET /api/v1/arcade/adults: covers only a player who has said they are 18 or over is sent (ADR-0050). Empty for anyone else. */
+/** GET /api/v1/arcade/adults: covers only a player who counts as 18 or over is sent (ADR-0050). Empty for anyone else. */
 export interface ArcadeAdultsResponse {
   readonly shelf: readonly ArcadeCover[];
 }

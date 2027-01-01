@@ -135,7 +135,7 @@ async function signIn(handle, n) {
   if (account.handle !== handle) await who.must('PATCH', '/api/v1/account', { handle });
   if (!account.onboarded) {
     const first = await who.must('GET', '/api/v1/account/onboarding');
-    if (first.years?.length) await who.must('PATCH', '/api/v1/account', { graduationYear: first.years[n % first.years.length], adult: true });
+    if (first.years?.length) await who.must('PATCH', '/api/v1/account', { graduationYear: first.years[n % first.years.length], adult: true, ageLine: true });
     await who.must('POST', '/api/v1/account/onboarding/complete', {});
   }
   return who;

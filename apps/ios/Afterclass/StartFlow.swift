@@ -24,8 +24,6 @@ extension Start {
 
         /// Somebody has been through first run on this phone, so it opens on signing in, with no line of steps.
         let known: Bool
-        /// Whether the daily is on. The screen on the wall shows nothing that cannot be opened.
-        @Published private var daily = false
         /// On to the email, from the opening.
         @Published private var asked: Bool
         @Published var email = "" { didSet { if email != oldValue { problem = nil } } }
@@ -35,6 +33,8 @@ extension Start {
         @Published private var waiting: Bool
         /// The code was right. Its screen stays up, busy, until everything the next one needs is here.
         @Published private var entered = false
+        /// They signed in just now, past the line that Afterclass is 18 and over. It is not said twice in one sitting.
+        private(set) var told = false
 
         // With one.
 
@@ -42,7 +42,7 @@ extension Start {
         @Published var draft: String?
         @Published private var at: String?
         @Published private(set) var pieces: [String] = []
-        /// Each one gets a laugh out of everybody on the couch.
+        /// Each one gets a laugh out of everybody.
         @Published private(set) var cheer = 0
         @Published private(set) var done: Ended?
 
@@ -76,12 +76,18 @@ extension Start {
 
         var account: Account? { if case .player(let account) = session.who { account } else { nil } }
         private var named: Bool { account?.card.map { !Setup.placeholder($0.handle) } ?? false }
+        /// Past the line that Afterclass is 18 and over. A server that does not say knows no such line.
+        private var lined: Bool { account?.details?.ageLine ?? true }
+        /// The class step says the line for whoever got that far before there was one.
+        var owed: Bool { !told && !lined }
+        /// They said once that they are under 18, and stay so.
+        var minor: Bool { account?.minor ?? false }
         /// Before the account is known it is taken to be a new one with every step but the phone's.
-        private var steps: [Setup.Step] { offer?.steps ?? Setup.steps(onboarded: false, named: false, phone: false) }
+        private var steps: [Setup.Step] { offer?.steps ?? Setup.steps(onboarded: false, named: false, ageLine: true, phone: false) }
 
         private var step: Setup.Step {
-            let answered = account?.details?.graduationYear != nil && account?.details?.age != nil
-            return Setup.step(steps, at: at, named: named, phoneVerified: account?.phoneVerified ?? false, answered: answered)
+            let answered = account?.details?.graduationYear != nil && lined
+            return Setup.step(steps, at: at, ageLine: lined, named: named, phoneVerified: account?.phoneVerified ?? false, answered: answered)
         }
 
         var screen: Screen {
@@ -95,6 +101,7 @@ extension Start {
             }
             guard offer != nil else { return entered ? .code : .wait }
             switch step {
+            case .line: return .line
             case .name: return .name
             case .year: return .year
             case .look: return .look
@@ -108,9 +115,10 @@ extension Start {
             case .wait: problem == nil ? nil : "Almost there."
             case .email: "Your seat is open."
             case .code: "Check your email."
+            case .line: minor ? "Afterclass is now 18 and over." : "Afterclass is 18 and over."
             case .name: "Pick your name"
             case .year: "Pick your class"
-            // The opening says a line for each thing on the wall, and the maker has a title of its own.
+            // The opening says a line in each place, and the maker has a title of its own.
             case .welcome, .look: nil
             case .phone: "Verify your phone"
             case .room: "This room is yours."
@@ -132,23 +140,24 @@ extension Start {
             }
         }
 
-        // MARK: What the lounge does
+        // MARK: What the scene does
 
-        /// What there is to flip through: Afterclass itself, Quad, the daily where it is on, and a room.
-        var shows: [String] { Lounging.rules.book.shows.map(\.key).filter { daily || $0 != "daily" } }
-
-        var channel: Lounge.Channel {
+        /// Where it happens. The opening goes from one place to the next by itself.
+        var place: FirstBook.Place? {
             switch screen {
-            case .wait, .done: .sign
-            case .room: .room(look: account?.card?.look, pieces: pieces)
-            default: .shows(shows)
+            case .welcome: nil
+            case .room, .done: .room
+            default: .bus
             }
         }
+
+        /// What is in the room: what they put in it, and everything once they are in.
+        var inside: [String] { screen == .done ? Firsts.rules.book.pieces.map(\.key) : pieces }
 
         /// What is in the name field: what was typed, or the name they have.
         var typed: String { draft ?? (named ? account?.card?.handle : nil) ?? "" }
 
-        var seat: Lounge.Seat {
+        var seat: FirstScene.Seat {
             switch screen {
             case .wait, .welcome, .email: return .open
             case .code: return .nobody
@@ -248,12 +257,6 @@ extension Start {
             _ = try? await API.shared.send("POST", "/api/v1/visits", body: ["source": "app", "medium": "ios"]) as Nothing
         }
 
-        /// What is on tonight, as the arcade has it.
-        func tune() async {
-            struct Arcade: Decodable { let daily: Bool }
-            if let arcade: Arcade = try? await API.shared.get("/api/v1/arcade") { daily = arcade.daily }
-        }
-
         func sit() {
             problem = nil
             asked = true
@@ -317,6 +320,7 @@ extension Start {
             Kept.sent = nil
             waiting = false
             entered = true
+            told = true
             await session.refresh()
             return true
         }
@@ -335,7 +339,7 @@ extension Start {
         func met() {
             guard let account else {
                 // Signed out: nothing of that account is left on the screen.
-                (offer, draft, phone, pieces, done, entered) = (nil, nil, nil, [], nil, false)
+                (offer, draft, phone, pieces, done, entered, told) = (nil, nil, nil, [], nil, false, false)
                 return
             }
             guard offer == nil, done == nil else { return }
@@ -356,7 +360,7 @@ extension Start {
                     let (first, phone) = try await (asked, phoned)
                     guard let account else { return }
                     let onboarded = (account.onboarded ?? false) && !rehearsing
-                    var steps = Setup.steps(onboarded: onboarded, named: named, phone: phone.available && !phone.phone.verified)
+                    var steps = Setup.steps(onboarded: onboarded, named: named, ageLine: lined, phone: phone.available && !phone.phone.verified)
                     // A character made with something this copy of the app has no art for is left as it is.
                     if account.card?.look.flatMap({ Making.rules.who($0) }) == nil { steps.removeAll { $0 == .look } }
                     self.phone = phone
@@ -394,11 +398,16 @@ extension Start {
             next()
         }
 
-        func save(year: Int?, adult: Bool?) async {
-            struct Details: Encodable { let graduationYear: Int; let adult: Bool }
+        func save(year: Int?) async {
+            struct Details: Encodable { let graduationYear: Int; let ageLine = true }
             guard let year else { return problem = "Pick the year you graduate." }
-            guard let adult else { return problem = "Say if you are 18 or older." }
-            if await change(Details(graduationYear: year, adult: adult)) { next() }
+            if await change(Details(graduationYear: year)) { next() }
+        }
+
+        /// Past the line that Afterclass is 18 and over. What somebody said of their age before it stands.
+        func passLine() async {
+            guard !busy else { return }
+            if await change(["ageLine": true]) { next() }
         }
 
         /// True when it is stored.
@@ -478,7 +487,7 @@ extension Start {
             soon?.cancel()
             if let at = pieces.firstIndex(of: key) { pieces.remove(at: at) } else { pieces.append(key) }
             // Everything is in: that is a room.
-            if pieces.count == Lounging.rules.book.pieces.count { cheerThen { [weak self] in self?.finish() } }
+            if pieces.count == Firsts.rules.book.pieces.count { cheerThen { [weak self] in self?.finish() } }
         }
     }
 
@@ -527,7 +536,7 @@ extension Start.Flow {
         guard Rehearsal.open == Setup.path, let screen = Start.Screen.allCases.first(where: { "\($0)" == part.first ?? "" }) else { return }
         (forced, posed) = (screen, part.count > 1)
         if screen == .code { sentTo = "you@school.edu" }
-        if screen == .room { pieces = Lounging.rules.book.pieces.prefix(2).map(\.key) }
+        if screen == .room { pieces = Firsts.rules.book.pieces.prefix(2).map(\.key) }
         if screen == .done { done = Ended(granted: 100, next: MainTab.feed.path) }
     }
     #endif

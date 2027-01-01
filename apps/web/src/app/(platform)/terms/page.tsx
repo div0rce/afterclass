@@ -46,9 +46,11 @@ export default function TermsPage(): React.ReactElement {
           </li>
           <li>Profiles, friends, crews and events are seen only by signed-in players at your own school.</li>
           <li>
-            You must be at least 13 years old. If you&apos;re under 18, you need a parent&apos;s or guardian&apos;s
-            permission. We don&apos;t check your age; by signing in, you confirm this. Afterclass+, the paid
-            subscription, and the store are for 18 or older only (<a href="#plus">§6a</a>, <a href="#store">§6b</a>).
+            <strong>You must be 18 or older.</strong> By using Afterclass, you confirm that you are. We don&apos;t ask
+            for your birthday or check your age. Afterclass+, the paid subscription, and the store ask you to confirm it
+            again at checkout (<a href="#plus">§6a</a>, <a href="#store">§6b</a>). An account that told us it was
+            under 18 before this rule keeps the account it has, with the limits in the Privacy Policy
+            (<a href="/privacy#age">§8</a>).
           </li>
           <li>
             One person, one account. Two addresses for the same mailbox are still one person. Where we offer texts,

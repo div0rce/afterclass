@@ -58,7 +58,7 @@ afterEach(async () => {
 });
 afterAll(() => prisma.$disconnect());
 
-describe('an account that has not said 18 or over', () => {
+describe('an account that does not count as 18 or over', () => {
   it('never gets the page or a round', async () => {
     expect((await home(ben)).body).toEqual({ ...SHUT, standing: 'age' });
     expect((await home(mia)).body).toEqual({ ...SHUT, standing: 'minor' });
@@ -140,7 +140,7 @@ describe('the iPhone app', () => {
   });
 });
 
-describe('a player who has said 18 or over', () => {
+describe('a player who counts as 18 or over', () => {
   it('plays, is scored by the server, and is counted once', async () => {
     expect((await home(ana)).body).toMatchObject({ open: true, best: null, top: [] });
     const { id, log, state, done } = await play(ana);

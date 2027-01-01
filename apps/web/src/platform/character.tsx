@@ -71,7 +71,7 @@ const ASK = ['.######.', '########', '##....##', '......##', '.....###', '....##
 const NOBODY = { body: '#9194a6', mark: '#f7f4ea', tile: '#d9dae2' } as const;
 
 /** Somebody's outline in grey: the edge stays ink, everything inside it is one color. `down` is how far the mark sits below an icon's. */
-function outline({ w, h, cells }: character.Picture, down = 0): Drawn {
+function greyed({ w, h, cells }: character.Picture, down = 0): character.Picture {
   const at = (x: number, y: number): string | null => (x < 0 || x >= w || y < 0 ? null : (cells[Math.min(y, h - 1) * w + x] ?? null));
   const grey = cells.map((cell, i) => {
     if (!cell) return null;
@@ -80,11 +80,14 @@ function outline({ w, h, cells }: character.Picture, down = 0): Drawn {
     if (row === '#') return NOBODY.mark;
     return at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1) ? NOBODY.body : character.INK;
   });
-  return { w, h, paths: character.paths({ w, h, cells: grey }) };
+  return { w, h, cells: grey };
 }
+const outline = (of: character.Picture): Drawn => {
+  const grey = greyed(of);
+  return { w: grey.w, h: grey.h, paths: character.paths(grey) };
+};
 
 let nobody: Drawn | null = null;
-let seated: Drawn | null = null;
 
 /** Nobody yet: a grey head and shoulders with a question mark, for a player who has not typed a name. */
 export function Nobody({ className }: { readonly className?: string }): ReactElement {
@@ -92,15 +95,8 @@ export function Nobody({ className }: { readonly className?: string }): ReactEle
   return <Picture of={nobody} className={className} />;
 }
 
-/** Nobody, sitting: the same grey person inside another drawing, placed like `Person`. */
-export function NobodySitting({ x, y }: { readonly x: number; readonly y: number }): ReactElement {
-  seated ??= outline(character.figure(picksOf(character.STARTERS[1]!), 'big', 'sit'), 4);
-  return (
-    <g transform={`translate(${x - 20} ${y - 21})`} shapeRendering="crispEdges">
-      <Cells of={seated} />
-    </g>
-  );
-}
+/** Nobody, the whole of them: the same grey person, sitting or standing, for a scene that lights its people (first-people.tsx). */
+export const nobodyWhole = (pose: character.Pose): character.Picture => greyed(character.figure(picksOf(character.STARTERS[1]!), 'big', pose), 4);
 
 /** What to put behind it, in the place of a player's own color. */
 export const NOBODY_TILE: string = NOBODY.tile;

@@ -60,7 +60,7 @@ export async function fetchAccount(): Promise<Account | null> {
   const res = await api<Account>('GET', '/api/v1/account');
   if (!res.ok || !res.data) return null;
   const account = res.data;
-  if (account.authenticated) resumeSetup({ authenticated: true, handle: account.card.handle, onboarded: account.onboarded });
+  if (account.authenticated) resumeSetup({ authenticated: true, handle: account.card.handle, onboarded: account.onboarded, ageLine: account.details.ageLine });
   return account;
 }
 

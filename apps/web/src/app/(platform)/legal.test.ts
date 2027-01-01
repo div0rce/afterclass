@@ -17,6 +17,28 @@ describe('the legal pages', () => {
   });
 });
 
+describe('the line that Afterclass is 18 and over (ADR-0059)', () => {
+  const read = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8').replace(/&apos;|’/g, "'").replace(/\*\*|<\/?strong>/g, '').replace(/\s+/g, ' ');
+
+  it('is in the Terms, on the page and in the doc alike, with what becomes of an account that said under 18', () => {
+    for (const text of [read('terms/page.tsx'), read('../../../../../docs/TERMS.md')]) {
+      expect(text).toContain('You must be 18 or older. By using Afterclass, you confirm that you are.');
+      expect(text).toContain("We don't ask for your birthday or check your age.");
+      expect(text).toContain('An account that told us it was under 18 before this rule keeps the account it has');
+      expect(text).toMatch(/ask you to confirm it again at checkout/);
+    }
+  });
+
+  it('is in the Privacy Policy, with what is kept of it and that it goes with the account', () => {
+    for (const text of [read('privacy/page.tsx'), read('../../../../../docs/PRIVACY.md')]) {
+      expect(text).toContain('That you went past the line saying Afterclass is for people 18 or older, and when');
+      expect(text).toContain('Afterclass is for people 18 or older, at the universities on our list.');
+      expect(text).toContain('If you told us then that you are under 18, that answer stands until you change it in settings');
+      expect(text).toMatch(/deletes your email address[^;]*when you went past the 18-or-older line/);
+    }
+  });
+});
+
 describe('the privacy policy on Blackout', () => {
   it('tells players what is kept of a pick, who sees it and that it goes with the account, on the page and in the doc alike', () => {
     const page = readFileSync(new URL('privacy/page.tsx', import.meta.url), 'utf8');

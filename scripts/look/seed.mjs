@@ -62,7 +62,7 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
       // First run asks for the class year and the age answer before it ends; older builds do not.
       await step(`${handle}: class year`, async () => {
         const offer = await get(context, '/api/v1/account/onboarding');
-        if (offer.years?.length) await send(context, 'patch', '/api/v1/account', { graduationYear: offer.years[0], adult: true });
+        if (offer.years?.length) await send(context, 'patch', '/api/v1/account', { graduationYear: offer.years[0], adult: true, ageLine: true });
       });
       await send(context, 'post', '/api/v1/account/onboarding/complete', {});
     }

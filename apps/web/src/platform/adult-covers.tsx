@@ -1,7 +1,7 @@
 'use client';
 
 // apps/web — the covers the public arcade leaves out (ADR-0050). The arcade page is the same for everyone who
-// opens it, so it cannot name a game that is only for players who said they are 18 or over. This asks the
+// opens it, so it cannot name a game that is only for players who count as 18 or over. This asks the
 // server for those covers once it knows who is here, and only then fetches their drawings. For anyone else
 // it asks nothing and adds nothing.
 import './adult-covers.css';

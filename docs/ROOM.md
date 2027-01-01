@@ -82,7 +82,7 @@ To add a hall: write it in the campus's file from the parts in `build.ts`, with 
 
 **Where you live.** The owner picks their hall from a list by part of campus, each with a small picture of its own corner. They are asked by one key over the room until they answer; Every part of campus ends with "Somewhere else", a plain house, for a building we have not drawn. "Rather not say" is an answer, is remembered, and keeps the made-up building. It can be changed or taken back at any time, by the **Hall** key in the Door row, which is as small as the doors beside it so that all four are whole on a phone.
 
-**Who sees it.** The owner. And a friend who visits, once the owner has said they are 18 or over: the sheet says which of the two holds. Everyone else (a campus visitor, the room of the week, staff, a friend of a player who has not given their age) sees their own hall round the room, or the made-up one, and nothing says that a hall was left out. A hall is on no profile, list, card, count or search, and no page or answer says how many live in one. The one exception is the hall race (`CLUBS.md` §3, ADR-0056): in the first week of a semester a hall where ten or more players chose to count shows its total and how many of them there are.
+**Who sees it.** The owner. And a friend who visits, once the owner counts as 18 or over: the sheet says which of the two holds. Everyone else (a campus visitor, the room of the week, staff, a friend of a player who has not given their age) sees their own hall round the room, or the made-up one, and nothing says that a hall was left out. A hall is on no profile, list, card, count or search, and no page or answer says how many live in one. The one exception is the hall race (`CLUBS.md` §3, ADR-0056): in the first week of a semester a hall where ten or more players chose to count shows its total and how many of them there are.
 
 ## 2c. The light
 
@@ -168,7 +168,7 @@ The owner chooses: **Friends** (the default), **Campus** (anyone signed in at th
 - Signed out, a room asks for a sign-in. Rooms are never public on the web, and the pages are `noindex`.
 - Staff of the school may look into any room to moderate it. That look is not a visit and staff cannot stamp.
 
-A visitor's keys include the owner's Instagram as a link when they gave one and said they are 18 or over (`PROFILES.md` "Details"), to whoever may see their full profile, which a door open to the campus does not widen; a kept room shows none.
+A visitor's keys include the owner's Instagram as a link when they gave one and count as 18 or over (`PROFILES.md` "Details"), to whoever may see their full profile, which a door open to the campus does not widen; a kept room shows none.
 
 A room is reached by its owner's username: `/room/<handle>`. The doors to it are a player's profile (a Room key beside the friend button), each row of the friends list, a friend's floor in the building (§2a) and a stamp on your wall. Every door leads to the same page, which shows the room or a shut door. There is no directory of rooms; the one room of the week (§9b) is the only room shown to players who are not its owner's friends.
 

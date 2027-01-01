@@ -1,4 +1,4 @@
-// apps/api — games for players who have said they are 18 or over (ADR-0050). The registry marks one
+// apps/api — games for players who are 18 or over (ADR-0050, ADR-0059). The registry marks one
 // with `adults`; everything that would name it, list it or deal it asks here first, so a player who
 // has not said so is never shown that it exists. Nobody is asked anything here: the answer is the one
 // the account already holds.
@@ -12,7 +12,7 @@ import type { Platform } from './platform.js';
 /** The iPhone app. Its store listing has to declare what such a game is about before the app may open one, so until then it has none. */
 export const fromApp = (request: FastifyRequest): boolean => /\bAfterclassApp\//.test(request.headers['user-agent'] ?? '');
 
-/** What an account has said about its age. */
+/** How old an account is treated as. */
 export async function ageStanding(platform: Platform, userId: string): Promise<runs.Standing> {
   const age = (await platform.repo.accounts.get(userId))?.age ?? null;
   return age === 'adult' ? 'player' : age === 'minor' ? 'minor' : 'age';

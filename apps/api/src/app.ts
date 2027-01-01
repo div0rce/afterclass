@@ -538,7 +538,11 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeGameRoutes(game, placementRateLimit));
     if (opts.gameplay && opts.auth) await app.register(makeGameAdminRoutes(game));
     const players = platform?.repo.accounts;
-    await app.register(makeSessionRoutes(opts.placement.repo, players ? async (userId) => (await players.get(userId))?.onboarded ?? false : undefined));
+    const setupOf = async (userId: string) => {
+      const row = await players?.get(userId);
+      return { onboarded: row?.onboarded ?? false, ageLine: row?.ageLine ?? false };
+    };
+    await app.register(makeSessionRoutes(opts.placement.repo, players ? setupOf : undefined));
     await app.register(makeArchiveRoutes(opts.placement.repo));
     const unsubscribeBus = opts.placement.bus.subscribe((m) => registry.broadcast(m.tenantId, m.canvasId, m.message));
     app.addHook('onClose', async () => {

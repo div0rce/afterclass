@@ -31,9 +31,9 @@ const oneFlow = (page) => page.locator('.st-panel').waitFor({ timeout: 10000 }).
 
 /** Whether first run opens on Afterclass, or still (a commit from before that) on a game's own step. */
 const opening = async (page) => {
-  const key = page.locator('.st-slide:not([inert])').getByRole('button', { name: /^(Take your seat|I have an account)$/ });
+  const key = page.locator('.st-slide:not([inert])').getByRole('button', { name: /^(Hop on|Take your seat|I have an account)$/ });
   await key.waitFor({ timeout: 10000 });
-  return (await key.textContent()) === 'Take your seat';
+  return /^(Hop on|Take your seat)$/.test(await key.textContent());
 };
 
 // ---- Playable moments (docs/MOMENTS.md) --------------------------------------------------------------
@@ -295,7 +295,7 @@ export const FLOWS = [
       if (await opening(page)) {
         await settle(page);
         await shoot('the opening');
-        await page.getByRole('button', { name: 'Take your seat' }).click();
+        await page.getByRole('button', { name: /^(Hop on|Take your seat)$/ }).click();
       } else {
         // A commit from before Dec 26 opened on a pixel to place.
         await page.getByRole('button', { name: 'I have an account' }).click();
@@ -310,6 +310,26 @@ export const FLOWS = [
       await shoot('the code');
       await page.getByLabel('Six-digit code from the email').fill('123');
       await shoot('the code, half typed');
+    },
+  },
+  // An account from before Afterclass was 18 and over, and one that had said it is under 18 (ADR-0059). Nothing is saved.
+  {
+    path: '/start',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      for (const [name, age] of [['the 18 and over line', 'adult'], ['the 18 and over line, under 18', 'minor']]) {
+        await page.unroute('**/api/v1/account');
+        await page.route('**/api/v1/account', async (route) => {
+          if (route.request().method() !== 'GET') return route.fallback();
+          const real = await (await route.fetch()).json();
+          return route.fulfill({ json: { ...real, details: { ...real.details, age, ageLine: false } } });
+        });
+        await page.goto(new URL('/start', page.url()).href);
+        // A commit from before the line has no such step, and sends the account on.
+        if (!(await page.locator('.st-title').filter({ hasText: '18 and over' }).waitFor({ timeout: 8000 }).then(() => true, () => false))) return;
+        await settle(page);
+        await shoot(name);
+      }
     },
   },
   {
@@ -389,7 +409,9 @@ export const FLOWS = [
       await shoot('Pick your class, after quitting and coming back');
       await page.locator('.st-later').click();
       await page.locator('.st-year').last().click();
-      await page.locator('.st-age-key').last().click();
+      // A commit from before the 18 and over line asked here.
+      const age = page.locator('.st-age-key').last();
+      if (await age.count()) await age.click();
       await shoot('Pick your class, answered');
       await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
 

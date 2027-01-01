@@ -1,7 +1,7 @@
 // Afterclass — Drunk Deadline in a real browser (docs/DEADLINE.md §7), walked by scripts/e2e-platform.mjs:
 //
 //   switched off, its address says nothing is open and no arcade shows it
-//   switched on, a visitor is asked to sign in, an account that never said its age is asked, one under 18
+//   switched on, a visitor is asked to sign in, an account from before the 18 and over line is taken to it, one under 18
 //   is turned away, and none of the three is sent a word of the game: not in a page, a script or an answer
 //   a player who is 18 or over opens it from the arcade, plays a round with a mouse, and is scored by the server
 //   Again is one press; a round played by keyboard; a round lost, and what the page says and offers then
@@ -126,7 +126,7 @@ export async function walkDeadline(t) {
       if (/\/(deadline|arcade)|\/api\/|\.js/.test(res.url())) sent.push(res.text().then((body) => [res.url(), body], () => [res.url(), '']));
     });
     const id = handle ? await signInQuietly(context, handle) : null;
-    if (id) await sql(`UPDATE "User" SET "adultAttestedAt" = ${age === 'adult' ? 'now()' : 'NULL'}, "minorSaidAt" = ${age === 'minor' ? 'now()' : 'NULL'} WHERE id = $1`, [id]);
+    if (id) await sql(`UPDATE "User" SET "adultAttestedAt" = ${age === 'adult' ? 'now()' : 'NULL'}, "minorSaidAt" = ${age === 'minor' ? 'now()' : 'NULL'}, "ageLineAt" = ${age ? 'now()' : 'NULL'} WHERE id = $1`, [id]);
     // The registry of every game is in the site's own scripts, so what is looked for is the game itself.
     const told = async () => (await Promise.all(sent)).filter(([url, body]) => (url.includes('.js') ? /Slap any eight keys|deadline-scene/.test(body) : GATE_WORDS.test(body))).map(([url]) => url);
     return { page, context, id, handle, told };
@@ -173,11 +173,11 @@ export async function walkDeadline(t) {
     const ben = await person(`dlb${tag}`, null);
     await go(ben.page, `${WEB}/arcade`);
     await go(ben.page, `${WEB}/deadline`);
-    check('a player who never said is asked first', (await text(ben.page.locator('.dl h1'))) === 'Are you 18 or older?' && (await ben.told()).length === 0, (await ben.told()).join(' '));
-    await look(ben.page, 'age');
-    await ben.page.getByRole('button', { name: '18 or older' }).click();
+    await ben.page.getByRole('heading', { name: 'Afterclass is 18 and over.' }).waitFor();
+    check('a player from before the 18 and over line is taken to it first', new URL(ben.page.url()).pathname === '/start' && (await ben.told()).length === 0, `${ben.page.url()} ${(await ben.told()).join(' ')}`);
+    await ben.page.getByRole('button', { name: 'I’m 18 or older' }).click();
     await ben.page.getByRole('button', { name: 'Play', exact: true }).waitFor();
-    check('and is let in by the answer', (await text(ben.page.locator('.dl h1'))) === 'Drunk Deadline');
+    check('and is led back to the game, and let in', (await text(ben.page.locator('.dl h1'))) === 'Drunk Deadline');
 
     // ---- From the arcade to a score ----
     const { page } = ana;

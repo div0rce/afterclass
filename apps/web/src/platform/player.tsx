@@ -64,7 +64,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
   // First run comes before everything else: an account that quit it halfway lands back in it, and
   // returns to this page when it is done. The page itself is not drawn for them in the meantime.
   const pathname = usePathname() ?? '';
-  const held = player ? unfinished({ onboarded: player.onboarded, handle: player.card.handle }) && !openBeforeSetup(pathname) : false;
+  const held = player ? unfinished({ onboarded: player.onboarded, handle: player.card.handle, ageLine: player.details.ageLine }) && !openBeforeSetup(pathname) : false;
   useEffect(() => {
     if (held) window.location.replace(setupAddress(`${window.location.pathname}${window.location.search}`));
   }, [held]);

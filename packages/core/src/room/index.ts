@@ -478,7 +478,7 @@ export interface RoomLoan {
 export interface RoomView {
   readonly closed?: undefined;
   readonly owner: PlayerCard;
-  /** The owner's Instagram username, no `@`: only when they gave one and said they are 18 or over. */
+  /** The owner's Instagram username, no `@`: only when they gave one and count as 18 or over. */
   readonly instagram?: string;
   readonly mine: boolean;
   /** The term the room is from, as a name: "Spring 2027". */
@@ -505,7 +505,7 @@ export interface RoomView {
     readonly entry: Entry;
     /** Where the owner said they live: a hall's id, `none` when they would rather not say, null when they have not been asked. */
     readonly hall: string | null;
-    /** Who the hall is drawn for besides the owner: friends, or nobody until the owner has said they are 18 or over. */
+    /** Who the hall is drawn for besides the owner: friends, or nobody until the owner counts as 18 or over. */
     readonly hallSeenBy: 'friends' | 'me';
     readonly floorId: string | null;
     readonly wallpaperId: string | null;

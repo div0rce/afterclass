@@ -2,6 +2,7 @@
 // two players were near each other on a campus day. What a phone reported is checked here and not kept.
 import { passing as rules } from '@quad/core';
 import { Prisma } from '../generated/prisma/client.js';
+import { adultSql, ageOf } from './accounts.js';
 import type { Db, Tx } from './shared.js';
 
 export interface PassingCodeRow {
@@ -39,22 +40,22 @@ export interface PassingRepository {
 
 /**
  * A SQL condition true when `who` (a column holding a player id, or one id) may be passed right now: passing on,
- * said 18 or older, a real, active, named account. A column is written in code, never input; an id is bound.
+ * 18 or older (`ageOf`), a real, active, named account. A column is written in code, never input; an id is bound.
  */
 const open = (who: string | Prisma.Sql): Prisma.Sql => Prisma.sql`EXISTS (
   SELECT 1 FROM "User" u JOIN passing_prefs f ON f.user_id = u.id
   WHERE u.id = ${typeof who === 'string' ? Prisma.raw(who) : who} AND u.status = 'active' AND NOT u."isSynthetic" AND u."publicHandle" IS NOT NULL
-    AND u."adultAttestedAt" IS NOT NULL AND u."minorSaidAt" IS NULL)`;
+    AND ${adultSql('u')})`;
 
 export function passing(db: Db): PassingRepository {
-  /** Whether passing is on, and whether the player has said they are 18 or older. */
+  /** Whether passing is on, and whether the player counts as 18 or older. */
   async function state(userId: string): Promise<{ on: boolean; adult: boolean }> {
-    const user = await db.user.findUnique({ where: { id: userId }, select: { adultAttestedAt: true, minorSaidAt: true, passingPref: { select: { userId: true } } } });
-    const adult = !!user && user.adultAttestedAt !== null && user.minorSaidAt === null;
+    const user = await db.user.findUnique({ where: { id: userId }, select: { adultAttestedAt: true, ageLineAt: true, minorSaidAt: true, passingPref: { select: { userId: true } } } });
+    const adult = !!user && ageOf(user) === 'adult';
     return { on: adult && !!user.passingPref, adult };
   }
 
-  /** Turn passing on. False when the player has not said they are 18 or older. */
+  /** Turn passing on. False when the player does not count as 18 or older. */
   async function turnOn(userId: string, now: Date): Promise<boolean> {
     if (!(await state(userId)).adult) return false;
     await db.passingPref.upsert({ where: { userId }, create: { userId, onAt: now }, update: {} });
@@ -92,7 +93,7 @@ export function passing(db: Db): PassingRepository {
     for (const id of ids) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pass:${id}`}))`;
     const [users, blocks, had] = await Promise.all([
       tx.$queryRaw<Array<{ id: string; tenantId: string; minor: boolean; ok: boolean }>>`
-        SELECT x.id, m."tenantId" AS "tenantId", (x."minorSaidAt" IS NOT NULL OR x."adultAttestedAt" IS NULL) AS minor, ${open('x.id')} AS ok
+        SELECT x.id, m."tenantId" AS "tenantId", NOT ${adultSql('x')} AS minor, ${open('x.id')} AS ok
         FROM "User" x JOIN "Membership" m ON m."userId" = x.id AND m."tenantId" = ${tenantId}
         WHERE x.id IN (${Prisma.join(ids)})`,
       tx.block.findMany({ where: { blockerUserId: { in: ids }, blockedUserId: { in: ids } }, select: { blockerUserId: true, blockedUserId: true } }),

@@ -52,12 +52,12 @@ Keys: W A S D move the left hand and E lets it go; the arrows and Enter are the 
 
 ## 5. Who may see it
 
-Only a player who has said they are 18 or over (`adultAttestedAt`, `PRIVACY.md`), and the server decides on every request (ADR-0050).
+Only a player who counts as 18 or over (past the line, and never said under 18; `PROFILES.md` §5a), and the server decides on every request (ADR-0050).
 
 | Who asks | What they get |
 |---|---|
 | Signed out | A door that says "18 and over" and how to sign in |
-| Never said | The same door, asking. The answer is the one on the account, used everywhere |
+| Not past the 18 and over line yet | The line, before any page opens (`FRONTEND.md` §9b). Asked here directly, the door, with a key to the line |
 | Under 18 | The same door, and the rest of the arcade |
 | The iPhone app, whoever asks | Nothing is open. Its App Store age answers have to declare alcohol references first |
 | 18 or over | The game |
@@ -71,7 +71,7 @@ None of the first four is shown the game's name or sent its picture, a score or 
 ## 7. Tests
 
 - `apps/api/src/platform/deadline-rules.test.ts`: every number above, and a hundred seeds replayed to the same state.
-- `apps/api/src/__tests__/platform-deadline.integration.test.ts`: **an account that hasn't said 18 or over never gets the page or a round**, and is not told of the game by any other route; faked, early, repeated and borrowed rounds are refused.
+- `apps/api/src/__tests__/platform-deadline.integration.test.ts`: **an account that doesn't count as 18 or over never gets the page or a round**, and is not told of the game by any other route; faked, early, repeated and borrowed rounds are refused.
 - `apps/web/src/platform/deadline.test.tsx`: the door each of them meets, what every line says, and the cover.
 - `scripts/e2e-deadline.mjs` (in `pnpm test:e2e:platform`): the whole visit in a browser, a round by mouse, one by keyboard and one lost.
 - The look check photographs the door, the lobby, every step and both results, on a phone and a desktop (`scripts/look/deadline.mjs`).

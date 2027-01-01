@@ -25,9 +25,10 @@ don't agree, don't use Afterclass.
   Today that is Rutgers only: `@rutgers.edu` or `@scarletmail.rutgers.edu`, exactly (not other
   subdomains). Asking for your school ("Add your school") doesn't let you sign in; a school is added by us.
 - Profiles, friends, guilds and events are seen only by signed-in players at your own school.
-- You must be at least 13 years old. If you're under 18, you need a parent's or guardian's permission. We
-  don't check your age; by signing in, you confirm this. Afterclass+, the paid subscription, and the store
-  are for 18 or older only (§6a, §6b).
+- **You must be 18 or older.** By using Afterclass, you confirm that you are. We don't ask for your birthday
+  or check your age. Afterclass+, the paid subscription, and the store ask you to confirm it again at
+  checkout (§6a, §6b). An account that told us it was under 18 before this rule keeps the account it has,
+  with the limits in the Privacy Policy (§8).
 - One person, one account. Two addresses for the same mailbox are still one person. Where we offer texts,
   finishing account setup needs a verified mobile number, to keep to one account per player. Don't share
   your sign-in link or let someone else use your account.

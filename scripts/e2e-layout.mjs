@@ -393,7 +393,7 @@ async function signIn(browser, handle, named) {
     }
     // First run asks for the class year and the age answer before it ends.
     const offer = await (await context.request.get(`${WEB}/api/v1/account/onboarding`)).json();
-    const about = await context.request.patch(`${WEB}/api/v1/account`, { data: { graduationYear: offer.years[0], adult: true } });
+    const about = await context.request.patch(`${WEB}/api/v1/account`, { data: { graduationYear: offer.years[0], ageLine: true } });
     if (about.status() !== 200) throw new Error(`class year: ${about.status()} ${await about.text()}`);
     const done = await context.request.post(`${WEB}/api/v1/account/onboarding/complete`, { data: {} });
     if (done.status() !== 200) throw new Error(`first run: ${done.status()} ${await done.text()}`);
@@ -722,14 +722,14 @@ try {
     };
     const visitor = await guest.newPage();
     await open(visitor, `${WEB}/start`);
-    await visitor.getByRole('button', { name: 'Take your seat' }).waitFor();
-    // Every line the opening says, each with what is on the screen on the wall.
-    const lines = await visitor.locator('.st-line').count();
-    for (let i = 0; i < lines; i += 1) {
-      await visitor.locator('.st-line').nth(i).and(visitor.locator('[data-on]')).waitFor({ timeout: 45000 });
-      await screen(visitor, `the opening, ${(await visitor.locator('.st-line').nth(i).textContent()) ?? ''}`);
+    await visitor.getByRole('button', { name: 'Hop on' }).waitFor();
+    // Every place the opening goes through, each with its line.
+    for (const place of ['stop', 'bus', 'room']) {
+      const words = visitor.locator(`.fs-place[data-place="${place}"]:not(.fs-place--gone) .fs-line`);
+      await words.waitFor({ timeout: 45000 });
+      await screen(visitor, `the opening, ${(await words.textContent()) ?? ''}`);
     }
-    await visitor.getByRole('button', { name: 'Take your seat' }).click();
+    await visitor.getByRole('button', { name: 'Hop on' }).click();
     await visitor.getByRole('heading', { name: 'Your seat is open.' }).waitFor();
     await screen(visitor, 'the email');
     await visitor.getByLabel('University email').fill('not an address');
@@ -783,7 +783,6 @@ try {
         await page.locator('.st-later').click();
         await screen(page, 'Pick your class (every year)');
         await page.locator('.st-year').last().click();
-        await page.locator('.st-age-key').last().click();
         await screen(page, 'Pick your class (answered)');
       }
       if (here === 'Make it you') {
@@ -835,6 +834,20 @@ try {
     const startPictures = await brokenPictures();
     check('/start, every step: every picture loads', startPictures.length === 0, startPictures.slice(0, 6).join('\n       '));
     await page.close();
+
+    // An account from before Afterclass was 18 and over, and one of those that had said it is under 18 (ADR-0059).
+    for (const [name, minor, heading] of [['an older account', false, 'Afterclass is 18 and over.'], ['an older account under 18', true, 'Afterclass is now 18 and over.']]) {
+      const back = await player.newPage();
+      await back.route('**/api/v1/account', async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const real = await (await route.fetch()).json();
+        return route.fulfill({ json: { ...real, details: { ...real.details, age: minor ? 'minor' : 'adult', ageLine: false } } });
+      });
+      await open(back, `${WEB}/start`);
+      await back.getByRole('heading', { name: heading }).waitFor();
+      await screen(back, `the 18 and over line, ${name}`);
+      await back.close();
+    }
   }
 } finally {
   await browser.close();

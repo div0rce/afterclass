@@ -12,6 +12,7 @@ import { PLATFORM_PATHS } from '@/platform/routes';
 const player = {
   authenticated: true,
   card: { handle: 'mira7' },
+  details: { ageLine: true },
   tickets: 1240,
 } as unknown as platform.AccountResponse;
 
@@ -85,6 +86,12 @@ describe('an account that quit first run halfway, on a page that asks only for t
 
   it('is taken back when it finished under a name nobody picked', async () => {
     const went = opened('/archives', { ...player, onboarded: true, card: { handle: 'user_0123456789' } });
+    await fetchAccount();
+    expect(went).toEqual(['/start?next=%2Farchives']);
+  });
+
+  it('is taken back when it finished before the line that Afterclass is 18 and over', async () => {
+    const went = opened('/archives', { ...player, onboarded: true, details: { ageLine: false } });
     await fetchAccount();
     expect(went).toEqual(['/start?next=%2Farchives']);
   });

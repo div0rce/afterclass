@@ -133,7 +133,7 @@ export const isPassSource = (value: unknown): value is PassSource => (PASS_SOURC
 /** Whether passing is on for the player, and what stands in the way of turning it on. */
 export interface PassingState {
   readonly on: boolean;
-  /** `age`: the player has not said they are 18 or older. Null: nothing. */
+  /** `age`: the player does not count as 18 or older. Null: nothing. */
   readonly needs: 'age' | null;
 }
 

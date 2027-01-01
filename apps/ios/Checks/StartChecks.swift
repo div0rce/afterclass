@@ -1,4 +1,4 @@
-// First run's rules and its lounge, held to the site's own answers (docs/IOS.md §1l). start.json is written by
+// First run's rules and its places, held to the site's own answers (docs/IOS.md §1l). start.json is written by
 // apps/web/src/platform/native-start.test.tsx.
 import Foundation
 
@@ -8,13 +8,12 @@ private struct Answers: Decodable {
     struct Mail: Decodable { let text: String; let fits: Bool }
     struct Code: Decodable { let text: String; let digits: String? }
     struct Said: Decodable { let status: Int; let says: String }
-    struct Half: Decodable { let onboarded: Bool; let handle: String; let `is`: Bool }
-    struct Steps: Decodable { let onboarded, named, phone: Bool; let steps: [String] }
-    struct Place: Decodable { let phone: Bool; let at: String?; let named, phoneVerified, answered: Bool; let step: String }
-    struct Showing: Decodable { let daily: Bool; let beat: Int; let show: String; let into, round, placed: Int; let pieces: [String] }
-    struct You: Decodable { let beat: Int; let sat, happy, party: LoungeBook.Act }
-    struct Board: Decodable { let picture, placed: Int; let print: UInt32 }
-    struct Moment: Decodable { let beat: Int; let print: UInt32 }
+    struct Half: Decodable { let onboarded, ageLine: Bool; let handle: String; let `is`: Bool }
+    struct Steps: Decodable { let onboarded, named, ageLine, phone: Bool; let steps: [String] }
+    struct Place: Decodable { let onboarded, phone: Bool; let at: String?; let ageLine, named, phoneVerified, answered: Bool; let step: String }
+    struct Opening: Decodable { let beat: Int; let place: String; let into: Int; let pieces: [String] }
+    struct You: Decodable { let beat: Int; let sat, happy, party: FirstBook.Act }
+    struct Lit: Decodable { let light: String; let look: String?; let pose: Figure.Pose; let print: UInt32 }
 
     let names: [Named]
     let placeholders: [Shape]
@@ -24,29 +23,29 @@ private struct Answers: Decodable {
     let unfinished: [Half]
     let steps: [Steps]
     let places: [Place]
-    let shows: [Showing]
+    let opening: [Opening]
     let you: [You]
-    let boards: [Board]
-    let snow, confetti: [Moment]
+    let lit: [Lit]
 }
 
 private struct Starters: Decodable { let starters: [String] }
 
-private extension Picture {
-    /// This picture with another laid on it.
-    func with(_ other: Picture, x: Int, y: Int) -> Picture {
-        var all = cells
-        for (i, cell) in other.cells.enumerated() {
-            let (across, down) = (x + i % other.w, y + i / other.w)
-            if let cell, (0 ..< w).contains(across), (0 ..< h).contains(down) { all[down * w + across] = cell }
-        }
-        return Picture(w: w, h: h, cells: all)
+/// One number for a lit picture, worked out as native-start.test.tsx does (FNV-1a over its size and its colors).
+private func sum(_ picture: Picture) -> UInt32 {
+    var sum: UInt32 = 0x811c9dc5
+    func take(_ byte: Int) { sum = (sum ^ UInt32(byte)) &* 0x01000193 }
+    take(picture.w)
+    take(picture.h)
+    for cell in picture.cells {
+        guard let c = cell else { for _ in 0 ..< 4 { take(0) }; continue }
+        for byte in [1, Int(c >> 16 & 255), Int(c >> 8 & 255), Int(c & 255)] { take(byte) }
     }
+    return sum
 }
 
 func startChecks(_ art: CharacterArt) {
     let site: Answers = read("apps/ios/Checks/start.json")
-    let lounge = LoungeRules(book: read("apps/ios/Afterclass/Lounge.json"))
+    let first = FirstRules(book: read("apps/ios/Afterclass/First.json"))
     let people: Starters = read("apps/ios/Afterclass/Maker.json")
 
     check("a name has the face the site gives it", site.names.count > 10 && site.names.allSatisfy { art.called($0.name, from: people.starters) == $0.look })
@@ -58,13 +57,13 @@ func startChecks(_ art: CharacterArt) {
     check("a code is read however it is typed", site.codes.allSatisfy { Setup.code($0.text) == $0.digits })
     check("a refused address is told the same", site.requests.allSatisfy { Setup.requested($0.status) == $0.says })
     check("and so is a refused code", site.entries.allSatisfy { Setup.entered($0.status) == $0.says })
-    check("the same accounts have first run ahead of them", site.unfinished.allSatisfy { Setup.unfinished(onboarded: $0.onboarded, handle: $0.handle) == $0.is })
-    check("they are asked the same steps", site.steps.count == 8 && site.steps.allSatisfy {
-        Setup.steps(onboarded: $0.onboarded, named: $0.named, phone: $0.phone).map(\.rawValue) == $0.steps
+    check("the same accounts have first run ahead of them", site.unfinished.allSatisfy { Setup.unfinished(onboarded: $0.onboarded, handle: $0.handle, ageLine: $0.ageLine) == $0.is })
+    check("they are asked the same steps", site.steps.count == 16 && site.steps.allSatisfy {
+        Setup.steps(onboarded: $0.onboarded, named: $0.named, ageLine: $0.ageLine, phone: $0.phone).map(\.rawValue) == $0.steps
     })
     check("and come back to the same one", site.places.count > 100 && site.places.allSatisfy {
-        let steps = Setup.steps(onboarded: false, named: $0.named, phone: $0.phone)
-        return Setup.step(steps, at: $0.at, named: $0.named, phoneVerified: $0.phoneVerified, answered: $0.answered).rawValue == $0.step
+        let steps = Setup.steps(onboarded: $0.onboarded, named: false, ageLine: false, phone: $0.phone)
+        return Setup.step(steps, at: $0.at, ageLine: $0.ageLine, named: $0.named, phoneVerified: $0.phoneVerified, answered: $0.answered).rawValue == $0.step
     })
     check("a name is three letters or more, and plain ones", Setup.fits(name: "x-ray_9") && !Setup.fits(name: "ab") && !Setup.fits(name: "a b c") && !Setup.fits(name: "ünï") && !Setup.fits(name: String(repeating: "a", count: 25)))
 
@@ -116,61 +115,56 @@ func startChecks(_ art: CharacterArt) {
     for kind in ["keys.room", "keys.room.digits"] { UserDefaults.standard.removeObject(forKey: kind) }
     check("the bar that stands in for one is not one", !KeyRoom.whole(0) && !KeyRoom.whole(69) && KeyRoom.whole(216))
 
-    // The lounge.
-    let book = lounge.book
-    check("the screen flips through the same shows on the same beats", site.shows.count == 280 && site.shows.allSatisfy { one in
-        let shows = book.shows.map(\.key).filter { one.daily || $0 != "daily" }
-        let now = LoungeRules.showing(one.beat, of: shows.count)
-        return shows[now.show] == one.show && now.into == one.into && now.round == one.round
-            && lounge.placed(now.round % book.boards.count, into: now.into) == one.placed && lounge.pieces(into: now.into) == one.pieces
+    // The places it happens in.
+    let book = first.book
+    check("the opening goes through the same places on the same beats", site.opening.count == 80 && site.opening.allSatisfy { one in
+        let now = first.opening(one.beat)
+        return book.places[now.place].key.rawValue == one.place && now.into == one.into && first.pieces(into: now.into) == one.pieces
     })
-    check("a turn of the dial is a beat of snow, and the first look is not", !LoungeRules.snowing(LoungeRules.still, into: 0) && LoungeRules.snowing(LoungeRules.still + LoungeRules.showBeats, into: 0) && !LoungeRules.snowing(20, into: 1))
     check("the player sits as the site has them sit", site.you.count == 24 && site.you.allSatisfy {
-        lounge.you($0.beat, happy: false, party: false) == $0.sat && lounge.you($0.beat, happy: true, party: false) == $0.happy && lounge.you($0.beat, happy: true, party: true) == $0.party
+        first.you($0.beat, happy: false, party: false) == $0.sat && first.you($0.beat, happy: true, party: false) == $0.happy && first.you($0.beat, happy: true, party: true) == $0.party
     })
-    let off = site.boards.filter { sum(lounge.board($0.picture, placed: $0.placed)) != $0.print }
-    check("\(site.boards.count) boards come out as the site draws them", site.boards.count == 12 && off.isEmpty)
-    check("and so does the snow", site.snow.count == 3 && site.snow.allSatisfy { sum(LoungeRules.snow($0.beat)) == $0.print })
-    check("and so does the paper", site.confetti.allSatisfy { one in
-        let bare = Picture(w: 200, h: 284, cells: Array(repeating: nil, count: 200 * 284))
-        let full = LoungeRules.confetti(one.beat).reduce(bare) { $0.with(Picture(w: $1.w, h: $1.h, cells: Array(repeating: $1.color, count: $1.w * $1.h)), x: $1.x + 100, y: $1.y + 130) }
-        return sum(full) == one.print
-    })
-    let needed = ["room", "lights.even", "lights.odd", "arrow", "nobody", "sign.even", "sign.odd", "daily", "score", "dorm"] + book.pieces.map(\.key)
-    check("every drawing is there and whole", needed.allSatisfy { name in
-        guard let picture = book.drawing(name)?.picture else { return false }
-        return picture.w > 0 && picture.cells.count == picture.w * picture.h && picture.cells.contains { $0 != nil }
-    })
-    check("the room is as wide as any iPhone", (book.drawing("room")?.picture.w ?? 0) * 3 >= 440 && Double(book.drawing("room")?.picture.w ?? 0) * 2 >= 393)
+    let lamps = Dictionary(uniqueKeysWithValues: book.lights.map { ($0.key, Relief.Light(lit: Paint.hex($0.lit), body: Paint.hex($0.body), shade: Paint.hex($0.shade), rim: Paint.hex($0.rim))) })
+    let off = site.lit.filter { one in
+        let flat = one.look.map { Figure(look: $0, art: art)?.picture(.big, one.pose) } ?? book.nobody.first { $0.name == one.pose.rawValue }?.picture
+        guard let flat, let lamp = lamps[one.light] else { return true }
+        return sum(Relief(flat, lamp).picture) != one.print
+    }
+    check("\(site.lit.count) people are lit as the site lights them", site.lit.count == 26 && off.isEmpty)
     check("three friends on every beat, all of them drawable", book.friends.count == 3 && book.friends.allSatisfy { Figure(look: $0, art: art) != nil }
-        && (book.script + book.party).allSatisfy { $0.acts.count == 3 })
-    let everybody = (book.script + book.party).flatMap(\.acts) + (0 ..< 24).flatMap { [lounge.you($0, happy: false, party: false), lounge.you($0, happy: true, party: false), lounge.you($0, happy: true, party: true)] }
+        && (book.script + book.party).allSatisfy { $0.acts.count == 3 } && book.bench.count == 3 && book.cushions.count == 3)
+    let everybody = (book.script + book.party).flatMap(\.acts) + (0 ..< 24).flatMap { [first.you($0, happy: false, party: false), first.you($0, happy: true, party: false), first.you($0, happy: true, party: true)] }
     check("nobody puts a hand up or gets up: they sit, or play on their phones", everybody.allSatisfy { $0.pose == .sit || $0.pose == .play } && everybody.contains { $0.pose == .play } && everybody.contains(where: \.ha))
-    check("every show has its word and a line of two rows", book.shows.map(\.key) == ["sign", "quad", "daily", "room"] && book.shows.allSatisfy { !$0.label.isEmpty && $0.line.count == 2 })
-    check("what is up on the wall is clear of the line of steps, or is not shown", [2.5, 8.0 / 3, 3].allSatisfy { cell in
-        [LoungeRules.Hung.name, .lights].allSatisfy { hung in
-            let whole = Double(hung.rawValue - LoungeRules.sunk) * cell
-            return LoungeRules.shows(hung, cell: cell, height: whole + 28) && !LoungeRules.shows(hung, cell: cell, height: whole + 20)
+    check("every place has a line", book.places.map(\.key) == [.stop, .bus, .room] && book.places.allSatisfy { !$0.line.isEmpty && $0.line.allSatisfy { !$0.isEmpty } })
+    let ride: Ride.Art = read("apps/ios/Afterclass/Ride.json")
+    check("the bus is going home, in letters its sign has", book.sign.allSatisfy { ride.letters[String($0)] != nil } && !ride.lamps(book.sign, .right).isEmpty)
+    check("there is paper all over, and never the same twice running", FirstRules.paper(3).count == 40 && FirstRules.paper(3) != FirstRules.paper(4) && Set(FirstRules.paper(3).map(\.color)).count == 5)
+
+    // What of it each iPhone shows: how wide and how tall the glass is, its clock, and its home bar.
+    let phones = [(375.0, 667.0, 20.0, 0.0), (375, 812, 50, 34), (390, 844, 47, 34), (393, 852, 59, 34), (402, 874, 62, 34), (440, 956, 62, 34)]
+    let half = FirstRules.drawing.h / 2
+    check("the drawing covers the glass over every step's panel", phones.allSatisfy { wide, tall, _, bar in
+        [(FirstBook.Place.bus, 290.0), (.bus, 330), (.room, 300), (.room, 340)].allSatisfy { place, panel in
+            let seen = tall - panel - bar
+            let camera = FirstRules.camera(place, wide: wide, seen: seen)
+            return camera.y - half <= 0 && camera.y + half >= seen && FirstRules.drawing.w >= wide
         }
-    } && LoungeRules.foot - (book.drawing("lights.even")?.y ?? 0) == LoungeRules.Hung.lights.rawValue && book.drawing("lights.odd")?.y == book.drawing("lights.even")?.y)
-    check("the couch goes down by what the name over it is short of, and no further", [2.5, 8.0 / 3, 3].allSatisfy { cell in
-        let (whole, most) = (Double(LoungeRules.Hung.name.rawValue) * cell + LoungeRules.steps, Double(LoungeRules.sunk) * cell)
-        return [(whole + 40, 0), (whole, 0), (whole - 10, 10), (whole - most, most), (0, most)].allSatisfy { abs(LoungeRules.lowered(cell: cell, height: $0) - $1) < 0.001 }
     })
-    // What is under the clock and over the opening's panel, on each iPhone there is: the panel is 260 with the home bar,
-    // and 210 on the one without.
-    check("the name is up on the first screen of every iPhone", [(375.0, 667.0, 20.0, 2.0, 210.0), (375, 812, 50, 3, 260), (390, 844, 47, 3, 260), (393, 852, 59, 3, 260), (402, 874, 62, 3, 260), (440, 956, 62, 3, 260)].allSatisfy { wide, tall, clock, scale, panel in
-        LoungeRules.shows(.name, cell: LoungeRules.cell(across: wide, scale: scale), height: tall - clock - panel)
+    check("and all of it in the opening", phones.allSatisfy { wide, tall, _, _ in
+        let camera = FirstRules.camera(.stop, wide: wide, seen: tall, whole: true)
+        return camera.y - half <= 0 && camera.y + half >= tall
     })
-    // As much of the scene as there is over the tallest step's panel ("Pick your class"), the SE's last.
-    check("the TV is clear of the line of steps too, with whole pixels to a cell", [(3.0, 3.0, 363.0), (3, 3, 450), (8.0 / 3, 3, 341), (2.5, 2, 280)].allSatisfy { cell, scale, height in
-        let far = LoungeRules.far(cell: cell, scale: scale, height: height)
-        let pixels = cell * scale * far
-        return abs(pixels - pixels.rounded()) < 0.001 && far <= 1 && Double(LoungeRules.tv) * cell * far + LoungeRules.line <= height
-            && (far == 1 || Double(LoungeRules.tv) * (pixels + 1) / scale + LoungeRules.line > height)
-    } && LoungeRules.far(cell: 3, scale: 3, height: 100) == 2.0 / 3)
-    check("a cell is whole pixels on every iPhone", [(320.0, 2.0), (375, 2), (375, 3), (390, 3), (402, 3), (440, 3)].allSatisfy { width, scale in
-        let pixels = LoungeRules.cell(across: width, scale: scale) * scale
-        return abs(pixels - pixels.rounded()) < 0.001
+    check("everybody's face is under the clock and over the panel, a keyboard up or not", phones.allSatisfy { wide, tall, clock, bar in
+        [(290 + bar, false), (336 + 170.0, true)].allSatisfy { panel, typing in
+            let seen = tall - panel
+            let camera = FirstRules.camera(.bus, wide: wide, seen: seen, typing: typing)
+            // The top of a head is 138 over the seat, and a chin 70.
+            return book.bench.allSatisfy { camera.y + Double($0[1]) - 138 >= clock - 30 && camera.y + Double($0[1]) - 70 <= seen }
+        }
     })
+    check("up close the face in the seat is in the middle", phones.allSatisfy { wide, tall, _, _ in
+        let camera = FirstRules.camera(.bus, wide: wide, seen: tall - 300, near: true)
+        return abs(camera.x + Double(book.seat[0]) * camera.zoom - wide / 2) < 0.001
+    })
+    check("a phone too narrow for the four of them shows them smaller", FirstRules.unit(across: 320) < 0.85 && FirstRules.unit(across: 375) == 1)
 }

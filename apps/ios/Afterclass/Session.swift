@@ -22,6 +22,8 @@ struct Account: Decodable, Equatable {
         let graduationYear: Int?
         /// "adult" or "minor", or nothing while it is not answered.
         let age: String?
+        /// They have gone past the line that Afterclass is 18 and over.
+        var ageLine: Bool?
     }
 
     struct Consents: Decodable, Equatable { let releaseEmail: Bool }
@@ -29,7 +31,7 @@ struct Account: Decodable, Equatable {
     /// They said they are under 18. Never asked is not an answer.
     var minor: Bool { details?.age == "minor" }
     /// Through first run, with a name of their own.
-    var finished: Bool { !Setup.unfinished(onboarded: onboarded ?? true, handle: card?.handle ?? "") }
+    var finished: Bool { !Setup.unfinished(onboarded: onboarded ?? true, handle: card?.handle ?? "", ageLine: details?.ageLine ?? true) }
 
     var university: University?
 

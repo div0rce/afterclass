@@ -1,7 +1,7 @@
 // Afterclass — the platform site in a real browser (docs/PLATFORM.md, docs/TESTING.md). Two signed-in
 // people, a player on a phone and a staff admin, against a running API and web app:
 //
-//   a first open from the app: one flow, left to right, from the couch to the first game with nothing between
+//   a first open from the app: one flow, left to right, from the bus home to the first game with nothing between
 //   (the scene moving, the code typed, a new face with every letter of the name, the phone step only where
 //   the server can text a code, and the last key working with nothing shared)
 //   sign-in by emailed link on the platform root, and arriving signed in on the Quad host
@@ -217,9 +217,9 @@ try {
   const tall = (on) => on.evaluate(() => Math.max(document.scrollingElement.scrollHeight - window.innerHeight, ...[...document.querySelectorAll('.st-panel')].map((el) => el.scrollHeight - el.clientHeight)));
   /** Two looks at the scene, a moment apart: people who sit still are a picture. */
   const moves = async (on) => {
-    const look = () => on.locator('.lg').evaluate((el) => el.innerHTML);
+    const look = () => on.locator('.fs').evaluate((el) => el.innerHTML);
     const before = await look();
-    return (await until(look, (now) => now !== before, 4000)) !== before;
+    return (await until(look, (now) => now !== before, 6000)) !== before;
   };
   // Against a stand-in for the iPhone app's shell: first run is the whole screen, island and home bar included.
   {
@@ -258,34 +258,30 @@ try {
   }
   await go(page, APP);
   check('a visitor who opens the app starts on first run', new URL(page.url()).pathname === '/start', page.url());
-  const OPENING = 'Take your seat';
-  /** The opening: its heading changes with what the screen on the wall shows, so it is known by its key. */
+  const OPENING = 'Hop on';
+  /** The opening: its line changes with the place it is in, so it is known by its key. */
   const opening = (on) => on.locator('.st-slide:not([inert])').getByRole('button', { name: OPENING }).waitFor({ timeout: 8000 }).then(() => true, () => false);
   /** Every way back there is to see on the screen, and every link out of it. */
   const ways = (on) => on.evaluate(() => {
     const seen = (el) => el.checkVisibility({ visibilityProperty: true }) && !el.closest('[inert]');
     return { back: [...document.querySelectorAll('[aria-label="Back"], .st-back, .ac-back, .quad-back')].filter(seen).length, out: [...document.querySelectorAll('a[href]')].filter(seen).map((a) => a.getAttribute('href')) };
   });
-  check('its first screen is about Afterclass, with one key and nothing to choose', (await opening(page)) && (await page.locator('.st-panel button, .st-panel a').count()) === 1 && (await text(page.locator('.lg'))).includes('Afterclass'), await text(page.locator('.st-panel')));
+  /** What the opening says where it is now. */
+  const line = (on) => text(on.locator('.fs-place:not(.fs-place--gone) .fs-line'));
+  check('its first screen is about Afterclass, with one key and nothing to choose', (await opening(page)) && (await page.locator('.st-panel button, .st-panel a').count()) === 1 && /^Class\s*is out\.$/.test(await line(page)), `${await line(page)} ${await text(page.locator('.st-panel'))}`);
   for (const { width, height, top, bottom } of [{ width: 402, height: 874, top: 62, bottom: 34 }, { width: 375, height: 667, top: 20, bottom: 0 }]) {
-    // It says so in lights too, on the phones there are: the name whole, and clear of the line of steps over it.
+    // The words are whole on the phones there are, and clear of the line of steps over them and the key under them.
     const held = await browser.newContext({ viewport: { width, height } });
     const phone = await held.newPage();
     await (await held.newCDPSession(phone)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top, topMax: top, bottom, bottomMax: bottom, left: 0, leftMax: 0, right: 0, rightMax: 0 } });
     await go(phone, `${WEB}/start`);
     await opening(phone);
-    const sign = () => phone.evaluate(() => {
-      const [name, along] = ['.lg-sign:not(.lg-sign--back)', '.st-along'].map((what) => document.querySelector(what));
-      // Where the ink starts, outline and all: the box round a line of text also holds the air its font keeps over it.
-      const { opacity, fontWeight, fontSize, fontFamily } = getComputedStyle(name);
-      const pen = document.createElement('canvas').getContext('2d');
-      pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-      const { d: cell, f: down } = name.getScreenCTM();
-      const outline = parseFloat(getComputedStyle(document.querySelector('.lg-sign--back')).strokeWidth) / 2;
-      const ink = down + cell * (name.getStartPositionOfChar(0).y - pen.measureText(name.textContent).actualBoundingBoxAscent - outline);
-      return `${opacity} ${ink - along.getBoundingClientRect().bottom >= 6}`;
+    const clear = () => phone.evaluate(() => {
+      const [words, along, key] = ['.fs-place:not(.fs-place--gone) .fs-line', '.st-along', '.st-key'].map((what) => document.querySelector(what).getBoundingClientRect());
+      const wide = Math.max(...[...document.querySelectorAll('.fs-place:not(.fs-place--gone) .fs-line > span')].map((el) => el.scrollWidth));
+      return words.top - along.bottom >= 4 && words.bottom < key.top && wide <= words.width;
     });
-    check(`its name hangs over them on a ${width}px phone`, (await until(sign, (s) => s === '1 true')) === '1 true', await sign());
+    check(`what it says is whole and clear of everything on a ${width}px phone`, await until(clear, (ok) => ok), await line(phone));
     const sizes = await phone.evaluate(async () => {
       const size = (el) => getComputedStyle(el).fontSize;
       const before = size(document.querySelector('.st-title'));
@@ -304,11 +300,10 @@ try {
   check('the people in the scene move', await moves(page));
   check('nothing on it is up or down', (await tall(page)) <= 0, `${await tall(page)}px`);
   {
-    // The screen on the wall is flipped through what is in the app, and the line below says each.
-    const line = () => text(page.locator('.st-line[data-on]'));
-    const first = await line();
-    const second = await until(line, (l) => l !== first, 12000);
-    check('it says what Afterclass is a line at a time, along with the screen on the wall', second !== first && second !== '', `${first} then ${second}`);
+    // From the stop to the bus to the room, and each place says what it is.
+    const first = await line(page);
+    const second = await until(() => line(page), (l) => l !== '' && l !== first, 12000);
+    check('it says what Afterclass is a place at a time', second !== first && second !== '', `${first} then ${second}`);
   }
   await shots(page, 'start-opening');
   check('nothing is behind it: no back key and no link', JSON.stringify(await ways(page)) === '{"back":0,"out":[]}', JSON.stringify(await ways(page)));
@@ -368,7 +363,7 @@ try {
   const offer = await json(playerContext, '/api/v1/account/onboarding');
   const phoneStep = prefs.available === true && !prefs.phone.verified;
   // The seat: a grey nobody until there is a letter, and then somebody else with every letter.
-  const who = () => page.locator('.lg-land').getAttribute('data-who');
+  const who = () => page.locator('.fs-you').getAttribute('data-who');
   check('nobody has a name yet: a grey nobody in the seat and no sticker by it', (await who()) === 'nobody' && (await page.locator('.st-tag').count()) === 0, await who());
   await shots(page, 'start-name-empty');
   const faces = [];
@@ -420,14 +415,18 @@ try {
     } else if (heading === 'Pick your class') {
       check('the person in the seat is the one everybody sees', (await json(playerContext, '/api/v1/account')).card.look === typedWho, typedWho);
       await shots(page, 'start-class');
-      // The tallest panel there is, on phones with little to see: the TV is still under the line of steps.
+      // The tallest panel there is, on phones with little to see: every face is still between the line of steps and the sticker.
       for (const size of [{ width: 390, height: 664 }, { width: 375, height: 667 }]) {
         await page.setViewportSize(size);
-        const over = () => page.evaluate(() => {
-          const cell = document.querySelector('.lg-camera').getScreenCTM().a;
-          return Math.round(document.querySelector('.lg-camera > svg').getBoundingClientRect().top - 9 * cell - document.querySelector('.st-along li').getBoundingClientRect().bottom);
+        const room = () => page.evaluate(() => {
+          const top = (el) => el.getBoundingClientRect().top;
+          const people = [...document.querySelectorAll('.fs-person')];
+          const one = people[0].getBoundingClientRect().height / 162;
+          // A face is from 24 to 68 pixels down the picture of somebody.
+          const [brow, chin] = [Math.min(...people.map(top)) + 24 * one, top(document.querySelector('.fs-you')) + 68 * one];
+          return [Math.round(brow - document.querySelector('.st-along').getBoundingClientRect().bottom), Math.round(top(document.querySelector('.st-tag')) - chin)];
         });
-        check(`the TV is clear of the line of steps at ${size.width} by ${size.height}`, (await until(over, (px) => px >= 4)) >= 4, `${await over()}px`);
+        check(`every face is in view at ${size.width} by ${size.height}`, (await until(room, (px) => px.every((n) => n >= 0))).every((n) => n >= 0), `${await room()}px`);
       }
       await page.setViewportSize(SIZES.phone);
       // One step back is the name, by the key and by the browser alike; from the name there is no way back.
@@ -439,12 +438,11 @@ try {
       }
       const onward = page.locator('.st-step').getByRole('button', { name: 'Continue' });
       await onward.click();
-      check('the class step asks for both answers before it moves on', (await until(() => text(page.locator('.st-step .ac-notice')).catch(() => ''), (t) => t !== '')).includes('Pick the year'));
+      check('the class step asks for the year before it moves on', (await until(() => text(page.locator('.st-step .ac-notice')).catch(() => ''), (t) => t !== '')).includes('Pick the year'));
       await page.locator('.st-year').first().click();
-      await page.locator('.st-age-key').first().click();
       await onward.click();
       const details = await until(async () => (await json(playerContext, '/api/v1/account')).details, (d) => d?.graduationYear !== null);
-      check('the class year and the age answer are saved', offer.years.includes(details.graduationYear) && details.age === 'adult', JSON.stringify(details));
+      check('the class year is saved, and that they went past the 18 and over line', offer.years.includes(details.graduationYear) && details.ageLine === true && details.age === 'adult', JSON.stringify(details));
     } else if (heading === 'Make it you') {
       await shots(page, 'start-look');
       // Someone to start from, then one thing of their own, then Save.
@@ -1892,7 +1890,7 @@ try {
     await open.unrouteAll({ behavior: 'wait' });
     await evening.close();
   }
-  // Only a friend of a player who said they are 18 or over is told the hall; to anyone else it is as if none were picked.
+  // Only a friend of a player who counts as 18 or over is told the hall; to anyone else it is as if none were picked.
   const toldTo = (await room()).own.hallSeenBy;
   const seenByFriend = (await json(staffContext, `/api/v1/rooms/${me}`)).hall?.id ?? null;
   check('a friend is told the hall only when its owner is an adult', seenByFriend === (toldTo === 'friends' ? 'tinsley' : null), `${toldTo}: ${seenByFriend}`);
