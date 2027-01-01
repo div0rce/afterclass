@@ -69,7 +69,8 @@ closed): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS_MONTHL
 `SQUARE_APP_ID`, `SQUARE_APP_SECRET` and `SQUARE_ENVIRONMENT` (a shop connects its register; needs `SECRETS_KEYRING` and `SECRETS_ACTIVE_KEY_ID`; `docs/SPONSORS.md` §19).
 
 UCompute, optional (`docs/UCOMPUTE.md`; unset, the API never calls it): `UCOMPUTE_URL` (loopback only,
-`http://127.0.0.1:8192`), `UCOMPUTE_CHAT_MODEL`, optionally `UCOMPUTE_API_KEY`.
+`http://127.0.0.1:8192`), `UCOMPUTE_CHAT_MODEL`, optionally `UCOMPUTE_API_KEY` and `UCOMPUTE_VISION_MODEL`
+(a model that reads pictures, for chore photos; unset, no photo is looked at).
 
 Who reads what: the api and web units and the edge load the whole file; `backup.sh`, `basebackup.sh`
 (`PGPASSWORD`) and `healthcheck.sh` (`QUAD_ALERT_TO`, `RESEND_API_KEY`, `EMAIL_FROM`) and `restore-check.sh`

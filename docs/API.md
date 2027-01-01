@@ -518,6 +518,36 @@ A player's dorm room: pieces on a grid, who may come in, stamps and the loan (`R
 | POST | `/api/v1/rooms/{handle}/stamp` | account | a room the caller may enter | `{stamp}` | `{stamp}` (201) | 401,403 (may not come in),404,409 (own room, already stamped),422,429 | `ROOM` §8 |
 | DELETE | `/api/v1/room/stamps/{handle}` | account | own room | — | 204 | 401,404,429 | `ROOM` §8 |
 
+### 12.3e2 Afterclass: the household
+
+Roommates, their chores, groceries and costs, and the room they share (`HOUSEHOLD.md`). Every route answers 404 until the household is switched on, and 401 without an account. Who a player is and where they live come from the session, never from the request. A write answers with the page as it then stands.
+
+| Method | Path | Who | Scope | Body | Returns | Errors | Rules |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/household` | account | own household | — | `HouseholdResponse`: `{home, invites}`; `home` is null for somebody in none. A turn whose day went by undone is not in it | 401,429 | `HOUSEHOLD` §3, §6 |
+| POST | `/api/v1/household/invites` | account | own university | `{handle}` | `HouseholdResponse`. The first ask makes the household. 20 a day | 401,404,409 (already, full, refused),422,429 | `HOUSEHOLD` §2 |
+| DELETE | `/api/v1/household/invites/{handle}` | account | own household | — | `HouseholdResponse` | 401,404,429 | `HOUSEHOLD` §2 |
+| POST | `/api/v1/household/invitations/{id}` | account | asked | — | `HouseholdResponse`. Yes: moves in | 401,404,409 (`living`, `full`),429 | `HOUSEHOLD` §2 |
+| DELETE | `/api/v1/household/invitations/{id}` | account | asked | — | `HouseholdResponse`. No: holds 30 days | 401,404,429 | `HOUSEHOLD` §2 |
+| POST | `/api/v1/household/leave` | account | own household | — | `HouseholdResponse` | 401,409,429 | `HOUSEHOLD` §2 |
+| POST | `/api/v1/household/list` | account | own household | — | `HouseholdResponse`. The eight common chores, shared out | 401,409,429 | `HOUSEHOLD` §3 |
+| POST | `/api/v1/household/chores` | account | own household | `{common}` or `{name}`, and `{weekday}` | `HouseholdResponse` | 401,409,422,429 | `HOUSEHOLD` §3 |
+| DELETE | `/api/v1/household/chores/{id}` | account | own household | — | `HouseholdResponse` | 401,404,429 | `HOUSEHOLD` §3 |
+| POST | `/api/v1/household/turns/{id}/done` | account | own household | `{helpers?}`, usernames; the caller when left out | `DoneResponse`: the page, `tickets` paid to the caller, `whole` when it finished the week | 401,404,409 (`already`, `closed`),422,429 | `HOUSEHOLD` §3 |
+| POST, PUT, DELETE | `/api/v1/household/turns/{id}/swap` | account | the two of the swap | `{for}` to ask, a turn of the caller's | `HouseholdResponse`. POST asks, PUT says yes, DELETE says no or takes it back | 401,404,429 | `HOUSEHOLD` §3 |
+| PUT | `/api/v1/household/turns/{id}/photo` | account | own household | `{jpeg}`, base64, 600 KB at most | `HouseholdResponse`. 40 an hour | 401,404,409 (`taken`),413,422,429 | `HOUSEHOLD` §4 |
+| GET | `/api/v1/household/photos/{id}` | account | the household it was taken in, now | — | `image/jpeg`, `no-store` | 401,404,429 | `HOUSEHOLD` §4 |
+| DELETE | `/api/v1/household/photos/{id}` | account | own photo | — | `HouseholdResponse` | 401,404,429 | `HOUSEHOLD` §4 |
+| PUT, DELETE | `/api/v1/household/photos/{id}/thumb` | account | a roommate's photo | — | `HouseholdResponse` | 401,404,429 | `HOUSEHOLD` §4 |
+| POST | `/api/v1/household/groceries` | account | own household | `{name}` | `HouseholdResponse` | 401,409,422,429 | `HOUSEHOLD` §6 |
+| PUT, DELETE | `/api/v1/household/groceries/{id}` | account | own household | `{got}` for PUT | `HouseholdResponse` | 401,404,422,429 | `HOUSEHOLD` §6 |
+| POST | `/api/v1/household/costs` | account | own household | `{what, jar, cents, paidBy, for, key}` | `HouseholdResponse`. One `key` writes one cost | 401,404,422,429 | `HOUSEHOLD` §6 |
+| DELETE | `/api/v1/household/costs/{id}` | account | paid it or wrote it down | — | `HouseholdResponse` | 401,404,429 | `HOUSEHOLD` §6 |
+| POST | `/api/v1/household/paybacks` | account | one of the two | `{from, to, cents, key}` | `HouseholdResponse`. Written down, never moved | 401,404,422,429 | `HOUSEHOLD` §6 |
+| PUT | `/api/v1/household/jars/{jar}` | account | own household | `{cents}` a month; 0 for none | `HouseholdResponse` | 401,422,429 | `HOUSEHOLD` §6 |
+| GET | `/api/v1/household/room` | account | own household | — | `SharedRoom` | 401,409,429 | `HOUSEHOLD` §5 |
+| PUT, DELETE | `/api/v1/household/room/{itemId}` | account | own item | `{surface, x, y, turn?}`, or `{}` for the first free spot | `SharedRoom` | 401,404,409,422,429 | `HOUSEHOLD` §5 |
+
 ### 12.4 Afterclass: workshop
 
 Player-made cosmetics. A submission is JSON pixel data only; there is no upload endpoint and the API parses nothing but JSON (`415` otherwise). Rules: `WORKSHOP.md`.

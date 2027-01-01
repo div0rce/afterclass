@@ -9,9 +9,9 @@
 /** Screens with nothing above them: the tabs and You. */
 const TOP = ['/', '/arcade', '/feed', '/you'];
 
-/** Screens that draw their own way out (the room is the whole screen and carries its own keys) or are
+/** Screens that draw their own way out (a room is the whole screen and carries its own keys) or are
  *  one job with no detours (sign-in, first run). The bar leaves them alone. */
-const OWN = ['/room', '/signin', '/start'];
+const OWN = ['/room', '/home/room', '/signin', '/start'];
 
 /** Where a screen hangs, most specific first. A path matches its own entry and everything under it. */
 const UNDER: readonly (readonly [prefix: string, parent: string])[] = [

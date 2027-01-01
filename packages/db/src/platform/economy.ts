@@ -8,6 +8,7 @@
 // wallet has CHECK (balance >= 0) as a last line of defense. Each entry is stamped strictly after the
 // player's previous one, so a ledger reads back in the order it happened.
 import { art, room } from '@quad/core';
+import { payBuff } from './household.js';
 import { payLoan } from './rooms.js';
 import type { Conn, Db, Tx } from './shared.js';
 import { utcDayStart } from './shared.js';
@@ -55,14 +56,15 @@ export async function earnedSince(conn: Conn, userId: string, kinds: readonly st
 
 /**
  * The one write path for a balance. Must run inside a transaction. Tickets earned by playing also pay
- * down an open room loan, in the same transaction (docs/ROOM.md §6): the result's balance is what is
- * left after that payment.
+ * down an open room loan, in the same transaction (docs/ROOM.md §6), and earn a little more while the
+ * player's household has its buff (docs/HOUSEHOLD.md §3): the result's balance is what both leave.
  */
 export async function applyLedger(tx: Tx, input: LedgerInput, cap?: DailyCap, now: Date = new Date()): Promise<LedgerResult> {
   const result = await applyLedgerRaw(tx, input, now, cap);
   if (result.kind !== 'applied' || result.delta <= 0 || !room.PLAY_KINDS.includes(input.kind)) return result;
   const paid = await payLoan(tx, { userId: input.userId, earned: result.delta, key: input.idempotencyKey, now });
-  return paid > 0 ? { ...result, balance: result.balance - paid } : result;
+  const more = await payBuff(tx, { userId: input.userId, earned: result.delta, key: input.idempotencyKey, now });
+  return paid > 0 || more > 0 ? { ...result, balance: result.balance - paid + more } : result;
 }
 
 /** One entry and nothing after it. Everything but a loan payment goes through `applyLedger`. */

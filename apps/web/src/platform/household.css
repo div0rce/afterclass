@@ -1,0 +1,624 @@
+/* apps/web — a household's page (hh-*). The shared room is the art and everything else stays quiet
+   under it (docs/DESIGN.md). Three type sizes (head 1.5rem, body 1rem, small 0.875rem) and gaps in
+   multiples of 4. Everything that is pressed is 44px or more. */
+
+.hh {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---- The room on top ------------------------------------------------------------------------------ */
+
+.hh-stage {
+  border-radius: clamp(20px, 2.4vw, 32px);
+  background: var(--deck);
+  overflow: hidden;
+}
+
+.hh-room {
+  position: relative;
+  height: clamp(280px, 82vw, 460px);
+  background: #101845;
+}
+
+.hh-decorate {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 0 4px 0 rgb(5 7 26 / 0.6);
+}
+
+/* The whole picture opens the room; the key only says so. */
+.hh-decorate::before {
+  content: '';
+  position: absolute;
+  inset: -600px -12px -12px -2000px;
+}
+
+.hh-front {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  padding: 20px clamp(16px, 4vw, 32px) 24px;
+  background: var(--deck);
+}
+
+.hh-big {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.hh-say {
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+.hh-main {
+  justify-self: start;
+}
+
+.hh-week {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.hh-count {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.hh-count b {
+  color: var(--room);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+.hh-pips {
+  display: flex;
+  flex: 1 1 160px;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 420px;
+}
+
+.hh-pips i {
+  flex: 1 1 8px;
+  max-width: 44px;
+  height: 12px;
+  background: var(--deck-2);
+}
+
+.hh-pips i[data-on] {
+  background: var(--room);
+}
+
+/* ---- The lists under it --------------------------------------------------------------------------- */
+
+.hh-cols,
+.hh-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  align-content: start;
+}
+
+@media (min-width: 860px) {
+  .hh-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+}
+
+.hh-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hh-turn {
+  border-radius: 16px;
+  background: var(--deck);
+}
+
+.hh-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.hh-row {
+  cursor: pointer;
+}
+
+.hh-row--flat {
+  background: var(--deck);
+}
+
+/* The one thing that marks a chore as the reader's: its picture sits on the room's color. */
+.hh-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--deck-2);
+}
+
+.hh-turn[data-mine] .hh-art {
+  background: var(--room);
+}
+
+.hh-art > .ac-pixels {
+  width: 32px;
+  height: 32px;
+}
+
+.hh-what {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.hh-name {
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.hh-sub,
+.hh-none {
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.hh-who,
+.hh-pair {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.hh-has {
+  color: var(--dim);
+}
+
+.hh-tick {
+  color: var(--good);
+}
+
+.hh-turn[data-done] .hh-name {
+  color: var(--dim);
+}
+
+.hh-turn[data-done] .hh-art {
+  opacity: 0.6;
+}
+
+.hh-panel {
+  display: grid;
+  gap: 16px;
+  padding: 4px 12px 20px;
+}
+
+.hh-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.hh-label {
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.hh-faces {
+  display: grid;
+  gap: 8px;
+}
+
+.hh-face-row,
+.hh-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hh-chips > .hh-label {
+  flex-basis: 100%;
+}
+
+.hh-face {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 84px;
+  padding: 8px 4px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--deck-2);
+  color: var(--paper);
+  font: 700 0.875rem/1.2 var(--font-text), system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.hh-face > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hh-face[aria-pressed='false'] > .ac-avatar {
+  opacity: 0.45;
+}
+
+.hh-face[aria-pressed='true'] {
+  border-color: var(--room);
+}
+
+.hh-chip,
+.hh-day {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--deck-2);
+  color: var(--paper);
+  font: 700 1rem/1.2 var(--font-text), system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hh-chip[aria-pressed='true'],
+.hh-day[aria-pressed='true'] {
+  border-color: var(--room);
+}
+
+.hh-chip > .ac-sprite {
+  color: var(--room);
+}
+
+.hh-dot {
+  width: 12px;
+  height: 12px;
+}
+
+/* A camera key is a label over a file input: it takes the focus ring the input has. */
+.hh-camera {
+  position: relative;
+}
+
+.hh-camera:has(input:focus-visible) {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+
+/* ---- A photo --------------------------------------------------------------------------------------- */
+
+.hh-photo {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.hh-photo > img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  border-radius: 12px;
+  background: var(--deck-2);
+  object-fit: cover;
+}
+
+.hh-photo > figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.hh-says {
+  flex-basis: 100%;
+  font-weight: 800;
+}
+
+.hh-thumbs {
+  color: var(--dim);
+  font-weight: 700;
+}
+
+.hh-liked {
+  color: var(--room);
+}
+
+/* ---- Asks: a swap, or a household -------------------------------------------------------------------- */
+
+.hh-ask {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 16px 12px 20px;
+  border: 2px solid var(--room);
+  border-radius: 16px;
+  font-weight: 700;
+}
+
+.hh-ask > p {
+  overflow-wrap: anywhere;
+}
+
+.hh-ask > .hh-keys {
+  grid-column: 1 / -1;
+}
+
+/* ---- Changing the list ------------------------------------------------------------------------------- */
+
+.hh-edit,
+.hh-add {
+  display: grid;
+  gap: 16px;
+}
+
+.hh-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.hh-day {
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+.hh-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.hh-x:hover {
+  color: var(--paper);
+}
+
+.hh-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.hh-line > .hh-label {
+  flex-basis: 100%;
+}
+
+.hh-line > .ac-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+/* ---- Groceries --------------------------------------------------------------------------------------- */
+
+.hh-item {
+  display: flex;
+  align-items: center;
+  padding-right: 12px;
+  border-radius: 12px;
+  background: var(--deck);
+}
+
+.hh-buy {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hh-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--dim);
+  border-radius: 4px;
+}
+
+.hh-buy[aria-checked='true'] .hh-box {
+  border-color: var(--room);
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.hh-buy[aria-checked='true'] .hh-name {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+
+/* ---- Money ------------------------------------------------------------------------------------------- */
+
+.hh-jars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hh-jar {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 16px 4px 12px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: var(--deck);
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.hh-jar[aria-expanded='true'] {
+  border-color: var(--room);
+}
+
+.hh-jar-art {
+  width: 72px;
+  margin-bottom: 8px;
+}
+
+.hh-jar-art > .ac-pixels {
+  display: block;
+  width: 72px;
+  height: 87px;
+}
+
+.hh-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.hh-cost {
+  gap: 16px;
+}
+
+.hh-owe {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: var(--deck);
+}
+
+.hh-to {
+  color: var(--dim);
+}
+
+.hh-sum {
+  flex: none;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.hh-row--flat > .ac-player {
+  flex: 1;
+  min-width: 0;
+}
+
+.hh-out {
+  justify-self: start;
+}
+
+/* ---- Dust and shine, on the room's own pixels ---------------------------------------------------------- */
+
+.hh-spark,
+.hh-bunny,
+.hh-web,
+.hh-sock {
+  display: block;
+  pointer-events: none;
+}
+
+.hh-spark {
+  z-index: 80;
+  width: 10px;
+  height: 10px;
+  animation: hh-twinkle 2.4s steps(3) infinite alternate;
+}
+
+.hh-bunny {
+  z-index: 9;
+  width: 11px;
+  height: 10px;
+}
+
+.hh-web {
+  z-index: 8;
+  width: 19px;
+  height: 14px;
+  transform-origin: 0 0;
+  transform: matrix(1, 0.5, 0, 1, 0, 0);
+}
+
+.hh-sock {
+  z-index: 9;
+  width: 9px;
+  height: 8px;
+}
+
+.hh-spark > .ac-pixels,
+.hh-bunny > .ac-pixels,
+.hh-web > .ac-pixels,
+.hh-sock > .ac-pixels {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes hh-twinkle {
+  to {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hh-spark {
+    animation: none;
+  }
+}

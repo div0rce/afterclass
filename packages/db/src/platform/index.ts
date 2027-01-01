@@ -31,6 +31,7 @@ import { experiments } from './experiments.js';
 import { events } from './events.js';
 import { growth } from './growth.js';
 import { guilds } from './guilds.js';
+import { household } from './household.js';
 import { invites } from './invites.js';
 import { market } from './market.js';
 import { moneyGates } from './money-gates.js';
@@ -89,6 +90,7 @@ export function createPlatformRepository(db: Db) {
     events: events(db),
     growth: growth(db),
     guilds: guilds(db),
+    household: household(db),
     invites: invites(db),
     market: market(db),
     moneyGates: moneyGates(db),
@@ -135,6 +137,7 @@ export type { WorkshopItemRow, WorkshopResult } from './workshop.js';
 export type { BuyResult, ListResult, MarketItemRow, MarketLimits, MarketListingRow } from './market.js';
 export type { MoneyEvidenceInput, MoneyGateRow } from './money-gates.js';
 export type { DuoRow, PlaySignals } from './pairing.js';
+export type { HouseholdPieceRow, HouseholdRepository, HouseholdRows, HouseholdTurnRow } from './household.js';
 export type { PassedRow, PassingCodeRow, PassingRepository } from './passing.js';
 export { entitled } from './plus.js';
 export { SPEND_KINDS } from './catalogue.js';

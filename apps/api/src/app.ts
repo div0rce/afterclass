@@ -107,6 +107,7 @@ import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
 import { createPassingSweep, makePassingRoutes } from './platform/passing.js';
+import { createHouseholdSweep, makeHouseholdRoutes } from './platform/household.js';
 import { makePushRoutes } from './platform/push/routes.js';
 import { createPush } from './platform/push/service.js';
 import type { PushTransport } from './platform/push/transport.js';
@@ -413,6 +414,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeQuickRoutes(platform));
     await app.register(makePassingRoutes(platform));
     const sweepPassing = createPassingSweep(platform);
+    // The household (docs/HOUSEHOLD.md): off until an operator enables it; photos are deleted after a week either way.
+    await app.register(makeHouseholdRoutes(platform));
+    const sweepHousehold = createHouseholdSweep(platform);
     await app.register(makeWrappedRoutes(platform));
     await app.register(makeNextRoutes(platform));
     // The listener's timer takes the timed steps through this: event steps (bracket draws, start
@@ -434,6 +438,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepRooms(events);
       await sweepDeletedAccounts(events);
       await sweepPassing();
+      await sweepHousehold();
       await sittings?.sweep();
       await postMoney();
       await writeProof();

@@ -2036,6 +2036,40 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "household",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for roommate tools with the campus games (2027-01-01): a chore list, groceries, who paid what and one shared room. It gives two people who live together a reason to open Afterclass that needs nobody else on campus. It ships switched off; the first weeks on read households where a second person moved in and how many did three chores in their first week (HOUSEHOLD.md, Counting). The photo checker stays off until a model that reads pictures runs on the server.",
+      "evidence": [
+        {
+          "file": "docs/HOUSEHOLD.md",
+          "has": "Afterclass never moves the money. It only keeps the count."
+        },
+        {
+          "file": "docs/adr/0055-the-household.md"
+        },
+        {
+          "file": "apps/api/src/platform/household-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-household.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "household",
+          "household.room"
+        ],
+        "modules": [
+          "makeHouseholdRoutes"
+        ],
+        "env": [
+          "UCOMPUTE_VISION_MODEL"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

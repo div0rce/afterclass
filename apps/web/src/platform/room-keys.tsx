@@ -57,10 +57,10 @@ type Way = 'ne' | 'se' | 'sw' | 'down';
  * something down has no way out and leaves that place to a key that keeps the dock as it is, or to
  * nothing: a second tap on Lock, Put away or Buy never walks out of the room.
  */
-export function Dock({ name, keys, leave = false }: { readonly name: string; readonly keys: readonly DockKey[]; readonly leave?: boolean }): ReactElement {
+export function Dock({ name, keys, leave = false }: { readonly name: string; readonly keys: readonly DockKey[]; /** An address when the way out always goes to one page. */ readonly leave?: boolean | string }): ReactElement {
   return (
     <nav className="rm-dock" aria-label={name}>
-      {leave ? <Leave /> : null}
+      {leave ? <Leave {...(typeof leave === 'string' ? { to: leave } : {})} /> : null}
       {keys.map((key) => {
         const place: CSSProperties = { gridColumn: `${key.at} / span ${key.span ?? 1}` };
         const inside = (
@@ -98,11 +98,11 @@ export function Dock({ name, keys, leave = false }: { readonly name: string; rea
 }
 
 /** The way out: the room covers the whole screen, so it carries its own, in the dock's first place. */
-function Leave(): ReactElement {
+function Leave({ to }: { readonly to?: string }): ReactElement {
   // Back to the screen the room was opened from (platform/motion.tsx), not always the feed.
   const back = useWayBack();
   return (
-    <Link className="rm-dock-key rm-leave" style={{ gridColumn: 1 }} href={back} aria-label="Leave the room">
+    <Link className="rm-dock-key rm-leave" style={{ gridColumn: 1 }} href={to ?? back} aria-label="Leave the room">
       <span className="rm-round">
         <Sprite name="undo" size={24} />
       </span>

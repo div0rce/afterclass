@@ -13,7 +13,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan a drop code, or take a photo to start your character. The photo stays on your phone.</string>
+	<string>Scan a drop code, take a photo to start your character, or show your roommates a finished chore. The character photo stays on your phone.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Notice other players you walk past.</string>
 	<key>UIAppFonts</key>

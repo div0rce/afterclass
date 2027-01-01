@@ -1,0 +1,4 @@
+# Home: roommates, chores and shared money are new pages, and the privacy policy says what a household keeps (asked for Jan 1)
+/privacy
+/home
+/home/room

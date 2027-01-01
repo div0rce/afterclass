@@ -925,6 +925,24 @@
       ]
     },
     {
+      "id": "household",
+      "kind": "page",
+      "route": "/home",
+      "file": "apps/web/src/app/(platform)/home/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
+      "id": "household.room",
+      "kind": "page",
+      "route": "/home/room",
+      "file": "apps/web/src/app/(platform)/home/room/page.tsx",
+      "events": [
+        "page_view"
+      ]
+    },
+    {
       "id": "policy",
       "kind": "page",
       "route": "/policy",

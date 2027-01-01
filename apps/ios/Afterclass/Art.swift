@@ -67,6 +67,7 @@ enum Art {
         "hunt": Room(label: "The Hunt", icon: "flag", color: 0x19C2A0, ink: 0x0B0D1C),
         "daily": Room(label: "Daily", icon: "clock", color: 0x7CF29A, ink: 0x0B0D1C),
         "room": Room(label: "Room", icon: "bed", color: 0xFF8F6B, ink: 0x0B0D1C),
+        "household": Room(label: "Home", icon: "home", color: 0x9BE8D8, ink: 0x0B0D1C),
         "feed": Room(label: "Feed", icon: "bolt", color: 0xF7F4EA, ink: 0x0B0D1C),
         "wrapped": Room(label: "Wrapped", icon: "star", color: 0xFFD635, ink: 0x0B0D1C),
         "rps": Room(label: "RPS", icon: "bracket", color: 0xFF5C5C, ink: 0x0B0D1C),

@@ -95,6 +95,8 @@ export interface Layers {
   readonly loft: number;
   readonly posts: readonly number[];
   readonly me: number;
+  /** The same for each tile of `more`: the roommates of a shared room. */
+  readonly more: readonly number[];
 }
 
 /** Where the loft's three posts stand: the corner by the long wall, the one by the short wall, and the front one. */
@@ -110,6 +112,7 @@ const FLAT_LAYER = 9;
 const FIRST_LAYER = 10;
 const LOFT_ID = ' loft';
 const ME_ID = ' me';
+const MORE_ID = ' more';
 const POST_ID = ' post';
 
 /**
@@ -117,7 +120,7 @@ const POST_ID = ' post';
  * the loft itself, which is one layer over whatever stands under its deck. On the deck: the pieces
  * there, layered among themselves inside the loft's layer. `flat` names the pieces that lie flat.
  */
-export function layersOf(layout: rules.Layout, standing: readonly rules.Standing[], flat: ReadonlySet<string>, me: { readonly x: number; readonly y: number } | null): Layers {
+export function layersOf(layout: rules.Layout, standing: readonly rules.Standing[], flat: ReadonlySet<string>, me: Tile | null, more: readonly Tile[] = []): Layers {
   const box = (id: string, x: number, y: number, w: number, h: number): Box => ({ id, x0: x, y0: y, x1: x + w, y1: y + h });
   const deck = box(LOFT_ID, rules.LOFT.x, rules.LOFT.y, rules.LOFT.w, rules.LOFT.h);
   const under = (a: Box): boolean => a.x0 < deck.x1 && deck.x0 < a.x1 && a.y0 < deck.y1 && deck.y0 < a.y1;
@@ -129,6 +132,7 @@ export function layersOf(layout: rules.Layout, standing: readonly rules.Standing
     if (s.surface === 'loft') up.push(box(s.itemId, s.x, s.y, s.w, s.h));
   }
   if (me) floor.push(box(ME_ID, me.x, me.y, 1, 1));
+  more.forEach((who, i) => floor.push(box(`${MORE_ID}${i}`, who.x, who.y, 1, 1)));
   if (layout.loft) floor.push(deck, ...POSTS.map((post, i) => box(`${POST_ID}${i}`, post.x, post.y, 0, 0)));
   // The deck rests on its posts and is over all that stands under it, however far that reaches out.
   const order = backToFront(floor, (a, b) => b.id === LOFT_ID && (a.id.startsWith(POST_ID) || under(a)));
@@ -139,18 +143,46 @@ export function layersOf(layout: rules.Layout, standing: readonly rules.Standing
     if (s.surface === 'loft' && flat.has(s.itemId)) pieces.set(s.itemId, 1);
   }
   backToFront(up).forEach((id, i) => pieces.set(id, 2 + i));
-  return { pieces, loft: at.get(LOFT_ID) ?? FIRST_LAYER, posts: POSTS.map((_, i) => at.get(`${POST_ID}${i}`) ?? FIRST_LAYER), me: at.get(ME_ID) ?? FIRST_LAYER };
+  return { pieces, loft: at.get(LOFT_ID) ?? FIRST_LAYER, posts: POSTS.map((_, i) => at.get(`${POST_ID}${i}`) ?? FIRST_LAYER), me: at.get(ME_ID) ?? FIRST_LAYER, more: more.map((_, i) => at.get(`${MORE_ID}${i}`) ?? FIRST_LAYER) };
 }
 
-/** The tile the owner's character stands on: a free one at the front, nearest the middle. Null in a packed room. */
-export function standingTile(view: Pick<rules.RoomView, 'layout' | 'standing'>): { readonly x: number; readonly y: number } | null {
-  const front = rules.floorRows(view.layout) - 1;
-  for (let y = front; y >= 0; y--) {
+interface Tile {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The free tiles a character can stand on, the best first: at the front, nearest the middle. */
+function freeTiles(view: Pick<rules.RoomView, 'layout' | 'standing'>): Tile[] {
+  const out: Tile[] = [];
+  for (let y = rules.floorRows(view.layout) - 1; y >= 0; y--) {
     for (const x of [3, 4, 2, 5, 1, 6, 0, 7]) {
-      if (rules.spotProblem(view.layout, view.standing, { kind: 'furniture', w: 1, h: 1 }, { surface: 'floor', x, y }) === null) return { x, y };
+      if (rules.spotProblem(view.layout, view.standing, { kind: 'furniture', w: 1, h: 1 }, { surface: 'floor', x, y }) === null) out.push({ x, y });
     }
   }
-  return null;
+  return out;
+}
+
+/** The tile the owner's character stands on. Null in a packed room. */
+export const standingTile = (view: Pick<rules.RoomView, 'layout' | 'standing'>): Tile | null => freeTiles(view)[0] ?? null;
+
+/**
+ * Where `n` roommates stand in the room they share: one alone where the owner of a room would, more round
+ * the middle of the floor and apart on the screen, so nobody hides behind anybody. Fewer than `n` in a
+ * packed room.
+ */
+export function standingTiles(view: Pick<rules.RoomView, 'layout' | 'standing'>, n: number): Tile[] {
+  const free = freeTiles(view);
+  if (n <= 1) return free.slice(0, n);
+  const far = (a: Tile): number => Math.hypot(a.x - rules.COLS / 2, a.y - rules.floorRows(view.layout) / 2);
+  free.sort((a, b) => far(a) - far(b));
+  const out: Tile[] = [];
+  // How many tiles apart, along the room and across it: closer only where the floor is too full for it.
+  for (const apart of [3, 2, 1]) {
+    for (const at of free) {
+      if (out.length < n && out.every((b) => Math.abs(at.x - b.x) + Math.abs(at.y - b.y) >= apart && !(at.x - b.x === at.y - b.y && Math.abs(at.x - b.x) < 2))) out.push(at);
+    }
+  }
+  return out;
 }
 
 // ---- The window --------------------------------------------------------------------------------------
@@ -484,7 +516,7 @@ interface Slid {
  * quarter of a tile at a time, and let go it stays on the nearest step where it fits (or goes back when nothing near is
  * free). `scale` is how large the room is drawn. The board under it stays where it is meanwhile.
  */
-function useSlide(view: rules.RoomView, mover: rules.Standing | null, scale: number, taps: { readonly [K in 'onMove' | 'onNudge' | 'onTurn']: SceneProps[K] | undefined }): { readonly at: Slid | null; readonly grip: Grip | null } {
+function useSlide(view: Pick<rules.RoomView, 'layout' | 'standing'>, mover: rules.Standing | null, scale: number, taps: { readonly [K in 'onMove' | 'onNudge' | 'onTurn']: SceneProps[K] | undefined }): { readonly at: Slid | null; readonly grip: Grip | null } {
   const [slid, setSlid] = useState<Slid | null>(null);
   const press = useRef<{ pointer: number; x: number; y: number; from: rules.Standing; moved: boolean; /** The step it is over now. */ over: string } | null>(null);
   const wasSlide = useRef(false);
@@ -603,6 +635,10 @@ export type Drawn = Pick<rules.RoomView, 'layout' | 'floor' | 'wallpaper' | 'sky
 
 interface ArtProps {
   readonly room: Drawn;
+  /** Everyone in a room that is shared (docs/HOUSEHOLD.md §5). Left out, its owner is. */
+  readonly people?: readonly platform.PlayerCard[] | undefined;
+  /** Drawn on the room from its back corner, under its furniture: a shared room's dust or shine. */
+  readonly extra?: ReactNode;
   /** The piece that is lit: looked at, or being placed. */
   readonly picked?: string | null;
   /** The empty tile the owner tapped, waiting for a piece from the tray. */
@@ -629,7 +665,8 @@ interface ArtProps {
 }
 
 export type SceneProps = Omit<ArtProps, 'room' | 'see' | 'still' | 'onLoft' | 'grip'> & {
-  readonly view: rules.RoomView;
+  /** A shared room has no owner's side, no stamps and nobody's building round it (docs/HOUSEHOLD.md §5). */
+  readonly view: Drawn & Pick<rules.RoomView, 'mine'> & Partial<Pick<rules.RoomView, 'building' | 'own' | 'hall'>>;
   /** More keys for the column down the right edge, over the ones the drawing has. */
   readonly aside?: ReactNode;
   /** The owner let go of the picked piece somewhere new on its surface. */
@@ -692,12 +729,12 @@ export function looksUnder(room: Pick<Drawn, 'layout' | 'standing'>, picked: str
  * One room, drawn from its back corner: the walls, the floor, the loft and every piece. It is the room
  * being played, or `still`: a picture of a room (the viewer's own, seen through over a friend's).
  */
-function RoomArt({ room, picked = null, target = null, grip = null, see = false, still = false, lit = false, onPiece, onTile, onBoard, onLoft, onStamp, onStamps, pickedStamp = null, stampInk }: ArtProps): ReactElement {
+function RoomArt({ room, people = [room.owner], extra, picked = null, target = null, grip = null, see = false, still = false, lit = false, onPiece, onTile, onBoard, onLoft, onStamp, onStamps, pickedStamp = null, stampInk }: ArtProps): ReactElement {
   const id = useId();
   const depth = rules.floorRows(room.layout);
   const byId = new Map(room.items.map((i) => [i.id, i]));
   const pins = room.standing.filter((s) => s.surface === 'board');
-  const me = standingTile(room);
+  const spots = standingTiles(room, people.length);
   const T = rules.TILE;
   const long = rules.COLS * T;
   const short = depth * T;
@@ -708,7 +745,7 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
     const item = byId.get(s.itemId);
     if (item && (s.surface === 'floor' || s.surface === 'loft')) drawn.set(s.itemId, drawnAt(s, item));
   }
-  const layers = layersOf(room.layout, room.standing, new Set([...drawn].filter(([, at]) => at.flat).map(([id]) => id)), me);
+  const layers = layersOf(room.layout, room.standing, new Set([...drawn].filter(([, at]) => at.flat).map(([id]) => id)), null, spots);
   const held = grip ? (room.standing.find((s) => s.itemId === grip.itemId) ?? null) : null;
 
   /** The empty tiles of the floor, each one a place to put something. */
@@ -785,7 +822,7 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
     const foot = project(POSTS[i]?.x ?? 0, POSTS[i]?.y ?? 0);
     return px(foot.x - 1, foot.y - DECK_Z, 3, DECK_Z, layers.posts[i]);
   };
-  const stand = me ? project(me.x, me.y) : null;
+  const feet = spots.map((at) => project(at.x, at.y));
   const corkAt = px(rules.BOARD.x * T, rules.BOARD.y * T, rules.BOARD.w * T, rules.BOARD.h * T);
   const pinned = pins.map((pin) => {
     const item = byId.get(pin.itemId);
@@ -828,7 +865,7 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
     const { x, y, w, h } = rules.LOFT;
     return [corner(x, y, z), corner(x + w, y, z), corner(x + w, y + h, z), corner(x, y + h, z)].map(([i, j]) => [i + slip, j]);
   };
-  const shadowMe = me && stand ? [[stand.x - 7, stand.y + HALF_H], [stand.x + 3, stand.y + HALF_H - 4], [stand.x + 12, stand.y + HALF_H], [stand.x + 3, stand.y + HALF_H + 4]] as const : null;
+  const underfoot = feet.map((at) => [[at.x - 7, at.y + HALF_H], [at.x + 3, at.y + HALF_H - 4], [at.x + 12, at.y + HALF_H], [at.x + 3, at.y + HALF_H + 4]] as const);
 
   return (
     <>
@@ -908,7 +945,7 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
       <span className="rm-slab rm-slab--left" style={{ ...px(0, 0, long, SLAB), transform: plane(1, 0.5, 0, 1, project(0, depth)) }} aria-hidden="true" />
       <span className="rm-slab rm-slab--right" style={{ ...px(0, 0, short, SLAB), transform: plane(-1, 0.5, 0, 1, project(rules.COLS, 0)) }} aria-hidden="true" />
 
-      {still ? null : <Shades name={`${id}floor`} casts={casts('floor')} edge={ground} z={FLAT_LAYER} also={[...(shadowMe ? [shadowMe] : []), ...(room.layout.loft ? [deckEdge(0, DECK_SHADE)] : [])]} />}
+      {still ? null : <Shades name={`${id}floor`} casts={casts('floor')} edge={ground} z={FLAT_LAYER} also={[...underfoot, ...(room.layout.loft ? [deckEdge(0, DECK_SHADE)] : [])]} />}
 
       {room.layout.loft ? (
         <>
@@ -930,11 +967,12 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
 
       {standing('floor')}
 
-      {me && stand ? (
-        <span className="rm-me" style={px(stand.x - 10, stand.y + HALF_H + 2 - 28, 20, 28, layers.me)} aria-hidden="true">
-          <Character card={room.owner} />
+      {feet.map((at, i) => (
+        <span key={people[i]!.handle} className="rm-me" style={px(at.x - 10, at.y + HALF_H + 2 - 28, 20, 28, layers.more[i])} aria-hidden="true">
+          <Character card={people[i]!} />
         </span>
-      ) : null}
+      ))}
+      {extra}
 
       {still ? null : <Hour name={`${id}hour`} light={room.sky.light} edge={whole} lamps={[...casts('floor'), ...casts('loft'), ...hung]} off={lit} />}
     </>
@@ -942,6 +980,39 @@ function RoomArt({ room, picked = null, target = null, grip = null, see = false,
 }
 
 const EMPTY_ROOM: rules.RoomPicture = { layout: { loft: false, nook: false }, floor: null, wallpaper: null, standing: [], items: [] };
+
+/**
+ * A room as a picture on a page: all of it, in the block of the building it is in, as large as its box
+ * lets it be. Nothing in it answers a press; the page puts its own key over it.
+ */
+export function RoomPicture({ room, people, extra, sides = 0 }: { readonly room: Drawn; readonly people?: readonly platform.PlayerCard[]; readonly extra?: ReactNode; /** How much of the room's empty corners may hang off its box, in art cells a side. */ readonly sides?: number }): ReactElement {
+  const box = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState<Size | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const fit = (): void => setSize({ w: el.clientWidth, h: el.clientHeight });
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const world = worldOf(room.layout);
+  const k = size ? Math.min(size.w / (world.w - sides * 2), size.h / world.h) : 0;
+  const at = size ? { x: (size.w - world.w * k) / 2, y: (size.h - world.h * k) / 2 } : { x: 0, y: 0 };
+  return (
+    <div className="rm-view rm-view--still" ref={box} data-light={room.sky.light} data-layout="free" aria-hidden="true" inert>
+      {size && k > 0 ? (
+        <div className="rm-world" style={{ width: world.w, height: world.h, transform: `translate(${at.x}px, ${at.y}px) scale(${k})` }}>
+          <div className="rm-origin" style={{ left: world.ox, top: world.oy }}>
+            <Outside depth={world.depth} sky={room.sky} floor={0} neighbors={[]} seen={{ x0: -at.x / k - world.ox, y0: -at.y / k - world.oy, x1: (size.w - at.x) / k - world.ox, y1: (size.h - at.y) / k - world.oy }} />
+            <RoomArt room={room} people={people} extra={extra} />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export function Scene({ view, picked = null, target = null, aside, onMove, onNudge, onTurn, ...taps }: SceneProps): ReactElement {
   const world = worldOf(view.layout);
