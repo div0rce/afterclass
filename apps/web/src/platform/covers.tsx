@@ -476,6 +476,56 @@ function BusCover() {
   );
 }
 
+// ---- FAT SANDWICH: a sandwich taller than it should be, seen from its corner, and the next patty on its rope.
+
+const MUSTARD = '#ffcc00';
+
+/** One layer from the corner: a rounded tile with its two near sides. `w` is half its width, `y` the middle of its top. */
+function slab(y: number, w: number, high: number, top: string, left: string, right: string, x = 150): ReactElement {
+  const d = w / 2;
+  const line = { stroke: INK, strokeWidth: 6, strokeLinejoin: 'round' } as const;
+  return (
+    <>
+      <path d={`M${x - w} ${y}L${x} ${y + d}V${y + d + high}L${x - w} ${y + high}Z`} fill={left} {...line} />
+      <path d={`M${x + w} ${y}L${x} ${y + d}V${y + d + high}L${x + w} ${y + high}Z`} fill={right} {...line} />
+      <path d={`M${x - w} ${y}L${x} ${y - d}L${x + w} ${y}L${x} ${y + d}Z`} fill={top} {...line} />
+    </>
+  );
+}
+
+/** The sandwich, the rope and what hangs on it, as plain shapes: the cover and the game's shared-link card draw the same ones. */
+export function fatStack(): ReactElement {
+  return (
+    <>
+      {slab(336, 96, 24, '#f0bd70', '#c9782f', '#dd9444')}
+      {slab(312, 92, 18, '#8a4a22', '#4d2510', '#6b3517')}
+      {slab(292, 100, 7, '#ffcf3a', '#d99410', '#ffb81c')}
+      {slab(272, 94, 14, '#fff6dd', '#d9c79a', '#f2e3b8')}
+      <circle cx="150" cy="268" r="17" fill="#ffb81c" stroke={INK} strokeWidth="5" />
+      {slab(252, 98, 8, '#7ccf4a', '#3f8a2a', '#5cb646')}
+      {slab(234, 90, 10, '#f0634b', '#b5322a', '#d93a34')}
+      <g className="ac-y-next">
+        <path d="M78 -20V146M222 -20V146" stroke={INK} strokeWidth="6" />
+        {slab(146, 88, 20, '#8a4a22', '#4d2510', '#6b3517')}
+        <path d="M108 142L150 163M128 130L172 152M150 120L194 142" stroke="#4d2510" strokeWidth="7" strokeLinecap="round" />
+      </g>
+    </>
+  );
+}
+
+function SandwichCover() {
+  return (
+    <Poster field={MUSTARD}>
+      <path d="M0 330H300V400H0Z" fill="#c33b3f" />
+      <path d="M0 326H300V342H0Z" fill="#e8eefc" stroke={INK} strokeWidth="6" />
+      {fatStack()}
+      <text className="ac-art-display" x="18" y="62" fontSize="56" fill={INK} stroke={MUSTARD} strokeWidth="10" paintOrder="stroke" textLength="122" lengthAdjust="spacingAndGlyphs">
+        FAT
+      </text>
+    </Poster>
+  );
+}
+
 // ---- PREGAME: two phones on one table, and a patty on its way from one to the other.
 
 function PartyCover() {
@@ -820,6 +870,7 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   bus: { color: COACH, ink: '#fff', Art: BusCover },
   list: { color: DOOR, ink: INK, Art: ListCover },
   exam: { color: SHEET, ink: INK, Art: ExamCover },
+  sandwich: { color: MUSTARD, ink: INK, Art: SandwichCover },
   // The party room (docs/PARTY.md): one cover for every game played in it.
   party: { color: ROOMS.party.color, ink: ROOMS.party.ink, Art: PartyCover },
   ground: { color: '#1c3350', Art: GroundCover },

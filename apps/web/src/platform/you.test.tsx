@@ -100,7 +100,7 @@ describe('the way to You', () => {
 
   it('leaves the arcade lit in each of its games, so every door of the hub opens on a lit bar', () => {
     player = ada('participant');
-    for (const path of ['/daily', '/rps', '/rps/cup', '/hunt', '/bracket', '/valentine', '/squirrels', '/bus', '/exam', '/ground', '/list', '/deadline']) {
+    for (const path of ['/daily', '/rps', '/rps/cup', '/hunt', '/bracket', '/valentine', '/squirrels', '/bus', '/exam', '/sandwich', '/ground', '/list', '/deadline']) {
       pathname = path;
       // The back key of a game leads to the arcade too; the tab is the one after it.
       const tabs = renderToStaticMarkup(<TabBar />).replace(/<a class="ac-back".*?<\/a>/, '');

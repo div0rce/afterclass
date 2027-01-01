@@ -486,6 +486,16 @@
       "note": "Eyes Down, a solo game: the lobby with today's board, four exams and a GPA (docs/EYES_DOWN.md). Shut until the game is on."
     },
     {
+      "id": "sandwich",
+      "kind": "page",
+      "route": "/sandwich",
+      "file": "apps/web/src/app/(platform)/sandwich/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Fat Sandwich, a solo game: the lobby with today's board and the month's cooks, a run and its result (docs/SANDWICH.md). Shut until the game is on."
+    },
+    {
       "id": "bus",
       "kind": "page",
       "route": "/bus",

@@ -1,5 +1,5 @@
 // apps/web — a page's side of a solo run (docs/RUNS.md). The server deals a seed, this plays it at a
-// fixed thirty ticks a second and writes down what the player did, and when the run is over it sends
+// fixed number of ticks a second (the game's own, or thirty) and writes down what the player did, and when the run is over it sends
 // that and gets the score back. Every solo game's page uses it: the page draws `state` every frame and
 // calls `act` when the player does something.
 //
@@ -22,6 +22,8 @@ export interface RunOptions {
   /** For tests. */
   readonly send?: <T>(path: string, body: unknown) => Promise<ApiResult<T>>;
   readonly seed?: () => number;
+  /** In a game with a ladder: the rung a practice run is on. The server names it for a run that counts. */
+  readonly rung?: () => number;
 }
 
 export class Solo<S> {
@@ -29,6 +31,8 @@ export class Solo<S> {
   state: S | null = null;
   /** The run on screen counts for nothing. */
   practice = false;
+  /** The rung of the ladder this run is on, in a game that has one. */
+  rung = 0;
   /** What the server said of the finished run. Null in practice, and until it answers. */
   done: runs.RunDone | null = null;
   /** Why there is no run, or no answer, in words for the player. */
@@ -45,7 +49,14 @@ export class Solo<S> {
   /** Goes up with every run asked for, so an answer to an old one is dropped. */
   private turn = 0;
 
-  constructor(private readonly rules: runs.RunRules<S>, private readonly opts: RunOptions) {}
+  private readonly tick: number;
+  /** A game that ticks as often as a screen draws gets one tick a frame: a frame a hair early still counts as one. */
+  private readonly early: number;
+
+  constructor(private readonly rules: runs.RunRules<S>, private readonly opts: RunOptions) {
+    this.tick = 1000 / runs.tpsOf(rules);
+    this.early = rules.tps ? this.tick / 4 : 0;
+  }
 
   private post<T>(path: string, body: unknown): Promise<ApiResult<T>> {
     return this.opts.send ? this.opts.send<T>(path, body) : api<T>('POST', path, body);
@@ -59,6 +70,7 @@ export class Solo<S> {
     this.done = null;
     this.problem = '';
     this.unsent = false;
+    let rung = this.opts.rung?.() ?? 0;
     let seed = this.opts.seed?.() ?? 1 + Math.floor(Math.random() * (runs.SEED_MAX - 1));
     if (!this.practice) {
       this.phase = 'dealing';
@@ -73,8 +85,10 @@ export class Solo<S> {
       }
       this.id = data.id;
       seed = data.seed;
+      rung = data.rung ?? 0;
     }
-    this.state = this.rules.start(seed);
+    this.rung = rung;
+    this.state = this.rules.start(seed, rung);
     this.log = [];
     this.ticks = 0;
     this.owed = 0;
@@ -99,8 +113,8 @@ export class Solo<S> {
     this.last = now;
     if (passed < 0 || passed > AWAY_MS) return state;
     this.owed += passed;
-    while (this.owed >= runs.TICK_MS && !this.rules.over(state)) {
-      this.owed -= runs.TICK_MS;
+    while (this.owed >= this.tick - this.early && !this.rules.over(state)) {
+      this.owed -= this.tick;
       this.rules.step(state);
       this.ticks += 1;
     }

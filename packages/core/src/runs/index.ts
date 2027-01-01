@@ -7,7 +7,7 @@
 // it one tick and nothing in it reads a clock or a random number of its own. Arithmetic is + - * / and
 // Math.sqrt, which every engine rounds the same way, and never Math.sin, pow or hypot, which they do not.
 
-/** Ticks in a second, for every solo game. */
+/** Ticks in a second, for a solo game that names no other. */
 export const TPS = 30;
 export const TICK_MS = 1000 / TPS;
 
@@ -19,11 +19,15 @@ export interface RunRules<S> {
   readonly id: string;
   /** Goes up when a change would score an old log differently. A run dealt under another version is refused. */
   readonly version: number;
+  /** Ticks in a second, for a game that needs finer ones than `TPS`. */
+  readonly tps?: number;
+  /** A game with a ladder (docs/RUNS.md §8): how many rungs it has. The server says which one a run is played on. */
+  readonly rungs?: number;
   /** No run lasts longer than this. */
   readonly maxTicks: number;
   /** More touches than a person makes in the longest run. */
   readonly maxTouches: number;
-  start(seed: number): S;
+  start(seed: number, rung?: number): S;
   /** Whether these numbers (the tick left off) are a touch of this game at all. */
   isTouch(nums: readonly number[]): boolean;
   /** The player did this now. False when the moment does not allow it: nothing changed, and a page leaves it out of its log. */
@@ -32,7 +36,11 @@ export interface RunRules<S> {
   step(state: S): void;
   over(state: S): boolean;
   score(state: S): number;
+  /** In a game with a ladder: whether this finished run beat its rung, which opens the next. */
+  cleared?(state: S): boolean;
 }
+
+export const tpsOf = (rules: Pick<RunRules<unknown>, 'tps'>): number => rules.tps ?? TPS;
 
 /** Seeds are 32-bit, never zero. */
 export const SEED_MAX = 0xffffffff;
@@ -73,16 +81,32 @@ export interface Replayed<S> {
   readonly finished: boolean;
 }
 
-/** Play a log from its seed. `until`: stop after this many ticks, for a run that was left. */
-export function replay<S>(rules: RunRules<S>, seed: number, log: Log, until = rules.maxTicks): Replayed<S> {
-  const state = rules.start(seed);
+/** Ticks played in one go before a server that is playing a run again sees to anything else. */
+const SLICE = 150;
+
+/** Play a log from its seed, a slice at a time. */
+function* replaying<S>(rules: RunRules<S>, seed: number, log: Log, until: number, rung: number): Generator<undefined, Replayed<S>> {
+  const state = rules.start(seed, rung);
   let i = 0;
   let tick = 0;
   for (; tick < until && !rules.over(state); tick += 1) {
     for (; i < log.length && (log[i] as Touch)[0] === tick; i += 1) rules.touch(state, (log[i] as Touch).slice(1));
     rules.step(state);
+    if (tick % SLICE === SLICE - 1) yield undefined;
   }
   return { state, score: rules.score(state), ticks: tick, finished: rules.over(state) };
+}
+
+function atOnce<R>(work: Generator<undefined, R>): R {
+  for (;;) {
+    const at = work.next();
+    if (at.done) return at.value;
+  }
+}
+
+/** Play a log from its seed. `until`: stop after this many ticks, for a run that was left. */
+export function replay<S>(rules: RunRules<S>, seed: number, log: Log, until = rules.maxTicks, rung = 0): Replayed<S> {
+  return atOnce(replaying(rules, seed, log, until, rung));
 }
 
 /** A phone's clock and the server's disagree a little, and a page can open a run a moment before the answer lands. */
@@ -92,18 +116,33 @@ export const DEAL_MS = 30 * 60_000;
 
 export type Refusal = 'early' | 'late' | 'log' | 'version' | 'unfinished';
 
-/** What a submitted run comes to: a score the server worked out itself, or why there is none. */
-export function judge<S>(rules: RunRules<S>, run: { readonly seed: number; readonly version: number; readonly beganMs: number }, raw: unknown, nowMs: number): { readonly score: number; readonly ticks: number; readonly log: Log; readonly state: S } | { readonly refused: Refusal } {
+interface Dealt { readonly seed: number; readonly version: number; readonly beganMs: number; readonly rung?: number | null }
+export type Judged<S> = { readonly score: number; readonly ticks: number; readonly log: Log; readonly state: S } | { readonly refused: Refusal };
+
+function* judging<S>(rules: RunRules<S>, run: Dealt, raw: unknown, nowMs: number): Generator<undefined, Judged<S>> {
   if (run.version !== rules.version) return { refused: 'version' };
   const took = nowMs - run.beganMs;
   if (took > DEAL_MS) return { refused: 'late' };
   const log = readLog(rules, raw);
   if (!log) return { refused: 'log' };
-  const out = replay(rules, run.seed, log);
+  const out = yield* replaying(rules, run.seed, log, rules.maxTicks, run.rung ?? 0);
   if (!out.finished) return { refused: 'unfinished' };
   // Nobody plays a run faster than it runs.
-  if (took + EARLY_MS < (out.ticks * 1000) / TPS) return { refused: 'early' };
+  if (took + EARLY_MS < (out.ticks * 1000) / tpsOf(rules)) return { refused: 'early' };
   return { score: out.score, ticks: out.ticks, log, state: out.state };
+}
+
+/** What a submitted run comes to: a score the server worked out itself, or why there is none. */
+export const judge = <S>(rules: RunRules<S>, run: Dealt, raw: unknown, nowMs: number): Judged<S> => atOnce(judging(rules, run, raw, nowMs));
+
+/** The same, letting go between slices: a game with real weight takes the server a tenth of a second to play again. */
+export async function judgeGently<S>(rules: RunRules<S>, run: Dealt, raw: unknown, nowMs: number, breathe: () => Promise<unknown>): Promise<Judged<S>> {
+  const work = judging(rules, run, raw, nowMs);
+  for (;;) {
+    const at = work.next();
+    if (at.done) return at.value;
+    await breathe();
+  }
 }
 
 // ---- What the routes say (docs/API.md) ----
@@ -129,6 +168,8 @@ export interface RunHome {
   readonly today: number | null;
   /** The campus's best of today, each player once. */
   readonly top: readonly RunRow[];
+  /** In a game with a ladder: how many of its rungs the reader has beaten this month. Their next run is on the one after, or on the last. */
+  readonly rung?: number;
   /** The campus's color and its own words (bus letters), for the drawing. */
   readonly color: string | null;
   readonly words: CampusWords | null;
@@ -137,6 +178,8 @@ export interface RunDeal {
   readonly id: string;
   readonly seed: number;
   readonly version: number;
+  /** In a game with a ladder: the rung this run is played on, from 0. */
+  readonly rung?: number;
 }
 export interface RunDone {
   readonly score: number;
@@ -145,4 +188,6 @@ export interface RunDone {
   /** Where the player's best of today stands on the campus, from 1. Null when they are on no board. */
   readonly place: number | null;
   readonly of: number;
+  /** In a game with a ladder: whether the run beat its rung. */
+  readonly cleared?: boolean;
 }

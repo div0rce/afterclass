@@ -22,6 +22,7 @@ import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
 import { GROUND } from './ground.mjs';
 import { VALENTINE } from './valentine.mjs';
 import { DEADLINE } from './deadline.mjs';
+import { SANDWICH } from './sandwich.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
 const step = (page, name) => page.locator('.st-slide:not([inert]) .st-title, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
@@ -791,6 +792,7 @@ export const FLOWS = [
     },
   },
   ...EXAM,
+  ...SANDWICH,
   // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
   {
     path: '/partners/deal',

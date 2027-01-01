@@ -79,6 +79,7 @@ struct Scores: View {
             "guilds": (label: "Find a crew", path: "/guilds"),
             "bus.best": (label: "Play Last Bus", path: "/bus"),
             "exam.best": (label: "Play Eyes Down", path: "/exam"),
+            "sandwich.best": (label: "Play Fat Sandwich", path: "/sandwich"),
         ]
         /// How to get on each board. One not listed says "Play".
         static let how = [
@@ -88,6 +89,7 @@ struct Scores: View {
             "points": "Unlock an achievement",
             "invites": "Invite a friend",
             "exam.best": "Cheat your way to a 4.00",
+            "sandwich.best": "Out-stack a cook",
             "guilds": "Play with your crew",
         ]
     }

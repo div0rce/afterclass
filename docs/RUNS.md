@@ -1,6 +1,6 @@
 # Solo Runs
 
-A solo run is a game one player plays alone, in about a minute, for a score others can believe: play, see the score and today's place, go again. This doc covers what every such game shares; each game's own rules have a doc of their own. The first is Last Bus (`LAST_BUS.md`). Drunk Deadline (`DEADLINE.md`) is the second, and is dealt only to an account that has said 18 or over (ADR-0050).
+A solo run is a game one player plays alone, in about a minute, for a score others can believe: play, see the score and today's place, go again. This doc covers what every such game shares; each game's own rules have a doc of their own. The first is Last Bus (`LAST_BUS.md`). Drunk Deadline (`DEADLINE.md`) is the second, and is dealt only to an account that has said 18 or over (ADR-0050). Eyes Down (`EYES_DOWN.md`) and Fat Sandwich (`SANDWICH.md`) are the others.
 
 Each game stays behind its registry entry (`cadence: 'arcade'` in `packages/config/src/platform.ts`). The entry has no `enabled`, so a game is off until an operator turns it on in `AFTERCLASS_GAMES_FILE` (`{ "bus": { "enabled": true } }`). Off, its page says so and its routes refuse.
 
@@ -16,7 +16,7 @@ Each game stays behind its registry entry (`cadence: 'arcade'` in `packages/conf
 
 The server deals a seed. The phone plays it and sends back what the player did and when, never a score. The server plays the same seed with the same touches and reads the score off its own copy.
 
-So the rules are a fixed-step machine: `step` moves it one tick, thirty to the second, and nothing in it reads a clock or a random number of its own. Every engine has to round every sum alike, so arithmetic is `+ - * /` and `Math.sqrt`. `Math.sin`, `Math.pow` and `Math.hypot` are left to each engine and are never used.
+So the rules are a fixed-step machine: `step` moves it one tick, thirty to the second (a game that needs finer ones names its own `tps`), and nothing in it reads a clock or a random number of its own. Every engine has to round every sum alike, so arithmetic is `+ - * /` and `Math.sqrt`. `Math.sin`, `Math.pow` and `Math.hypot` are left to each engine and are never used. A game that brings a library brings one that keeps to this, patched if it has to be (`SANDWICH.md` §5).
 
 What this does not stop: a program that plays well. It has to play the seed it was dealt in the time the run takes, so the most it gets is a good score, never an impossible one.
 
@@ -31,6 +31,8 @@ What this does not stop: a program that plays well. It has to play the seed it w
 | `log` | it is not whole numbers in order, or has more touches than the game allows |
 | `unfinished` | the game was not over when the log ended |
 | `early` | it came back sooner than it takes to play (less 1.5 seconds for clocks that disagree) |
+
+The server plays a run again in slices and answers other requests in between (`judgeGently`), so a game that is heavy to replay holds nobody up.
 
 A refused run is not stored as a score, and can be sent again. A run counts once: the row is finished only if it was not finished already, so two sends at the same moment are one score.
 
@@ -55,7 +57,7 @@ No tickets are paid for a score, and a result never leads to a shop.
 
 ## 6. Storage
 
-`solo_runs`: one row for each run: the player, the game, the seed, the rules' version, when it was dealt and ended, the campus day, the score and the log. A player has one run of a game out at a time, and dealing another deletes the last.
+`solo_runs`: one row for each run: the player, the game, the seed, the rules' version, when it was dealt and ended, the campus day, the score and the log, and in a game with a ladder (§8) its rung and whether it was beaten. A player has one run of a game out at a time, and dealing another deletes the last.
 
 - A run nobody finished is deleted after an hour.
 - The log is dropped after seven days. The score stays while the account does, because the boards are read from these rows.
@@ -68,3 +70,11 @@ No tickets are paid for a score, and a result never leads to a shop.
 3. Build its page on `run-client.ts`, and its picture on `toon.ts` if it is drawn in three.js.
 4. Add it to `apps/api/src/__tests__/platform-runs.integration.test.ts`, to `scripts/e2e-games.json`, and to the look check.
 5. A game for adults also says `adults: true` in `GAMES`. That alone keeps it off the public arcade, the boards, the feed, profiles and the iPhone app for everybody who has not said 18 or over, and every route in §1 and §2 refuses them (ADR-0050). Its cover goes in `adult-covers.tsx`, not `covers.tsx`, and its page is a door that loads the game as a file of its own. It stays out of `e2e-games.json`: its own walk and its look flows turn it on while they run.
+
+## 8. A ladder
+
+A game can have rungs to climb (ADR-0063): its rules name how many (`rungs`), `start(seed, rung)` sets one up, and `cleared(state)` says whether a finished run beat it. Fat Sandwich has one.
+
+- **The server deals the rung** with the seed: one past the highest this player has beaten in the game this campus month. With all of them beaten, the last one is dealt again. No route takes a rung from a page.
+- **The server decides the win**, from the same replay that gives the score, and keeps both on the run (`rung`, `cleared`).
+- `RunHome.rung` is how many are beaten this month and `RunDeal.rung` the one this run is on. A game without a ladder has neither.

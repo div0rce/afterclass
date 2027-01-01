@@ -17,6 +17,8 @@ export const HOW_TOS = [
   { id: 'hunt', version: 1, title: 'How the Hunt works', page: '/hunt' },
   { id: 'bracket', version: 1, title: 'How the bracket works', page: '/bracket' },
   { id: 'valentine', version: 1, title: 'How Valentine works', page: '/valentine' },
+  // Fat Sandwich teaches itself in a played round (docs/SANDWICH.md §7), under the same mark.
+  { id: 'sandwich', version: 1, title: 'How to play', page: '/sandwich' },
 ];
 
 /** Every page this context opens finds the how-tos already seen, but for the ones named in `except`. */

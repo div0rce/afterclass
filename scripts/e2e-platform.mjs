@@ -35,6 +35,7 @@
 //   computer, and two students meeting, each with its result and what the server kept of it
 //   Last Bus, by keyboard (when it is on): a visitor's practice run, and a student's run the server scores
 //   Eyes Down (when it is on): four exams by thumb and by key, beside the rules themselves (scripts/e2e-exam.mjs)
+//   Fat Sandwich (when it is on): its first play and a run by thumb, and one by key the server counts (scripts/e2e-sandwich.mjs)
 //   a party room: one phone opens it, a second types its code and sits down, and each sees the other arrive
 //   and leave without a reload (when rooms are on)
 //   Common Ground (when it is on): two students on a phone and a laptop, a day together, a loss and a new run
@@ -61,6 +62,7 @@ import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
 import { walkExam } from './e2e-exam.mjs';
+import { walkSandwich } from './e2e-sandwich.mjs';
 import { walkParty } from './e2e-party.mjs';
 import { walkPhones } from './e2e-phones.mjs';
 import { walkPregame } from './e2e-pregame.mjs';
@@ -3184,6 +3186,14 @@ try {
   else {
     await walkExam({ browser, WEB, TENANT, go, shots, check, text, sql, json, playerContext, sizes: SIZES, errors });
     await unfurls(playerContext, `${WEB}/exam`);
+  }
+
+  // ---- Fat Sandwich: its first play and a run by thumb, and one by keyboard the server counts ---------------
+  const counter = await playerContext.request.get(`${WEB}/api/v1/runs/sandwich`);
+  if (!counter.ok() || !(await counter.json()).open) check('Fat Sandwich is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"sandwich":{"enabled":true}} on the API and the web app');
+  else {
+    await walkSandwich({ browser, WEB, TENANT, go, shots, check, text, sql, json, playerContext, sizes: SIZES, errors });
+    await unfurls(playerContext, `${WEB}/sandwich`);
   }
 
   // ---- Drunk Deadline: who is let in, a round by mouse, one by keyboard and one lost ------------------------

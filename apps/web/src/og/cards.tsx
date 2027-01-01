@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
 import { ImageResponse } from 'next/og';
 import { rejectName } from '@quad/config';
-import { RIVAL_CELLS, WORDMARK_CELLS, busDoors, campfire, fryThief, peeker, pineTree } from '@/platform/covers';
+import { RIVAL_CELLS, WORDMARK_CELLS, busDoors, fatStack, campfire, fryThief, peeker, pineTree } from '@/platform/covers';
 import { gridPng } from './canvas-art';
 import { DailyScene } from '@/platform/daily-art';
 import { identicon } from './mark';
@@ -238,6 +238,20 @@ export function examCard(): ReactElement {
       </svg>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 150, fontSize: 162, lineHeight: 1, letterSpacing: -6, color: INK }}>EYES</div>
       <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 318, fontSize: 142, lineHeight: 1, letterSpacing: -6, color: INK }}>DOWN</div>
+    </div>
+  );
+}
+
+/** Fat Sandwich's link preview: its name beside a sandwich taller than it should be. */
+export function sandwichCard(): ReactElement {
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', background: ROOMS.sandwich.color, position: 'relative' }}>
+      <div style={{ display: 'flex', position: 'absolute', left: 0, top: 540, width: 1200, height: 90, background: '#c33b3f', borderTop: '14px solid #e8eefc' }} />
+      <svg width={480} height={630} viewBox="30 10 240 315" style={{ position: 'absolute', left: 690, top: -60 }}>
+        {fatStack()}
+      </svg>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 130, fontSize: 190, lineHeight: 1, letterSpacing: -7, color: INK }}>FAT</div>
+      <div style={{ ...display, display: 'flex', position: 'absolute', left: 52, top: 322, fontSize: 122, lineHeight: 1, letterSpacing: -5, color: INK }}>SANDWICH</div>
     </div>
   );
 }

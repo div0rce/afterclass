@@ -35,6 +35,7 @@ const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
   ['/squirrels', '/arcade'],
   ['/bus', '/arcade'],
   ['/exam', '/arcade'],
+  ['/sandwich', '/arcade'],
   ['/ground', '/arcade'],
   ['/list', '/arcade'],
   // What's on is reached from the arcade too; it is the campus's page and not one of the player's own.

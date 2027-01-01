@@ -8,8 +8,10 @@
 // (`runs.judge` in @quad/core). A run is finished once, by the player it was dealt to, and never
 // sooner than it takes to play. A run that failed the check is not stored and its deal stays out.
 import { randomInt } from 'node:crypto';
+import { setImmediate as breathe } from 'node:timers/promises';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { bus, exam, deadline, moments, platform as contracts, runs as rules } from '@quad/core';
+import * as sandwich from '@quad/sandwich';
 import { campusOffers, forAdults, getTenantById } from '@quad/config';
 import { arcadeGameEnabled } from '@quad/config/games';
 import { ageStanding, fromApp } from './adults.js';
@@ -28,11 +30,13 @@ export const RUN_RULES: Readonly<Record<string, Rules>> = {
   bus: bus.RULES as unknown as Rules,
   exam: exam.RULES as unknown as Rules,
   deadline: deadline.RULES as unknown as Rules,
+  sandwich: sandwich.RULES as unknown as Rules,
 };
 
 /** What a game's feed card says besides the score, read off the server's own copy of the finished run. */
 const STORY: Readonly<Record<string, (state: unknown) => moments.Play>> = {
   deadline: (state) => ({ clock: deadline.clockText(state as deadline.State) }),
+  sandwich: (state) => ({ cook: (state as sandwich.State).rung, beaten: sandwich.beaten(state as sandwich.State) }),
 };
 
 /** Players on today's short board. */
@@ -51,6 +55,13 @@ const REFUSED: Readonly<Record<rules.Refusal, string>> = {
   version: 'The game changed while you were playing. Reload to play the new one.',
   unfinished: 'That run was not finished.',
 };
+
+/** How many rungs of a game's ladder a player has beaten this campus month. Null in a game with no ladder. */
+async function rungOf(platform: Platform, game: string, userId: string, day: string): Promise<number | null> {
+  if (!(RUN_RULES[game] as Rules).rungs) return null;
+  const top = await platform.repo.runs.climbed(userId, game, `${day.slice(0, 7)}-01`);
+  return top === null ? 0 : top + 1;
+}
 
 /** The timed pass: runs left open, and the touches of old ones. */
 export async function sweepRuns(platform: Platform): Promise<void> {
@@ -100,13 +111,13 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       }
       const day = today(tenantId);
       const campus = getTenantById(tenantId);
-      const [best, ranked, hidden] = await Promise.all([repo.runs.best(userId, game, day), standing(platform, game, tenantId, day), repo.social.blockedWith(userId)]);
+      const [best, ranked, hidden, rung] = await Promise.all([repo.runs.best(userId, game, day), standing(platform, game, tenantId, day), repo.social.blockedWith(userId), rungOf(platform, game, userId, day)]);
       // A block hides two players from each other. Places stay as they are.
       const shown = ranked.filter((r) => !hidden.has(r.id)).slice(0, TOP);
       const cards = await repo.accounts.cards(shown.map((r) => r.id));
       noStore(reply);
       return reply.send({
-        open: openFor(request, game, tenantId), best: best.ever, today: best.today, color: campus?.theme.primary ?? null, words: campus?.words ?? null,
+        open: openFor(request, game, tenantId), best: best.ever, today: best.today, color: campus?.theme.primary ?? null, words: campus?.words ?? null, ...(rung === null ? {} : { rung }),
         top: shown.flatMap((r) => {
           const card = cards.get(r.id);
           return card ? [{ place: r.rank, player: toCard({ ...card, displayName: null }), score: r.score, you: r.id === userId }] : [];
@@ -123,9 +134,12 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       if (shut) return fail(reply, request, 403, 'FORBIDDEN', ADULTS_ONLY, { reason: shut });
       const { version } = RUN_RULES[game] as Rules;
       const seed = randomInt(1, rules.SEED_MAX);
-      const id = await repo.runs.deal({ tenantId: account.tenantId, userId: account.userId, game, seed, version, now: platform.now() });
+      // The next rung up. With all of them beaten, the last one stays to be beaten again.
+      const up = await rungOf(platform, game, account.userId, today(account.tenantId));
+      const rung = up === null ? null : Math.min((RUN_RULES[game]?.rungs ?? 1) - 1, up);
+      const id = await repo.runs.deal({ tenantId: account.tenantId, userId: account.userId, game, seed, version, rung, now: platform.now() });
       noStore(reply);
-      return reply.status(201).send({ id, seed, version } satisfies rules.RunDeal);
+      return reply.status(201).send({ id, seed, version, ...(rung === null ? {} : { rung }) } satisfies rules.RunDeal);
     });
 
     app.post('/api/v1/runs/:game/:id', sends, async (request, reply) => {
@@ -140,10 +154,12 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       if (shut) return fail(reply, request, 403, 'FORBIDDEN', ADULTS_ONLY, { reason: shut });
       if (run.finished) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
       const now = platform.now();
-      const judged = rules.judge(RUN_RULES[game] as Rules, { seed: run.seed, version: run.version, beganMs: run.beganAt.getTime() }, body(request)['log'], now.getTime());
+      const played = RUN_RULES[game] as Rules;
+      const judged = await rules.judgeGently(played, { seed: run.seed, version: run.version, beganMs: run.beganAt.getTime(), rung: run.rung }, body(request)['log'], now.getTime(), () => breathe());
       if ('refused' in judged) return fail(reply, request, 422, 'VALIDATION_ERROR', REFUSED[judged.refused], { reason: judged.refused });
       const day = today(tenantId);
-      if (!(await repo.runs.finish({ id: run.id, userId, score: judged.score, ticks: judged.ticks, log: judged.log, day, now }))) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
+      const cleared = played.cleared?.(judged.state) ?? null;
+      if (!(await repo.runs.finish({ id: run.id, userId, score: judged.score, ticks: judged.ticks, log: judged.log, cleared, day, now }))) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
 
       const before = await repo.runs.best(userId, game, day, run.id);
       await recordPlay(platform, { tenantId, userId, gameId: game, instanceId: game, key: `run:${run.id}`, score: 1, at: now });
@@ -153,7 +169,7 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
 
       const ranked = await standing(platform, game, tenantId, day);
       noStore(reply);
-      return reply.send({ score: judged.score, before: before.ever, place: ranked.find((r) => r.id === userId)?.rank ?? null, of: ranked.length } satisfies rules.RunDone);
+      return reply.send({ score: judged.score, before: before.ever, place: ranked.find((r) => r.id === userId)?.rank ?? null, of: ranked.length, ...(cleared === null ? {} : { cleared }) } satisfies rules.RunDone);
     });
   };
 }

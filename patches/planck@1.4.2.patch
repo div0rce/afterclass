@@ -1,0 +1,152 @@
+diff --git a/dist/planck.js b/dist/planck.js
+index 97646b089f633ab2f7545782f31e3d2c44e31e59..abeee8c83821b7280dc2aef8111169820b81f0bc 100644
+--- a/dist/planck.js
++++ b/dist/planck.js
+@@ -1,3 +1,27 @@
++/* Afterclass: sine, cosine and arctangent of our own, in + - * / alone. Math.sin, cos and atan2 come out a hair
++   different from one engine to the next, and a run is played again on the server (docs/RUNS.md §1). */
++function exactTurn(x) {
++  var k = Math.floor(x * 0.6366197723675814 + 0.5), r = (x - k * 1.5707963267341256) - k * 6.077100506506192e-11, z = r * r;
++  return {
++    k: ((k % 4) + 4) % 4,
++    s: r + r * z * (-1.66666666666666324348e-1 + z * (8.33333333332248946124e-3 + z * (-1.98412698298579493134e-4 + z * (2.75573137070700676789e-6 + z * (-2.50507602534068634195e-8 + z * 1.58969099521155010221e-10))))),
++    c: 1 - z * 0.5 + z * z * (4.16666666666666019037e-2 + z * (-1.38888888888741095749e-3 + z * (2.48015872894767294178e-5 + z * (-2.75573143513906633035e-7 + z * (2.08757232129817482790e-9 - z * 1.13596475577881948265e-11)))))
++  };
++}
++function exactSin(x) { var t = exactTurn(x); return t.k === 0 ? t.s : t.k === 1 ? t.c : t.k === 2 ? -t.s : -t.c; }
++function exactCos(x) { var t = exactTurn(x); return t.k === 0 ? t.c : t.k === 1 ? -t.s : t.k === 2 ? -t.c : t.s; }
++function exactAtan(x) {
++  if (x < 0) return -exactAtan(-x);
++  if (x > 2.414213562373095) return 1.5707963267948966 - exactAtan(1 / x);
++  if (x > 0.4142135623730951) return 0.7853981633974483 + exactAtan((x - 1) / (x + 1));
++  var z = x * x;
++  return x - x * z * (3.33333333333329318027e-1 + z * (-1.99999999998764832476e-1 + z * (1.42857142725034663711e-1 + z * (-1.11111104054623557880e-1 + z * (9.09088713343650656196e-2 + z * (-7.69187620504482999495e-2 + z * (6.66107313738753120669e-2 + z * (-5.83357013379057348645e-2 + z * (4.97687799461593236017e-2 + z * (-3.65315727442169155270e-2 + z * 1.62858201153657823623e-2))))))))));
++}
++function exactAtan2(y, x) {
++  if (x === 0) return y > 0 ? 1.5707963267948966 : y < 0 ? -1.5707963267948966 : 0;
++  var a = exactAtan(y / x);
++  return x > 0 ? a : y < 0 ? a - 3.141592653589793 : a + 3.141592653589793;
++}
+ (function(global, factory) {
+   typeof exports === "object" && typeof module !== "undefined" ? factory(exports) : typeof define === "function" && define.amd ? define(["exports"], factory) : (global = typeof globalThis !== "undefined" ? globalThis : global || self, factory(global.planck = {}));
+ })(this, function(exports2) {
+@@ -1631,8 +1655,8 @@
+       return BroadPhase2;
+     }()
+   );
+-  var math_sin$2 = Math.sin;
+-  var math_cos$2 = Math.cos;
++  var math_sin$2 = exactSin;
++  var math_cos$2 = exactCos;
+   var math_sqrt$4 = Math.sqrt;
+   function vec2(x2, y) {
+     return { x: x2, y };
+@@ -1835,9 +1859,9 @@
+     out.p.y = y;
+     return out;
+   }
+-  var math_sin$1 = Math.sin;
+-  var math_cos$1 = Math.cos;
+-  var math_atan2$1 = Math.atan2;
++  var math_sin$1 = exactSin;
++  var math_cos$1 = exactCos;
++  var math_atan2$1 = exactAtan2;
+   var Rot = (
+     /** @class */
+     function() {
+@@ -1954,7 +1978,7 @@
+       return Rot2;
+     }()
+   );
+-  var math_atan2 = Math.atan2;
++  var math_atan2 = exactAtan2;
+   var math_PI$5 = Math.PI;
+   var temp$7 = vec2(0, 0);
+   var Sweep = (
+@@ -2154,8 +2178,8 @@
+       return Velocity2;
+     }()
+   );
+-  var math_sin = Math.sin;
+-  var math_cos = Math.cos;
++  var math_sin = exactSin;
++  var math_cos = exactCos;
+   var Position = (
+     /** @class */
+     function() {
+diff --git a/dist/planck.mjs b/dist/planck.mjs
+index c113e40aec0a657b322b86aaaa6e8587972658d3..aefa368cf4d2df23c182a0d3834ec90c6a2c9b90 100644
+--- a/dist/planck.mjs
++++ b/dist/planck.mjs
+@@ -1,3 +1,27 @@
++/* Afterclass: sine, cosine and arctangent of our own, in + - * / alone. Math.sin, cos and atan2 come out a hair
++   different from one engine to the next, and a run is played again on the server (docs/RUNS.md §1). */
++function exactTurn(x) {
++  var k = Math.floor(x * 0.6366197723675814 + 0.5), r = (x - k * 1.5707963267341256) - k * 6.077100506506192e-11, z = r * r;
++  return {
++    k: ((k % 4) + 4) % 4,
++    s: r + r * z * (-1.66666666666666324348e-1 + z * (8.33333333332248946124e-3 + z * (-1.98412698298579493134e-4 + z * (2.75573137070700676789e-6 + z * (-2.50507602534068634195e-8 + z * 1.58969099521155010221e-10))))),
++    c: 1 - z * 0.5 + z * z * (4.16666666666666019037e-2 + z * (-1.38888888888741095749e-3 + z * (2.48015872894767294178e-5 + z * (-2.75573143513906633035e-7 + z * (2.08757232129817482790e-9 - z * 1.13596475577881948265e-11)))))
++  };
++}
++function exactSin(x) { var t = exactTurn(x); return t.k === 0 ? t.s : t.k === 1 ? t.c : t.k === 2 ? -t.s : -t.c; }
++function exactCos(x) { var t = exactTurn(x); return t.k === 0 ? t.c : t.k === 1 ? -t.s : t.k === 2 ? -t.c : t.s; }
++function exactAtan(x) {
++  if (x < 0) return -exactAtan(-x);
++  if (x > 2.414213562373095) return 1.5707963267948966 - exactAtan(1 / x);
++  if (x > 0.4142135623730951) return 0.7853981633974483 + exactAtan((x - 1) / (x + 1));
++  var z = x * x;
++  return x - x * z * (3.33333333333329318027e-1 + z * (-1.99999999998764832476e-1 + z * (1.42857142725034663711e-1 + z * (-1.11111104054623557880e-1 + z * (9.09088713343650656196e-2 + z * (-7.69187620504482999495e-2 + z * (6.66107313738753120669e-2 + z * (-5.83357013379057348645e-2 + z * (4.97687799461593236017e-2 + z * (-3.65315727442169155270e-2 + z * 1.62858201153657823623e-2))))))))));
++}
++function exactAtan2(y, x) {
++  if (x === 0) return y > 0 ? 1.5707963267948966 : y < 0 ? -1.5707963267948966 : 0;
++  var a = exactAtan(y / x);
++  return x > 0 ? a : y < 0 ? a - 3.141592653589793 : a + 3.141592653589793;
++}
+ /**
+  * Planck.js v1.4.2
+  * @license The MIT license
+@@ -1627,8 +1651,8 @@ var BroadPhase = (
+     return BroadPhase2;
+   }()
+ );
+-var math_sin$2 = Math.sin;
+-var math_cos$2 = Math.cos;
++var math_sin$2 = exactSin;
++var math_cos$2 = exactCos;
+ var math_sqrt$4 = Math.sqrt;
+ function vec2(x2, y) {
+   return { x: x2, y };
+@@ -1831,9 +1855,9 @@ function detransformTransform(out, a2, b2) {
+   out.p.y = y;
+   return out;
+ }
+-var math_sin$1 = Math.sin;
+-var math_cos$1 = Math.cos;
+-var math_atan2$1 = Math.atan2;
++var math_sin$1 = exactSin;
++var math_cos$1 = exactCos;
++var math_atan2$1 = exactAtan2;
+ var Rot = (
+   /** @class */
+   function() {
+@@ -1950,7 +1974,7 @@ var Rot = (
+     return Rot2;
+   }()
+ );
+-var math_atan2 = Math.atan2;
++var math_atan2 = exactAtan2;
+ var math_PI$5 = Math.PI;
+ var temp$7 = vec2(0, 0);
+ var Sweep = (
+@@ -2150,8 +2174,8 @@ var Velocity = (
+     return Velocity2;
+   }()
+ );
+-var math_sin = Math.sin;
+-var math_cos = Math.cos;
++var math_sin = exactSin;
++var math_cos = exactCos;
+ var Position = (
+   /** @class */
+   function() {

@@ -462,8 +462,8 @@ A game one player plays alone for a score (`RUNS.md`). The score is never in a r
 
 | Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/runs/{game}` | signed in | own university | — | `RunHome` `{open, best, today, color, words, top}`: `top` is today's five best, each player once. A game for adults that is on answers an account that may not play it with `{open: false, standing}`, `age` (never said) or `minor`, and nothing else of the game. `no-store` | 401,404 (no such game),429 | `RUNS` §5, ADR-0050 |
-| POST | `/api/v1/runs/{game}` | signed in | own university | — | 201 `RunDeal` `{id, seed, version}`: the last run of this game that was not finished is dropped | 401,403 (`reason` `age` or `minor`: a game for adults),404 (not open),429 | `RUNS` §1 |
+| GET | `/api/v1/runs/{game}` | signed in | own university | — | `RunHome` `{open, best, today, color, words, top}`: `top` is today's five best, each player once. A game with a ladder adds `rung`, how many are beaten this month. A game for adults that is on answers an account that may not play it with `{open: false, standing}`, `age` (never said) or `minor`, and nothing else of the game. `no-store` | 401,404 (no such game),429 | `RUNS` §5, ADR-0050 |
+| POST | `/api/v1/runs/{game}` | signed in | own university | — | 201 `RunDeal` `{id, seed, version}`, and `rung` in a game with a ladder (the server's choice, `RUNS` §8): the last run of this game that was not finished is dropped | 401,403 (`reason` `age` or `minor`: a game for adults),404 (not open),429 | `RUNS` §1 |
 | POST | `/api/v1/runs/{game}/{id}` | signed in, own run | own university | `{log}`: each touch as `[tick, ...numbers]`; 128 KB at most | `RunDone` `{score, before, place, of}` | 401,403 (as above),404,409 (counted already),422 (`reason`: `version`, `late`, `log`, `unfinished`, `early`),429 | `RUNS` §2 |
 
 ### 12.3b-1a Afterclass: Common Ground

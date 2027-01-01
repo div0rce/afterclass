@@ -51,7 +51,7 @@ describe('friends in the iPhone app', () => {
       return [...body.slice(body.indexOf('{')).matchAll(/: '([^']+)'/g)].map((m) => m[1] ?? '');
     };
     const words = ['SCOPES', 'PERIODS', 'NOBODY', 'HOW'].flatMap(listed);
-    expect(words).toHaveLength(16);
+    expect(words).toHaveLength(17);
     for (const line of [...words, 'Sign in to see this board', 'You are not in a crew yet', 'Add friends to see how you compare', 'You are not on this board yet. ', 'Load more', 'See what unlocks', 'Find a crew', 'Open the arcade']) {
       expect(page, line).toContain(line);
       expect(app, line).toContain(line);

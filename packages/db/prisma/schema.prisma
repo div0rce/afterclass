@@ -3336,6 +3336,9 @@ model SoloRun {
   score    Int?
   ticks    Int?
   log      Json?
+  // In a game with a ladder (docs/RUNS.md §8): the rung it was played on, and whether it was beaten.
+  rung     Int?
+  cleared  Boolean?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)

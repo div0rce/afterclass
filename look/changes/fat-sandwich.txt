@@ -1,0 +1,7 @@
+# Fat Sandwich, a solo game of stacking: its cover is on the arcade's shelf, it has a page and a board, and the
+# privacy page's row for solo games names it.
+/
+/arcade
+/sandwich
+/privacy
+/scores

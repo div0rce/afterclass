@@ -2170,6 +2170,38 @@
       "deployed": null
     },
     {
+      "id": "fat-sandwich",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner played eight playables of this game and asked for it to come in (2027-01-01): 45 seconds of stacking against a computer cook, one tap to drop. It is a game on the solo runs that Last Bus brought, so it adds rules, a page and a line in each list, and no route. Its ladder of cooks is two columns on the runs it already keeps. It ships behind its game registry entry, off in production; the first weeks read runs finished, runs per player in a sitting, how far up the cooks players get, and players who come back the next day.",
+      "evidence": [
+        {
+          "file": "docs/SANDWICH.md"
+        },
+        {
+          "file": "docs/RUNS.md",
+          "has": "never a score"
+        },
+        {
+          "file": "docs/adr/0063-a-ladder-of-cooks.md"
+        },
+        {
+          "file": "apps/api/src/platform/sandwich-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "sandwich"
+        ],
+        "modules": [],
+        "metadata": [
+          "(platform)/sandwich/opengraph-image.tsx",
+          "(platform)/sandwich/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "eyes-down",
       "kind": "feature",
       "decision": "test",

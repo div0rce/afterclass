@@ -1,4 +1,4 @@
-// Solo runs over the real routes and tables (docs/RUNS.md), with Last Bus as the game and Eyes Down beside it: who may play,
+// Solo runs over the real routes and tables (docs/RUNS.md), with Last Bus as the game, and Eyes Down and Fat Sandwich beside it: who may play,
 // that the server works the score out itself, that a run counts once and only for its player, today's
 // board, and the card a score leaves in the feed.
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -6,12 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bus, exam, runs, type feed, type moments, type platform } from '@quad/core';
+import * as sandwich from '@quad/sandwich';
 import { LOG_DAYS, sweepRuns } from '../platform/runs.js';
 import { call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, TENANT_ID, type Player, type World } from './harness.js';
 
 const NOW = '2026-11-04T17:00:00Z'; // a Wednesday noon in New Jersey
 const gamesFile = join(mkdtempSync(join(tmpdir(), 'runs-')), 'games.json');
-writeFileSync(gamesFile, JSON.stringify({ bus: { enabled: true }, exam: { enabled: true } }));
+writeFileSync(gamesFile, JSON.stringify({ bus: { enabled: true }, exam: { enabled: true }, sandwich: { enabled: true } }));
 
 let world: World;
 let ana: Player;
@@ -198,6 +199,47 @@ describe('solo runs', () => {
     world.clock.now += Math.ceil((exam.RULES.maxTicks * 1000) / runs.TPS);
     expect((await send(ana, blank.id, [], 'exam')).body).toMatchObject({ score: 0, before: gpa });
     expect(await prisma.moment.count()).toBe(1);
+  });
+
+  it('climb a ladder one cook at a time, decided by the server, and start over each month', async () => {
+    /** A seed on which a careful player beats this cook, or on which one who does nothing does not. */
+    const seedFor = (rung: number): number => {
+      for (let seed = 1; ; seed += 1) if (sandwich.beaten(sandwich.botRun(seed, rung, 0).state)) return seed;
+    };
+    /** Deal, play it well or not at all, and send it. */
+    const stack = async (rung: number, well: boolean): Promise<runs.RunDone> => {
+      const { body: run } = await deal(ana, 'sandwich');
+      expect(run.rung, 'the cook dealt').toBe(rung);
+      const seed = well ? seedFor(rung) : 1;
+      await prisma.soloRun.update({ where: { id: run.id }, data: { seed } });
+      const log = well ? sandwich.botRun(seed, rung, 0).log : [];
+      world.clock.now += Math.ceil((sandwich.RULES.maxTicks * 1000) / sandwich.TPS);
+      const out = await send(ana, run.id, log, 'sandwich');
+      expect(out.status).toBe(200);
+      return out.body;
+    };
+    const at = async (): Promise<number | undefined> => (await home(ana, 'sandwich')).body.rung;
+
+    expect((await home(ana)).body, 'a game without a ladder says nothing of one').not.toHaveProperty('rung');
+    expect(await at()).toBe(0);
+    // Doing nothing beats nobody, and the same cook is dealt again.
+    expect(await stack(0, false)).toMatchObject({ score: 0 });
+    expect(await at()).toBe(0);
+    const first = await stack(0, true);
+    expect(first.score).toBeGreaterThan(0);
+    expect(await at()).toBe(1);
+    expect(await prisma.moment.findFirst({ where: { game: 'sandwich' } })).toMatchObject({ type: 'beat', facts: { score: first.score }, play: { cook: 0, beaten: true } });
+    await stack(1, true);
+    expect(await at()).toBe(2);
+    // The day of a run decides its month, so the rest of the ladder is stood up here instead of played.
+    const last = sandwich.COOKS.length - 1;
+    await prisma.soloRun.updateMany({ where: { game: 'sandwich', rung: 1 }, data: { rung: last } });
+    expect(await at()).toBe(last + 1);
+    // With every cook beaten, the last one stays to be beaten again.
+    expect((await deal(ana, 'sandwich')).body.rung).toBe(last);
+    world.clock.now = Date.parse('2026-12-01T17:00:00Z');
+    expect(await at()).toBe(0);
+    expect((await home(ana, 'sandwich')).body.best, 'the best stays').toBeGreaterThanOrEqual(first.score);
   });
 
   it('keep the score and drop the touches after a week, and sweep runs nobody finished', async () => {

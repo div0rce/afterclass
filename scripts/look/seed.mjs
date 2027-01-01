@@ -185,7 +185,7 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
   // Two runs of each solo game, the player's and a friend's, straight into the table: what a run scores is held by its own tests.
   await step('a day of solo games', async () => {
     if (!(await db.query("SELECT to_regclass('solo_runs') AS t")).rows[0].t) return; // the base may not have it yet
-    for (const [game, who, score] of [['bus', PEOPLE.active, 2310], ['bus', PEOPLE.pal, 2945], ['exam', PEOPLE.active, 308], ['exam', PEOPLE.pal, 370]]) {
+    for (const [game, who, score] of [['bus', PEOPLE.active, 2310], ['bus', PEOPLE.pal, 2945], ['exam', PEOPLE.active, 308], ['exam', PEOPLE.pal, 370], ['sandwich', PEOPLE.active, 24], ['sandwich', PEOPLE.pal, 31]]) {
       await db.query(`INSERT INTO solo_runs(id, tenant_id, user_id, game, seed, version, began_at, ended_at, day, score, ticks) SELECT $1, $2, id, $5, 1, 1, now(), now(), to_char(now() AT TIME ZONE 'America/New_York', 'YYYY-MM-DD'), $3, 1500 FROM "User" WHERE "publicHandle" = $4`, [`lookrun-${game}-${who}`, tenant, score, who, game]);
     }
   });
