@@ -117,6 +117,8 @@ function reach(solo: Solo<dl.State>, held: Iterable<Held>, keys: Iterable<string
 
 export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; readonly reload: () => void }): ReactElement {
   const { player } = usePlayer();
+  // The server names it: the iPhone app has a name of its own for this game (ADR-0062).
+  const name = home.name ?? 'Deadline';
   const sound = usePref('sound');
   const [d, setD] = useState<Shown>({ phase: 'idle', done: null, problem: '', unsent: false, end: null });
   const [drawn, setDrawn] = useState(true);
@@ -359,7 +361,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
 
   return (
     <div className="dl-room" {...(live ? { 'data-live': '' } : {})}>
-      <title>Drunk Deadline · Afterclass</title>
+      <title>{`${name} · Afterclass`}</title>
       <p className="ac-sr" role="status">
         {end ? (sent ? `Submitted at ${dl.clockText(end)}. ${score} points.` : `Late. ${whyLate(end)}`) : said}
       </p>
@@ -369,7 +371,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
 
         {live ? null : (
           <div className="dl-title">
-            <h1>Drunk Deadline</h1>
+            <h1>{name}</h1>
             <p>It&apos;s 11:57. Submit it.</p>
           </div>
         )}

@@ -11,6 +11,9 @@ import { call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, TENANT
 const NOW = '2026-11-04T17:00:00Z';
 const gamesFile = join(mkdtempSync(join(tmpdir(), 'deadline-')), 'games.json');
 writeFileSync(gamesFile, JSON.stringify({ deadline: { enabled: true } }));
+/** Switched on for the iPhone app as well (ADR-0062). */
+const appFile = join(mkdtempSync(join(tmpdir(), 'deadline-app-')), 'games.json');
+writeFileSync(appFile, JSON.stringify({ deadline: { enabled: true, app: true } }));
 const APP = { 'user-agent': 'Mozilla/5.0 (iPhone) AfterclassApp/1.0' };
 const SHUT = { open: false, best: null, today: null, color: null, words: null, top: [] };
 
@@ -112,7 +115,7 @@ describe('an account that has not said 18 or over', () => {
 });
 
 describe('the iPhone app', () => {
-  it('has no such game for anybody until its store answers declare it', async () => {
+  it('has no such game for anybody until an operator switches it on there too', async () => {
     await play(ana);
     const eve = await signIn(world, 'eve');
     await says(eve, true);
@@ -137,6 +140,47 @@ describe('the iPhone app', () => {
     expect([await told(ana, APP), await told(eve, APP)]).toEqual([[], []]);
     await prisma.user.updateMany({ where: { id: { in: [ana.userId, eve.userId] } }, data: { adultAttestedAt: null } });
     expect([await told(ana), await told(eve)]).toEqual([[], []]);
+  });
+});
+
+describe('the iPhone app, once the game is switched on there', () => {
+  beforeEach(() => {
+    process.env['AFTERCLASS_GAMES_FILE'] = appFile;
+  });
+
+  it('deals it and scores it like the site, under the name the app has for it', async () => {
+    expect((await home(ana)).body).toMatchObject({ open: true, name: 'Drunk Deadline' });
+    expect((await home(ana, APP)).body).toMatchObject({ open: true, name: 'Deadline' });
+    const { body, status } = await deal(ana, APP);
+    expect(status).toBe(201);
+    const { log, state } = deadline.botRun(body.seed);
+    world.clock.now += Math.ceil((state.at * 1000) / runs.TPS);
+    expect((await send(ana, body.id, log)).body.score).toBe(deadline.score(state));
+  });
+
+  it('is never told the site\'s name for it, by any route', async () => {
+    await play(ana);
+    const eve = await signIn(world, 'eve');
+    await says(eve, true);
+    const paths = ['/api/v1/arcade', '/api/v1/arcade/adults', '/api/v1/scores/boards', '/api/v1/scores?board=deadline.best&period=week', '/api/v1/players/ana', '/api/v1/friends', '/api/v1/live', '/api/v1/feed', '/api/v1/feed/mix', '/api/v1/runs/deadline'];
+    const named = async (headers = {}): Promise<[string[], string[]]> => {
+      const told = await Promise.all(paths.map(async (path) => [path, JSON.stringify((await call(world, eve, 'GET', path, undefined, headers)).body)] as const));
+      return [told.filter(([, body]) => /deadline/i.test(body)).map(([path]) => path), told.filter(([, body]) => /drunk/i.test(body)).map(([path]) => path)];
+    };
+    const [app, site] = [await named(APP), await named()];
+    expect(app[1]).toEqual([]);
+    // It is told of the game wherever the site is, or the line above would prove nothing.
+    expect(app[0]).toEqual(site[0]);
+    expect(site[1]).toEqual(expect.arrayContaining(['/api/v1/arcade/adults', '/api/v1/scores/boards', '/api/v1/players/ana', '/api/v1/runs/deadline']));
+  });
+
+  it('still has nothing of it for an account that is under 18 or never said', async () => {
+    for (const p of [mia, ben]) {
+      expect(await shelf(p, APP)).toEqual([]);
+      expect((await home(p, APP)).body).toMatchObject({ open: false });
+      expect((await home(p, APP)).body).not.toHaveProperty('name');
+      expect((await deal(p, APP)).status).toBe(403);
+    }
   });
 });
 

@@ -124,6 +124,8 @@ export interface RunHome {
   readonly open: boolean;
   /** Only in a game for adults that is on, and only when the reader may not play it: nothing else is sent then. */
   readonly standing?: Exclude<Standing, 'player'>;
+  /** What the game is called where the reader is (ADR-0062). Left out while it is not open to them. */
+  readonly name?: string;
   /** The reader's best, ever and today. Null until they finish one. */
   readonly best: number | null;
   readonly today: number | null;

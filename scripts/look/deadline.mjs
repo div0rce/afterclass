@@ -8,7 +8,7 @@ import { LOOK } from './seed.mjs';
 const SEED = 11;
 const HOP = 200;
 const card = (handle) => ({ handle, displayName: null, look: LOOK, level: 3, title: null, verified: true });
-const HOME = { open: true, best: 840, today: 610, color: '#cc0033', words: null, top: [{ place: 1, player: card('lookpal'), score: 905, you: false }, { place: 2, player: card('lookactive'), score: 610, you: true }] };
+const HOME = { open: true, name: 'Drunk Deadline', best: 840, today: 610, color: '#cc0033', words: null, top: [{ place: 1, player: card('lookpal'), score: 905, you: false }, { place: 2, player: card('lookactive'), score: 610, you: true }] };
 const SHELF = [{ key: 'deadline', cover: 'deadline', name: 'DRUNK DEADLINE', tagline: 'It’s 11:57. Submit it.', when: 'Play anytime', url: '/deadline' }];
 
 const answer = (page, home) => page.route('**/api/v1/runs/deadline', (route) => (

@@ -10,7 +10,7 @@ import type { platform } from '@quad/core';
 import { useApi } from './api';
 import { usePlayer } from './player';
 
-const DRAWN: Readonly<Record<string, { readonly color: string; readonly Art: ComponentType }>> = {
+const DRAWN: Readonly<Record<string, { readonly color: string; readonly Art: ComponentType<{ readonly name: string }> }>> = {
   deadline: { color: '#b8c4ff', Art: lazy(() => import('./deadline-cover')) },
 };
 
@@ -30,7 +30,7 @@ export function adultCovers(shelf: platform.ArcadeAdultsResponse['shelf']): read
       <li key={game.key} className="ac-game" data-adult="" style={{ '--game': color, '--game-ink': '#0b0d1c' } as CSSProperties}>
         <a href={game.url} className="ac-cover" aria-label={`Play ${game.name}`}>
           <Suspense fallback={null}>
-            <Art />
+            <Art name={game.name} />
           </Suspense>
         </a>
         <h3 className="ac-sr">{game.name}</h3>

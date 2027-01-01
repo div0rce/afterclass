@@ -27,6 +27,7 @@ enum Games {
         "wrongstop": "WRONG STOP",
         "noise": "NOISE COMPLAINT",
         "ground": "COMMON GROUND",
+        "deadline": "DEADLINE",
     ]
     /// The campuses a visitor can look at.
     static let campuses: [(slug: String, title: String)] = [

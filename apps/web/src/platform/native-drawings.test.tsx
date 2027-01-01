@@ -8,11 +8,13 @@ import { fileURLToPath } from 'node:url';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { daily, platform, room } from '@quad/core';
+import { nameOf } from '@quad/config';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 import { COVERS, ENCORE, LATER } from './covers';
 import { WhatsOnArt } from './club-art';
 import { DailyBandScene, DailyScene } from './daily-art';
+import DeadlineCover from './deadline-cover';
 import { BEAT, MOVES, TAG, drawing, type Drawn, type Key, type Letters, type Options } from './drawing';
 import * as art from './feed-art';
 import { CabinetScene } from './first-art';
@@ -52,6 +54,8 @@ const SOURCES: Readonly<Record<string, Source>> = {
   ...Object.fromEntries(covers.map(([id, c]) => [`cover.${id}`, { art: <c.Art />, color: c.color, ink: c.ink ?? '#ffffff', ...outlined }])),
   ...Object.fromEntries(covers.flatMap(([id, c]) => (c.Stage ? [[`stage.${id}`, { art: <c.Stage />, ...outlined }]] : []))),
   ...Object.fromEntries(covers.flatMap(([id, c]) => (c.Wordmark ? [[`wordmark.${id}`, { art: <c.Wordmark /> }]] : []))),
+  // A game for adults is in no public list of covers, and has the iPhone app's own name on it here (ADR-0062).
+  'cover.deadline': { art: <DeadlineCover name={nameOf('deadline', true) as string} />, color: '#b8c4ff', ink: '#0b0d1c', ...outlined },
   'daily.band': { art: <DailyBandScene /> },
   'daily.scene': { art: <DailyScene /> },
   'whats-on': { art: <WhatsOnArt /> },
@@ -194,7 +198,7 @@ describe('the site\'s drawings in the iPhone app', () => {
 });
 
 describe('what moves', () => {
-  const css = ['feed.css', 'platform.css', 'howto.css'].map((file) => readFileSync(fileURLToPath(new URL(`./${file}`, import.meta.url)), 'utf8')).join('\n');
+  const css = ['feed.css', 'platform.css', 'howto.css', 'adult-covers.css'].map((file) => readFileSync(fileURLToPath(new URL(`./${file}`, import.meta.url)), 'utf8')).join('\n');
 
   const ease = (said: string): Key['ease'] => (said.includes('steps(') ? 'step' : said.includes('ease-in-out') ? 'io' : said.includes('ease-out') ? 'o' : said.includes('ease-in') ? 'i' : undefined);
   const key = (body: string): Omit<Key, 't'> => {

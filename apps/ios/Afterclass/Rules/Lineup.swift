@@ -26,6 +26,15 @@ struct Arcade: Decodable, Equatable {
     let daily: Bool
     let shelf: [Cover]
 
+    /// GET /api/v1/arcade/adults: covers of its own, because the answer above is the same for everybody.
+    struct Grown: Decodable { let shelf: [Cover] }
+
+    /// The shelf with those covers on it: after the games that can be played, before the ones for later.
+    func shelf(with grown: [Cover]) -> [Cover] {
+        let later = shelf.lastIndex { $0.url != nil }.map { $0 + 1 } ?? 0
+        return Array(shelf[..<later]) + grown + Array(shelf[later...])
+    }
+
     /// Where Quad is played, wherever it stands on the page.
     var quad: String? { ([top].compactMap { $0 } + shelf).first { $0.cover == "quad" && $0.url != nil }?.url }
 }

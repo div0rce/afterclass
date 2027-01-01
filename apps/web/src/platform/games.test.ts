@@ -2,9 +2,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
+import { RUTGERS_NB_2026_27, TENANTS, titleOf } from '@quad/config';
 import type { tenant } from '@quad/core';
-import { valentineStatus } from '@quad/config/games';
+import { inAppToo, valentineStatus } from '@quad/config/games';
 import { adultCovers, announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openArcade, openDuels, openRooms, readArcade, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
 import { coverOf } from './covers';
@@ -626,5 +626,11 @@ describe('quick arcade games', () => {
     expect(JSON.stringify(arcade(lineup(loadGames(e), now, loadWeeks(e), [], openDuels(e), openArcade(e)), now, false))).not.toMatch(/deadline|drunk/i);
     expect(adultCovers(e).map((c) => [c.cover, c.url])).toEqual([['deadline', '/deadline']]);
     expect(adultCovers(on({ deadline: { enabled: false } }))).toEqual([]);
+    // The app has a name of its own for it, and a switch of its own that only a plain `true` turns on (ADR-0062).
+    expect([adultCovers(e), adultCovers(e, true)].map((c) => c.map((g) => g.name))).toEqual([['DRUNK DEADLINE'], ['DEADLINE']]);
+    for (const app of [undefined, false, 'yes', 1]) expect(inAppToo('deadline', on({ deadline: { enabled: true, app } })), String(app)).toBe(false);
+    expect(inAppToo('deadline', on({ deadline: { enabled: true, app: true } }))).toBe(true);
+    expect(inAppToo('bus', on({}))).toBe(true);
+    expect([titleOf('deadline', false), titleOf('deadline', true), titleOf('bus', true)]).toEqual(['Drunk Deadline', 'Deadline', 'Last Bus']);
   });
 });

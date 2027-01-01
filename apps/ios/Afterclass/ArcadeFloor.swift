@@ -10,6 +10,8 @@ final class ArcadeFloor: ObservableObject {
     private struct Shown: Encodable { let quad, slot: Bool }
 
     @Published private(set) var page: Arcade?
+    /// The covers only a player of 18 or over is sent (ADR-0050). Empty for everybody else, who is told nothing of it.
+    @Published private(set) var grown: [Arcade.Cover] = []
     /// Why there is no page. One that is up stays up.
     @Published private(set) var refusal: Refusal?
     @Published private(set) var note: Note?
@@ -68,7 +70,7 @@ final class ArcadeFloor: ObservableObject {
     func load(_ player: String?) async {
         if player != self.player {
             // What the last player was told is not for the next one.
-            (note, decision, closes, today) = (nil, nil, nil, DailyKey(status: nil))
+            (note, decision, closes, today, grown) = (nil, nil, nil, DailyKey(status: nil), [])
             self.player = player
         }
         asked = Date()
@@ -90,7 +92,8 @@ final class ArcadeFloor: ObservableObject {
         async let today: Void = readToday()
         async let rivalry: Void = readRivalry()
         async let played: Void = readPlayed()
-        _ = await (note, slot, live, today, rivalry, played)
+        async let grown: Void = readGrown()
+        _ = await (note, slot, live, today, rivalry, played, grown)
         let ahead = ([page?.top].compactMap { $0 } + (page?.shelf ?? [])).compactMap { $0.opensAt.flatMap(Times.date) } + [closes].compactMap { $0 }
         due = ahead.filter { $0 > now }.min()
     }
@@ -143,6 +146,12 @@ final class ArcadeFloor: ObservableObject {
         } catch let said as Refusal {
             if player == self.player { today = DailyKey(status: nil, refused: said.status) }
         } catch {}
+    }
+
+    private func readGrown() async {
+        guard let player else { return }
+        guard let answer: Arcade.Grown = try? await API.shared.get("/api/v1/arcade/adults"), player == self.player else { return }
+        if grown != answer.shelf { grown = answer.shelf }
     }
 
     private func readPlayed() async {

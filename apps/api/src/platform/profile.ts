@@ -9,7 +9,7 @@
 // Tickets, inventory, the email address and the phone number are not on a profile at all.
 import type { FastifyPluginAsync } from 'fastify';
 import { platform as contracts, type art } from '@quad/core';
-import { colorHexForValue, colorNameForValue, getGame, listTenants, universityName } from '@quad/config';
+import { colorHexForValue, colorNameForValue, getGame, listTenants, nameOf, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, fail, intParam, isStaff, noStore, param, query, requireAccount, toCard } from './http.js';
 import { fromApp, unknownTo } from './adults.js';
@@ -82,7 +82,7 @@ export function makeProfileRoutes(platform: Platform): FastifyPluginAsync {
           .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime())
           .map(async (g): Promise<contracts.ProfileGame> => ({
             gameId: g.gameId,
-            name: getGame(g.gameId)?.name ?? g.gameId,
+            name: nameOf(g.gameId, fromApp(request)) ?? g.gameId,
             firstPlayed: day(g.firstAt),
             ...(showLast ? { lastPlayed: day(g.lastAt) } : {}),
             seasons: g.seasons,

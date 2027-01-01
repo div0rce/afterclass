@@ -1,7 +1,7 @@
 // Drunk Deadline's door and words (docs/DEADLINE.md §5, ADR-0050): who is let in, what each of the others is told,
 // what every line on the page says, and the cover only the player's own arcade gets.
 import { renderToStaticMarkup } from 'react-dom/server';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deadline as dl, type platform, type runs } from '@quad/core';
 
@@ -16,13 +16,14 @@ vi.mock('./api', () => ({
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/deadline', useRouter: () => ({ push: () => undefined }) }));
 import { DeadlineRoom } from './deadline';
-import { cueOf, whyLate } from './deadline-game';
+import { cueOf, DeadlineGame, whyLate } from './deadline-game';
+import DeadlineCover from './deadline-cover';
 import { adultCovers } from './adult-covers';
 import { ArcadeShelf, ShelfOf } from './arcade-shelf';
 
 const GAME = /drunk|11:57|submit it/i;
 const DRINK = /\b(beers?|wine|vodka|shots?|booze|alcohol|drinks?|drinking|bottles?|party|parties|keg|cups?|hangover|tipsy|wasted)\b/i;
-const home = (more: Partial<runs.RunHome> = {}): runs.RunHome => ({ open: true, best: null, today: null, color: null, words: null, top: [], ...more });
+const home = (more: Partial<runs.RunHome> = {}): runs.RunHome => ({ open: true, name: 'Drunk Deadline', best: null, today: null, color: null, words: null, top: [], ...more });
 const draw = (open = true): string => renderToStaticMarkup(<DeadlineRoom open={open} />);
 
 beforeEach(() => {
@@ -93,6 +94,28 @@ describe('what a round says', () => {
       expect(DRINK.exec(source)?.[0], file).toBeUndefined();
     }
     for (const word of dl.WORDS) expect(word.text).not.toMatch(DRINK);
+  });
+});
+
+// The site keeps the owner's name for it; the App Store does not take drinking games, so the app has another (ADR-0062).
+describe('in the iPhone app', () => {
+  it('is called what the server says, on its page and on its cover', () => {
+    const page = (name: string): string => renderToStaticMarkup(<DeadlineGame home={home({ name })} reload={() => undefined} />);
+    expect(page('Drunk Deadline')).toContain('<h1>Drunk Deadline</h1>');
+    expect(page('Deadline')).toContain('<h1>Deadline</h1>');
+    expect(page('Deadline')).toContain('<title>Deadline · Afterclass</title>');
+    expect(page('Deadline')).not.toMatch(/drunk/i);
+    const words = (name: string): string[] => [...renderToStaticMarkup(<DeadlineCover name={name} />).matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1] as string);
+    expect(words('DRUNK DEADLINE').slice(0, 2)).toEqual(['DRUNK', 'DEADLINE']);
+    expect(words('DEADLINE')).toEqual(['DEADLINE', '11:59', 'SUBMIT']);
+  });
+  it('has nothing in it that says drunk: not in Swift, a drawing, or a file the game is drawn by', () => {
+    const app = new URL('../../../ios/', import.meta.url);
+    const files = readdirSync(app, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(swift|json|plist|strings|xcstrings)$/.test(f));
+    expect(files.length).toBeGreaterThan(100);
+    const said = (text: string): string | undefined => /\bdrunk\w*/i.exec(text)?.[0];
+    for (const file of files) expect(said(readFileSync(new URL(file, app), 'utf8')), file).toBeUndefined();
+    for (const file of ['deadline-game.tsx', 'deadline-scene.ts', 'deadline-cover.tsx', '../app/(platform)/privacy/page.tsx']) expect(said(readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), file).toBeUndefined();
   });
 });
 

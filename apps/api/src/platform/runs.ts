@@ -10,8 +10,8 @@
 import { randomInt } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { bus, exam, deadline, moments, platform as contracts, runs as rules } from '@quad/core';
-import { campusOffers, forAdults, getTenantById } from '@quad/config';
-import { arcadeGameEnabled } from '@quad/config/games';
+import { campusOffers, forAdults, getTenantById, titleOf } from '@quad/config';
+import { arcadeGameEnabled, inAppToo } from '@quad/config/games';
 import { ageStanding, fromApp } from './adults.js';
 import { body, fail, noStore, param, requireAccount, toCard } from './http.js';
 import { scored } from './moments.js';
@@ -81,7 +81,7 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
     const standing = forAdults(game) ? await ageStanding(platform, userId) : 'player';
     return standing === 'player' ? null : standing;
   };
-  const openFor = (request: FastifyRequest, game: string, tenantId: string): boolean => runOpen(game, tenantId) && !(forAdults(game) && fromApp(request));
+  const openFor = (request: FastifyRequest, game: string, tenantId: string): boolean => runOpen(game, tenantId) && (!fromApp(request) || inAppToo(game));
   const ADULTS_ONLY = 'That game is for players 18 or older.';
 
   return async (app) => {
@@ -105,8 +105,9 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       const shown = ranked.filter((r) => !hidden.has(r.id)).slice(0, TOP);
       const cards = await repo.accounts.cards(shown.map((r) => r.id));
       noStore(reply);
+      const open = openFor(request, game, tenantId);
       return reply.send({
-        open: openFor(request, game, tenantId), best: best.ever, today: best.today, color: campus?.theme.primary ?? null, words: campus?.words ?? null,
+        open, ...(open ? { name: titleOf(game, fromApp(request)) } : {}), best: best.ever, today: best.today, color: campus?.theme.primary ?? null, words: campus?.words ?? null,
         top: shown.flatMap((r) => {
           const card = cards.get(r.id);
           return card ? [{ place: r.rank, player: toCard({ ...card, displayName: null }), score: r.score, you: r.id === userId }] : [];
