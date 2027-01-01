@@ -289,7 +289,7 @@ export default function PrivacyPage(): React.ReactElement {
             last two kept, plus a continuous log of database changes kept back to the older weekly copy, so the
             database can be restored to any moment in that time. Every couple of days the newest nightly copy is also
             kept, encrypted, on the operator&rsquo;s own computer, where only the newest two stay. Deleted data can stay
-            in backups for about three weeks.
+            in backups for about three weeks, or longer on that computer while it is off or cannot reach the server.
           </li>
         </ul>
 

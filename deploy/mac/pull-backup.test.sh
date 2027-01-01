@@ -81,6 +81,12 @@ is "a dump too big for the space is refused" "$rc $(says 'no longer fit') $(kept
 printf 'SSH_HOST=home\nREADY=false\n' > "$D/settings"; run run --now
 is "a sign-in that is needed is not asked for" "$rc $(says 'needs a sign-in')" "1 1"
 
+echo 'SSH_HOST=home' > "$D/settings"; for n in $before; do age "$D/$n.dump.enc" 720; done; touch "$T/away"; run run; mv "$T/away" "$T/away.off"
+is "a month without the host keeps the old copies" "$rc $(kept)" "1 $before"
+run run
+is "and the first good one after it removes what is past three weeks" "$rc $(kept)" "0 quad-20270106-033000 "
+before=$(kept)
+
 run uninstall
 is "uninstall stops the job and keeps the copies" "$(find "$HOME/Library/LaunchAgents" -name '*.plist' | wc -l | tr -d ' ') $(kept)" "0 $before"
 echo "pull-backup.test.sh: all passed"

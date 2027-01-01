@@ -286,7 +286,7 @@ without an account, a random token for that game, so the game can be found again
   kept, plus a continuous log of database changes kept back to the older weekly copy, so the database can be
   restored to any moment in that time. Every couple of days the newest nightly copy is also kept, encrypted,
   on the operator's own computer, where only the newest two stay. Deleted data can stay in backups for
-  about three weeks.
+  about three weeks, or longer on that computer while it is off or cannot reach the server.
 
 ## 6. Your choices and rights
 
