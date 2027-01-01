@@ -133,6 +133,8 @@ export async function walkPhones(t) {
   await Promise.all(phones.map((p) => p.locator('.psb-grid').waitFor()));
   // The TAs are kept at the door until they are wanted, and the sheet and the phone start with the first player.
   await turnTo((s) => {
+    // The first question is one anybody can solve: dealt at random it may need the phone, which is a longer hold.
+    s.questions[0].hard = 1;
     // Whoever sits beside the first player is caught below, so the snitch is moved to somebody else.
     const [from, to] = [Object.keys(s.sitters).find((id) => s.sitters[id].role === 'snitch'), ids[phones[3].handle]];
     const [a, b] = [s.sitters[from], s.sitters[to]];
