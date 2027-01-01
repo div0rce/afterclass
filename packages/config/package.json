@@ -22,6 +22,10 @@
     "./lineup": {
       "types": "./dist/lineup.d.ts",
       "default": "./dist/lineup.js"
+    },
+    "./shelf": {
+      "types": "./dist/shelf.d.ts",
+      "default": "./dist/shelf.js"
     }
   },
   "dependencies": {

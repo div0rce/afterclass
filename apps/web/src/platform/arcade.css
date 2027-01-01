@@ -96,11 +96,12 @@
     display: grid;
     /* A cover is the same size whether the shelf is three or four across: the stage takes the rest. */
     grid-template-columns: minmax(0, 1fr) calc(var(--w) * (var(--shelf, 4) * 0.1438 - 0.016));
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto 1fr auto;
     grid-template-areas:
       'motto daily'
       'next shelf'
-      'lead shelf';
+      'lead shelf'
+      'more more';
     column-gap: calc(var(--w) * 0.03);
   }
 
@@ -146,7 +147,8 @@
     grid-template-areas:
       'motto daily'
       'next next'
-      'lead shelf';
+      'lead shelf'
+      'more more';
   }
 
   /* Under that row the stage keeps a height of its own instead of running down to the shelf's last
@@ -216,6 +218,16 @@
     margin: calc(var(--w) * 0.018) 0 0;
   }
 
+  /* Past eight covers the rest stand under the stage and the shelf, six or eight across the page, so
+     what is beside the stage never grows and the stage is never squeezed. */
+  .ar-page > .ac-shelf--more {
+    grid-area: more;
+    /* No cover is wider than 240px: on a big screen the room left over goes between them. */
+    grid-template-columns: repeat(calc(var(--shelf) * 2), minmax(0, 240px));
+    justify-content: space-between;
+    margin-top: calc(var(--w) * 0.028);
+  }
+
   /* Four covers across half a laptop: their lines are set to the cover, not to the window. */
   .ar-page .ac-when {
     margin-top: 10px;
@@ -233,7 +245,7 @@
     grid-column: 1 / -1;
   }
 
-  .ar-page:not(:has(> .ar-lead)) > .ac-shelf {
+  .ar-page:not(:has(> .ar-lead)) > .ac-shelf:not(.ac-shelf--more) {
     grid-column: 1 / -1;
     grid-template-columns: repeat(calc(var(--shelf, 4) * 2), minmax(0, 1fr));
   }

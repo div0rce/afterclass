@@ -254,7 +254,7 @@ describe('Landing', () => {
     expect(laterCount(8, 4)).toBe(0);
     expect(laterCount(0, 4)).toBe(4);
     expect(laterCount(1, 4)).toBe(3); // 4, not 5
-    expect(laterCount(9, 4)).toBe(0);
+    expect(laterCount(9, 4)).toBe(3); // 12: six beside the stage, six under it
   });
 
   it('shows the weeks ahead with their covers and the day each opens, the re-run week included', () => {

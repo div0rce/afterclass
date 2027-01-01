@@ -14,32 +14,29 @@ const DRAWN: Readonly<Record<string, { readonly color: string; readonly Art: Com
   deadline: { color: '#b8c4ff', Art: lazy(() => import('./deadline-cover')) },
 };
 
-export function AdultCovers(): ReactElement | null {
+/** The covers for the player who is here: none until the server has sent some. */
+export function useAdultCovers(): readonly ReactElement[] {
   const { player } = usePlayer();
   const { data } = useApi<platform.ArcadeAdultsResponse>(player?.details.age === 'adult' ? '/api/v1/arcade/adults' : null);
-  return <AdultShelf shelf={data?.shelf ?? []} />;
+  return adultCovers(data?.shelf ?? []);
 }
 
-export function AdultShelf({ shelf }: platform.ArcadeAdultsResponse): ReactElement {
-  return (
-    <>
-      {shelf.map((game) => {
-        const drawn = DRAWN[game.cover];
-        if (!drawn || !game.url) return null;
-        const { color, Art } = drawn;
-        return (
-          <li key={game.key} className="ac-game" data-adult="" style={{ '--game': color, '--game-ink': '#0b0d1c' } as CSSProperties}>
-            <a href={game.url} className="ac-cover" aria-label={`Play ${game.name}`}>
-              <Suspense fallback={null}>
-                <Art />
-              </Suspense>
-            </a>
-            <h3 className="ac-sr">{game.name}</h3>
-            <p className="ac-when">{game.when}</p>
-            <p className="ac-tagline">{game.tagline}</p>
-          </li>
-        );
-      })}
-    </>
-  );
+export function adultCovers(shelf: platform.ArcadeAdultsResponse['shelf']): readonly ReactElement[] {
+  return shelf.flatMap((game) => {
+    const drawn = DRAWN[game.cover];
+    if (!drawn || !game.url) return [];
+    const { color, Art } = drawn;
+    return [
+      <li key={game.key} className="ac-game" data-adult="" style={{ '--game': color, '--game-ink': '#0b0d1c' } as CSSProperties}>
+        <a href={game.url} className="ac-cover" aria-label={`Play ${game.name}`}>
+          <Suspense fallback={null}>
+            <Art />
+          </Suspense>
+        </a>
+        <h3 className="ac-sr">{game.name}</h3>
+        <p className="ac-when">{game.when}</p>
+        <p className="ac-tagline">{game.tagline}</p>
+      </li>,
+    ];
+  });
 }

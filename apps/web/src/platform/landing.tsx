@@ -8,9 +8,10 @@ import './arcade.css';
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import type { platform } from '@quad/core';
+import { LATER_GAMES } from '@quad/config';
+import { shelfRows } from '@quad/config/shelf';
 import { PixelTimelapse } from '@/components/pixel-timelapse';
-import { AdultCovers } from './adult-covers';
-import { ArcadeMotion } from './arcade-motion';
+import { ArcadeShelf } from './arcade-shelf';
 import { coverOf } from './covers';
 import { PlayHere } from './daily-here';
 import { DailyBandScene } from './daily-art';
@@ -73,7 +74,7 @@ function ShelfCover({ game, now }: { readonly game: platform.ArcadeCover; readon
   const Art = coverOf(cover)?.Art;
   if (!Art) return null; // a game without cover art is not ready to be shown
   return (
-    <li className="ac-game" style={gameColor(cover)} {...(when === 'Later' ? { 'data-later': '' } : {})}>
+    <li className="ac-game" style={gameColor(cover)}>
       {/* Only a game that can be played is a link. */}
       {url ? (
         <a href={url} className="ac-cover" aria-label={`Play ${name}`}>
@@ -100,10 +101,9 @@ export function Landing({ lineup, now, daily = false, top: topPlayed = false, wh
   // The page as the server words it, the same answer the iPhone app draws (GET /api/v1/arcade).
   const { top, shelf } = arcade(lineup, now, daily);
   const quad = lineup.games.find((g) => g.id === 'quad' && g.playable);
-  const open = shelf.filter((game) => game.when !== 'Later');
-  const later = shelf.filter((game) => game.when === 'Later');
+  const drawn = (game: platform.ArcadeCover) => <ShelfCover key={game.key} game={game} now={now} />;
   // Two rows at any width past a phone's: the shelf is as many covers across as half of them.
-  const columns = Math.max(1, Math.ceil(shelf.length / 2));
+  const columns = Math.max(1, Math.ceil(shelfRows(shelf.length).first / 2));
   return (
     // Inside the Afterclass shell (app/(platform)/layout.tsx): the bar and tab bar come from there.
     <>
@@ -133,17 +133,11 @@ export function Landing({ lineup, now, daily = false, top: topPlayed = false, wh
           </PlayHere>
         ) : null}
 
-        <ol className="ac-shelf" aria-label="This season's games">
-          {open.map((game) => (
-            <ShelfCover key={game.key} game={game} now={now} />
-          ))}
-          <AdultCovers />
-          {later.map((game) => (
-            <ShelfCover key={game.key} game={game} now={now} />
-          ))}
-        </ol>
-        {/* Keyed by what is shown, so a cover that arrives when a week turns over is given turns too. */}
-        <ArcadeMotion key={[top?.key, ...shelf.map((game) => game.key)].join()} />
+        <ArcadeShelf
+          season={shelf.filter((game) => game.when !== 'Later').map(drawn)}
+          later={LATER_GAMES.map((g) => drawn({ key: g.id, cover: g.id, name: g.name, tagline: g.tagline, when: 'Later' }))}
+          shown={[top?.key, ...shelf.map((game) => game.key)].join()}
+        />
       </main>
 
       {/* Only once enough of the campus played enough games: the server says (GET /api/v1/arcade/top). */}

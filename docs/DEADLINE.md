@@ -5,7 +5,7 @@ It's 11:57. Submit it. A homework assignment, two arms that don't listen and a h
 It ships behind its registry entry (`deadline`, `cadence: 'arcade'`, `adults: true`) and is off until an operator turns it on.
 
 **Related:** ADR-0050, ADR-0048, `RUNS.md`, `MOMENTS.md` §5.6, `PRIVACY.md`, `IOS.md`
-**Code:** `packages/core/src/deadline/index.ts` (every rule and number), `apps/web/src/platform/deadline.tsx` (the door), `deadline-game.tsx` (the page), `deadline-scene.ts` (the desk, drawn on a 2D canvas), `deadline-cover.tsx` and `adult-covers.tsx` (the arcade cover), `apps/api/src/platform/adults.ts` (who may see it).
+**Code:** `packages/core/src/deadline/index.ts` (every rule and number), `apps/web/src/platform/deadline.tsx` (the door), `deadline-game.tsx` (the page), `deadline-scene.ts` (the desk, drawn on a 2D canvas), `deadline-cover.tsx` and `adult-covers.tsx` (the arcade cover, which `arcade-shelf.tsx` finds a place for), `apps/api/src/platform/adults.ts` (who may see it).
 
 ## 1. What it never shows
 

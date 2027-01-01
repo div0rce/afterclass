@@ -4,6 +4,9 @@
 import { valentine, type platform } from '@quad/core';
 import { arcadeGameEnabled, dailyGameEnabled, duelGameEnabled, loadGames, loadWeeks, openGameEnabled, pairGameEnabled, valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from './games.js';
 import { forAdults, GAMES, getGame, LATER_GAMES } from './platform.js';
+import { laterCount } from './shelf.js';
+
+export { laterCount };
 
 type Env = Record<string, string | undefined>;
 
@@ -192,18 +195,6 @@ export function shelf({ featured, next, games, coming, past, soon, duels, quick 
     ...coming.filter((w) => w.rerun || !w.game || !shown.has(w.game.id)).map((week): ShelfEntry => ({ kind: 'week', week })),
     ...soon.map((game): ShelfEntry => ({ kind: 'soon', game })),
   ];
-}
-
-/** The most covers the shelf holds once the games for later are counted in. */
-const SHELF_FULL = 8;
-
-/**
- * How many of the games for later the shelf shows beside `season` covers of its own: enough to fill it
- * to eight, and one fewer when that would leave an odd count, so the shelf is always two full rows.
- */
-export function laterCount(season: number, available: number): number {
-  const room = Math.min(available, Math.max(0, SHELF_FULL - season));
-  return room > 0 && (season + room) % 2 === 1 ? room - 1 : room;
 }
 
 /** The cover of a week whose returning game has not been named yet. */

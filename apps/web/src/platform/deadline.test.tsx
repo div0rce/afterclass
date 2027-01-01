@@ -17,7 +17,8 @@ vi.mock('./api', () => ({
 vi.mock('next/navigation', () => ({ usePathname: () => '/deadline', useRouter: () => ({ push: () => undefined }) }));
 import { DeadlineRoom } from './deadline';
 import { cueOf, whyLate } from './deadline-game';
-import { AdultCovers, AdultShelf } from './adult-covers';
+import { adultCovers } from './adult-covers';
+import { ArcadeShelf, ShelfOf } from './arcade-shelf';
 
 const GAME = /drunk|11:57|submit it/i;
 const DRINK = /\b(beers?|wine|vodka|shots?|booze|alcohol|drinks?|drinking|bottles?|party|parties|keg|cups?|hangover|tipsy|wasted)\b/i;
@@ -99,18 +100,30 @@ describe('the cover', () => {
   const shelf: platform.ArcadeAdultsResponse['shelf'] = [{ key: 'deadline', cover: 'deadline', name: 'DRUNK DEADLINE', tagline: 'It’s 11:57. Submit it.', when: 'Play anytime', url: '/deadline' }];
 
   it('opens the game', () => {
-    const html = renderToStaticMarkup(<AdultShelf shelf={shelf} />);
+    const html = renderToStaticMarkup(<>{adultCovers(shelf)}</>);
     expect(html).toContain('href="/deadline"');
     expect(html).toContain('Play DRUNK DEADLINE');
   });
   it('is asked for only by a player who said 18 or over', () => {
     state.home = { shelf };
+    const page = <ArcadeShelf season={[]} later={[]} shown="" />;
     for (const player of [null, { details: { age: null } }, { details: { age: 'minor' } }]) {
       state.player = player;
-      expect(renderToStaticMarkup(<AdultCovers />)).toBe('');
+      expect(renderToStaticMarkup(page)).not.toContain('<li');
     }
     expect(state.asked.filter(Boolean)).toEqual([]);
     state.player = { details: { age: 'adult' } };
-    expect(renderToStaticMarkup(<AdultCovers />)).toContain('/deadline');
+    expect(renderToStaticMarkup(page)).toContain('/deadline');
+  });
+  it('joins the shelf without leaving a row short, however many games are on', () => {
+    const some = (name: string, n: number) => Array.from({ length: n }, (_, i) => <li key={`${name}-${i}`} />);
+    for (let season = 4; season <= 16; season += 1) {
+      const rows = renderToStaticMarkup(<ShelfOf season={some('season', season)} later={some('later', 4)} shown="" adults={adultCovers(shelf)} />).split('<ol ').slice(1);
+      const [first = 0, more = 0] = rows.map((r) => r.split('<li').length - 1);
+      const across = Number(/--shelf:(\d+)/.exec(rows[1] ?? '')?.[1] ?? 1) * 2;
+      expect([first % 2, more % across], `${season} covers`).toEqual([0, 0]);
+      expect(first, `${season} covers`).toBeLessThanOrEqual(8);
+      expect(first + more, `${season} covers`).toBeGreaterThan(season);
+    }
   });
 });
