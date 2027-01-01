@@ -2,17 +2,24 @@
 // step of a round and both ends. The game is off, so it is on only while its flow runs. The server's answers are
 // given here (a seed, a place today) and the page's own clock is moved by hand, so a round is the same round
 // every time. That the real server deals, refuses and scores is walked by scripts/e2e-deadline.mjs.
+import { pathToFileURL } from 'node:url';
 import { withGames } from '../e2e-games-file.mjs';
 import { LOOK } from './seed.mjs';
 
 const SEED = 11;
+// Each side plays by its own rules: the page of the commit this branch left has the version of that commit.
+const side = process.env.LOOK_APP ? new URL('../../../../packages/core/dist/index.js', pathToFileURL(`${process.env.LOOK_APP}/`)) : new URL('../../packages/core/dist/index.js', import.meta.url);
+const { deadline: dl } = await import(side.href);
+const VERSION = dl.RULES.version;
+/** The five nights, on a side that has them. */
+const NIGHTS = dl.TROUBLES ?? [];
 const HOP = 200;
 const card = (handle) => ({ handle, displayName: null, look: LOOK, level: 3, title: null, verified: true });
-const HOME = { open: true, name: 'Drunk Deadline', best: 840, today: 610, color: '#cc0033', words: null, top: [{ place: 1, player: card('lookpal'), score: 905, you: false }, { place: 2, player: card('lookactive'), score: 610, you: true }] };
+const HOME = { open: true, name: 'Drunk Deadline', best: 840, today: 610, color: '#cc0033', words: null, nights: { tonight: 1, beaten: [0, 3] }, top: [{ place: 1, player: card('lookpal'), score: 905, you: false }, { place: 2, player: card('lookactive'), score: 610, you: true }] };
 const SHELF = [{ key: 'deadline', cover: 'deadline', name: 'DRUNK DEADLINE', tagline: 'It’s 11:57. Submit it.', when: 'Play anytime', url: '/deadline' }];
 
 const answer = (page, home) => page.route('**/api/v1/runs/deadline', (route) => (
-  route.request().method() === 'POST' ? route.fulfill({ status: 201, json: { id: 'lookrun', seed: SEED, version: 1 } }) : route.fulfill({ json: { ...HOME, ...home } })
+  route.request().method() === 'POST' ? route.fulfill({ status: 201, json: { id: 'lookrun', seed: home.seed ?? SEED, version: VERSION } }) : route.fulfill({ json: { ...HOME, ...home } })
 ));
 
 /** The flow, unless this is a commit from before there was a game. */
@@ -48,12 +55,12 @@ const held = async (page) => {
   };
 };
 
-const round = (name, play) => ({
+const round = (name, play, home = {}) => ({
   path: '/deadline',
   as: 'active',
   walk: opened(async ({ page, shoot }) => {
     const { playWithMouse } = await import('../e2e-deadline.mjs');
-    await answer(page, {});
+    await answer(page, home);
     await page.route('**/api/v1/runs/deadline/lookrun', (route) => route.fulfill({ json: { score: 847, before: 840, place: 2, of: 9 } }));
     const pass = await held(page);
     // Nothing on this page waits on the network but the door, so a little time is enough to be let in.
@@ -70,7 +77,7 @@ const round = (name, play) => ({
     await page.waitForTimeout(400); // the round is set up, and not a tick of it has passed
     await pass(200);
     await page.locator('.dl-cue').waitFor();
-    await play({ page, pass, shoot, playWithMouse });
+    if ((await play({ page, pass, shoot, playWithMouse })) === 'left') return;
     await page.locator('.dl-over').waitFor();
     await pass(3000);
     await shoot(name);
@@ -91,6 +98,11 @@ export const DEADLINE = [
       await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
       await settle(page);
       await shoot('the lobby');
+      await answer(page, { name: 'Deadline', nights: { tonight: 0, beaten: [] }, best: null, today: null, top: [] });
+      await page.reload();
+      await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+      await settle(page);
+      await shoot('the lobby as the iPhone app names it');
     }),
   },
   {
@@ -114,4 +126,14 @@ export const DEADLINE = [
     await shoot('the answer');
     await pass(5_000);
   }),
+  // What is wrong on each of the five nights, at the step where it matters.
+  ...NIGHTS.map((trouble, i) => round(`the night of the ${trouble}`, async ({ page, pass, shoot, playWithMouse }) => {
+    const seed = 10 + i;
+    await playWithMouse(page, seed, { sleep: pass, until: { cat: 'write', dark: 'write', fan: 'file', tabs: 'tabs', phone: 'write' }[trouble] });
+    if (trouble === 'dark') for (let n = 0; n < 40 && !(await page.locator('.dl-stage[data-dark]').count()); n += 1) await pass(200);
+    if (trouble === 'phone') for (let n = 0; n < 40 && !/phone/.test((await page.locator('.dl-cue').textContent()) ?? ''); n += 1) await pass(200);
+    await pass(400);
+    await shoot(`the night of the ${trouble}`);
+    return 'left';
+  }, { seed: 10 + i })),
 ];

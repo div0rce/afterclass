@@ -235,6 +235,8 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
       if (stage) {
         stage.dataset['step'] = state.phase === 'play' ? state.step : state.phase;
         stage.dataset['page'] = String(state.tabs.indexOf(0));
+        if (dl.darkness(state) === 1) stage.dataset['dark'] = '';
+        else delete stage.dataset['dark'];
         if (state.phase === 'play' && state.limit - state.t < 20 * runs.TPS) stage.dataset['soon'] = '';
         else delete stage.dataset['soon'];
       }

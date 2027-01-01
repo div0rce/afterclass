@@ -18,6 +18,8 @@ The server deals a seed. The phone plays it and sends back what the player did a
 
 So the rules are a fixed-step machine: `step` moves it one tick, thirty to the second, and nothing in it reads a clock or a random number of its own. Every engine has to round every sum alike, so arithmetic is `+ - * /` and `Math.sqrt`. `Math.sin`, `Math.pow` and `Math.hypot` are left to each engine and are never used.
 
+A game can be different each day. Its rules say how many kinds of night it has (`nights`), the server deals a seed whose remainder is today's (`nightOf` and `seedFor` in `packages/core/src/runs`, on the campus's own day), and the rules read the night off the seed. The replay needs nothing else. Drunk Deadline has five.
+
 What this does not stop: a program that plays well. It has to play the seed it was dealt in the time the run takes, so the most it gets is a good score, never an impossible one.
 
 ## 2. The verdict
@@ -67,4 +69,4 @@ No tickets are paid for a score, and a result never leads to a shop.
 2. Add it to `GAMES` with `cadence: 'arcade'` and a `path`; to `RUN_RULES` in `apps/api/src/platform/runs.ts`; to `BOARDS` in `scores.ts` (`runBoard`); to `SURFACES`; and give it its words in `moments` and its place in `feed/words.ts`. The feed card is made from `RUN_RULES`.
 3. Build its page on `run-client.ts`, and its picture on `toon.ts` if it is drawn in three.js.
 4. Add it to `apps/api/src/__tests__/platform-runs.integration.test.ts`, to `scripts/e2e-games.json`, and to the look check.
-5. A game for adults also says `adults: true` in `GAMES`. That alone keeps it off the public arcade, the boards, the feed, profiles and the iPhone app for everybody who has not said 18 or over, and every route in §1 and §2 refuses them (ADR-0050). Its cover goes in `adult-covers.tsx`, not `covers.tsx`, and its page is a door that loads the game as a file of its own. It stays out of `e2e-games.json`: its own walk and its look flows turn it on while they run.
+5. A game for adults also says `adults: true` in `GAMES`. That alone keeps it off the public arcade, the boards, the feed, and profiles for everybody who has not said 18 or over, and every route in §1 and §2 refuses them (ADR-0050). Its cover goes in `adult-covers.tsx`, not `covers.tsx`, and its page is a door that loads the game as a file of its own. The iPhone app has it only with a switch of its own (`"app": true`) and can call it something else (`appName`, ADR-0062). It stays out of `e2e-games.json`: its own walk and its look flows turn it on while they run.

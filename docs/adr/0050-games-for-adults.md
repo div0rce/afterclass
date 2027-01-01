@@ -13,7 +13,7 @@ Drunk Deadline is a game about being a mess at midnight. Players of Afterclass c
 3. **The server decides, on every request**, from the answer the account already holds. A round dealt before the answer changed cannot be finished after.
 4. **The public arcade leaves it out**, because that page is the same for everyone. Its cover is asked for separately (`GET /api/v1/arcade/adults`), and the answer is an empty list, with no reason, for anyone who may not see it.
 5. **Its own address is a door.** It asks an account that never said, turns away one that said under 18, and names nothing.
-6. **The iPhone app has no such game** until its App Store age answers declare it.
+6. **The iPhone app has no such game** until its App Store age answers declare it. *(Amended by ADR-0062: and until the switch of its own, `app`, is on. It is called Deadline there.)*
 7. **The game shows no drink, bottle or party**, and drinking is never the way to win.
 
 ## 3. Consequences
@@ -36,7 +36,7 @@ Drunk Deadline is a game about being a mess at midnight. Players of Afterclass c
 
 ## 6. When to Revisit
 
-- The iPhone app's age answers are changed to declare alcohol references.
+- ~~The iPhone app's age answers are changed to declare alcohol references.~~ Revisited in ADR-0062.
 - A way to confirm an age that asks for less than a document.
 
 ## Document Control

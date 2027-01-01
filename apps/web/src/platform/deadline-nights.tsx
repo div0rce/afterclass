@@ -30,10 +30,10 @@ const ART: Readonly<Record<dl.Trouble, { readonly ground: string; readonly art: 
     ),
   },
   dark: {
-    ground: '#151a33',
+    ground: '#5a66c9',
     art: (
       <>
-        <path d="M32 9a16 16 0 0 1 8 30v6H24v-6a16 16 0 0 1 8-30Z" fill="#6a6f88" />
+        <path d="M32 9a16 16 0 0 1 8 30v6H24v-6a16 16 0 0 1 8-30Z" fill="#8d95b8" />
         <path d="M25 51h14" />
         <path d="m27 24 5 6 5-6" fill="none" />
       </>
