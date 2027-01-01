@@ -90,9 +90,9 @@ For a settled day:
 - `GET /api/v1/daily/board` ranks that day's scores for the campus, the viewer's friends, or the viewer's guild. Only players a board may show appear (`LEADERBOARDS.md`).
 - `GET /api/v1/daily/days/:day` gives each prompt and how many players gave each answer. Counts only: nobody's answer is shown by name.
 
-A share is the day, one square per prompt by its points (90+ 🟪, 70+ 🟦, 40+ 🟩, above 0 🟨, 0 ⬛), the score and the place: "Top N% at <campus>". It never contains an answer.
+A share is the day, one square per prompt by its points (90+ 🟪, 70+ 🟦, 40+ 🟩, above 0 🟨, 0 ⬛), the score and the place: "Top N% at <campus>", in the better half only. It never contains an answer.
 
-The place is `1 +` the number of counted players who scored higher, as a share of the field, rounded up (`placeAmong`, `topPercent`).
+The place is `1 +` the number of counted players who scored higher, as a share of the field, rounded up (`placeAmong`, `topPercent`). The share is sent and said only in the better half (`topShare`): "Top 100%" is last place. Below it the page and the app say the place itself ("#9 of 12 at <campus>"), and the share text and the push leave it out.
 
 - **Before the day settles** the field is the counted players who have finished, each at their provisional score, and the line reads "Top N% at <campus> so far". It is sent only once five have finished (`PLACE_MIN_PLAYERS`): under that the first to finish would be the top 100%, which says nothing. A guest and a load-test account are in nobody's field and get no place.
 - **Once settled** the field is every counted player of the day and the line is final. The page shows a player's own latest settled day above what the campus said, with its tiles, score, place and a Share key.

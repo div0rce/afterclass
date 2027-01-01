@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RELOAD_MS, throttle, watch, type Source } from './rps';
+import { RELOAD_MS, standingLine, throttle, watch, type Source } from './rps';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -64,5 +64,14 @@ describe('watch (the RPS live stream)', () => {
     vi.advanceTimersByTime(RELOAD_MS);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(out).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('standingLine (where you stand in a tournament)', () => {
+  it('says matches are still being played only while they are', () => {
+    expect(standingLine('live', 'spectating', true)).toBe("You're out. You're watching the matches still being played.");
+    expect(standingLine('live', 'spectating', false)).toBe('Watching. Call the winners below.');
+    for (const out of [true, false]) expect(standingLine('done', 'spectating', out)).toBe('This one is over.');
+    expect(standingLine('done', 'champion', false)).toBe('Champion.');
   });
 });

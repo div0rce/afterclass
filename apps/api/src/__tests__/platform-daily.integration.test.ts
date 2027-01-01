@@ -519,8 +519,10 @@ describe('settling at the campus midnight', () => {
       expect(res.body.score).toBe(score);
       expect(res.body.players).toBe(6);
       expect(res.body.rank).toBe(1 + want.filter((w) => w.reduce((a, b) => a + b, 0) > score).length);
-      expect(res.body.topPercent).toBe(daily.topPercent(res.body.rank as number, 6));
-      expect(res.body.share).toContain(`Top ${res.body.topPercent}% at Rutgers`);
+      // The share of the field is said in the better half only: last of six is a place, not "Top 100%".
+      const top = (res.body.rank as number) <= 3 ? daily.topPercent(res.body.rank as number, 6) : undefined;
+      expect(res.body.topPercent).toBe(top);
+      expect(res.body.share.split('\n')[2]).toBe(top === undefined ? undefined : `Top ${top}% at Rutgers`);
       // Tickets for the score: in proportion to 500, paid once, and the result says what it paid.
       const tickets = Math.floor((20 * score) / 500);
       expect(res.body.tickets.score).toBe(tickets);
@@ -739,7 +741,9 @@ describe('the place a result is shared with', () => {
       const own = standing.find((r) => r.id === p.userId)?.score;
       expect(mine.score).toBe(own);
       expect(mine.rank).toBe(1 + standing.filter((r) => r.score > (own as number)).length);
-      expect(mine.share).toContain(`Top ${mine.topPercent}% at Rutgers so far`);
+      const top = (mine.rank as number) <= 2 ? 20 * (mine.rank as number) : undefined;
+      expect(mine.topPercent).toBe(top);
+      expect(mine.share.split('\n')[2]).toBe(top === undefined ? undefined : `Top ${top}% at Rutgers so far`);
     }
     // A guest and a load-test account are in nobody's field and get no place.
     const guest = (await playDay(null, ['alpha', 'alpha', 'alpha', 'alpha', 'alpha'], { campus: 'rutgers' })).result as daily.DailyResult;

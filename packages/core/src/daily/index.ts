@@ -307,6 +307,12 @@ export function topPercent(rank: number, players: number): number {
   return Math.min(100, Math.max(1, Math.ceil((100 * rank) / players)));
 }
 
+/** The share worth saying: the better half only. "Top 100%" is last place, so below that the place is said ("#9 of 12"). */
+export function topShare(rank: number, players: number): number | undefined {
+  const top = topPercent(rank, players);
+  return top <= 50 ? top : undefined;
+}
+
 /**
  * The text a player shares: the day, a square per prompt, the score and where it placed on campus.
  * Before the day settles the place is the one held so far, and the line says so. Never the answers.

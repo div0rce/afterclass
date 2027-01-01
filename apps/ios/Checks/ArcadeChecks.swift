@@ -119,6 +119,9 @@ func arcadeChecks() {
     let asks = [slot.take(false), slot.take(true), slot.take(true)]
     slot.up()
     check("the slot is asked once each time the page comes up", !before && asks == [false, true, false] && slot.take(true))
+    // The page's load starts over while the one before is still on its way out.
+    slot.up()
+    check("a load that was left never takes the slot's one request from the next", !slot.take(true, left: true) && slot.take(true))
     let offers = [("shop-a", "ana"), ("shop-b", "ana"), ("shop-a", "bo"), ("shop-a", nil)].map { id, player in
         SlotLine(kind: .sponsor, id: id, text: "t", href: "").claim(by: player)
     }

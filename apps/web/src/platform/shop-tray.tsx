@@ -104,8 +104,6 @@ interface Buying {
   readonly busy: boolean;
   readonly error: string;
   readonly missing: number;
-  /** What is left in tickets once it is bought. */
-  readonly left: number;
   readonly onBuy: () => void;
   readonly onSpend: () => void;
   readonly onBack: () => void;
@@ -118,7 +116,6 @@ function useBuying(price: number, tickets: number, send: (key: string) => Promis
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [missing, setMissing] = useState(0);
-  const [left, setLeft] = useState(0);
   const spend = async (): Promise<void> => {
     key.current ||= crypto.randomUUID();
     setBusy(true);
@@ -128,7 +125,6 @@ function useBuying(price: number, tickets: number, send: (key: string) => Promis
     if (settled(res)) key.current = '';
     feel(res.ok ? 'win' : 'fail');
     if (res.ok && res.data) {
-      setLeft(res.data.balance);
       setStep('done');
     } else if (res.details?.['reason'] === 'insufficient') {
       setMissing(Number(res.details['price']) - Number(res.details['balance']));
@@ -144,7 +140,6 @@ function useBuying(price: number, tickets: number, send: (key: string) => Promis
     busy,
     error,
     missing,
-    left,
     onBuy: () => {
       setError('');
       if (price > tickets) {
@@ -338,7 +333,7 @@ function ItemOffer({
   const place = placeOf(item);
   let keys: ReactElement;
   if (yours) {
-    const said = worn ? 'You are wearing it.' : buying.step === 'done' ? `It's yours. ${n(buying.left)} tickets left.` : 'Yours.';
+    const said = worn ? 'You are wearing it.' : buying.step === 'done' ? "It's yours." : 'Yours.';
     keys = (
       <>
         <p className="sp-say sp-say--good" role="status">
@@ -406,7 +401,7 @@ function FreezeOffer({ freeze, tickets, earn, onChange }: { readonly freeze: Fre
     keys = (
       <>
         <p className="sp-say sp-say--good" role="status">
-          <Sprite name="check" size={18} /> {buying.step === 'done' ? `It's yours. ${n(buying.left)} tickets left.` : `You hold ${freeze.max}, the most.`}
+          <Sprite name="check" size={18} /> {buying.step === 'done' ? "It's yours." : `You hold ${freeze.max}, the most.`}
         </p>
         <div className="sp-keys">
           <button type="button" className="sp-key" data-close="">

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { answerNote, campusOf, guestStore, linkSource, seatQuery, secondsLeft, shareUrl } from './daily';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { DailyPlace, answerNote, campusOf, guestStore, linkSource, seatQuery, secondsLeft, shareUrl } from './daily';
 import { PLATFORM_PATHS, routePage } from './routes';
 import { ROOMS, roomOfPath } from './rooms';
 
@@ -91,5 +93,16 @@ describe('the daily room: where it lives', () => {
     vi.stubEnv('QUAD_TENANT_HOSTS', 'rutgers=quad.afterclass.lol');
     expect(routePage('afterclass.lol', '/daily', '?campus=rutgers', 'https', env)).toEqual({ kind: 'next' });
     expect(routePage('quad.afterclass.lol', '/daily', '?campus=rutgers', 'https', env)).toEqual({ kind: 'redirect', to: 'https://afterclass.lol/daily?campus=rutgers' });
+  });
+});
+
+describe('the daily room: where a score stands', () => {
+  const said = (result: Parameters<typeof DailyPlace>[0]['result']): string => renderToStaticMarkup(createElement(DailyPlace, { result, campus: 'Rutgers' })).replace(/<[^>]+>/g, '');
+
+  it('says the share in the better half and the place itself below it, never "Top 100%"', () => {
+    expect(said({ rank: 3, topPercent: 12, players: 25, settled: true })).toBe('Top 12% at Rutgers · #3 of 25');
+    expect(said({ rank: 3, topPercent: 12, players: 25, settled: false })).toBe('Top 12% at Rutgers so far · Final at midnight');
+    expect(said({ rank: 2, players: 2, settled: true })).toBe('#2 of 2 at Rutgers');
+    expect(said({ rank: 5, players: 6, settled: false })).toBe('#5 of 6 at Rutgers so far · Final at midnight');
   });
 });

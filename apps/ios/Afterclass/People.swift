@@ -102,9 +102,10 @@ struct PlayerRow<End: View>: View {
         HStack(spacing: 12) {
             Avatar(card: card, size: 44)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(card.name).font(Look.text(.body, .heavy)).foregroundStyle(Look.paper).lineLimit(1)
-                    if let tag = card.guildTag { Tag(text: tag).accessibilityLabel("Crew tag: \(tag)") }
+                // The crew tag goes under a name it would cut short.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { named }
+                    VStack(alignment: .leading, spacing: 2) { named }
                 }
                 if !second.isEmpty { Text(second).font(Look.text(.footnote, .semibold)).foregroundStyle(Look.dim).lineLimit(2) }
             }
@@ -113,6 +114,12 @@ struct PlayerRow<End: View>: View {
         .multilineTextAlignment(.leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var named: some View {
+        Text(card.name).font(Look.text(.body, .heavy)).foregroundStyle(Look.paper).lineLimit(1)
+        if let tag = card.guildTag { Tag(text: tag).accessibilityLabel("Crew tag: \(tag)") }
     }
 
     private var second: String {
