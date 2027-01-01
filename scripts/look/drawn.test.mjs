@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { DRAWN, UNDRAWN, hangTheSky, steadyShot } from './drawn.mjs';
+import { PAINTED } from './still.mjs';
 
 const SRC = fileURLToPath(new URL('../../apps/web/src', import.meta.url));
 const files = readdirSync(SRC, { recursive: true }).filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'));
@@ -50,4 +51,10 @@ test('a screen caught out of place twice running is not the photograph', async (
   assert.equal(caught.steady, true);
   let n = 0;
   assert.equal((await steadyShot(async () => Buffer.from(String((n += 1))), wait)).steady, false, 'a screen that never holds still is said to');
+});
+
+test('a QR code is painted over, since it holds the port its side of the comparison runs on', () => {
+  assert.ok(PAINTED.split(', ').includes('.ac-qr'));
+  assert.match(source('platform/qr.tsx'), /<svg className="ac-qr"/, 'the one QR drawing goes by that name');
+  assert.match(readFileSync(new URL('./capture.mjs', import.meta.url), 'utf8'), /mask: \[page\.locator\(PAINTED\)\]/, 'the camera paints it over');
 });
