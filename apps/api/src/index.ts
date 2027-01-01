@@ -83,6 +83,9 @@ async function main(): Promise<void> {
   if (runParty) every(1_000, 'party', runParty);
   const runPartyTidy = app.runPartyTidy;
   if (runPartyTidy) every(60_000, 'party-tidy', runPartyTidy);
+  // Common Ground keeps a finished run for a month (docs/GROUND.md §7), on or off.
+  const runGround = app.runGround;
+  if (runGround) every(3_600_000, 'ground', runGround);
 
   // Drain in-flight requests (app.close) before closing the DB/Redis/bus; a watchdog forces exit if
   // anything hangs. Idempotent across repeated signals.

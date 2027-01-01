@@ -18,6 +18,7 @@ import { paintedPhoto } from '../painted-photo.mjs';
 import { PARTY } from './party.mjs';
 import { PHONES } from './phones.mjs';
 import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
+import { GROUND } from './ground.mjs';
 import { VALENTINE } from './valentine.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
@@ -44,6 +45,7 @@ const MOMENTS = [
   ['ground on Quad', moment('m-quad', { game: 'quad', type: 'turf', facts: { held: 41 }, play: { part: 'top-left' } })],
   ['a winning hand', moment('m-quick', { game: 'quick', type: 'ghost', owner: { handle: 'W'.repeat(24), look: LOOK }, facts: { streak: 12 }, hook: { kind: 'streak', n: 12 } })],
   ['a match with seven throws left', moment('m-rps', { game: 'rps', type: 'replay', facts: { behind: 2 }, hook: { kind: 'comeback', behind: 2 }, play: { mine: 0, theirs: 2, need: 3, throws: 7 } })],
+  ['a hundred and twenty days together', moment('m-ground', { game: 'ground', type: 'beat', facts: { score: 120 }, play: { how: 'together', computer: false } })],
 ];
 // The place on Quad's board, from below the other player and from above: whoever is higher stands beside the keys.
 const RANKS = [
@@ -655,6 +657,7 @@ export const FLOWS = [
   ...VALENTINE,
   ...PARTY,
   ...PHONES,
+  ...GROUND,
   { path: '/canvas', as: 'active', walk: quadInPlay },
   { path: '/canvas', as: 'app', walk: quadInPlay },
   {

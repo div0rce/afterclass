@@ -9,13 +9,15 @@
 //   bus        beat  a solo run's score (docs/RUNS.md); decided by the reader's next run
 //   exam       beat  the same, with a GPA as the score
 //   squirrels  beat  the fries a player had left when they won; decided by the reader's next match
-import { moments as rules, platform as contracts, quick, rps } from '@quad/core';
+//   ground  beat     the days a player lasted in Common Ground; decided as the reader's own run goes on
+import { ground, moments as rules, platform as contracts, quick, rps } from '@quad/core';
 import { campusOffers } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
 import { dailyOpen } from './daily.js';
 import { duelOpen } from './duel.js';
 import { RUN_RULES, runOpen } from './runs.js';
+import { daysOf, groundOpen } from './ground.js';
 import { beatOutcome, endMoments, factsOf, offerMoment, playOf, type MomentCtx, type MomentGame, type OpenTry } from './moments.js';
 import { lockHand, quickPerDay } from './quick.js';
 import { turningPointOf } from './rps.js';
@@ -182,5 +184,17 @@ const soloBeat = (game: string): MomentGame => ({
   own: squirrelsBeat.own as NonNullable<MomentGame['own']>,
 });
 
+/**
+ * Days somebody lasted. Decided by `groundDay` after each of the reader's own nights, once their run has
+ * got further or is over. A reader whose run is already past it has nothing to beat.
+ */
+const groundBeat: MomentGame = {
+  game: ground.GROUND, type: 'beat',
+  open: async ({ platform, tenantId, userId }, moment) => groundOpen(tenantId) && (await daysOf(platform, userId)) < (factsOf(moment).score ?? 0),
+  parse: () => ({}),
+  judge: async () => ({ outcome: 'open' }),
+  own: { hours: ground.TRY_DAYS * 24, decide: async (_platform, attempt, now) => (now.getTime() - attempt.at.getTime() >= ground.TRY_DAYS * 24 * HOUR_MS ? 'missed' : null) },
+};
+
 /** Every game that makes moments today. A new game adds itself here (docs/MOMENTS.md §6). */
-export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat, ...Object.keys(RUN_RULES).map(soloBeat)];
+export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat, ...Object.keys(RUN_RULES).map(soloBeat), groundBeat];

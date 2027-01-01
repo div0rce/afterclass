@@ -5,7 +5,7 @@
 /* global document */
 
 /** Every element the site marks `data-drawn` once it is painted. */
-export const DRAWN = ['.hs-ground', '.hl-art', '.bo-hall canvas'];
+export const DRAWN = ['.hs-ground', '.hl-art', '.bo-hall canvas', '.gr-canvas'];
 
 /** Whichever of them is on the page and still empty. */
 export const UNDRAWN = DRAWN.map((each) => `${each}:not([data-drawn])`).join(', ');

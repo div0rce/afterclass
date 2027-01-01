@@ -496,6 +496,16 @@
       "note": "Last Bus, the first solo game: the lobby with today's board, a run and its result (docs/LAST_BUS.md). Shut until the game is on."
     },
     {
+      "id": "ground",
+      "kind": "page",
+      "route": "/ground",
+      "file": "apps/web/src/app/(platform)/ground/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Common Ground: the camp, the clearing, a day with one other player, and how it ended (docs/GROUND.md). Shut until the game is on."
+    },
+    {
       "id": "valentine",
       "kind": "page",
       "route": "/valentine",

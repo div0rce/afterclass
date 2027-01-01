@@ -9,6 +9,7 @@ import { drops } from './drops.js';
 import { duels } from './duels.js';
 import { runs } from './runs.js';
 import { feed } from './feed.js';
+import { ground } from './ground.js';
 import { quick } from './quick.js';
 import { moments } from './moments.js';
 import { sittings } from './sittings.js';
@@ -69,6 +70,7 @@ export function createPlatformRepository(db: Db) {
     duels: duels(db),
     runs: runs(db),
     feed: feed(db),
+    ground: ground(db),
     quick: quick(db),
     moments: moments(db),
     sittings: sittings(db),
@@ -121,6 +123,7 @@ export function createPlatformRepository(db: Db) {
 }
 
 export type PlatformRepository = ReturnType<typeof createPlatformRepository>;
+export type { GroundCampRow, GroundChange, GroundEnding, GroundLifeRow, GroundSeats } from './ground.js';
 export { ERASE_PLAN, IDENTITY_KEEP_DAYS, erasedEmail } from './erase.js';
 export type { AccountRow, AccountPatch, CardRow, MailSwitches } from './accounts.js';
 export type { AmbassadorCounts, AmbassadorRewards, AmbassadorRow, AmbassadorStatus, BoardRow } from './ambassadors.js';

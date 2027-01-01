@@ -54,8 +54,11 @@ export interface GameSeed {
    *
    * An open game is played whenever people get together (party rooms): no week, no release slot, and
    * it is never the current game either.
+   *
+   * A pair game is played with somebody and not against them, each in their own time (docs/GROUND.md). It is
+   * open at any hour once it is on, and has no week either.
    */
-  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel' | 'arcade' | 'open';
+  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel' | 'arcade' | 'open' | 'pair';
   /**
    * The week of the schedule a staged game is planned for (ADR-0031). The arcade lists it in that
    * week; the game still opens only when staff open it, and it never becomes the current game.
@@ -95,6 +98,8 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'kitchen', slug: 'kitchen', name: 'ORDER UP', tagline: 'One kitchen. Every phone is a station.', week: 0, cadence: 'open' },
   { id: 'passback', slug: 'passback', name: 'PASS IT BACK', tagline: 'The whole row is cheating.', week: 0, cadence: 'open' },
   { id: 'spacebus', slug: 'spacebus', name: 'SPACE BUS', tagline: 'One sky. Every phone is a window.', week: 0, cadence: 'open' },
+  // Common Ground (docs/GROUND.md): two strangers, one camp, for as long as they last. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
+  { id: 'ground', slug: 'ground', name: 'COMMON GROUND', tagline: 'Promise first. Find out after.', week: 0, cadence: 'pair', path: '/ground' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */

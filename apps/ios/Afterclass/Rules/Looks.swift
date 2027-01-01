@@ -34,5 +34,6 @@ enum Looks {
         "list": 0x4FB4F2,
         "exam": 0x96F2D3,
         "party": 0xB9FF3D,
+        "ground": 0x1C3350,
     ]
 }

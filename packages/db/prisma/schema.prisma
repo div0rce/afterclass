@@ -71,6 +71,8 @@ model Tenant {
   duelRatings        DuelRating[]
   duelMatches        DuelMatch[]
   soloRuns           SoloRun[]
+  groundLives        GroundLife[]
+  groundCamps        GroundCamp[]
 }
 
 model User {
@@ -265,6 +267,9 @@ model User {
   duelSeatsA        DuelMatch[]          @relation("duelSeatA")
   duelSeatsB        DuelMatch[]          @relation("duelSeatB")
   soloRuns          SoloRun[]
+  groundLife        GroundLife?
+  groundSeatsA      GroundCamp[]         @relation("groundSeatA")
+  groundSeatsB      GroundCamp[]         @relation("groundSeatB")
   rpsPredictions    RpsPrediction[]
   dailyRuns         DailyRun[]
   dailyVotes        DailyVote[]
@@ -3603,4 +3608,65 @@ model HouseholdPiece {
 
   @@id([userId, itemId])
   @@map("household_pieces")
+}
+
+// Common Ground (docs/GROUND.md). A life is one player's place in the game: what they carry between
+// camps, where they are now, and the best number they ever reached, which stays when a run is deleted.
+model GroundLife {
+  userId       String    @id @map("user_id")
+  tenantId     String    @map("tenant_id")
+  // idle, waiting (looking for a partner), camp, over (looking at how it ended)
+  status       String    @default("idle")
+  campId       String?   @map("camp_id")
+  // One id for a whole run, from the first morning to the last night, whoever it is spent with.
+  runId        String?   @map("run_id")
+  // What a run that is still going carries to the next camp. Null: the next one starts from nothing.
+  pack         Json?
+  // How the last camp ended for this player.
+  ending       Json?
+  best         Int       @default(0)
+  waitingSince DateTime? @map("waiting_since")
+  // When they last asked, while they were looking.
+  seenAt       DateTime? @map("seen_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, waitingSince])
+  @@index([status, updatedAt])
+  @@map("ground_lives")
+}
+
+// Two players, or one and the computer: a seat with nobody in it is the computer's.
+model GroundCamp {
+  id        String    @id @default(cuid())
+  tenantId  String    @map("tenant_id")
+  seatA     String?   @map("seat_a")
+  seatB     String?   @map("seat_b")
+  state     Json
+  startedAt DateTime  @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userA  User?       @relation("groundSeatA", fields: [seatA], references: [id], onDelete: SetNull)
+  userB  User?       @relation("groundSeatB", fields: [seatB], references: [id], onDelete: SetNull)
+  days   GroundDay[]
+
+  @@index([seatA])
+  @@index([seatB])
+  @@index([endedAt])
+  @@map("ground_camps")
+}
+
+// One finished day of a camp: what each of the two was asked, said, was offered and did.
+model GroundDay {
+  campId String @map("camp_id")
+  day    Int
+  record Json
+
+  camp GroundCamp @relation(fields: [campId], references: [id], onDelete: Cascade)
+
+  @@id([campId, day])
+  @@map("ground_days")
 }

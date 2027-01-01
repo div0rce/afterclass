@@ -35,6 +35,7 @@ const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
   ['/squirrels', '/arcade'],
   ['/bus', '/arcade'],
   ['/exam', '/arcade'],
+  ['/ground', '/arcade'],
   // The Terms are where a player meets the content policy.
   ['/policy', '/terms'],
   // Pages a visitor reaches from outside (a shop's pitch, a link in a mail): the front door is behind them.

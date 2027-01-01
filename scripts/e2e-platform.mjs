@@ -35,6 +35,8 @@
 //   Eyes Down (when it is on): four exams by thumb and by key, beside the rules themselves (scripts/e2e-exam.mjs)
 //   a party room: one phone opens it, a second types its code and sits down, and each sees the other arrive
 //   and leave without a reload (when rooms are on)
+//   Common Ground (when it is on): two students on a phone and a laptop, a day together, a loss and a new run
+//   (scripts/e2e-ground.mjs)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -59,6 +61,7 @@ import { walkExam } from './e2e-exam.mjs';
 import { walkParty } from './e2e-party.mjs';
 import { walkPhones } from './e2e-phones.mjs';
 import { walkHousehold } from './e2e-household.mjs';
+import { walkGround } from './e2e-ground.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
 import { walkRide } from './e2e-valentine-ride.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
@@ -2923,6 +2926,9 @@ try {
 
   // ---- Roommates: one household on two phones (docs/HOUSEHOLD.md) ----------------------------------------
   await walkHousehold({ browser, WEB, run, go, shots, check, text, until, json, signInQuietly, stranger: staffContext, errors });
+
+  // ---- Common Ground: two students, one camp --------------------------------------------------------------
+  await walkGround({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, unfurls, errors });
 
   // ---- Blackout: a player picks the campus they light, once, and sees it (docs/BLACKOUT.md) --------------
   // The event's days are the campus's launch week, so what can be pressed depends on the day this runs.

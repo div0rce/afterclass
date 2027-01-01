@@ -60,6 +60,7 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'DuelMatch.seatB': 'delete',
   'SoloRun.userId': 'delete',
   'PartyMember.userId': 'delete', // the room passes the host's chair on and a game drops them (docs/PARTY.md §2)
+  'GroundLife.userId': 'delete',
   'MomentTry.userId': 'delete',
   'Moment.ownerUserId': 'delete', // every try at them goes with it
   'RoomStamp.visitorUserId': 'delete',
@@ -100,6 +101,8 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'MarketListing.sellerId': 'special', // open listings are taken down; sales stay
   'MoneyEvent.userId': 'special', // retain payment totals without the account link
   'ValentineResult.partnerUserId': 'special', // their match keeps a result with nobody on it, and is told the match is gone
+  'GroundCamp.seatA': 'special', // the seat is emptied, and the computer plays on in it with the one who is left
+  'GroundCamp.seatB': 'special',
   'Membership.userId': 'special', // status becomes `deleted`: off every board, count and mailing
   'Ambassador.userId': 'special', // the reason they wrote is blanked; the term's record stays
   // ---- Records other players or the books depend on: kept, with no name ------------------------------
@@ -169,6 +172,8 @@ async function scrub(tx: Tx, userId: string, now = new Date()): Promise<void> {
       status = CASE WHEN cardinality(array_remove(about, ${userId}::text)) = 0 THEN 'expired' ELSE status END
     WHERE status = 'queued' AND ${userId}::text = ANY(about) AND cardinality(about) = cardinality(names)`;
   await tx.valentineResult.updateMany({ where: { partnerUserId: userId }, data: { partnerUserId: null } });
+  await tx.groundCamp.updateMany({ where: { seatA: userId }, data: { seatA: null } });
+  await tx.groundCamp.updateMany({ where: { seatB: userId }, data: { seatB: null } });
   for (const [column, how] of Object.entries(ERASE_PLAN)) {
     if (how !== 'delete') continue;
     const [model, field] = column.split('.') as [string, string];

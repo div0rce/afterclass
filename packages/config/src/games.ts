@@ -279,7 +279,12 @@ export function openGameEnabled(id: string, env: Env = process.env): boolean {
   return switchedOn(id, 'open', env);
 }
 
-function switchedOn(id: string, cadence: 'daily' | 'duel' | 'arcade' | 'open', env: Env): boolean {
+/** Whether a game for two (docs/GROUND.md) is on: the same switch again, for a game whose cadence is 'pair'. */
+export function pairGameEnabled(id: string, env: Env = process.env): boolean {
+  return switchedOn(id, 'pair', env);
+}
+
+function switchedOn(id: string, cadence: 'daily' | 'duel' | 'arcade' | 'open' | 'pair', env: Env): boolean {
   const seed = GAMES.find((g) => g.id === id && g.cadence === cadence);
   if (!seed) return false;
   const offered = listTenants().some((t) => t.status === 'active' && (!t.games || t.games.includes(id)));

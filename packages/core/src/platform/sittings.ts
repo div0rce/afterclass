@@ -44,6 +44,7 @@ export const DID_ROUTES = [
   { method: 'POST', route: '/api/v1/market/buy', did: 'market.buy', surface: 'market' },
   { method: 'POST', route: '/api/v1/workshop', did: 'workshop.submit', surface: 'workshop' },
   { method: 'POST', route: '/api/v1/shares', did: 'share', surface: 'invite' },
+  { method: 'POST', route: '/api/v1/ground/ask', did: 'ground.day', surface: 'ground' },
 ] as const satisfies ReadonlyArray<{ method: string; route: string; did: string; surface: ViewSurface; when?: string }>;
 
 /** Things done that no one route names: a match over a socket, and a solo run, whose route says which game. The server signals them itself. */

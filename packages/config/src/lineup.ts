@@ -2,7 +2,7 @@
 // The website draws it (apps/web/src/platform/landing.tsx) and the API sends it to the iPhone app
 // (GET /api/v1/arcade), so both read the season from this one place. Server-only, like the schedule.
 import { valentine, type platform } from '@quad/core';
-import { arcadeGameEnabled, dailyGameEnabled, duelGameEnabled, loadGames, loadWeeks, openGameEnabled, valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from './games.js';
+import { arcadeGameEnabled, dailyGameEnabled, duelGameEnabled, loadGames, loadWeeks, openGameEnabled, pairGameEnabled, valentineStatus, withStatus, type GameDefinition, type ScheduledGame, type WeekSlot } from './games.js';
 import { GAMES, getGame, LATER_GAMES } from './platform.js';
 
 type Env = Record<string, string | undefined>;
@@ -71,16 +71,21 @@ export function announced(now: number, env: Env = process.env): readonly SoonGam
   return valentineAnnounced(now, env) ? [{ id: game.id, name: game.name, tagline: game.tagline }] : [];
 }
 
-/** A head-to-head game that is on (docs/DUELS.md): it has no week, and is played on the platform itself. */
+/** A head-to-head game (docs/DUELS.md) or a game for two (docs/GROUND.md) that is on: it has no week, and is played on the platform itself. */
 export interface DuelGame extends Pick<ScheduledGame, 'id' | 'name' | 'tagline'> {
   readonly path: string;
   /** What its cover says of when it can be played. Left out, `1v1`. */
   readonly when?: string;
+  /** The word over its cover. Left out: "1v1". */
+  readonly when?: string;
 }
 
-/** The head-to-head games that are on. */
+/** The head-to-head games that are on, then the games for two. */
 export function openDuels(env: Env = process.env): readonly DuelGame[] {
-  return GAMES.flatMap(({ id, name, tagline, path }) => (path && duelGameEnabled(id, env) ? [{ id, name, tagline, path }] : []));
+  return [
+    ...GAMES.flatMap(({ id, name, tagline, path }) => (path && duelGameEnabled(id, env) ? [{ id, name, tagline, path }] : [])),
+    ...GAMES.flatMap(({ id, name, tagline, path }) => (path && pairGameEnabled(id, env) ? [{ id, name, tagline, path, when: '2 players' }] : [])),
+  ];
 }
 
 /** A quick game that is on, played on the platform itself at any hour. */

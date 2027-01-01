@@ -86,6 +86,14 @@ describe('a moment card before it is played', () => {
     expect(momentRoom('exam')).toBe('exam');
   });
 
+  it('a run in Common Ground leads into the game, and says what ended it without saying who', () => {
+    const lasted = html(card({ game: 'ground', facts: { score: 120 }, play: { how: 'together', computer: false } }));
+    expect(lasted).toContain('120 days');
+    expect(lasted).toContain('Start your own');
+    const robbed = html(card({ game: 'ground', facts: { score: 41 }, play: { how: 'robbed', computer: false } }));
+    expect(robbed).toContain('@ana, after 41 days: their partner took everything and left.');
+  });
+
   it('keeps the number and the poster word clear of the rail of keys down the right of a card', () => {
     // The rail covers a scene from about x 320 of 400; the plate of a card with a number is drawn left of the player.
     for (const c of [DAILY, QUICK, RPS, QUAD]) {
@@ -151,10 +159,12 @@ describe('what a moment asks for', () => {
   it('leads to its own game, and nowhere for a game this page does not know', () => {
     expect(momentHref('daily', null)).toBe('/daily');
     expect(momentHref('squirrels', null)).toBe('/squirrels');
+    expect(momentHref('ground', null)).toBe('/ground');
     expect(momentHref('quad', null)).toBeNull();
     expect(momentHref('later', QUAD_URL)).toBeNull();
     expect(momentRoom('daily')).toBe('daily');
     expect(momentRoom('squirrels')).toBe('squirrels');
+    expect(momentRoom('ground')).toBe('ground');
     expect(momentRoom('later')).toBe('games');
     expect(MIX_ROOM.moment).toBe('games');
   });

@@ -58,6 +58,7 @@ The games and the player-facing systems around them.
 - [KITCHEN.md](KITCHEN.md): Order Up (the first party room game: one kitchen, every phone a station)
 - [PASSBACK.md](PASSBACK.md): Pass It Back (the exam the room cheats on together, with secret roles)
 - [SPACEBUS.md](SPACEBUS.md): Space Bus (one sky, and every phone is a window on it)
+- [GROUND.md](GROUND.md): Common Ground (two strangers, one camp: promise first, find out after)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
@@ -172,3 +173,4 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0055-the-household.md](adr/0055-the-household.md): ADR-0055: The Household: Roommates Who Said Yes, No Blame, No Money Moved
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves
 - [0054-the-date-on-the-bus.md](adr/0054-the-date-on-the-bus.md): ADR-0054: The Date on the Bus: One Story, Two Seats, and Only the First Ride Counts
+- [0053-common-ground.md](adr/0053-common-ground.md): ADR-0053: Common Ground: the Promise Comes before the Options, and a Day Is a Turn

@@ -69,6 +69,7 @@ import { createBlackout, makeBlackoutRoutes } from './platform/blackout.js';
 import { createDuels, makeDuelRoutes } from './platform/duel.js';
 import { makeRunRoutes, sweepRuns } from './platform/runs.js';
 import { createCampusBracket, makeCampusBracketRoutes } from './platform/campus-bracket.js';
+import { createGround, makeGroundRoutes } from './platform/ground.js';
 import { createValentine, makeValentineRoutes } from './platform/valentine.js';
 import { makeDropsRoutes } from './platform/drops.js';
 import { makeRoomRoutes, sweepRooms } from './platform/room.js';
@@ -396,6 +397,10 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     });
     app.decorate('runDuels', duels.sweep);
     await app.register(makeDuelRoutes(platform, duels, async (sessionId) => (resolver ? resolveAccount(resolver.store, resolver.memberships, sessionId) : null)));
+    // Common Ground (docs/GROUND.md): behind its game registry entry; the listener deletes old finished runs each hour.
+    const groundGame = createGround(platform);
+    app.decorate('runGround', groundGame.sweep);
+    await app.register(makeGroundRoutes(platform, groundGame));
     // The campus bracket (docs/BRACKET.md): behind its game registry entry; the listener closes ended rounds each minute.
     const campusBracket = createCampusBracket(platform);
     app.decorate('runBracket', campusBracket.sweep);

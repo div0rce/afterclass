@@ -95,6 +95,7 @@ const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
   moment('m14', {}), moment('m15', { game: 'quick', type: 'ghost', facts: { streak: 4 }, hook: { kind: 'streak', n: 4 } }),
   moment('m16', { game: 'rps', type: 'replay', facts: {}, play: { mine: 0, theirs: 1, throws: 4 }, hook: { kind: 'comeback', behind: 1 } }),
   moment('m17', { game: 'quad', type: 'turf', facts: { held: 1204 }, play: { part: 'top' }, tally: { tried: 5, beat: 2 } }),
+  moment('m20', { game: 'ground', facts: { score: 120 }, play: { how: 'together', computer: false } }), moment('m21', { game: 'ground', facts: { score: 41 }, play: { how: 'robbed', computer: false } }),
   moment('m18', { game: 'squirrels', facts: { score: 14 }, play: { computer: true } }), moment('m19', { game: 'squirrels', facts: { score: 1 }, relation: null }),
 ];
 
@@ -229,7 +230,7 @@ describe('what is played in a card', () => {
 
   it('a card about a game that cannot be opened from here is not sent', () => {
     const about = MIX.filter((c) => c.kind === 'pixel' || c.kind === 'moment');
-    expect(reelMix(about, { quadUrl: null }).cards.map((c) => c.id)).toEqual(['m14', 'm15', 'm16', 'm18', 'm19']);
+    expect(reelMix(about, { quadUrl: null }).cards.map((c) => c.id)).toEqual(['m14', 'm15', 'm16', 'm20', 'm21', 'm18', 'm19']);
   });
 });
 

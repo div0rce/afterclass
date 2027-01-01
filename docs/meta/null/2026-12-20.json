@@ -2198,6 +2198,40 @@
         ]
       },
       "deployed": null
+    },
+    {
+      "id": "common-ground",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for Common Ground: a survival game for two strangers where the promise comes before the options. It is the first game here played with one other person in turns, at any pace, and it asks whether a game without a clock brings two players back to each other. It ships behind its game registry entry, off in production, so it costs nothing until it is turned on; the first weeks read days played, how many camps had two students in them, and players who came back to a camp on another day.",
+      "evidence": [
+        {
+          "file": "docs/GROUND.md",
+          "has": "Nothing here reaches the phone early."
+        },
+        {
+          "file": "docs/adr/0053-common-ground.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-ground.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/ground-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "ground"
+        ],
+        "modules": [
+          "makeGroundRoutes"
+        ],
+        "metadata": [
+          "(platform)/ground/opengraph-image.tsx",
+          "(platform)/ground/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
     }
   ]
 }

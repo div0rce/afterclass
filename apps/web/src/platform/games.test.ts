@@ -409,6 +409,14 @@ describe('head-to-head games', () => {
     for (const shelf of [shown(openDuels(e)), shown([])]) expect(shelf.length % 2).toBe(0);
     expect(shown([]).map((c) => c.cover)).not.toContain('squirrels');
   });
+
+  it('say "2 players" on a game for two that is not a match', () => {
+    const e = on({ ground: { enabled: true } });
+    const shelf = arcade(lineup(loadGames(e), at('2026-12-15T12:00:00Z'), loadWeeks(e), [], openDuels(e)), at('2026-12-15T12:00:00Z'), false).shelf;
+    expect(shelf.find((c) => c.cover === 'ground')).toEqual({ key: 'ground', cover: 'ground', name: 'COMMON GROUND', tagline: 'Promise first. Find out after.', when: '2 players', url: '/ground' });
+    expect(coverOf('ground')?.Art).toBeDefined();
+    expect(openDuels(on({ ground: { enabled: false } }))).toEqual([]);
+  });
 });
 
 describe('the party room on the arcade', () => {
