@@ -62,6 +62,9 @@ export function lineFor(room: View): string {
   const others = room.members.length - 1;
   if (room.game) return room.you.playing ? '' : "You're in the next one.";
   if (others === 0) return 'Scan to sit down.';
+  // More at the table than any game seats: a grayed key alone would not say why.
+  const most = Math.max(0, ...room.games.map((g) => g.maxPlayers));
+  if (room.games.length && room.members.length > most) return `Games here seat ${most}. ${room.members.length} at the table.`;
   if (room.you.host) return room.games.length ? 'Pick a game.' : `${room.members.length} at the table.`;
   const host = room.members.find((m) => m.host)?.handle ?? '';
   return `@${host} picks the game.`;

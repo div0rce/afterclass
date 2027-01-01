@@ -55,6 +55,7 @@ describe('pictures of the room', () => {
     const two = [member('ana', { host: true }), member('ben')];
     expect(lineFor(room({ members: two }))).toBe('2 at the table.');
     expect(lineFor(room({ members: two, games: [{ id: 'g', minPlayers: 2, maxPlayers: 8 }] }))).toBe('Pick a game.');
+    expect(lineFor(room({ members: two, games: [{ id: 'g', minPlayers: 1, maxPlayers: 1 }] }))).toBe('Games here seat 1. 2 at the table.');
     expect(lineFor(room({ members: two, you: { handle: 'ben', host: false, playing: false } }))).toBe('@ana picks the game.');
     const game = { id: 'g', n: 1, deadline: null, view: null };
     expect(lineFor(room({ members: two, game, you: { handle: 'ben', host: false, playing: false } }))).toBe("You're in the next one.");
