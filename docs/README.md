@@ -53,6 +53,8 @@ The games and the player-facing systems around them.
 - [RUNS.md](RUNS.md): Solo Runs (the seed, the log, the server's own replay, boards)
 - [EYES_DOWN.md](EYES_DOWN.md): Eyes Down (cheat four exams without getting caught: a solo game scored as a GPA)
 - [LAST_BUS.md](LAST_BUS.md): Last Bus (shove through the crowd before the doors shut: the first solo game)
+- [PARTY.md](PARTY.md): Party Rooms (several phones join one room by its code)
+- [KITCHEN.md](KITCHEN.md): Order Up (the first party room game: one kitchen, every phone a station)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
@@ -162,4 +164,5 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0045-the-brain.md](adr/0045-the-brain.md): ADR-0045: The Brain: Every Homepage Move Scored in Cents over Thirty Days
 - [0047-head-to-head-games.md](adr/0047-head-to-head-games.md): ADR-0047: Head-to-Head Games: a Computer That Matches You and Says So, and No Fixed Results
 - [0048-solo-runs.md](adr/0048-solo-runs.md): ADR-0048: Solo Runs: the Server Plays the Run Again
+- [0051-party-rooms.md](adr/0051-party-rooms.md): ADR-0051: Party Rooms: Several Phones Join One Room by Its Code
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves

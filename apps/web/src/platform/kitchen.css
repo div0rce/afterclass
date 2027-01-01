@@ -1,0 +1,944 @@
+/* apps/web: Order Up (kt-*), docs/KITCHEN.md. One station of a kitchen seen from above, filling the phone:
+   orders clipped along the top, the station in the middle with a neighbor past each edge, a steel counter,
+   and the stock nearest the thumb. Lit from the upper left, hard shadows down and to the right. Four type
+   sizes: the big call, a number, a label, a note. Gaps are multiples of 4. */
+
+.kt {
+  --kt-xl: clamp(2.5rem, 13vw, 4rem);
+  --kt-l: 1.5rem;
+  --kt-m: 1rem;
+  --kt-s: 0.75rem;
+  --steel: #c6cfd8;
+  --steel-dark: #7c8794;
+  --lx: 50%;
+  --ly: 50%;
+
+  position: relative;
+  display: grid;
+  grid-template-rows: 44px 100px minmax(0, 1fr) auto auto;
+  gap: 12px;
+  height: 100%;
+  color: var(--paper);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.kt button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.kt button:focus-visible {
+  outline: 4px solid var(--room);
+  outline-offset: 2px;
+  z-index: 6;
+}
+
+.kt-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.kt-food,
+.kt-sign {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+/* ---- The top line. The room's menu key has the corner on the left. ---- */
+
+.kt-hud {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: center;
+  padding-left: 56px;
+}
+
+.kt-score,
+.kt-clock {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--kt-l);
+  line-height: 1;
+}
+
+.kt-score {
+  color: var(--room);
+}
+
+/* One width for every time, so it does not shake as its digits change. */
+.kt-clock {
+  justify-self: end;
+  box-sizing: border-box;
+  width: 3.2em;
+  padding-right: 2px;
+  text-align: end;
+}
+
+.kt-walkouts {
+  display: flex;
+  gap: 4px;
+}
+
+.kt-strike {
+  color: var(--bad);
+}
+
+.kt-strike--none {
+  color: var(--deck-2);
+}
+
+/* ---- Orders ---- */
+
+.kt-rail {
+  position: relative;
+  min-width: 0;
+  border-top: 8px solid var(--steel-dark);
+  border-radius: 4px;
+}
+
+.kt-rail ul {
+  display: flex;
+  gap: 8px;
+  height: 100%;
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+}
+
+.kt-ticket {
+  position: relative;
+  display: grid;
+  flex: 0 1 112px;
+  grid-template-rows: auto minmax(0, 1fr) 8px;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 8px 8px;
+  border-radius: 0 0 4px 4px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  animation: kt-drop 200ms ease-out;
+}
+
+.kt-ticket b {
+  overflow: hidden;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--kt-m);
+  font-weight: 400;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.kt-parts {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.kt-parts .kt-food {
+  flex: 0 1 36px;
+  width: auto;
+  min-width: 0;
+  max-height: 100%;
+}
+
+.kt-wait {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(var(--ink), var(--ink)) left / calc(var(--left) * 100%) 100% no-repeat #d6d0bf;
+}
+
+.kt-ticket[data-late='true'] .kt-wait {
+  background-image: linear-gradient(#d62a1f, #d62a1f);
+}
+
+/* Four and more: the pictures stand two by two and the name steps back. */
+.kt-rail ul[data-many='true'] {
+  gap: 4px;
+}
+
+.kt-rail ul[data-many='true'] .kt-ticket {
+  padding: 4px;
+}
+
+.kt-rail ul[data-many='true'] b {
+  font-family: inherit;
+  font-size: var(--kt-s);
+  font-weight: 800;
+  text-align: center;
+  text-transform: none;
+}
+
+.kt-rail ul[data-many='true'] .kt-parts {
+  flex-wrap: wrap;
+  gap: 0;
+}
+
+.kt-rail ul[data-many='true'] .kt-food {
+  flex-basis: 50%;
+  max-width: 26px;
+}
+
+.kt-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--dim);
+  font-size: var(--kt-m);
+  font-weight: 700;
+}
+
+/* ---- The station and who is past each edge ---- */
+
+.kt-floor {
+  display: grid;
+  grid-template-areas: 'tool';
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+
+.kt-floor[data-ways='up'] {
+  grid-template-areas: 'up' 'tool';
+  grid-template-rows: 48px minmax(0, 1fr);
+}
+
+.kt-floor[data-ways='right left'] {
+  grid-template-areas: 'left tool right';
+  grid-template-columns: 64px minmax(0, 1fr) 64px;
+}
+
+.kt-floor[data-ways='up right left'] {
+  grid-template-areas: 'up up up' 'left tool right';
+  grid-template-columns: 64px minmax(0, 1fr) 64px;
+  grid-template-rows: 48px minmax(0, 1fr);
+}
+
+.kt .kt-edge {
+  display: grid;
+  gap: 4px;
+  align-content: center;
+  justify-items: center;
+  min-width: 0;
+  overflow: hidden;
+  border: 3px solid var(--deck-2);
+  background: var(--deck);
+  font-size: var(--kt-s);
+  line-height: 1.2;
+}
+
+.kt-edge[data-way='up'] {
+  grid-area: up;
+  grid-auto-flow: column;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  border-radius: 24px 24px 8px 8px;
+}
+
+.kt-edge[data-way='left'] {
+  grid-area: left;
+  border-radius: 24px 8px 8px 24px;
+}
+
+.kt-edge[data-way='right'] {
+  grid-area: right;
+  border-radius: 8px 24px 24px 8px;
+}
+
+.kt-edge b {
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.kt-edge small {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--kt-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kt-edge-signs {
+  display: flex;
+  gap: 4px;
+}
+
+.kt-edge-signs .kt-sign {
+  width: 28px;
+}
+
+.kt-arrow {
+  color: var(--room);
+}
+
+.kt-edge[data-way='left'] .kt-arrow {
+  rotate: -90deg;
+}
+
+.kt-edge[data-way='right'] .kt-arrow {
+  rotate: 90deg;
+}
+
+.kt .kt-edge[data-hot='true'] {
+  border-color: var(--room);
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.kt-edge[data-hot='true'] small,
+.kt-edge[data-hot='true'] .kt-arrow {
+  color: inherit;
+}
+
+.kt .kt-edge[data-asleep='true'] {
+  border-style: dashed;
+  background: var(--ink);
+  color: var(--dim);
+}
+
+.kt-station {
+  position: relative;
+  display: grid;
+  grid-area: tool;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.kt-tool {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+.kt-top {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.kt-slot {
+  position: relative;
+  flex: 0 1 112px;
+  min-width: 0;
+}
+
+/* Nothing on it yet: where the next thing goes. */
+span.kt-slot {
+  max-width: 88px;
+  aspect-ratio: 1;
+  border: 4px dashed rgb(11 13 28 / 55%);
+  border-radius: 50%;
+  background: rgb(247 244 234 / 22%);
+}
+
+.kt-tool[data-station='grill'] span.kt-slot {
+  border-color: var(--paper);
+  background: rgb(11 13 28 / 55%);
+}
+
+.kt-work .kt-food {
+  filter: drop-shadow(4px 4px 0 rgb(11 13 28 / 45%));
+}
+
+.kt-work[data-at='now'] .kt-food {
+  scale: 1.1;
+}
+
+.kt-work:active .kt-food {
+  scale: 0.94;
+}
+
+.kt-work[data-at='taps'][data-hit='1'] .kt-food {
+  rotate: 8deg;
+}
+
+.kt-work[data-at='taps'][data-hit='0'] .kt-food {
+  rotate: -4deg;
+}
+
+.kt-gauge {
+  position: relative;
+  display: block;
+  height: 16px;
+  margin-top: 4px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--paper) var(--from), #2fbf4a var(--from) var(--to), #d62a1f var(--to));
+}
+
+.kt-gauge i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--at);
+  width: 6px;
+  margin-left: -3px;
+  background: var(--ink);
+  transition: left 100ms linear;
+}
+
+.kt-taps {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.kt-taps i {
+  width: 12px;
+  height: 12px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.kt-taps i[data-done='true'] {
+  background: #2fbf4a;
+}
+
+/* The window: a plate under the lamp, and the bell. */
+.kt-tool[data-station='window'] {
+  gap: 12px;
+}
+
+.kt-plate {
+  position: relative;
+  flex: 0 1 auto;
+  height: 82%;
+  max-width: 62%;
+  aspect-ratio: 1;
+}
+
+.kt-plate-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.kt .kt-on-plate {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 46%;
+  min-width: 44px;
+  translate: calc(-50% + var(--px, 0%)) calc(-50% + var(--py, 0%));
+}
+
+.kt-on-plate[data-i='20'] {
+  --px: -44%;
+}
+
+.kt-on-plate[data-i='21'] {
+  --px: 44%;
+}
+
+.kt-on-plate[data-i='30'] {
+  --px: -44%;
+  --py: -32%;
+}
+
+.kt-on-plate[data-i='31'] {
+  --px: 44%;
+  --py: -32%;
+}
+
+.kt-on-plate[data-i='32'] {
+  --py: 42%;
+}
+
+.kt-bell {
+  position: relative;
+  flex: none;
+  width: 64px;
+  height: 64px;
+}
+
+.kt-bell-art {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(4px 4px 0 var(--ink));
+}
+
+.kt-bell:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.kt-bell:active:not(:disabled) {
+  translate: 0 4px;
+}
+
+.kt .kt-fire {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: end;
+  background: rgb(11 13 28 / 55%);
+}
+
+.kt-flames {
+  display: block;
+  width: 100%;
+  height: calc(var(--burn) * 100%);
+  transform-origin: bottom;
+  animation: kt-lick 300ms steps(2) infinite alternate;
+}
+
+/* ---- The counter ---- */
+
+.kt-counter {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: var(--steel);
+  box-shadow: inset 0 -8px 0 var(--steel-dark);
+}
+
+.kt-counter[data-full='true'] {
+  background: #ffb3ab;
+}
+
+.kt-spot {
+  display: grid;
+  place-items: center;
+  height: 64px;
+  border-radius: 8px;
+  background: rgb(11 13 28 / 10%);
+}
+
+.kt .kt-chip {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+
+.kt-chip .kt-food {
+  width: 52px;
+  max-width: 100%;
+}
+
+.kt .kt-chip[data-held='true'] {
+  background: var(--room);
+  box-shadow: 0 0 0 4px var(--ink);
+}
+
+.kt-chip[data-drag] {
+  position: relative;
+  z-index: 8;
+  scale: 1.2;
+}
+
+.kt-chip[data-in] {
+  animation: kt-land 300ms ease-out;
+}
+
+.kt-chip[data-in='up'] {
+  --ix: 0;
+  --iy: -60vh;
+}
+
+.kt-chip[data-in='down'] {
+  --ix: 0;
+  --iy: 60vh;
+}
+
+.kt-chip[data-in='left'] {
+  --ix: -80vw;
+  --iy: -8vh;
+}
+
+.kt-chip[data-in='right'] {
+  --ix: 80vw;
+  --iy: -8vh;
+}
+
+.kt-chip[data-leaving] {
+  opacity: 0;
+  transition:
+    translate 160ms ease-in,
+    opacity 60ms linear 120ms;
+}
+
+.kt-chip[data-leaving='up'] {
+  translate: 0 -60vh;
+}
+
+.kt-chip[data-leaving='down'] {
+  translate: 0 60vh;
+}
+
+.kt-chip[data-leaving='left'] {
+  translate: -80vw -8vh;
+}
+
+.kt-chip[data-leaving='right'] {
+  translate: 80vw -8vh;
+}
+
+/* ---- The stock ---- */
+
+.kt-stock {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.kt .kt-crate {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  height: 80px;
+  max-width: 120px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: #b0783c;
+  box-shadow: 0 6px 0 #6e4519;
+  color: #fff;
+  font-size: var(--kt-s);
+  line-height: 1;
+}
+
+.kt-crate b {
+  font-weight: 800;
+}
+
+.kt-crate .kt-food {
+  width: 44px;
+}
+
+.kt-crate:active:not([aria-disabled='true']) {
+  translate: 0 4px;
+  box-shadow: 0 2px 0 #6e4519;
+}
+
+.kt-crate:disabled {
+  cursor: default;
+}
+
+.kt .kt-bin {
+  justify-self: end;
+  width: 100%;
+  background: var(--deck-2);
+  box-shadow: 0 6px 0 var(--ink);
+}
+
+.kt .kt-bin[data-hot='true'] {
+  border-color: var(--room);
+}
+
+/* ---- One short line, on the edge of the thing to touch ---- */
+
+.kt-hint {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  z-index: 5;
+  max-width: calc(100% - 8px);
+  margin: 0;
+  padding: 4px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-size: var(--kt-s);
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  translate: -50% 0;
+}
+
+.kt-rail .kt-hint {
+  top: auto;
+  bottom: -20px;
+}
+
+/* ---- What just happened, before a round, after a round ---- */
+
+/* It takes the top line for a moment, so it never lies over an order or the food. */
+.kt-hud[data-news='true'] > :not(.kt-news) {
+  visibility: hidden;
+}
+
+.kt-news {
+  position: absolute;
+  inset: 0 0 auto 56px;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  margin: 0;
+  padding: 0 8px;
+  border-radius: 14px;
+  background: #ff8a7f;
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--kt-m);
+  line-height: 1.1;
+  text-align: center;
+  text-transform: uppercase;
+  animation: kt-drop 160ms ease-out;
+}
+
+.kt-news[data-good='true'] {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.kt-call {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 6;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 20px 24px 24px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+  box-shadow: 8px 8px 0 var(--ink);
+  pointer-events: none;
+  translate: -50% -50%;
+}
+
+.kt-call h2 {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: var(--kt-xl);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.kt-call p {
+  margin: 0;
+  font-size: var(--kt-m);
+  font-weight: 700;
+}
+
+.kt-call-signs {
+  display: flex;
+  gap: 12px;
+}
+
+.kt-call-signs .kt-sign {
+  width: 56px;
+}
+
+.kt-problem {
+  display: block;
+  width: 144px;
+}
+
+/* ---- Lights out: one light, where the thumb is ---- */
+
+.kt-night {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.kt[data-dark='true'] .kt-night {
+  position: absolute;
+  inset: -100px;
+  background: radial-gradient(circle at calc(var(--lx) + 100px) calc(var(--ly) + 100px), transparent 76px, rgb(5 6 14 / 96%) 78px);
+}
+
+/* ---- Watching ---- */
+
+.kt[data-watching] {
+  grid-template-rows: 44px minmax(0, 1fr) auto;
+}
+
+.kt-watch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+}
+
+.kt-watch .kt-plate-art {
+  position: relative;
+  width: 64%;
+  height: auto;
+}
+
+/* The last plate that went out. */
+.kt-watch .kt-last {
+  position: absolute;
+  inset: 0;
+}
+
+.kt-watch .kt-last .kt-food {
+  flex-basis: 64px;
+}
+
+.kt-next {
+  margin: 0;
+  padding: 16px 0;
+  font-size: var(--kt-m);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ---- After the night, in the lobby ---- */
+
+.kt-end {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  font-size: 1rem;
+}
+
+.kt-end-score {
+  color: var(--room);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(3rem, 17vw, 5rem);
+  font-weight: 400;
+  line-height: 0.9;
+}
+
+.kt-end p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.kt-end ul {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kt-end li {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  width: 96px;
+  padding: 8px;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.kt-end .kt-parts {
+  width: 100%;
+  height: 28px;
+}
+
+@keyframes kt-land {
+  from {
+    translate: var(--ix) var(--iy);
+  }
+}
+
+@keyframes kt-drop {
+  from {
+    opacity: 0;
+    margin-top: -12px;
+  }
+}
+
+@keyframes kt-lick {
+  to {
+    scale: 1.04 0.94;
+  }
+}
+
+/* On a narrow phone three names share the line. */
+@media (max-width: 359px) {
+  .kt-ticket b {
+    font-size: var(--kt-s);
+  }
+}
+
+/* A short phone gives the station what it can spare elsewhere. */
+@media (max-height: 640px) {
+  .kt {
+    grid-template-rows: 44px 88px minmax(0, 1fr) auto auto;
+  }
+
+  .kt-spot {
+    height: 52px;
+  }
+
+  .kt-chip .kt-food {
+    width: 44px;
+  }
+
+  .kt .kt-crate {
+    height: 64px;
+  }
+
+  .kt-crate .kt-food {
+    width: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kt *,
+  .kt {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .kt-work .kt-food {
+    rotate: none !important;
+    scale: none !important;
+  }
+}

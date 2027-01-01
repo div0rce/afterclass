@@ -4,6 +4,12 @@ import { differ, samePicture } from './compare.mjs';
 import { hangTheSky, steadyShot } from './drawn.mjs';
 
 /**
+ * What is painted over before the picture, its box still compared: whatever a page marks as moving by itself, and
+ * a QR code, since it is an address with this stack's port in it, and the two sides run on two ports.
+ */
+export const PAINTED = '[data-look="live"], .ac-qr';
+
+/**
  * Runs inside the page, so it can use nothing from this file. It rewrites the page's clocks and keeps them
  * rewritten until `letGo`: a countdown that ticks between the rewriting and the picture is put back before the
  * page is painted. Without that, an event's seconds were in some pictures and not others (Dec 30).

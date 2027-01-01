@@ -524,6 +524,26 @@
       ]
     },
     {
+      "id": "party",
+      "kind": "page",
+      "route": "/party",
+      "file": "apps/web/src/app/(platform)/party/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Pregame: open a room or type a room's four-letter code (docs/PARTY.md). Shut until rooms are released."
+    },
+    {
+      "id": "party.room",
+      "kind": "page",
+      "route": "/party/[code]",
+      "file": "apps/web/src/app/(platform)/party/[code]/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "One room: its code and QR, the table with every phone in it, live (docs/PARTY.md), and the game being played in it (docs/KITCHEN.md). A QR scan lands here. Shut until rooms are released."
+    },
+    {
       "id": "desk.daily",
       "kind": "page",
       "route": "/admin/daily",

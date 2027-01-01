@@ -274,7 +274,12 @@ export function arcadeGameEnabled(id: string, env: Env = process.env): boolean {
   return switchedOn(id, 'arcade', env);
 }
 
-function switchedOn(id: string, cadence: 'daily' | 'duel' | 'arcade', env: Env): boolean {
+/** Whether a game played whenever people get together is on (party rooms and what they play, docs/PARTY.md): `{ "party": { "enabled": true } }`. */
+export function openGameEnabled(id: string, env: Env = process.env): boolean {
+  return switchedOn(id, 'open', env);
+}
+
+function switchedOn(id: string, cadence: 'daily' | 'duel' | 'arcade' | 'open', env: Env): boolean {
   const seed = GAMES.find((g) => g.id === id && g.cadence === cadence);
   if (!seed) return false;
   const offered = listTenants().some((t) => t.status === 'active' && (!t.games || t.games.includes(id)));

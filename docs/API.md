@@ -436,6 +436,23 @@ Two players, a match a minute or two long (`DUELS.md`). The queue and the match 
 | Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/v1/duels/{game}` | signed in | own university | — | `DuelHome` `{open, color, rating, tier, next, played, won, lost, streak}`: `open` false while the game is off or not offered here; `next` is the next lobby up and how far away it is. `no-store` | 401,404 (no such game),429 | `DUELS` §3 |
+### 12.3b-2 Afterclass: party rooms
+
+Several phones in one room (`PARTY.md`). Until rooms are on, every route answers `404` (`not_released`). Every route needs a signed-in player; a room is found only by players of its campus, and a wrong code, another campus's room, a room the caller was removed from and a room holding a player blocked either way all answer the same `404` (`no_room`).
+
+| Method | Path | Who | Scope | Body | Returns | Errors | Doc |
+|---|---|---|---|---|---|---|---|
+| GET | `/api/v1/party` | participant | own university | — | `PartyHome` (`open`, and the open rooms the caller is in) | 401,429 | `PARTY` §1 |
+| POST | `/api/v1/party/rooms` | participant | own university | — | `{code}` (201) | 401,404,409 (`no_code`),429 | `PARTY` §1 |
+| GET | `/api/v1/party/rooms/{code}` | participant | own university | — | `{in: true, room: RoomView}` for a member, `{in: false, door: RoomDoor}` otherwise | 401,404,429 | `PARTY` §2 |
+| POST | `/api/v1/party/rooms/{code}/join` | participant | own university | — | `{room}` | 401,404,409 (`full`),429 | `PARTY` §2 |
+| POST | `/api/v1/party/rooms/{code}/leave` | member | own university | — | `{left: true}` | 401,403 (`not_in`),404 | `PARTY` §2 |
+| POST | `/api/v1/party/rooms/{code}/remove` | host | own university | `{handle}` | `{room}` | 401,403 (`not_host`, `not_in`),404,422 | `PARTY` §2 |
+| POST | `/api/v1/party/rooms/{code}/start` | host | own university | `{game}` | `{room}` | 401,403,404,409 (`playing`, `too_few`, `too_many`),422 (`unknown_game`) | `PARTY` §6 |
+| POST | `/api/v1/party/rooms/{code}/stop` | host | own university | — | `{room}` | 401,403,404,409 (`no_game`) | `PARTY` §6 |
+| POST | `/api/v1/party/rooms/{code}/move` | member | own university | `{move}` (the game's own shape) | `{room}` | 401,403,404,409 (`no_game`, `bad_move`),429 | `PARTY` §6 |
+| POST | `/api/v1/party/rooms/{code}/wave` | member | own university | — | `{waved: true}` | 401,403,404,429 | `PARTY` §2 |
+| GET | `/api/v1/party/rooms/{code}/stream` | member | own university | — | server-sent events of `RoomFrame` (`room`, `wave`, `gone`) | 401,403,404,429 | `PARTY` §4 |
 
 ### 12.3b-1a Afterclass: solo runs
 

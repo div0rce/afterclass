@@ -2006,6 +2006,50 @@
       "deployed": null
     },
     {
+      "id": "party-rooms",
+      "kind": "feature",
+      "decision": "build",
+      "because": "The owner asked for games several phones in one room play together (2026-12-25). Every such game needs the same thing first: one phone opens a room, the rest join by a code or a QR, and all of them see the same table within a moment. This is that room with its first game, Order Up, a kitchen for 2 to 8 phones (asked for 2027-01-01). Each has a switch of its own and both are shut until an operator turns them on. It carries no typed text (NG-CHAT stands) and shows handles only. A closed room and who sat in it are deleted after a day.",
+      "evidence": [
+        {
+          "file": "docs/adr/0051-party-rooms.md",
+          "has": "Nothing typed crosses a room"
+        },
+        {
+          "file": "docs/PARTY.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-party.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/platform/party-rules.test.ts"
+        },
+        {
+          "file": "apps/web/src/platform/party.test.ts"
+        },
+        {
+          "file": "docs/KITCHEN.md",
+          "has": "A thing is on exactly one phone at any moment"
+        },
+        {
+          "file": "apps/api/src/platform/kitchen-rules.test.ts"
+        },
+        {
+          "file": "scripts/e2e-party.mjs"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "party",
+          "party.room"
+        ],
+        "modules": [
+          "makePartyRoutes"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "head-to-head",
       "kind": "feature",
       "decision": "test",

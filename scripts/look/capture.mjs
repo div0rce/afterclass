@@ -26,7 +26,7 @@ import { UNDRAWN, steadyShot } from './drawn.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
-import { holdsStill, letGo, liftTheMouse, still } from './still.mjs';
+import { PAINTED, holdsStill, letGo, liftTheMouse, still } from './still.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:8088').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -108,7 +108,7 @@ async function shoot(page, name, facts, missingPictures) {
   const options = {
     animations: 'disabled',
     caret: 'hide',
-    mask: [page.locator('[data-look="live"]')],
+    mask: [page.locator(PAINTED)],
     maskColor: '#ff00ff',
     ...(modal ? {} : height > TALLEST ? { clip: { x: 0, y: 0, width: page.viewportSize().width, height: TALLEST }, fullPage: true } : { fullPage: true }),
   };

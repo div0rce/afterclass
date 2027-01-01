@@ -7,7 +7,7 @@ import Fastify from 'fastify';
 import websocketPlugin from '@fastify/websocket';
 import cookiePlugin from '@fastify/cookie';
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
-import { gameplay, platform as contracts } from '@quad/core';
+import { gameplay, platform as contracts, type party } from '@quad/core';
 import { SubscriptionRegistry } from '@quad/realtime';
 import errorsPlugin from './plugins/errors.js';
 import securityHeadersPlugin from './plugins/security-headers.js';
@@ -63,6 +63,7 @@ import { makeEconomyRoutes } from './platform/economy.js';
 import { makeStreakRoutes } from './platform/streaks.js';
 import { makeEventRoutes, runEvents } from './platform/events.js';
 import { createRps, makeRpsRoutes } from './platform/rps.js';
+import { createParty, makePartyRoutes } from './platform/party.js';
 import { createDaily, makeDailyRoutes } from './platform/daily.js';
 import { createBlackout, makeBlackoutRoutes } from './platform/blackout.js';
 import { createDuels, makeDuelRoutes } from './platform/duel.js';
@@ -166,6 +167,8 @@ export interface BuildAppOptions {
     readonly ucompute?: UCompute;
     /** Absent: always clear. */
     readonly weather?: WeatherSource;
+    /** The games party rooms can play. Left out, the shipped ones (@quad/core `party.GAMES`); a test passes its own. */
+    readonly partyGames?: party.GameTable;
   };
   /** Abuse-protection limiter (default in-memory; inject a Redis-backed one in production). */
   readonly rateLimiter?: RateLimiter;
@@ -373,6 +376,11 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     const rpsGame = createRps(platform);
     app.decorate('runRps', rpsGame.sweep);
     await app.register(makeRpsRoutes(platform, rpsGame));
+    // Party rooms (docs/PARTY.md): behind their registry entry; the listener settles game deadlines each second and closes idle rooms each minute.
+    const partyRooms = createParty(platform, opts.platform?.partyGames);
+    app.decorate('runParty', partyRooms.sweep);
+    app.decorate('runPartyTidy', partyRooms.tidy);
+    await app.register(makePartyRoutes(platform, partyRooms));
     // The daily game (docs/DAILY.md): behind its game registry entry; the listener settles ended days each minute.
     const dailyGame = createDaily(platform);
     app.decorate('runDaily', dailyGame.sweep);

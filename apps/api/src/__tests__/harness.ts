@@ -138,7 +138,7 @@ export const HASH_SECRET = 'test-only-key-for-hashing-school-request-addresses';
  * `batch` picks the placement path (group commit or not); left out, `QUAD_PLACE_BATCH` does.
  * With `dynamicCooldown` the load is the count of placements in the minute before `clock.now`, so moving the clock on empties it.
  */
-export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; testSite?: true; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; registers?: Registers; ucompute?: UCompute; pushTransport?: PushTransport; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
+export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: number; texts?: Partial<TextsConfig> | 'not_configured'; at?: string; logs?: string[]; hashSecret?: null; testSite?: true; cooldownMs?: number; dynamicCooldown?: CooldownConfig; rateCounter?: RateCounter; placementRateLimit?: { limit: number; windowSec: number }; gameplay?: NonNullable<BuildAppOptions['gameplay']>; syntheticSecret?: string; payments?: Payments; registers?: Registers; ucompute?: UCompute; pushTransport?: PushTransport; partyGames?: NonNullable<NonNullable<BuildAppOptions['platform']>['partyGames']>; batch?: (deps: PlacementDeps) => PlacementDeps } = {}): Promise<World> {
   const clock = { now: over.at ? Date.parse(over.at) : Date.now() };
   const sms = new CaptureTexts();
   const warnings: string[] = [];
@@ -185,6 +185,7 @@ export async function makeWorld(over: { rewards?: unknown; sessionTtlSeconds?: n
       ...(over.registers ? { registers: over.registers } : {}),
       ...(over.ucompute ? { ucompute: over.ucompute } : {}),
       ...(over.pushTransport ? { pushTransport: over.pushTransport } : {}),
+      ...(over.partyGames ? { partyGames: over.partyGames } : {}),
     },
     authRateLimit: { limit: 10_000, windowSec: 60 },
   });

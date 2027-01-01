@@ -56,6 +56,8 @@ export const PAGE_SURFACES = [
   { id: 'exam', route: '/exam' },
   { id: 'valentine', route: '/valentine' },
   { id: 'rps.tournament', route: '/rps/[id]' },
+  { id: 'party', route: '/party' },
+  { id: 'party.room', route: '/party/[code]' },
   { id: 'schools', route: '/schools' },
   { id: 'school', route: '/schools/[slug]' },
   { id: 'schools.confirm', route: '/schools/confirm' },

@@ -40,6 +40,7 @@ model Tenant {
   rpsTournaments    RpsTournament[]
   suggestions       ModerationSuggestion[]
   reportViews       ReportView[]
+  partyRooms        PartyRoom[]
   dailyPrompts      DailyPrompt[]
   dailyDays         DailyDay[]
   dailyRuns         DailyRun[]
@@ -246,6 +247,7 @@ model User {
   decisions         Decision[]
   exposures         ExperimentExposure[]
   rpsEntries        RpsEntry[]
+  partyMembers      PartyMember[]
   rpsSeatsA         RpsMatch[]           @relation("rpsSeatA")
   rpsSeatsB         RpsMatch[]           @relation("rpsSeatB")
   duelRatings       DuelRating[]
@@ -3307,4 +3309,41 @@ model SoloRun {
   @@index([userId, game, score])
   @@index([beganAt])
   @@map("solo_runs")
+}
+
+// Party rooms (docs/PARTY.md): several phones in one place join one room by its code. A room's truth
+// is its member rows plus `state` (who hosts, who was removed, the game being played and how the last
+// one ended), changed only under the room's row lock by @quad/core `party`. A code belongs to one open
+// room at a time (a partial unique index the migration adds); a closed room keeps its row and frees it.
+model PartyRoom {
+  id         String    @id @default(cuid())
+  tenantId   String    @map("tenant_id")
+  code       String
+  state      Json      @default("{}")
+  seq        Int       @default(0)
+  deadlineAt DateTime? @map("deadline_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  touchedAt  DateTime  @default(now()) @map("touched_at")
+  closedAt   DateTime? @map("closed_at")
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  members PartyMember[]
+
+  @@index([code])
+  @@index([closedAt, deadlineAt])
+  @@index([closedAt, touchedAt])
+  @@map("party_rooms")
+}
+
+model PartyMember {
+  roomId   String   @map("room_id")
+  userId   String   @map("user_id")
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  room PartyRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([roomId, userId])
+  @@index([userId])
+  @@map("party_members")
 }

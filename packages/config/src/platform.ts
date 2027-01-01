@@ -51,8 +51,11 @@ export interface GameSeed {
    *
    * An arcade game is a quick one that stands on the shelf beside the season: open at any hour once it
    * is on, over in about two minutes, with no week and no release slot.
+   *
+   * An open game is played whenever people get together (party rooms): no week, no release slot, and
+   * it is never the current game either.
    */
-  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel' | 'arcade';
+  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel' | 'arcade' | 'open';
   /**
    * The week of the schedule a staged game is planned for (ADR-0031). The arcade lists it in that
    * week; the game still opens only when staff open it, and it never becomes the current game.
@@ -86,6 +89,10 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'bus', slug: 'bus', name: 'LAST BUS', tagline: 'Shove your way on.', week: 0, cadence: 'arcade', path: '/bus' },
   // Eyes Down (docs/EYES_DOWN.md): cheat four exams without getting caught. Off until an operator enables it.
   { id: 'exam', slug: 'exam', name: 'EYES DOWN', tagline: "Cheat the exam. Don't get caught.", week: 0, cadence: 'arcade', path: '/exam' },
+  // Party rooms (docs/PARTY.md): phones in one place join one room. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
+  { id: 'party', slug: 'party', name: 'PREGAME', tagline: 'Every phone in the room. One game.', week: 0, cadence: 'open', path: '/party' },
+  // What a party room plays. Each is switched on by its own id; it has no path, since a room is the only way in.
+  { id: 'kitchen', slug: 'kitchen', name: 'ORDER UP', tagline: 'One kitchen. Every phone is a station.', week: 0, cadence: 'open' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */

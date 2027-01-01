@@ -43,6 +43,7 @@ import { push } from './push.js';
 import { registers } from './registers.js';
 import { releases } from './releases.js';
 import { rivals } from './rivals.js';
+import { partyRooms } from './party.js';
 import { rps } from './rps.js';
 import { schools } from './schools.js';
 import { scores } from './scores.js';
@@ -96,6 +97,7 @@ export function createPlatformRepository(db: Db) {
     moneyGates: moneyGates(db),
     pairing: pairing(db),
     passing: passing(db),
+    party: partyRooms(db),
     plus: plus(db),
     progress: progress(db),
     push: push(db),
@@ -163,6 +165,7 @@ export type { CrewFinds, DropRow, DropsRepository, NewDrop, NewSeason, SeasonRow
 export type { FeedEventRow, FeedRepository, FeedShowRow, NewFeedEvent, NewFeedShow } from './feed.js';
 export type { QuickLocked, QuickRepository } from './quick.js';
 export type { MomentRow, MomentsRepository, MomentTryRow, OpenMomentRow } from './moments.js';
+export type { PartyRepository, PartyRoomRow, PartyStep } from './party.js';
 export type { NewSitting, SittingsRepository } from './sittings.js';
 export type { LeaksRepository } from './leaks.js';
 export type { BoardRepository } from './board.js';

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUTGERS_NB_2026_27, TENANTS } from '@quad/config';
 import type { tenant } from '@quad/core';
 import { valentineStatus } from '@quad/config/games';
-import { announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openArcade, openDuels, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
+import { announced, arcade, dailyGameEnabled, dailyPromptSeconds, isEarlyAccess, lineup, loadGames, loadWeeks, openArcade, openDuels, openRooms, readArcade, shelf, valentineAnnounced, weekSlots, withStatus, type ShelfEntry } from './games';
 import { countdownParts } from './countdown';
 import { coverOf } from './covers';
 
@@ -408,6 +408,32 @@ describe('head-to-head games', () => {
     // It stands in a full row like any other, and a game for later makes room.
     for (const shelf of [shown(openDuels(e)), shown([])]) expect(shelf.length % 2).toBe(0);
     expect(shown([]).map((c) => c.cover)).not.toContain('squirrels');
+  });
+});
+
+describe('the party room on the arcade', () => {
+  const on = (games: object) => {
+    const at = path.join(mkdtempSync(path.join(tmpdir(), 'ac-')), 'games.json');
+    writeFileSync(at, JSON.stringify(games));
+    return { ...env, AFTERCLASS_GAMES_FILE: at };
+  };
+
+  it('has a cover only while rooms are on and hold a game to play', () => {
+    expect(openRooms(env)).toEqual([]);
+    expect(openRooms(on({ party: { enabled: true } }))).toEqual([]);
+    expect(openRooms(on({ kitchen: { enabled: true } }))).toEqual([]);
+    expect(openRooms(on({ party: { enabled: true }, kitchen: { enabled: true } })).map((g) => g.id)).toEqual(['party']);
+  });
+
+  it('says how many it takes and opens the room, and the games in it have no cover of their own', () => {
+    const e = on({ party: { enabled: true }, kitchen: { enabled: true } });
+    const shown = readArcade(at('2026-12-15T12:00:00Z'), (slug) => `https://${slug}.afterclass.lol`, 'https://afterclass.lol', e).shelf;
+    expect(shown.find((c) => c.cover === 'party')).toEqual({ key: 'party', cover: 'party', name: 'PREGAME', tagline: 'Every phone in the room. One game.', when: 'In one room', url: '/party' });
+    expect(shown.map((c) => c.cover)).not.toContain('kitchen');
+    expect(shown.length % 2).toBe(0);
+    expect(coverOf('party')?.Art).toBeDefined();
+    const off = readArcade(at('2026-12-15T12:00:00Z'), (slug) => `https://${slug}.afterclass.lol`, 'https://afterclass.lol', env).shelf;
+    expect(off.map((c) => c.cover)).not.toContain('party');
   });
 });
 

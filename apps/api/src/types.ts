@@ -28,6 +28,10 @@ declare module 'fastify' {
     runValentine?: () => Promise<void>;
     /** Delete finished head-to-head matches past their keep time (docs/DUELS.md §7). */
     runDuels?: () => Promise<void>;
+    /** Settle party-room game deadlines that are due (docs/PARTY.md §4). */
+    runParty?: () => Promise<void>;
+    /** Close party rooms nobody has touched for two hours (docs/PARTY.md §3). */
+    runPartyTidy?: () => Promise<void>;
   }
   interface FastifyRequest {
     /** Resolved tenant, or null when the host does not map to a known tenant (NO default). */

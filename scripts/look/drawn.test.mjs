@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { samePicture } from './compare.mjs';
 import { DRAWN, UNDRAWN, hangTheSky, steadyShot } from './drawn.mjs';
+import { PAINTED } from './still.mjs';
 
 const SRC = fileURLToPath(new URL('../../apps/web/src', import.meta.url));
 const files = readdirSync(SRC, { recursive: true }).filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'));
@@ -65,4 +66,10 @@ test('a picture a shade off is the same picture, and a screen that fades a shade
   const alike = (a, b) => Math.abs(Number(a) - Number(b)) <= 1;
   assert.equal((await steadyShot(async () => Buffer.from(String((n += 1) % 2)), wait, { alike })).steady, true);
   assert.equal((await steadyShot(async () => Buffer.from(String((n += 1))), wait, { alike })).steady, false);
+});
+
+test('a QR code is painted over, since it holds the port its side of the comparison runs on', () => {
+  assert.ok(PAINTED.split(', ').includes('.ac-qr'));
+  assert.match(source('platform/qr.tsx'), /<svg className="ac-qr"/, 'the one QR drawing goes by that name');
+  assert.match(readFileSync(new URL('./capture.mjs', import.meta.url), 'utf8'), /mask: \[page\.locator\(PAINTED\)\]/, 'the camera paints it over');
 });

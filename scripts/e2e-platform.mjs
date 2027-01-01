@@ -31,6 +31,8 @@
 //   computer, and two students meeting, each with its result and what the server kept of it
 //   Last Bus, by keyboard (when it is on): a visitor's practice run, and a student's run the server scores
 //   Eyes Down (when it is on): four exams by thumb and by key, beside the rules themselves (scripts/e2e-exam.mjs)
+//   a party room: one phone opens it, a second types its code and sits down, and each sees the other arrive
+//   and leave without a reload (when rooms are on)
 //   and that a shared link to the homepage, an invite, a school, the daily game or Quad unfurls into a PNG card
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as
@@ -52,6 +54,7 @@ import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
 import { walkExam } from './e2e-exam.mjs';
+import { walkParty } from './e2e-party.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
@@ -3165,6 +3168,9 @@ try {
     check('and the email with it', (await mailed()).includes('10% off $27 or more.'), await mailed());
     await shots(page, 'shop-deal');
   }
+
+  // ---- A party room and the game in it, on as many phones as it has players --------------------------------
+  await walkParty({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, page, playerContext, staff, boss, errors });
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.

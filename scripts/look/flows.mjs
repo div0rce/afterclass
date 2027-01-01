@@ -15,6 +15,7 @@ import { deal, drawHall, exam, holdClock } from '../e2e-exam.mjs';
 import { withGames } from '../e2e-games-file.mjs';
 import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
+import { PARTY } from './party.mjs';
 import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
 import { VALENTINE } from './valentine.mjs';
 
@@ -554,6 +555,7 @@ export const FLOWS = [
     },
   },
   ...VALENTINE,
+  ...PARTY,
   { path: '/canvas', as: 'active', walk: quadInPlay },
   { path: '/canvas', as: 'app', walk: quadInPlay },
   {
