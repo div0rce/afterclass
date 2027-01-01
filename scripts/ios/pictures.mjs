@@ -274,7 +274,7 @@ for (const [name, ...args] of [
   ['swift-arcade-deal', session, '-rehearse-at', 'slot', '-rehearse-part', 'deal'],
   ['swift-arcade-adults', session, '-rehearse-at', 'shelf'],
 ]) {
-  const picture = async () => part(name, async () => {
+  const take = async () => {
     stop(PHONE);
     // The app says when it is at the part of the page that was asked for: before that the picture is of the top.
     const to = args[args.indexOf('-rehearse-at') + 1 || args.length];
@@ -291,7 +291,10 @@ for (const [name, ...args] of [
     simctl('io', PHONE, 'screenshot', file);
     inLog(file, 1400);
     if (gone(PHONE)) bad.push(`${name}: the app is gone`);
-  });
+  };
+  const picture = async () => {
+    await part(name, take);
+  };
   if (name !== 'swift-arcade-adults') await picture();
   else {
     // The shelf of a player who said 18 or over, with Deadline switched on for the app (ADR-0062).
