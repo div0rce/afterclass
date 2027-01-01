@@ -48,8 +48,11 @@ export interface GameSeed {
    *
    * A duel is a head-to-head game (docs/DUELS.md): two players, a match a minute or two long, open at
    * any hour once it is on. It has no week and no release slot.
+   *
+   * An open game is played whenever people get together (party rooms): no week, no release slot, and
+   * it is never the current game either.
    */
-  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel';
+  readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel' | 'open';
   /**
    * The week of the schedule a staged game is planned for (ADR-0031). The arcade lists it in that
    * week; the game still opens only when staff open it, and it never becomes the current game.
@@ -77,6 +80,8 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'valentine', slug: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.', week: 0, cadence: 'seasonal', path: '/valentine' },
   // Squirrels (docs/SQUIRRELS.md): the first head-to-head game. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'squirrels', slug: 'squirrels', name: 'SQUIRRELS', tagline: 'Guard your fries. Send squirrels.', week: 0, cadence: 'duel', path: '/squirrels' },
+  // Party rooms (docs/PARTY.md): phones in one place join one room. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
+  { id: 'party', slug: 'party', name: 'PREGAME', tagline: 'Every phone in the room. One game.', week: 0, cadence: 'open', path: '/party' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */

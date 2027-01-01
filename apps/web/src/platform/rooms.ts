@@ -28,6 +28,7 @@ export const ROOMS = {
   room: { href: '/room', label: 'Room', icon: 'bed', color: '#ff8f6b', ink: INK },
   feed: { href: '/feed', label: 'Feed', icon: 'bolt', color: '#f7f4ea', ink: INK },
   wrapped: { href: '/wrapped', label: 'Wrapped', icon: 'star', color: '#ffd635', ink: INK },
+  party: { href: '/party', label: 'Pregame', icon: 'pad', color: '#b9ff3d', ink: INK },
   rps: { href: '/rps', label: 'RPS', icon: 'bracket', color: '#ff5c5c', ink: INK },
   squirrels: { href: '/squirrels', label: 'Squirrels', icon: 'pad', color: '#ffcf40', ink: INK },
   bracket: { href: '/bracket', label: 'Bracket', icon: 'bracket', color: '#ffd635', ink: INK },

@@ -74,6 +74,7 @@ const PARTS = {
   '/guilds/[slug]': ['no-such-guild'],
   '/schools/[slug]': ['no-such-school'],
   '/rps/[id]': ['no-such-bracket'],
+  '/party/[code]': ['ZZZZ'],
   '/ambassadors/certificate/[term]': ['f26'],
   '/archives/[term]': ['f26'],
   '/archives/[term]/replay': ['f26'],

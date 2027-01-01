@@ -46,6 +46,7 @@ Tests are how Quad earns the right to claim correctness (`PROC-DP-4`). **In scop
 | **Moderation/audit** | compensating events; atomic audit; no hard delete; sanitized replay |
 | **Replay/archive** | replay determinism; archive generation + reproducibility; immutability |
 | **Analytics/leaderboards/profiles/heatmaps** | derived/rebuildable; aggregate-only; no `DC3`; no shame metrics |
+| **Party rooms** | codes unique among open rooms; same campus only, wrong code and blocked player alike 404; usernames only; each phone its own picture; two moves at once both land; a deadline settles with nobody tapping; a closed room deleted after a day; a second phone sees a join without a reload (`PARTY.md`) |
 | **Deployment** | migration dry-run; smoke; rollback drill; tenant-routing; Redis eviction-policy |
 
 ### 5.1 Replay check (canvas replay determinism)

@@ -1,0 +1,428 @@
+/* apps/web — party rooms (pty-*). Art first (docs/DESIGN.md): a table seen from above in the room's
+   colour, lit from the upper left, with every player a phone lying on it. A phone's screen is lit
+   while its owner has the room open. Type comes in four sizes (0.75, 1, 1.5 and the code); gaps are
+   multiples of 4. */
+
+.pty {
+  --shade: color-mix(in srgb, var(--room) 58%, #000);
+  --seat: 44px;
+
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.pty > * {
+  width: min(100%, 480px);
+}
+
+.pty-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  justify-items: center;
+  padding: 8px 0 24px;
+  text-align: center;
+}
+
+.pty .pty-code,
+.pty .pty-name {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(3rem, 17vw, 5rem);
+  font-weight: 400;
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+.pty .pty-code {
+  display: flex;
+  gap: 8px;
+  color: var(--room);
+}
+
+.pty-code span {
+  display: grid;
+  place-items: center;
+  width: 1.05em;
+  padding: 8px 0 12px;
+  border-radius: 12px;
+  background: var(--ink);
+  box-shadow: 4px 4px 0 var(--shade);
+}
+
+.pty .pty-name {
+  font-size: clamp(2.5rem, 12vw, 4.5rem);
+  letter-spacing: -0.03em;
+  color: var(--paper);
+}
+
+/* The table. */
+.pty-table {
+  position: relative;
+  width: min(100%, 400px);
+  aspect-ratio: 1;
+  margin: 8px 0 16px;
+}
+
+.pty-table::before {
+  content: '';
+  position: absolute;
+  inset: 4%;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  background: var(--room);
+  box-shadow:
+    inset 0 0 0 12px color-mix(in srgb, var(--room) 82%, #fff),
+    10px 10px 0 var(--shade);
+}
+
+.pty-stage[data-state='shut'] .pty-table::before,
+.pty-stage[aria-busy='true'] .pty-table::before {
+  background: var(--deck-2);
+  box-shadow:
+    inset 0 0 0 12px var(--deck),
+    10px 10px 0 var(--ink);
+}
+
+.pty-seats {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pty-seat {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  display: grid;
+  justify-items: center;
+  width: 0;
+  height: 0;
+}
+
+.pty-seat[data-empty]::before {
+  content: '';
+  width: 32px;
+  height: 56px;
+  margin: -28px 0 0;
+  border: 2px dashed color-mix(in srgb, var(--ink) 45%, transparent);
+  border-radius: 8px;
+  rotate: var(--turn);
+}
+
+.pty-tap {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: var(--seat);
+  margin: -36px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+button.pty-tap {
+  cursor: pointer;
+}
+
+.pty-phone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 60px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: var(--ink);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--ink) 60%, transparent);
+  rotate: var(--turn);
+  transition: translate 120ms ease-out;
+}
+
+.pty-screen {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+/* Seen from the door: face down, the camera showing. */
+.pty-seat[data-taken] .pty-phone {
+  background: var(--deck-2);
+}
+
+.pty-seat[data-taken] .pty-phone::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+/* Away: the screen is off. */
+.pty-seat[data-here='false'] .pty-screen {
+  background: var(--deck-2);
+}
+
+.pty-seat[data-here='false'] .pty-screen > * {
+  opacity: 0.35;
+}
+
+.pty-seat[data-you='true'] .pty-phone {
+  border-color: var(--paper);
+}
+
+.pty-crown {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  color: var(--ink);
+  translate: -50% 0;
+}
+
+.pty-handle {
+  max-width: 88px;
+  overflow: hidden;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.pty-tap:hover .pty-phone {
+  translate: 0 -2px;
+}
+
+button.pty-tap:active .pty-phone {
+  translate: 0 2px;
+}
+
+.pty-seat[data-waving='true'] .pty-phone {
+  animation: pty-hop 450ms ease-out 2;
+}
+
+@keyframes pty-hop {
+  40% {
+    translate: 0 -12px;
+  }
+}
+
+.pty-middle {
+  position: absolute;
+  inset: 31%;
+  display: grid;
+  place-items: center;
+}
+
+.pty-qr {
+  display: block;
+  width: 100%;
+  padding: 4px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 4px 4px 0 var(--shade);
+  cursor: pointer;
+}
+
+.pty-qr .ac-qr,
+.pty-sheet .ac-qr {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pty-line,
+.pty-note {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.pty-note {
+  color: var(--bad);
+}
+
+/* Keys: chunky, with a hard shadow that presses down. */
+.pty-key {
+  display: inline-block;
+  min-height: 48px;
+  padding: 12px 24px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--room);
+  color: var(--room-ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  text-decoration: none;
+  text-transform: uppercase;
+  box-shadow: 0 6px 0 var(--shade);
+  cursor: pointer;
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out;
+}
+
+.pty-key:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 0 var(--shade);
+}
+
+.pty-key:active {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 var(--shade);
+}
+
+.pty-key:disabled {
+  opacity: 0.45;
+  transform: none;
+  box-shadow: 0 6px 0 var(--shade);
+  cursor: default;
+}
+
+.pty-key--quiet {
+  --shade: var(--ink);
+
+  background: var(--deck-2);
+  color: var(--paper);
+}
+
+.pty-row,
+.pty-enter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.pty-enter {
+  margin-top: 16px;
+}
+
+.pty-input {
+  width: 6.5em;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 3px solid var(--deck-2);
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.pty-input::placeholder {
+  color: color-mix(in srgb, var(--paper) 35%, transparent);
+}
+
+.pty-input:focus-visible {
+  border-color: var(--room);
+  outline: none;
+}
+
+.pty-back,
+.pty-results {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pty-back a {
+  color: var(--room);
+  font-weight: 700;
+}
+
+.pty-results {
+  width: min(100%, 320px);
+}
+
+.pty-results li {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--deck-2);
+  font-weight: 700;
+  text-align: left;
+}
+
+.pty-results li[data-place='1'] {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.pty-place,
+.pty-score {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+}
+
+.pty-ask,
+.pty-sheet {
+  width: min(calc(100vw - 32px), 360px);
+  padding: 24px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: var(--deck);
+  color: var(--paper);
+  text-align: center;
+  box-shadow: 10px 10px 0 var(--ink);
+}
+
+.pty-ask p {
+  margin: 0 0 16px;
+  font-weight: 700;
+}
+
+.pty-ask::backdrop,
+.pty-sheet::backdrop {
+  background: color-mix(in srgb, var(--night) 80%, transparent);
+}
+
+.pty-sheet {
+  background: #fff;
+}
+
+.pty-sheet[open] {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+}
+
+.pty-sheet .pty-code {
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pty-seat[data-waving='true'] .pty-phone {
+    animation: none;
+    border-color: var(--room);
+  }
+
+  .pty-key,
+  .pty-phone {
+    transition: none;
+  }
+}

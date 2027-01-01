@@ -147,6 +147,8 @@ Conceptual tables (illustrative key fields; not a schema). **T?** = tenant-scope
 
 > **Passing.** `passing_prefs` (a row means on), `passing_codes` (player, 15-minute slot, random code; deleted two days after the slot) and `passes` (two players, lower id first, campus day, source, the bell it is shown at; deleted after 120 days). No place and no time is stored. `PASSING.md` §5.
 
+> **Party rooms.** `party_rooms` holds one row per room (ADR-0051, `PARTY.md` §5): campus, four-letter code (unique among open rooms by a partial index), `seq`, the room's state as JSON, the next game deadline, when it was last changed and when it closed. `party_members` holds one row per player in an open room. A room is changed only under its row lock. A closed room and its member rows are deleted a day after it closed; member rows also go with the account.
+
 > **School requests.** `school_interests` never stores an address in the clear unless its owner asked for the launch notice: the row is keyed by `HMAC-SHA256(AFTERCLASS_HASH_SECRET, normalized address)`, which is what makes one address count once. `notify_email` exists only together with `notify_consent_at` (a CHECK constraint), and is deleted when the notice is sent, when its owner unsubscribes, when the campus opens before they confirm, or when an unconfirmed request's link expires. Confirmation tokens are stored as SHA-256 hashes. The public count is `count(*) WHERE verified_at IS NOT NULL` for the school, nothing more. Merging two schools moves the interest rows and leaves the merged school pointing at the kept one (`merged_into_id`), so old links still resolve. `staff_actions` rejects `UPDATE` and `DELETE` by trigger (`DB-INV-6`).
 
 ---
