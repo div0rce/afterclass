@@ -43,6 +43,10 @@ It breaks two things unless they are settled first. A score made with upgrades s
 
 `docs/EYES_DOWN.md` §5. Credits buy a harder year that pays more, a quicker camera, friends who block the view, a cough and a steadier face. Today's exam brings the same one cough and one favor for everybody.
 
+### Squirrels
+
+Not upgrades: cards. Two players meet in it, so what playing earns is another choice and never more strength. Eight of the twelve cards are there from the first match. The other four come after 2, 5, 9 and 14 finished matches, won or lost, ranked or against the computer. A deck is always six cards, and every card costs acorns earned inside the match. There are no card levels, and a card once earned stays. The server checks a deck against the matches a player has finished and deals the starter deck in place of one that holds a card not earned yet. Only the rank moves back: each calendar month it keeps half of what it has over its start. `docs/SQUIRRELS.md`.
+
 ## 6. Affected Docs / Contracts
 
 New columns `solo_runs.kind` and `solo_runs.kit`, new table `solo_progress` (migration `20270316090000_solo_progress`, additive). New route `POST /api/v1/runs/:game/gear`; `RunHome`, `RunDeal` and `RunDone` say more. New hooks `fixed.gear` and `fixed.today`. `RUNS.md`, `API.md`, `DATABASE.md`, `HOOKS.md`, `PRIVACY.md` and `/privacy`.
@@ -50,7 +54,7 @@ New columns `solo_runs.kind` and `solo_runs.kit`, new table `solo_progress` (mig
 ## 7. When to Revisit
 
 - Anybody proposes selling something that touches a run.
-- Upgrades in a game with two players in it.
+- Anything earned in a game with two players that makes one of them stronger than the other.
 
 ## Document Control
 

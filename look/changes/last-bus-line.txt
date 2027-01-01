@@ -1,0 +1,4 @@
+# Last Bus is a line of twelve stops with upgrades to earn: the lobby has the line, the upgrades and today's run, and the stop is redrawn (the bus game should work "like the game learn to fly", asked for Jan 1)
+/bus
+# What is kept of a player's upgrades is said on the privacy page
+/privacy

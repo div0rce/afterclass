@@ -1,26 +1,19 @@
 // apps/web — the stop in Last Bus, drawn in three.js with the shared kit (`toon.ts`; docs/LAST_BUS.md
-// §5). Evening: a violet pavement, a lit bus, and the light from its doors lying on the ground, which
-// narrows as they shut. Everybody here is made up, built from the same few shapes in other clothes.
+// §6): a few big figures on a plain floor, a lit bus, and the light from its doors lying on the ground,
+// which narrows as they shut. Each stop's floor is in `bus-places.ts`. When the player lets it out the
+// camera drops to their eyes, in the same scene with the same people in it. Everybody here is made up.
 //
 // The scene draws a run's state and decides nothing. It reads what just happened from `state.fx`.
 import {
-  type BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene as World, SphereGeometry, TorusGeometry, Vector3, WebGLRenderer,
+  type BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene as World, SphereGeometry, TorusGeometry, Vector3, WebGLRenderer,
 } from 'three';
 import { bus } from '@quad/core';
-import { BALL, BEAD, BOX, DOME, INK, PAPER, TUBE, back, blot, bold, ease, join, mix, paints, patch, placed, shape, type V3 } from './toon';
+import { DEEP, KERB, PLACES, S, WIDE, groundOf, standingOf } from './bus-places';
+import { BALL, BEAD, BOX, DOME, INK, PAPER, TUBE, back, blot, bold, ease, join, mix, paints, shape, type V3 } from './toon';
 
-// One hundred units of the rules are one unit here. The bus is along z = 0, the player comes from +z.
-const S = 0.01;
-const WIDE = bus.WIDE * S;
-const DEEP = bus.DEEP * S;
-const KERB = -0.15;
-
-const PAVE = '#8f88b8';
-const PAVE_2 = '#877fb1';
-const ROAD = '#3a3763';
+/** People are drawn this much bigger than the room they take: they are read from above, at thumb size. */
+const BIG = 1.16;
 const ROAD_LINE = '#d9c46a';
-const KERBSTONE = '#c9c2de';
-const NIGHT_GRASS = '#3f6f63';
 const LIGHT = '#ffd98a';
 const GLASS = '#ffe9b0';
 const SKIN = ['#f2c9a1', '#c98d62', '#8a5a3c', '#e3ad7f', '#6d4430', '#f6d7bb'] as const;
@@ -40,6 +33,13 @@ interface Dress {
   readonly cut: number;
 }
 
+/** A small thing with no ink line of its own. */
+function thin(g: BufferGeometry): BufferGeometry {
+  const edge = g.getAttribute('edge');
+  for (let i = 0; i < edge.count; i += 1) edge.setXYZ(i, 0, 0, 0);
+  return g;
+}
+
 function person(d: Dress, kind: bus.Kind | 'me'): BufferGeometry {
   const big = kind === 'athlete' ? 1.28 : 1;
   const parts: BufferGeometry[] = [
@@ -49,7 +49,9 @@ function person(d: Dress, kind: bus.Kind | 'me'): BufferGeometry {
     shape(BEAD, PAPER, [-0.13 * big, 0.05, -0.05], [0.1, 0.06, 0.15]),
     shape(BALL, d.shirt, [0, 0.58 * (big > 1 ? 1.06 : 1), 0], [0.3 * big, 0.33, 0.22 * big]),
     shape(BALL, d.skin, [0, 1.06 + (big - 1) * 0.5, -0.02], [0.27, 0.27, 0.26]),
-    // A nose, so it is plain which way they face.
+    // A nose, so it is plain which way they face, and eyes for when the player is down among them.
+    thin(shape(BEAD, INK, [0.1, 1.11 + (big - 1) * 0.5, -0.252], [0.038, 0.056, 0.02])),
+    thin(shape(BEAD, INK, [-0.1, 1.11 + (big - 1) * 0.5, -0.252], [0.038, 0.056, 0.02])),
     shape(BEAD, d.skin, [0, 1.03 + (big - 1) * 0.5, -0.28], 0.05),
   ];
   const head = 1.06 + (big - 1) * 0.5;
@@ -99,6 +101,10 @@ function person(d: Dress, kind: bus.Kind | 'me'): BufferGeometry {
     parts.push(shape(TUBE, '#ffffff', [0.14, 0.2, -0.04], [0.14, 0.36, 0.15]), shape(BOX, '#ff6fae', [0.14, 0.24, -0.19], [0.1, 0.04, 0.02]));
   }
   if (kind === 'me') parts.push(shape(BALL, PAPER, [0, head + 0.35, 0.02], 0.12), shape(TUBE, PAPER, [0, head + 0.09, 0.01], [0.31, 0.07, 0.31]));
+  if (kind === 'rider') {
+    // A helmet, and the scooter under them.
+    parts.push(shape(DOME, d.shirt, [0, head + 0.06, 0], [0.32, 0.3, 0.33]), shape(BOX, INK, [0, 0.1, -0.05], [0.24, 0.07, 1.25]), shape(TUBE, INK, [0, 0.55, -0.62], [0.04, 1, 0.04]), shape(BOX, INK, [0, 1.02, -0.6], [0.62, 0.07, 0.07]), shape(TUBE, '#c9ccd8', [0, 0.12, -0.66], [0.13, 0.08, 0.13], [0, 0, Math.PI / 2]), shape(TUBE, '#c9ccd8', [0, 0.12, 0.56], [0.13, 0.08, 0.13], [0, 0, Math.PI / 2]));
+  }
   // Arms, hanging.
   if (kind !== 'me') {
     for (const side of [1, -1]) {
@@ -109,13 +115,29 @@ function person(d: Dress, kind: bus.Kind | 'me'): BufferGeometry {
   return bold(join(parts));
 }
 
+/** Whoever is in the costume: a big round creature in the campus's color, its head as wide as a doorway. */
+function mascot(campus: string): BufferGeometry {
+  const fur = '#f0b95a';
+  const parts = [
+    shape(BALL, campus, [0, 0.72, 0], [0.52, 0.6, 0.44]), shape(BOX, PAPER, [0, 0.8, 0.4], [0.36, 0.34, 0.08]), shape(BALL, fur, [0, 1.62, 0], [0.62, 0.56, 0.56]),
+    shape(BALL, PAPER, [0, 1.46, -0.44], [0.3, 0.22, 0.2]), shape(BEAD, INK, [0, 1.56, -0.62], [0.1, 0.07, 0.07]), shape(BOX, INK, [0, 1.36, -0.61], [0.26, 0.035, 0.05]),
+  ];
+  for (const s of [1, -1]) {
+    parts.push(
+      shape(BALL, fur, [s * 0.44, 2.08, 0.04], [0.2, 0.22, 0.12]), shape(BEAD, PAPER, [s * 0.22, 1.76, -0.44], [0.15, 0.18, 0.1]), shape(BEAD, INK, [s * 0.2, 1.75, -0.53], [0.06, 0.09, 0.04]),
+      shape(BALL, fur, [s * 0.6, 0.8, -0.1], [0.18, 0.32, 0.18]), shape(BALL, fur, [s * 0.25, 0.14, -0.06], [0.22, 0.16, 0.32]),
+    );
+  }
+  return bold(join(parts));
+}
+
 /** One arm of the player, from the shoulder forward, so it can push. */
 function arm(shirt: string, skin: string): BufferGeometry {
   return bold(join([shape(BEAD, shirt, [0, 0, -0.17], [0.1, 0.1, 0.24]), shape(BEAD, skin, [0, 0, -0.42], 0.1)]));
 }
 
 /** The looks there are for each kind. Few enough to be built once, enough that a crowd is not a pattern. */
-const LOOKS: Readonly<Record<bus.Kind, number>> = { student: 12, prof: 1, coffee: 3, crutches: 1, athlete: 2 };
+const LOOKS: Readonly<Record<bus.Kind, number>> = { student: 12, prof: 1, coffee: 3, crutches: 1, athlete: 2, mascot: 1, rider: 3 };
 function dressOf(kind: bus.Kind, n: number): Dress {
   if (kind === 'prof') return { skin: at(SKIN, 3), hair: '#c9ccd8', shirt: '#8a6a4a', legs: '#4a4336', cut: 0 };
   if (kind === 'athlete') return { skin: at(SKIN, n + 1), hair: at(HAIR, n), shirt: '#22293f', legs: '#39395a', cut: 0 };
@@ -185,58 +207,6 @@ function leaf(): BufferGeometry {
   ]);
 }
 
-// ---- The stop --------------------------------------------------------------------------------------
-
-function shelter(campus: string): BufferGeometry {
-  return join([
-    shape(BOX, INK, [-0.5, 1.1, -1.4], [0.08, 2.2, 0.08]),
-    shape(BOX, INK, [-0.5, 1.1, 1.4], [0.08, 2.2, 0.08]),
-    shape(BOX, '#a9c9e8', [-0.5, 1.2, 0], [0.04, 1.5, 2.7]),
-    shape(BOX, campus, [0, 2.26, 0], [1.5, 0.14, 3.3]),
-    shape(BOX, PAPER, [0.1, 2.35, 0], [1.3, 0.06, 3.0]),
-    shape(BOX, '#8a5630', [-0.15, 0.5, 0], [0.42, 0.08, 2.2]),
-    shape(BOX, INK, [-0.15, 0.25, -0.9], [0.3, 0.5, 0.06]),
-    shape(BOX, INK, [-0.15, 0.25, 0.9], [0.3, 0.5, 0.06]),
-  ]);
-}
-
-function lamp(): BufferGeometry {
-  return join([
-    shape(TUBE, INK, [0, 0.12, 0], [0.18, 0.24, 0.18]),
-    shape(TUBE, INK, [0, 1.6, 0], [0.055, 3.2, 0.055]),
-    shape(BOX, INK, [0.3, 3.16, 0], [0.7, 0.07, 0.07]),
-    shape(BALL, LIGHT, [0.6, 3.06, 0], [0.2, 0.15, 0.2]),
-  ]);
-}
-
-/** Each lamp: where it stands, and which way its arm points. */
-const LAMPS: ReadonlyArray<readonly [x: number, z: number, arm: 1 | -1]> = [[-WIDE / 2 - 1.1, 1.5, 1], [WIDE / 2 + 1.1, 4.4, -1], [-WIDE / 2 - 1.1, 10.4, 1]];
-
-/** Across the road: brick fronts with their lights on, and the trees before them. */
-function houses(): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  const walls = ['#8d4438', '#a2604a', '#6f4a6b', '#8d4438', '#7a5a4a'] as const;
-  for (let i = -3; i <= 3; i += 1) {
-    const x = i * 5.2;
-    const high = 3.2 + (((i * 7) % 3) + 3) % 3 * 0.5;
-    parts.push(shape(BOX, at(walls, i + 3), [x, high / 2, 0], [5, high, 2.2]), shape(BOX, PAPER, [x, high, 0.05], [5.15, 0.14, 2.3]), shape(BOX, '#4a4470', [x, high + 0.12, 0], [4.7, 0.12, 2]));
-    for (const vx of [-1.7, -0.55, 0.6, 1.75]) for (const wy of [0.95, 2.25]) {
-      const lit = (i * 3 + Math.round(vx * 2) + Math.round(wy)) % 3 !== 0;
-      parts.push(shape(BOX, PAPER, [x + vx, wy, 1.11], [0.72, 0.9, 0.06]), shape(BOX, lit ? GLASS : '#3a3763', [x + vx, wy, 1.14], [0.56, 0.74, 0.06]));
-    }
-  }
-  for (let x = -15; x <= 15; x += 3.9) parts.push(shape(TUBE, '#4b382b', [x, 0.7, 2.3], [0.13, 1.4, 0.13]), shape(BALL, '#2f6d52', [x, 1.9, 2.3], [0.95, 0.85, 0.85]), shape(BEAD, '#4b9a6c', [x + 0.3, 2.35, 2.5], 0.34));
-  return join(parts);
-}
-
-function shrub(): BufferGeometry {
-  return join([shape(BALL, '#2f6d52', [0, 0.34, 0], [0.56, 0.46, 0.52]), shape(BALL, '#2f6d52', [0.42, 0.26, 0.1], [0.4, 0.34, 0.38]), shape(BEAD, '#4b9a6c', [-0.1, 0.66, 0.1], 0.16)]);
-}
-
-function bin(campus: string): BufferGeometry {
-  return join([shape(TUBE, campus, [0, 0.42, 0], [0.3, 0.84, 0.3]), shape(TUBE, INK, [0, 0.86, 0], [0.33, 0.08, 0.33]), shape(BEAD, PAPER, [0.1, 0.95, 0], [0.14, 0.1, 0.12])]);
-}
-
 // ---- What the page is told -------------------------------------------------------------------------
 
 export interface SceneEvent {
@@ -270,6 +240,7 @@ interface Body {
   readonly root: Group;
   readonly tilt: Group;
   readonly mesh: Mesh;
+  readonly gape: Mesh;
   readonly key: string;
   id: number;
   x: number;
@@ -293,55 +264,39 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 0);
   const world = new World();
-  const camera = new PerspectiveCamera(30, 1, 1, 160);
+  const camera = new PerspectiveCamera(30, 1, 0.1, 160);
   const { campus } = opts;
   const kit = paints(world);
   const { ground, line, shadeMatrix, solid, keep } = kit;
+  const sky = new Color();
+  const hot = new Color('#ff3b2f');
+  const ringPaint = keep(new MeshBasicMaterial({ color: '#ffffff' }));
   const white = keep(new MeshBasicMaterial({ color: '#ffffff' }));
   const gold = keep(new MeshBasicMaterial({ color: '#ffcf40' }));
   const brown = keep(new MeshBasicMaterial({ color: '#8a5630' }));
   const glow = keep(new MeshBasicMaterial({ color: LIGHT, transparent: true, opacity: 0.6, depthWrite: false }));
   const mark = keep(new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95, depthWrite: false }));
+  const dark = keep(new MeshBasicMaterial({ color: '#5b1420' }));
+  const wet = keep(new MeshBasicMaterial({ color: '#dbe8fa', transparent: true, opacity: 0.8, depthWrite: false }));
   const shadowOf = (m: Mesh): Mesh => m.userData['shadow'] as Mesh;
 
-  // ---- The ground ----
-  {
-    const parts: BufferGeometry[] = [
-      patch(NIGHT_GRASS, -60, -30, 60, 60, -0.06),
-      patch(ROAD, -60, -6.2, 60, KERB, -0.04),
-      patch(PAVE, -WIDE / 2 - 1.5, KERB, WIDE / 2 + 1.5, DEEP + 3, 0),
-      patch(KERBSTONE, -60, KERB, 60, KERB + 0.28, 0.004),
-      patch(PAVE, -60, KERB + 0.28, 60, 2.2, -0.002),
-    ];
-    for (let z = 0, j = 0; z < DEEP + 3; z += 1.5, j += 1) for (let x = -WIDE / 2 - 1.5, i = 0; x < WIDE / 2 + 1.4; x += 1.625, i += 1) if ((i + j) % 2) parts.push(patch(PAVE_2, x, z + 0.14, Math.min(x + 1.625, WIDE / 2 + 1.5), z + 1.64, 0.003));
-    for (let x = -30; x < 30; x += 2.6) parts.push(patch(ROAD_LINE, x, -5.5, x + 1.3, -5.3, -0.03));
-      // The far side: a walk, a lawn, and the light from the windows on it.
-    parts.push(patch(PAVE, -60, -7.6, 60, -6.2, -0.03), patch(KERBSTONE, -60, -6.35, 60, -6.2, -0.02));
-    for (const [x, z, k] of LAMPS) parts.push(blot('#b3a3b4', x + k * 0.6, z, 1.5, 1.2, 0.0045), blot('#cfb9a9', x + k * 0.6, z, 0.9, 0.72, 0.005));
-  // The yellow line nobody stands behind.
-    for (let x = -WIDE / 2 - 1.2; x < WIDE / 2 + 1; x += 0.7) parts.push(patch(ROAD_LINE, x, 0.34, x + 0.46, 0.46, 0.006));
-    for (const [x, z] of [[-3.4, 6.1], [2.2, 9.4], [4.1, 3.4], [-1.2, 12.6]] as const) parts.push(blot('#7b73a4', x, z, 0.14, 0.1, 0.005));
-    world.add(new Mesh(keep(join(parts)), ground));
-  }
-
-  // ---- What stands on it ----
-  {
-    const parts: BufferGeometry[] = [];
-    const add = (g: BufferGeometry, p: V3, turn = 0, size = 1): void => {
-      parts.push(placed(g, p, turn, size));
-    };
-    const sh = shelter(campus);
-    const la = lamp();
-    const bu = shrub();
-    add(sh, [-WIDE / 2 - 1.5, 0, 5.4]);
-    add(sh, [WIDE / 2 + 1.5, 0, 9.6], Math.PI);
-    for (const [x, z, k] of LAMPS) add(la, [x, 0, z], k > 0 ? 0 : Math.PI);
-    const ho = houses();
-    add(ho, [0, 0, -9.6]);
-    add(bin(campus), [WIDE / 2 + 1.0, 0, 6.4]);
-    for (const [x, z] of [[-6.6, 8.6], [-6.3, 12.4], [6.5, 2.7], [6.6, 11.4], [6.3, 13.6], [-6.5, 2.8]] as const) add(bu, [x, 0, z], x * 1.7 + z, 1.15);
-    const mesh = solid(keep(join(parts)), world);
-    shadowOf(mesh).matrixWorld.copy(shadeMatrix);
+  // ---- Where this is: built when the run gets there ----
+  const floor = new Mesh<BufferGeometry>(undefined, ground);
+  const standing = solid(keep(shape(BOX, INK, [0, -50, 0], 0.01)), world, false);
+  world.add(floor);
+  let placeNo = -1;
+  function goTo(place: number): void {
+    if (place === placeNo) return;
+    placeNo = place;
+    const at = PLACES[place] ?? (PLACES[0] as (typeof PLACES)[number]);
+    floor.geometry.dispose();
+    floor.geometry = groundOf(at, campus);
+    const stood = standing.geometry;
+    const next = standingOf(at, campus);
+    standing.geometry = next;
+    for (const hull of standing.children) (hull as Mesh).geometry = next;
+    stood.dispose();
+    renderer.setClearColor(sky.set(at.sky), 1);
   }
 
   // ---- The bus, its doors, its sign, its light on the ground ----
@@ -379,21 +334,28 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
   world.add(spill);
 
   // ---- People, kept and reused ----
+  const gapeShape = keep(shape(BEAD, INK, [0, 0, 0], [0.075, 0.1, 0.04], [0, 0, 0], false));
   const shapes = new Map<string, BufferGeometry>();
   const spare = new Map<string, Body[]>();
   const shown = new Map<number, Body>();
   function make(key: string, kind: bus.Kind, look: number): Body {
     let g = shapes.get(key);
     if (!g) {
-      g = keep(person(dressOf(kind, look), kind));
+      g = keep(kind === 'mascot' ? mascot(campus) : person(key.startsWith('fan') ? { ...dressOf(kind, look), shirt: campus } : dressOf(kind, look), kind));
       shapes.set(key, g);
     }
     const rootGroup = new Group();
     const tilt = new Group();
     rootGroup.add(tilt);
     const mesh = solid(g, tilt);
+    // Open in alarm, and only seen from up close.
+    const gape = new Mesh(gapeShape, dark);
+    gape.position.set(0, kind === 'mascot' ? 1.36 : kind === 'athlete' ? 1.07 : 0.95, kind === 'mascot' ? -0.63 : -0.27);
+    gape.scale.setScalar(kind === 'mascot' ? 1.8 : 1);
+    gape.visible = false;
+    mesh.add(gape);
     world.add(rootGroup);
-    return { root: rootGroup, tilt, mesh, key, id: -1, x: 0, z: 0, spin: 0, lean: 0, seen: 0, phase: 0 };
+    return { root: rootGroup, tilt, mesh, gape, key, id: -1, x: 0, z: 0, spin: 0, lean: 0, seen: 0, phase: 0 };
   }
   function visible(b: Body, on: boolean): void {
     b.root.visible = on;
@@ -418,7 +380,39 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
   arms[0].position.set(0.3, 0.76, 0);
   arms[1].position.set(-0.3, 0.76, 0);
   world.add(me);
-  const ringMesh = new Mesh(keep(new TorusGeometry(0.58, 0.06, 6, 28).rotateX(Math.PI / 2)), mark);
+  // What they have earned shows: a bag that grows, and shoes that change color.
+  const bagShape = keep(bold(join([shape(BOX, '#22293f', [0, 0, 0.14], [0.4, 0.5, 0.28]), shape(BOX, PAPER, [0, -0.08, 0.29], [0.24, 0.16, 0.04]), shape(BOX, '#ffcf40', [0, 0.2, 0.29], [0.3, 0.05, 0.03])])));
+  const bag = solid(bagShape, meTilt);
+  const shoes = new Mesh(keep(join([1, -1].map((s) => shape(BEAD, '#ffffff', [s * 0.13, 0.07, -0.06], [0.125, 0.09, 0.19], [0, 0, 0], false)))), white);
+  shoes.visible = false;
+  meTilt.add(shoes);
+
+  // ---- From their own eyes: two hands, the bag when it is swung, and what comes out of them ----
+  const eyes = new Group();
+  world.add(eyes);
+  const handShape = keep(join([shape(TUBE, campus, [0, 0, 0.55], [0.13, 0.9, 0.13], [Math.PI / 2, 0, 0]), shape(BALL, meDress.skin, [0, 0, 0], [0.15, 0.14, 0.18]), shape(BEAD, meDress.skin, [0.1, 0.07, 0.02], [0.06, 0.06, 0.1])]));
+  const hands = [solid(handShape, eyes, false), solid(handShape, eyes, false)] as const;
+  const swung = solid(bagShape, eyes, false);
+  const ringShape = keep(new TorusGeometry(1, 0.045, 6, 40));
+  const loud = keep(new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false }));
+  const rings = [0, 1, 2, 3].map(() => {
+    const m = new Mesh(ringShape, loud);
+    m.visible = false;
+    world.add(m);
+    return m;
+  });
+  const drops = new InstancedMesh(keep(shape(BOX, '#ffffff', [0, 0, 0], [0.03, 0.62, 0.03], [0, 0, 0], false)), wet, 70);
+  drops.frustumCulled = false;
+  drops.visible = false;
+  world.add(drops);
+  /** A scooter about to come in from the side. */
+  const warns = [0, 1].map(() => {
+    const m = new Mesh(keep(new CircleGeometry(0.42, 3).rotateX(-Math.PI / 2)), keep(new MeshBasicMaterial({ color: '#ffcf40' })));
+    m.visible = false;
+    world.add(m);
+    return m;
+  });
+  const ringMesh = new Mesh(keep(new TorusGeometry(0.58, 0.075, 6, 28).rotateX(Math.PI / 2)), ringPaint);
   world.add(ringMesh);
   // Three chevrons that grow the way a thumb is pulling.
   const chevron = keep(new CircleGeometry(0.34, 3).rotateX(-Math.PI / 2).rotateY(Math.PI / 2));
@@ -434,6 +428,7 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
   world.add(wave);
 
   const puddleShape = keep(join([blot('#8a5630', 0, 0, 0.52, 0.4, 0.014, 0.3), blot('#a8713f', 0.06, -0.04, 0.36, 0.26, 0.018, 0.3), blot('#e6f3ff', -0.14, 0.06, 0.09, 0.07, 0.022), blot('#e6f3ff', 0.16, -0.1, 0.07, 0.07, 0.022)]));
+  const rainShape = keep(join([blot('#7f97c9', 0, 0, 0.56, 0.42, 0.014, 0.3), blot('#b9cdf0', -0.12, 0.06, 0.2, 0.1, 0.02)]));
   const puddles = Array.from({ length: 6 }, () => {
     const m = new Mesh(puddleShape, ground);
     m.visible = false;
@@ -463,6 +458,10 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
   let width = 0;
   let height = 0;
   let fitKey = '';
+  const EYE = 1.5;
+  let farLine = 0.03;
+  const look = new Vector3();
+  const facing = new Vector3(0, 0, -1);
   const home = new Vector3();
   const aimAt = new Vector3();
   const probe = new Vector3();
@@ -470,7 +469,8 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
     const key = `${width}x${height}:${top}:${bottom}`;
     if (key === fitKey || !width || !height) return;
     fitKey = key;
-    const pitch = 0.92;
+    const pitch = 0.9;
+    camera.fov = 30;
     const yTop = 1 - (2 * top) / height;
     const yBottom = -1 + (2 * bottom) / height;
     const corners: V3[] = [[-WIDE / 2 - 0.1, 0, DEEP + 0.25], [WIDE / 2 + 0.1, 0, DEEP + 0.25], [-WIDE / 2 - 0.1, 2.7, -1.2], [WIDE / 2 + 0.1, 2.7, -1.2]];
@@ -508,7 +508,7 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
     const { z } = tryAt(far);
     home.set(0, Math.sin(pitch) * far, z + Math.cos(pitch) * far);
     aimAt.set(0, 0, z);
-    line.value = Math.max(0.022, far * 0.0011);
+    farLine = Math.max(0.022, far * 0.0011);
   }
   function resize(): void {
     const w = canvas.clientWidth;
@@ -534,11 +534,19 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
   let shakeBy = 0;
   let shoveAt = -1e9;
   let fell = -1e9;
+  let blastAt = -1e9;
+  let blastBy = 0;
+  let swingAt = -1e9;
+  let swingTo = 1;
+  let stepAt = -1e9;
+  /** 0 over the stop, 1 behind the player's eyes. */
+  let down = 0;
   let busNo = 0;
   let meX = 0;
   let meZ = 0;
   const wx = (x: number): number => x * S - WIDE / 2;
   const shadowMatrix = new Matrix4();
+  const rainAt = new Matrix4();
   const castShadow = (m: Mesh): void => {
     shadowOf(m).matrixWorld.copy(shadowMatrix.multiplyMatrices(shadeMatrix, m.matrixWorld));
   };
@@ -549,6 +557,9 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
     fxSeen = 0;
     busNo = 0;
     shakeAt = -1e9;
+    blastAt = -1e9;
+    swingAt = -1e9;
+    down = 0;
   }
 
   /** Each thing that happened is told once: by its tick, and by its place among that tick's. */
@@ -577,8 +588,60 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
         shakeAt = f.now;
         shakeBy = 1;
       } else if (fx.t === 'on') burst(x, 1.4, z, gold, 12, f.now, 1.4);
+      else if (fx.t === 'hit') {
+        burst(x, 0.6, z, gold, 9, f.now);
+        fell = f.now;
+        shakeAt = f.now;
+        shakeBy = 1.2;
+      } else if (fx.t === 'bump') burst(x, 1.2, z, white, 6, f.now);
+      else if (fx.t === 'blast') {
+        blastAt = f.now;
+        blastBy = fx.link / 100;
+        shakeAt = f.now;
+        shakeBy = 1 + blastBy;
+      } else if (fx.t === 'swing') {
+        swingAt = f.now;
+        swingTo = fx.link;
+        shakeAt = f.now;
+        shakeBy = 0.8;
+      } else if (fx.t === 'step') stepAt = f.now;
       opts.onEvent({ fx, ...onCanvas(x, 1.3, z) });
     }
+  }
+
+  /** The player's hands and what comes out of them, seen from behind their eyes. */
+  function seeOut(f: Frame, s: bus.State, dip: number): void {
+    const r = s.rage;
+    eyes.visible = dip > 0.5;
+    eyes.position.copy(camera.position);
+    eyes.quaternion.copy(camera.quaternion);
+    const swinging = r?.move === 'swing';
+    // Held breath: the hands come up to the mouth and shake. Let go: they are thrown wide.
+    const held = r?.move === 'scream' && !r.done ? bus.breath(r.n) / 100 : 0;
+    const out = ease((f.now - blastAt) / 160) * Math.max(0, 1 - (f.now - blastAt) / 1100);
+    const shake = opts.reduced ? 0 : Math.sin(f.now * 0.09) * 0.012 * held;
+    const run = r?.move === 'charge' && r.n > 0.5 ? Math.sin((f.now - stepAt) / 60 + Math.PI / 2) * 0.12 : 0;
+    for (const [i, h] of hands.entries()) {
+      const side = i ? -1 : 1;
+      h.visible = !swinging;
+      h.position.set(side * (0.33 - held * 0.1 + out * 0.34) + shake, -0.5 + held * 0.16 + out * 0.3 + (r?.move === 'charge' ? 0.08 + side * run : 0), -0.78 - out * 0.12);
+      h.rotation.set(0.35 + out * 0.5, side * (0.3 - out * 0.7), 0);
+    }
+    swung.visible = swinging;
+    const sw = Math.min(1, (f.now - swingAt) / 260);
+    const across = (sw < 1 ? mix(-1, 1, ease(sw)) : 1) * swingTo;
+    swung.position.set(f.now - swingAt > 1e6 ? 0.45 : across * 0.62, -0.28 + Math.cos(across * 1.4) * 0.12, -0.95);
+    swung.rotation.set(0.2, Math.PI, across * -0.6);
+    for (const [i, m] of rings.entries()) {
+      const k = (f.now - blastAt - i * 90) / 620;
+      m.visible = k > 0 && k < 1;
+      if (!m.visible) continue;
+      const d = 0.8 + k * 7;
+      m.position.set(meX + facing.x * d, EYE - 0.1, meZ + facing.z * d);
+      m.rotation.y = Math.atan2(facing.x, facing.z);
+      m.scale.setScalar(0.25 + k * (1.6 + blastBy * 1.6));
+    }
+    loud.opacity = Math.max(0, 0.85 * (1 - (f.now - blastAt) / 900));
   }
 
   function frame(f: Frame): void {
@@ -592,16 +655,46 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
     const t = f.now / 1000;
     const fresh = busNo !== s.bus;
     busNo = s.bus;
+    const here = bus.stopOf(s);
+    goTo(s.route[s.bus - 1] ?? 0);
+    const r = s.rage;
     const follow = fresh || f.still ? 1 : 1 - Math.exp(-dt * 26);
 
-    camera.position.copy(home);
-    camera.lookAt(aimAt);
-    const since = (f.now - shakeAt) / 260;
+    // Over the stop, leaning a little after the player; or down at their eyes, looking at the doors.
+    const wantDown = r ? 1 : 0;
+    down = opts.reduced || f.still ? wantDown : down + (wantDown - down) * (1 - Math.exp(-dt * (r ? 11 : 8)));
+    if (Math.abs(down - wantDown) < 0.004) down = wantDown;
+    const dip = down * down * (3 - 2 * down);
+    const lean = opts.reduced || f.still ? 0 : 0.05;
+    let pan = 0;
+    if (!opts.reduced && !f.still) {
+      // On the bus, along the line, and off at the next stop.
+      if (s.phase === 'ride' && s.wait < 12) pan = ease(1 - s.wait / 12) * 16;
+      else if (s.phase === 'board' && s.t < 9 && s.bus > 1) pan = -(1 - ease(s.t / 9)) * 16;
+    }
+    camera.position.set(home.x + wx(s.me.x) * lean + pan, home.y, home.z);
+    look.set(aimAt.x + wx(s.me.x) * lean + pan, aimAt.y, aimAt.z);
+    if (r) facing.set(r.ux, 0, r.uy);
+    if (dip > 0) {
+      const bob = r && r.move === 'charge' ? Math.abs(Math.sin(t * 11)) * 0.09 * Math.min(1, r.n / 6) : 0;
+      probe.set(meX - facing.x * 0.25, EYE + bob, meZ - facing.z * 0.25);
+      camera.position.lerp(probe, dip);
+      look.lerp(probe.add(facing).setY(EYE + bob - 0.2), dip);
+    }
+    const punch = opts.reduced ? 0 : Math.max(0, 1 - (f.now - blastAt) / 420) * blastBy;
+    const sight = mix(30, width > height ? 62 : 76, dip) + punch * 14;
+    if (Math.abs(sight - camera.fov) > 0.01) {
+      camera.fov = sight;
+      camera.updateProjectionMatrix();
+    }
+    const since = (f.now - shakeAt) / (r ? 420 : 260);
     if (since < 1 && !opts.reduced) {
-      const k = (1 - since) * shakeBy * 0.16;
+      const k = (1 - since) * shakeBy * mix(0.16, 0.05, dip);
       camera.position.x += Math.sin(f.now * 0.11) * k;
       camera.position.y += Math.cos(f.now * 0.13) * k;
     }
+    camera.lookAt(look);
+    line.value = mix(farLine, 0.012, dip);
     camera.updateMatrixWorld();
 
     // The bus: in from the left, and off to the right when it is done here.
@@ -627,8 +720,9 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
         if (b) release(b);
         continue;
       }
+      const warned = p.pose === 'ride' && p.hold > 0;
       const look = p.look % LOOKS[p.kind];
-      const key = `${p.kind}:${look}`;
+      const key = `${here.quirks.includes('game') && p.kind === 'student' && look % 3 ? 'fan' : p.kind}:${look}`;
       if (b && b.key !== key) {
         release(b);
         b = undefined;
@@ -645,6 +739,10 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
         visible(b, true);
       }
       b.seen = frames;
+      // First person: whoever is right against the eye is a wall of elbow, so they are left out.
+      const close = r !== null && Math.hypot(wx(p.x) - meX, p.y * S - meZ) < 1.15;
+      visible(b, !warned && !close);
+      b.gape.visible = r !== null;
       if (fresh) {
         b.x = wx(p.x);
         b.z = p.y * S;
@@ -652,13 +750,17 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
       b.x += (wx(p.x) - b.x) * follow;
       b.z += (p.y * S - b.z) * follow;
       const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
-      const size = 0.94 + ((p.look >> 7) % 5) * 0.035;
+      const size = BIG * (0.94 + ((p.look >> 7) % 5) * 0.035);
       let y = 0;
       if (p.pose === 'fly') {
         b.lean += (1.45 - b.lean) * Math.min(1, dt * 14);
         b.spin += dt * (opts.reduced ? 0 : 7) * (p.look % 2 ? 1 : -1);
-        y = Math.min(0.75, speed * 0.022);
+        y = Math.min(r ? 2.1 : 0.75, speed * (r ? 0.075 : 0.022));
         b.root.rotation.y = Math.atan2(-p.vx, -p.vy);
+      } else if (p.pose === 'ride') {
+        b.lean = 0;
+        b.spin = 0;
+        b.root.rotation.y = p.vx > 0 ? -Math.PI / 2 : Math.PI / 2;
       } else if (p.pose === 'down') {
         // Flat out, then up on an elbow, then up.
         b.lean = p.hold < 14 ? 1.45 * (p.hold / 14) : 1.45;
@@ -668,8 +770,8 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
         b.lean *= 1 - Math.min(1, dt * 10);
         b.spin = 0;
         const to = Math.atan2(-(s.doorX - p.x), p.y);
-        b.root.rotation.y = p.cross ? Math.atan2(-(s.me.x - p.x), -(s.me.y - p.y)) : to;
-        y = p.hold > 0 || f.still ? 0 : Math.abs(Math.sin((t * 2.1 + b.phase * 3) * Math.PI)) * 0.05;
+        b.root.rotation.y = p.cross || r ? Math.atan2(-(s.me.x - p.x), -(s.me.y - p.y)) : to;
+        y = p.hold > 0 || f.still || r ? 0 : Math.abs(Math.sin((t * 2.1 + b.phase * 3) * Math.PI)) * 0.05;
       }
       b.root.position.set(b.x, y, b.z);
       b.root.scale.setScalar(size * (fresh || ticks > 8 ? 1 : back(ticks / 8)));
@@ -680,19 +782,46 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
     }
     for (const b of [...shown.values()]) if (b.seen !== frames) release(b);
 
+    for (const [i, m] of warns.entries()) {
+      const p = s.people.filter((q) => q.pose === 'ride' && q.hold > 0)[i];
+      m.visible = p !== undefined && Math.floor(t * 7) % 2 === 0;
+      if (!p) continue;
+      const side = p.vx > 0 ? -1 : 1;
+      m.position.set(side * (WIDE / 2 - 0.35), 0.05, p.y * S);
+      m.rotation.y = side < 0 ? 0 : Math.PI;
+    }
+    drops.visible = here.quirks.includes('rain');
+    if (drops.visible) {
+      for (let i = 0; i < 70; i += 1) {
+        const fall = f.still || opts.reduced ? (i * 0.37) % 1 : (t * 1.5 + i * 0.37) % 1;
+        // Round the player when the camera is down with them, and over the whole stop when it is not.
+        const wideR = mix(WIDE + 1.5, 6, dip);
+        rainAt.makeTranslation(((i * 0.618) % 1 - 0.5) * wideR + meX * dip, (1 - fall) * mix(6, 3.4, dip), mix(((i * 0.381) % 1) * DEEP, meZ - ((i * 0.381) % 1) * 6 - 0.6, dip));
+        drops.setMatrixAt(i, rainAt);
+      }
+      drops.instanceMatrix.needsUpdate = true;
+    }
+
     for (let i = 0; i < puddles.length; i += 1) {
       const p = s.puddles[i];
       const m = puddles[i] as Mesh;
       m.visible = p !== undefined;
+      m.geometry = here.quirks.includes('rain') ? rainShape : puddleShape;
       if (p) m.position.set(wx(p.x), 0, p.y * S);
     }
 
     // The player.
     meX = fresh ? wx(s.me.x) : meX + (wx(s.me.x) - meX) * follow;
     meZ = fresh ? s.me.y * S : meZ + (s.me.y * S - meZ) * follow;
-    const aboard = s.phase === 'ride' || (s.phase === 'over' && s.caught === bus.BUSES);
-    me.visible = !aboard;
-    for (const m of [meMesh, ...arms]) shadowOf(m).visible = !aboard;
+    const aboard = s.phase === 'ride' || (s.phase === 'over' && s.caught === s.route.length);
+    const hidden = aboard || dip > 0.45;
+    me.visible = !hidden;
+    for (const m of [meMesh, bag, ...arms]) shadowOf(m).visible = !hidden;
+    const worn = s.kit ?? {};
+    bag.position.set(0, 0.66, 0.2);
+    bag.scale.setScalar(0.9 + 0.17 * (worn['bag'] ?? 0));
+    shoes.visible = (worn['shoes'] ?? 0) > 0;
+    shoes.material = (worn['shoes'] ?? 0) > 2 ? gold : white;
     const push = (f.now - shoveAt) / 230;
     const pushing = push < 1 ? Math.sin(push * Math.PI) : 0;
     const face = push < 1.6 ? Math.atan2(-s.me.faceX, -s.me.faceY) : Math.atan2(-(s.doorX - s.me.x), s.me.y);
@@ -701,19 +830,25 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
     while (turn < -Math.PI) turn += Math.PI * 2;
     me.rotation.y += turn * (fresh ? 1 : Math.min(1, dt * 18));
     const sat = s.me.stun > 0 ? Math.min(1, (f.now - fell) / 120) : 0;
-    const beaten = s.phase === 'missed' || (s.phase === 'over' && s.caught < bus.BUSES);
+    const beaten = s.phase === 'missed' || (s.phase === 'over' && s.caught < s.route.length);
     me.position.set(meX, s.phase === 'board' && !sat && !f.still ? Math.abs(Math.sin(t * 9)) * 0.06 : 0, meZ);
     meTilt.rotation.x = sat ? 1.1 * sat : beaten ? -0.12 : -pushing * 0.34;
     for (const [i, a] of arms.entries()) {
       // Out in front to push; over the head when the bus leaves without them.
       a.rotation.x = beaten ? 1.9 + (f.still ? 0 : Math.sin(t * 13 + i) * 0.22) : mix(-0.95, 0.1, pushing);
       a.position.z = -pushing * 0.16;
+      a.scale.setScalar(1 + 0.12 * (worn['arms'] ?? 0));
     }
     me.updateMatrixWorld(true);
-    for (const m of [meMesh, ...arms]) castShadow(m);
-    ringMesh.visible = !aboard;
+    for (const m of [meMesh, bag, ...arms]) castShadow(m);
+    ringMesh.visible = !hidden;
     ringMesh.position.set(meX, 0.03, meZ);
-    wave.visible = push < 1 && !aboard;
+    // The ring is the stress: it fills in red, and beats when it is full.
+    ringPaint.color.set('#ffffff').lerp(hot, Math.min(1, s.stress / bus.FULL));
+    ringMesh.scale.setScalar(BIG * (s.stress >= bus.FULL && !f.still ? 1.15 + Math.sin(t * 12) * 0.12 : 1));
+    me.scale.setScalar(BIG);
+    seeOut(f, s, dip);
+    wave.visible = push < 1 && !hidden;
     if (wave.visible) {
       wave.position.set(meX, 0.5, meZ);
       wave.rotation.y = Math.atan2(-s.me.faceX, -s.me.faceY) + Math.PI * 0.14;
@@ -721,7 +856,7 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
     }
     const pull = f.aim ? Math.min(1, Math.hypot(f.aim.x, f.aim.y)) : 0;
     chevrons.forEach((m, i) => {
-      m.visible = pull > 0.15 && !aboard;
+      m.visible = pull > 0.15 && !hidden;
       if (!f.aim || !m.visible) return;
       const a = Math.atan2(f.aim.x, f.aim.y);
       const d = 0.95 + i * 0.5 * pull;
@@ -753,6 +888,9 @@ export function createStop(canvas: HTMLCanvasElement, opts: { readonly campus: s
   return {
     frame, reset,
     dispose: () => {
+      floor.geometry.dispose();
+      standing.geometry.dispose();
+      drops.dispose();
       kit.dispose();
       renderer.dispose();
     },

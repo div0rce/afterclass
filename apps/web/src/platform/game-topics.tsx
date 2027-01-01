@@ -55,7 +55,7 @@ export function busCards(): readonly HowCard[] {
   return [
     { id: 'shove', word: 'Shove', line: 'Swipe to shove through the crowd.', sub: 'Everybody gets back up.', scene: <ShoveScene />, light: room('#ffa629') },
     { id: 'chain', word: 'Chain', line: 'Knock people into people for more.', sub: `Your professor is ${count(bus.PTS.prof)}. Crutches cost you ${count(-bus.PTS.crutches)}.`, scene: <ChainScene />, light: room('#51e9f4') },
-    { id: 'doors', word: 'Doors', line: 'Miss a bus and its points are gone.', sub: `There are ${count(bus.BUSES)}, each quicker than the last.`, scene: <DoorsScene />, light: room('#7cf29a') },
+    { id: 'doors', word: 'Doors', line: 'Miss a bus and the run is over.', sub: `There are ${count(bus.LINE.length)} on the way home.`, scene: <DoorsScene />, light: room('#7cf29a') },
   ];
 }
 

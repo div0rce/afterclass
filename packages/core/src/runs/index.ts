@@ -40,7 +40,7 @@ export interface RunRules<S> {
   readonly maxTicks: number;
   /** More touches than a person makes in the longest run. */
   readonly maxTouches: number;
-  /** `kit`: what the player brought, for a game with a shop. Left out, they brought nothing. */
+  /** `kit`: what the player brought to a kit run, an empty one included. Left out, it is a plain run. */
   start(seed: number, kit?: Kit): S;
   /** What can be earned in this game and worn in it (ADR-0060). Left out, a run is only ever plain. */
   readonly shop?: Shop<S>;

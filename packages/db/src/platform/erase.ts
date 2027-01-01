@@ -59,6 +59,7 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'DuelMatch.seatA': 'delete',
   'DuelMatch.seatB': 'delete',
   'SoloRun.userId': 'delete',
+  'SoloProgress.userId': 'delete',
   'PartyMember.userId': 'delete', // the room passes the host's chair on and a game drops them (docs/PARTY.md §2)
   'GroundLife.userId': 'delete',
   'MomentTry.userId': 'delete',
