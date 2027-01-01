@@ -77,11 +77,13 @@ struct Scores: View {
             "points": (label: "See what unlocks", path: "/achievements"),
             "invites": (label: "Invite a friend", path: "/invite"),
             "guilds": (label: "Find a crew", path: "/guilds"),
+            "bus.best": (label: "Play Last Bus", path: "/bus"),
         ]
         /// How to get on each board. One not listed says "Play".
         static let how = [
             "quad.placed": "Place a pixel",
             "quad.standing": "Place a pixel and keep it standing",
+            "bus.best": "Catch the last bus",
             "points": "Unlock an achievement",
             "invites": "Invite a friend",
             "guilds": "Play with your crew",

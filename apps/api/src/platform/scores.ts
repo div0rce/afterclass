@@ -12,6 +12,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { platform as contracts } from '@quad/core';
 import { currentGame, forAdults, getGame, getTenantBySlug } from '@quad/config';
+import { arcadeGameEnabled } from '@quad/config/games';
 import type { ScoreRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { fromApp, mayKnow } from './adults.js';
@@ -31,6 +32,8 @@ interface Board {
   readonly kind: 'players' | 'guilds';
   /** The one game this board counts. Absent for a platform-wide number. */
   readonly gameId?: () => string;
+  /** Absent for a board that is always there. A game nobody can play yet has none. */
+  readonly on?: () => boolean;
   readonly periods: readonly contracts.ScorePeriod[];
   readonly scopes: readonly contracts.ScoreScope[];
   /** Signed-out visitors may read the university scope. */
@@ -63,7 +66,7 @@ function playsBoard(gameId: string, id: string, name: string, unit: string, seas
 /** A solo game's best run a player, by campus week and all time (docs/RUNS.md §5). A game for adults has no public board. */
 function runBoard(gameId: string, name: string): Board {
   return {
-    id: `${gameId}.best`, name, unit: 'points', kind: 'players', gameId: () => gameId, periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: !forAdults(gameId),
+    id: `${gameId}.best`, name, unit: 'points', kind: 'players', gameId: () => gameId, on: () => arcadeGameEnabled(gameId), periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: !forAdults(gameId),
     scores: (platform, tenantId, period) => platform.repo.runs.bests(tenantId, gameId, period === 'week' ? weekStart(platform.now(), campusZone(tenantId)).toISOString().slice(0, 10) : null),
   };
 }
@@ -114,8 +117,9 @@ export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
   const act = { preHandler: platform.limit('staff-act', 60, 60) };
 
   return async (app) => {
-    /** A board of a game for adults is not there for anyone who may not see the game (ADR-0050). */
+    /** A board of a game that is off is not there, and one of a game for adults is not there for anyone who may not see the game (ADR-0050). */
     const mayRead = async (request: FastifyRequest, board: Board): Promise<boolean> => {
+      if (board.on?.() === false) return false;
       const game = board.gameId?.();
       return !game || mayKnow(platform, game, { userId: request.account?.userId ?? null, inApp: fromApp(request) });
     };

@@ -51,7 +51,7 @@ No tickets are paid for a score, and a result never leads to a shop.
 ## 5. Boards
 
 - **Today**, in the game's lobby: each player's best run of the campus day, five rows. Players a board may not show are left out (`LEADERBOARDS.md`), and so is anybody the reader has blocked or been blocked by.
-- **`<game>.best`**, with the other boards: each player's best run, this week and all time. Staff remove a player from it as from any board, and then they have no place today either.
+- **`<game>.best`**, with the other boards while the game is on: each player's best run, this week and all time. Staff remove a player from it as from any board, and then they have no place today either.
 
 ## 6. Storage
 
