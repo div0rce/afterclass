@@ -249,6 +249,23 @@ describe('what moves', () => {
     expect(new Set(tiles.map((p) => String(p.acts?.[1]?.around))).size).toBe(5);
   });
 
+  // The keys lie over a scene's right edge (PR 276's check of main found them on the climber's face).
+  it('the two players of a rank card stand clear of the keys and of each other', () => {
+    const css = readFileSync(fileURLToPath(new URL('./feed.css', import.meta.url)), 'utf8');
+    const key = Number(/\.fd-tool \{[^}]*?width: (\d+)px/.exec(css)?.[1]);
+    const edge = Number(/\.fd-rail \{[^}]*margin: 16px (\d+)px/.exec(css)?.[1]);
+    // On the narrowest phone, 320 across, the keys take the most of the board.
+    const room = art.W - ((key + edge) * art.W) / 320;
+    expect(room).toBeGreaterThan(300);
+    for (const name of ['board.ahead', 'board.behind']) {
+      // A person is 40 cells wide, 12 of them to each `r`.
+      const [left = [], right = []] = [...markup(name).matchAll(/data-x="([\d.]+)" data-y="[\d.]+" data-r="([\d.]+)"/g)].map(([, x, r]) => [Number(x) - (Number(r) * 20) / 12, Number(x) + (Number(r) * 20) / 12]).sort((a, b) => (a[0] as number) - (b[0] as number));
+      expect(left[0], name).toBeGreaterThanOrEqual(0);
+      expect(left[1], name).toBeLessThanOrEqual(right[0] as number);
+      expect(right[1], name).toBeLessThanOrEqual(room);
+    }
+  });
+
   it('nothing is put in its place by the very attribute its move replaces', () => {
     // A move in CSS takes the place of an element's own `transform`: both on one element slide it off its spot.
     for (const name of Object.keys(SOURCES)) {

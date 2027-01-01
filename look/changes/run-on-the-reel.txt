@@ -1,0 +1,2 @@
+# On a wide screen the run's sticker ("1 in a row") sat at the page's left edge, far from the card. It is on the reel's column again.
+/feed*

@@ -24,6 +24,13 @@
   animation: fx-pop 240ms cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
+/* From here up the reel is a 432px column in the middle of the room (.fd in feed.css): the sticker stays on it. */
+@media (min-width: 560px) {
+  .fx-run {
+    left: calc(50% - min(100%, 432px) / 2 + 12px);
+  }
+}
+
 .fx-run[data-mark='true'] {
   background: var(--good);
   animation-duration: 480ms;

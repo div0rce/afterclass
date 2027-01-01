@@ -21,10 +21,11 @@ import { chromium } from 'playwright';
 import { howTosSeen } from '../how-tos.mjs';
 import { addresses, countsFirst, pages, partsFor, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
-import { UNDRAWN, hangTheSky, steadyShot } from './drawn.mjs';
+import { UNDRAWN, steadyShot } from './drawn.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
+import { holdsStill, letGo, liftTheMouse, still } from './still.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:8088').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -92,66 +93,6 @@ async function settle(page) {
 }
 
 /**
- * A clock is not a design. The time of day, a countdown, "3 minutes ago" and a code made up for each
- * account are different on every run, so each is rewritten to a fixed stand-in of the same shape just
- * before the picture: the words around it, its type and its place are still compared. Anything else
- * that moves by itself is marked on the page with data-look="live" and painted over.
- */
-async function still(page) {
-  await page.evaluate(hangTheSky).catch(() => {});
-  const flattened = await page
-    .evaluate(() => {
-      const boxes = () => document.body.querySelectorAll('*').length;
-      const before = boxes();
-      const rules = [
-        [/\b(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z?\b/g, (m, day) => `${day} 00:00`], // a timestamp shown raw
-        [/\b\d{1,2}:\d{2}(:\d{2})?(\s?[AP]M)?\b/gi, (m) => `00:00${/m$/i.test(m) ? ' PM' : ''}`],
-        [/\b\d+\s?[dhm](\s\d+\s?[hms]){1,3}\b/g, (m) => m.replace(/\d+/g, '00')],
-        // One wording for every short while: "just now", "1 minute ago" and "2 minutes ago" are the same screen a moment apart.
-        [/\b(\d+|an?)\s(seconds?|minutes?|mins?|hours?|hrs?)\s(ago|left)\b/gi, (m, n, unit, tail) => `0 minutes ${tail}`],
-        [/\bin\s(\d+|an?)\s(seconds?|minutes?|mins?|hours?|hrs?)\b/gi, 'in 0 minutes'],
-        [/\bjust now\b/gi, '0 minutes ago'],
-        [/\/r\/[0-9A-Z]{2,}/g, (m) => `/r/${'0'.repeat(m.length - 3)}`],
-        [/\blocalhost:\d{2,5}/g, 'localhost'], // the port this stack happens to run on
-      ];
-      const walker = document.createTreeWalker(document.body, 4);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!/\d|just now/i.test(node.nodeValue) || node.parentElement?.closest('script, style, [data-look="live"]')) continue;
-        let text = node.nodeValue;
-        for (const [pattern, to] of rules) text = text.replace(pattern, to);
-        if (text !== node.nodeValue) node.nodeValue = text;
-      }
-      // A <time> is a clock or a date by its own word, however its pieces are nested.
-      for (const el of document.body.querySelectorAll('time')) {
-        if (el.closest('[data-look="live"]')) continue;
-        // Text by text: writing the whole element would flatten a countdown's boxes into one line of words.
-        const pieces = document.createTreeWalker(el, 4);
-        for (let node = pieces.nextNode(); node; node = pieces.nextNode()) {
-          if (/\d/.test(node.nodeValue)) node.nodeValue = node.nodeValue.replace(/\d+/g, '00');
-        }
-      }
-      // A framework writes "5h 18m 21s" as several pieces of text in one element: read them as the one line they are.
-      for (const el of document.body.querySelectorAll('*')) {
-        if (el.childNodes.length < 2 || el.childElementCount > 0 || !/\d/.test(el.textContent) || el.closest('script, style, [data-look="live"]')) continue;
-        let text = el.textContent;
-        for (const [pattern, to] of rules) text = text.replace(pattern, to);
-        if (text !== el.textContent) el.textContent = text;
-      }
-      for (const input of document.querySelectorAll('input[type="datetime-local"], input[type="time"], input[type="date"]')) {
-        input.value = input.type === 'time' ? '00:00' : input.type === 'date' ? '2000-01-01' : '2000-01-01T00:00';
-      }
-      for (const input of document.querySelectorAll('input[type="text"], input:not([type]), input[type="url"]')) {
-        const value = input.value.replace(/\/r\/[0-9A-Z]{2,}/g, (m) => `/r/${'0'.repeat(m.length - 3)}`).replace(/\blocalhost:\d{2,5}/g, 'localhost');
-        if (value !== input.value) input.value = value;
-      }
-      return before - boxes();
-    })
-    .catch(() => 0);
-  // Only words may be rewritten. An element lost here is a piece of the design nobody compares any more.
-  if (flattened > 0) throw new Error(`the look check itself removed ${flattened} element${flattened === 1 ? '' : 's'} from the page while stilling its clocks`);
-}
-
-/**
  * One screen: the picture, and what was wrong with it. A picture is taken until two in a row are the
  * same, so a screen caught mid-change is not mistaken for a changed design; one that never holds
  * still is marked, and the compare step fails on it.
@@ -174,7 +115,9 @@ async function shoot(page, name, facts, missingPictures) {
     await still(page);
     return page.screenshot(options);
   };
+  await liftTheMouse(page);
   const { shot, steady } = await steadyShot(take, () => sleep(250));
+  await letGo(page);
   writeFileSync(path.join(OUT, file), shot);
   // An <img>, an SVG <image> and a CSS background alike: whatever was asked for and did not arrive as a picture.
   const broken = await missingPictures().catch((err) => [`the pictures could not be checked: ${String(err?.message ?? err).split('\n')[0].slice(0, 160)}`]);
@@ -233,6 +176,7 @@ const pg = createRequire(new URL('../../packages/db/package.json', import.meta.u
 const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
 const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
 await db.connect();
+await holdsStill(browser); // the camera first: a fault of its own would look like a changed design
 let seedFailures = [];
 try {
   const seeded = await seed({ browser, web: WEB, apiLog: API_LOG, db, tenant: TENANT, viewport: DEVICES.phone.viewport });

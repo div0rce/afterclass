@@ -130,6 +130,24 @@ extension Room {
         }
     }
 
+    /// Everything a picture of the board is made of.
+    struct Shot: Equatable {
+        /// Whose room, and which term's.
+        let room: String
+        let scene: Scene
+        let around: Around
+        let sky: Sky
+
+        init(_ home: Home, _ scene: Scene, _ around: Around) {
+            room = home.mine && home.keptOn == nil ? "" : "\(home.owner.handle) \(home.keptOn ?? "")"
+            (self.scene, self.around, sky) = (scene, around, home.sky)
+        }
+
+        /// The same room on the same floor of the same building. Only the sun or the moon has gone on a little, and
+        /// neither is in what is painted.
+        func painted(as other: Shot) -> Bool { room == other.room && scene == other.scene && around == other.around }
+    }
+
     /// The building round a room, painted. Where each sheet goes is in cells from the room's back corner.
     struct Surround {
         /// Friends' floors under the room, the nearest last: a warm window's light reaches a little over the edge of its storey.

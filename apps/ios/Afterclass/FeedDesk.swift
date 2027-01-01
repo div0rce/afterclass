@@ -91,9 +91,12 @@ final class FeedDesk: ObservableObject {
         let away = -read.timeIntervalSinceNow
         if away > 3600 { return await start() }
         guard away > 5 else { return }
-        let mine = turn
-        guard let news: ReelNews = try? await API.shared.get("/api/v1/feed?as=reel"), mine == turn else { return }
+        // Written down before the answer is here: a tab that says twice that it is up asks once.
+        let (mine, before) = (turn, read)
         read = .now
+        let news: ReelNews? = try? await API.shared.get("/api/v1/feed?as=reel")
+        guard mine == turn else { return }
+        guard let news else { return read = before }
         reel?.freshen(news)
     }
 
