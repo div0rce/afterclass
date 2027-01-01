@@ -415,6 +415,79 @@ button.pty-tap:active .pty-phone {
   justify-content: center;
 }
 
+/* A game: the whole phone. Nothing behind it can be scrolled or reached. */
+html:has(.pty-play) {
+  overflow: hidden;
+}
+
+html:has(.pty-play) :is(.ac-bar, .ac-tabs, .ac-foot) {
+  visibility: hidden;
+}
+
+.pty-play {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  box-sizing: border-box;
+  width: auto;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  overflow: hidden;
+  background: var(--night);
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+.pty-play-in {
+  position: relative;
+  height: 100%;
+  max-width: 480px;
+  max-height: 920px;
+  margin: auto;
+}
+
+.pty-menu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 9;
+  display: grid;
+  gap: 4px;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--deck-2);
+  cursor: pointer;
+}
+
+.pty-menu span {
+  width: 20px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--paper);
+}
+
+.pty-menu-keys,
+.pty-games {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+}
+
+.pty-menu-keys {
+  margin-top: 24px;
+}
+
+.pty-menu-keys .pty-key {
+  width: 100%;
+}
+
+.pty-ask .pty-code {
+  justify-content: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pty-seat[data-waving='true'] .pty-phone {
     animation: none;

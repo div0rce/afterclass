@@ -391,6 +391,37 @@ function SquirrelsCover() {
   );
 }
 
+// ---- PREGAME: two phones on one table, and a patty on its way from one to the other.
+
+function PartyCover() {
+  const phone = (x: number, y: number, turn: number, screen: string) => (
+    <g transform={`rotate(${turn} ${x + 62} ${y + 104})`}>
+      <rect x={x + 9} y={y + 9} width="124" height="208" rx="24" fill={INK} />
+      <rect x={x} y={y} width="124" height="208" rx="24" fill={INK} />
+      <rect x={x + 9} y={y + 9} width="106" height="190" rx="16" fill={screen} />
+    </g>
+  );
+  return (
+    <Poster field="#b9ff3d">
+      <circle cx="150" cy="262" r="176" fill="#a3ea26" />
+      {phone(6, 176, -12, '#ff6a2b')}
+      {phone(172, 152, 12, PAPER)}
+      <path d="M52 236L104 225M58 276L112 265M68 316L120 305" stroke={INK} strokeWidth="9" strokeLinecap="round" />
+      <ellipse cx="238" cy="260" rx="36" ry="38" fill="#fff" stroke={INK} strokeWidth="6" />
+      <g className="ac-p-throw">
+        <circle cx="150" cy="252" r="46" fill="#8a4a22" stroke={INK} strokeWidth="7" />
+        <path d="M118 236L166 284M134 220L183 268" stroke="#4d2510" strokeWidth="9" strokeLinecap="round" />
+      </g>
+      <text className="ac-art-display" x="22" y="72" fontSize="46" fill={INK} textLength="256" lengthAdjust="spacingAndGlyphs">
+        PREGAME
+      </text>
+      <text className="ac-art-display" x="23" y="106" fontSize="22" fill={INK}>
+        2 TO 12
+      </text>
+    </Poster>
+  );
+}
+
 // ---- A week that brings a game back: the season's covers, fanned like a hand of cards.
 
 function EncoreCover() {
@@ -592,6 +623,8 @@ export const COVERS: Readonly<Record<string, Cover>> = {
   // never the game on top, so it brings no stage.
   valentine: { color: ROOMS.valentine.color, ink: ROOMS.valentine.ink, Art: ValentineCover },
   squirrels: { color: '#5cb646', ink: INK, Art: SquirrelsCover },
+  // The party room (docs/PARTY.md): one cover for every game played in it.
+  party: { color: ROOMS.party.color, ink: ROOMS.party.ink, Art: PartyCover },
 };
 
 /** A game for later: a cover and a name. Not in the registry, so it has no week, no page and no date. */

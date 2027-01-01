@@ -51,6 +51,7 @@ import { paintedPhoto } from './painted-photo.mjs';
 import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
 import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
+import { walkParty } from './e2e-party.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
@@ -3048,48 +3049,8 @@ try {
     check('taking less off brings the answer back', (await deal()) === '10% off $27 or more', await deal());
     check('and the email with it', (await mailed()).includes('10% off $27 or more.'), await mailed());
     await shots(page, 'shop-deal');
-  // ---- A party room: opened on one phone, joined on another by its code, live on both (docs/PARTY.md) ------
-  const partyOpen = (await playerContext.request.get(`${WEB}/api/v1/party`)).status() !== 404;
-  if (!partyOpen) {
-    check('party rooms are on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"party":{"enabled":true}} on the API and the web app');
-  } else {
-    const seated = (p) => p.locator('.pty-seat:not([data-empty]):not([data-taken])').count();
-    await go(page, `${WEB}/party`);
-    check('the party page is one table, one main heading and two ways in', (await page.locator('.pty-table').count()) === 1 && (await page.locator('h1').count()) === 1 && (await page.getByRole('button', { name: 'Open a room' }).count()) === 1 && (await page.getByLabel('Room code').count()) === 1);
-    await shots(page, 'party');
-    await page.getByRole('button', { name: 'Open a room' }).click();
-    await page.waitForURL(/\/party\/[A-Z]{4}$/);
-    const roomCode = new URL(page.url()).pathname.split('/').pop();
-    await page.locator('.pty-qr').waitFor();
-    check('a new room shows its code, a QR to scan and its one player', (await page.locator('h1.pty-code').getAttribute('aria-label')) === `Room ${[...roomCode].join(' ')}` && (await page.locator('.pty-qr .ac-qr').count()) >= 1 && (await seated(page)) === 1, roomCode);
-    await shots(page, 'party-room');
-    // The second phone types the code. At the door it sees a count and no names but the host's.
-    await go(staff, `${WEB}/party`);
-    await staff.getByLabel('Room code').fill(roomCode.toLowerCase());
-    await staff.getByRole('button', { name: 'Sit down' }).click();
-    await staff.waitForURL(new RegExp(`/party/${roomCode}$`));
-    await staff.locator('.pty-seat[data-taken]').first().waitFor();
-    check('at the door a room is a count of face-down phones', (await staff.locator('.pty-seat[data-taken]').count()) === 1 && (await seated(staff)) === 0);
-    await shots(staff, 'party-door');
-    await staff.getByRole('button', { name: 'Sit down' }).click();
-    check('sitting down shows on the first phone without a reload', (await until(() => seated(page), (n) => n === 2)) === 2);
-    check('and both phones show the same two players', (await until(() => seated(staff), (n) => n === 2)) === 2 && (await text(page.locator('.pty-handle', { hasText: '@' }))) === `@${boss}`);
-    await shots(page, 'party-room-two');
-    // The code grows on a tap, for a phone held across the room.
-    await page.locator('.pty-qr').click();
-    await page.locator('dialog.pty-sheet[open]').waitFor();
-    await shots(page, 'party-code');
-    await page.locator('dialog.pty-sheet[open]').getByRole('button').click();
-    await staff.getByRole('button', { name: 'Leave' }).click();
-    await staff.waitForURL(/\/party$/);
-    check('leaving shows on the first phone without a reload', (await until(() => seated(page), (n) => n === 1)) === 1);
-    await page.getByRole('button', { name: 'Leave' }).click();
-    await page.waitForURL(/\/party$/);
-    check('a room everyone left is gone', (await playerContext.request.get(`${WEB}/api/v1/party/rooms/${roomCode}`)).status() === 404);
-    await go(page, `${WEB}/party/${roomCode}`);
-    await shots(page, 'party-gone');
-    check('and its old link says so, with a way back', (await page.locator('.pty-stage[data-state="shut"] a.pty-key').count()) === 1);
-  }
+  // ---- A party room and the game in it, on as many phones as it has players --------------------------------
+  await walkParty({ browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, page, playerContext, staff, boss, errors });
 
   // ---- Link previews: the card a message app shows for a shared link -----------------------------------
   // A signed-in player's / is the feed, which has a card of its own; a crawler carries no sign-in and gets the front door's.

@@ -43,6 +43,8 @@ const answer = (req, res) => {
     if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' });
     res.end('upstream unavailable');
   });
+  // A browser that hangs up is hung up on upstream too, as Caddy does: a live stream ends when its page is left.
+  res.on('close', () => proxied.destroy());
   req.pipe(proxied);
 };
 const server = TLS ? https.createServer(TLS, answer) : http.createServer(answer);

@@ -51,6 +51,7 @@ The games and the player-facing systems around them.
 - [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
 - [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
 - [PARTY.md](PARTY.md): Party Rooms (several phones join one room by its code)
+- [KITCHEN.md](KITCHEN.md): Order Up (the first party room game: one kitchen, every phone a station)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
 - [WORKSHOP.md](WORKSHOP.md): Workshop
