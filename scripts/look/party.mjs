@@ -24,7 +24,7 @@ function room(game, last = null, you = { host: true, playing: true }) {
   const at = (ms) => now + ms;
   const order = (id, dish) => ({ id, dish, at: at(-3_600_000), until: at(3_600_000) });
   const view = game && {
-    phase: 'cook', round: 2, endsAt: at(3_600_000), problem: 'fire', score: 450, served: 4, walkouts: 1, lightsUntil: 0, said: null, ...game,
+    phase: 'cook', round: 2, endsAt: at(119_000), problem: 'fire', score: 450, served: 4, walkouts: 1, lightsUntil: 0, said: null, ...game,
     you: game.you === null ? null : { ...YOU, ...game.you, orders: (game.you?.orders ?? []).map((dish, i) => order(i + 1, dish)) },
   };
   return { code: CODE, seq: now, now, you: { handle: 'lookactive', ...you }, members: MEMBERS, room: 12, games: [{ id: 'kitchen', minPlayers: 2, maxPlayers: 8 }], game: view ? { id: 'kitchen', n: 2, deadline: null, view } : null, last };

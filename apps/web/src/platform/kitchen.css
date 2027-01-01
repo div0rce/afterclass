@@ -79,8 +79,13 @@
   color: var(--room);
 }
 
+/* One width for every time, so it does not shake as its digits change. */
 .kt-clock {
   justify-self: end;
+  box-sizing: border-box;
+  width: 3.2em;
+  padding-right: 2px;
+  text-align: end;
 }
 
 .kt-walkouts {
