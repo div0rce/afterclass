@@ -33,20 +33,29 @@ async function house(owner: Player, name = 'Porch Light Society', tag = 'pls'): 
   return `crew:${row.id}`;
 }
 
-/** Play a made-up house to the end, reading the stored run to win or lose on purpose. */
-async function play(p: Player, win: boolean, where = MADE_UP): Promise<rules.ListRun> {
-  for (let tries = 0; tries < 60; tries++) {
-    let run = (await begin(p, where)).body;
-    while (run.result === null) {
-      const stored = (await prisma.houseRun.findUniqueOrThrow({ where: { id: run.id } })).run as unknown as rules.Run;
-      const ends = (c: number) => rules.pick(stored, c, world.clock.now)!;
-      const want = run.open.find((c) => (ends(c).result === 'caught') !== win) ?? run.open[0]!;
-      run = (await pick(p, run.id, run.spot, want)).body;
-      later(1000);
-    }
-    if ((run.result === 'in') === win) return run;
+/** The way to take so a spot goes the way the test wants, or null when its dice allow none. */
+const wayTo = (run: rules.Run, win: boolean, now: number): number | null => rules.openChoices(run).find((c) => (rules.pick(run, c, now)!.result === 'caught') !== win) ?? null;
+/** A run that can end that way. Not every throw of the dice can be won, and a try at a card is decided by the first run. */
+function dice(run: rules.Run, win: boolean, now: number): rules.Run {
+  for (let seed = 1; ; seed++) {
+    const fresh = rules.start({ seed, nerve: run.nerve, member: false, now });
+    let at = fresh;
+    for (let way = wayTo(at, win, now); at.result === null && way !== null; way = at.result === null ? wayTo(at, win, now) : null) at = rules.pick(at, way, now)!;
+    if (at.result === (win ? 'in' : 'caught')) return fresh;
   }
-  throw new Error('never ended that way');
+}
+
+/** Play a made-up house to the end in one run, won or lost on purpose. */
+async function play(p: Player, win: boolean, where = MADE_UP): Promise<rules.ListRun> {
+  let run = (await begin(p, where)).body;
+  const stored = async () => (await prisma.houseRun.findUniqueOrThrow({ where: { id: run.id } })).run as unknown as rules.Run;
+  const run0 = dice(await stored(), win, world.clock.now);
+  await prisma.houseRun.update({ where: { id: run.id }, data: { run: run0 as object } });
+  while (run.result === null) {
+    run = (await pick(p, run.id, run.spot, wayTo(await stored(), win, world.clock.now))).body;
+    later(1000);
+  }
+  return run;
 }
 
 beforeEach(async () => {
