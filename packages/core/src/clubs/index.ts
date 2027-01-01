@@ -141,6 +141,8 @@ export interface WhatsOnResponse {
   readonly race: HallRace | null;
   /** The club the reader can post for. */
   readonly post: { readonly slug: string; readonly name: string } | null;
+  /** The crew the reader is an officer of, and what is theirs to do about its mark and its door. */
+  readonly crew: ({ readonly slug: string; readonly name: string } & Pick<ClubStanding, 'kind' | 'asked' | 'door'>) | null;
 }
 
 // ---- Top played this week --------------------------------------------------------------------------
@@ -148,6 +150,12 @@ export interface WhatsOnResponse {
 /** The row shows once this many games have been played by this many different people each. */
 export const TOP_GAMES_MIN = 3;
 export const TOP_PLAYERS_MIN = 20;
+/** GET /api/v1/arcade/top */
+export interface TopPlayedResponse {
+  readonly games: readonly Played[];
+  /** What's on has a page to go to: the app reads it here, where the site reads its own switches. */
+  readonly whatsOn: boolean;
+}
 export interface Played {
   readonly id: string;
   readonly players: number;

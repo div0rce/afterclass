@@ -66,11 +66,11 @@ const inside = (pathname: string, href: string): boolean => pathname === href ||
 /** Whether a page is one of the arcade's own games: its tab stays lit in them, and their way back is the
  *  arcade (ways-back.ts). */
 export function arcadeHolds(pathname: string): boolean {
-  return ['/daily', '/rps', '/hunt', '/bracket', '/blackout', '/valentine', '/squirrels', '/list'].some((href) => inside(pathname, href));
+  return ['/daily', '/rps', '/hunt', '/bracket', '/blackout', '/valentine', '/squirrels', '/list', '/whats-on'].some((href) => inside(pathname, href));
 }
 
 /** Rooms reached from the You hub: every room the tab bar does not hold. */
-const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'policy', 'wrapped', 'passing', 'whats-on'];
+const HUB: readonly RoomKey[] = ['shop', 'scores', 'friends', 'locker', 'character', 'achievements', 'invite', 'plus', 'store', 'ambassadors', 'workshop', 'market', 'settings', 'admin', 'notifications', 'guilds', 'events', 'schools', 'terms', 'privacy', 'policy', 'wrapped', 'passing'];
 /** The You button stays lit in them. The bell lights itself, so the button leaves it alone. */
 export const AVATAR_YOU: readonly RoomKey[] = HUB.filter((k) => k !== 'notifications');
 

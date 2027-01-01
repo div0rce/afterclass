@@ -112,6 +112,9 @@ func arcadeChecks() {
     let page = try? JSONDecoder().decode(Arcade.self, from: answer)
     check("the arcade's answer is read, with what a cover leaves out", page?.shelf.count == 2 && page?.top?.when == nil && page?.shelf[1].url == nil)
     check("Quad is found wherever it stands", page?.quad == "https://quad.example")
+    let played = try? JSONDecoder().decode(TopPlayed.self, from: Data(#"{"games":[{"id":"rps","players":52},{"id":"button","players":41},{"id":"daily","players":24},{"id":"gone","players":20}],"whatsOn":true}"#.utf8))
+    let row = page.flatMap { played?.row(on: $0) } ?? []
+    check("the row of most played games is named and opened as the page over it does", row.map(\.id) == ["rps", "button", "daily"] && row.map(\.url) == ["https://rps.example", nil, "/daily"] && played?.whatsOn == true)
     var slot = SlotTurn()
     let before = slot.take(true)
     slot.up()

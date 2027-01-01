@@ -12,7 +12,7 @@ import { GAMES, campusOffers, getTenantBySlug, rejectName } from '@quad/config';
 import { arcadeGameEnabled, campusPartEnabled, type CampusPart } from '@quad/config/games';
 import { currentAcademicTerm } from '@quad/config';
 import { hallOf, hallsOf } from '@quad/config/halls';
-import type { ClubEventRow, ClubResult } from '@quad/db';
+import type { ClubEventRow, ClubResult, ClubRow } from '@quad/db';
 import type { Platform } from './platform.js';
 import { body, campusMidnight, cleanText, fail, isStaff, noStore, param, query, requireAccount, requireStaff, weekStart } from './http.js';
 import { emblemOf } from './guilds.js';
@@ -45,6 +45,14 @@ const view = (e: ClubEventRow, mine: ReadonlySet<string>, yours: boolean): rules
   going: e.going, mine: mine.has(e.id), yours,
 });
 
+const listOn = (tenantId: string): boolean => arcadeGameEnabled('list') && campusOffers(tenantId, 'list');
+
+/** A crew's mark, the one it asked for, and its door while it has one to work. */
+function mark(club: ClubRow, tenantId: string): { kind: 'crew' | rules.ClubKind; door: boolean | null; asked?: rules.ClubKind } {
+  const kind = rules.isClubKind(club.kind) ? club.kind : 'crew';
+  return { kind, door: kind === 'house' && listOn(tenantId) ? club.doorOpen : null, ...(rules.isClubKind(club.kindAsked) ? { asked: club.kindAsked } : {}) };
+}
+
 export type Clubs = ReturnType<typeof createClubs>;
 
 export function createClubs(platform: Platform) {
@@ -52,12 +60,11 @@ export function createClubs(platform: Platform) {
 
   /** What a crew's own page says about its mark. Undefined while both parts that use it are off. */
   async function standing(account: domain.Account, guildId: string, role: string | undefined): Promise<rules.ClubStanding | undefined> {
-    const list = arcadeGameEnabled('list') && campusOffers(account.tenantId, 'list');
-    if (!campusPartEnabled('clubs') && !list) return undefined;
+    if (!campusPartEnabled('clubs') && !listOn(account.tenantId)) return undefined;
     const club = await repo.clubs.club(guildId);
     if (!club) return undefined;
     const now = platform.now();
-    const kind = rules.isClubKind(club.kind) ? club.kind : 'crew';
+    const { kind, door, asked } = mark(club, account.tenantId);
     const mayAct = officer(role ?? null);
     const rows = campusPartEnabled('clubs') && kind !== 'crew' ? await repo.clubs.ofClub(guildId, new Date(now.getTime() - rules.ON_FOR_MS)) : [];
     const [mine, used] = await Promise.all([
@@ -65,8 +72,7 @@ export function createClubs(platform: Platform) {
       mayAct && kind !== 'crew' ? repo.clubs.inWeek(guildId, weekOf(now, campusZone(account.tenantId))) : 0,
     ]);
     return {
-      kind, officer: mayAct, door: list && kind === 'house' ? club.doorOpen : null,
-      ...(rules.isClubKind(club.kindAsked) && (mayAct || isStaff(account)) ? { asked: club.kindAsked } : {}),
+      kind, officer: mayAct, door, ...(asked && (mayAct || isStaff(account)) ? { asked } : {}),
       events: rows.map((r) => view(r, mine, mayAct)), today: contracts.localDay(now, campusZone(account.tenantId)), zone: campusZone(account.tenantId), left: Math.max(0, rules.EVENTS_A_WEEK - used),
     };
   }
@@ -129,6 +135,7 @@ export function createClubs(platform: Platform) {
     return {
       today, zone, days: on ? rules.byDay(rows.map((r) => view(r, mine, club?.id === r.guildId)), (at) => contracts.localDay(at, zone), today) : null,
       race: await race(account, now), post: club && club.kind !== 'crew' ? { slug: club.slug, name: club.name } : null,
+      crew: club ? { slug: club.slug, name: club.name, ...mark(club, tenantId) } : null,
     };
   }
 
@@ -269,7 +276,8 @@ export function makeClubRoutes(platform: Platform, clubs: Clubs): FastifyPluginA
       const named = typeof query(request)['campus'] === 'string' ? getTenantBySlug(query(request)['campus'] as string) : undefined;
       const tenantId = request.account?.tenantId ?? request.tenant?.id ?? (named?.status === 'active' ? named.id : undefined);
       noStore(reply);
-      return reply.send({ games: tenantId ? await clubs.top(tenantId) : [] });
+      const answer: rules.TopPlayedResponse = { games: tenantId ? await clubs.top(tenantId) : [], whatsOn: campusPartEnabled('clubs') || campusPartEnabled('halls') };
+      return reply.send(answer);
     });
 
     // ---- Staff ------------------------------------------------------------------------------------

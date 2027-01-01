@@ -2004,6 +2004,49 @@
       "deployed": null
     },
     {
+      "id": "houses-and-clubs",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for a game about talking past a house's door, a page of what clubs have on, a race between halls in the first week and a row of what the campus plays most. Each is a part an operator switches on by itself and all are off, so none costs anything until then. The first weeks read tries a player, houses whose officers open their door, events posted and answered, and halls that reach ten people.",
+      "evidence": [
+        {
+          "file": "docs/HOUSE.md",
+          "has": "The house is never sent the pick."
+        },
+        {
+          "file": "docs/CLUBS.md",
+          "has": "Nobody is ever listed."
+        },
+        {
+          "file": "docs/adr/0056-houses-clubs-and-the-hall-race.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-list.integration.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-clubs.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "list",
+          "whats-on",
+          "desk.clubs"
+        ],
+        "modules": [
+          "makeHouseRoutes",
+          "makeClubRoutes"
+        ],
+        "metadata": [
+          "(platform)/list/opengraph-image.tsx",
+          "(platform)/list/twitter-image.tsx",
+          "(platform)/whats-on/opengraph-image.tsx",
+          "(platform)/whats-on/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "head-to-head",
       "kind": "feature",
       "decision": "test",

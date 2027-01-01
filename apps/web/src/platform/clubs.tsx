@@ -195,6 +195,20 @@ export function WhatsOn({ open }: { readonly open: boolean }): ReactElement {
   const { report, dialog: reporting } = useReport();
   const [posting, setPosting] = useState(false);
   const on = loaded.data;
+  const day = (d: NonNullable<rules.WhatsOnResponse['days']>[number], all: rules.WhatsOnResponse): ReactElement => (
+    <section key={d.day} className="wo-day" aria-label={dayName(d.day, all.today)}>
+      <h2>{dayName(d.day, all.today)}</h2>
+      {d.events.length > 0 ? (
+        <ul className="wo-list">
+          {d.events.map((e) => (
+            <EventCard key={e.id} event={e} zone={all.zone} act={act} busy={busy} ask={ask} report={report} />
+          ))}
+        </ul>
+      ) : (
+        <p className="wo-empty">{(all.days?.length ?? 0) > 1 ? 'Nothing today.' : 'Nothing posted yet. Clubs put their events here.'}</p>
+      )}
+    </section>
+  );
   return (
     <div className="ac-room wo" style={roomStyle('whats-on')}>
       <title>What&apos;s on · Afterclass</title>
@@ -227,25 +241,12 @@ export function WhatsOn({ open }: { readonly open: boolean }): ReactElement {
         <Gate loading={player === undefined || on === undefined} error={loaded.error}>
           {on ? (
             <div className="wo-page" data-race={on.race ? '' : undefined}>
+              {on.days?.[0] ? day(on.days[0], on) : null}
               {on.race ? <Race race={on.race} today={on.today} act={act} busy={busy} /> : null}
-              {on.days ? (
-                <div className="wo-days">
-                  {on.days.map((d) => (
-                    <section key={d.day} className="wo-day" aria-label={dayName(d.day, on.today)}>
-                      <h2>{dayName(d.day, on.today)}</h2>
-                      {d.events.length > 0 ? (
-                        <ul className="wo-list">
-                          {d.events.map((e) => (
-                            <EventCard key={e.id} event={e} zone={on.zone} act={act} busy={busy} ask={ask} report={report} />
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="wo-empty">{on.days!.length > 1 ? 'Nothing today.' : 'Nothing posted yet. Clubs put their events here.'}</p>
-                      )}
-                    </section>
-                  ))}
-                </div>
-              ) : null}
+              <div className="wo-days">
+                {on.days?.slice(1).map((d) => day(d, on))}
+                {on.crew ? <YourCrew crew={on.crew} act={act} busy={busy} /> : null}
+              </div>
             </div>
           ) : null}
         </Gate>
@@ -260,6 +261,48 @@ export function WhatsOn({ open }: { readonly open: boolean }): ReactElement {
 
 // ---- On a crew's own page ---------------------------------------------------------------------------
 
+type Dialogs = { readonly act: Act; readonly busy: string | null };
+
+/** A crew's officers say it is a real club or house, and staff check. */
+function AskStaff({ slug, asked, act, busy }: Dialogs & { readonly slug: string; readonly asked?: rules.ClubKind | undefined }): ReactElement {
+  if (asked) return <p className="wo-small">Staff are checking you’re a real {asked}.</p>;
+  return (
+    <div className="wo-ask">
+      <p className="wo-small">Staff check first. Then you can post events.</p>
+      <div className="ac-actions">
+        {(['club', 'house'] as const).map((kind) => (
+          <button key={kind} type="button" className="ac-btn ac-btn--small" disabled={busy !== null} onClick={() => void act(`ask:${kind}`, 'POST', `/api/v1/clubs/${seg(slug)}/ask`, { kind }, 'Asked. Staff will check.')}>
+            We’re a {kind}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A house's own door in Not on the List. */
+function DoorSwitch({ slug, open, act, busy }: Dialogs & { readonly slug: string; readonly open: boolean }): ReactElement {
+  return (
+    <div className="wo-mine">
+      <p className="wo-small">{open ? 'Players can try your door in Not on the List.' : 'Let players try your door in Not on the List.'}</p>
+      <button type="button" role="switch" aria-checked={open} className="wo-key" disabled={busy !== null} onClick={() => void act('door', 'PUT', `/api/v1/clubs/${seg(slug)}/door`, { on: !open })}>
+        {open ? 'Shut the door' : 'Open the door'}
+      </button>
+    </div>
+  );
+}
+
+/** The reader's own crew on What's on: the iPhone app's crew page is its own, so its officers do both here too. */
+export function YourCrew({ crew, act, busy }: Dialogs & { readonly crew: NonNullable<rules.WhatsOnResponse['crew']> }): ReactElement | null {
+  if (crew.kind !== 'crew' && crew.door === null) return null;
+  return (
+    <section className="wo-crew" aria-label={crew.name}>
+      <h2>{crew.kind === 'crew' ? `Is ${crew.name} a real club or house?` : crew.name}</h2>
+      {crew.kind === 'crew' ? <AskStaff slug={crew.slug} asked={crew.asked} act={act} busy={busy} /> : <DoorSwitch slug={crew.slug} open={crew.door === true} act={act} busy={busy} />}
+    </section>
+  );
+}
+
 /** What a crew has on, and what its officers can do about it: ask to be checked, post, work the door. */
 export function ClubCorner({ slug, club, act, busy, ask, report, reload }: {
   readonly slug: string;
@@ -271,25 +314,11 @@ export function ClubCorner({ slug, club, act, busy, ask, report, reload }: {
   readonly reload: () => void;
 }): ReactElement | null {
   const [posting, setPosting] = useState(false);
-  const base = `/api/v1/clubs/${seg(slug)}`;
   if (club.kind === 'crew') {
     if (!club.officer) return null;
     return (
       <Section title="A real club or house?">
-        {club.asked ? (
-          <p className="wo-small">Staff are checking you’re a real {club.asked}.</p>
-        ) : (
-          <div className="wo-ask">
-            <p className="wo-small">Staff check first. Then you can post events.</p>
-            <div className="ac-actions">
-              {(['club', 'house'] as const).map((kind) => (
-                <button key={kind} type="button" className="ac-btn ac-btn--small" disabled={busy !== null} onClick={() => void act(`ask:${kind}`, 'POST', `${base}/ask`, { kind }, 'Asked. Staff will check.')}>
-                  We’re a {kind}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <AskStaff slug={slug} asked={club.asked} act={act} busy={busy} />
       </Section>
     );
   }
@@ -313,14 +342,7 @@ export function ClubCorner({ slug, club, act, busy, ask, report, reload }: {
       ) : (
         <p className="wo-empty">Nothing coming up.</p>
       )}
-      {club.officer && club.door !== null ? (
-        <div className="wo-mine">
-          <p className="wo-small">{club.door ? 'Players can try your door in Not on the List.' : 'Let players try your door in Not on the List.'}</p>
-          <button type="button" role="switch" aria-checked={club.door} className="wo-key" disabled={busy !== null} onClick={() => void act('door', 'PUT', `${base}/door`, { on: !club.door })}>
-            {club.door ? 'Shut the door' : 'Open the door'}
-          </button>
-        </div>
-      ) : null}
+      {club.officer && club.door !== null ? <DoorSwitch slug={slug} open={club.door} act={act} busy={busy} /> : null}
       {posting ? <PostEvent slug={slug} today={club.today} onClose={() => setPosting(false)} onPosted={reload} /> : null}
     </Section>
   );

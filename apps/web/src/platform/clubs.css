@@ -135,8 +135,13 @@
   gap: 32px;
 }
 
+.wo-days:empty {
+  display: none;
+}
+
 .wo-day {
   display: grid;
+  align-content: start;
   gap: 12px;
 }
 
@@ -335,6 +340,19 @@
   flex: 1 1 200px;
 }
 
+.wo-crew {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 20px;
+  background: #1b2146;
+}
+
+.wo-crew h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
 .wo-ask {
   display: grid;
   gap: 12px;
@@ -346,6 +364,12 @@
   }
 
   .wo-page[data-race] .wo-race {
-    order: 2;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+
+  .wo-page[data-race] .wo-days {
+    grid-column: 1;
   }
 }

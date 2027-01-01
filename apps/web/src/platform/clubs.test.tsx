@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { clubs as rules } from '@quad/core';
 import { PICTURE } from './club-art';
 import { dayName, goingLine, myRaceLine, raceLine, timeOf } from './club-words';
-import { ClubCorner, Race } from './clubs';
+import { ClubCorner, Race, YourCrew } from './clubs';
 
 const NY = 'America/New_York';
 const act = async (): Promise<boolean> => true;
@@ -77,6 +77,14 @@ describe('a crew’s own page', () => {
     expect(corner({ events: [event({ yours: true })] })).toContain('Take it down');
     expect(corner({ events: [event()] })).toContain('Today, 7:30 PM, The courtyard');
   });
+});
+
+it('gives an officer the same two on What’s on, where the iPhone app’s own crew page can’t', () => {
+  const yours = (crew: Parameters<typeof YourCrew>[0]['crew']): string => renderToStaticMarkup(<YourCrew crew={crew} act={act as never} busy={null} />);
+  expect(yours({ slug: 'look', name: 'Look Crew', kind: 'crew', door: null })).toContain('We’re a house');
+  expect(yours({ slug: 'look', name: 'Look Crew', kind: 'crew', door: null, asked: 'club' })).toContain('Staff are checking');
+  expect(yours({ slug: 'look', name: 'Look Crew', kind: 'house', door: false })).toContain('Open the door');
+  expect(yours({ slug: 'look', name: 'Look Crew', kind: 'club', door: null })).toBe('');
 });
 
 describe('the race', () => {

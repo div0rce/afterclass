@@ -23,7 +23,7 @@ export const PICTURE: Readonly<Record<clubs.Picture, { readonly label: string; r
     label: 'Food', color: '#ffd635',
     art: (
       <>
-        <path d="M22 50q4-32 38-32t38 32Z" fill="#e08a3a" {...line} />
+        <path d="M22 50q4-32 38-32q34 0 38 32Z" fill="#e08a3a" {...line} />
         <path d="M18 62q10 12 21 0q11 12 21 0q11 12 21 0q10 12 21 0V50H18Z" fill="#5cb646" {...line} />
         <rect x="20" y="64" width="80" height="13" fill="#7a3b2e" {...line} />
         <path d="M22 78H98q0 20-18 20H40q-18 0-18-20Z" fill="#e08a3a" {...line} />
@@ -47,7 +47,7 @@ export const PICTURE: Readonly<Record<clubs.Picture, { readonly label: string; r
       <>
         <rect x="44" y="12" width="32" height="54" rx="16" fill={PAPER} {...line} />
         <path d="M44 30H76M44 44H76" {...line} strokeWidth="4" />
-        <path d="M30 48q0 32 30 32t30-32M60 80V102M42 104H78" fill="none" {...line} strokeWidth="7" />
+        <path d="M30 48q0 32 30 32q30 0 30-32M60 80V102M42 104H78" fill="none" {...line} strokeWidth="7" />
       </>
     ),
   },

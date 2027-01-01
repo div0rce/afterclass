@@ -62,7 +62,7 @@ describe('the switches', () => {
     const { id } = (await post(ana)).body;
     turnOn();
     for (const res of [await on(ana), await ask(ana, 'house'), await post(ana), await going(ben, id, true), await call(world, ana, 'PUT', `/api/v1/clubs/${SLUG}/door`, { on: true }), await call(world, ana, 'PUT', '/api/v1/halls/count', { on: true })]) expect(res.status).toBe(404);
-    expect((await call(world, ana, 'GET', '/api/v1/arcade/top')).body).toEqual({ games: [] });
+    expect((await call(world, ana, 'GET', '/api/v1/arcade/top')).body).toEqual({ games: [], whatsOn: false });
     expect(await page(ana)).not.toHaveProperty('club');
     turnOn('clubs');
     expect((await on(ana)).body).toMatchObject({ race: null });
@@ -101,6 +101,17 @@ describe('the mark', () => {
     await call(world, ana, 'PUT', `/api/v1/clubs/${SLUG}/door`, { on: true });
     expect((await call(world, ana, 'PATCH', `/api/v1/guilds/${SLUG}`, { name: 'Night Chess' })).status).toBeLessThan(300);
     expect(await prisma.guild.findFirstOrThrow({ where: { tenantId: TENANT_ID } })).toMatchObject({ kind: 'crew', kindAsked: 'house', doorOpen: false });
+  });
+
+  it('is asked for and worked from What’s on too, by its officers alone', async () => {
+    await join(ben);
+    expect((await on(ana)).body.crew).toEqual({ slug: SLUG, name: 'Chess Night', kind: 'crew', door: null });
+    expect((await on(ben)).body.crew).toBeNull();
+    await ask(ana, 'house');
+    expect((await on(ana)).body.crew).toMatchObject({ kind: 'crew', asked: 'house' });
+    await decide(staff, 'house');
+    expect((await on(ana)).body.crew).toEqual({ slug: SLUG, name: 'Chess Night', kind: 'house', door: false });
+    expect((await call(world, null, 'GET', '/api/v1/arcade/top')).body).toMatchObject({ whatsOn: true });
   });
 
   it('opens a door only for a house, and only by its officers', async () => {

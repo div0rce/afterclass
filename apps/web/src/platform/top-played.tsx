@@ -23,7 +23,7 @@ const DAILY: Cover = {
 };
 
 export function TopPlayed({ urls }: { /** Where each game that can be played now is. */ readonly urls: Readonly<Record<string, string>> }): ReactElement | null {
-  const { data } = useApi<{ games: readonly clubs.Played[] }>('/api/v1/arcade/top');
+  const { data } = useApi<clubs.TopPlayedResponse>('/api/v1/arcade/top');
   const games = (data?.games ?? []).flatMap((g) => {
     const cover = g.id === 'daily' ? DAILY : coverOf(g.id);
     const name = getGame(g.id)?.name;

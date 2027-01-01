@@ -11,7 +11,8 @@ import { daily, platform, room } from '@quad/core';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 import { COVERS, ENCORE, LATER } from './covers';
-import { DailyBandScene } from './daily-art';
+import { WhatsOnArt } from './club-art';
+import { DailyBandScene, DailyScene } from './daily-art';
 import { BEAT, MOVES, TAG, drawing, type Drawn, type Key, type Letters, type Options } from './drawing';
 import * as art from './feed-art';
 import { CabinetScene } from './first-art';
@@ -52,6 +53,8 @@ const SOURCES: Readonly<Record<string, Source>> = {
   ...Object.fromEntries(covers.flatMap(([id, c]) => (c.Stage ? [[`stage.${id}`, { art: <c.Stage />, ...outlined }]] : []))),
   ...Object.fromEntries(covers.flatMap(([id, c]) => (c.Wordmark ? [[`wordmark.${id}`, { art: <c.Wordmark /> }]] : []))),
   'daily.band': { art: <DailyBandScene /> },
+  'daily.scene': { art: <DailyScene /> },
+  'whats-on': { art: <WhatsOnArt /> },
 
   ...Object.fromEntries([1, 2, 3].flatMap((n) => [
     [`finished.${n}`, { art: <art.FinishedScene people={people(n)} count={MANY} />, tags: ['+more'] }],
