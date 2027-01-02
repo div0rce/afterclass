@@ -55,7 +55,7 @@ describe('every page with a round', () => {
   const locked = pages.filter((page) => /\buseInPlay\(/.test(page.text) && page.name !== 'in-play.tsx');
 
   it('is one of the games we know of', () => {
-    expect(locked.map((page) => page.name).sort()).toEqual(['bus.tsx', 'daily.tsx', 'deadline-game.tsx', 'exam.tsx', 'ground.tsx', 'house.tsx', 'party.tsx', 'rps.tsx', 'squirrels.tsx', 'valentine-ride.tsx']);
+    expect(locked.map((page) => page.name).sort()).toEqual(['bus.tsx', 'daily.tsx', 'deadline-game.tsx', 'exam.tsx', 'ground.tsx', 'house.tsx', 'party.tsx', 'rps.tsx', 'sandwich.tsx', 'squirrels.tsx', 'valentine-ride.tsx']);
   });
 
   it('shows a way out of it: a quit key, or a key of its own marked as one', () => {

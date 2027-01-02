@@ -100,7 +100,8 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
   const phase: RunPhase = d?.phase ?? 'idle';
   const running = phase === 'playing';
   const live = lesson !== null || running || phase === 'sending' || phase === 'over';
-  useInPlay(lesson !== null || running || phase === 'dealing' || phase === 'sending');
+  // In the first play the browser's back does what its Skip does.
+  useInPlay(lesson !== null || running || phase === 'dealing' || phase === 'sending', () => lessonRef.current && unteach());
 
   // A game being played is the one thing on the glass: whichever run that is, this is its state now.
   const act = (nums: readonly number[]): boolean => (lessonRef.current ?? soloRef.current)?.act(nums) ?? false;

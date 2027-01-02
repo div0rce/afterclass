@@ -269,6 +269,7 @@ private struct SandwichSurface: UIViewRepresentable {
 
 struct SandwichScreen: View {
     static let path = "/sandwich"
+    private static let table = "/sandwich#table"
 
     @StateObject private var game = SandwichGame()
     @EnvironmentObject private var router: Router
@@ -296,9 +297,13 @@ struct SandwichScreen: View {
         .onChange(of: leaving) { _, asking in game.hold("asking", asking) }
         .onChange(of: game.live) { _, live in
             if !live { leaving = false }
-            router.bare(Self.path, on: router.tab, live)
+            router.bare(Self.table, on: router.tab, live)
         }
-        .onDisappear { router.clear(Self.path) }
+        // The counter is the whole glass until its result is put away, which is longer than a run is in play.
+        .onAppear { router.bare(Self.table, on: router.tab, game.live) }
+        .onDisappear { router.clear(Self.table) }
+        // Left by its own quit alone while a run or the first play is on (docs/IOS.md §1a).
+        .inPlay(game.inPlay, as: Self.path)
         #if DEBUG
         .task(id: game.mode) { await rehearse() }
         #endif
@@ -451,10 +456,7 @@ struct SandwichScreen: View {
         .background(Look.night.ignoresSafeArea())
         .background(SwipeBack(on: false))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .alert("Quit this run?", isPresented: $leaving) {
-            Button("Keep playing", role: .cancel) {}
-            Button("Quit", role: .destructive) { game.leave() }
-        } message: { Text("This run is not scored.") }
+        .quitAsk($leaving, cost: "This run is not scored.") { game.leave() }
     }
 
     private func top(_ hud: SandwichHud) -> some View {

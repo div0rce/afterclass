@@ -195,6 +195,22 @@ export async function walkSandwich(t) {
     const next = sw.beaten(run.state) ? 'Next cook' : 'Again';
     await deal(page, page.getByRole('button', { name: next, exact: true }), { roll: 0.5 });
     check('the next run is one press away', (await page.locator('.fat-over').count()) === 0);
+    // The one way out of a run asks first, says what it costs, and holds the clock while it asks (docs/FRONTEND.md §9h).
+    const ask = page.locator('dialog[data-quit-ask]');
+    const clock = () => text(page.locator('.fat-clock'));
+    await pass(page, 1000);
+    await page.locator('[data-quit]').click();
+    await ask.waitFor();
+    const stood = await clock();
+    await pass(page, 3000);
+    check('quitting asks first, says what it costs, and no time passes while it does', (await text(ask)).includes('This run is not scored.') && (await clock()) === stood, `${await text(ask)} ${stood} ${await clock()}`);
+    await ask.locator('[data-quit-no]').click();
+    await pass(page, 3000);
+    check('"Keep playing" goes on with the same run', (await ask.count()) === 0 && Number(/\d+/.exec(await clock())?.[0]) < Number(/\d+/.exec(stood)?.[0]), `${stood} then ${await clock()}`);
+    await page.locator('[data-quit]').click();
+    await ask.locator('[data-quit-yes]').click();
+    await page.getByRole('button', PLAY).waitFor();
+    check('and "Quit" leaves it for the lobby', (await page.locator('.fat-clock').count()) === 0);
     await context.close();
   }
 
