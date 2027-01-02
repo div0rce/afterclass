@@ -696,15 +696,15 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
     // An account back for one thing has no way to go: no line of steps for it.
     const along = missing && missing.length < 2 ? undefined : { at: (missing ? 0 : 2) + index, of: (missing ? 0 : 2) + steps.length };
     const card = who.card;
-    // On the bus the seat is kept warm until they have made somebody; in their room it is them.
+    // Alone in their room it is them. Wherever there are four, the fourth is always the same friend.
     const seat = { look: card.look };
-    const aboard = who.characterMade ? seat : { look: FOURTH };
+    const aboard = { look: FOURTH };
 
     if (done) {
       return {
         screen: 'in',
         title: `You're in, @${card.handle}.`,
-        scene: { place: 'room', seat, pieces: PIECE_KEYS, round: true, party: true },
+        scene: { place: 'room', seat: aboard, pieces: PIECE_KEYS, round: true, party: true },
         body: <InStep player={who} granted={done.granted} onGo={() => leave(done)} />,
       };
     }

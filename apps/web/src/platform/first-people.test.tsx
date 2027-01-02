@@ -22,11 +22,11 @@ describe('the four on the bus', () => {
     const [brunette, boy, guy] = FRIENDS.map(said);
     expect(brunette).toMatchObject({ hair: 'Long waves', hairColor: 'Chestnut', hat: 'None', beard: 'None' });
     expect(boy).toMatchObject({ hair: 'Messy', hairColor: 'Light brown', eyeColor: 'Blue', hat: 'None' });
-    expect(guy).toMatchObject({ hair: 'Curls', hairColor: 'Soft black', skin: 'Tone 15', hat: 'None' });
+    expect(guy).toMatchObject({ hair: 'Short locs', skin: 'Tone 22', beard: 'Goatee', hat: 'Headphones', hatColor: 'Red', top: 'Hoodie', topColor: 'Red' });
     expect(said(FOURTH)).toMatchObject({ hair: 'Long with a fringe', hairColor: 'Black', hat: 'None', beard: 'None' });
   });
 
-  it('are four different people, and none of them one a player can be given', () => {
+  it('are four different people, none of them a starting person as they stand', () => {
     const faces = [...FRIENDS, FOURTH];
     expect(new Set(faces).size).toBe(4);
     for (const face of faces) expect(character.STARTERS).not.toContain(face);

@@ -161,16 +161,12 @@ extension Start {
             switch screen {
             case .wait, .welcome, .email: return .open
             case .code: return .nobody
+            // Alone in their room it is the player. Wherever there are four, the fourth is always the same friend.
+            case .room: return account?.card?.look.map { .taken(look: $0) } ?? .nobody
             case .name:
-                return typed.isEmpty ? .nobody : aboard
-            default: return place == .bus ? aboard : account?.card?.look.map { .taken(look: $0) } ?? .nobody
+                return typed.isEmpty ? .nobody : .taken(look: Firsts.rules.book.fourth)
+            default: return .taken(look: Firsts.rules.book.fourth)
             }
-        }
-
-        /// Who has the seat on the bus: the player as they made themselves, and the fourth friend until they have.
-        private var aboard: FirstScene.Seat {
-            if account?.characterMade == true, let look = account?.card?.look { return .taken(look: look) }
-            return .taken(look: Firsts.rules.book.fourth)
         }
 
         /// The name on the sticker by the seat.
