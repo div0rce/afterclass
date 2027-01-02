@@ -10,10 +10,10 @@ struct ShopRow: View {
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var session: Session
 
-    private var open: [Counter] {
+    private var open: [ShopCounter] {
         var market = false
         if case .player(let account) = session.who { market = account.market == true }
-        return Counter.open(market: market, here: here)
+        return ShopCounter.open(market: market, here: here)
     }
 
     var body: some View {
@@ -31,7 +31,7 @@ struct ShopRow: View {
         .accessibilityLabel("The shop's counters")
     }
 
-    private func key(_ counter: Counter) -> some View {
+    private func key(_ counter: ShopCounter) -> some View {
         let room = Art.room(counter.room)
         let on = counter.room == here
         return Button { if !on { router.along(to: counter.path) } } label: {

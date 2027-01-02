@@ -104,6 +104,8 @@ const states = [
 const friend = made['/room/[handle]']?.[0];
 const ROOMS = {
   'room-pieces': ['/room', 'pieces'], 'room-paint': ['/room', 'paint'], 'room-door': ['/room', 'door'], 'room-hold': ['/room', 'hold'], 'room-back': ['/room', 'back'],
+  // What opens the rest of Afterclass from it (docs/ROOM.md §13).
+  ...Object.fromEntries(['here', 'laptop', 'board', 'window', 'you'].map((pose) => [`room-${pose}`, ['/room', pose]])),
   ...(friend ? { 'room-friend': [`/room/${friend}`] } : {}),
 };
 const all = [...shots.map((shot) => ({ ...shot, as: session })), ...states];

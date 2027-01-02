@@ -58,6 +58,7 @@ struct Door: Identifiable, Equatable {
     static let all: [Door] = [
         Door(id: "shop", place: .laptop, room: "shop", label: "Shop", path: "/shop"),
         Door(id: "daily", place: .laptop, room: "daily", label: "Daily", path: "/daily"),
+        Door(id: "rps", place: .laptop, room: "rps", label: "RPS", path: "/rps"),
         Door(id: "notifications", place: .laptop, room: "notifications", label: "Mail", path: "/notifications"),
         Door(id: "crews", place: .board, room: "guilds", label: "Crews", path: "/guilds"),
         Door(id: "events", place: .board, room: "events", label: "Events", path: "/events"),

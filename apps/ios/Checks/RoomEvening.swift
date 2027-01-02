@@ -220,6 +220,9 @@ func evening(_ told: [String: Any]) async {
         play.pick("lamp")
         check("with a piece in hand the things are only things", play.scene(person: nil, icons: [:])?.things?.busy == true)
         play.reset()
+        play.pick("gone")
+        check("a piece that is picked and gone keeps no door shut", play.scene(person: nil, icons: [:])?.things?.busy == false)
+        play.reset()
         play.toggle(.here)
         check("everything there is, is in one list, each page once", play.row == .here && Door.list(play.on).count == Set(Door.all.map(\.path)).count - 1)
     }

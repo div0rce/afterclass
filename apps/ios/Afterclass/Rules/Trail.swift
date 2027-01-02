@@ -36,7 +36,7 @@ extension [Page] {
         } else {
             while trail.last?.passing == true { trail.removeLast() }
             // From one counter of the shop on a page of the site to one drawn in Swift: the same walk along the same row.
-            if Counter.stands(at: screen.path), let top = trail.last, top.web != nil, Counter.stands(at: top.path) { trail.removeLast() }
+            if ShopCounter.stands(at: screen.path), let top = trail.last, top.web != nil, ShopCounter.stands(at: top.path) { trail.removeLast() }
         }
         return trail + [screen]
     }
@@ -45,7 +45,7 @@ extension [Page] {
     /// the shop and not through every counter they looked at.
     func along(to next: Page) -> [Page] {
         var trail = self
-        while let top = trail.last, Counter.stands(at: top.path) { trail.removeLast() }
+        while let top = trail.last, ShopCounter.stands(at: top.path) { trail.removeLast() }
         return trail + [next]
     }
 

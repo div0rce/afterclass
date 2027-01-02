@@ -84,7 +84,7 @@ func shopChecks() {
         check("\"/shop#\(one.spot)\" opens on what it opens on the site", Store.asked(one.spot, items) == one.aisle.map { Store.Asked(aisle: $0, item: one.item) })
     }
     check("no address asks for nothing", Store.asked(nil, items) == nil)
-    check("the counters that stand are the site's", site.counters.allSatisfy { Counter.open(market: $0.market, here: $0.here).map(\.id) == $0.ids })
+    check("the counters that stand are the site's", site.counters.allSatisfy { ShopCounter.open(market: $0.market, here: $0.here).map(\.id) == $0.ids })
     check("what is leaving stands under the window", Store.leaving(items).map(\.id) == site.leaving)
     for one in site.things {
         func hung(_ tag: PriceTag, _ asked: Answers.Hung) -> Bool { tag.text == asked.text && tag.tone.rawValue == asked.tone }

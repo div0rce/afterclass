@@ -22,6 +22,7 @@ export interface RoomDoor {
 export const ROOM_DOORS: readonly RoomDoor[] = [
   { id: 'shop', href: '/shop', label: 'Shop', place: 'laptop', room: 'shop' },
   { id: 'daily', href: '/daily', label: 'Daily', place: 'laptop', room: 'daily' },
+  { id: 'rps', href: '/rps', label: 'RPS', place: 'laptop', room: 'rps' },
   { id: 'notifications', href: '/notifications', label: 'Mail', place: 'laptop', room: 'notifications' },
   { id: 'crews', href: '/guilds', label: 'Crews', place: 'board', room: 'guilds' },
   { id: 'events', href: '/events', label: 'Events', place: 'board', room: 'events' },

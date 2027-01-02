@@ -1650,14 +1650,15 @@ try {
   check('Move, behind the laptop, takes the desk in hand', (await piece(page, DESK).getAttribute('aria-pressed')) === 'true' && (await keysOf(DESK)) === 'Turn, Put away, Lock', await keysOf(DESK));
   await key(DESK, 'Put away').click();
   await until(standing, (n) => n === 3);
-  check('with the desk put away the laptop is on the floor, and still opens', (await page.locator('.rm-me[data-place="laptop"]').count()) === 1);
+  check('with the desk put away the laptop is on the floor, and still opens', (await until(() => page.locator('.rm-me[data-place="laptop"]').count(), (n) => n === 1)) === 1);
   await page.getByRole('button', { name: 'Empty tile, column 8, row 4' }).click();
   await page.locator('.rm-tile[data-aimed]').waitFor();
   await page.getByRole('button', { name: `Place ${DESK}` }).click();
   const edge = await until(() => at('fur_dorm_desk'), Boolean);
   check('a tile tapped first takes the piece picked for it, the rightmost column too', edge?.x === 6 && edge.y === 3, JSON.stringify(edge));
   await key(DESK, 'Lock').click();
-  await page.getByRole('button', { name: 'Empty tile, column 4, row 5' }).click();
+  // Not a tile the player's own figure stands before: a tap there is a tap on them.
+  await page.getByRole('button', { name: 'Empty tile, column 1, row 5' }).click();
   await page.getByRole('button', { name: `Place ${FERN}` }).click();
   check('the next piece lands with its middle on the tile tapped', (await until(() => at('fur_fern'), Boolean))?.y === 4);
   await key(FERN, 'Lock').click();
@@ -1839,7 +1840,7 @@ try {
       await go(page, `${WEB}/room`);
       await page.locator('.rm-view').waitFor();
     };
-    const wanted = { laptop: ['/shop', '/daily', '/notifications'], board: ['/guilds', '/events', '/hunt', '/drops'], window: ['/friends', '/passing', '/invite'], you: ['/locker', '/character', '/achievements', '/scores', '/wrapped'] };
+    const wanted = { laptop: ['/shop', '/daily', '/rps', '/notifications'], board: ['/guilds', '/events', '/hunt', '/drops'], window: ['/friends', '/passing', '/invite'], you: ['/locker', '/character', '/achievements', '/scores', '/wrapped'] };
     for (const [place, hrefs] of Object.entries(wanted)) {
       await thing(place).click();
       await row.waitFor();
@@ -1875,8 +1876,6 @@ try {
     await inRoom();
     const says = await thing('laptop').getAttribute('aria-label');
     check('the laptop wears the unread count the server has, or none', unread > 0 ? says.includes(`${unread} unread`) : !says.includes('unread'), `${unread}: ${says}`);
-    // The street, from across it.
-    check('the bus stop on the street leads to the arcade', (await page.locator('a.rp-street[data-place="stop"]').getAttribute('href')) === '/arcade');
   }
 
   // Where you live (docs/ROOM.md §2b): asked for once, picked from the campus's halls, and the building becomes it.
@@ -1901,6 +1900,9 @@ try {
   check('a hall is picked, and it is kept', housed.own?.hall === 'tinsley' && housed.hall?.name === 'Tinsley Hall', JSON.stringify(housed.own?.hall));
   await until(async () => (await page.locator('.hs-ground[data-drawn]').count()) === 1 && (await block()), (sum) => sum !== false && sum !== madeUp);
   check('and the building round the room is drawn as that hall', (await block()) !== madeUp);
+  // The hall has a block, and its street has the two doors of the street (§13).
+  const street = (place) => page.locator(`a.rp-street[data-place="${place}"]`).getAttribute('href');
+  check('the bus stop on the street leads to the arcade, and the campus board to what is on', (await street('stop')) === '/arcade' && (await street('post')) === '/whats-on');
   await go(page, `${WEB}/room`);
   await page.locator('.hs-ground[data-drawn]').waitFor({ state: 'attached' });
   check('it is not asked for again', (await page.getByRole('button', { name: 'Where do you live?' }).count()) === 0);

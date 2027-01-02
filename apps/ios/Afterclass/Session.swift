@@ -9,7 +9,7 @@ struct Account: Decodable, Equatable {
     let card: Card?
     let tickets: Int?
     let unread: Int?
-    /// There only while players can sell to each other: one of the shop's counters (`Counter`).
+    /// There only while players can sell to each other: one of the shop's counters (`ShopCounter`).
     var market: Bool?
     var role: String?
     /// False until they make their own character; the site then asks them to.

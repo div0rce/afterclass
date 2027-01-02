@@ -6,6 +6,7 @@ import { room as rules } from '@quad/core';
 import { rides } from './motion';
 import { ROOM_DOORS, LAPTOP_ON, PLACES, doorsAt, doorsOpen, type PlaceId } from './room-doors';
 import { DoorList, Flyers, PlaceStrip, SLOTS, saysOf, type PlacesProps } from './room-places';
+import { handFull } from './room';
 import { Scene } from './room-scene';
 import { homeWindow } from './world/draw';
 import { PLAIN_HALL } from './world/plain';
@@ -23,7 +24,7 @@ describe('the things in your room', () => {
   it('are the laptop, the corkboard, the window and you, each a button that says what it opens', () => {
     const html = renderToStaticMarkup(<Scene view={room()} places={places()} />);
     expect(things(html)).toEqual(INSIDE);
-    expect(html).toContain('aria-label="Laptop: Shop, Daily, Mail, 3 unread"');
+    expect(html).toContain('aria-label="Laptop: Shop, Daily, RPS, Mail, 3 unread"');
     expect(html).toContain('aria-label="Window: Friends, Passing, Invite, Shared room, 1 friend request"');
   });
 
@@ -118,5 +119,12 @@ describe('a friend on a floor under yours', () => {
       expect(door(lit)).toContain(`aria-label="@ana&#x27;s room, floor 1 under yours${lit ? ', played today' : ''}"`);
       expect(door(lit).includes('data-lit')).toBe(lit);
     }
+  });
+
+  it('opens again when the piece in hand has been put away', () => {
+    const standing = [{ itemId: 'fur_fern' }];
+    expect(handFull(standing, 'fur_fern')).toBe(true);
+    expect(handFull([], 'fur_fern')).toBe(false); // tapped on its way out: picked, and not there
+    expect(handFull(standing, null)).toBe(false);
   });
 });

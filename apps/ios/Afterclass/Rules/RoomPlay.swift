@@ -302,6 +302,9 @@ extension Room {
 
         /// The things here open the rest of Afterclass: in the player's own room as it is now.
         var opens: Bool { view?.own != nil && view?.keptOn == nil }
+        /// A piece that stands here is in hand, or one is being tried. Tapped while it was being put away a piece is
+        /// picked and gone, and a hand with nothing in it keeps no door shut.
+        var full: Bool { trial != nil || inHand.map { id in view?.standing(id) != nil } == true }
         /// The doors that stand on this campus.
         var on: Set<Door.Switch> { view?.own?.doors?.on ?? [] }
         /// What waits behind the things.
@@ -324,7 +327,7 @@ extension Room {
             scene.target = row == .pieces ? target : nil
             scene.see = view.layout.loft && (under || Room.looksUnder(view.layout, scene.standing, picked: inHand, target: scene.target))
             scene.lit = view.mine && (inHand != nil || trial != nil || row == .paint)
-            if opens { scene.things = Things(flyers: Door.at(.board, on).compactMap(flyer), lit: openPlace, busy: inHand != nil || trial != nil) }
+            if opens { scene.things = Things(flyers: Door.at(.board, on).compactMap(flyer), lit: openPlace, busy: full) }
             if let stampOf, let i = view.stamps.firstIndex(where: { $0.by.handle == stampOf }), i < scene.stamps.count { scene.stamps[i].picked = true }
             return scene
         }

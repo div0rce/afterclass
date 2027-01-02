@@ -244,11 +244,11 @@ export function Motion(): ReactElement | null {
   const riding = ride?.phase === 'in';
   useEffect(() => {
     if (!riding) return undefined;
-    const hurry = (): void => {
+    const skip = (): void => {
       if (state.ride?.phase === 'in') set({ ride: { ...state.ride, phase: 'out' }, going: null });
     };
-    document.addEventListener('pointerdown', hurry);
-    return () => document.removeEventListener('pointerdown', hurry);
+    document.addEventListener('pointerdown', skip);
+    return () => document.removeEventListener('pointerdown', skip);
   }, [riding]);
 
   if (!ride) return null;

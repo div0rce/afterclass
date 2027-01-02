@@ -42,6 +42,9 @@ export function trayOf(view: Pick<rules.RoomView, 'items' | 'standing'>): rules.
   return view.items.filter((i) => order.includes(i.kind) && !standing.has(i.id)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 }
 
+/** Whether the piece picked is one that stands here. Tapped while it was being put away, it is picked and gone, and a hand with nothing in it keeps no door shut (§13). */
+export const handFull = (standing: readonly { readonly itemId: string }[], picked: string | null): boolean => picked !== null && standing.some((s) => s.itemId === picked);
+
 /**
  * The line over the keys when nothing is picked, or '' when there is nothing a player needs told. The
  * room explains itself; a line is for what the drawing cannot say.
@@ -595,7 +598,7 @@ export function RoomPage({ handle, name, want }: { readonly handle?: string; rea
             setPlace(at);
             setStrip('place');
           },
-          busy: inHand !== null || trial !== null,
+          busy: trial !== null || handFull(view.standing, inHand),
         }
       : undefined;
 

@@ -280,7 +280,7 @@ Your own room is the way into the rest of Afterclass (ADR-0058). Nothing is adde
 
 | Thing | What is behind it |
 | --- | --- |
-| The laptop, on the dorm desk | Shop, Daily, Mail. Wears the count of unread mail |
+| The laptop, on the dorm desk | Shop, Daily, RPS, Mail. Wears the count of unread mail |
 | The corkboard | Crews, Events, The Hunt, What's on, Drops, and the pins it holds. Each door is a flyer on it, in the places no pin has |
 | The window | Friends, Passing, Invite, the shared room. Wears the count of friend requests |
 | You | Locker, Character, Badges, Scores, Wrapped |
@@ -294,7 +294,7 @@ Your own room is the way into the rest of Afterclass (ADR-0058). Nothing is adde
 - **No dead doors.** What's on and the shared room stand only where the server says they are on (`own.doors`).
 - **Counts are stored numbers:** unread mail from the account, friend requests from `own.doors.requests`. Nothing else is counted.
 - **Found by looking.** Every few seconds one of them catches the light, in turn. Not with less motion.
-- **"What's here"**, the list key at the side, is every door by name. A screen reader gets the same from each thing's own label ("Laptop: Shop, Daily, Mail, 3 unread").
+- **"What's here"**, the list key at the side, is every door by name. A screen reader gets the same from each thing's own label ("Laptop: Shop, Daily, RPS, Mail, 3 unread").
 - A friend's room, a kept room and a room drawn over another open nothing.
 
 The budget is a second and a half from the tap on a door to its page standing, on a phone-sized window in the browser suite.

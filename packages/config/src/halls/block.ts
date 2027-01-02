@@ -19,7 +19,7 @@ export function bodyOf(look: hall.HallLook): Body {
   const used = look.wings.map((w) => ({ ...w, ...nameOf(look, w), floors: Math.max(1, w.floors ?? look.floors + (w.rise ?? 0)), cap: look.roof }));
   return {
     skins: look.skins,
-    wings: used.map(({ rise: _, ...w }) => w),
+    wings: used.map(({ rise, ...w }) => (void rise, w)),
     ...(look.features ? { features: look.features } : {}),
     ...(look.blocks ? { blocks: look.blocks.map((b) => (b.each !== undefined ? { ...b, to: b.to ?? look.floors } : b)) } : {}),
   };

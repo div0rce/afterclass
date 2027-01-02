@@ -220,6 +220,7 @@ export function withAround(look: HallLook): HallLook {
 
 /** A hall without its block: all a small picture of it needs. */
 export function alone(look: HallLook): HallLook {
-  const { around: _, ...own } = look;
+  const { around, ...own } = look;
+  void around;
   return own;
 }
