@@ -114,11 +114,12 @@ struct WebStand: View {
     @EnvironmentObject private var session: Session
 
     private var showing: Bool { browser.ready && !browser.lost }
-    /// The tab bar steps aside for a page that wants the whole screen or has no bar. While a page is on its way or
-    /// lost the bar stays, so there is always somewhere to go and it never comes and goes as the app opens.
+    /// The tab bar steps aside for a page that wants the whole screen or has no bar, and for a round in play. While
+    /// a page is on its way or lost the bar stays, so there is always somewhere to go and it never comes and goes
+    /// as the app opens.
     private var bare: Bool {
         if browser.lost { return false }
-        return browser.ready && (!browser.tabs || browser.bleed)
+        return browser.ready && (!browser.tabs || browser.bleed || browser.inPlay)
     }
 
     var body: some View {
@@ -148,6 +149,11 @@ struct WebStand: View {
         // came up with it, dropped it a moment later, and the page jumped.
         .onAppear { router.bare(browser, bare) }
         .onChange(of: bare) { _, now in router.bare(browser, now) }
+        // The router knows a round is on, so a reminder's tap does not pull the player out of it. Said on every
+        // appearing, like the bar: a page a Swift screen stood over is back without having changed.
+        .onAppear { router.play(browser, browser.inPlay) }
+        .onChange(of: browser.inPlay) { _, now in router.play(browser, now) }
+        .onDisappear { router.play(browser, false) }
         .onChange(of: browser.ready || browser.lost, initial: true) { _, there in
             if there { router.arrived(browser.tab) }
         }

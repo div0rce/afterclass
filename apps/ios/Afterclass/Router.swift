@@ -30,6 +30,8 @@ final class Router: ObservableObject {
 
     /// Pages that want no tab bar over them, on screen or not (`MainTab.bare` asks the one on top).
     @Published private var bared: [MainTab: Set<String>] = [:]
+    /// What says a round is in play, by tab: pages of the site by `Page.mark`, Swift screens by path.
+    private var playing: [MainTab: Set<String>] = [:]
 
     let site: Site
     let session: Session
@@ -43,7 +45,11 @@ final class Router: ObservableObject {
         door = session.door
         session.changed = { [weak self] in self?.turnover() }
         session.settled = { [weak self] in self.map { $0.stand(at: $0.session.door) } }
-        reminders = Reminders { [weak self] path in self?.open(path) }
+        // A reminder tapped in the middle of a round opens nothing: the round's own quit is the way out of it.
+        reminders = Reminders { [weak self] path in
+            guard let self, InPlay.opens(inPlay: self.inPlay) else { return }
+            self.open(path)
+        }
     }
 
     func browser(_ tab: MainTab) -> Browser {
@@ -238,7 +244,22 @@ final class Router: ObservableObject {
 
     /// The Swift screen is gone, whichever tab it stood on.
     func clear(_ mark: String) {
-        for tab in MainTab.allCases { bare(mark, on: tab, false) }
+        for tab in MainTab.allCases {
+            bare(mark, on: tab, false)
+            play(mark, on: tab, false)
+        }
+    }
+
+    /// A round is in play on the tab that is up (Rules/InPlay.swift).
+    var inPlay: Bool { playing[tab]?.isEmpty == false }
+
+    func play(_ page: Browser, _ on: Bool) {
+        play(Page.mark(page.over), on: page.tab, on)
+    }
+
+    /// A Swift screen says it by its own path, like `bare`.
+    func play(_ mark: String, on tab: MainTab, _ on: Bool) {
+        if on { playing[tab, default: []].insert(mark) } else { playing[tab]?.remove(mark) }
     }
 
     /// The Swift screen the player is looking at, or nothing when it is a page of the site.

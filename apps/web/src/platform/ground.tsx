@@ -14,6 +14,7 @@ import { character, ground as g } from '@quad/core';
 import { api, remember, useApi, type ApiResult } from './api';
 import { feel, play, useCalm } from './feed-juice';
 import type { Painter, Scene } from './ground-scene';
+import { QuitKey, useInPlay } from './in-play';
 import { deedOf, endingLine, morningLine, optionWords, shortLine, shortName, some, truthLine, whoOf, whomOf } from './ground-words';
 import { bleed } from './native';
 import { Avatar } from './pixels';
@@ -29,6 +30,12 @@ const SOON_FOR_MS = 60_000;
 /** A thumb closer to where it came down than this is standing still. */
 const DEAD_ZONE = 10;
 const VISITOR = character.STARTERS[0]!;
+/** The way back, as the top of the stage draws it: a link out of a camp, and the question out of an evening. */
+const BACK_MARK = (
+  <svg viewBox="0 0 9 9" width="18" height="18" shapeRendering="crispEdges" aria-hidden="true">
+    <path d="M5 0h2v2H5zM3 2h2v1H3zM2 3h2v3H2zM3 6h2v1H3zM5 7h2v2H5z" fill="currentColor" />
+  </svg>
+);
 /** Who stands at the other fire before anybody does: never the player's own face. */
 const otherThan = (look: string): string => character.STARTERS.find((s) => s !== look && s !== VISITOR) ?? VISITOR;
 
@@ -108,6 +115,9 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
 
   /** Out in the clearing: for an evening that counts, or for a walk while a partner is found. */
   const out = away ? { idle: false } : at === 'looking' ? { idle: true } : null;
+
+  // An evening that counts is twenty seconds on a clock, and is not left by accident (docs/FRONTEND.md §9h).
+  useInPlay(away);
 
   // In the iPhone app the stage is the whole screen too, and the app's own tab bar steps aside.
   useEffect(() => {
@@ -468,11 +478,25 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
 
         {live ? (
           <div className="gr-top" ref={topRef}>
-            <Link className="gr-back" href="/arcade" aria-label="Back to the arcade">
-              <svg viewBox="0 0 9 9" width="18" height="18" shapeRendering="crispEdges" aria-hidden="true">
-                <path d="M5 0h2v2H5zM3 2h2v1H3zM2 3h2v3H2zM3 6h2v1H3zM5 7h2v2H5z" fill="currentColor" />
-              </svg>
-            </Link>
+            {away ? (
+              // Out in the clearing the way back asks first: the same clearing starts over (docs/GROUND.md §3).
+              <QuitKey
+                className="gr-back"
+                label="Stop"
+                cost="Tonight's walk starts over."
+                disabled={busy}
+                onQuit={() => {
+                  evening.current = null;
+                  setAway(false);
+                }}
+              >
+                {BACK_MARK}
+              </QuitKey>
+            ) : (
+              <Link className="gr-back" href="/arcade" aria-label="Back to the arcade">
+                {BACK_MARK}
+              </Link>
+            )}
             {out && !out.idle ? (
               <>
                 <h1 className="ac-sr">Day {me?.day}</h1>

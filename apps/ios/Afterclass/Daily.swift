@@ -118,8 +118,7 @@ struct DailyRoom: View {
         .onChange(of: phase) { _, now in
             if now == .active, account != nil, !game.playing, !game.busy { Task { await game.load() } }
         }
-        .onChange(of: game.playing) { was, now in
-            router.bare("/daily", on: router.tab, now)
+        .onChange(of: game.playing) { was, _ in
             // Finished: the tickets and the streak changed with it.
             if was, game.state?.status == .done {
                 Native.feel("win")
@@ -127,7 +126,8 @@ struct DailyRoom: View {
             }
         }
         .modifier(DailyIntro(up: $how, game: game, look: account?.card?.look))
-        .onDisappear { router.clear("/daily") }
+        // A game in play is the whole glass, and is left by its own quit alone (docs/IOS.md §1a).
+        .inPlay(game.playing, as: "/daily")
     }
 
     private func reload() async {
@@ -323,9 +323,17 @@ private struct DailyTile: View {
 
 private struct DailyPlay: View {
     static let late = "That one came in after the clock. It counts as no answer."
+    /// What leaving in the middle does (docs/DAILY.md §1). The game waits where it was until the campus's
+    /// midnight; a prompt on the clock does not.
+    static let onClock = "The prompt on the clock gets no answer."
+    static let between = "The rest wait for you until midnight."
 
     let state: Daily
     @ObservedObject var game: DailyGame
+    @Environment(\.dismiss) private var dismiss
+    /// The quit question is kept here and not by the key: each prompt is drawn anew, and the question has
+    /// to stay up from one prompt to the next.
+    @State private var asking = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -335,7 +343,7 @@ private struct DailyPlay: View {
                 Notice(text: Self.late).padding(.horizontal, 16).padding(.top, 8)
             }
             if let prompt = state.prompt {
-                DailyAsk(prompt: prompt, game: game).id(prompt.position)
+                DailyAsk(prompt: prompt, game: game) { asking = true }.id(prompt.position)
             } else {
                 over
             }
@@ -343,6 +351,7 @@ private struct DailyPlay: View {
         .background { Look.night.ignoresSafeArea() }
         // The clock is white, and the room is mint.
         .overlay(alignment: .top) { Shade(color: Look.night) }
+        .quitAsk($asking, cost: state.prompt == nil ? Self.between : Self.onClock) { dismiss() }
     }
 
     /// The clock ran out and nothing was sent: the player was away.
@@ -357,6 +366,7 @@ private struct DailyPlay: View {
         }
         .foregroundStyle(Look.ink)
         .padding(.horizontal, 20)
+        .overlay(alignment: .topLeading) { QuitMark { asking = true }.foregroundStyle(Look.ink).padding(.leading, 8) }
         .overlay(alignment: .bottom) { DailyScene(kind: .waiting).frame(height: 200).ignoresSafeArea() }
         .background { Green.redSpent.ignoresSafeArea() }
     }
@@ -372,10 +382,13 @@ private struct DailyAsk: View {
     @FocusState private var typing: Bool
     @Environment(\.accessibilityReduceMotion) private var still
     private let deadline: Date
+    /// Asks to leave in the middle of the game (`QuitMark`; the question is `DailyPlay`'s).
+    private let quit: () -> Void
 
-    init(prompt: Daily.Prompt, game: DailyGame) {
+    init(prompt: Daily.Prompt, game: DailyGame, quit: @escaping () -> Void) {
         self.prompt = prompt
         self.game = game
+        self.quit = quit
         deadline = Daily.time(prompt.deadline) ?? Date()
         _left = State(initialValue: Daily.left(until: deadline, now: Date(), of: prompt.seconds))
     }
@@ -386,6 +399,8 @@ private struct DailyAsk: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top) {
+                // The one way out of a game in play, before the dots that count its prompts.
+                QuitMark(press: quit).padding(.leading, -12)
                 dots
                 Spacer(minLength: 16)
                 Text("\(left)")

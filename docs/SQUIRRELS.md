@@ -88,7 +88,7 @@ A match is the lawn and one row of five keys: the hand, and Bury. A send goes at
 
 A player can say four things, by a key: "Nom nom nom.", "Skill issue.", "Wow." and "Good game.", 3 seconds apart. There is no typing (`NON_GOALS.md`, NG-CHAT), and the other side can be muted.
 
-A match cannot be left by accident: the bars are away while it is on, and "Quit" asks once and says what it costs.
+A match cannot be left by accident: the bars are away while it is on, and "Give up" asks once and says what it costs.
 
 The result says who won and by how many fries, then one thing to go for: the card just unlocked, or the nearest card, or the points to the next lobby. "Rematch" goes again with the same player (`DUELS.md` §3b).
 

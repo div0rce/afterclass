@@ -22,7 +22,7 @@ export async function walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots,
     const over = p.locator('.sq-verdict').waitFor();
     const quit = async () => {
       await p.locator('.sq-quit').click();
-      await p.getByRole('dialog').getByRole('button', { name: 'Quit', exact: true }).click();
+      await p.locator('dialog[data-quit-ask] [data-quit-yes]').click();
     };
     await Promise.race([over, quit().catch(() => {})]);
     await over;
@@ -81,6 +81,14 @@ export async function walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots,
   await visitor.getByRole('button', { name: 'Play', exact: true }).click();
   check("a visitor's opponent is called the computer", (await text(visitor.locator('.sq-who b'))) === 'Computer' && (await text(visitor.locator('.sq-chip'))) === 'CPU');
   check('the keyboard taps a squirrel', await playUntilTapped(visitor));
+  // Not left by accident (docs/FRONTEND.md §9h): the browser's back asks, and the match is still there after.
+  const ask = visitor.locator('dialog[data-quit-ask]');
+  await visitor.evaluate(() => window.history.back());
+  const asked = await ask.waitFor({ timeout: 5000 }).then(() => text(ask), () => 'nothing asked');
+  check("the browser's back asks before it ends a match, and says what that costs", asked.startsWith('Give up?') && asked.includes('Practice. It counts nowhere.'), asked);
+  check('with the bars put away while it is on', !(await visitor.locator('.ac-tabs').isVisible()));
+  await ask.locator('[data-quit-no]').click();
+  check('and Keep playing goes back to the match', (await ask.count()) === 0 && (await visitor.locator('.sq-verdict').count()) === 0 && new URL(visitor.url()).pathname === '/squirrels');
   await shots(visitor, 'squirrels-match');
   // By keyboard: a guard is picked up, put on a place, and is on the lawn; then acorns are buried.
   const acorns = async () => Number(await text(visitor.locator('.sq-mine [aria-label="Your acorns"] b')));
@@ -249,6 +257,10 @@ export async function walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots,
   await go(real, `${WEB}/squirrels`);
   const ranked = await json(playerContext, '/api/v1/duels/squirrels');
   await real.getByRole('radio', { name: 'Casual' }).click();
+  await real.getByRole('button', { name: 'Play', exact: true }).click();
+  await real.getByRole('button', { name: 'Cancel' }).waitFor();
+  await real.evaluate(() => window.history.back());
+  check("while a match is looked for, the browser's back is Cancel", await real.getByRole('button', { name: 'Play', exact: true }).waitFor({ timeout: 5000 }).then(() => new URL(real.url()).pathname === '/squirrels', () => false));
   await real.getByRole('button', { name: 'Play', exact: true }).click();
   await real.locator('.sq-clock').waitFor({ timeout: 15000 });
   await playUntilTapped(real);

@@ -20,6 +20,11 @@ final class Browser: NSObject, ObservableObject {
     @Published var edge = true
     /// Signing in or first run is up: one of our pages with its own way back, so ours is put away.
     var passing: Bool { edge && Page.passes(path) }
+    /// A round is in play on the page: the bar, our way back and the swipes are off until it is over (Rules/InPlay.swift).
+    @Published private(set) var inPlay = false
+    private var round = InPlay()
+    /// Looks again when the page would stop being believed.
+    private var quiet: Task<Void, Never>?
     /// The page's own background, so the strips beside the island and the home bar are never another color.
     @Published var tint: UIColor?
 
@@ -87,6 +92,9 @@ final class Browser: NSObject, ObservableObject {
             let color = web.underPageBackgroundColor
             Task { @MainActor in self?.tint = color }
         }
+        // A page cannot say it is still in play while the app is out of sight, so the wait for it stands still.
+        NotificationCenter.default.addObserver(self, selector: #selector(slept), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(woke), name: UIApplication.didBecomeActiveNotification, object: nil)
         // The app opens on the feed's tab, at the site's own front door: first run, sign-in or the feed is the site's call.
         if let over { open(over) } else if tab == .feed { open(site.start) } else { home() }
     }
@@ -134,13 +142,57 @@ final class Browser: NSObject, ObservableObject {
     /// address is another tab's or a Swift screen's, it opens there and this page steps back.
     private func moved(to url: URL?) {
         path = url?.path ?? "/"
-        // A swipe from the edge must not throw the player out halfway through signing in or first run.
-        view.allowsBackForwardNavigationGestures = !passing
+        swipes()
         guard let url, route(url) else { return }
         if view.canGoBack { view.goBack() } else if over == nil { URL(string: "https://\(site.root)\(tab.path)").map(open) }
     }
 
     @objc private func putKeyboardAway() { view.endEditing(true) }
+
+    /// A swipe from the edge must not throw the player out halfway through signing in or first run, or out of a round.
+    private func swipes() {
+        view.allowsBackForwardNavigationGestures = !passing && !inPlay
+    }
+
+    /// The page says a round is in play, or over. Nothing of ours leads out of one.
+    func play(_ on: Bool) {
+        round.say(on, at: Date())
+        settle()
+    }
+
+    /// The page is gone (a new one, a crash, no signal), and whatever round it held with it.
+    private func unheld() {
+        round.forget()
+        settle()
+    }
+
+    @objc private func slept() {
+        round.slept(at: Date())
+        settle()
+    }
+
+    @objc private func woke() {
+        round.woke(at: Date())
+        settle()
+    }
+
+    /// What the page last said, as far as it is still believed, and a look again when that would run out.
+    private func settle() {
+        quiet?.cancel()
+        quiet = nil
+        let now = Date()
+        let on = round.on(at: now)
+        if on != inPlay {
+            inPlay = on
+            swipes()
+        }
+        // Out of sight the wait stands still; `woke` comes back here.
+        guard round.away == nil, let left = round.left(at: now) else { return }
+        quiet = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(left + 0.05))
+            if !Task.isCancelled { self?.settle() }
+        }
+    }
 
     /// Try again where the player was, or from the start when nothing ever loaded.
     func again() {
@@ -156,6 +208,7 @@ final class Browser: NSObject, ObservableObject {
         // A navigation we cancelled ourselves (a link sent to Safari) is not a failure.
         if code == NSURLErrorCancelled || code == 102 { return }
         lost = true
+        unheld()
     }
 }
 
@@ -194,6 +247,8 @@ extension Browser: WKNavigationDelegate {
         edge = webView.url.map(site.owns) ?? true
         // The platform's pages have the tab bar. A game on its own host, or a wall, does not.
         tabs = webView.url?.host?.lowercased() == site.root
+        // And no round is in play on a page that has only just loaded.
+        unheld()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -215,6 +270,8 @@ extension Browser: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // The page crashed, and the round with it: the player is not left with no way out.
+        unheld()
         again()
     }
 

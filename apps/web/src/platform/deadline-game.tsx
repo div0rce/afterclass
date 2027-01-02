@@ -13,6 +13,7 @@ import { deadline as dl, runs, type platform } from '@quad/core';
 import { api } from './api';
 import { createDesk, drawFace, type Desk, type DeskEvent } from './deadline-scene';
 import { feel, play, setPref, usePref } from './feed-juice';
+import { QuitKey, useInPlay } from './in-play';
 import { usePlayer } from './player';
 import { Solo, type RunPhase } from './run-client';
 import { Avatar } from './pixels';
@@ -120,7 +121,6 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
   const sound = usePref('sound');
   const [d, setD] = useState<Shown>({ phase: 'idle', done: null, problem: '', unsent: false, end: null });
   const [drawn, setDrawn] = useState(true);
-  const [quitting, setQuitting] = useState(false);
   const [said, setSaid] = useState('');
   const [next, setNext] = useState<{ readonly name: string; readonly url: string } | null>(null);
 
@@ -142,6 +142,8 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
 
   const { phase, end } = d;
   const live = phase !== 'idle';
+  // A round on the clock is not left by accident (docs/FRONTEND.md §9h).
+  useInPlay(phase === 'playing');
 
   const letGoAll = useCallback((): void => {
     pointers.current.clear();
@@ -154,10 +156,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
       counts: () => true,
       onChange: () => {
         const { done, problem, unsent, state } = solo;
-        if (solo.phase !== 'playing') {
-          letGoAll();
-          setQuitting(false);
-        }
+        if (solo.phase !== 'playing') letGoAll();
         setD({ phase: solo.phase, done, problem, unsent, end: solo.phase === 'sending' || solo.phase === 'over' ? state : null });
         if (solo.phase === 'over') again.current();
       },
@@ -375,17 +374,16 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
         )}
 
         <div className="dl-top" ref={topRef} hidden={phase !== 'playing' && phase !== 'dealing'}>
-          <button
-            type="button"
+          <QuitKey
             className="dl-plate"
-            onClick={() => {
-              if (quitting) soloRef.current?.leave();
-              else setQuitting(true);
+            cost="This round is not scored."
+            onQuit={() => soloRef.current?.leave()}
+            onAsk={(open) => {
+              // Both hands come off the desk, and the clock stands still while the question is up.
+              if (open) letGoAll();
+              soloRef.current?.hold(open);
             }}
-            onBlur={() => setQuitting(false)}
-          >
-            {quitting ? 'Sure?' : 'Quit'}
-          </button>
+          />
           <div className="dl-clock">
             <canvas ref={faceRef} width={96} height={96} aria-hidden="true" />
             <b role="timer" ref={clockRef}>

@@ -286,7 +286,11 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
 
   const on = lesson !== null || phase === 'playing';
   const live = on || phase === 'queued' || phase === 'over';
-  useInPlay(on || phase === 'queued');
+  // A match being looked for or played is not left by accident (docs/FRONTEND.md §9h). While one is looked
+  // for the way out is Cancel, and the browser's back presses it. The lesson's way out is its Skip.
+  useInPlay(on || phase === 'queued', () => {
+    if (!lesson && matchRef.current?.phase === 'queued') matchRef.current.leave();
+  });
   useEffect(() => {
     teachRef.current = lesson;
   }, [lesson]);
@@ -867,7 +871,8 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
                 {phase === 'playing' && !lesson ? (
                   <QuitKey
                     className="sq-quit"
-                    cost={m.practice ? 'Practice. Nothing is lost.' : m.sides[m.seat].casual ? 'You lose this one. Your rank stays.' : 'This match counts as a loss.'}
+                    label="Give up"
+                    cost={m.practice ? 'Practice. It counts nowhere.' : m.sides[m.seat].casual ? 'You lose this one. Your rank stays.' : 'This match counts as a loss.'}
                     onQuit={() => {
                       quitRef.current = true;
                     }}

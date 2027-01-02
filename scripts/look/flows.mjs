@@ -802,14 +802,9 @@ export const FLOWS = [
       if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
       await play.click();
       await page.locator('.sq-clock').filter({ hasText: /^1:2/ }).waitFor({ timeout: 15000 }); // past the count-in
-      const before = page.getByRole('button', { name: 'Give up' }); // a commit from before the shared quit key
-      if (await before.count()) {
-        await before.click();
-        await page.getByRole('button', { name: 'Sure?' }).click();
-      } else {
-        await page.locator('.sq-quit').click();
-        await page.getByRole('dialog').getByRole('button', { name: 'Quit', exact: true }).click();
-      }
+      await page.getByRole('button', { name: 'Give up' }).click();
+      // The question's own yes (docs/FRONTEND.md §9h). On a commit from before the question, the key's second press.
+      await page.locator('[data-quit-yes]').or(page.getByRole('button', { name: 'Sure?' })).click();
       await page.locator('.sq-verdict').waitFor({ timeout: 10000 });
       // The drawing stops first: a canvas out of sight has nothing to hold it back, and without a graphics card
       // the drawings pile up for so long that Chrome refuses the pictures after this one.
