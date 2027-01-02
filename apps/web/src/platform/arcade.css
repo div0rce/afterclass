@@ -183,6 +183,13 @@
     min-height: calc(var(--w) * 0.045);
   }
 
+  /* So it does for what the character says on it. A game's sentence is as long as its game makes it, and
+     a machine with wider letters sets it a line longer: the scene gives that height too, and the two rows
+     of covers beside the stage stay where they are. (Quad's mural is behind the card and gives nothing.) */
+  .ar-page .ac-hero:has(.os-note) .ac-hero-art {
+    min-height: calc(var(--w) * 0.045);
+  }
+
   /* Quad Pulse lists up to three places, which the stage's column cannot hold: they take a row of their
      own across the page, and the games start under it, the character saying the sentence from the
      stage. With it the page is taller than one view by about that row. */

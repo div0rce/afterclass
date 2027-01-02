@@ -123,6 +123,11 @@ const NOTES = {
   },
 };
 
+// The same sentence a line longer. On a machine whose letters are wider the longest one is set that way
+// (GitHub's runner, where the arcade once ended 12px below a 1100x700 window for it), so a laptop's one
+// view is held with a line to spare and not by a hair.
+const LONGER = { ...NOTES.game, line: `${NOTES.game.line.slice(0, -1)}, and the fourth pays double.` };
+
 /**
  * Runs in the page: what the arcade promises and does not keep, as sentences. Empty when it keeps them
  * all. `note` names the note asked for, which the character on the stage must then say (`none`: they have
@@ -781,11 +786,11 @@ try {
 
   // ---- The arcade's own promises, as a visitor's front door and as a player's tab ----------------------
   if (!ONLY || ONLY.includes('/') || ONLY.includes('/arcade')) {
-    const keepsPromises = async (who, context, url, { note = null, top = 'QUAD' } = {}) => {
+    const keepsPromises = async (who, context, url, { note = null, top = 'QUAD', card = note && note in NOTES ? NOTES[note] : undefined, sizes = ARCADE_SIZES } = {}) => {
       const page = await context.newPage();
       const figure = context === guest ? 'nobody' : 'you';
-      if (note && note in NOTES) await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ decisionId: 'e2e-layout', card: NOTES[note] }) }));
-      for (const [width, height] of ARCADE_SIZES) {
+      if (card !== undefined) await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ decisionId: 'e2e-layout', card }) }));
+      for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
         await open(page, `${WEB}${url}`);
         // The slot's line comes from the API after the page does; so do (signed in) the player's own
@@ -812,12 +817,16 @@ try {
     await keepsPromises('signed in, with an offer', player, '/arcade', { note: 'offer' });
     await keepsPromises("signed in, with a next step in another game", player, '/arcade', { note: 'game' });
     await keepsPromises('signed in, with the Quad Pulse places', player, '/arcade', { note: 'pulse' });
+    // A laptop's one view, with the longest sentence set a line longer than this machine sets it.
+    const LAPTOPS = ARCADE_SIZES.filter(([width]) => width >= 1100);
+    await keepsPromises('signed in, with a next step in another game said a line longer', player, '/arcade', { note: 'game', card: LONGER, sizes: LAPTOPS });
     // Any other game stands a drawn scene above its card instead of Quad's mural behind it.
     const seen = await withGames({ quad: { enabled: false }, bracket: { enabled: true } }, async () => {
       await keepsPromises('signed out, another game on top', guest, '/', { top: 'THE BRACKET' });
       await keepsPromises('signed in, another game on top and nothing to be told', player, '/arcade', { note: 'none', top: 'THE BRACKET' });
       await keepsPromises('signed in, another game on top and an offer', player, '/arcade', { note: 'offer', top: 'THE BRACKET' });
       await keepsPromises('signed in, another game on top and a next step in a third', player, '/arcade', { note: 'game', top: 'THE BRACKET' });
+      await keepsPromises('signed in, another game on top and a next step in a third said a line longer', player, '/arcade', { note: 'game', card: LONGER, top: 'THE BRACKET', sizes: LAPTOPS });
     });
     check('the arcade was walked with another game on top', seen || !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to the file the API and the web app read, a copy of scripts/e2e-games.json');
 
