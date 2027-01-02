@@ -70,6 +70,8 @@ final class SandwichScript {
         (self.context, counter) = (context, made)
         if let food { easel.hang(food, as: Easel.food) }
         call("open", food?.width ?? 0, food?.height ?? 0, still)
+        // Opening draws too: the toasted food a press leaves behind. The first frame's tape would wipe it out unread.
+        draw()
     }
 
     @discardableResult

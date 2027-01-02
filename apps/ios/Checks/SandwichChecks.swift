@@ -23,6 +23,7 @@ func sandwichChecks() {
     guard let packed = try? Data(contentsOf: URL(fileURLWithPath: "apps/ios/Afterclass/Sandwich.json")), let food,
           let script = SandwichScript(packed: packed, food: food, still: true, ask: { _, _, _ in })
     else { return check("the packed game starts", false) }
+    check("what it draws as it opens is kept: the toasted food of a pressed layer", (Easel.built + 1 ..< 60).contains { script.easel.picture(of: $0) != nil })
     script.call("size", 390, 600, 3)
     for one in cases {
         script.call("skipTo", one.seed, one.ticks)

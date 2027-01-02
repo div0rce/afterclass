@@ -7,7 +7,7 @@
 // do. Whatever the page then says must be what the rules say.
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
-import { DEALT_EARLIER } from './e2e-dealt-earlier.mjs';
+import { dealtEarlier } from './e2e-dealt-earlier.mjs';
 
 const { exam, runs } = await import(new URL('../packages/core/dist/index.js', import.meta.url).href);
 export { exam };
@@ -395,7 +395,7 @@ export async function walkExam(t) {
   async function student() {
     const { context, page } = await open(await playerContext.storageState());
     // The page's clock runs ahead of the server's, which would call a run too quick to be real. Each was dealt long ago.
-    const older = () => sql(DEALT_EARLIER, [TENANT, 'exam']);
+    const older = () => dealtEarlier(sql, TENANT, 'exam');
     const over = async () => {
       await page.locator('.ex-gpa').waitFor();
       await page.getByRole('button', { name: 'Again' }).and(page.locator(':enabled')).waitFor({ timeout: 15000 });

@@ -210,6 +210,27 @@ describe('the counter on its own', () => {
     await new Promise((done) => setTimeout(done, 0));
     expect(hudOf(c.frame(0))).toMatchObject({ stage: 'lobby', problem: 'The game was updated. Update the app to play.' });
   });
+  it('draws only from pictures it has made, those it makes as it opens among them, so a pressed layer is never missing', () => {
+    const c = open();
+    const made = new Set<number>([SURFACE.food]);
+    const missing = (): number[] => {
+      const none: number[] = [];
+      for (const { name, nums } of strokes(c)) {
+        if (name === 'target') made.add(nums[0] as number);
+        if (name === 'draw' && !made.has(nums[0] as number)) none.push(nums[0] as number);
+      }
+      return none;
+    };
+    expect(c.length(), 'opening draws').toBeGreaterThan(0);
+    const opening = strokes(c).filter(({ name }) => name === 'target').map(({ nums }) => nums[0]);
+    expect(missing()).toEqual([]);
+    c.skipTo(7, 1600);
+    c.frame(0);
+    expect(strokes(c).some(({ name, nums }) => name === 'draw' && opening.includes(nums[0])), 'the run has a pressed layer in it').toBe(true);
+    expect(missing()).toEqual([]);
+    // The app reads that first tape before it asks for a frame.
+    expect(read('apps/ios/Afterclass/Rules/SandwichScript.swift')).toMatch(/call\("open"[^\n]+\n(?:\s*\/\/[^\n]+\n)*\s*draw\(\)/);
+  });
   it('reads every kind of color the scene uses', () => {
     expect([ink('#fff8ea'), ink('#abc'), ink('rgba(96, 32, 0, 0.2)')]).toEqual([[0xfff8ea, 1], [0xaabbcc, 1], [0x602000, 0.2]]);
   });
