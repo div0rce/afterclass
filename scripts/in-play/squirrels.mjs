@@ -56,7 +56,7 @@ export async function rejoin(t) {
   const say = (what, ok, detail) => t.check(`squirrels, coming back: ${what}`, ok, detail);
   const record = async () => (await who.context.request.get(`${t.WEB}/api/v1/duels/squirrels`)).json();
   const sayRecord = (r) => `${r.won}W ${r.lost}L`;
-  const lobby = page.getByRole('button', { name: 'vs computer' });
+  const lobby = page.getByRole('button', { name: 'Play', exact: true });
   const line = page.locator('.sq-away');
   const note = page.locator('.sq-lobby .ac-notice');
   const left = async () => Number((await line.getAttribute('data-away', { timeout: 1000 }).catch(() => null)) ?? Number.NaN);
@@ -81,6 +81,7 @@ export async function rejoin(t) {
   };
   const versus = async () => {
     await t.go(page, `${t.WEB}/squirrels`);
+    await page.getByRole('radio', { name: 'Computer' }).click();
     await lobby.click();
     await t.until(() => t.text(page.locator('.sq-clock')), (clock) => clock !== '');
     // Past the count-in: the seat is only given up once the match's own clock runs.

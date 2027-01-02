@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bus, quick, type blackout, type daily, type drops, type platform, type valentine, type vote } from '@quad/core';
+import { quick, type blackout, type daily, type drops, type platform, type valentine, type vote } from '@quad/core';
 
 let data: platform.StreakResponse | undefined;
 const asked: (string | null)[] = [];
@@ -15,7 +15,7 @@ vi.mock('./api', () => ({
 }));
 const { How, HowSheet, howSeen, markHowSeen, opensUnasked } = await import('./howto');
 const { TOPICS, crewCards, inviteCards, marketCards, streakCards } = await import('./howto-topics');
-const { GAME_TOPICS, blackoutCards, bracketCards, busCards, dailyCards, huntCards, rpsCards, valentineCards } = await import('./game-topics');
+const { GAME_TOPICS, blackoutCards, bracketCards, dailyCards, huntCards, rpsCards, valentineCards } = await import('./game-topics');
 type Cards = ReturnType<typeof streakCards>;
 
 const BASE: platform.StreakResponse = {
@@ -208,7 +208,7 @@ const HEARTS = { phase: 'open', standing: 'player', season: { revealAt: '2027-02
 const GAMES: readonly (readonly [keyof typeof GAME_TOPICS, Cards])[] = [
   ['daily', dailyCards(DAILY)],
   ['rps', rpsCards()],
-  ['bus', busCards()],
+
   ['blackout', blackoutCards(NIGHTS)],
   ['hunt', huntCards(HUNT)],
   ['bracket', bracketCards(FIELD)],
@@ -247,8 +247,7 @@ describe("a game's own first cards", () => {
     expect(text).toContain('1,250 tickets now, up to 60 more then.');
     expect(drawn(dailyCards({ ...DAILY, pays: { ...DAILY.pays, play: 1250 } }), 'once')).toContain('+1,250');
     expect(words(rpsCards())).toContain(`Pick ${quick.HAND} throws`);
-    expect(words(busCards())).toContain(`Your professor is ${bus.PTS.prof}. Crutches cost you ${-bus.PTS.crutches}.`);
-    expect(words(busCards())).toContain(`There are ${bus.LINE.length} on the way home.`);
+
     expect(words(blackoutCards({ ...NIGHTS, nights: 6 }))).toContain('6 nights.');
     expect(words(huntCards(HUNT))).toContain('5 spots around campus.');
     expect(words(bracketCards(FIELD))).toContain('16 things on campus.');

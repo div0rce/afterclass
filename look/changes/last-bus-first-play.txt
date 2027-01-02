@@ -1,0 +1,2 @@
+# Last Bus teaches itself in a practice round, in place of its three picture cards (asked for Jan 1: "like your first time play")
+/bus

@@ -152,7 +152,7 @@ describe('the five nights (ADR-0062)', () => {
   it('shows who is next ahead today, by the score they really have', async () => {
     const eve = await signIn(world, 'eve');
     await says(eve, true);
-    const [a, b] = [await play(ana, 6), await play(eve, 14)];
+    const [a, b] = [await play(ana, 6), await play(eve, 8)];
     const { top } = (await home(eve)).body;
     expect(top.map((r) => [r.player.handle, r.score, r.you])).toEqual([['ana', a.done.score, false], ['eve', b.done.score, true]].sort((x, y) => Number(y[1]) - Number(x[1])));
   });

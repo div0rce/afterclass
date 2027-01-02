@@ -5,9 +5,9 @@
 // One function a game, given the server's answer its page already holds. A rule's number comes from that
 // answer, or from the game's own rules in @quad/core where the answer has none; none is typed here.
 import type { CSSProperties } from 'react';
-import { bus, daily, quick, valentine, type blackout, type drops, type runs, type vote } from '@quad/core';
+import { daily, quick, valentine, type blackout, type drops, type vote } from '@quad/core';
 import { sideColor } from './blackout-sides';
-import { ChainScene, CrownScene, DarkScene, DoorsScene, FieldScene, HalfScene, HandScene, KeptScene, LitScene, MapScene, MetScene, MidnightScene, PairScene, PickScene, PrizeScene, PromptsScene, RareScene, ShoveScene, SidesScene, TagScene, TookScene } from './game-scenes';
+import { CrownScene, DarkScene, FieldScene, HalfScene, HandScene, KeptScene, LitScene, MapScene, MetScene, MidnightScene, PairScene, PickScene, PrizeScene, PromptsScene, RareScene, SidesScene, TagScene, TookScene } from './game-scenes';
 import type { HowCard, Topic } from './howto-topics';
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -41,14 +41,6 @@ export function rpsCards(): readonly HowCard[] {
   ];
 }
 
-/** Last Bus (docs/LAST_BUS.md). */
-export function busCards(): readonly HowCard[] {
-  return [
-    { id: 'shove', word: 'Shove', line: 'Swipe to shove through the crowd.', sub: 'Everybody gets back up.', scene: <ShoveScene />, light: room('#ffa629') },
-    { id: 'chain', word: 'Chain', line: 'Knock people into people for more.', sub: `Your professor is ${count(bus.PTS.prof)}. Crutches cost you ${count(-bus.PTS.crutches)}.`, scene: <ChainScene />, light: room('#51e9f4') },
-    { id: 'doors', word: 'Doors', line: 'Miss a bus and the run is over.', sub: `There are ${count(bus.LINE.length)} on the way home.`, scene: <DoorsScene />, light: room('#7cf29a') },
-  ];
-}
 
 /** Blackout (docs/BLACKOUT.md). */
 export function blackoutCards(b: Pick<blackout.BlackoutView, 'nights' | 'sides'>): readonly HowCard[] {
@@ -95,7 +87,7 @@ export function valentineCards({ season }: Pick<valentine.ValentineView, 'season
 export interface GameData {
   readonly daily: daily.DailyState;
   readonly rps: quick.QuickHome;
-  readonly bus: Pick<runs.RunHome, 'open'>;
+
   readonly blackout: blackout.BlackoutView;
   readonly hunt: drops.SeasonResponse;
   readonly bracket: vote.BracketView;
@@ -106,7 +98,7 @@ export interface GameData {
 export const GAME_TOPICS: { readonly [K in keyof GameData]: Topic<GameData[K]> } = {
   daily: { title: 'How Daily works', version: 1, path: '/api/v1/daily', due: (d) => d.status === 'ready', cards: dailyCards },
   rps: { title: 'How RPS works', version: 1, path: '/api/v1/quick', due: (q) => q.open && q.left > 0, cards: rpsCards },
-  bus: { title: 'How Last Bus works', version: 1, path: '/api/v1/runs/bus', due: (b) => b.open, cards: busCards },
+
   blackout: { title: 'How Blackout works', version: 1, path: '/api/v1/blackout', due: (b) => b.state !== 'over', cards: blackoutCards },
   hunt: { title: 'How the Hunt works', version: 1, path: '/api/v1/hunt', due: (h) => h.season !== null && h.season.hunt && h.season.state !== 'ended', cards: huntCards },
   bracket: { title: 'How the bracket works', version: 1, path: '/api/v1/bracket', due: (b) => b.state === 'soon' || b.state === 'voting', cards: bracketCards },

@@ -109,7 +109,15 @@ export const IN_PLAY = [
       });
       await page.reload(); // only a socket opened after this is one of them
       const { lost } = await record();
-      await page.getByRole('button', { name: 'vs computer' }).click();
+      // One key on a commit from before a player picked who to play; since then the computer, and Play.
+      const computer = page.getByRole('radio', { name: 'Computer' });
+      const before = page.getByRole('button', { name: 'vs computer' });
+      await computer.or(before).waitFor();
+      if (await before.count()) await before.click();
+      else {
+        await computer.click();
+        await page.getByRole('button', { name: 'Play', exact: true }).click();
+      }
       await page.locator('.sq-clock').filter({ hasText: /^1:2/ }).waitFor({ timeout: 15000 }); // past the count-in
       wire.held = true;
       for (const { ws, server } of wire.open.splice(0)) await Promise.allSettled([ws.close(), server.close()]);

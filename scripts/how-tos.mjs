@@ -15,7 +15,8 @@ export const HOW_TOS = [
   { id: 'rps', version: 1, title: 'How RPS works', page: '/rps' },
   // Taught in a practice round and not on cards (docs/FRONTEND.md §9b-4), under the same mark.
   { id: 'squirrels', version: 2, title: 'How to play', page: '/squirrels', played: true },
-  { id: 'bus', version: 1, title: 'How Last Bus works', page: '/bus' },
+  // Last Bus teaches itself in a played round (docs/LAST_BUS.md §4), under the same mark. `played`: no cards to open.
+  { id: 'bus', version: 2, title: 'How to play', page: '/bus', played: true },
   // Eyes Down teaches itself in a played round (docs/EYES_DOWN.md §7), under the same mark. `played`: no cards to open.
   { id: 'exam', version: 1, title: 'How to play', page: '/exam', played: true },
   { id: 'blackout', version: 1, title: 'How Blackout works', page: '/blackout' },
