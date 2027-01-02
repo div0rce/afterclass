@@ -24,3 +24,5 @@
 /d/*
 # Badges wear a shield: the star is the week's and Wrapped's
 /achievements
+# Badges in the inbox wear the same shield
+/notifications

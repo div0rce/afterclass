@@ -23,6 +23,8 @@ function stillTheClocks() {
     [/\b(\d+|an?)\s(seconds?|minutes?|mins?|hours?|hrs?)\s(ago|left)\b/gi, (m, n, unit, tail) => `0 minutes ${tail}`],
     [/\bin\s(\d+|an?)\s(seconds?|minutes?|mins?|hours?|hrs?)\b/gi, 'in 0 minutes'],
     [/\bjust now\b/gi, '0 minutes ago'],
+    // Who has Quad open this second: the walks running beside this one do, now and then.
+    [/\b\d+ signed-in players? connected\b/g, '0 signed-in players connected'],
     [/\/r\/[0-9A-Z]{2,}/g, (m) => `/r/${'0'.repeat(m.length - 3)}`],
     [/\blocalhost:\d{2,5}/g, 'localhost'], // the port this stack happens to run on
   ];
@@ -127,7 +129,7 @@ export async function holdsStill(browser) {
   const page = await browser.newPage({ viewport: { width: 300, height: 200 } });
   const pictures = await differ(browser);
   try {
-    await page.setContent('<style>button{position:absolute;inset:80px 20px;background:#fff}button:hover{background:#f00}</style><time>9 days <b>59</b></time><p>Ends in 9:59</p><time>just now</time><time>5 minutes ago</time><time>5<!-- --> minutes ago</time><button>Next</button>');
+    await page.setContent('<style>button{position:absolute;inset:80px 20px;background:#fff}button:hover{background:#f00}</style><time>9 days <b>59</b></time><p>Ends in 9:59</p><time>just now</time><time>5 minutes ago</time><time>5<!-- --> minutes ago</time><i>1 signed-in player connected to this server.</i><button>Next</button>');
     await page.evaluate(() => {
       let n = 0;
       window.setInterval(() => {
@@ -147,6 +149,8 @@ export async function holdsStill(browser) {
     if ((await page.locator('button:hover').count()) > 0) throw new Error('the look check leaves the mouse on the page (scripts/look/still.mjs)');
     const said = await page.locator('time').allTextContents();
     if (said.join() !== '00 days 00,00 minutes ago,00 minutes ago,00 minutes ago') throw new Error(`the look check stills a clock as "${said.join()}" (scripts/look/still.mjs)`);
+    const online = await page.locator('i').textContent();
+    if (online !== '0 signed-in players connected to this server.') throw new Error(`the look check photographs who is online: "${online}" (scripts/look/still.mjs)`);
     await letGo(page);
     await page.waitForFunction(() => document.querySelector('b').textContent !== '00', undefined, { timeout: 2000 });
 

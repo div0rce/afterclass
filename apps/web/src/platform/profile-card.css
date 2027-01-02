@@ -5,6 +5,8 @@
 
   position: relative;
   display: grid;
+  /* A field is never wider than the card, whatever its own size says. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   max-width: 640px;
   width: 100%;
@@ -377,6 +379,7 @@
 
 .pc-edit {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 16px;
   border-radius: 16px;
@@ -385,6 +388,7 @@
 
 .pc-edit-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   color: var(--dim);
   font-size: 0.875rem;

@@ -19,7 +19,8 @@
 /* On the shelves the row stands on the wall itself, edge to edge. */
 .sp > .cn-row {
   margin: 0;
-  padding: 0 12px 4px;
+  /* Its first counter stands where it does on every other page of the shop. */
+  padding: 0 calc((100% - var(--w)) / 2) 4px;
 }
 
 .cn-key {

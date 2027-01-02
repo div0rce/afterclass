@@ -991,6 +991,12 @@ try {
   await edit();
   await page.getByRole('radio', { name: tint }).click();
   await page.getByRole('radio', { name: 'Marquee' }).click();
+  await page.setViewportSize(SIZES.phone);
+  const over = await page.locator('.pc').evaluate((card) => {
+    const edge = card.getBoundingClientRect().right;
+    return [...card.querySelectorAll('button, input, textarea, a, .pc-edit')].filter((el) => el.getBoundingClientRect().right > edge - 8).map((el) => el.textContent.trim() || el.tagName);
+  });
+  check('on a phone everything on the card being edited is inside it', over.length === 0, over.join(', '));
   check('a pick paints the page at once', (await crest.getAttribute('data-card')) === 'marquee' && (await paint()) === tintHex && plain !== tintHex, `${plain} then ${await paint()}`);
   check('without Afterclass+ a look leads there to be kept', (await tray.locator('a[href="/plus"]').count()) === 1);
   const small = await page.locator('.pc-edit button, .pf-swatch, .pf-cut').evaluateAll((keys) => keys.filter((k) => k.getBoundingClientRect().width < 44 || k.getBoundingClientRect().height < 44).length);
@@ -1864,6 +1870,10 @@ try {
     const took = Date.now() - tapped;
     check('a door opens what it names inside a second and a half, and no bus is taken for it', took < 1500 && (await page.locator('.mo-ride').count()) === 0, `${took}ms`);
     const shopRow = await linksOf(page.getByRole('navigation', { name: "The shop's counters" }));
+    await page.setViewportSize(SIZES.desktop);
+    const edges = await page.evaluate(() => ['.cn-row a', '.ac-bar a'].map((one) => Math.round(document.querySelector(one).getBoundingClientRect().left)));
+    check('on a desktop the counters start where the bar does', Math.abs(edges[0] - edges[1]) <= 2, edges.join(' and '));
+    await page.setViewportSize(SIZES.phone);
     await page.locator('.ac-tabs a.ac-back').click();
     await page.waitForURL((url) => url.pathname === '/room');
     check('and the way back is the room', true);
@@ -2021,6 +2031,12 @@ try {
   await page.getByRole('button', { name: 'Close' }).click();
   // The bed stands where the deck now is. The eye key turns the loft see-through, and the bed takes a tap.
   const under = page.getByRole('button', { name: 'See under the loft' });
+  // The front post stands right before the corkboard: a tap there is still for the board.
+  const behindPost = await page.locator('.rm-view button[data-place="board"]').evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return [0.3, 0.5, 0.7].map((at) => el.contains(document.elementFromPoint(box.left + box.width * at, box.top + box.height / 2)));
+  });
+  check('with a loft in the room the corkboard still takes a tap in its middle', behindPost[1] === true && behindPost[2] === true, JSON.stringify(behindPost));
   check('a loft is solid until it is looked under', (await under.getAttribute('aria-pressed')) === 'false' && (await page.locator('.rm-loft[data-see]').count()) === 0);
   await under.click();
   check('the eye key turns the loft see-through', (await under.getAttribute('aria-pressed')) === 'true' && (await page.locator('.rm-loft[data-see]').count()) === 1);
