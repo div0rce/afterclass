@@ -5,6 +5,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { GAMES } from '@quad/config';
+import { party } from '@quad/core';
 import { QuitKey } from './in-play';
 import { IN_PLAY } from './in-play-guard';
 
@@ -49,6 +51,13 @@ describe('the quit key', () => {
     expect(source).toContain("document.querySelector('.ac-root') ?? document.body");
     expect(source).toMatch(/dialog\.current\?\.close\(\);\s*onQuit\(\);/);
   });
+  it('keeps a key pressed in the question from the game, and lets a key let go through', () => {
+    // A key held down when the question comes up is let go inside it. A game that never hears that keeps
+    // the key down for the rest of the round (Last Bus, Common Ground, Eyes Down, Drunk Deadline, Space Bus).
+    const source = read('in-play.tsx');
+    expect(source).toContain("box.addEventListener('keydown', mine);");
+    expect(source).not.toContain("'keyup'");
+  });
 });
 
 describe('every page with a round', () => {
@@ -62,6 +71,15 @@ describe('every page with a round', () => {
     for (const page of locked) expect(/<QuitKey\b/.test(page.text) || page.text.includes('data-quit=""'), page.name).toBe(true);
   });
 
+  it('holds a round for every way out it shows: a stage of its own is not left unlocked beside one that is', () => {
+    // Not on the List has two stages, a try and a member's own door, and each says it is in play.
+    for (const page of locked) {
+      const holds = page.text.match(/\buseInPlay\(/g)?.length ?? 0;
+      const ways = (page.text.match(/<QuitKey(?![^>]*\baside\b)/g)?.length ?? 0) + (page.text.match(/data-quit=""/g)?.length ?? 0);
+      expect([page.name, holds], page.name).toEqual([page.name, ways]);
+    }
+  });
+
   it('says what leaving costs in at most eight words, as a sentence', () => {
     const lines = pages.flatMap((page) => costsOf(page.text).map((line) => ({ page: page.name, line })));
     expect(lines.length).toBeGreaterThanOrEqual(14);
@@ -69,6 +87,13 @@ describe('every page with a round', () => {
       expect(line.split(/\s+/).length, `${page}: ${line}`).toBeLessThanOrEqual(8);
       expect(line, page).toMatch(/^[A-Z].*\.$/);
     }
+  });
+
+  it('lets go of a held thumb or key when the question comes up, since the release lands in the question', () => {
+    // A page that follows a finger it has captured, or keys held down, is told when the question opens (onAsk).
+    const holds = locked.filter((page) => page.text.includes('<QuitKey') && /setPointerCapture\(|addEventListener\('keyup'/.test(page.text));
+    expect(holds.map((page) => page.name).sort()).toEqual(['bus.tsx', 'deadline-game.tsx', 'exam.tsx', 'ground.tsx']);
+    for (const page of holds) expect(page.text, page.name).toMatch(/onAsk=\{/);
   });
 
   it('has no second way of asking: the old "Sure?" keys are gone', () => {
@@ -79,6 +104,36 @@ describe('every page with a round', () => {
     for (const name of ['squirrels.tsx', 'bus.tsx', 'exam.tsx']) expect(costsOf(read(name)), name).toContain('Practice. It counts nowhere.');
     expect(costsOf(read('squirrels.tsx'))).toContain('This match counts as a loss.');
     expect(costsOf(read('party.tsx'))).toEqual(['The game ends for everyone here.', 'You are out of this game.']);
+  });
+
+  it('the party room holds a game by its own rule, so a night game is never locked', () => {
+    expect(read('party.tsx')).toContain("useInPlay(heldIn(room.game?.id ?? ''), openMenu);");
+  });
+});
+
+describe('the browser walk (scripts/e2e-in-play.mjs)', () => {
+  const folder = fileURLToPath(new URL('../../../../scripts/in-play/', import.meta.url));
+  const files = readdirSync(folder).filter((name) => name.endsWith('.mjs') && !name.startsWith('_'));
+  const says = (id: string): { readonly round: boolean; readonly none: boolean } => {
+    const text = readFileSync(`${folder}${id}.mjs`, 'utf8');
+    return { round: /^export (async function|const) intoPlay\b/m.test(text), none: /^export const NO_ROUND = '[^']+ [^']+ [^']+ [^']+';$/m.test(text) };
+  };
+
+  it('has one file for every game in the registry, and none for a game that is not in it', () => {
+    expect(files.map((name) => name.slice(0, -4)).sort()).toEqual(GAMES.map((game) => game.id).sort());
+  });
+
+  it('each file brings a page into a round, or says in a sentence why the game has none', () => {
+    for (const { id } of GAMES) expect([id, says(id).round !== says(id).none], id).toEqual([id, true]);
+  });
+
+  it('a game whose page holds a round is walked into one: it cannot say it has none', () => {
+    const byPage: Readonly<Record<string, string>> = { 'bus.tsx': 'bus', 'daily.tsx': 'daily', 'deadline-game.tsx': 'deadline', 'exam.tsx': 'exam', 'ground.tsx': 'ground', 'house.tsx': 'list', 'rps.tsx': 'rps', 'squirrels.tsx': 'squirrels', 'valentine-ride.tsx': 'valentine' };
+    const held = pages.filter((page) => /\buseInPlay\(/.test(page.text) && !['in-play.tsx', 'party.tsx'].includes(page.name));
+    expect(held.map((page) => page.name).sort()).toEqual(Object.keys(byPage).sort());
+    for (const id of Object.values(byPage)) expect([id, says(id).round], id).toEqual([id, true]);
+    // The room's games are held by the room: all but a night game, which holds nobody.
+    for (const [id, game] of Object.entries(party.GAMES)) expect([id, says(id).round], id).toEqual([id, game.night !== true]);
   });
 });
 
@@ -108,5 +163,15 @@ describe('the lock has one door', () => {
     expect(here.indexOf('guard.under(true);')).toBeLessThan(here.indexOf('flushSync(() => setOpen(true))'));
     expect(here).toContain('guard.under(false);');
     expect(here).toContain('const close = (): void => quitTo(() => window.history.back());');
+    // Back in the middle of a game steps forward onto that one entry again. A second entry is never added:
+    // a browser skips every entry of a page that adds to the history by itself.
+    expect(here.match(/pushState\(/g)).toHaveLength(1);
+    expect(here).toContain('window.history.forward();');
+  });
+
+  it('the guard adds one entry for a round and never another: Back is kept by stepping forward', () => {
+    const source = read('in-play-guard.ts');
+    expect(source.match(/\.pushState\(/g)).toHaveLength(1);
+    expect(source).toContain('host.history.forward();');
   });
 });

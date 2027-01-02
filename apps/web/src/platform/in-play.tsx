@@ -83,14 +83,12 @@ export function QuitKey({ cost, onQuit, label = 'Quit', children, className, onA
       told.current?.(asking);
     }
     if (!asking || !box) return undefined;
-    // The game under the question hears no keys: Enter and Space are for the two keys here, not for a move.
+    // The game under the question hears no key pressed here: Enter and Space are for the two keys of the
+    // question, not for a move. A key let go is still heard, so one that was held down when the question
+    // came up is not held for the rest of the round.
     const mine = (event: Event): void => event.stopPropagation();
     box.addEventListener('keydown', mine);
-    box.addEventListener('keyup', mine);
-    return () => {
-      box.removeEventListener('keydown', mine);
-      box.removeEventListener('keyup', mine);
-    };
+    return () => box.removeEventListener('keydown', mine);
   }, [asking]);
   // Gone with the question still up (the round ended under it): the game is told it closed.
   useEffect(

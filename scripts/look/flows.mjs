@@ -22,6 +22,7 @@ import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
 import { GROUND } from './ground.mjs';
 import { VALENTINE } from './valentine.mjs';
 import { DEADLINE } from './deadline.mjs';
+import { IN_PLAY, askedFirst } from './in-play.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
 const step = (page, name) => page.locator('.st-slide:not([inert]) .st-title, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
@@ -250,6 +251,8 @@ async function triesAtAHouse({ page, settle, shoot }) {
     await page.locator('.hs-way').nth(2).waitFor({ timeout: 10000 });
     await settle(page);
     await shoot(name);
+    // A try on its clock is not left by accident (docs/FRONTEND.md §9h): the cross asks, once, over the first spot.
+    if (name === TRIES_AT_A_HOUSE[0][0]) await askedFirst({ page, settle, shoot }, page.locator('button.hs-quit'), `${name}, asked before leaving`);
   }
   for (const [name, door] of AT_THE_DOOR) {
     await page.unrouteAll();
@@ -831,4 +834,5 @@ export const FLOWS = [
     },
   },
   ...DEADLINE,
+  ...IN_PLAY,
 ];
