@@ -5,3 +5,7 @@
 /achievements
 # What a match keeps now
 /privacy
+# The three acorn badges stand with the other finds
+/shop
+# A profile counts three more achievements to get
+/u/*

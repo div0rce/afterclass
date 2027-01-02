@@ -55,6 +55,18 @@ export async function walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots,
   await pressAt('target', gone('Tap it before it eats your fries'));
   const taught = [taughtTap];
   taught.push(await says('Acorns. Send a squirrel at theirs'));
+  // Checked at a desk too, where the keys stand wider than the note used to be.
+  const tails = [];
+  for (const size of Object.values(sizes)) {
+    await visitor.setViewportSize(size);
+    await sleep(400);
+    const [note, tail, card] = await Promise.all([visitor.locator('.fp-card').boundingBox(), visitor.locator('.fp-tail').boundingBox(), teach('card-sprinter').boundingBox()]);
+    const at = tail.x + tail.width / 2;
+    tails.push(at > note.x && at < note.x + note.width && at > card.x && at < card.x + card.width);
+  }
+  await visitor.setViewportSize(sizes.phone);
+  await sleep(400);
+  check("the coach's note points at its card at every size, and hangs on to its own tail", tails.every(Boolean), tails.join(' '));
   await pressAt('card-sprinter', gone('Acorns. Send a squirrel at theirs'));
   taught.push(await says('That one is a student. Hands off'));
   taught.push(await says('Tap the beagle, then a gold ring'));

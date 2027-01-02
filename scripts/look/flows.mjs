@@ -752,20 +752,20 @@ export const FLOWS = [
     async walk({ page, settle, shoot }) {
       const key = page.getByRole('button', { name: 'How to play' });
       if (!(await key.waitFor({ timeout: 10000 }).then(() => true, () => false)) || (await key.getAttribute('aria-haspopup'))) return; // a commit from before it was played
-      // Who stands where depends on how many frames the lawn got, so here every frame is a twentieth of a second,
-      // and for a picture time stands still: the same lesson to the hair, on any machine.
+      // Who stands where depends on how many frames the lawn got, so here every frame is a fifth of a second,
+      // and for a picture time stands still: the same lesson to the hair on any machine, and a slow one is through it in a quarter of the frames.
       await page.addInitScript(() => {
         const draw = globalThis.requestAnimationFrame.bind(globalThis);
         let at = 0;
         globalThis.heldAt = null;
         performance.now = () => globalThis.heldAt ?? at;
-        globalThis.requestAnimationFrame = (step) => draw(() => step((at += 50)));
+        globalThis.requestAnimationFrame = (step) => draw(() => step((at += 200)));
       });
       await page.reload();
       await key.waitFor();
       const hold = (on) => page.evaluate((to) => { globalThis.heldAt = to; }, on ? 1e7 : null);
       await key.click();
-      const says = (line) => page.getByText(line, { exact: true }).waitFor({ timeout: 30000 });
+      const says = (line) => page.getByText(line, { exact: true }).waitFor({ timeout: 90000 });
       const press = async (name, line) => {
         for (let i = 0; i < 20 && (await page.getByText(line, { exact: true }).count()); i += 1) {
           const at = await page.locator(`[data-teach="${name}"]`).boundingBox();

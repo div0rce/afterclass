@@ -25,6 +25,9 @@
 
 .sq-stage {
   position: relative;
+  /* The first play's note (first-play.css): clear of the keys when it is about nothing in particular, and as wide as they are. */
+  --fp-foot: 190px;
+  --fp-wide: 100%;
   /* What a phone has left once the deck and the key are on screen with it. */
   height: clamp(184px, calc(100svh - 556px), 460px);
   border-radius: clamp(18px, 2.4vw, 28px);
@@ -1095,6 +1098,10 @@ html:has(.sq[data-live]) {
 /* ---- Wider screens ------------------------------------------------------------------------------------ */
 
 @media (min-width: 860px) {
+  .sq-stage {
+    --fp-wide: 520px;
+  }
+
   .sq:not([data-live]) {
     grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
     align-items: start;
@@ -1170,9 +1177,4 @@ html:has(.sq[data-live]) {
   box-sizing: border-box;
   border: 4px solid var(--ticket);
   border-radius: 50%;
-}
-
-/* A line about nothing in particular stands clear of the keys. */
-.sq-stage {
-  --fp-foot: 190px;
 }
