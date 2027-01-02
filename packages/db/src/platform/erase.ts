@@ -9,6 +9,7 @@ import type { Db, Tx } from './shared.js';
 import { markGuildWeeks } from './shared.js';
 import { departGuild } from './guilds.js';
 import { departHousehold } from './household.js';
+import { departRides } from './rides.js';
 
 /**
  * What deleting an account does with each column that points at it.
@@ -147,6 +148,12 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'ClubReply.userId': 'delete',
   'HallCount.userId': 'delete',
   'ClubEvent.createdByUserId': 'keep', // the club's event, by a nameless account
+  // ---- Ride share (docs/RIDES.md §7) --------------------------------------------------------------------
+  'RideSeat.userId': 'delete',
+  'Ride.hostUserId': 'special', // a ride still to leave is handed on or called off first; then theirs are deleted
+  'RideDriver.userId': 'keep', // the record of what a driver said yes to
+  'RideReport.reporterUserId': 'keep',
+  'RideReport.reportedUserId': 'keep',
 };
 
 /** The address a deleted account's row holds: never deliverable, never a campus address, unique. */
@@ -170,6 +177,7 @@ type Deleter = { deleteMany(args: { where: Record<string, string> }): Promise<{ 
 async function scrub(tx: Tx, userId: string, now = new Date()): Promise<void> {
   // Here, so a late yes to an invitation is undone too. UTC's day is at most one off the campus's: that only moves who takes over a chore due this minute.
   await departHousehold(tx, userId, now.toISOString().slice(0, 10), true);
+  await departRides(tx, userId, now);
   await tx.moneyEvent.updateMany({ where: { userId }, data: { userId: null } });
   // A text still waiting to tell someone about them (a friend request, a crew invite) loses the name,
   // whatever username it was written under, and is not sent if it was about nobody else.

@@ -114,6 +114,7 @@ import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
 import { createPassingSweep, makePassingRoutes } from './platform/passing.js';
+import { createRidesSweep, makeRidesRoutes } from './platform/rides.js';
 import { createHouseholdSweep, makeHouseholdRoutes } from './platform/household.js';
 import { makePushRoutes } from './platform/push/routes.js';
 import { createPush } from './platform/push/service.js';
@@ -444,6 +445,9 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // The household (docs/HOUSEHOLD.md): off until an operator enables it; photos are deleted after a week either way.
     await app.register(makeHouseholdRoutes(platform));
     const sweepHousehold = createHouseholdSweep(platform);
+    // Ride share (docs/RIDES.md): off until an operator enables it, and student drivers in it off on their own; cars and old rides are deleted either way.
+    await app.register(makeRidesRoutes(platform));
+    const sweepRides = createRidesSweep(platform);
     await app.register(makeWrappedRoutes(platform));
     await app.register(makeNextRoutes(platform));
     await app.register(makeWarRoutes(platform));
@@ -468,6 +472,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepDeletedAccounts(events);
       await sweepPassing();
       await sweepHousehold();
+      await sweepRides();
       await houses.sweep();
       await clubs.sweep();
       await sittings?.sweep();

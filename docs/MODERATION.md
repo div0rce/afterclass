@@ -87,6 +87,7 @@ flowchart LR
 - **Artwork / cluster**: a coherent offending group of cells.
 - **User / profile / handle**: a participant (for behavior, not just one pixel).
 - **Club event** (Afterclass, `club_event`): something a club or house posted on What's on (`CLUBS.md` §2). Staff take it down with `POST /api/v1/staff/club-events/{id}/remove`, which closes the reports about it.
+- **Somebody in a shared ride** (Afterclass): a player report with the ride it came from (`RIDES.md` §6). The reported player is kept out of rides while it is open and after it is upheld, and is back in when it is dismissed. Nothing else on their account changes until staff act.
 - **Archive / replay artifact** *(if applicable)*, content surfaced in an archived term (handled per `§15`, exceptional + audited).
 
 ---

@@ -513,6 +513,21 @@ A house, a visitor and five spots (`HOUSE.md`). Every route answers 404 while th
 | PUT | `/api/v1/halls/count` | signed in | own account | `{on}` | `HallRace` | 401,404 (no race now),409 (`no_hall`, or the race is over),422,429 | `CLUBS` §3 |
 | GET | `/api/v1/arcade/top` | public | the reader's campus, or `?campus=` | — | `TopPlayedResponse` `{games: [{id, players}], whatsOn}`; `games` is empty until three have twenty people each. `no-store` | 429 | `CLUBS` §4 |
 
+### 12.3b-1c Afterclass: ride share
+
+`RIDES.md`. Off, every route answers 404. Each write answers with the whole page as it now stands, and a refusal carries `details.reason`.
+
+| Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GET | `/api/v1/rides` | signed in | own university | — | `RidesResponse` `{zone, places, spots, mine, open, missing, driver}`; `open` is empty while anything is missing, `driver` is null with student drivers off. `no-store` | 401,404,429 | `RIDES` §1 |
+| POST | `/api/v1/rides` | phone verified, 18 or older | own university | `{kind: "uber" or "drive", place, spot, at: "2027-01-22T06:00" on the campus clock, seats, openTo?, car?: {color, model, plate}}` | `RidesResponse` | 401,403 (`phone`, `age`, `minor`, `paused`, `missed`, `confirm`),404,409 (`busy`, `too_many`),422,429 (10 an hour) | `RIDES` §3 |
+| POST | `/api/v1/rides/{id}/seat` | the same | own university | `{words?}`, needed for a student driver | `RidesResponse` | 401,403,404,409 (`warning`, `full`, `busy`, `already`, `refused`, `over`),429 | `RIDES` §3, §4 |
+| DELETE | `/api/v1/rides/{id}/seat` | somebody in it, or who asked | own university | — | `RidesResponse` | 401,404,409 (`over`),429 | `RIDES` §3 |
+| PUT | `/api/v1/rides/{id}/seats/{handle}` | its driver | own university | `{yes}` | `RidesResponse` | 401,404,409 (`full`, `busy`, `over`),422,429 | `RIDES` §3 |
+| PUT | `/api/v1/rides/{id}/here` | somebody in it | own university | `{late?: 5 or 10}` | `RidesResponse` | 401,404,409 (`early`, `over`),422,429 | `RIDES` §3 |
+| POST | `/api/v1/rides/{id}/report` | somebody in it | own university | `{handle, reason, note?}` | `RidesResponse` | 401,404,422,429 (20 an hour) | `RIDES` §6 |
+| PUT | `/api/v1/rides/driver` | phone verified, 18 or older | own account | `{words, yes: [all four ids]}` | `RidesResponse` | 401,403,404,409 (`words`),422,429 | `RIDES` §4 |
+
 ### 12.3b-2 Afterclass: Semester Wrapped
 
 One player's term, a number to a card (`WRAPPED.md`).

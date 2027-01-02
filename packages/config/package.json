@@ -23,6 +23,10 @@
       "types": "./dist/lineup.d.ts",
       "default": "./dist/lineup.js"
     },
+    "./rides": {
+      "types": "./dist/rides.d.ts",
+      "default": "./dist/rides.js"
+    },
     "./shelf": {
       "types": "./dist/shelf.d.ts",
       "default": "./dist/shelf.js"

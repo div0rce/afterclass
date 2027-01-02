@@ -77,6 +77,7 @@ model Tenant {
   houseMarks         HouseMark[]
   clubEvents         ClubEvent[]
   hallCounts         HallCount[]
+  rides              Ride[]
 }
 
 model User {
@@ -220,6 +221,11 @@ model User {
   clubEvents         ClubEvent[]
   clubReplies        ClubReply[]
   hallCounts         HallCount[]
+  ridesHosted        Ride[]
+  rideSeats          RideSeat[]
+  rideDriver         RideDriver[]
+  rideReportsFiled   RideReport[] @relation("RideReportsFiled")
+  rideReportsAbout   RideReport[] @relation("RideReportsAbout")
   campusBracketVotes CampusBracketVote[]
   valentineEntry     ValentineEntry[]
   valentineAnswers   ValentineAnswer[]
@@ -3817,4 +3823,84 @@ model HallCount {
   @@id([userId, firstDay])
   @@index([tenantId, firstDay])
   @@map("hall_counts")
+}
+
+// A shared ride (docs/RIDES.md, ADR-0069): an Uber students split, or a student already driving there. Where
+// it goes and where it meets are ids from @quad/config/rides, never an address. The car is blanked 30 days
+// after it leaves and the ride is deleted after 180.
+model Ride {
+  id         String   @id @default(cuid())
+  tenantId   String   @map("tenant_id")
+  hostUserId String   @map("host_user_id") // the driver, or whoever books the Uber
+  kind       String // uber | drive
+  place      String
+  spot       String
+  leavesAt   DateTime @map("leaves_at")
+  seats      Int // people it holds, the host included
+  openTo     String   @default("campus") @map("open_to") // campus | friends (the driver's friends and crew)
+  number     Int // what everybody's phone shows at the spot
+  car        Json?
+  status     String   @default("live") // live | cancelled
+  createdAt  DateTime @map("created_at")
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  host    User         @relation(fields: [hostUserId], references: [id], onDelete: Cascade)
+  riders  RideSeat[]
+  reports RideReport[]
+
+  @@index([tenantId, status, leavesAt])
+  @@index([hostUserId, leavesAt])
+  @@index([leavesAt])
+  @@map("rides")
+}
+
+// One player and one ride. A seat left or refused stays, so nobody is asked for the same yes twice.
+model RideSeat {
+  rideId  String    @map("ride_id")
+  userId  String    @map("user_id")
+  status  String // in | asked | left | refused
+  at      DateTime // when they joined or asked: the longest in it takes over an Uber its host left
+  lateMin Int?      @map("late_min")
+  hereAt  DateTime? @map("here_at")
+  // The wording of the warning they said yes to before asking a student driver. Null for an Uber.
+  words   Int?
+
+  ride Ride @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([rideId, userId])
+  @@index([userId, status])
+  @@map("ride_seats")
+}
+
+// Each time a driver said yes to the whole list, and which wording of it. Kept: it is the record that they did.
+model RideDriver {
+  id     String   @id @default(cuid())
+  userId String   @map("user_id")
+  words  Int
+  at     DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, at])
+  @@map("ride_drivers")
+}
+
+// Ties a report about a player (content_reports) to the ride it came from: while staff have not decided it,
+// and after they uphold it, the reported player is out of rides.
+model RideReport {
+  rideId         String?  @map("ride_id")
+  reportId       String   @id @map("report_id")
+  reporterUserId String   @map("reporter_user_id")
+  reportedUserId String   @map("reported_user_id")
+  at             DateTime
+
+  ride     Ride? @relation(fields: [rideId], references: [id], onDelete: SetNull)
+  reporter User  @relation("RideReportsFiled", fields: [reporterUserId], references: [id], onDelete: Restrict)
+  reported User  @relation("RideReportsAbout", fields: [reportedUserId], references: [id], onDelete: Restrict)
+
+  @@index([reportedUserId])
+  @@index([reporterUserId])
+  @@index([rideId])
+  @@map("ride_reports")
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { household, valentine } from '@quad/core';
+import { household, rides, valentine } from '@quad/core';
 import PolicyPage from './policy/page';
 
 // The legal pages name Afterclass and its own address, never a person or a personal inbox.
@@ -61,6 +61,28 @@ describe('the privacy policy on houses, clubs and the hall race (ADR-0056)', () 
       expect(text).toContain('It is off until you turn it on, and you can turn it off at any time');
       expect(text).toMatch(/each try is deleted 30 days after it ended/);
       expect(text).toMatch(/deletes your email address[^;]*your tries at houses, the events you said you were going to, your place in the hall race/);
+    }
+  });
+});
+
+describe('the legal pages on ride share (ADR-0069)', () => {
+  const read = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8').replace(/&apos;/g, "'").replace(/\\"/g, '"').replace(/\*\*|<\/?strong>/g, '').replace(/\s+/g, ' ');
+
+  it('say in the Terms, on the page and in the doc alike, that we sell no ride, check no driver and that insurance may not cover a rider', () => {
+    for (const text of [read('terms/page.tsx'), read('../../../../../docs/TERMS.md')]) {
+      expect(text).toContain('Afterclass is not a ride company.');
+      expect(text).toContain("We don't check anyone's license, driving record, car or insurance.");
+      expect(text).toContain('Their insurance may not cover you if you are hurt.');
+      expect(text).toContain('You may take no more than the gas share the app shows.');
+    }
+  });
+
+  it('say in the Privacy Policy, on the page and in the doc alike, who sees a ride and a car and when each goes', () => {
+    for (const text of [read('privacy/page.tsx'), read('../../../../../docs/PRIVACY.md')]) {
+      expect(text).toContain('Your car: only people in the ride.');
+      expect(text).toContain("We never ask for your home, and we don't track where you are");
+      expect(text).toContain(`your car is deleted ${rides.KEEP_CAR_DAYS} days after the ride, and the ride ${rides.KEEP_RIDE_DAYS} days after it`);
+      expect(text).toMatch(/deletes your email address[^;]*the rides you were in and your car/);
     }
   });
 });

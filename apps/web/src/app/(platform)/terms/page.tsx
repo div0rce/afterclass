@@ -388,6 +388,28 @@ export default function TermsPage(): React.ReactElement {
           </li>
         </ul>
 
+        <h2 id="rides">8a. Ride share</h2>
+        <ul>
+          <li>
+            <strong>We arrange a meetup, not a ride.</strong> Ride share helps students at one school find each other and go somewhere together. Afterclass is not a ride company. We don&apos;t drive, employ or pay anyone who does, sell rides or take money for one. An Uber is between you and Uber, under Uber&apos;s terms.
+          </li>
+          <li>
+            <strong>Who can use it.</strong> You must be 18 or older and have a verified phone number.
+          </li>
+          <li>
+            <strong>If a student is driving.</strong> They are another student, not a professional driver. We don&apos;t check anyone&apos;s license, driving record, car or insurance. Their insurance may not cover you if you are hurt. Whether to get in is your choice, and you can leave a ride at any time before it goes.
+          </li>
+          <li>
+            <strong>If you drive.</strong> You confirm that you have a valid license, that your car is registered and insured, that your insurer allows sharing gas with riders you meet in an app, and that you were going there anyway. You may take no more than the gas share the app shows. Driving for a profit isn&apos;t allowed.
+          </li>
+          <li>
+            <strong>Everyone.</strong> Be there, be sober if you drive, and don&apos;t use ride share to sell anything or to meet someone who doesn&apos;t want to meet you. Report anyone who makes you feel unsafe. In danger, call 911 first.
+          </li>
+          <li>
+            <strong>Keeping it safe.</strong> We may take a player out of rides while we look at a report, after missed rides, or if we think someone is at risk.
+          </li>
+        </ul>
+
         <h2>9. Moderation</h2>
         <p>
           Moderators and admins at your school, and the operator, enforce these Terms and the content policy. Actions

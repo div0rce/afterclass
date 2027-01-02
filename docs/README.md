@@ -69,6 +69,7 @@ The games and the player-facing systems around them.
 - [GROUND.md](GROUND.md): Common Ground (two strangers, one camp: promise first, find out after)
 - [HOUSE.md](HOUSE.md): Not on the List (talk your way into the party: five spots, three ways, a house that guesses)
 - [CLUBS.md](CLUBS.md): Clubs, What's On, the Hall Race and Top Played (crews staff checked, their events, and a campus's own arcade)
+- [RIDES.md](RIDES.md): Ride Share (split an Uber or a student driver's gas: who can, where, meeting up, and what is kept)
 - [DEADLINE.md](DEADLINE.md): Drunk Deadline (two arms, one head, one assignment: a solo game for players who are 18 or over)
 - [DESIGN.md](DESIGN.md): Design Rules (every Afterclass page)
 - [LIVEOPS.md](LIVEOPS.md): the LiveOps calendar
@@ -191,6 +192,7 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0062-deadline-in-the-iphone-app.md](adr/0062-deadline-in-the-iphone-app.md): ADR-0062: Drunk Deadline Is "Deadline" in the iPhone App, Behind a Switch of Its Own, and Has a New Trouble Each Night
 - [0063-a-ladder-of-cooks.md](adr/0063-a-ladder-of-cooks.md): ADR-0063: A Ladder of Cooks: What Fat Sandwich Keeps From One Run to the Next
 - [0064-a-round-in-play.md](adr/0064-a-round-in-play.md): ADR-0064: A Round in Play: Never Left by Accident, Always Left on Purpose
+- [0069-ride-share.md](adr/0069-ride-share.md): ADR-0069: Ride Share: We Arrange the Meetup, and Sell No Ride
 - [0050-games-for-adults.md](adr/0050-games-for-adults.md): ADR-0050: Games for Adults: Shown to Nobody Who Hasn't Said 18 or Over
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves
 - [0054-the-date-on-the-bus.md](adr/0054-the-date-on-the-bus.md): ADR-0054: The Date on the Bus: One Story, Two Seats, and Only the First Ride Counts

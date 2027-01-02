@@ -35,6 +35,10 @@ const tickets = (data: Data): string => (Number(data['tickets']) > 0 ? ` (+${Num
 const guildOf = (data: Data): string => text(data, 'guild', 'a crew');
 const guildPage = (data: Data): string => (data['slug'] ? `/guilds/${seg(text(data, 'slug'))}` : '/guilds');
 
+/** Places by id, as an inbox line says them. One nobody listed here still reads. */
+const RIDE_TO: Readonly<Record<string, string>> = { airport: 'the airport', train: 'the train', 'new-york': 'New York' };
+const rideTo = (data: Data): string => RIDE_TO[text(data, 'place')] ?? 'where you’re going';
+
 const eventOf = (data: Data): string => text(data, 'title', 'An event');
 const eventPage = (data: Data): string => (data['slug'] ? `/events/${seg(text(data, 'slug'))}` : '/events');
 /** "Fall 2026" from a term label the server stored ("F26"). */
@@ -63,6 +67,14 @@ const LINES: Readonly<Record<string, (data: Data) => InboxLine>> = {
   'guild.removed': (d) => ({ room: 'guilds', text: `You were removed from ${guildOf(d)}`, href: '/guilds' }),
   'guild.role': (d) => ({ room: 'guilds', icon: 'crown', text: `You are now ${GUILD_ROLE[text(d, 'role')] ?? 'a member'} of ${guildOf(d)}`, href: guildPage(d) }),
   'club.decided': (d) => ({ room: 'guilds', text: d['kind'] === 'crew' ? `Staff could not confirm ${guildOf(d)} is a real club or house` : `${guildOf(d)} is marked as a ${d['kind'] === 'house' ? 'house' : 'club'}. You can post events now`, href: guildPage(d) }),
+  // Ride share (docs/RIDES.md §5). The ride's own page has the rest; a car or a number is never in a line here.
+  'ride.asked': (d) => ({ room: 'rides', text: `${who(d)} asked for a seat to ${rideTo(d)}`, href: '/rides/share', action: 'Answer' }),
+  'ride.yes': (d) => ({ room: 'rides', icon: 'check', text: `${who(d)} said yes. You have a seat to ${rideTo(d)}`, href: '/rides/share' }),
+  'ride.no': (d) => ({ room: 'rides', text: `${who(d)} can't take you to ${rideTo(d)}`, href: '/rides/share', action: 'Find another' }),
+  'ride.joined': (d) => ({ room: 'rides', text: `${who(d)} is in your ride to ${rideTo(d)}`, href: '/rides/share' }),
+  'ride.left': (d) => ({ room: 'rides', text: `${who(d)} left your ride to ${rideTo(d)}`, href: '/rides/share' }),
+  'ride.cancelled': (d) => ({ room: 'rides', text: `Your ride to ${rideTo(d)} was called off`, href: '/rides/share', action: 'Find another' }),
+  'ride.late': (d) => ({ room: 'rides', text: `${who(d)} is ${text(d, 'minutes')} minutes late for your ride to ${rideTo(d)}`, href: '/rides/share' }),
   'guild.disbanded': (d) => ({ room: 'guilds', text: `${guildOf(d)} was disbanded`, href: '/guilds' }),
   'invite.welcome': (d) => ({ room: 'invite', text: `Welcome. ${who(d)} invited you${tickets(d)}`, href: '/locker' }),
   'invite.joined': (d) => ({ room: 'invite', text: `${who(d)} joined through your link and played${tickets(d)}`, href: '/invite' }),

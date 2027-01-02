@@ -246,6 +246,15 @@ no single pixel does.
   ours: its own terms apply there. A line may carry a sponsor's offer: you can take it and
   use it as often as it says, while it lasts. Activating it counts as a use, whether or not you buy. The sponsor, not Afterclass, gives what the offer says.
 
+## 8a. Ride share
+
+- **We arrange a meetup, not a ride.** Ride share helps students at one school find each other and go somewhere together. Afterclass is not a ride company. We don't drive, employ or pay anyone who does, sell rides or take money for one. An Uber is between you and Uber, under Uber's terms.
+- **Who can use it.** You must be 18 or older and have a verified phone number.
+- **If a student is driving.** They are another student, not a professional driver. We don't check anyone's license, driving record, car or insurance. Their insurance may not cover you if you are hurt. Whether to get in is your choice, and you can leave a ride at any time before it goes.
+- **If you drive.** You confirm that you have a valid license, that your car is registered and insured, that your insurer allows sharing gas with riders you meet in an app, and that you were going there anyway. You may take no more than the gas share the app shows. Driving for a profit isn't allowed.
+- **Everyone.** Be there, be sober if you drive, and don't use ride share to sell anything or to meet someone who doesn't want to meet you. Report anyone who makes you feel unsafe. In danger, call 911 first.
+- **Keeping it safe.** We may take a player out of rides while we look at a report, after missed rides, or if we think someone is at risk.
+
 ## 9. Moderation
 
 Moderators and admins at your school, and the operator, enforce these Terms and the content policy.

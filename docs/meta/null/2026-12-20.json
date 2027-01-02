@@ -2160,6 +2160,31 @@
       "deployed": null
     },
     {
+      "id": "ride-share",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for students to share rides beside the campus buses, which students had asked for. It needs two people going one way near one time, so it may be empty most weeks and full before a break. Two switches, both off, so it costs nothing until then. The first break read tries rides posted, rides that found a second person, and people who turned up.",
+      "evidence": [
+        {
+          "file": "docs/RIDES.md",
+          "has": "It sells no ride, takes no money, pays nobody for driving"
+        },
+        {
+          "file": "docs/adr/0069-ride-share.md"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-rides.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [],
+        "modules": [
+          "makeRidesRoutes"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "head-to-head",
       "kind": "feature",
       "decision": "test",

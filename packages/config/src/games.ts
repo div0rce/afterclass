@@ -293,10 +293,11 @@ export function pairGameEnabled(id: string, env: Env = process.env): boolean {
 
 /**
  * The parts of a campus's arcade that are not games: clubs and what's on (`clubs`), the hall race (`halls`)
- * and the top played row (`top`). Each is off until an operator enables it in AFTERCLASS_GAMES_FILE
- * (`{ "clubs": { "enabled": true } }`), docs/CLUBS.md.
+ * and the top played row (`top`), docs/CLUBS.md; ride share (`rides`) and student drivers in it (`drivers`),
+ * docs/RIDES.md. Each is off until an operator enables it in AFTERCLASS_GAMES_FILE
+ * (`{ "clubs": { "enabled": true } }`).
  */
-export const CAMPUS_PARTS = ['clubs', 'halls', 'top'] as const;
+export const CAMPUS_PARTS = ['clubs', 'halls', 'top', 'rides', 'drivers'] as const;
 export type CampusPart = (typeof CAMPUS_PARTS)[number];
 export const campusPartEnabled = (part: CampusPart, env: Env = process.env): boolean => readOverrides(env)[part]?.enabled === true;
 
