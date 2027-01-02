@@ -79,7 +79,7 @@ export const GROUND = [
       // The practice day, stopped on its first step.
       now = { at: 'start', best: 0 };
       await page.reload();
-      await page.locator('.gr-lobby .gr-key').waitFor({ timeout: 10000 });
+      await page.locator('.gr-lobby .gr-key:enabled').waitFor({ timeout: 10000 }); // the "?" comes with the answer, as the key does
       const how = page.getByRole('button', { name: 'How to play' });
       if (await how.count()) {
         await settle(page);
