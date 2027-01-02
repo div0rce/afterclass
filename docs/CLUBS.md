@@ -25,7 +25,7 @@ A marked crew that changes its name loses its mark, and its door shuts, until st
 
 In the first week of a semester the residence halls race for the most tickets their people win by playing. Counting can be turned on from two weeks before, and the result stays up a week after.
 
-- It is off for every player until they turn it on, and off again the moment they say so. It needs a hall, picked as in `ROOM.md` §2b. "Somewhere else" races as one hall, so a building we have not drawn does not leave anyone out.
+- It is off for every player until they turn it on, and off again the moment they say so. It needs a hall, picked as in `ROOM.md` §2b. "Somewhere else" races as one hall, so a building we have not drawn does not leave anyone out, and so do the houses off campus, all kinds of them together (`placeOf`): "Houses".
 - The board says a hall's name, its total and how many people are counting. Never who.
 - A hall is on the board once ten people there count. Until then no page or answer names it.
 - Your own place in your hall is sent to you alone, and only once the hall is on the board.

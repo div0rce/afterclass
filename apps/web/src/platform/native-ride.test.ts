@@ -75,10 +75,10 @@ describe('the bus ride in the iPhone app', () => {
     // Before the hundred pictures, so a run cut short still has it, and nothing that fails in a picture ends the run.
     expect(run.indexOf("'-rehearse-walk'")).toBeGreaterThan(0);
     expect(run.indexOf("'-rehearse-walk'")).toBeLessThan(run.indexOf('of all) {'));
-    expect(run).toMatch(/const shoot = \([^\n]*=> part\(name, async/);
+    expect(run).toMatch(/const shoot = \([^\n]*=> part\(name, \(\) => onceMoreIfHung\(async/);
     expect(run.split('async function part(')[1]?.split('\n}')[0]).toMatch(/try \{ await take\(\); \} catch \(error\) \{[^]*bad\.push\(/);
     // Every picture waits for the app's first question, and one with a question of its own for that one too; a phone that never asks still fails.
-    const shot = run.split('const shoot = ')[1]?.split('\n});')[0] ?? '';
+    const shot = run.split('const shoot = ')[1]?.split('\n}, () =>')[0] ?? '';
     expect(shot).toContain('const waiting = () => asked() === before || (asks && asked(asks) === wanted);');
     expect(shot.indexOf('waiting() && Date.now() < end')).toBeGreaterThan(shot.indexOf('await sleep(wait)'));
     expect(shot.indexOf('waiting() && Date.now() < end')).toBeLessThan(shot.indexOf("'screenshot'"));

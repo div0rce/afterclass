@@ -1,0 +1,28 @@
+# The dorm opens the rest of Afterclass: the laptop, the corkboard, the window and you, a "What's here" key, a built-out block round every hall with a bus and houses off campus, and friends' faces in the building's own windows (asked for Jan 1)
+/room
+/room/*
+/home/room
+# You and a player's page are one card with their room on top, edited in place (picked Jan 1)
+/you
+/u/*
+# One shop: its counters in a row at the top of each of its pages (asked for Jan 1)
+/shop
+/store
+/market
+/workshop
+/plus
+/locker
+# The Blackout halls are drawn by the same code as the block, so their grounds changed with it
+/blackout
+/blackout/*
+# What's on, the hunt and drops each have a picture of their own: all three wore the flag of Events (found by eye on the corkboard)
+/whats-on
+/hunt
+/hunt/*
+/drops
+/drops/*
+/d/*
+# Badges wear a shield: the star is the week's and Wrapped's
+/achievements
+# Badges in the inbox wear the same shield
+/notifications

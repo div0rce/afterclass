@@ -1,131 +1,60 @@
 'use client';
 
-// You: the one page that holds everything that is yours, and every room the tab bar has no space
-// for. Your avatar in the bar opens it, so nothing on Afterclass is behind a menu. It is a wall of
-// doors with names and no captions: you, your streak, four big doors, the rest as keys. Visitors
-// get the same map with a way in; rooms that need an account ask for one when opened.
+// You: your profile as everybody sees it, with your keys on it, then your streak and the deals you hold.
+// The rooms that used to be a wall of keys here stand in the dorm now (platform/room-doors.ts). A visitor
+// has no room yet, so they get the same doors as a list, with a way in; one that needs an account asks.
 import type { ReactElement } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { api } from '@/platform/api';
-import { Avatar, Sprite } from '@/platform/pixels';
-import { usePlayer, type Player } from '@/platform/player';
-import { MAIN_DOORS, MORE_DOORS, WIDE_DOOR, type HubDoor } from '@/platform/hub';
+import { DoorList } from '@/platform/room-places';
+import { Sprite } from '@/platform/pixels';
+import { usePlayer } from '@/platform/player';
+import { ProfilePage } from '@/platform/profile-page';
 import { ROOMS } from '@/platform/rooms';
-import { leaveHere } from '@/platform/app-install';
 import { MyCoupons } from '@/platform/sponsor-line';
 import { StreakCard } from '@/platform/streak';
 import { SignInLink, roomStyle } from '@/platform/ui';
 
-function Door({ door, big = false }: { readonly door: HubDoor; readonly big?: boolean }): ReactElement {
-  return (
-    <Link className={big ? 'ac-way ac-way--big' : 'ac-way'} href={door.href} style={roomStyle(door.room)}>
-      <span className="ac-way-icon">
-        <Sprite name={ROOMS[door.room].icon} size={big ? 24 : 20} />
-      </span>
-      <span className="ac-way-name">{door.label}</span>
-    </Link>
-  );
-}
-
-/** You: your face opens the character maker, your name your profile, and the gear sits beside them. */
-function Card({ player }: { readonly player: Player }): ReactElement {
-  const handle = player.card.handle;
-  return (
-    <header className="ac-hub-card">
-      <Link className="ac-hub-style" href={ROOMS.character.href} aria-label="Style your character">
-        <Avatar card={player.card} size={72} />
-        {/* Nobody made this face yet: say so on the key. After that, a pencil is enough. */}
-        {player.characterMade ? <Sprite name="pencil" size={16} className="ac-hub-pen" /> : <span className="ac-hub-pen ac-hub-pen--new">Make it you</span>}
-      </Link>
-      <Link className="ac-hub-me" href={`/u/${encodeURIComponent(handle)}`} aria-label={`Your profile, @${handle}`}>
-        <div className="ac-hub-who">
-          <h1>{player.card.displayName ?? `@${handle}`}</h1>
-          {/* A player with no display name is already called by their handle: it is not said twice. */}
-          {player.card.displayName || player.card.title ? (
-            <p className="ac-dim">
-              {player.card.displayName ? `@${handle}` : null}
-              {player.card.title ? <span className="ac-hub-title"> {player.card.title}</span> : null}
-            </p>
-          ) : null}
-        </div>
-      </Link>
-      <Link className="ac-hub-gear" href="/settings" aria-label="Settings" style={roomStyle('settings')}>
-        <Sprite name="gear" size={20} />
-      </Link>
-    </header>
-  );
-}
-
 function Visitor(): ReactElement {
-  return (
-    <header className="ac-hub-card">
-      <div className="ac-hub-me">
-        <span className="ac-hub-face">
-          <Sprite name="person" size={40} />
-        </span>
-        <div className="ac-hub-who">
-          <h1>Afterclass</h1>
-          <p className="ac-dim">One account, every game.</p>
-        </div>
-      </div>
-      <SignInLink className="ac-btn ac-btn--small ac-btn--paper" />
-    </header>
-  );
-}
-
-export default function YouPage(): ReactElement | null {
-  const { player, refresh } = usePlayer();
-  const router = useRouter();
-  if (player === undefined) return null;
-
-  async function signOut(): Promise<void> {
-    await leaveHere();
-    await api('POST', '/api/v1/auth/signout');
-    await refresh();
-    router.push('/');
-  }
-
   return (
     <div className="ac-room ac-hub" style={roomStyle('you')}>
       <title>You · Afterclass</title>
-      {player ? <Card player={player} /> : <Visitor />}
-      {player ? <StreakCard /> : null}
-      {player ? <MyCoupons /> : null}
-
-      <nav className="ac-ways" aria-label="Your rooms">
-        {MAIN_DOORS.map((door) => (
-          <Door key={door.room} door={door} big />
-        ))}
-        {MORE_DOORS.map((door) => (
-          <Door key={door.room} door={door} />
-        ))}
-        <Link className="ac-way ac-way--wide" href={WIDE_DOOR.href} style={roomStyle(WIDE_DOOR.room)}>
-          <span className="ac-way-icon">
-            <Sprite name={ROOMS[WIDE_DOOR.room].icon} size={24} />
+      <header className="ac-hub-card">
+        <div className="ac-hub-me">
+          <span className="ac-hub-face">
+            <Sprite name="person" size={40} />
           </span>
-          <span className="ac-way-name">{WIDE_DOOR.label}</span>
-        </Link>
+          <div className="ac-hub-who">
+            <h1>Afterclass</h1>
+            <p className="ac-dim">One account, every game.</p>
+          </div>
+        </div>
+        <SignInLink className="ac-btn ac-btn--small ac-btn--paper" />
+      </header>
+      <nav aria-label="What's here">
+        <DoorList on={{}} />
       </nav>
-
-      {player ? (
-        <nav className="ac-card ac-hub-rows" aria-label="Your account">
-          {player.role !== 'participant' ? (
-            <Link href="/admin" style={roomStyle('admin')}>
-              <Sprite name="shield" size={18} />
-              Staff desk
-            </Link>
-          ) : null}
-          <button type="button" className="ac-hub-out" onClick={() => void signOut()}>
-            Sign out
-          </button>
-        </nav>
-      ) : null}
-
-      <p className="ac-hub-legal ac-dim ac-small">
-        <Link href={ROOMS.ambassadors.href}>Ambassadors</Link>
-        <Link href={ROOMS.schools.href}>Add your campus</Link>
-      </p>
+      <Small />
     </div>
+  );
+}
+
+const Small = (): ReactElement => (
+  <p className="ac-hub-legal ac-dim ac-small">
+    <Link href={ROOMS.ambassadors.href}>Ambassadors</Link>
+    <Link href={ROOMS.schools.href}>Add your campus</Link>
+  </p>
+);
+
+export default function YouPage(): ReactElement | null {
+  const { player } = usePlayer();
+  if (player === undefined) return null;
+  if (player === null) return <Visitor />;
+  return (
+    // Keyed by whose it is: an edit not saved yet never follows another account that signs in here.
+    <ProfilePage key={player.card.handle} handle={player.card.handle} title="You">
+      <StreakCard />
+      <MyCoupons />
+      <Small />
+    </ProfilePage>
   );
 }

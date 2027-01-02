@@ -1,7 +1,7 @@
 'use client';
 
 // apps/web — the door of Drunk Deadline (docs/DEADLINE.md §5, ADR-0050). The game is only for players who
-// have said they are 18 or over, and the server decides that on every request. So this page carries
+// are past the 18 and over line, and the server decides that on every request. So this page carries
 // nothing of it: not its name, not a picture, not a word. A player who may come in is sent the game as a
 // piece of its own (`deadline-game`); everyone else is told who the door is for, and where else to go.
 import './deadline.css';
@@ -9,8 +9,9 @@ import { useState, type ReactElement, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { runs } from '@quad/core';
-import { api, useApi } from './api';
+import { useApi } from './api';
 import { usePlayer } from './player';
+import { setupAddress } from './setup';
 import { Notice, SignInLink, roomStyle } from './ui';
 
 const Game = dynamic(() => import('./deadline-game').then((m) => m.DeadlineGame), { ssr: false, loading: () => <div className="dl-stage" aria-busy="true" /> });
@@ -39,44 +40,27 @@ const Arcade = (): ReactElement => (
 );
 
 export function DeadlineRoom({ open }: { readonly open: boolean }): ReactElement {
-  const { player, refresh } = usePlayer();
+  const { player } = usePlayer();
   const home = useApi<runs.RunHome>(open && player ? '/api/v1/runs/deadline' : null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
   // A player who is in stays in: asking again after a round must not take the result off the screen.
   const [within, setInside] = useState<runs.RunHome | null>(null);
   if (home.data && home.data !== within && (home.data.open || within)) setInside(home.data.open ? home.data : null);
-
-  const answer = async (adult: boolean): Promise<void> => {
-    setBusy(true);
-    setProblem('');
-    const res = await api('PATCH', '/api/v1/account', { adult });
-    setBusy(false);
-    if (!res.ok) return setProblem(res.message);
-    void refresh();
-    home.reload();
-  };
 
   let inside: ReactElement;
   if (open && player === null) {
     inside = (
       <Door title="18 and over">
-        <p>Sign in and say you are 18 or older.</p>
+        <p>Sign in to come in.</p>
         <SignInLink />
       </Door>
     );
   } else if (open && home.data?.standing === 'age') {
     inside = (
-      <Door title="Are you 18 or older?">
-        {problem ? <Notice tone="bad">{problem}</Notice> : null}
-        <div className="dl-keys">
-          <button type="button" className="ac-btn" disabled={busy} onClick={() => void answer(true)}>
-            18 or older
-          </button>
-          <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void answer(false)}>
-            Under 18
-          </button>
-        </div>
+      <Door title="18 and over">
+        <p>Say so once, then you’re in.</p>
+        <Link className="ac-btn" href={setupAddress('/deadline')}>
+          Go on
+        </Link>
       </Door>
     );
   } else if (open && home.data?.standing === 'minor') {

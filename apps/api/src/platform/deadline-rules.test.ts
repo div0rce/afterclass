@@ -6,7 +6,7 @@ import { deadline as dl, runs } from '@quad/core';
 
 /** A round standing at one of its steps, with both hands lying at home. */
 function at(step: dl.Step, over: Partial<dl.State> = {}): dl.State {
-  const s = dl.start(5);
+  const s = dl.start(6); // the night of the power cut, which moves nothing
   s.step = step;
   if (step !== 'lid') s.lid = 100;
   return Object.assign(s, over);
@@ -33,6 +33,8 @@ describe('the numbers in the plan', () => {
     expect(dl.CATCH).toBe(5);
     expect(dl.STEPS).toEqual(['lid', 'write', 'tabs', 'file', 'submit']);
     expect(dl.PTS).toEqual({ submit: 100, second: 10, clean: 150, awake: 150 });
+    expect(dl.TROUBLES).toEqual(['cat', 'dark', 'fan', 'tabs', 'phone']);
+    expect(dl.KEYS_PRACTICE).toBe(4);
   });
 
   it('start the clock at 11:57 and end it at midnight', () => {
@@ -220,6 +222,141 @@ describe('the email after midnight', () => {
   });
 });
 
+describe('what is wrong tonight', () => {
+  const on = (trouble: dl.Trouble | null, step: dl.Step, over: Partial<dl.State> = {}): dl.State => at(step, { trouble, ...over });
+
+  it('is read off the seed, so the server plays the same night', () => {
+    expect([5, 6, 7, 8, 9].map(dl.troubleOf)).toEqual(dl.TROUBLES);
+    expect(dl.RULES.nights).toBe(dl.TROUBLES.length);
+    for (const seed of [1, 2, 7919, runs.SEED_MAX - 1, runs.SEED_MAX]) {
+      for (const [night, trouble] of dl.TROUBLES.entries()) {
+        const dealt = runs.seedFor(dl.TROUBLES.length, seed, night);
+        expect(runs.isSeed(dealt)).toBe(true);
+        expect(Math.abs(dealt - seed)).toBeLessThan(2 * dl.TROUBLES.length);
+        expect(dl.start(dealt).trouble).toBe(trouble);
+      }
+    }
+  });
+
+  it('moves on by one each day, over the end of a month and a year', () => {
+    const days = ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04'].map((day) => runs.nightOf(5, day));
+    expect(days.slice(1).map((n, i) => (n - (days[i] as number) + 5) % 5)).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it('a cat covers four keys, types nothing, and gets up when it is touched', () => {
+    const s = on('cat', 'write', { cat: 1 });
+    expect(dl.LETTERS.filter((_, i) => dl.underCat(s, i))).toEqual(['W', 'E', 'S', 'D']);
+    slap(s, ...key(1));
+    expect(s).toMatchObject({ typed: 0, text: '', clean: true });
+    expect(s.cat).not.toBe(1);
+    slap(s, ...key(dl.LETTERS.findIndex((_, i) => !dl.underCat(s, i))), 0);
+    expect(s.typed).toBe(1);
+  });
+
+  it('the cat never lies off the keys, and moves by itself after five seconds', () => {
+    const s = on('cat', 'write');
+    const seen = new Set<number>();
+    for (let i = 0; i < 60; i += 1) {
+      const was = s.cat;
+      run(Object.assign(s, { t: 0, drop: 0 }), dl.CAT_STAYS);
+      expect(s.cat).not.toBe(was);
+      expect(dl.LETTERS.filter((_, k) => dl.underCat(s, k))).toHaveLength(4);
+      seen.add(s.cat);
+    }
+    expect(seen.size).toBe(8);
+  });
+
+  it('the power goes for three seconds in seven, and fades instead of flashing', () => {
+    const night = Array.from({ length: dl.DARK.every }, (_, t) => dl.darkness({ trouble: 'dark', phase: 'play', t }));
+    expect(night.filter((d) => d > 0).length).toBeGreaterThan(80);
+    expect(night.filter((d) => d > 0).length).toBeLessThanOrEqual(dl.DARK.off);
+    night.forEach((d, t) => expect(Math.abs(d - (night[t - 1] ?? 0))).toBeLessThan(0.1));
+    expect(dl.darkness({ trouble: 'dark', phase: 'email', t: dl.DARK.every - 30 })).toBe(0);
+  });
+
+  it('the fan pushes a hand and a loose file, one way and then the other', () => {
+    const blown = (from: number): number => {
+      const s = on('fan', 'file', { t: from });
+      Object.assign(s.file, { x: 400, y: 600 });
+      run(s, 20);
+      return s.file.x - 400;
+    };
+    const gust = dl.FAN.every - dl.FAN.on;
+    expect(blown(0)).toBe(0);
+    expect(blown(gust)).toBeGreaterThan(20);
+    expect(blown(dl.FAN.every + gust)).toBeLessThan(-20);
+  });
+
+  it('two tabs trade places, and the class page is always one of the six', () => {
+    const s = on('tabs', 'tabs', { t: 1 });
+    const was = [...s.tabs];
+    run(s, dl.SWAP_EVERY);
+    expect(s.tabs.filter((page, i) => page !== was[i])).toHaveLength(2);
+    expect([...s.tabs].sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    const still = on('tabs', 'tabs', { t: 1, wrongFor: 45 });
+    const open = [...still.tabs];
+    run(still, 40);
+    expect(still.tabs).toEqual(open);
+  });
+
+  it('the phone rings until a hand comes down on it, or it gives up', () => {
+    const s = on('phone', 'write');
+    run(s, dl.PHONE.first);
+    expect(s.ring).toBe(dl.PHONE.rings);
+    slap(s, dl.PHONE.x, dl.PHONE.y);
+    expect(s).toMatchObject({ ring: 0, typed: 0 });
+    expect(s.ringIn).toBeGreaterThanOrEqual(dl.PHONE.quiet);
+    const left = on('phone', 'write', { ring: 2 });
+    run(left, 2);
+    expect(left.ring).toBe(0);
+  });
+
+  it('can be handed in on every one of the five nights', () => {
+    for (const night of dl.TROUBLES.keys()) {
+      const sent = Array.from({ length: 30 }, (_, i) => dl.botRun(runs.seedFor(5, (i + 1) * 104729, night), 6).state).filter((s) => s.left !== null).length;
+      expect(sent, dl.TROUBLES[night]).toBeGreaterThan(26);
+    }
+  });
+});
+
+describe('the practice round', () => {
+  it('cannot be lost, however long nobody plays', () => {
+    const s = dl.PRACTICE.start(11);
+    expect(s).toMatchObject({ practice: true, trouble: null });
+    run(s, 10 * dl.RULES.maxTicks);
+    expect(s).toMatchObject({ phase: 'play', asleep: false, faces: 0 });
+    expect(s.t).toBeLessThan(dl.ROUND);
+  });
+
+  it('asks for a short sentence, and the head sinks once, after the first key', () => {
+    const s = dl.lesson(11);
+    Object.assign(s, { step: 'write', lid: 100 });
+    run(s, 300);
+    expect(s.drop).toBe(0);
+    slap(s, ...key(0));
+    run(s, 40);
+    expect(s).toMatchObject({ drop: 95, asleep: false });
+    while (s.drop > dl.HEAD_LOW) {
+      dl.touch(s, [2]);
+      run(s, 6);
+    }
+    for (let i = 1; i < dl.KEYS_PRACTICE; i += 1) slap(s, ...key(i));
+    expect(s).toMatchObject({ step: 'tabs' });
+  });
+
+  it('is finished by anybody who does as they are told, in under a minute', () => {
+    for (const every of [6, 14, 20]) {
+      const s = dl.lesson(11);
+      for (let i = 0; i < 60 * runs.TPS && s.phase !== 'over'; i += 1) {
+        for (const did of dl.bot(s, every)) dl.touch(s, did);
+        dl.step(s);
+      }
+      expect(s.phase, `${every}`).toBe('over');
+      expect(s.left).not.toBeNull();
+    }
+  });
+});
+
 describe('a touch', () => {
   it('is one of three things, in whole numbers on the desk', () => {
     expect([[0, 0, 0, 0], [0, 1, 800, 1420], [1, 0], [2]].every((t) => dl.isTouch(t))).toBe(true);
@@ -241,7 +378,7 @@ describe('a whole round', () => {
 
   it('comes to these numbers', () => {
     // Pinned: a change here scores old rounds differently, so it goes with a new RULES.version.
-    expect(dl.RULES.version).toBe(1);
+    expect(dl.RULES.version).toBe(2);
     expect([11, 222, 3333].map((seed) => {
       const { state } = dl.botRun(seed, 10);
       return [dl.score(state), state.left, state.faces, state.text, state.at];
@@ -255,11 +392,11 @@ describe('a whole round', () => {
           1415,
         ],
         [
-          930,
-          1590,
+          656,
+          770,
           0,
           "QGWFSRAT",
-          1155,
+          1975,
         ],
         [
           860,

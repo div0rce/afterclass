@@ -11,10 +11,11 @@
 // the stack's own fresh database, for a state no player can walk to in a minute (scripts/look/valentine.mjs).
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
-import { deal, drawHall, exam, holdClock } from '../e2e-exam.mjs';
+import { LESSON_MARK, beTaught, deal, drawHall, exam, holdClock } from '../e2e-exam.mjs';
 import { withGames } from '../e2e-games-file.mjs';
 import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
+import { freshPaint } from './drawn.mjs';
 import { PARTY } from './party.mjs';
 import { PHONES } from './phones.mjs';
 import { PREGAME } from './pregame.mjs';
@@ -22,6 +23,8 @@ import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
 import { GROUND } from './ground.mjs';
 import { VALENTINE } from './valentine.mjs';
 import { DEADLINE } from './deadline.mjs';
+import { SANDWICH } from './sandwich.mjs';
+import { IN_PLAY, askedFirst } from './in-play.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
 const step = (page, name) => page.locator('.st-slide:not([inert]) .st-title, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
@@ -31,9 +34,9 @@ const oneFlow = (page) => page.locator('.st-panel').waitFor({ timeout: 10000 }).
 
 /** Whether first run opens on Afterclass, or still (a commit from before that) on a game's own step. */
 const opening = async (page) => {
-  const key = page.locator('.st-slide:not([inert])').getByRole('button', { name: /^(Take your seat|I have an account)$/ });
+  const key = page.locator('.st-slide:not([inert])').getByRole('button', { name: /^(Hop on|Take your seat|I have an account)$/ });
   await key.waitFor({ timeout: 10000 });
-  return (await key.textContent()) === 'Take your seat';
+  return /^(Hop on|Take your seat)$/.test(await key.textContent());
 };
 
 // ---- Playable moments (docs/MOMENTS.md) --------------------------------------------------------------
@@ -110,21 +113,22 @@ async function quadInPlay({ page, settle, shoot, db }) {
  * beside the page by the game's own rules, and then the page's loop is stopped where it stands.
  */
 const EXAM = [
-  ['the quiz, seen', (s) => s.exam === 1 && s.phase === 'write' && exam.anyOut(s) && exam.watched(s), { bold: true }],
-  ['a mark', (s) => s.phase === 'graded' && exam.bot(s, 1) !== null, { rush: () => 4 }],
-  ['the second midterm', (s) => s.exam === 3 && s.marks.length === 1 && exam.anyOut(s), { rush: () => 2 }],
-  ['the final, the phone on its box', (s) => s.exam === 4 && s.held.phone && exam.linedUp(s), { rush: () => 1 }],
+  ['leaning over', (s) => s.act === 'peek' && s.arms[s.side].open],
+  ['a mark', (s) => s.phase === 'graded' && exam.bot(s) !== null],
+  ['filming', (s) => s.exam === 2 && s.act === 'film' && s.shots >= 2],
+  ['a friend wrote back', (s) => s.exam === 3 && s.mail > 0],
+  ['a straight face', (s) => s.phase === 'face' && s.wait < exam.FACE - 15, { bold: true }],
   ['caught', null, { bold: true }],
 ].map(([name, until, how]) => ({
   path: '/exam',
   as: 'out',
   async walk({ page, settle, shoot }) {
-    const play = page.getByRole('button', { name: 'Play', exact: true });
-    if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
+    const play = page.locator('.ex-doors').getByRole('button', { name: /^Play/ });
+    if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before the game had two ways in
     await holdClock(page);
     await page.reload();
     await play.waitFor({ timeout: 10000 });
-    const run = await deal(page, play);
+    const run = await deal(page, play, { kit: {} });
     await drawHall(page, false);
     if (!(await run.play(until, how))) throw new Error(`Eyes Down never got to ${name}`);
     await drawHall(page, true);
@@ -136,6 +140,35 @@ const EXAM = [
       globalThis.document.querySelector('.ex-canvas').removeAttribute('data-look');
     });
     await page.clock.runFor(1000); // a word on its way up is gone
+    await page.clock.resume();
+    await settle(page);
+    await freshPaint(page);
+    await shoot(name);
+  },
+}));
+
+/** Eyes Down teaching itself: the first thing it says, the word after the first answer copied, and its last key. */
+const EXAM_TAUGHT = [['the first thing it teaches', 'peek'], ['letting go, taught', 'again'], ['the end of its first play', 'end']].map(([name, step]) => ({
+  path: '/exam',
+  as: 'out',
+  async walk({ page, settle, shoot }) {
+    const play = page.locator('.ex-doors').getByRole('button', { name: /^Play/ });
+    if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before the game had two ways in
+    await holdClock(page);
+    await page.addInitScript((mark) => globalThis.localStorage.removeItem(mark), LESSON_MARK);
+    await page.reload();
+    await play.waitFor({ timeout: 10000 });
+    await deal(page, play, { kit: {} });
+    if (!(await page.locator('.fp').count())) return; // and from before it taught itself
+    await drawHall(page, false);
+    if (!(await beTaught(page, step))) throw new Error(`Eyes Down's first play never got to ${step}`);
+    await drawHall(page, true);
+    await page.clock.fastForward(100);
+    await page.evaluate(() => {
+      globalThis.requestAnimationFrame = () => 0;
+      globalThis.document.querySelector('.ex-canvas').removeAttribute('data-look');
+    });
+    await page.clock.runFor(1000);
     await page.clock.resume();
     await settle(page);
     await shoot(name);
@@ -250,6 +283,8 @@ async function triesAtAHouse({ page, settle, shoot }) {
     await page.locator('.hs-way').nth(2).waitFor({ timeout: 10000 });
     await settle(page);
     await shoot(name);
+    // A try on its clock is not left by accident (docs/FRONTEND.md §9h): the cross asks, once, over the first spot.
+    if (name === TRIES_AT_A_HOUSE[0][0]) await askedFirst({ page, settle, shoot }, page.locator('button.hs-quit'), `${name}, asked before leaving`);
   }
   for (const [name, door] of AT_THE_DOOR) {
     await page.unrouteAll();
@@ -295,7 +330,7 @@ export const FLOWS = [
       if (await opening(page)) {
         await settle(page);
         await shoot('the opening');
-        await page.getByRole('button', { name: 'Take your seat' }).click();
+        await page.getByRole('button', { name: /^(Hop on|Take your seat)$/ }).click();
       } else {
         // A commit from before Dec 26 opened on a pixel to place.
         await page.getByRole('button', { name: 'I have an account' }).click();
@@ -310,6 +345,26 @@ export const FLOWS = [
       await shoot('the code');
       await page.getByLabel('Six-digit code from the email').fill('123');
       await shoot('the code, half typed');
+    },
+  },
+  // An account from before Afterclass was 18 and over, and one that had said it is under 18 (ADR-0059). Nothing is saved.
+  {
+    path: '/start',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      for (const [name, age] of [['the 18 and over line', 'adult'], ['the 18 and over line, under 18', 'minor']]) {
+        await page.unroute('**/api/v1/account');
+        await page.route('**/api/v1/account', async (route) => {
+          if (route.request().method() !== 'GET') return route.fallback();
+          const real = await (await route.fetch()).json();
+          return route.fulfill({ json: { ...real, details: { ...real.details, age, ageLine: false } } });
+        });
+        await page.goto(new URL('/start', page.url()).href);
+        // A commit from before the line has no such step, and sends the account on.
+        if (!(await page.locator('.st-title').filter({ hasText: '18 and over' }).waitFor({ timeout: 8000 }).then(() => true, () => false))) return;
+        await settle(page);
+        await shoot(name);
+      }
     },
   },
   {
@@ -389,7 +444,9 @@ export const FLOWS = [
       await shoot('Pick your class, after quitting and coming back');
       await page.locator('.st-later').click();
       await page.locator('.st-year').last().click();
-      await page.locator('.st-age-key').last().click();
+      // A commit from before the 18 and over line asked here.
+      const age = page.locator('.st-age-key').last();
+      if (await age.count()) await age.click();
       await shoot('Pick your class, answered');
       await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
 
@@ -416,8 +473,8 @@ export const FLOWS = [
       await shoot('the last screen');
     },
   },
-  // Each how-to: the picture cards behind the "?" key of its page.
-  ...HOW_TOS.map(({ title, page: path }) => ({
+  // Each how-to: the picture cards behind the "?" key of its page. A game taught in a practice round has none, and a flow of its own.
+  ...HOW_TOS.filter((how) => !how.played).map(({ title, page: path }) => ({
     path,
     as: 'active',
     async walk({ page, settle, shoot }) {
@@ -481,6 +538,22 @@ export const FLOWS = [
         await settle(page);
         await shoot(name);
       }
+    },
+  },
+  {
+    // Quad's stage where the campus's own board has enough on it (ADR-0061): its last placements, and the line
+    // that says so. Nobody has painted that much of a fresh database, so the flow answers for it.
+    path: '/arcade',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const width = 64, height = 64, blocks = 8;
+      const board = Array.from({ length: width * height }, (_, i) => 1 + ((Math.floor((i % width) / blocks) * 3 + Math.floor(i / width / blocks) * 5) % 7));
+      const placements = Array.from({ length: 1200 }, (_, n) => [(n * 2741) % board.length, 1 + (n % 7)]).flat();
+      const war = { width, height, colors: ['#F4F4F4', '#e4003b', '#ffb800', '#2456ff', '#12a150', '#111111', '#ffffff', '#8a3ffc'], board, placements };
+      await page.route('**/api/v1/quad/war', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ war }) }));
+      await page.reload();
+      await settle(page);
+      await shoot("the campus's own war");
     },
   },
   {
@@ -716,6 +789,36 @@ export const FLOWS = [
       await page.locator('.hl-hall .hl-name').first().waitFor({ timeout: 10000 });
       await settle(page);
       await shoot('Where do you live?');
+      await page.getByRole('button', { name: 'Close' }).click();
+      // What opens the rest of Afterclass (docs/ROOM.md §13), each with its row.
+      const thing = (place) => page.locator(`.rm-view button[data-place="${place}"]`);
+      if ((await thing('laptop').count()) === 0) return; // a commit from before the room opened anything
+      for (const place of ['laptop', 'board', 'window', 'you']) {
+        await thing(place).click();
+        await settle(page);
+        await shoot(`behind the ${place}`);
+        await page.getByRole('button', { name: 'Close' }).click();
+      }
+      await page.getByRole('button', { name: "What's here" }).click();
+      await settle(page);
+      await shoot("What's here");
+    },
+  },
+  {
+    // Your own profile (docs/PROFILES.md §5b): edited on the card, with the account behind a gear. Nothing is saved.
+    path: '/you',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const edit = page.getByRole('button', { name: 'Edit profile' });
+      if (!(await edit.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before the card was edited here
+      await edit.click();
+      await page.getByRole('radio', { name: 'Marquee' }).click();
+      await settle(page);
+      await shoot('editing, with a look tried');
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await page.getByRole('button', { name: 'Your account' }).click();
+      await settle(page);
+      await shoot('the gear');
     },
   },
   // Home, where roommates keep up a place (docs/HOUSEHOLD.md §7). The seed left them in the middle of their week.
@@ -746,6 +849,54 @@ export const FLOWS = [
   { path: '/canvas', as: 'active', walk: quadInPlay },
   { path: '/canvas', as: 'app', walk: quadInPlay },
   {
+    // The first play: the practice round stands still at its first step, and at the one with the guard's places.
+    path: '/squirrels',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      const key = page.getByRole('button', { name: 'How to play' });
+      if (!(await key.waitFor({ timeout: 10000 }).then(() => true, () => false)) || (await key.getAttribute('aria-haspopup'))) return; // a commit from before it was played
+      // Who stands where depends on how many frames the lawn got, so here every frame is a fifth of a second,
+      // and for a picture time stands still: the same lesson to the hair on any machine, and a slow one is through it in a quarter of the frames.
+      await page.addInitScript(() => {
+        const draw = globalThis.requestAnimationFrame.bind(globalThis);
+        let at = 0;
+        globalThis.heldAt = null;
+        performance.now = () => globalThis.heldAt ?? at;
+        globalThis.requestAnimationFrame = (step) => draw(() => step((at += 200)));
+      });
+      await page.reload();
+      await key.waitFor();
+      const hold = (on) => page.evaluate((to) => { globalThis.heldAt = to; }, on ? 1e7 : null);
+      await key.click();
+      const says = (line) => page.getByText(line, { exact: true }).waitFor({ timeout: 90000 });
+      const press = async (name, line) => {
+        for (let i = 0; i < 20 && (await page.getByText(line, { exact: true }).count()); i += 1) {
+          const at = await page.locator(`[data-teach="${name}"]`).boundingBox();
+          if (at) await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+          await page.waitForTimeout(250);
+        }
+      };
+      await says('Tap it before it eats your fries');
+      await page.waitForTimeout(3000); // the squirrel is out to where it waits
+      await hold(true);
+      await page.waitForTimeout(700);
+      await settle(page);
+      await shoot('the practice round, its first step');
+      await hold(false);
+      await press('target', 'Tap it before it eats your fries');
+      await says('Acorns. Send a squirrel at theirs');
+      await press('card-sprinter', 'Acorns. Send a squirrel at theirs');
+      await says('Tap the beagle, then a gold ring');
+      const at = await page.locator('[data-teach="guard"]').boundingBox();
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+      await page.waitForTimeout(1500);
+      await hold(true);
+      await page.waitForTimeout(700);
+      await settle(page);
+      await shoot('the practice round, where a guard can go');
+    },
+  },
+  {
     // A lost practice match. The lawn and the counts behind the result differ from match to match, so they are put out of sight.
     path: '/squirrels',
     as: 'out',
@@ -755,7 +906,8 @@ export const FLOWS = [
       await play.click();
       await page.locator('.sq-clock').filter({ hasText: /^1:2/ }).waitFor({ timeout: 15000 }); // past the count-in
       await page.getByRole('button', { name: 'Give up' }).click();
-      await page.getByRole('button', { name: 'Sure?' }).click();
+      // The question's own yes (docs/FRONTEND.md §9h). On a commit from before the question, the key's second press.
+      await page.locator('[data-quit-yes]').or(page.getByRole('button', { name: 'Sure?' })).click();
       await page.locator('.sq-verdict').waitFor({ timeout: 10000 });
       // The drawing stops first: a canvas out of sight has nothing to hold it back, and without a graphics card
       // the drawings pile up for so long that Chrome refuses the pictures after this one.
@@ -790,7 +942,51 @@ export const FLOWS = [
       await shoot('a missed bus');
     },
   },
+  {
+    // The practice round that teaches the game, waiting for the first shove. Everything on its stage stands still but the people breathing.
+    path: '/bus',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      const again = page.getByRole('button', { name: 'How to play' });
+      await page.getByRole('button', { name: 'Play', exact: true }).waitFor({ timeout: 10000 }).catch(() => null);
+      if (!(await again.count())) return; // a commit from before it taught itself
+      await again.click();
+      await page.locator('.fp[data-step=shove]').waitFor();
+      await page.waitForTimeout(1500);
+      await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; }); // as above
+      await page.locator('.lb-canvas, .lb-fx, .lb-big, .lb-here').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
+      await settle(page);
+      await shoot('the first play');
+    },
+  },
+  {
+    // The first-person moment: what is asked, and the breath to fill. Who stands there differs, so the crowd is out of sight.
+    path: '/bus',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const play = page.getByRole('button', { name: 'Play', exact: true });
+      if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false)) || !(await page.locator('.lb-shelf').count())) return; // a commit from before there were any
+      await page.clock.install();
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+      await play.click();
+      const stage = page.locator('.lb-stage');
+      for (let i = 0; i < 900 && (await stage.getAttribute('data-rage')) === null; i += 1) {
+        const again = page.getByRole('button', { name: 'Again' });
+        if (await again.isEnabled({ timeout: 50 }).catch(() => false)) await again.click();
+        await page.keyboard.press((await stage.getAttribute('data-cue')) === 'tap' ? 'Space' : 'ArrowUp');
+        await page.clock.fastForward(100);
+      }
+      await page.locator('.lb-stage[data-rage=scream]').waitFor({ timeout: 1000 });
+      await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; }); // as above
+      await page.locator('.lb-canvas, .lb-fx, .lb-top, .lb-big, .lb-here').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
+      await page.evaluate(() => globalThis.document.getAnimations().forEach((a) => a.cancel()));
+      await settle(page);
+      await shoot('too much');
+    },
+  },
   ...EXAM,
+  ...EXAM_TAUGHT,
+  ...SANDWICH,
   // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
   {
     path: '/partners/deal',
@@ -805,4 +1001,5 @@ export const FLOWS = [
     },
   },
   ...DEADLINE,
+  ...IN_PLAY,
 ];

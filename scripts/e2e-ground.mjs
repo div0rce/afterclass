@@ -4,15 +4,19 @@
 //   two students on one campus meet, one on a phone by thumb and one on a laptop by keyboard alone
 //   a whole day: gathered, a promise made, two options seen only after it, an ask, and the morning that tells
 //   what the server sends is read on the way: no options before the promise, nothing of the other one's camp
+//   the morning a new place opens and the wolves are due: two places to pick from, an evening beside the bear,
+//   and the one thing to ask for
 //   a night too many, what the other one could really do, and a new run, where the computer says it is one
 //   the picture holds still for less motion, and every state fits a small phone and a desk
-/* global document, window */
+/* global document, window, DOMMatrix, getComputedStyle */
 import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 
+const { ground } = await import(new URL('../packages/core/dist/index.js', import.meta.url).href);
+
 const PHONE = { width: 375, height: 812 };
 const LAPTOP = { width: 1280, height: 800 };
-const LOOKED_AT = [{ width: 320, height: 568 }, { width: 375, height: 667 }, LAPTOP];
+const LOOKED_AT = [{ width: 320, height: 568 }, { width: 375, height: 667 }, { width: 844, height: 390 }, LAPTOP];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** `t` is what the platform suite already has: its browser, its checks and its way of signing in. */
@@ -20,10 +24,10 @@ export async function walkGround(t) {
   const { browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, unfurls, errors } = t;
   const contexts = [];
   const said = [];
-  const person = async (handle, viewport, options = {}) => {
+  const person = async (handle, viewport, { fresh = false, ...options } = {}) => {
     const context = await browser.newContext({ viewport, ...options });
     contexts.push(context);
-    await howTosSeen(context);
+    await howTosSeen(context, { except: fresh ? ['ground'] : [] });
     if (handle) await signInQuietly(context, handle);
     const page = await context.newPage();
     page.setDefaultTimeout(12_000);
@@ -41,6 +45,8 @@ export async function walkGround(t) {
     const size = page.viewportSize();
     for (const viewport of LOOKED_AT) {
       await page.setViewportSize(viewport);
+      // What is said at a fire follows it on the next frame that is drawn.
+      await page.evaluate(() => new Promise((resolve) => { window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)); }));
       const problems = await auditLayout(page);
       check(`common ground ${name} fits ${viewport.width}x${viewport.height}`, problems.length === 0, problems.slice(0, 3).join(' | '));
     }
@@ -71,6 +77,65 @@ export async function walkGround(t) {
     check('a visitor to Common Ground is asked to sign in', await visitor.locator('.gr-lobby').getByText('Sign in').isVisible());
     await look(visitor, 'door');
     await unfurls(visitor.context(), `${WEB}/ground`);
+
+    // The first play: a practice day beside the computer, which nobody else hears about, and then the real thing.
+    const eve = await person(`ge${run}`, PHONE, { fresh: true });
+    await go(eve, `${WEB}/ground`);
+    await eve.locator('.yay').waitFor({ state: 'detached' }); // what finishing first run unlocked
+    const sentTo = [];
+    eve.on('request', (req) => void (req.url().includes('/api/v1/ground') && sentTo.push(`${req.method()} ${req.url().split('/api/v1')[1]}`)));
+    const taught = (id) => eve.locator(`.fp[data-step="${id}"]`).waitFor();
+    await key(eve, 'Play').click();
+    await taught('walk');
+    const aimed = () => eve.locator('.gr-aim').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f);
+    await eve.locator('.gr-aim[data-on] i').waitFor();
+    const wood = await aimed();
+    check('the first play of Common Ground is a practice day with the computer', (await text(eve.locator('.fp-card small'))) === 'Practice');
+    await look(eve, 'practice-walk');
+    await eve.goBack();
+    await eve.locator('.gr-lobby').waitFor();
+    check("the browser's back leaves a practice day for the door, and not for another page", new URL(eve.url()).pathname === '/ground' && (await eve.locator('.fp').count()) === 0);
+    await key(eve, 'How to play').click();
+    await taught('walk');
+    // To the nearest wood in the clearing it is always played in (ground-practice.ts), and back the same way.
+    const from = ground.begin();
+    const off = (pile) => [pile.x - from.x, pile.y - from.y];
+    const [dx, dy] = ground.layOut({ seed: 12, par: 6, woodIn100: 60 }).piles.filter((pile) => pile.good === 'wood').map(off).sort((a, b) => Math.hypot(...a) - Math.hypot(...b))[0];
+    const middle = { x: PHONE.width / 2, y: PHONE.height / 2 };
+    await eve.mouse.move(middle.x, middle.y);
+    await eve.mouse.down();
+    const drag = (way) => eve.mouse.move(middle.x + (60 * way * dx) / Math.hypot(dx, dy), middle.y + (60 * way * dy) / Math.hypot(dx, dy), { steps: 2 });
+    await drag(1);
+    await taught('home');
+    check('the arrow goes from the wood to the fire', (await until(aimed, (y) => Math.abs(y - wood) > 20)) !== wood);
+    await drag(-1);
+    await taught('answer');
+    await eve.mouse.up();
+    await look(eve, 'practice-answer');
+    await key(eve, 'Okay').click();
+    await taught('choose');
+    await look(eve, 'practice-choose');
+    await eve.locator('.gr-option').first().click();
+    await taught('ask');
+    await look(eve, 'practice-ask');
+    await key(eve, /^Ask for/).click();
+    await taught('morning');
+    await taught('end');
+    check('the practice day ends on a promise kept', (await eve.locator('.gr-news').getAttribute('data-kept')) === 'true');
+    await look(eve, 'practice-morning');
+    check('a practice day that is over can be left', (await eve.getByRole('link', { name: 'Back to the arcade' }).count()) === 1);
+    check('nothing of a practice day is sent', sentTo.length === 0, sentTo.join(', '));
+    await key(eve, 'Play').click();
+    await eve.locator('.gr[data-step="looking"], .gr-place').first().waitFor();
+    check('and its last key begins a real one', sentTo.includes('POST /ground/find'), sentTo.join(', '));
+    await sql('DELETE FROM ground_lives WHERE user_id = (SELECT id FROM "User" WHERE email = $1)', [`ge${run}@rutgers.edu`]);
+    await eve.reload();
+    await key(eve, 'How to play').click();
+    await taught('walk');
+    await key(eve, 'Skip').click();
+    await eve.locator('.gr-lobby').waitFor();
+    check('the practice day plays again from the "?", and can be skipped', (await eve.locator('.fp').count()) === 0);
+    await eve.context().close();
 
     // Walking before anybody is there, and within five seconds of Play. Nobody else plays on this campus now.
     await sql("UPDATE ground_lives SET status = 'idle', waiting_since = NULL WHERE status = 'looking'");
@@ -104,7 +169,7 @@ export async function walkGround(t) {
       await page.keyboard.press('Enter');
     };
     await press(ben, 'Play');
-    for (const page of [ana, ben]) await key(page, 'Gather').waitFor();
+    for (const page of [ana, ben]) await page.locator('.gr-place').first().waitFor();
     check('the two meet, and each is told who it is', (await text(ana.locator('.gr-who b'))) === `@gb${run}` && (await text(ben.locator('.gr-who b'))) === `@ga${run}`);
     const held = await drawn(ben);
     await sleep(700);
@@ -112,11 +177,17 @@ export async function walkGround(t) {
     await look(ana, 'first-morning');
 
     // Out and back: to the nearest pile by what the page was sent, by thumb and by arrow keys.
-    await key(ana, 'Gather').click();
-    await press(ben, 'Gather');
+    check('the first evening has one place to go', (await ana.locator('.gr-place').count()) === 1);
+    await key(ana, /^The woods/).click();
+    await press(ben, /^The woods/);
     await ana.locator('.gr-sun').waitFor();
     await thumb(ana, 0, -40, 1500);
     await look(ana, 'clearing');
+    // The way back asks first, and "Keep playing" is a walk that went on.
+    await key(ana, 'Stop').click();
+    await ana.locator('dialog[data-quit-ask]').getByText("Tonight's walk starts over.").waitFor();
+    await ana.locator('[data-quit-no]').click();
+    check('an evening is not left by one touch', await ana.locator('.gr-sun').isVisible());
     await ben.keyboard.down('ArrowLeft');
     await sleep(900);
     await ben.keyboard.up('ArrowLeft');
@@ -162,13 +233,7 @@ export async function walkGround(t) {
     check('no answer from the server carried options before the promise', camps.length > 6 && camps.every(({ body: { camp } }) => (camp.answer === null ? camp.options === null : camp.options?.length === 2)), `${camps.length} read`);
     check('of the other one it sent a username, a character and nothing they own', camps.every(({ body: { camp } }) => Object.keys(camp.partner).sort().join() === 'card,computer') && !JSON.stringify(said).includes('@rutgers.edu') && camps.every(({ body }) => !/"(seats|email|options_b|theirWood|theirFood)"/.test(JSON.stringify(body))));
 
-    // A night too many: nothing left, and nobody in good enough health to go without.
-    await sql(
-      `UPDATE ground_camps SET state = jsonb_set(state, '{seats}', (SELECT jsonb_agg(seat || '{"wood":0,"food":0,"health":1,"day":9}') FROM jsonb_array_elements(state->'seats') AS seat))
-       WHERE ended_at IS NULL AND id = (SELECT camp_id FROM ground_lives JOIN "User" u ON u.id = user_id WHERE u.email = $1)`,
-      [`ga${run}@rutgers.edu`],
-    );
-    /** The rest of a day, through the API: it has been walked once. */
+    /** The rest of a day, through the API: it has been walked once. Where it asks for nothing (the evening before the wolves) the last call is refused. */
     const day = async (page) => {
       const at = async () => (await (await page.request.get(`${WEB}/api/v1/ground`)).json()).camp;
       const send = (what, data) => page.request.post(`${WEB}/api/v1/ground/${what}`, { data });
@@ -182,6 +247,35 @@ export async function walkGround(t) {
       await send('choose', { day: n, pick: options[0].do === 'rest' || options[0].do === 'lean' || options[0].do === 'share' ? 1 : 0 });
       await send('ask', { day: n, ask: { good: 'wood', n: 3 } });
     };
+
+    // The third night together, on the fourth day of a run: the next morning opens the den, and the wolves are due.
+    const mine = "ended_at IS NULL AND id = (SELECT camp_id FROM ground_lives JOIN \"User\" u ON u.id = user_id WHERE u.email = $1)";
+    await sql(
+      `UPDATE ground_camps SET state = jsonb_set(jsonb_set(state, '{day}', '3'), '{seats}', (SELECT jsonb_agg(seat || '{"wood":9,"food":9,"health":10,"day":4}') FROM jsonb_array_elements(state->'seats') AS seat)) WHERE ${mine}`,
+      [`ga${run}@rutgers.edu`],
+    );
+    await day(ana);
+    await day(ben);
+    await ana.reload();
+    await ana.locator('.gr-place').nth(1).waitFor();
+    check('the fifth day opens the den, and says it is new', (await text(ana.locator('.gr-place', { hasText: 'New' }).locator('b'))) === "The bear's den");
+    check('every place is a picture that loaded', await ana.locator('.gr-view img').evaluateAll((all) => all.length === 2 && all.every((img) => img.complete && img.naturalWidth > 0)));
+    check('wolves tonight, said once', (await text(ana.locator('.gr-night b'))) === 'Wolves tonight');
+    await look(ana, 'places');
+    await ana.locator('.gr-place[data-place=den]').click();
+    await ana.locator('.gr-sun').waitFor();
+    await thumb(ana, 0, -40, 900);
+    await look(ana, 'den');
+    await ana.locator('.gr-bubble[data-who=them]').waitFor({ timeout: 25_000 });
+    check('on that night there is one thing to ask for', (await text(ana.locator('.gr-bubble[data-who=them]'))) === 'Keep watch with me.');
+    await look(ana, 'wolves');
+
+    // A night too many: nothing left, and nobody in good enough health to go without.
+    await sql(
+      `UPDATE ground_camps SET state = jsonb_set(state, '{seats}', (SELECT jsonb_agg(seat || '{"wood":0,"food":0,"health":1,"day":9}') FROM jsonb_array_elements(state->'seats') AS seat))
+       WHERE ${mine}`,
+      [`ga${run}@rutgers.edu`],
+    );
     await day(ana);
     await day(ben);
     await ana.reload();
@@ -199,12 +293,12 @@ export async function walkGround(t) {
       return Math.round(el.nextElementSibling.getBoundingClientRect().top - baseline - ink.actualBoundingBoxDescent);
     });
     check('the big number stands clear of the sentence under it', clear >= 6, `${clear}px`);
-    check('and shows what the other one could do, both options of every day', (await ana.locator('.gr-story li').count()) === 2 && (await ana.locator('.gr-story em').count()) === 4 && (await ana.locator('.gr-story em[data-picked]').count()) === 2);
+    check('and shows what the other one could do, both options of every day', (await ana.locator('.gr-story li').count()) === 3 && (await ana.locator('.gr-story em').count()) === 6 && (await ana.locator('.gr-story em[data-picked]').count()) === 3);
     await look(ana, 'over');
 
     // Again, with nobody else about: the computer, called the computer.
     await key(ana, /^(Start again|Find somebody new)$/).click();
-    await key(ana, 'Gather').waitFor({ timeout: 20_000 });
+    await ana.locator('.gr-place').first().waitFor({ timeout: 20_000 });
     check('after eight seconds the computer plays, and says so', (await text(ana.locator('.gr-who b'))) === 'Computer' && (await ana.locator('.gr-who button').count()) === 0);
     await look(ana, 'computer');
     check('the way out leads to the arcade', (await ana.locator('.gr-back').getAttribute('href')) === '/arcade');

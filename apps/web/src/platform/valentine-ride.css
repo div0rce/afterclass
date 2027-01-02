@@ -58,6 +58,28 @@
   transform: translateX(calc(-1 * var(--cam) * var(--cell))) rotate(-6deg) scale(1.25);
 }
 
+/* The way out in the middle of a ride (in-play.tsx): a cross in the stage's top right corner, level with
+   the name and in the stage's own ink, so nothing on the stage moves to make room for it. */
+.vr-quit {
+  position: absolute;
+  top: calc(var(--bleed) - 10px);
+  right: calc(var(--bleed) - 12px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.vr-quit:active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
 .vr-front {
   margin-top: -12px;
 }

@@ -7,6 +7,8 @@
 //
 //   node scripts/ride-art.mjs            draws all of them into apps/web/src/platform/ride (about two minutes)
 //   node scripts/ride-art.mjs night      draws one sky
+//   node scripts/ride-art.mjs stop       draws the street first run opens on into platform/first (docs/FRONTEND.md §9b):
+//                                        the day's, with the bumps along the kerb in brick, as most campus stops have them
 //
 // Each sky is a street with nobody on it, and the bus twice: driving right, seen from its door side, and
 // driving left, seen from its street side. A bus is saved as the pixels it changes, so its shadow, its lamps and its
@@ -27,7 +29,8 @@ const SKIES = ['day', 'dusk', 'night'];
 
 if (!process.env.RIDE_ART) {
   for (const folder of [OUT, IOS]) mkdirSync(folder, { recursive: true });
-  const jobs = SKIES.filter((s) => !process.argv[2] || s === process.argv[2]).flatMap((sky) => Object.keys(SIZES).map((size) => ({ sky, size })));
+  const stop = process.argv[2] === 'stop';
+  const jobs = stop ? Object.keys(SIZES).map((size) => ({ sky: 'day', size, stop })) : SKIES.filter((s) => !process.argv[2] || s === process.argv[2]).flatMap((sky) => Object.keys(SIZES).map((size) => ({ sky, size })));
   const next = async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       await new Promise((done, fail) => execFile(process.execPath, [HERE], { env: { ...process.env, RIDE_ART: JSON.stringify(job) } }, (err, said) => (err ? fail(err) : done(process.stdout.write(said)))));
@@ -37,7 +40,7 @@ if (!process.env.RIDE_ART) {
   process.exit(0);
 }
 
-const { sky: light, size } = JSON.parse(process.env.RIDE_ART);
+const { sky: light, size, stop } = JSON.parse(process.env.RIDE_ART);
 const [W, H, foc] = SIZES[size];
 const dusk = light === 'dusk';
 const night = light !== 'day'; // the lamps and rooms are lit from sunset on
@@ -227,7 +230,7 @@ function shade(h, rd, px, py, deep) {
     w = night ? 1 : 0.4;
   } else if (o === O.kerb) {
     base = hex(P.walk);
-    if (y > 0) { if (n[2] < 0.6) base = C.stone; else if (y < ROADY + 0.14) base = hex('#efe6d0'); else if (y < ROADY + 0.62) { base = hex('#f0b92c'); const u = ((x % 0.14) + 0.14) % 0.14 - 0.07, v = (((y - ROADY) % 0.14) + 0.14) % 0.14 - 0.07, r = hypot(u, v); if (r < 0.045) base = u + v > 0 ? hex('#ffdc6a') : hex('#c98f1c'); } else { const row = floor(y / 0.22), b = hash(floor((x + (row % 2) * 0.22) / 0.44), row) % 7; const uu = (((x + (row % 2) * 0.22) % 0.44) + 0.44) % 0.44, vv = ((y % 0.22) + 0.22) % 0.22; base = uu < 0.025 || vv < 0.025 ? hex('#7d3a35') : b < 2 ? hex('#b8604f') : b < 4 ? hex('#9c4a3f') : hex('#aa5546'); } }
+    if (y > 0) { if (n[2] < 0.6) base = C.stone; else if (y < ROADY + 0.14) base = hex('#efe6d0'); else if (y < ROADY + 0.62) { base = hex(stop ? '#a8324a' : '#f0b92c'); const u = ((x % 0.14) + 0.14) % 0.14 - 0.07, v = (((y - ROADY) % 0.14) + 0.14) % 0.14 - 0.07, r = hypot(u, v); if (r < 0.045) base = u + v > 0 ? hex(stop ? '#d5566a' : '#ffdc6a') : hex(stop ? '#7c2038' : '#c98f1c'); } else { const row = floor(y / 0.22), b = hash(floor((x + (row % 2) * 0.22) / 0.44), row) % 7; const uu = (((x + (row % 2) * 0.22) % 0.44) + 0.44) % 0.44, vv = ((y % 0.22) + 0.22) % 0.22; base = uu < 0.025 || vv < 0.025 ? hex('#7d3a35') : b < 2 ? hex('#b8604f') : b < 4 ? hex('#9c4a3f') : hex('#aa5546'); } }
     else if (y < -13.6) { base = hash(floor(x / 0.12), floor(y / 0.12)) % 5 ? hex('#3d9450') : hex('#4fa860'); }
     w = y > 0 ? 0.22 : 0;
   } else if (o === O.wall) [base, lit] = wall(x, z);
@@ -284,6 +287,14 @@ const save = async (name, rgba) => {
 };
 EMPTY = true;
 const { rgba: street } = draw();
+if (stop) {
+  const first = [OUT, IOS].map((folder) => path.join(folder, '..', folder === OUT ? 'first' : 'First'));
+  for (const folder of first) mkdirSync(folder, { recursive: true });
+  const file = path.join(first[0], `stop-${size}.png`);
+  await sharp(street, { raw: { width: W, height: H, channels: 4 } }).png({ palette: true, colours: 64, dither: 0, compressionLevel: 9, effort: 10 }).toFile(file);
+  if (size === 'phone') copyFileSync(file, path.join(first[1], `first-stop-${size}.png`));
+  process.exit(0);
+}
 await save(`${light}-${size}`, street);
 EMPTY = false;
 for (const side of ['right', 'left']) {

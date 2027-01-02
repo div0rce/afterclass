@@ -28,7 +28,7 @@ struct HowCard: Equatable, Identifiable {
 
 /// Which games have introduced themselves on this phone.
 enum How: String, CaseIterable {
-    case daily
+    case daily, sandwich
 
     /// Raised when the cards say something new, so they are shown once more.
     private var version: Int { 1 }

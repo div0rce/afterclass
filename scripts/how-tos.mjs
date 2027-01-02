@@ -8,20 +8,34 @@ export const HOW_TOS = [
   { id: 'invite', version: 1, title: 'How invites work', page: '/invite' },
   { id: 'crew', version: 1, title: 'How crews work', page: '/guilds' },
   { id: 'market', version: 1, title: 'How the market works', page: '/market' },
+  // A game taught in a practice round (docs/FRONTEND.md §9b-4).
+  { id: 'deadline', version: 1, title: 'How to play', page: '/deadline', played: true },
   // A game's own first cards, at its door (docs/FRONTEND.md §9b-3).
   { id: 'daily', version: 1, title: 'How Daily works', page: '/daily' },
   { id: 'rps', version: 1, title: 'How RPS works', page: '/rps' },
-  { id: 'squirrels', version: 1, title: 'How Squirrels works', page: '/squirrels' },
-  { id: 'bus', version: 1, title: 'How Last Bus works', page: '/bus' },
+  // Taught in a practice round and not on cards (docs/FRONTEND.md §9b-4), under the same mark.
+  { id: 'squirrels', version: 2, title: 'How to play', page: '/squirrels', played: true },
+  // Last Bus teaches itself in a played round (docs/LAST_BUS.md §4), under the same mark. `played`: no cards to open.
+  { id: 'bus', version: 2, title: 'How to play', page: '/bus', played: true },
+  // Eyes Down teaches itself in a played round (docs/EYES_DOWN.md §7), under the same mark. `played`: no cards to open.
+  { id: 'exam', version: 1, title: 'How to play', page: '/exam', played: true },
   { id: 'blackout', version: 1, title: 'How Blackout works', page: '/blackout' },
   { id: 'hunt', version: 1, title: 'How the Hunt works', page: '/hunt' },
   { id: 'bracket', version: 1, title: 'How the bracket works', page: '/bracket' },
   { id: 'valentine', version: 1, title: 'How Valentine works', page: '/valentine' },
+  // Fat Sandwich teaches itself in a played round (docs/SANDWICH.md §7), under the same mark:
+  // `played` says there are no cards behind its key.
+  { id: 'sandwich', version: 1, title: 'How to play', page: '/sandwich', played: true },
+  // Taught in a practice round and not on cards (docs/FRONTEND.md §9b-4).
+  { id: 'ground', version: 1, title: 'How to play', page: '/ground', played: true },
 ];
 
-/** Every page this context opens finds the how-tos already seen, but for the ones named in `except`. */
+/**
+ * Every page this context opens finds the how-tos already seen, but for the ones named in `except`. Older versions
+ * too: the look check opens the commit before a change with this same list.
+ */
 export async function howTosSeen(context, { except = [] } = {}) {
-  const keys = HOW_TOS.filter((how) => !except.includes(how.id)).map((how) => `ac.how.${how.id}.${how.version}`);
+  const keys = HOW_TOS.filter((how) => !except.includes(how.id)).flatMap((how) => Array.from({ length: how.version }, (_, i) => `ac.how.${how.id}.${i + 1}`));
   await context.addInitScript((seen) => {
     try {
       for (const key of seen) window.localStorage.setItem(key, '1');

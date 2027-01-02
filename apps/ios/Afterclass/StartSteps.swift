@@ -1,4 +1,4 @@
-// The steps of first run (docs/IOS.md §1l): under the lounge, one thing to do at a time, with the way on lowest,
+// The steps of first run (docs/IOS.md §1l): under the scene, one thing to do at a time, with the way on lowest,
 // at the thumb. Their words are the site's, word for word; native-start.test.tsx holds the two together.
 import SwiftUI
 import UIKit
@@ -8,10 +8,6 @@ import UIKit
 extension Start {
     /// A key: a slab that goes down when it is pressed, felt as it does.
     struct Slab: ButtonStyle {
-        static let room = Color(hex: Art.room("account").color)
-        static let ink = Color(hex: Art.room("account").ink)
-        private static let edge = Color(hex: Paint.mix(Paint.hex("#0b0d1c"), Art.room("account").color, 0.62))
-
         var quiet = false
         /// The way back is a round one.
         var round = false
@@ -22,14 +18,14 @@ extension Start {
             let down = configuration.isPressed
             configuration.label
                 .font(Look.display(16.8))
-                .foregroundStyle(quiet ? Look.paper : Self.ink)
+                .foregroundStyle(quiet ? Look.ink : .white)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, round ? 0 : 20)
                 .frame(maxWidth: round ? nil : .infinity, minHeight: 56)
                 .frame(width: round ? 56 : nil)
-                .background(quiet ? Look.deck2 : Self.room, in: shape)
+                .background(quiet ? Hue.deck2 : Hue.red, in: shape)
                 .offset(y: down ? 8 : 0)
-                .background { shape.fill(quiet ? Color(hex: 0x0F1330) : Self.edge).offset(y: 8) }
+                .background { shape.fill(quiet ? Color(hex: 0xB3AA92) : Hue.edge).offset(y: 8) }
                 .animation(.easeOut(duration: 0.08), value: down)
                 .padding(.bottom, 8)
                 .opacity(enabled ? 1 : 0.6)
@@ -43,7 +39,7 @@ extension Start {
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
                 .underline()
-                .foregroundStyle(configuration.isPressed ? Look.paper : Look.dim)
+                .foregroundStyle(configuration.isPressed ? Look.ink : Hue.dim)
                 .padding(.horizontal, 4)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
@@ -78,7 +74,7 @@ private extension Start {
         var body: some View {
             Text(text)
                 .font(Look.text(.subheadline))
-                .foregroundStyle(tone == .good ? Look.good : tone == .bad ? Look.bad : Look.dim)
+                .foregroundStyle(tone == .good ? Hue.good : tone == .bad ? Hue.bad : Hue.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -90,7 +86,7 @@ private extension Start {
         var tone = Hint.Tone.plain
 
         var body: some View {
-            if let problem { Notice(text: problem, tone: .bad).id(problem) } else if let hint { Hint(text: hint, tone: tone) }
+            if let problem { Notice(text: problem, tone: .bad, cream: true).id(problem) } else if let hint { Hint(text: hint, tone: tone) }
         }
     }
 
@@ -101,7 +97,7 @@ private extension Start {
         var body: some View {
             HStack(spacing: 4) { content }
                 .font(Look.text(.footnote, .bold))
-                .foregroundStyle(Look.dim)
+                .foregroundStyle(Hue.dim)
                 .frame(maxWidth: .infinity)
         }
     }
@@ -109,7 +105,7 @@ private extension Start {
     /// The frame round a field.
     struct Box: ViewModifier {
         let border: Color
-        var fill = Look.deck
+        var fill = Hue.deck
 
         func body(content: Content) -> some View {
             content
@@ -148,7 +144,7 @@ private extension Start {
         }
     }
 
-    static func prompt(_ words: String) -> Text { Text(words).foregroundStyle(Color(hex: 0x6F76A8)) }
+    static func prompt(_ words: String) -> Text { Text(words).foregroundStyle(Color(hex: 0x767A94)) }
 
     /// Six digits: one real field, so the phone can fill it in from the mail or the text, drawn as six boxes. The
     /// sixth digit is the last thing to say, so there is nothing left to press.
@@ -167,11 +163,11 @@ private extension Start {
                     let here = typing && i == min(digits.count, 5)
                     Text(i < digits.count ? String(digits[i]) : " ")
                         .font(.custom("DelaGothicOne-Regular", fixedSize: 27))
-                        .foregroundStyle(Look.paper)
+                        .foregroundStyle(Look.ink)
                         .frame(maxWidth: .infinity)
                         .frame(height: 64)
-                        .background(here ? Look.deck2 : Look.deck, in: RoundedRectangle(cornerRadius: 14))
-                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(here ? Slab.room : typing ? Color(hex: 0x46509E) : Look.line, lineWidth: 3))
+                        .background(here ? Hue.deck2 : Hue.deck, in: RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(here ? Hue.red : typing ? Hue.dim : Look.ink, lineWidth: 3))
                 }
             }
             .accessibilityHidden(true)
@@ -202,53 +198,23 @@ private extension Start {
 // MARK: - The opening
 
 extension Start {
-    /// What Afterclass is: a line for each thing the screen on the wall is showing, in two rows. They come in from the
-    /// right too, one at a time and all in the same place. Whoever is not shown it move is told all of it at once.
-    struct Opening: View {
-        @ObservedObject var tempo: Tempo
-        let shows: [String]
-        let fit: Fit
-        let calm: Bool
-
-        var body: some View {
-            let lines = Lounging.rules.book.shows.filter { shows.contains($0.key) }.map(\.line)
-            let whole = lines.map { $0.joined(separator: " ") }.joined(separator: " ")
-            let size = min(36.8, max(27.2, fit.wide * 0.09))
-            Group {
-                if calm {
-                    Text(whole).font(Look.display(size * 0.72)).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    let on = LoungeRules.showing(tempo.beat, of: max(lines.count, 1)).show
-                    ZStack(alignment: .topLeading) {
-                        ForEach(lines.indices, id: \.self) { i in
-                            VStack(alignment: .leading, spacing: 0) {
-                                ForEach(lines[i], id: \.self) { row in
-                                    // Rows as close as the site sets them: this face leaves half a line between two.
-                                    Text(row).fixedSize().frame(height: size * 1.08)
-                                }
-                            }
-                            .font(.custom("DelaGothicOne-Regular", fixedSize: size))
-                            .opacity(i == on ? 1 : 0)
-                            .offset(x: i == on ? 0 : 40)
-                            .animation(i == on ? .timingCurve(0.2, 0.9, 0.25, 1, duration: 0.24) : nil, value: on)
-                        }
-                    }
-                }
-            }
-            .foregroundStyle(Look.paper)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(whole)
-            .accessibilityAddTraits(.isHeader)
-        }
-    }
-
     /// One way on, for somebody new and for somebody coming back: the email after it knows which.
     struct WelcomeStep: View {
         @ObservedObject var flow: Flow
 
         var body: some View {
-            Keys { Button("Take your seat") { flow.sit() }.buttonStyle(Slab()) }
-            Fine { Text("Been here before? Same way in.") }
+            Keys { Button("Hop on") { flow.sit() }.buttonStyle(Slab()) }
+                // The lines are in the scene, one at a time; VoiceOver is told all of them here.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Firsts.rules.book.places.flatMap(\.line).joined(separator: " "))
+            // Over the scene itself, where the floor is anything from brick to boards.
+            Text("Been here before? Same way in.")
+                .font(Look.text(.footnote, .bold))
+                .foregroundStyle(Hue.night)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Look.ink, in: Capsule())
+                .frame(maxWidth: .infinity)
         }
     }
 }
@@ -260,18 +226,11 @@ extension Start {
         @ObservedObject var flow: Flow
         let keyboard: Keyboard
         @FocusState private var typing: Bool
-        @State private var paper: Paper?
-
-        /// A page of the site to read before going on.
-        private struct Paper: Identifiable {
-            let url: URL
-            var id: URL { url }
-        }
 
         var body: some View {
             TextField("", text: $flow.email, prompt: prompt("you@school.edu"))
                 .font(Look.text(.title3))
-                .foregroundStyle(Look.paper)
+                .foregroundStyle(Look.ink)
                 .keyboardType(.emailAddress)
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -280,7 +239,7 @@ extension Start {
                 .focused($typing)
                 .onSubmit { send() }
                 .accessibilityLabel("University email")
-                .modifier(Box(border: typing ? Look.paper : Look.line))
+                .modifier(Box(border: typing ? Look.ink : Look.ink))
                 .modifier(Field(typing: $typing, keyboard: keyboard, takes: flow.posing))
             Say(problem: flow.problem)
             Keys(back: { flow.backToOpening() }) {
@@ -288,9 +247,26 @@ extension Start {
                     .buttonStyle(Slab())
                     .disabled(flow.busy)
             }
-            Text(Self.terms)
+            Agreed(words: "By going on you confirm you’re 18 or older and agree to the [Terms](/terms) and [Privacy Policy](/privacy).")
+        }
+
+        private func send() { Task { await flow.request() } }
+    }
+
+    /// What is agreed to by going on, with the pages it names to read first.
+    struct Agreed: View {
+        let words: String
+        @State private var paper: Paper?
+
+        private struct Paper: Identifiable {
+            let url: URL
+            var id: URL { url }
+        }
+
+        var body: some View {
+            Text(text)
                 .font(Look.text(.footnote, .bold))
-                .foregroundStyle(Look.dim)
+                .foregroundStyle(Hue.dim)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)
@@ -301,17 +277,17 @@ extension Start {
                 .fullScreenCover(item: $paper) { WebPage(url: $0.url) }
         }
 
-        private func send() { Task { await flow.request() } }
-
-        private static let terms: AttributedString = {
-            let words = "By going on you agree to the [Terms](/terms) and [Privacy Policy](/privacy)."
+        private var text: AttributedString {
             guard var text = try? AttributedString(markdown: words) else { return AttributedString(words) }
             for run in text.runs where run.link != nil {
                 text[run.range].underlineStyle = .single
-                text[run.range].foregroundColor = Look.paper
+                text[run.range].foregroundColor = Look.ink
             }
             return text
-        }()
+        }
+
+        /// For a screen that does not have the email's.
+        static let line = "By going on you confirm you’re 18 or older and agree to the [Terms](/terms)."
     }
 
     struct CodeStep: View {
@@ -324,7 +300,7 @@ extension Start {
                 // Whole, however long it is: a letter wrong in it is why no mail comes.
                 Text(flow.sentTo)
                     .font(Look.text(.subheadline))
-                    .foregroundStyle(Look.paper)
+                    .foregroundStyle(Look.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Digits(label: "Six-digit code from the email", busy: flow.busy, code: $code, keyboard: keyboard) { enter($0) }
@@ -382,9 +358,9 @@ extension Start {
         var body: some View {
             let hint = hint
             HStack(spacing: 4) {
-                Text("@").foregroundStyle(hint.tone == .good ? Look.good : Look.dim).accessibilityHidden(true)
+                Text("@").foregroundStyle(hint.tone == .good ? Hue.good : Hue.dim).accessibilityHidden(true)
                 TextField("", text: $typed, prompt: prompt("yourname"))
-                    .foregroundStyle(Look.paper)
+                    .foregroundStyle(Look.ink)
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -394,10 +370,10 @@ extension Start {
                     .onSubmit { save() }
                     .accessibilityLabel("Username")
                     .accessibilityHint(hint.text)
-                if hint.tone == .good { Pixels("check", size: 22).foregroundStyle(Look.good) }
+                if hint.tone == .good { Pixels("check", size: 22).foregroundStyle(Hue.good) }
             }
             .font(Look.display(20))
-            .modifier(Box(border: hint.tone == .good ? Look.good : hint.tone == .bad ? Look.bad : typing ? Look.paper : Look.line))
+            .modifier(Box(border: hint.tone == .good ? Hue.good : hint.tone == .bad ? Hue.bad : typing ? Look.ink : Look.ink))
             .modifier(Field(typing: $typing, keyboard: keyboard, takes: flow.posing))
             .onAppear { typed = flow.typed }
             .onChange(of: typed) { _, now in
@@ -439,12 +415,30 @@ extension Start {
         }
     }
 
-    /// Graduation year and the age answer: two taps, saved together. The server will not end first run without both,
-    /// so there is no Skip here.
+    /// For an account from before Afterclass was 18 and over, once, the next time it opens the app. One that had said it
+    /// is under 18 is told, and keeps everything as it is: going on does not change what it said.
+    struct LineStep: View {
+        @ObservedObject var flow: Flow
+
+        var body: some View {
+            if flow.minor { Hint(text: "You told us you’re under 18. Your account stays just as it is.") }
+            Say(problem: flow.problem)
+            Keys {
+                Button(flow.busy ? "One moment…" : flow.minor ? "OK" : "I’m 18 or older") { Task { await flow.passLine() } }
+                    .buttonStyle(Slab())
+                    .disabled(flow.busy)
+            }
+            if !flow.minor { Agreed(words: Agreed.line) }
+            Fine { Button("Sign out") { Task { await flow.signOut() } }.buttonStyle(Link()) }
+        }
+    }
+
+    /// Graduation year. The server will not end first run without it, so there is no Skip here. They went past the 18
+    /// and over line at the email, and that is recorded with it; somebody back at this step in a later sitting may have
+    /// signed in before there was one, and is shown it here.
     struct YearStep: View {
         @ObservedObject var flow: Flow
         @State private var year: Int?
-        @State private var adult: Bool?
         /// Four fit a phone's width at a size worth tapping; the later classes come up when they are asked for.
         @State private var all = false
 
@@ -452,7 +446,6 @@ extension Start {
             self.flow = flow
             let details = flow.account?.details
             _year = State(initialValue: details?.graduationYear)
-            _adult = State(initialValue: details?.age.map { $0 == "adult" })
             _all = State(initialValue: (details?.graduationYear).flatMap { flow.offer?.years.firstIndex(of: $0) }.map { $0 > 3 } ?? false)
         }
 
@@ -469,42 +462,21 @@ extension Start {
                 }
             }
             .padding(.top, 8)
-            .overlay(alignment: .top) { Look.line.frame(height: 4) }
+            .overlay(alignment: .top) { Look.ink.frame(height: 4) }
             if !all, let last = shown.last, years.count > shown.count {
                 Button("Later than \(String(last))") { all = true }
                     .buttonStyle(Link())
                     .font(Look.text(.body, .heavy))
                     .padding(.vertical, -6)
             }
-            HStack(spacing: 8) {
-                age("18 or older", true)
-                age("Under 18", false)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Are you 18 or older?")
             Say(problem: flow.problem)
             Keys(back: flow.back) {
-                Button(flow.busy ? "Saving…" : "Continue") { Task { await flow.save(year: year, adult: adult) } }
+                Button(flow.busy ? "Saving…" : "Continue") { Task { await flow.save(year: year) } }
                     .buttonStyle(Slab())
                     .disabled(flow.busy)
             }
             .sensoryFeedback(.selection, trigger: year)
-            .sensoryFeedback(.selection, trigger: adult)
-        }
-
-        private func age(_ words: String, _ answer: Bool) -> some View {
-            let on = adult == answer
-            return Button { adult = answer } label: {
-                Text(words)
-                    .font(Look.text(.body, .heavy))
-                    .foregroundStyle(Look.paper)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(on ? Look.deck2 : Look.deck, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(on ? Slab.room : Look.line, lineWidth: on ? 4 : 2))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(on ? .isSelected : [])
+            if flow.owed { Agreed(words: Agreed.line) }
         }
     }
 
@@ -523,12 +495,12 @@ extension Start {
                         let one = space.size.width / 72
                         ZStack(alignment: .topLeading) {
                             Felt().fill(Look.ink).offset(x: 4 * one, y: 4 * one)
-                            Felt().fill(on ? Slab.room : Look.deck2)
-                            Felt().stroke(on ? Look.paper : Look.line, style: StrokeStyle(lineWidth: 4 * one, lineJoin: .round))
-                            (on ? Look.paper : Look.line).frame(width: 60 * one, height: 10 * one).offset(x: 6 * one, y: 10 * one)
+                            Felt().fill(on ? Hue.red : Hue.deck2)
+                            Felt().stroke(Look.ink, style: StrokeStyle(lineWidth: 4 * one, lineJoin: .round))
+                            (Look.ink).frame(width: 60 * one, height: 10 * one).offset(x: 6 * one, y: 10 * one)
                             Text("’" + String(String(year).suffix(2)))
                                 .font(.custom("DelaGothicOne-Regular", fixedSize: 26 * one))
-                                .foregroundStyle(on ? Slab.ink : Look.dim)
+                                .foregroundStyle(on ? Color.white : Hue.dim)
                                 .frame(width: 72 * one, height: 34 * one)
                                 .offset(y: 23 * one)
                         }
@@ -587,12 +559,12 @@ extension Start {
                 Hint(text: "One account per player. No texts unless you switch them on.")
                 TextField("", text: $number, prompt: prompt("(201) 555-0123"))
                     .font(Look.text(.title3))
-                    .foregroundStyle(Look.paper)
+                    .foregroundStyle(Look.ink)
                     .keyboardType(.phonePad)
                     .textContentType(.telephoneNumber)
                     .focused($typing)
                     .accessibilityLabel("Mobile number")
-                    .modifier(Box(border: typing ? Look.paper : Look.line))
+                    .modifier(Box(border: typing ? Look.ink : Look.ink))
                     .modifier(Field(typing: $typing, keyboard: keyboard))
                     .onChange(of: number) { flow.problem = nil }
                 Say(problem: flow.problem, hint: "US numbers only. We text a 6-digit code to check the number is yours.")
@@ -648,9 +620,9 @@ extension Start {
             configuration.label
                 .frame(maxWidth: .infinity)
                 .frame(height: tall)
-                .background(on ? Slab.room : Look.paper, in: shape)
+                .background(on ? Hue.red : Color(hex: 0x3D5AA8), in: shape)
                 .offset(y: down ? 6 : 0)
-                .background { shape.fill(Color(hex: 0xA7A493)).offset(y: 6) }
+                .background { shape.fill(Color(hex: 0x26396F)).offset(y: 6) }
                 .animation(.easeOut(duration: 0.08), value: down)
                 .padding(.bottom, 6)
                 .contentShape(Rectangle())
@@ -664,9 +636,9 @@ extension Start {
 
         var body: some View {
             HStack(spacing: 10) {
-                ForEach(Lounging.rules.book.pieces) { piece in
+                ForEach(Firsts.rules.book.pieces) { piece in
                     let on = flow.pieces.contains(piece.key)
-                    Button { flow.place(piece.key) } label: { LoungeThing(thing: piece, tall: fit.small ? 62 : 76) }
+                    Button { flow.place(piece.key) } label: { FirstThing(thing: piece, tall: fit.small ? 62 : 76, wide: (min(fit.wide, 480) - 60) / 3 - 16) }
                         .buttonStyle(Pick(on: on, tall: fit.small ? 80 : 96))
                         .accessibilityLabel(piece.name)
                         .accessibilityAddTraits(on ? .isSelected : [])
@@ -710,11 +682,11 @@ extension Start {
         var body: some View {
             if let granted = flow.done?.granted, granted > 0 {
                 HStack(spacing: 8) {
-                    Tickets(amount: granted, sign: true).foregroundStyle(Look.paper)
+                    Tickets(amount: granted, sign: true).foregroundStyle(Look.ink)
                     Text("to spend in the shop")
                 }
                 .font(Look.text())
-                .foregroundStyle(Look.dim)
+                .foregroundStyle(Hue.dim)
                 .accessibilityElement(children: .combine)
             }
             Button("Start playing") { flow.leave() }.buttonStyle(Slab())
@@ -737,8 +709,8 @@ extension Start {
             }
             Toggle("Tell me when a new game comes out", isOn: Binding(get: { news }, set: { flip($0) }))
                 .font(Look.text())
-                .foregroundStyle(Look.paper)
-                .tint(Slab.room)
+                .foregroundStyle(Look.ink)
+                .tint(Hue.red)
                 .frame(minHeight: 44)
                 .task { invites = try? await API.shared.get("/api/v1/invites") }
             Say(problem: flow.problem)

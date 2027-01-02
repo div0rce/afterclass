@@ -4,7 +4,8 @@
 //   GET  /api/v1/ground          where the player is, as much of it as they may see
 //   POST /api/v1/ground/find     look for somebody to camp with
 //   POST /api/v1/ground/rest     stop looking, or put away how the last camp ended
-//   POST /api/v1/ground/gather   the evening begins: the clearing, and the clock it is held to
+//   POST /api/v1/ground/gather   the evening begins, in one of the places there are: the clearing, and the clock it is held to
+//   POST /api/v1/ground/deal     a swap with a trader at the fire, or something to eat for a dog
 //   POST /api/v1/ground/haul     back from it: the headings walked
 //   POST /api/v1/ground/answer   okay, no or nothing. The options are drawn here and nowhere earlier
 //   POST /api/v1/ground/choose   one of the two
@@ -106,7 +107,7 @@ export function createGround(platform: Platform, roll: rules.Roll = dice) {
       return { change, value: { why: null, fell } };
     });
     if (!done) return 'day';
-    if (done.fell) await follow(done.fell, at);
+    if (done.fell) await follow(done.fell, at, userId);
     return done.why;
   }
 
@@ -124,18 +125,20 @@ export function createGround(platform: Platform, roll: rules.Roll = dice) {
       return { change: { ...next.change, leaving: [gone, ...(next.change.leaving ?? [])] }, value: { why: null, fell: next.fell } };
     });
     if (!done) return 'day';
-    if (done.fell) await follow(done.fell, at);
+    if (done.fell) await follow(done.fell, at, userId);
     return done.why as 'day' | 'turn' | null;
   }
 
   /** What a night sets off once it is stored: the turn counts as a play, and the campus may hear of it. */
-  async function follow({ campId, tenantId, seats, night }: Fell, at: Date): Promise<void> {
+  async function follow({ campId, tenantId, seats, night }: Fell, at: Date, by: string): Promise<void> {
     const people = seats.filter((s): s is string => s !== null);
     const runs = await repo.ground.runs(people).catch(() => new Map<string, string>());
     for (const i of rules.SEATS) {
       const userId = seats[i];
       if (userId === null) continue;
       await recordPlay(platform, { tenantId, userId, gameId: rules.GROUND, instanceId: 'run', key: `${rules.GROUND}:${campId}:${night.record.day}:${i}`, score: 1, at });
+      // Whoever had finished long enough ago to have put the phone away hears of it, once.
+      if (userId !== by && at.getTime() - night.camp.seats[i].seenAt >= rules.TELL_AFTER_MS) await tellDawn(userId, seats[rules.other(i)], night.record.day);
       await settleTries(userId, rules.lasted(night.camp.seats[i]), night.fates[i] === 'died', at);
     }
     for (const told of newsOf(seats, night)) {
@@ -147,6 +150,15 @@ export function createGround(platform: Platform, roll: rules.Roll = dice) {
         expiresAt: new Date(at.getTime() + rules.TRY_DAYS * DAY_MS),
       }, at);
       if (made !== null) await endMoments(platform, { tenantId, game: rules.GROUND, type: 'beat', ownerUserId: told.ownerId, keepAbout: about, now: at });
+    }
+  }
+
+  async function tellDawn(userId: string, other: string | null, day: number): Promise<void> {
+    try {
+      const card = other ? (await repo.accounts.cards([other])).get(other) : undefined;
+      await repo.ground.tell(userId, { handle: card?.handle ?? null, day });
+    } catch (err) {
+      platform.warn('a player was not told of a night', err);
     }
   }
 
@@ -196,20 +208,20 @@ export function createGround(platform: Platform, roll: rules.Roll = dice) {
           const { change, fell } = carryOn(row, row.state, row.seats, roll, now);
           return { change, value: { why: null, fell } };
         });
-        if (done?.fell) await follow(done.fell, at);
+        if (done?.fell) await follow(done.fell, at, userId);
         life = await repo.ground.life(userId);
         camp = life?.status === 'camp' && life.campId ? await repo.ground.camp(life.campId) : null;
       }
     }
     const base = { open: groundOpen(tenantId), now, looking: null, me: null, camp: null, over: null } as const;
     const best = life?.best ?? 0;
-    const carried = life?.pack ? rules.meOf(life.pack, life.pack.huts) : null;
+    const carried = life?.pack ? rules.meOf(life.pack, life.pack) : null;
     if (camp) {
       const seat: rules.SeatNo = camp.seats[0] === userId ? 0 : 1;
       const them = camp.seats[rules.other(seat)];
       const mine = camp.state.seats[seat];
       return {
-        ...base, at: 'camp', best: Math.max(best, rules.lasted(mine)), me: rules.meOf(mine, camp.state.huts),
+        ...base, at: 'camp', best: Math.max(best, rules.lasted(mine)), me: rules.meOf(mine, camp.state),
         camp: rules.campView(camp.state, seat, camp.id, await partnerOf(them, them === null), now),
       };
     }
@@ -231,7 +243,10 @@ export function createGround(platform: Platform, roll: rules.Roll = dice) {
     view, moveOn,
     find: (tenantId: string, userId: string) => repo.ground.look({ tenantId, userId, now: platform.now() }),
     rest: (userId: string) => repo.ground.rest(userId),
-    setOut: (userId: string, day: unknown) => act(userId, day, rules.setOut),
+    /** They have opened the page, so nothing has to tell them to. */
+    saw: (userId: string) => repo.ground.saw(userId, platform.now()),
+    setOut: (userId: string, day: unknown, place: unknown) => act(userId, day, (camp, seat, now) => rules.setOut(camp, seat, place, now)),
+    deal: (userId: string, day: unknown) => act(userId, day, rules.deal),
     comeBack: (userId: string, day: unknown, trail: unknown) => act(userId, day, (camp, seat, now) => rules.comeBack(camp, seat, trail, now)),
     answer: (userId: string, day: unknown, answer: unknown) => act(userId, day, (camp, seat, now) => rules.say(camp, seat, answer, roll, now)),
     choose: (userId: string, day: unknown, pick: unknown) => act(userId, day, (camp, seat, now) => rules.choose(camp, seat, pick, now)),
@@ -242,7 +257,8 @@ export function createGround(platform: Platform, roll: rules.Roll = dice) {
       const camp = life?.status === 'camp' && life.campId ? await repo.ground.camp(life.campId) : null;
       if (!camp) return null;
       const { turn } = camp.state.seats[camp.seats[0] === userId ? 0 : 1];
-      return turn.gatherAt !== null && turn.haul === null ? { clearing: turn.clearing, day: camp.state.day } : null;
+      const clearing = rules.placeOf(turn);
+      return clearing && turn.gatherAt !== null && turn.haul === null ? { clearing, day: camp.state.day } : null;
     },
     /** The timed pass: finished runs go after their month. */
     async sweep(): Promise<void> {
@@ -287,6 +303,7 @@ export function makeGroundRoutes(platform: Platform, game: Ground): FastifyPlugi
     turn: [409, 'CONFLICT', "It isn't time for that."],
     early: [409, 'CONFLICT', "You can't be back yet."],
     late: [409, 'CONFLICT', 'That took too long to arrive. Go out again.'],
+    short: [409, 'CONFLICT', "You don't have that much."],
     bad: [422, 'VALIDATION_ERROR', "That isn't something you can send."],
   };
 
@@ -306,7 +323,9 @@ export function makeGroundRoutes(platform: Platform, game: Ground): FastifyPlugi
 
     app.get('/api/v1/ground', read, async (request, reply) => {
       const account = requireAccount(request, reply);
-      return account ? seen(reply, account) : reply;
+      if (!account) return reply;
+      await game.saw(account.userId);
+      return seen(reply, account);
     });
 
     app.post('/api/v1/ground/find', look, async (request, reply) => {
@@ -326,7 +345,7 @@ export function makeGroundRoutes(platform: Platform, game: Ground): FastifyPlugi
     app.post('/api/v1/ground/gather', play, async (request, reply) => {
       const account = player(request, reply);
       if (!account) return reply;
-      const why = await game.setOut(account.userId, body(request)['day']);
+      const why = await game.setOut(account.userId, body(request)['day'], body(request)['place']);
       if (why) return refuse(request, reply, why);
       const out = await game.clearing(account.userId);
       if (!out) return refuse(request, reply, 'turn');
@@ -344,6 +363,7 @@ export function makeGroundRoutes(platform: Platform, game: Ground): FastifyPlugi
       });
     };
     turn('/api/v1/ground/haul', (userId, input) => game.comeBack(userId, input['day'], input['trail']));
+    turn('/api/v1/ground/deal', (userId, input) => game.deal(userId, input['day']));
     turn('/api/v1/ground/answer', (userId, input) => game.answer(userId, input['day'], input['answer']));
     turn('/api/v1/ground/choose', (userId, input) => game.choose(userId, input['day'], input['pick']));
     turn('/api/v1/ground/ask', (userId, input) => game.ask(userId, input['day'], input['ask']));

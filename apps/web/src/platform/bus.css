@@ -171,6 +171,173 @@
   font-size: var(--lb-s);
 }
 
+/* The line home, one light a stop. */
+.lb-line {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 0;
+}
+
+.lb-line i {
+  position: relative;
+  height: 10px;
+  border-radius: 3px;
+  background: #2b2d3d;
+}
+
+.lb-line i[data-on] {
+  background: var(--room);
+}
+
+/* The furthest yet: a flag over that stop. */
+.lb-line i[data-best]::after {
+  position: absolute;
+  inset: -8px auto auto 50%;
+  width: 0;
+  height: 0;
+  border: 5px solid transparent;
+  border-bottom: 0;
+  border-top: 7px solid var(--paper);
+  content: '';
+  translate: -50% 0;
+}
+
+.lb-far {
+  display: grid;
+  gap: 4px;
+}
+
+.lb-far p:last-child {
+  font-weight: 800;
+}
+
+/* What the coins are for. */
+.lb-shelf {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.lb-shelf h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  color: var(--room);
+  font-size: var(--lb-l);
+  line-height: 1;
+}
+
+.lb-shelf h2 b {
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-shelf h2 small {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: var(--lb-s);
+  font-weight: 800;
+}
+
+.lb-coin {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  border: 0.14em solid var(--ink);
+  border-radius: 999px;
+  background: var(--room);
+  box-shadow: 0 0 0 0.1em var(--room);
+}
+
+.lb-shelf ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lb-shelf button {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--deck);
+  color: var(--paper);
+  font: 800 var(--lb-s) / 1.2 var(--font-text), system-ui, sans-serif;
+  text-align: left;
+}
+
+.lb-shelf svg {
+  grid-row: span 2;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.lb-shelf strong {
+  font-size: var(--lb-m);
+}
+
+.lb-shelf button > span:not(.lb-pips) {
+  color: var(--dim);
+}
+
+.lb-pips {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 2px;
+}
+
+.lb-pips i {
+  height: 6px;
+  border-radius: 2px;
+  background: #06070f;
+}
+
+.lb-pips i[data-on] {
+  background: var(--good);
+}
+
+.lb-shelf em {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  color: var(--dim);
+  font-size: var(--lb-m);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-shelf button[data-can] {
+  box-shadow: inset 0 0 0 2px var(--room);
+  cursor: pointer;
+}
+
+.lb-shelf button[data-can] em {
+  color: var(--room);
+}
+
+.lb-shelf button[data-can]:active {
+  transform: translateY(2px);
+}
+
 /* Today's five, as a departures board. */
 .lb-board {
   padding: 12px 16px;
@@ -335,9 +502,47 @@ html:has(.lb[data-live]) {
   pointer-events: none;
 }
 
-.lb-stage[data-cue='shove'] .lb-cue--shove,
-.lb-stage[data-cue='tap'] .lb-cue--tap {
+.lb-stage[data-cue] .lb-cue {
   display: flex;
+}
+
+.lb-cue b:empty,
+.lb-stage[data-cue='tap'] .lb-cue i,
+.lb-stage[data-cue='go'] .lb-cue i {
+  display: none;
+}
+
+/* In the practice round the coach says what to do, where the cue would stand. */
+.lb-stage[data-lesson] {
+  --fp-foot: max(64px, calc(env(safe-area-inset-bottom) + 56px));
+}
+
+.lb-stage[data-lesson] .lb-cue {
+  display: none;
+}
+
+/* Full up: the one cue that is not the color of the sign. */
+.lb-stage:is([data-cue='full'], [data-cue='go'], [data-cue='swing'], [data-cue='charge']) .lb-cue {
+  background: #ff4d3d;
+  color: #06070f;
+  font-size: var(--lb-l);
+}
+
+.lb-stage[data-cue='swing'] .lb-cue i {
+  animation-name: lb-sway;
+  animation-duration: 0.5s;
+  animation-direction: alternate;
+}
+
+.lb-stage[data-cue='charge'] .lb-cue i,
+.lb-stage:is([data-cue='hold'], [data-cue='wait']) .lb-cue i {
+  animation-name: lb-press;
+  animation-duration: 0.28s;
+  animation-direction: alternate;
+}
+
+.lb-stage:is([data-cue='hold'], [data-cue='wait']) .lb-cue i {
+  animation-duration: 0.9s;
 }
 
 .lb-cue b {
@@ -372,6 +577,125 @@ html:has(.lb[data-live]) {
   }
 }
 
+@keyframes lb-sway {
+  from {
+    transform: translateX(-12px);
+  }
+  to {
+    transform: translateX(12px);
+  }
+}
+
+@keyframes lb-press {
+  from {
+    transform: scale(1.3);
+  }
+  to {
+    transform: scale(0.7);
+  }
+}
+
+/* Where this is, as the bus pulls in. */
+.lb-here {
+  position: absolute;
+  inset: calc(env(safe-area-inset-top) + 84px) 0 auto;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  opacity: 0;
+  text-align: center;
+  pointer-events: none;
+}
+
+.lb-here b {
+  padding: 8px 16px 12px;
+  border-radius: 12px;
+  background: #06070f;
+  color: var(--room);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.8rem, 9vw, 3rem);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.lb-here span {
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+/* How much of it has been taken so far. */
+.lb-stress {
+  position: absolute;
+  inset: auto auto max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  width: min(46vw, 200px);
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: #06070f;
+  color: var(--paper);
+  pointer-events: none;
+}
+
+.lb-stress small {
+  font-size: var(--lb-s);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.lb-stress > span {
+  height: 8px;
+  border-radius: 4px;
+  background: #2b2d3d;
+  overflow: hidden;
+}
+
+.lb-stress i {
+  display: block;
+  height: 100%;
+  background: #ff7a59;
+  scale: 0 1;
+  transform-origin: left;
+}
+
+.lb-stage[data-full] .lb-stress {
+  background: #ff4d3d;
+  color: #06070f;
+}
+
+.lb-stage[data-full] .lb-stress i {
+  background: var(--paper);
+}
+
+/* The breath being held, filling a ring. */
+.lb-breath {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  display: none;
+  width: 260px;
+  height: 260px;
+  margin: -130px 0 0 -130px;
+  border: 10px solid #ff4d3d;
+  border-radius: 999px;
+  scale: 0.3;
+  pointer-events: none;
+}
+
+.lb-stage:is([data-cue='hold'], [data-cue='wait'], [data-cue='go']) .lb-breath {
+  display: block;
+}
+
+.lb-stage[data-cue='go'] .lb-breath {
+  border-color: var(--paper);
+}
+
 .lb-quit {
   position: absolute;
   inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) auto;
@@ -386,6 +710,11 @@ html:has(.lb[data-live]) {
   cursor: pointer;
 }
 
+/* What the stop was saying stops when the run does. */
+.lb-stage:has(.lb-over) :is(.lb-big, .lb-fx) {
+  display: none;
+}
+
 /* ---- The result --------------------------------------------------------------------------------------- */
 
 .lb-over {
@@ -393,17 +722,17 @@ html:has(.lb[data-live]) {
   inset: 0;
   z-index: 2;
   display: grid;
-  align-content: center;
+  align-content: safe center;
   justify-items: center;
   gap: 12px;
-  padding: 24px;
+  padding: max(16px, env(safe-area-inset-top)) 24px max(16px, env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--night) 84%, transparent);
   text-align: center;
   overflow-y: auto;
 }
 
 .lb-over > * {
-  max-width: 340px;
+  max-width: 360px;
 }
 
 .lb-verdict {
@@ -485,6 +814,44 @@ html:has(.lb[data-live]) {
   width: 100%;
 }
 
+/* After a run the four stand side by side, so Again stays on the screen. */
+.lb-over .lb-shelf ul {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.lb-over .lb-shelf button {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: start;
+  padding: 8px 6px;
+}
+
+.lb-over .lb-shelf svg {
+  grid-row: auto;
+}
+
+.lb-over .lb-shelf button > span:not(.lb-pips) {
+  display: none;
+}
+
+.lb-over .lb-pips {
+  width: 100%;
+}
+
+.lb-over .lb-shelf em {
+  justify-content: center;
+}
+
+.lb-over[data-kind='kit'] .lb-verdict {
+  font-size: clamp(3rem, 15vw, 5rem);
+}
+
+.lb-score--coins {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 /* ---- Wider screens ------------------------------------------------------------------------------------ */
 
 @media (min-width: 860px) {
@@ -510,8 +877,8 @@ html:has(.lb[data-live]) {
     animation-name: lb-fade;
   }
 
-  .lb-cue i {
-    animation: none;
+  .lb-stage .lb-cue i {
+    animation: none !important;
   }
 }
 

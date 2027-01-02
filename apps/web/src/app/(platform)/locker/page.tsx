@@ -9,6 +9,7 @@ import type { art, platform } from '@quad/core';
 import { api, useApi } from '@/platform/api';
 import { Sprite } from '@/platform/pixels';
 import { usePlayer } from '@/platform/player';
+import { aisleOf } from '@/platform/shopfront';
 import { Empty, Gate, Notice, Pills, Room, Section, Tickets } from '@/platform/ui';
 import { BigCard, HOW, KIND_LABEL, KINDS, NOT_WORN, Tile, lineTitle, wearing } from '@/platform/wardrobe';
 
@@ -180,7 +181,7 @@ export default function LockerPage(): ReactElement {
               {error ? <Notice tone="bad">{error}</Notice> : null}
               {NOT_WORN[kind] && owned.length > 0 ? <p className="ac-dim">{NOT_WORN[kind]}</p> : null}
               {owned.length === 0 ? (
-                <Empty icon="chest" title={`No ${KINDS.find((tab) => tab.value === kind)?.label.toLowerCase() ?? 'items'} yet`} action={<Link className="ac-btn" href="/shop">Go to the shop</Link>}>
+                <Empty icon="chest" title={`No ${KINDS.find((tab) => tab.value === kind)?.label.toLowerCase() ?? 'items'} yet`} action={<Link className="ac-btn" href={`/shop#${aisleOf({ kind, shelves: [] })}`}>Go to the shop</Link>}>
                   What you buy or earn shows up here.
                 </Empty>
               ) : (

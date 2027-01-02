@@ -483,7 +483,17 @@
       "events": [
         "page_view"
       ],
-      "note": "Eyes Down, a solo game: the lobby with today's board, four exams and a GPA (docs/EYES_DOWN.md). Shut until the game is on."
+      "note": "Eyes Down, a solo game: the lobby with today's board and the bookbag, three exams and a GPA (docs/EYES_DOWN.md). Shut until the game is on."
+    },
+    {
+      "id": "sandwich",
+      "kind": "page",
+      "route": "/sandwich",
+      "file": "apps/web/src/app/(platform)/sandwich/page.tsx",
+      "events": [
+        "page_view"
+      ],
+      "note": "Fat Sandwich, a solo game: the lobby with today's board and the month's cooks, a run and its result (docs/SANDWICH.md). Shut until the game is on."
     },
     {
       "id": "bus",
@@ -1266,7 +1276,12 @@
     {
       "component": "BigCard",
       "file": "apps/web/src/platform/wardrobe.tsx",
-      "reason": "A player card drawn inside the locker and profile pages, display only; those pages count their own views."
+      "reason": "A player card drawn inside the locker and the workshop, display only; those pages count their own views."
+    },
+    {
+      "component": "ProfileCard",
+      "file": "apps/web/src/platform/profile-card.tsx",
+      "reason": "The body of You and of a player's page; both pages count their own views."
     }
   ]
 }

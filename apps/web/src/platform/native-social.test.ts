@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { GAMES, currentGame, listTenants } from '@quad/config';
+import { GAMES, currentGame, listTenants, nameOf } from '@quad/config';
 import { dayLabel, monthOf } from './social';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
@@ -21,12 +21,12 @@ describe('the invite link in the iPhone app', () => {
 
 describe('friends in the iPhone app', () => {
   it('knows the games by the site\'s names', async () => {
-    // A game only for players who said 18 or over is not in the app, its name included (ADR-0050).
-    const names = GAMES.filter((g) => !g.adults).map((g) => `        ${JSON.stringify(g.id)}: ${JSON.stringify(g.name)},`).join('\n');
+    // A game for adults goes by the app's name for it, and the site's is nowhere in the app (ADR-0062).
+    const names = GAMES.map((g) => `        ${JSON.stringify(g.id)}: ${JSON.stringify(nameOf(g.id, true))},`).join('\n');
     const campuses = listTenants().filter((t) => t.status === 'active').map((t) => `        (${JSON.stringify(t.slug)}, ${JSON.stringify(t.publicTitle)}),`).join('\n');
     const file = `// Written from the site's game registry by apps/web/src/platform/native-social.test.ts. Do not edit: change it there,\n// then run that test with \`-u\`.\n\nenum Games {\n    /// The game friends are invited to.\n    static let current = ${JSON.stringify(currentGame().id)}\n    static let names: [String: String] = [\n${names}\n    ]\n    /// The campuses a visitor can look at.\n    static let campuses: [(slug: String, title: String)] = [\n${campuses}\n    ]\n}\n`;
     await expect(file).toMatchFileSnapshot('../../../ios/Afterclass/Rules/Games.swift');
-    for (const game of GAMES.filter((g) => g.adults)) expect(file, game.id).not.toContain(game.name);
+    for (const game of GAMES.filter((g) => g.appName)) expect(file, game.id).not.toContain(game.name);
   });
 
   it('says a day as the site does', async () => {
@@ -51,7 +51,7 @@ describe('friends in the iPhone app', () => {
       return [...body.slice(body.indexOf('{')).matchAll(/: '([^']+)'/g)].map((m) => m[1] ?? '');
     };
     const words = ['SCOPES', 'PERIODS', 'NOBODY', 'HOW'].flatMap(listed);
-    expect(words).toHaveLength(16);
+    expect(words).toHaveLength(17);
     for (const line of [...words, 'Sign in to see this board', 'You are not in a crew yet', 'Add friends to see how you compare', 'You are not on this board yet. ', 'Load more', 'See what unlocks', 'Find a crew', 'Open the arcade']) {
       expect(page, line).toContain(line);
       expect(app, line).toContain(line);

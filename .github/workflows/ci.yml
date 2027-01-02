@@ -85,7 +85,7 @@ jobs:
       # "free" beside a price, ads worded as recommendations).
       - name: Copy lint
         run: |
-          node --test scripts/ci-workflow.test.mjs scripts/copy-lint.test.mjs scripts/bench/pulse-gate.test.mjs scripts/ucompute/u01-read.test.mjs scripts/look/compare.test.mjs scripts/look/drawn.test.mjs scripts/look/gmail-dark.test.mjs scripts/e2e-sign-in.test.mjs scripts/e2e-games-file.test.mjs
+          node --test scripts/ci-workflow.test.mjs scripts/copy-lint.test.mjs scripts/bench/pulse-gate.test.mjs scripts/ucompute/u01-read.test.mjs scripts/look/compare.test.mjs scripts/look/drawn.test.mjs scripts/look/gmail-dark.test.mjs scripts/ios/hung.test.mjs scripts/e2e-sign-in.test.mjs scripts/e2e-dealt-earlier.test.mjs scripts/e2e-games-file.test.mjs
           pnpm check:copy
 
       # docs/README.md lists every doc and links nowhere broken (ADR-0017).
@@ -367,6 +367,10 @@ jobs:
       # walked with something on them.
       - name: Every page fits its screen
         run: E2E_URL=http://afterclass.localhost:8088 E2E_API_LOG=api.log pnpm test:e2e:layout
+
+      # Last: it makes its own players, and leaves a party room open and a match or two given up.
+      - name: No round is left by accident
+        run: E2E_URL=http://afterclass.localhost:8088 E2E_API_LOG=api.log pnpm test:e2e:in-play
 
       - name: Stack logs
         if: failure()

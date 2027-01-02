@@ -12,10 +12,13 @@ import { feel } from './native';
 import { Pixels, Sprite, patternStyle } from './pixels';
 import { corkArt, windowArt } from './room-fixed';
 import { Beam, Hour, Shades, WallShades, type Cast } from './room-light';
+import { LAPTOP_ON } from './room-doors';
+import { LAPTOP } from './room-laptop';
+import { Flyers, PlaceCount, Street, placeKey, type PlacesProps } from './room-places';
 import { Above, Outside, STORY, storeysBelow } from './room-outside';
 import { PLAIN_HALL } from './world/plain';
 import { boundsOf } from './world/draw';
-import { Falling, HORIZON } from './world/world';
+import { Falling, HORIZON, type Seen } from './world/world';
 
 /** A tile on screen: a diamond 32 art cells wide and 16 high. */
 const HALF_W = 16;
@@ -460,7 +463,7 @@ function useBoard(ref: RefObject<HTMLDivElement | null>, world: Size, reach: Rea
       },
       onClickCapture: (e) => {
         // From across the street the pieces are too small to press: a tap on the room goes back to it.
-        if (away && !dragged.current && e.target instanceof Element && !e.target.closest('.rm-side, .rm-out-home')) {
+        if (away && !dragged.current && e.target instanceof Element && !e.target.closest('.rm-side, .rm-out-home, .rp-street')) {
           e.preventDefault();
           e.stopPropagation();
           stepBack();
@@ -634,6 +637,8 @@ export type Drawn = Pick<rules.RoomView, 'layout' | 'floor' | 'wallpaper' | 'sky
 };
 
 interface ArtProps {
+  /** The things in the owner's own room that open the rest of Afterclass (§13). Nobody else's room has any. */
+  readonly places?: PlacesProps | undefined;
   readonly room: Drawn;
   /** Everyone in a room that is shared (docs/HOUSEHOLD.md §5). Left out, its owner is. */
   readonly people?: readonly platform.PlayerCard[] | undefined;
@@ -712,6 +717,11 @@ function Character({ card }: { readonly card: platform.PlayerCard }): ReactEleme
 }
 
 const CORK = corkArt();
+/** The laptop on its tile of the floor: as wide as the tile, standing on its front corner. */
+const laptopBox = (at: { readonly x: number; readonly y: number }): readonly [number, number, number, number] => {
+  const tall = LAPTOP.rows.length / 2;
+  return [at.x - HALF_W, at.y + HALF_H * 2 - tall, HALF_W * 2, tall];
+};
 
 const px = (left: number, top: number, w: number, h: number, z?: number): CSSProperties => ({ left, top, width: w, height: h, ...(z !== undefined ? { zIndex: z } : {}) });
 /** A flat sheet laid on a plane of the room: which way each of its edges runs on screen, and where its corner lands. */
@@ -729,12 +739,16 @@ export function looksUnder(room: Pick<Drawn, 'layout' | 'standing'>, picked: str
  * One room, drawn from its back corner: the walls, the floor, the loft and every piece. It is the room
  * being played, or `still`: a picture of a room (the viewer's own, seen through over a friend's).
  */
-function RoomArt({ room, people = [room.owner], extra, picked = null, target = null, grip = null, see = false, still = false, lit = false, onPiece, onTile, onBoard, onLoft, onStamp, onStamps, pickedStamp = null, stampInk }: ArtProps): ReactElement {
+function RoomArt({ room, people = [room.owner], extra, picked = null, target = null, grip = null, see = false, still = false, lit = false, onPiece, onTile, onBoard, onLoft, onStamp, onStamps, pickedStamp = null, stampInk, places }: ArtProps): ReactElement {
   const id = useId();
   const depth = rules.floorRows(room.layout);
   const byId = new Map(room.items.map((i) => [i.id, i]));
   const pins = room.standing.filter((s) => s.surface === 'board');
-  const spots = standingTiles(room, people.length);
+  // The laptop is on the desk it came on, or on the floor beside its owner while that desk is put away.
+  const desk = room.standing.some((s) => s.itemId === LAPTOP_ON);
+  const tilesOf = standingTiles(room, people.length + (places && !desk ? 1 : 0));
+  const spots = tilesOf.slice(0, people.length);
+  const laptopAt = places && !desk ? tilesOf[people.length] : undefined;
   const T = rules.TILE;
   const long = rules.COLS * T;
   const short = depth * T;
@@ -745,7 +759,10 @@ function RoomArt({ room, people = [room.owner], extra, picked = null, target = n
     const item = byId.get(s.itemId);
     if (item && (s.surface === 'floor' || s.surface === 'loft')) drawn.set(s.itemId, drawnAt(s, item));
   }
-  const layers = layersOf(room.layout, room.standing, new Set([...drawn].filter(([, at]) => at.flat).map(([id]) => id)), null, spots);
+  const deskAt = drawn.get(LAPTOP_ON);
+  const floorLaptop = laptopAt ? project(laptopAt.x, laptopAt.y) : null;
+  const laptopTop = deskAt ? { x: deskAt.left + deskAt.w / 2 + 3, y: deskAt.top + deskAt.h * 0.12 } : floorLaptop ? { x: floorLaptop.x, y: floorLaptop.y } : null;
+  const layers = layersOf(room.layout, room.standing, new Set([...drawn].filter(([, at]) => at.flat).map(([id]) => id)), null, tilesOf);
   const held = grip ? (room.standing.find((s) => s.itemId === grip.itemId) ?? null) : null;
 
   /** The empty tiles of the floor, each one a place to put something. */
@@ -771,19 +788,20 @@ function RoomArt({ room, people = [room.owner], extra, picked = null, target = n
       );
     }
     const gripped = grip?.itemId === s.itemId ? grip : null;
+    const laptop = places && !places.busy && s.itemId === LAPTOP_ON ? placeKey('laptop', places) : null;
     return (
       <button
         key={s.itemId}
         type="button"
-        className="rm-piece"
+        className={laptop ? 'rm-piece rp-thing' : 'rm-piece'}
         style={style}
         onClick={() => {
+          if (laptop) return laptop.onClick();
           if (gripped?.slid()) return; // the end of a slide is not a tap
           onPiece?.(s.itemId);
         }}
         disabled={!onPiece}
-        aria-pressed={picked === s.itemId}
-        aria-label={item.name}
+        {...(laptop ? { 'aria-label': laptop['aria-label'], 'aria-expanded': laptop['aria-expanded'], 'data-place': 'laptop' } : { 'aria-pressed': picked === s.itemId, 'aria-label': item.name })}
         {...(gripped ? { ...gripped.handlers, 'data-grip': gripped.held ? 'held' : '', 'data-bad': gripped.fits ? undefined : '', 'aria-keyshortcuts': 'ArrowUp ArrowDown ArrowLeft ArrowRight R' } : {})}
       >
         <Piece item={item} turn={s.turn} />
@@ -823,6 +841,7 @@ function RoomArt({ room, people = [room.owner], extra, picked = null, target = n
     return px(foot.x - 1, foot.y - DECK_Z, 3, DECK_Z, layers.posts[i]);
   };
   const feet = spots.map((at) => project(at.x, at.y));
+  const windowAt = px(rules.WINDOW.x * T, rules.WINDOW.y * T, rules.WINDOW.w * T, rules.WINDOW.h * T);
   const corkAt = px(rules.BOARD.x * T, rules.BOARD.y * T, rules.BOARD.w * T, rules.BOARD.h * T);
   const pinned = pins.map((pin) => {
     const item = byId.get(pin.itemId);
@@ -904,9 +923,15 @@ function RoomArt({ room, people = [room.owner], extra, picked = null, target = n
         <Surface art={room.wallpaper} bare={BARE_WALL} w={long} h={WALL_H} />
         {still ? null : <span className="rm-skirt" aria-hidden="true" />}
         {still ? null : <WallShades hung={onWall} built={[boxOf(rules.WINDOW), boxOf(rules.BOARD)]} />}
-        <div className="rm-fixed" style={px(rules.WINDOW.x * T, rules.WINDOW.y * T, rules.WINDOW.w * T, rules.WINDOW.h * T)}>
-          <WindowView sky={room.sky} />
-        </div>
+        {places && !places.busy ? (
+          <button type="button" className="rm-fixed rp-thing" style={windowAt} {...placeKey('window', places)}>
+            <WindowView sky={room.sky} />
+          </button>
+        ) : (
+          <div className="rm-fixed" style={windowAt}>
+            <WindowView sky={room.sky} />
+          </div>
+        )}
         {still ? (
           <span className="rm-cork" style={corkAt}>
             <Pixels art={CORK} />
@@ -915,13 +940,12 @@ function RoomArt({ room, people = [room.owner], extra, picked = null, target = n
         ) : (
           <button
             type="button"
-            className="rm-cork"
+            className={places && !places.busy ? 'rm-cork rp-thing' : 'rm-cork'}
             style={corkAt}
-            onClick={onBoard}
-            disabled={!onBoard}
-            aria-label={pins.length === 1 ? 'Corkboard, 1 pin' : `Corkboard, ${pins.length} pins`}
+            {...(places && !places.busy ? placeKey('board', places) : { onClick: onBoard, disabled: !onBoard, 'aria-label': pins.length === 1 ? 'Corkboard, 1 pin' : `Corkboard, ${pins.length} pins` })}
           >
             <Pixels art={CORK} />
+            {places ? <Flyers on={places.on} pinned={pins.map((p) => p.x)} /> : null}
             {pinned}
           </button>
         )}
@@ -967,14 +991,38 @@ function RoomArt({ room, people = [room.owner], extra, picked = null, target = n
 
       {standing('floor')}
 
-      {feet.map((at, i) => (
-        <span key={people[i]!.handle} className="rm-me" style={px(at.x - 10, at.y + HALF_H + 2 - 28, 20, 28, layers.more[i])} aria-hidden="true">
-          <Character card={people[i]!} />
-        </span>
-      ))}
+      {feet.map((at, i) => {
+        const style = px(at.x - 10, at.y + HALF_H + 2 - 28, 20, 28, layers.more[i]);
+        return places && !places.busy && people[i]!.handle === room.owner.handle ? (
+          <button key={people[i]!.handle} type="button" className="rm-me rp-thing" style={style} {...placeKey('you', places)}>
+            <Character card={people[i]!} />
+          </button>
+        ) : (
+          <span key={people[i]!.handle} className="rm-me" style={style} aria-hidden="true">
+            <Character card={people[i]!} />
+          </span>
+        );
+      })}
+      {places && floorLaptop ? (
+        places.busy ? (
+          <span className="rm-me" style={px(...laptopBox(floorLaptop), layers.more[people.length])} aria-hidden="true">
+            <Pixels art={LAPTOP} />
+          </span>
+        ) : (
+          <button type="button" className="rm-me rp-thing" style={px(...laptopBox(floorLaptop), layers.more[people.length])} {...placeKey('laptop', places)}>
+            <Pixels art={LAPTOP} />
+          </button>
+        )
+      ) : null}
       {extra}
 
       {still ? null : <Hour name={`${id}hour`} light={room.sky.light} edge={whole} lamps={[...casts('floor'), ...casts('loft'), ...hung]} off={lit} />}
+      {places && !places.busy ? (
+        <>
+          <PlaceCount place="window" waiting={places.waiting} at={project(rules.WINDOW.x + rules.WINDOW.w, 0, WALL_H)} />
+          {laptopTop ? <PlaceCount place="laptop" waiting={places.waiting} at={laptopTop} /> : null}
+        </>
+      ) : null}
     </>
   );
 }
@@ -988,7 +1036,7 @@ export const sizeKept = (was: Size | null, now: Size): Size | null => (now.w > 0
  * A room as a picture on a page: all of it, in the block of the building it is in, as large as its box
  * lets it be. Nothing in it answers a press; the page puts its own key over it.
  */
-export function RoomPicture({ room, people, extra, sides = 0 }: { readonly room: Drawn; readonly people?: readonly platform.PlayerCard[]; readonly extra?: ReactNode; /** How much of the room's empty corners may hang off its box, in art cells a side. */ readonly sides?: number }): ReactElement {
+export function RoomPicture({ room, people, extra, sides = 0, hall, close = 1 }: { readonly room: Drawn; readonly people?: readonly platform.PlayerCard[]; readonly extra?: ReactNode; /** How much of the room's empty corners may hang off its box, in art cells a side. */ readonly sides?: number; /** The building round it. */ readonly hall?: rules.RoomView['hall']; /** How close to stand: 1 fits the whole room in its box, more fills the box and lets its edges hang off. */ readonly close?: number }): ReactElement {
   const box = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState<Size | null>(null);
   useLayoutEffect(() => {
@@ -1001,14 +1049,14 @@ export function RoomPicture({ room, people, extra, sides = 0 }: { readonly room:
     return () => watch.disconnect();
   }, []);
   const world = worldOf(room.layout);
-  const k = size ? Math.min(size.w / (world.w - sides * 2), size.h / world.h) : 0;
+  const k = size ? Math.min(size.w / (world.w - sides * 2), size.h / world.h) * close : 0;
   const at = size ? { x: (size.w - world.w * k) / 2, y: (size.h - world.h * k) / 2 } : { x: 0, y: 0 };
   return (
     <div className="rm-view rm-view--still" ref={box} data-light={room.sky.light} data-layout="free" aria-hidden="true" inert>
       {size && k > 0 ? (
         <div className="rm-world" style={{ width: world.w, height: world.h, transform: `translate(${at.x}px, ${at.y}px) scale(${k})` }}>
           <div className="rm-origin" style={{ left: world.ox, top: world.oy }}>
-            <Outside depth={world.depth} sky={room.sky} floor={0} neighbors={[]} seen={{ x0: -at.x / k - world.ox, y0: -at.y / k - world.oy, x1: (size.w - at.x) / k - world.ox, y1: (size.h - at.y) / k - world.oy }} />
+            <Outside depth={world.depth} sky={room.sky} floor={0} neighbors={[]} hall={hall} seen={{ x0: -at.x / k - world.ox, y0: -at.y / k - world.oy, x1: (size.w - at.x) / k - world.ox, y1: (size.h - at.y) / k - world.oy }} />
             <RoomArt room={room} people={people} extra={extra} />
           </div>
         </div>
@@ -1027,6 +1075,7 @@ export function Scene({ view, picked = null, target = null, aside, onMove, onNud
   const look = view.hall?.look ?? PLAIN_HALL;
   // Down to the street: the last storey, and the ground in front of the door.
   const { count } = storeysBelow(floor, neighbors, look.floors);
+  const { places } = taps;
   // The whole hall, with some sky over it and the block in front of its door.
   const whole = useMemo<Area>(() => {
     const b = boundsOf(look, world.depth * rules.TILE, count);
@@ -1043,7 +1092,9 @@ export function Scene({ view, picked = null, target = null, aside, onMove, onNud
   const see = under || looksUnder(room, picked, target);
   const depth = world.depth;
   const { camera, screen } = board;
-  const seen = camera && screen.w > 0 ? { x0: -camera.x / camera.k - world.ox, y0: -camera.y / camera.k - world.oy, x1: (screen.w - camera.x) / camera.k - world.ox, y1: (screen.h - camera.y) / camera.k - world.oy } : null;
+  const shows = ({ x, y, k }: Camera): Seen => ({ x0: -x / k - world.ox, y0: -y / k - world.oy, x1: (screen.w - x) / k - world.ox, y1: (screen.h - y) / k - world.oy });
+  const seen = camera && screen.w > 0 ? shows(camera) : null;
+  const next = seen ? shows(wholeCamera(screen, whole)) : null;
 
   return (
     <div className="rm-view" ref={frame} {...board.handlers} data-light={view.sky.light} data-floor={building ? floor : undefined} data-layout="free">
@@ -1056,8 +1107,9 @@ export function Scene({ view, picked = null, target = null, aside, onMove, onNud
         }}
       >
         <div className="rm-origin" style={{ left: world.ox, top: world.oy }}>
-          <Outside depth={depth} sky={view.sky} floor={floor} neighbors={neighbors} hall={view.hall} seen={seen} />
+          <Outside depth={depth} sky={view.sky} floor={floor} neighbors={neighbors} hall={view.hall} seen={seen} next={next} board={places?.on.whatsOn === true} />
           <RoomArt room={room} picked={picked} target={target} grip={slide.grip} see={see} onLoft={() => setUnder((was) => !was)} {...taps} />
+          {places && board.away ? <Street lot={look.lot} depth={depth * rules.TILE} under={count} on={places.on} scale={camera?.k ?? 1} /> : null}
           {building ? (
             <Above depth={depth} floor={floor} sky={view.sky} neighbors={neighbors}>
               <RoomArt room={{ ...(building.home ?? EMPTY_ROOM), sky: view.sky, owner: building.me }} still />

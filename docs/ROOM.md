@@ -8,8 +8,8 @@ Code:
 - `packages/core/src/room/index.ts`: the rules and the API types. It is pure.
 - `apps/api/src/platform/room.ts`: routes. `apps/api/src/platform/catalog-room.ts`: the pieces, as the shop has them. `iso.ts`: how furniture is drawn; `room-furniture.ts` and `room-walls.ts`: every drawing.
 - `packages/db/src/platform/rooms.ts`: storage (`rooms`, `room_placements`, `room_stamps`, `room_visits`, `room_loans`, `room_floors`).
-- `apps/web/src/platform/room.tsx`, `room-scene.tsx`, `room-keys.tsx`, `room.css`: the pages at `/room` and `/room/<handle>`, the drawing, and the keys along the bottom. `room-outside.tsx`: the building round the room (§2a). `room-hall.tsx`: picking where you live. `room-light.tsx`: shadows, the window's light, the hour and lamps (§2c). `room-fixed.ts`: the window and the corkboard.
-- `packages/core/src/hall/index.ts`: what a hall is, as data. `packages/config/src/halls/`: every hall of a campus. `apps/web/src/platform/world/`: the drawing of a hall, its block and the sky (§2b).
+- `apps/web/src/platform/room.tsx`, `room-scene.tsx`, `room-keys.tsx`, `room.css`: the pages at `/room` and `/room/<handle>`, the drawing, and the keys along the bottom. `room-outside.tsx`: the building round the room (§2a). `room-hall.tsx`: picking where you live. `room-light.tsx`: shadows, the window's light, the hour and lamps (§2c). `room-fixed.ts`: the window and the corkboard. `room-doors.ts`, `room-places.tsx`, `room-laptop.ts`: what opens from the room (§13).
+- `packages/core/src/hall/index.ts`: what a hall is, as data. `packages/config/src/halls/`: every hall of a campus, and the block each stands on (`block.ts`, `rutgers-blocks.ts`). `apps/web/src/platform/world/`: the drawing of a hall, its block and the sky (§2b).
 - `packages/core/src/room/sky.ts`: the sun, moon and light. `apps/api/src/platform/weather.ts`: the weather.
 
 ## 1. A room
@@ -56,7 +56,7 @@ Each player's building is their own drawing. A floor is not a place, and which f
 
 **A floor for each friend.** Your room is the top corner of your building, and each friend has one floor under it: up to 24 friends (`FLOORS`) who have a room that is not shut to everyone, with no block either way. Floor 1 is the one under yours. A friend is given the highest free floor the first time they are seen there, in the order you became friends, and keeps it for as long as you are friends (`floorPlan`, stored in `room_floors`): nothing that happens later moves a room, not who played today and not who else came or went. A friend whose door is shut for now has no lit floor but still holds it. Friends who end it, either way or by a block, give up their floors in each other's buildings at once, and the next friend to arrive takes the gap. The ending takes both buildings' turns (the lock every room write takes) before the friendship goes, so a building being read at that moment cannot leave a floor behind: either its floor is already stored and is deleted, or the friendship is already gone when it looks. A 25th friend has no floor until one is free. Their door is still a door: the profile, the friends list and the feed's room card (`repo.rooms.doors`, every friend with an open door, read without giving anybody a floor) all lead to it.
 
-All the windows of a friend's floor are theirs, with their head in the middle one. They are where the hall has its windows, warm when the friend played today on the campus clock and dim when they have not, and the whole floor is the door to their room. A friend who asked not to be named in the feed (`FEED.md`) is never shown as having played. Floors nobody has stay dark; no resident is invented.
+A friend's floor looks like every other floor of the hall. Their face is in one of the building's own windows (`homeWindow`), with that window's light on: themselves when they played today on the campus clock, a dark shape when they have not. The whole floor is the door to their room. A friend who asked not to be named in the feed (`FEED.md`) is never shown as having played. Floors nobody has stay dark; no resident is invented.
 
 **Visiting.** A friend's room is drawn where it is: on its floor of *your* building, from the same angle. Nothing is moved to make it easy to see. The storeys from that floor up to your own room go see-through instead (`Above`): their walls are left as lines, the friends who live on them as rims of light, and your own room stays at the top as a faint still picture of how it stands. None of it takes a tap, so the friend's room underneath is used as if nothing were over it. The floors below are solid and are still doors. Going from one room to another, the board glides between the two floors, at most two storeys of travel however far apart they are, and not at all with reduced motion.
 
@@ -78,11 +78,13 @@ To add a hall: write it in the campus's file from the parts in `build.ts`, with 
 
 **The weather** is the last report of the public weather station nearest the campus, from the US National Weather Service: clear, cloud, rain or snow. The API asks at most every 15 minutes and a room never waits for the answer. An open room asks for its sky again after 20 seconds, then every five minutes and when the player comes back to it, so dusk falls and rain starts while it is open. A report over three hours old is not used, and with none the sky is clear. Snow stays on the ground until it is over 3 °C or a day has gone. Nothing about any player is sent. `WEATHER` holds one weather still for tests (`DEPLOYMENT.md`).
 
-**Stepping back.** The key with a house on it, at the side of the board, moves the view out until the whole hall is on the screen with its block and the sky. A tap on the room, or the key again, goes back in.
+**Stepping back.** The key with a house on it, at the side of the board, moves the view out until the whole hall is on the screen with its block and the sky. A tap on the room, or the key again, goes back in. Once what shows is drawn, the page draws what a step back would show in its spare time, so the block is there when it is asked for and never fills in square by square.
 
-**Where you live.** The owner picks their hall from a list by part of campus, each with a small picture of its own corner. They are asked by one key over the room until they answer; Every part of campus ends with "Somewhere else", a plain house, for a building we have not drawn. "Rather not say" is an answer, is remembered, and keeps the made-up building. It can be changed or taken back at any time, by the **Hall** key in the Door row, which is as small as the doors beside it so that all four are whole on a phone.
+**Where you live.** The owner picks their hall from a list by part of campus, each with a small picture of its own corner. They are asked by one key over the room until they answer; Off campus starts with the houses: four looks (a plain one, brick, yellow, three floors), for a player whose building is just a house. Only the look is kept, never a street or a number. Every part of campus ends with "Somewhere else", a plain house, for a building we have not drawn. "Rather not say" is an answer, is remembered, and keeps the made-up building. It can be changed or taken back at any time, by the **Hall** key in the Door row, which is as small as the doors beside it so that all four are whole on a phone.
 
-**Who sees it.** The owner. And a friend who visits, once the owner has said they are 18 or over: the sheet says which of the two holds. Everyone else (a campus visitor, the room of the week, staff, a friend of a player who has not given their age) sees their own hall round the room, or the made-up one, and nothing says that a hall was left out. A hall is on no profile, list, card, count or search, and no page or answer says how many live in one. The one exception is the hall race (`CLUBS.md` §3, ADR-0056): in the first week of a semester a hall where ten or more players chose to count shows its total and how many of them there are.
+**Who sees it.** The owner. And a friend who visits, once the owner counts as 18 or over: the sheet says which of the two holds. Everyone else (a campus visitor, the room of the week, staff, a friend of a player who has not given their age) sees their own hall round the room, or the made-up one, and nothing says that a hall was left out. A hall is on no profile, list, card, count or search, and no page or answer says how many live in one. The one exception is the hall race (`CLUBS.md` §3, ADR-0056): in the first week of a semester a hall where ten or more players chose to count shows its total and how many of them there are.
+
+**The block** (`HallLook.around`, §2d) stands round every hall that has one.
 
 ## 2c. The light
 
@@ -94,6 +96,14 @@ Everything in the room is lit alike, and that is what makes any twenty pieces on
 - **Lamps.** A drawing can hold a lamp (`light`: where, how far it reaches, its color): the floor lamp, the string lights, a screen that is on. After dark the hour gives way round it in three hard rings, back to the true colors and a little of the lamp's own. A room with lamps is worth visiting at night.
 - **Decorating, the light is on.** While the owner has a piece in hand, is trying something from the shop or has the row of Paint open, the hour is off their room, so a color is chosen as it is. A visitor always sees the hour.
 - A room that is only a picture over another (your own above a friend's, §2a) brings no light: it would darken the one under it.
+
+## 2d. The block
+
+A hall does not stand in an empty field. `around` in its look is what is near it: one building beside it, two or three over the road, trees, lamps, hedges, and the road itself with its walks (`blockRound` in `packages/config/src/halls/block.ts`). Each hall at Rutgers stands with the halls of its own group, and a house stands among houses (`rutgers-blocks.ts`). Which is next to which is a sketch and not a map, and nothing in it has a name, a sign or a logo. The buildings are drawn by the same code as the hall, so they have its light, its hour, its weather and its season. They stay clear of the room and of the hall's own windows, and a small picture of a hall in the picker is of the hall alone.
+
+**What moves** (`world/life.ts`): a red bus comes round, stops at the shelter and goes on, and a few people walk by. The people are drawn by hand and are nobody: never a player, and their number says nothing about who is here. A player who asked for less motion sees the bus at its stop and the people standing still.
+
+The data is sent with the hall. A list of halls leaves `around` out, since a small picture does not use it.
 
 ## 3. The pieces
 
@@ -168,7 +178,7 @@ The owner chooses: **Friends** (the default), **Campus** (anyone signed in at th
 - Signed out, a room asks for a sign-in. Rooms are never public on the web, and the pages are `noindex`.
 - Staff of the school may look into any room to moderate it. That look is not a visit and staff cannot stamp.
 
-A visitor's keys include the owner's Instagram as a link when they gave one and said they are 18 or over (`PROFILES.md` "Details"), to whoever may see their full profile, which a door open to the campus does not widen; a kept room shows none.
+A visitor's keys include the owner's Instagram as a link when they gave one and count as 18 or over (`PROFILES.md` "Details"), to whoever may see their full profile, which a door open to the campus does not widen; a kept room shows none.
 
 A room is reached by its owner's username: `/room/<handle>`. The doors to it are a player's profile (a Room key beside the friend button), each row of the friends list, a friend's floor in the building (§2a) and a stamp on your wall. Every door leads to the same page, which shows the room or a shut door. There is no directory of rooms; the one room of the week (§9b) is the only room shown to players who are not its owner's friends.
 
@@ -183,7 +193,8 @@ A visitor may leave one stamp per room, chosen from six drawings (star, heart, b
 - Not drawn by players: the Workshop does not take room kinds yet, because furniture must be drawn from the room's one angle.
 - No timers, no energy, no builders, no levels, no score, no "most visited" board.
 - No chat and no comments.
-- No live presence: nobody is shown as being in a room. A friend's lit floor (§2a) says they played today, not that they are here now.
+- No live presence: nobody is shown as being in a room. A friend's face at a window (§2a) says they played today, not that they are here now, and the people on the street (§2d) are drawings.
+- Not a page of buttons. What opens the rest of Afterclass is what was already in the room (§13), and a count on it is a stored number.
 
 ## 9a. A campus party
 
@@ -238,9 +249,9 @@ Over the board:
 - **Bottom**: a bar five places wide (`Dock` in `room-keys.tsx`). A key keeps its place when the keys beside it change. The owner's are **Leave**, **Grow**, **Door**, **Paint** and **Pieces**: the one used most in the right corner, the one used least beside the way out. The one key a bar is for (Lock, Buy, Stamp, Visit back) ends it on the right.
 - **Leave** is always the first place, the bottom left corner, whichever way the tabs run, and goes back to the screen the room was opened from. A bar that puts something down (a piece in hand, or one being bought) has no Leave, and its first place is Turn or empty, so a second tap on Lock, Put away or Buy never walks out of the room.
 - With a piece picked its own keys stand there (§5): Turn, Loft or Floor, Put away, Lock. Its name and history are in the line over them, and four step keys are above.
-- A key opens one row in place of the bar, scrolled sideways, never a sheet: the room stays in view over it. The one exception is the list of halls (§2b), too long for a row. The key at its right end closes it. **Pieces** has what is not in the room yet, the eraser, and the shop's; **Paint** the floors as they lie and the walls as they lean; **Door** the three doors, where you live, the room of the week and who stopped by; **Grow** the loan.
+- A key opens one row in place of the bar, scrolled sideways, never a sheet: the room stays in view over it. The row of a thing in the room (§13) goes on to a second line instead of sideways, so none of its doors is out of sight. The one exception is the list of halls (§2b), too long for a row. The key at its right end closes it. **Pieces** has what is not in the room yet, the eraser, and the shop's; **Paint** the floors as they lie and the walls as they lean; **Door** the three doors, where you live, the room of the week and who stopped by; **Grow** the loan.
 - One line over the bar, only when there is something a player needs told that the drawing cannot say (`roomLine`).
-- **At the side**, under the top: the eye key that looks under the loft, in a room that has one (§2), the kept rooms (§9c), a party (§9a), the key that steps back to see the whole hall (§2b), and the zoom keys.
+- **At the side**, under the top: the list key, "What's here" (§13), the eye key that looks under the loft, in a room that has one (§2), the kept rooms (§9c), a party (§9a), the key that steps back to see the whole hall (§2b), and the zoom keys.
 
 | State | What shows |
 | --- | --- |
@@ -263,17 +274,43 @@ Over the board:
 
 With reduced motion the board does not ease between views.
 
-## 13. Tests
+## 13. What opens from the room
+
+Your own room is the way into the rest of Afterclass (ADR-0058). Nothing is added to it: the things that were there open what they look like they would.
+
+| Thing | What is behind it |
+| --- | --- |
+| The laptop, on the dorm desk | Shop, Daily, RPS, Mail. Wears the count of unread mail |
+| The corkboard | Crews, Events, The Hunt, What's on, Drops, and the pins it holds. Each door is a flyer on it, in the places no pin has |
+| The window | Friends, Passing, Invite, the shared room. Wears the count of friend requests |
+| You | Locker, Character, Badges, Scores, Wrapped |
+| The bus stop, on the street | The arcade |
+| The campus board, by the stop | What's on |
+
+- **One list** (`room-doors.ts`) says what is behind what. The page, the iPhone app (`Rules/Doors.swift`), the way back from those screens (`ways-back.ts`) and the tests read it. A feature that wants a place in the room adds a line there.
+- **A tap opens a row** where the bar was, with the room in view over it. A thing with one door goes straight there. No bus is taken: the next page is there at once.
+- **They cannot be lost.** With the desk put away the laptop stands on the floor (`room-laptop.ts`). Because the desk opens the laptop, its row ends with **Move**, which takes the desk in hand.
+- **With a piece in hand** or one being tried, the things are only things, so decorating never opens anything.
+- **No dead doors.** What's on and the shared room stand only where the server says they are on (`own.doors`).
+- **Counts are stored numbers:** unread mail from the account, friend requests from `own.doors.requests`. Nothing else is counted.
+- **Found by looking.** Every few seconds one of them catches the light, in turn. Not with less motion.
+- **"What's here"**, the list key at the side, is every door by name. A screen reader gets the same from each thing's own label ("Laptop: Shop, Daily, RPS, Mail, 3 unread").
+- A friend's room, a kept room and a room drawn over another open nothing.
+
+The budget is a second and a half from the tap on a door to its page standing, on a phone-sized window in the browser suite.
+
+## 14. Tests
 
 - `apps/api/src/platform/room-rules.test.ts`: the grid, its quarter steps and footprints, turns (what a piece takes facing each way, turning about its middle, sliding to where it fits), what stands under the loft, the floors of a building (a friend who stays is never moved), the window's clock, entry, loans, what the shop has for a room, and every catalog piece against the art limits, furniture from all four sides, all at one fineness, each with its shadow, and lamps only in what gives light.
 - `apps/api/src/platform/iso.test.ts`: the angle furniture is drawn from, its five shades and where each falls, round solids, painted faces, its four sides (each what the piece built a quarter round would be), the shadow and the lamp on every side, the limit on colors, and what a fine drawing, one that turns, one with a shadow and one with a lamp have to be.
 - `apps/api/src/platform/http.test.ts`: a big answer packed for whoever takes gzip, and as it is for whoever does not.
 - `apps/api/src/__tests__/platform-room.integration.test.ts`: the starter set, moves by quarters and turns and their refusals, who is sent every side of a piece, entry and blocks, visits, stamps, who is shown a hall and who is not, friends' floors (kept across days, shut doors, a friend leaving and a block, and an ending that waits its turn while a building gives a floor), the feed's room card for a friend past the last floor, a visit drawn in the visitor's own building, the shop inside the room (what is on it, bought once at the price shown, then placed), the loan from first earning to paid off.
 - `apps/web/src/platform/room.test.ts`: what the page works out for itself: where a tile and a piece are drawn facing each way, what is in front, where a chosen piece lands, a slide under a finger on the floor and the wall, a move shown before the server answers, something from the shop being tried, what the room opens with when the shop page sent it, the camera's limits and reach, the storeys friends get and what goes see-through over a visit, the glide between floors, when the loft is looked under, the tray and the line.
+- `apps/web/src/platform/room-places.test.tsx`: what each thing opens and says, its count, the flyers, the laptop on the floor, the list, and that nothing opens in a friend's room or with a piece in hand.
 - `apps/web/src/platform/native-room.test.ts` with `apps/ios/Checks/Room*.swift`: the iPhone app's room against this one, rule by rule and line by line, an evening of decorating against a made-up server, fingers on the glass, and its finished pictures by number.
 - `apps/web/src/platform/room-light.test.tsx`: a drawing's paths, shadows as one layer cut off at the floor's edge, the window's panes on the floor, the hour and the rings of a lamp, the light on while decorating and none from the room above a visit, the window and corkboard for every season and hour, and the owner's shadow under their soles.
 - `apps/web/src/platform/room-door.test.tsx`: what a room's door says to someone who is not signed in.
 - `apps/web/src/platform/room-keys.test.tsx`: where every key of the bar sits (Leave first, none beside a piece in hand, Spend never where Buy was) and what each row holds.
 - `apps/api/src/platform/sky-rules.test.ts`: sunrise, sunset and the moon against published times, and the weather from a report, a silent station and an old report.
-- `packages/config/src/halls.test.ts`: every hall against what the page can draw. `apps/web/src/platform/world/world.test.ts`: the drawing has no seams, differs by hall, season, hour and weather, and has a window for a friend on every storey; where the sun and moon stand; what falls.
-- `scripts/e2e-platform.mjs` walks the room in a browser, a purchase included; `scripts/e2e-layout.mjs` checks both pages for fit and that Leave is in reach; `scripts/look/flows.mjs` photographs the rows, a piece picked and a piece being tried.
+- `packages/config/src/halls.test.ts`: every hall against what the page can draw, the block round each, and the houses. `apps/web/src/platform/world/world.test.ts`: the drawing has no seams, differs by hall, season, hour and weather, and has a window for a friend on every storey; where the sun and moon stand; what falls.
+- `scripts/e2e-platform.mjs` walks the room in a browser, a purchase and every door in it included; `scripts/e2e-layout.mjs` checks both pages for fit and that Leave is in reach; `scripts/look/flows.mjs` photographs the rows, a piece picked and a piece being tried.

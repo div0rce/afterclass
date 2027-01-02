@@ -1,0 +1,5 @@
+# Common Ground's days now differ (asked for Jan 1): places to gather, wolves, skies, visitors, things that
+# are built and a word that shows. Its page, and the line in the privacy table about what a partner sees.
+/ground
+/privacy
+# And the "?" at its door, which plays a practice day.

@@ -69,7 +69,14 @@ const LOOK: Readonly<Record<sq.Kind, Look>> = {
   baby: { fur: '#d7ab7c', dark: '#b98958', belly: '#fff6e6', tail: '#e6c096', tip: '#fff6e6', scale: 0.7, fat: 0.96, long: 0.88, head: 1.28, stride: 170, hop: 0.2 },
   mustard: { fur: '#585b70', dark: '#42455a', belly: '#e9e3d6', tail: '#6e7189', tip: '#bfc2d3', scale: 1.1, fat: 1.04, long: 1, head: 1, stride: 270, hop: 0.16 },
   digger: { fur: '#a66f45', dark: '#855231', belly: '#f4dfc2', tail: '#ba8257', tip: '#e8c9a6', scale: 1.04, fat: 1.02, long: 0.98, head: 1.02, stride: 140, hop: 0.1 },
+  balloon: { fur: '#5d86b8', dark: '#426795', belly: '#eef4fb', tail: '#7ba1cd', tip: '#d3e3f4', scale: 0.86, fat: 0.94, long: 0.9, head: 1.14, stride: 400, hop: 0 },
+  coat: { fur: '#d7ab7c', dark: '#b98958', belly: '#fff6e6', tail: '#e6c096', tip: '#fff6e6', scale: 1.34, fat: 1, long: 1, head: 0.94, stride: 420, hop: 0.06 },
+  goose: { fur: '#8c7460', dark: '#3a3230', belly: '#efe4d0', tail: '#3a3230', tip: '#ffffff', scale: 1.3, fat: 1, long: 1, head: 1, stride: 360, hop: 0.05 },
 };
+/** The ones that get about on two feet: upright, and walking. */
+const UPRIGHT: readonly sq.Kind[] = ['hoodie', 'coat'];
+/** How high a balloon carries its squirrel. */
+const ALOFT = 1.15;
 
 // ---- A squirrel ------------------------------------------------------------------------------------
 // Built facing +z, standing on y = 0, in three pieces so it can sit up and still look where it is
@@ -84,6 +91,7 @@ const neckOf = (k: Look): V3 => [0, 0.36 * k.fat, 0.22 * k.long];
 const BIG = 1.4;
 function squirrelBody(kind: sq.Kind, campus: string): BufferGeometry {
   const k = LOOK[kind];
+  if (kind === 'goose') return sized(k, gooseBody(k), HAUNCH);
   const f = k.fat;
   const l = k.long;
   const parts: BufferGeometry[] = [
@@ -115,16 +123,68 @@ function squirrelBody(kind: sq.Kind, campus: string): BufferGeometry {
     parts.push(placed(bottle, [0.2, 0.6, -0.1], [1.1, 0, -0.3]), shape(TUBE, '#2c1f1a', [0, 0.3, -0.04], [0.305, 0.07, 0.29], [Math.PI / 2, 0, 0]));
     bottle.dispose();
   }
-  const g = bold(join(parts));
+  if (kind === 'coat') {
+    // Three in a trench coat. The one in the middle can see out between the buttons.
+    const cloth = '#c79a5b';
+    const fold = '#a57a40';
+    parts.push(
+      shape(BALL, cloth, [0, 0.31, -0.02], [0.36, 0.33, 0.43]),
+      shape(TUBE, fold, [0, 0.3, 0.02], [0.372, 0.075, 0.35], [Math.PI / 2, 0, 0]),
+      shape(BOX, '#ffcf40', [0, -0.02, 0.05], [0.13, 0.06, 0.12]),
+      shape(BALL, fold, [0.15, 0.4, 0.3], [0.15, 0.1, 0.12]),
+      shape(BALL, fold, [-0.15, 0.4, 0.3], [0.15, 0.1, 0.12]),
+      shape(BALL, INK, [0, 0.03, 0.2], [0.17, 0.06, 0.09]),
+      shape(BEAD, '#ffffff', [0.065, -0.005, 0.22], 0.05),
+      shape(BEAD, '#ffffff', [-0.065, -0.005, 0.22], 0.05),
+      shape(BEAD, INK, [0.065, -0.04, 0.235], 0.026),
+      shape(BEAD, INK, [-0.065, -0.04, 0.235], 0.026),
+    );
+  }
+  return sized(k, join(parts), HAUNCH);
+}
+
+/** A finished piece at its squirrel's size, turning on `joint`. */
+function sized(k: Look, piece: BufferGeometry, joint: V3 = [0, 0, 0]): BufferGeometry {
+  const g = bold(piece);
   const s = k.scale * BIG;
-  g.translate(-HAUNCH[0], -HAUNCH[1], -HAUNCH[2]);
+  g.translate(-joint[0], -joint[1], -joint[2]);
   g.scale(s, s, s);
   return g;
+}
+
+/** A goose off the river: all breast, and a neck like a periscope. */
+function gooseBody(k: Look): BufferGeometry {
+  return join([
+    shape(BALL, k.fur, [0, 0.34, -0.04], [0.29, 0.26, 0.42]),
+    shape(BALL, k.belly, [0, 0.28, 0.16], [0.24, 0.22, 0.27]),
+    shape(BALL, '#75604f', [0.24, 0.38, -0.08], [0.09, 0.17, 0.33], [0.15, 0, 0]),
+    shape(BALL, '#75604f', [-0.24, 0.38, -0.08], [0.09, 0.17, 0.33], [0.15, 0, 0]),
+    shape(TUBE, '#ee8a1d', [0.11, 0.08, 0.02], [0.03, 0.18, 0.03]),
+    shape(TUBE, '#ee8a1d', [-0.11, 0.08, 0.02], [0.03, 0.18, 0.03]),
+    shape(BEAD, '#ee8a1d', [0.11, 0.025, 0.08], [0.08, 0.025, 0.12]),
+    shape(BEAD, '#ee8a1d', [-0.11, 0.025, 0.08], [0.08, 0.025, 0.12]),
+  ]);
+}
+
+function gooseHead(k: Look): BufferGeometry {
+  return join([
+    shape(BALL, k.dark, [0, 0.08, 0.03], [0.1, 0.16, 0.1]),
+    shape(BALL, k.dark, [0, 0.28, 0.06], [0.085, 0.18, 0.085]),
+    shape(BALL, k.dark, [0, 0.48, 0.08], [0.085, 0.16, 0.085]),
+    shape(BALL, k.dark, [0, 0.62, 0.13], [0.13, 0.12, 0.17]),
+    shape(BALL, '#ffffff', [0, 0.585, 0.12], [0.145, 0.07, 0.1]),
+    shape(CONE, '#ee8a1d', [0, 0.6, 0.35], [0.07, 0.2, 0.05], [Math.PI / 2, 0, 0]),
+    shape(BEAD, '#ffffff', [0.1, 0.67, 0.2], 0.04),
+    shape(BEAD, '#ffffff', [-0.1, 0.67, 0.2], 0.04),
+    shape(BEAD, INK, [0.12, 0.67, 0.225], 0.025),
+    shape(BEAD, INK, [-0.12, 0.67, 0.225], 0.025),
+  ]);
 }
 
 /** The head, turning on its neck. */
 function squirrelHead(kind: sq.Kind, campus: string): BufferGeometry {
   const k = LOOK[kind];
+  if (kind === 'goose') return sized(k, gooseHead(k));
   const h = k.head;
   const hooded = kind === 'hoodie';
   const parts: BufferGeometry[] = [
@@ -162,16 +222,27 @@ function squirrelHead(kind: sq.Kind, campus: string): BufferGeometry {
   if (kind === 'digger') {
     parts.push(shape(DOME, '#ffd635', [0, 0.27 * h, 0.13 * h], [0.285, 0.22, 0.285]), shape(TUBE, '#ffd635', [0, 0.285 * h, 0.17 * h], [0.345, 0.035, 0.345]), shape(BEAD, '#ffffff', [0, 0.36 * h, 0.38 * h], 0.065));
   }
-  const g = bold(join(parts));
-  const s = k.scale * BIG;
-  g.scale(s, s, s);
-  return g;
+  if (kind === 'balloon') {
+    // Tied on behind, so it can see where it is going.
+    parts.push(
+      shape(BALL, '#ff4d5e', [0, 1.14, -0.3], [0.44, 0.5, 0.44]),
+      shape(BEAD, '#ffb3ba', [-0.16, 1.34, -0.02], [0.08, 0.12, 0.06]),
+      shape(CONE, '#d92b3c', [0, 0.63, -0.3], [0.08, 0.1, 0.08]),
+      shape(TUBE, PAPER, [0, 0.36, -0.2], [0.018, 0.5, 0.018], [-0.36, 0, 0]),
+    );
+  }
+  if (kind === 'coat') {
+    parts.push(shape(TUBE, '#6b4a2a', [0, 0.32 * h, 0.13 * h], [0.4, 0.035, 0.4], [0.12, 0, 0]), shape(TUBE, '#6b4a2a', [0, 0.42 * h, 0.12 * h], [0.22, 0.2, 0.22], [0.12, 0, 0]), shape(TUBE, '#2c1f1a', [0, 0.37 * h, 0.125 * h], [0.228, 0.06, 0.228], [0.12, 0, 0]));
+  }
+  return sized(k, join(parts));
 }
 
 function squirrelTail(kind: sq.Kind): BufferGeometry {
   const k = LOOK[kind];
+  if (kind === 'goose') return sized(k, join([shape(BALL, k.tip, [0, 0.12, -0.12], [0.16, 0.08, 0.14]), shape(CONE, k.tail, [0, 0.16, -0.26], [0.16, 0.24, 0.06], [-1.25, 0, 0])]));
   const w = kind === 'sprinter' ? 0.84 : kind === 'chonk' ? 0.9 : kind === 'baby' ? 0.92 : 1;
-  const g = bold(
+  return sized(
+    k,
     join([
       shape(BALL, k.tail, [0, 0.04, -0.1], 0.15 * w),
       shape(BALL, k.tail, [0, 0.18, -0.25], 0.21 * w),
@@ -181,10 +252,94 @@ function squirrelTail(kind: sq.Kind): BufferGeometry {
       shape(BALL, k.tip, [0, 0.85, -0.01], 0.17 * w),
     ]),
   );
-  const s = k.scale * BIG;
-  g.scale(s, s, s);
-  return g;
 }
+
+// ---- Guards ------------------------------------------------------------------------------------------
+
+/** What stands on a lawn for its player. The part that moves is apart from the part that stays. */
+interface GuardPieces {
+  readonly still: BufferGeometry;
+  readonly moving: BufferGeometry | null;
+}
+
+/** A beagle sitting up, facing +z. The head turns. */
+function beagle(campus: string): GuardPieces {
+  const tan = '#c9803f';
+  const black = '#33302f';
+  const still = join([
+    shape(BALL, PAPER, [0, 0.34, 0.04], [0.27, 0.36, 0.29]),
+    shape(BALL, black, [0, 0.42, -0.1], [0.28, 0.31, 0.25]),
+    shape(BALL, tan, [0.2, 0.18, -0.1], [0.16, 0.18, 0.22]),
+    shape(BALL, tan, [-0.2, 0.18, -0.1], [0.16, 0.18, 0.22]),
+    shape(BEAD, PAPER, [0.13, 0.16, 0.24], [0.075, 0.17, 0.085]),
+    shape(BEAD, PAPER, [-0.13, 0.16, 0.24], [0.075, 0.17, 0.085]),
+    shape(BEAD, PAPER, [0.13, 0.04, 0.3], [0.09, 0.05, 0.11]),
+    shape(BEAD, PAPER, [-0.13, 0.04, 0.3], [0.09, 0.05, 0.11]),
+    shape(BEAD, black, [0, 0.3, -0.38], [0.05, 0.05, 0.16], [0.9, 0, 0]),
+    shape(BEAD, PAPER, [0, 0.43, -0.46], 0.06),
+    shape(TUBE, campus, [0, 0.62, 0.02], [0.19, 0.07, 0.19]),
+    shape(BEAD, '#ffcf40', [0, 0.57, 0.21], 0.055),
+  ]);
+  const moving = join([
+    shape(BALL, tan, [0, 0.19, 0.04], [0.26, 0.24, 0.26]),
+    shape(BALL, PAPER, [0, 0.13, 0.24], [0.13, 0.11, 0.17]),
+    shape(BALL, PAPER, [0, 0.27, 0.21], [0.055, 0.14, 0.09]),
+    shape(BEAD, INK, [0, 0.18, 0.41], [0.065, 0.05, 0.05]),
+    shape(BEAD, '#ff8fa0', [0, 0.05, 0.33], [0.05, 0.02, 0.08]),
+    shape(BEAD, INK, [0.115, 0.25, 0.25], 0.045),
+    shape(BEAD, INK, [-0.115, 0.25, 0.25], 0.045),
+    shape(BALL, '#8f5426', [0.26, 0.12, 0.02], [0.075, 0.23, 0.13], [0, 0, 0.22]),
+    shape(BALL, '#8f5426', [-0.26, 0.12, 0.02], [0.075, 0.23, 0.13], [0, 0, -0.22]),
+  ]);
+  still.scale(1.7, 1.7, 1.7);
+  moving.scale(1.7, 1.7, 1.7);
+  return { still: bold(still), moving: bold(moving) };
+}
+const BEAGLE_NECK = 0.64 * 1.7;
+
+/** A lawn sprinkler: the head goes round and throws water off both ends. */
+function sprinkler(near = false): GuardPieces {
+  const drops: BufferGeometry[] = [];
+  for (const side of [1, -1]) {
+    for (let i = 0; i < (near ? 2 : 5); i += 1) {
+      const out = 0.55 + i * (near ? 0.2 : 0.34);
+      drops.push(shape(BEAD, i % 2 ? '#e4f6ff' : '#8fd6ff', [side * out, 0.5 + Math.sin((i / 4) * Math.PI) * 0.3 - i * 0.05, side * i * 0.1], 0.1 - i * 0.008));
+    }
+  }
+  const pieces = {
+    still: bold(join([shape(CONE, IRON, [0.18, 0.14, 0.1], [0.05, 0.4, 0.05], [0, 0, 0.9]), shape(CONE, IRON, [-0.18, 0.14, 0.1], [0.05, 0.4, 0.05], [0, 0, -0.9]), shape(CONE, IRON, [0, 0.14, -0.2], [0.05, 0.4, 0.05], [-0.9, 0, 0]), shape(TUBE, '#2f9e58', [0, 0.3, 0], [0.13, 0.3, 0.13])])),
+    moving: bold(join([shape(TUBE, '#ffcf40', [0, 0.5, 0], [0.16, 0.12, 0.16]), shape(TUBE, '#ffcf40', [0, 0.52, 0], [0.055, 0.8, 0.055], [0, 0, Math.PI / 2]), ...drops])),
+  };
+  for (const g of [pieces.still, pieces.moving]) g.scale(1.45, 1.45, 1.45);
+  return pieces;
+}
+
+/** An everything bagel the size of a hubcap, with `left` quarters of it to go. */
+function bagel(left: number): GuardPieces {
+  const arc = (Math.PI * 2 * left) / sq.BAGEL_BITES;
+  const flat: V3 = [-Math.PI / 2, 0, 0];
+  const parts = [
+    shape(BOX, PAPER, [0, 0.02, 0], [1.5, 0.03, 1.3], [0, 0.3, 0]),
+    shape(new TorusGeometry(0.42, 0.21, 8, 20, arc), '#d08a3f', [0, 0.18, 0], [1, 1, 0.9], flat),
+    shape(new TorusGeometry(0.42, 0.215, 8, 20, arc), '#fff8ea', [0, 0.25, 0], [1, 1, 0.42], flat),
+    shape(new TorusGeometry(0.42, 0.2, 8, 20, arc), '#b8702c', [0, 0.34, 0], [1, 1, 0.7], flat),
+  ];
+  for (let i = 0; i < left * 4; i += 1) {
+    const a = ((i + 0.5) / (left * 4)) * arc;
+    const r = 0.42 + Math.sin(i * 5.1) * 0.09;
+    parts.push(shape(BEAD, i % 3 ? '#fff3d0' : INK, [Math.cos(a) * r, 0.485, -Math.sin(a) * r], [0.035, 0.02, 0.022], [0, i, 0]));
+  }
+  return { still: bold(join(parts)), moving: null };
+}
+
+/** Acorns in the ground, and one too many to cover. */
+function stash(): BufferGeometry {
+  const nut = (x: number, y: number, z: number, turn: number): BufferGeometry =>
+    placed(join([shape(BALL, '#e5aa63', [0, 0, 0], [0.16, 0.21, 0.16]), shape(DOME, '#7a5230', [0, 0.04, 0], [0.195, 0.17, 0.195]), shape(TUBE, '#4b382b', [0, 0.24, 0], [0.025, 0.1, 0.025])]), [x, y, z], [turn, turn * 2, 0.4]);
+  return bold(join([shape(BALL, '#8f673c', [0, 0, 0], [0.5, 0.2, 0.46]), shape(BEAD, '#a97c4c', [0.34, 0.03, 0.16], [0.15, 0.08, 0.13]), nut(0, 0.25, 0.04, 0.2), nut(0.22, 0.17, 0.16, 0.9), nut(-0.22, 0.17, 0.1, -0.7)]));
+}
+/** Where a player's stashes are, in the order they are buried. */
+const STASHES: readonly sq.Point[] = [{ x: -42, y: 58 }, { x: 42, y: 58 }, { x: 0, y: 88 }];
 
 // ---- The place -------------------------------------------------------------------------------------
 
@@ -365,6 +520,10 @@ export interface Frame {
   readonly mode: 'lobby' | 'play';
   /** The squirrel the keyboard is aimed at. */
   readonly aim: number | null;
+  /** A guard waiting to be put down: the places it can go are marked on this player's lawn. */
+  readonly placing: sq.GuardKind | null;
+  /** The place the thumb or the keyboard is over, of those. */
+  readonly pad: number | null;
   /** The match is decided: whoever is still standing hops. */
   readonly party: boolean;
   /** Canvas pixels the page's own bars cover, top and bottom. */
@@ -372,14 +531,22 @@ export interface Frame {
   readonly bottom: number;
 }
 
+export type Portraits = Readonly<Record<sq.Kind | sq.GuardKind, string>>;
+
 export interface LawnScene {
   frame(f: Frame): void;
   /** The squirrel on this player's lawn under a point on the canvas, with a thumb's margin. Null: none. */
   pick(x: number, y: number): number | null;
+  /** The place for a guard on this player's lawn nearest a point on the canvas, with a thumb's margin. Null: none that near. */
+  pickPad(x: number, y: number): number | null;
   /** Where this player's tray is on the canvas. */
   trayPoint(): { readonly x: number; readonly y: number };
-  /** Each squirrel sitting up, as a small picture for a card. */
-  portraits(): Readonly<Record<sq.Kind, string>>;
+  /** Where a squirrel is on the screen, for a pointer. */
+  squirrelPoint(id: number): { readonly x: number; readonly y: number } | null;
+  /** Where one of the near lawn's places for a guard is on the screen. */
+  padPoint(pad: number): { readonly x: number; readonly y: number } | null;
+  /** Each squirrel and each guard, as a small picture for a card. */
+  portraits(): Portraits;
   dispose(): void;
 }
 
@@ -399,8 +566,24 @@ interface Visual {
   seen: number;
   hp: number;
   out: sq.Squirrel['out'];
+  wet: number | null;
+  honked: boolean;
   hitAt: number;
   phase: number;
+}
+
+interface GuardVisual {
+  readonly root: Group;
+  readonly parts: Mesh[];
+  readonly moving: Mesh | null;
+  readonly kind: sq.GuardKind;
+  left: number;
+  seen: number;
+  /** Where it last was, for the dust when it goes. */
+  readonly at: Vector3;
+  actedAt: number;
+  /** Which way it jumped. */
+  to: { x: number; z: number };
 }
 
 interface Puff {
@@ -426,7 +609,8 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
   const flatWhite = new MeshBasicMaterial({ color: '#ffffff' });
   const flatGold = new MeshBasicMaterial({ color: FRY });
   const flatDirt = new MeshBasicMaterial({ color: '#8f673c' });
-  for (const paint of [fryPaint, ring, flatWhite, flatGold, flatDirt]) keep(paint);
+  const flatWater = new MeshBasicMaterial({ color: '#8fd6ff' });
+  for (const paint of [fryPaint, ring, flatWhite, flatGold, flatDirt, flatWater]) keep(paint);
 
   // ---- The ground ---------------------------------------------------------------------------------
   {
@@ -455,6 +639,11 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
           cell.applyMatrix4(mat.compose(va.set(center.x, 0, center.z), quat.setFromEuler(euler.set(0, s * 0.1, 0)), vb.setScalar(1)));
           parts.push(cell);
         }
+      }
+      // A paler round of grass wherever a guard can stand.
+      for (const pad of sq.PADS) {
+        const p = toWorld(pad, s === 1, new Vector3());
+        parts.push(blot('#7acb57', p.x, p.z, 0.62, 0.54, 0.006));
       }
       for (const hole of sq.HOLES) {
         const p = toWorld(hole, s === 1, new Vector3());
@@ -604,7 +793,7 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
       hill.visible = false;
     }
     world.add(root);
-    return { id: -1, kind, root, tilt, body, neck, head, tailPivot, tail, fry, mound: hill, shadows: [body.userData['shadow'] as Mesh, head.userData['shadow'] as Mesh, tail.userData['shadow'] as Mesh], seen: 0, hp: 0, out: null, hitAt: -1e9, phase: 0 };
+    return { id: -1, kind, root, tilt, body, neck, head, tailPivot, tail, fry, mound: hill, shadows: [body.userData['shadow'] as Mesh, head.userData['shadow'] as Mesh, tail.userData['shadow'] as Mesh], seen: 0, hp: 0, out: null, wet: null, honked: false, hitAt: -1e9, phase: 0 };
   }
 
   function show(v: Visual, on: boolean): void {
@@ -617,6 +806,8 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
     v.id = q.id;
     v.hp = q.hp;
     v.out = q.out;
+    v.wet = q.wetAt;
+    v.honked = false;
     v.hitAt = -1e9;
     v.phase = (q.id * 0.618) % 1;
     v.fry.visible = false;
@@ -657,6 +848,105 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
   aimRing.rotation.x = Math.PI / 2;
   aimRing.visible = false;
   world.add(aimRing);
+
+  // ---- Guards, stashes, and where a guard can go -------------------------------------------------------
+  const guardShapes = new Map<string, GuardPieces>();
+  const guardShape = (kind: sq.GuardKind, left: number): GuardPieces => {
+    const key = kind === 'bagel' ? `bagel${Math.max(1, left)}` : kind;
+    let g = guardShapes.get(key);
+    if (!g) {
+      g = kind === 'beagle' ? beagle(campus) : kind === 'sprinkler' ? sprinkler() : bagel(Math.max(1, left));
+      keep(g.still);
+      if (g.moving) keep(g.moving);
+      guardShapes.set(key, g);
+    }
+    return g;
+  };
+  const guards = new Map<string, GuardVisual>();
+  function makeGuard(g: sq.Guard): GuardVisual {
+    const pieces = guardShape(g.kind, g.left);
+    const root = new Group();
+    world.add(root);
+    const parts = [solid(pieces.still, root)];
+    let moving: Mesh | null = null;
+    if (pieces.moving) {
+      moving = solid(pieces.moving, root);
+      if (g.kind === 'beagle') moving.position.y = BEAGLE_NECK;
+      parts.push(moving);
+    }
+    return { root, parts, moving, kind: g.kind, left: g.left, seen: 0, at: new Vector3(), actedAt: -1, to: { x: 0, z: 0 } };
+  }
+  function dropGuard(key: string, v: GuardVisual): void {
+    world.remove(v.root);
+    for (const m of v.parts) (m.userData['shadow'] as Mesh).removeFromParent();
+    guards.delete(key);
+  }
+  function drawGuard(g: sq.Guard, field: duel.Seat, state: sq.State, f: Frame): void {
+    const key = `${field}:${g.pad}`;
+    const near = field === f.seat;
+    let v = guards.get(key);
+    if (v && (v.kind !== g.kind || v.left !== g.left)) {
+      dropGuard(key, v);
+      v = undefined;
+    }
+    const at = state.at;
+    if (!v) {
+      v = makeGuard(g);
+      v.actedAt = g.actedAt;
+      guards.set(key, v);
+      if (at - g.bornAt < 150) burst(toWorld(sq.PADS[g.pad] as sq.Point, near, va).setY(0.3).clone(), flatWhite, 6, f.now, 0.8);
+    }
+    v.seen = frames;
+    const spot = toWorld(sq.PADS[g.pad] as sq.Point, near, v.at);
+    const t = f.now / 1000;
+    const grown = back(Math.min(1, (at - g.bornAt) / 240));
+    // About to go: it gets restless.
+    const last = Math.max(0, 1 - (g.goneAt - at) / 2_500);
+    let [x, y, z] = [spot.x, 0, spot.z];
+    let yaw = near ? Math.PI : 0;
+    if (g.kind === 'beagle') {
+      // It watches the walk, and goes for whoever comes near.
+      if (g.actedAt !== v.actedAt) {
+        v.actedAt = g.actedAt;
+        const q = state.squirrels.find((e) => e.field === field && e.out === 'chased' && e.outAt === g.actedAt) ?? [...state.squirrels].filter((e) => e.field === field && !e.out && at >= e.goAt).sort((a, b) => sq.apart(sq.place(a, at), sq.PADS[g.pad] as sq.Point) - sq.apart(sq.place(b, at), sq.PADS[g.pad] as sq.Point))[0];
+        const p = toWorld(q ? sq.place(q, g.actedAt) : sq.TRAY, near, va);
+        v.to = { x: p.x - spot.x, z: p.z - spot.z };
+        const c = onCanvas(vb.set(spot.x, 1.6, spot.z));
+        opts.onEvent({ t: 'word', x: c.x, y: c.y, text: 'Woof', tone: 'plain' });
+      }
+      const leap = Math.max(0, Math.min(1, (at - g.actedAt) / 620));
+      if (leap < 1) {
+        const there = Math.sin(leap * Math.PI);
+        x += v.to.x * 0.8 * there;
+        z += v.to.z * 0.8 * there;
+        y = Math.abs(Math.sin(leap * Math.PI * 2)) * 0.5;
+        yaw = Math.atan2(v.to.x, v.to.z) + (leap > 0.5 ? Math.PI : 0);
+      }
+      if (v.moving) v.moving.rotation.set(Math.sin(t * 2.1 + g.pad) * 0.06, leap < 1 ? 0 : Math.sin(t * 1.3 + g.pad * 2) * 0.5, Math.sin(t * 0.9 + g.pad) * 0.12);
+    } else if (g.kind === 'sprinkler') {
+      if (v.moving) v.moving.rotation.y = opts.reduced ? 0.4 : t * 3.4;
+    } else yaw = g.pad;
+    v.root.position.set(x, y, z);
+    v.root.rotation.set(0, yaw, Math.sin(f.now / 45) * 0.06 * last);
+    v.root.scale.setScalar(Math.max(0.01, grown));
+  }
+
+  const stashShape = keep(stash());
+  const stashes = ([0, 1] as const).map((field) => STASHES.map((spot) => ({ field, spot, mesh: solid(stashShape, world), grown: 0 })));
+  const robbed: [number, number] = [0, 0];
+
+  const padMarks = sq.PADS.map((pad) => {
+    const g = new Group();
+    const rim = new Mesh(keep(new TorusGeometry(0.72, 0.07, 6, 28)), flatGold);
+    rim.rotation.x = Math.PI / 2;
+    const reach = new Mesh(keep(new TorusGeometry(1, 0.025, 5, 56)), ring);
+    reach.rotation.x = Math.PI / 2;
+    g.add(rim, reach);
+    toWorld(pad, true, g.position).setY(0.05);
+    g.visible = false;
+    world.add(g);
+    return { group: g, rim, reach };
+  });
 
   // ---- The camera -------------------------------------------------------------------------------------
   // The lobby looks down the lawn from over the near hedge: the tray, the walk, the hall behind.
@@ -747,7 +1037,8 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
   let last = 0;
   let frames = 0;
   let shakeAt = -1e9;
-  let lastSends: [number, number] = [0, 0];
+  let lastPlays: [number, number] = [0, 0];
+  let free: readonly number[] = [];
   let lastSeed = -1;
 
   function drawSquirrel(q: sq.Squirrel, state: sq.State, f: Frame): void {
@@ -764,8 +1055,9 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
     const k = LOOK[q.kind];
     const big = k.scale * BIG;
     const digger = q.kind === 'digger';
-    const spot = ((digger ? sq.HOLES : sq.SPOTS)[q.spot] ?? sq.TRAY) as sq.Point;
-    toWorld(spot, near, from);
+    const upright = UPRIGHT.includes(q.kind);
+    const p = sq.place(q, at);
+    toWorld(q.start, near, from);
     toWorld(sq.TRAY, near, to);
     const t = f.now / 1000 + v.phase * 7;
     let x = from.x;
@@ -787,9 +1079,34 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
       tailLean = -0.28 + 0.14 * Math.sin(phase * Math.PI * 2);
     };
 
-    if (q.out === 'tapped') {
+    if (q.out === 'tapped' && q.kind === 'coat') {
+      // The coat falls empty. Whoever was in it is off already.
       const since = at - q.outAt;
-      const p = sq.place(q, at);
+      toWorld(p, near, here);
+      x = here.x;
+      z = here.z;
+      pitch = -0.85;
+      squash = Math.max(0.12, 1 - since / 160);
+      size = since < 500 ? 1 : Math.max(0, 1 - (since - 500) / 200);
+      visible = since < 700;
+    } else if (q.out === 'chased' || q.out === 'fed') {
+      // Off the way it came: in a hurry with a dog behind it, or at its ease with a mouth full of bagel.
+      const since = at - q.outAt - (q.out === 'fed' ? 500 : 0);
+      toWorld(p, near, here);
+      const go = ease(Math.max(0, since) / (q.out === 'fed' ? 950 : 600));
+      x = mix(here.x, from.x, go);
+      z = mix(here.z, from.z, go);
+      if (since < 0) {
+        pitch = -0.7 + Math.sin(f.now / 45) * 0.1;
+        tailLean = 0.2;
+      } else {
+        yaw += Math.PI;
+        bound(stride(since * 1.6));
+      }
+      size = Math.max(0, Math.min(1, (1400 - (at - q.outAt)) / 200)) * (go < 0.97 ? 1 : 0.6);
+      visible = at - q.outAt < 1400 && !(q.kind === 'coat' && q.out === 'chased');
+    } else if (q.out === 'tapped') {
+      const since = at - q.outAt;
       toWorld(p, near, here);
       x = here.x;
       z = here.z;
@@ -824,13 +1141,12 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
       size = Math.max(0, Math.min(1, (1500 - since) / 260));
     } else if (at < q.bornAt) {
       // Sent, and on its way over the walk.
-      const p = sq.place(q, at);
       toWorld(p, near, here);
       x = here.x;
       z = here.z;
       yaw = near ? 0 : Math.PI;
       if (digger) visible = false;
-      else if (q.kind === 'hoodie') {
+      else if (upright) {
         pitch = -0.85;
         tailLean = 0.2;
         y = Math.abs(Math.sin(stride(at - (q.sentAt ?? 0)) * Math.PI)) * 0.05;
@@ -839,16 +1155,22 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
     } else if (at < q.goAt) {
       // Up on its haunches at the edge, looking about.
       const since = at - q.bornAt;
-      pitch = -0.9;
+      pitch = q.kind === 'goose' ? -0.1 - 0.3 * ease(since / Math.max(1, q.goAt - q.bornAt)) : -0.9;
       tailLean = 0.22 + 0.08 * Math.sin(t * 5);
-      look = Math.sin(since / 120) * 0.7;
+      look = Math.sin(since / 120) * (q.kind === 'goose' ? 0.25 : 0.7);
       size = q.sentAt === null ? back(Math.min(1, since / 190)) : 1;
       if (digger) sink = -mix(0.62, 0.3, ease(since / Math.max(1, q.goAt - q.bornAt))) * big;
     } else {
-      const run = (at - q.goAt) / Math.max(1, q.hitAt - q.goAt);
-      x = mix(from.x, to.x, run);
-      z = mix(from.z, to.z, run);
-      if (q.kind === 'hoodie') {
+      toWorld(p, near, here);
+      x = here.x;
+      z = here.z;
+      if (p.stage === 'wet') {
+        // Stopped dead, shaking it off.
+        pitch = -0.5;
+        yaw += Math.sin(f.now / 22) * 0.45;
+        tailLean = 0.3 + Math.sin(f.now / 26) * 0.3;
+        if (!opts.reduced && frames % 7 === 0) burst(head.set(x, 0.6 * big, z), flatWater, 2, f.now, 0.6);
+      } else if (upright) {
         // A student walks. Upright, hands in the pocket, in no hurry.
         pitch = -0.85;
         tailLean = 0.2 + 0.1 * Math.sin(t * 4);
@@ -859,6 +1181,14 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
         if (q.kind === 'chonk') v.tilt.rotation.z = Math.sin(((at - q.goAt) / k.stride) * Math.PI) * 0.1;
         if (digger) sink = -Math.max(0, 0.3 - (at - q.goAt) / 300) * big;
       }
+    }
+    if (q.kind === 'balloon') {
+      // It hangs under its balloon, feet off the grass, and sets down for nothing but fries.
+      const up = q.out === 'tapped' ? Math.max(0, 1 - (at - q.outAt) / 160) : at < q.bornAt ? Math.min(1, (at - (q.sentAt ?? 0)) / 500) : 1;
+      y += up * (ALOFT + Math.sin(t * 2.6) * 0.1);
+      pitch = -0.75;
+      tailLean = 0.1;
+      yaw += Math.sin(t * 1.9) * 0.16;
     }
     if (f.party && !q.out && at >= q.bornAt) {
       y += Math.abs(Math.sin(t * 6)) * 0.3;
@@ -878,6 +1208,7 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
     v.tilt.rotation.x = pitch;
     v.neck.rotation.set(-pitch * 0.92, look, 0);
     if (q.kind !== 'chonk' || q.out || at < q.goAt) v.tilt.rotation.z = 0;
+    if (q.kind === 'goose' && v.tilt.rotation.z === 0 && !q.out && at >= q.goAt) v.tilt.rotation.z = Math.sin(((at - q.goAt) / k.stride) * Math.PI) * 0.16;
     v.tilt.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
     v.tailPivot.rotation.x = tailLean - pitch + Math.sin(t * 9) * 0.05;
     v.tailPivot.rotation.z = Math.sin(t * 6.5) * 0.12;
@@ -893,7 +1224,7 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
     }
 
     // What just happened to it, since the last frame.
-    head.set(x, 0.55 * big, z);
+    head.set(x, y + 0.55 * big, z);
     if (q.hp < v.hp && !q.out) {
       v.hitAt = f.now;
       burst(head, flatWhite, 4, f.now, 0.7);
@@ -903,16 +1234,25 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
         opts.onEvent({ t: 'thump' });
       }
     }
+    if (q.wetAt !== null && v.wet !== q.wetAt) burst(head, flatWater, 8, f.now, 0.8);
+    v.wet = q.wetAt;
+    if (q.kind === 'goose' && !q.out && at >= q.goAt && !v.honked) {
+      v.honked = true;
+      const c = onCanvas(head);
+      if (at - q.goAt < 400) opts.onEvent({ t: 'word', x: c.x, y: c.y, text: 'HONK', tone: near ? 'bad' : 'good' });
+    }
     if (q.out && v.out === null) {
       const c = onCanvas(head);
-      if (q.out === 'tapped') {
+      if (q.out === 'chased') burst(head.setY(0.2), flatDirt, 6, f.now, 0.8);
+      else if (q.out === 'fed') burst(head, flatGold, 5, f.now, 0.5);
+      else if (q.out === 'tapped') {
         burst(head, flatWhite, 7, f.now);
         if (near && q.kind === 'hoodie') {
           opts.onEvent({ t: 'word', x: c.x, y: c.y, text: `-${sq.HOODIE_COST}`, tone: 'bad' });
           opts.onEvent({ t: 'bitten' });
           shakeAt = f.now;
         } else if (near) {
-          opts.onEvent({ t: 'acorn', x: c.x, y: c.y, n: sq.KIND[q.kind].bounty });
+          opts.onEvent({ t: 'acorn', x: c.x, y: c.y, n: sq.KIND[q.kind].bounty * sq.worth(state) });
           opts.onEvent({ t: 'thump' });
         }
       } else if (q.out === 'bit') {
@@ -921,7 +1261,9 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
         const tr = trays[q.field] as (typeof trays)[number];
         tr.jolt = f.now;
         const tc = onCanvas(here);
-        opts.onEvent({ t: 'word', x: tc.x, y: tc.y, text: `-${sq.KIND[q.kind].bite}`, tone: near ? 'bad' : 'good' });
+        // A digger that found acorns took those, and left the fries.
+        const dug = digger && state.sides[q.field].robbedAt === q.outAt;
+        opts.onEvent({ t: 'word', x: tc.x, y: tc.y, text: dug ? 'Stash gone' : `-${sq.KIND[q.kind].bite}`, tone: near ? 'bad' : 'good' });
         if (near) {
           opts.onEvent({ t: 'bitten' });
           shakeAt = f.now;
@@ -949,7 +1291,7 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
   function frame(f: Frame): void {
     resize();
     if (!width || !height) return;
-    const dt = Math.min(0.1, last ? (f.now - last) / 1000 : 0);
+    const dt = Math.max(0, Math.min(0.1, last ? (f.now - last) / 1000 : 0));
     last = f.now;
     frames += 1;
     fit(f.top, f.bottom);
@@ -978,8 +1320,11 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
       if (state.seed !== lastSeed) {
         // Another match: nothing carries over.
         lastSeed = state.seed;
-        lastSends = [state.sides[0].sends, state.sides[1].sends];
+        lastPlays = [state.sides[0].plays, state.sides[1].plays];
+        robbed[0] = state.sides[0].robbedAt;
+        robbed[1] = state.sides[1].robbedAt;
         for (const v of [...visuals.values()]) release(v);
+        for (const [key, v] of [...guards]) dropGuard(key, v);
       }
       for (const q of state.squirrels) drawSquirrel(q, state, f);
       for (const t of trays) {
@@ -989,11 +1334,40 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
         t.shown = jolting ? -1 : side.fries;
       }
       for (const seat of [0, 1] as const) {
-        if (state.sides[seat].sends > lastSends[seat] && seat === f.seat) opts.onEvent({ t: 'sent' });
-        lastSends[seat] = state.sides[seat].sends;
+        const side = state.sides[seat];
+        if (side.plays > lastPlays[seat] && seat === f.seat) opts.onEvent({ t: 'sent' });
+        lastPlays[seat] = side.plays;
+        for (const g of side.guards) drawGuard(g, seat, state, f);
+        // One that has gone leaves dust: the dog is off, the bagel is eaten.
+        for (const [key, v] of [...guards]) {
+          if (!key.startsWith(`${seat}:`) || v.seen === frames) continue;
+          burst(v.at.clone().setY(0.3), v.kind === 'bagel' ? flatGold : flatDirt, 7, f.now, 0.9);
+          dropGuard(key, v);
+        }
+        const dug = side.robbedAt > robbed[seat];
+        robbed[seat] = side.robbedAt;
+        (stashes[seat] as (typeof stashes)[number]).forEach((s, i) => {
+          const want = i < side.stash ? 1 : 0;
+          toWorld(s.spot, seat === f.seat, s.mesh.position);
+          if (want && s.grown === 0) burst(s.mesh.position.clone().setY(0.2), flatDirt, 6, f.now, 0.7);
+          if (!want && s.grown > 0 && dug) burst(s.mesh.position.clone().setY(0.2), flatDirt, 9, f.now);
+          s.grown = want ? Math.min(1, s.grown + dt * 4) : 0;
+          s.mesh.visible = s.grown > 0;
+          s.mesh.scale.setScalar(Math.max(0.01, back(s.grown)) * 1.5);
+        });
       }
+      free = f.mode === 'play' ? sq.PADS.map((_, i) => i).filter((i) => !state.sides[f.seat].guards.some((g) => g.pad === i)) : [];
     }
     for (const v of [...visuals.values()]) if (v.seen !== frames) release(v);
+    padMarks.forEach((mark, i) => {
+      mark.group.visible = f.placing !== null && Boolean(state) && free.includes(i);
+      if (!mark.group.visible || !f.placing) return;
+      const over = f.pad === i;
+      mark.rim.scale.setScalar(over ? 1.3 : 1 + (opts.reduced ? 0 : Math.sin(f.now / 150 + i) * 0.1));
+      mark.rim.material = over ? flatWhite : flatGold;
+      mark.reach.visible = over;
+      mark.reach.scale.setScalar(sq.GUARD[f.placing].reach / 100);
+    });
 
     for (let i = puffs.length - 1; i >= 0; i -= 1) {
       const p = puffs[i] as Puff;
@@ -1020,6 +1394,12 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
       v.shadows[1].matrixWorld.multiplyMatrices(shadeMatrix, v.head.matrixWorld);
       v.shadows[2].matrixWorld.multiplyMatrices(shadeMatrix, v.tail.matrixWorld);
     }
+    for (const v of guards.values()) for (const m of v.parts) (m.userData['shadow'] as Mesh).matrixWorld.multiplyMatrices(shadeMatrix, m.matrixWorld);
+    for (const s of stashes.flat()) {
+      const shade = s.mesh.userData['shadow'] as Mesh;
+      shade.visible = s.mesh.visible;
+      if (shade.visible) shade.matrixWorld.multiplyMatrices(shadeMatrix, s.mesh.matrixWorld);
+    }
     // The ink line keeps its weight on the screen whether the camera is near or far.
     line.value = mix(0.024, 0.034, b);
     renderer.render(world, camera);
@@ -1038,12 +1418,32 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
     return best;
   }
 
+  function pickPad(x: number, y: number): number | null {
+    let best: number | null = null;
+    let bestAt = Math.max(44, width * 0.13);
+    for (const i of free) {
+      const p = onCanvas(toWorld(sq.PADS[i] as sq.Point, true, here));
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bestAt) [best, bestAt] = [i, d];
+    }
+    return best;
+  }
+
   function trayPoint(): { x: number; y: number } {
     return onCanvas(toWorld(sq.TRAY, true, here).setY(0.5));
   }
 
-  function portraits(): Readonly<Record<sq.Kind, string>> {
-    const out = {} as Record<sq.Kind, string>;
+  function squirrelPoint(id: number): { x: number; y: number } | null {
+    return reach.find((r) => r.id === id) ?? null;
+  }
+
+  function padPoint(pad: number): { x: number; y: number } | null {
+    const at = sq.PADS[pad];
+    return at ? onCanvas(toWorld(at, true, here)) : null;
+  }
+
+  function portraits(): Portraits {
+    const out = {} as Record<sq.Kind | sq.GuardKind, string>;
     const booth = new World();
     booth.add(new AmbientLight(0xffffff, 1.4));
     const key = new DirectionalLight(0xffffff, 1.85);
@@ -1054,32 +1454,55 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
     renderer.setPixelRatio(1);
     renderer.setSize(192, 192, false);
     line.value = 0.03;
+    const inked = (piece: BufferGeometry, joint: Group): void => {
+      const mesh = new Mesh(piece, toon);
+      mesh.add(new Mesh(piece, ink));
+      joint.add(mesh);
+    };
+    const shoot = (kind: sq.Kind | sq.GuardKind, root: Group, above: number, room = 0.58): void => {
+      booth.add(root);
+      booth.updateMatrixWorld(true);
+      const box = frameBox.setFromObject(root);
+      const mid = box.getCenter(va);
+      const reach = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * room;
+      const away = reach / Math.tan((lens.fov * Math.PI) / 360);
+      lens.position.set(mid.x + away * 0.1, mid.y + away * above, mid.z + away * Math.sqrt(1 - above * above));
+      lens.lookAt(mid);
+      renderer.render(booth, lens);
+      out[kind] = canvas.toDataURL('image/png');
+      booth.remove(root);
+    };
     for (const kind of Object.keys(LOOK) as sq.Kind[]) {
       const g = shapeOf(kind);
       const root = new Group();
       root.rotation.y = -0.6;
       const { tilt, neck, tailPivot } = jointed(kind);
-      tilt.rotation.x = -0.85;
-      neck.rotation.x = 0.8;
-      tailPivot.rotation.x = 0.95;
-      for (const [piece, joint] of [[g.body, tilt], [g.head, neck], [g.tail, tailPivot]] as const) {
-        const mesh = new Mesh(piece, toon);
-        mesh.add(new Mesh(piece, ink));
-        joint.add(mesh);
-      }
+      const up = kind === 'goose' ? 0.15 : 0.85;
+      tilt.rotation.x = -up;
+      neck.rotation.x = up * 0.94;
+      tailPivot.rotation.x = kind === 'goose' ? 0 : 0.95;
+      inked(g.body, tilt);
+      inked(g.head, neck);
+      inked(g.tail, tailPivot);
       root.add(tilt);
-      booth.add(root);
-      booth.updateMatrixWorld(true);
-      const box = frameBox.setFromObject(root);
-      const mid = box.getCenter(va);
-      const reach = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * 0.58;
-      const away = reach / Math.tan((lens.fov * Math.PI) / 360);
-      lens.position.set(mid.x + away * 0.1, mid.y + away * 0.3, mid.z + away * 0.95);
-      lens.lookAt(mid);
-      renderer.render(booth, lens);
-      out[kind] = canvas.toDataURL('image/png');
-      booth.remove(root);
+      shoot(kind, root, 0.3);
     }
+    const nozzle = sprinkler(true);
+    for (const kind of sq.GUARDS) {
+      const pieces = kind === 'sprinkler' ? nozzle : guardShape(kind, sq.BAGEL_BITES);
+      const root = new Group();
+      root.rotation.y = -0.5;
+      inked(pieces.still, root);
+      if (pieces.moving) {
+        const moving = new Group();
+        if (kind === 'beagle') moving.position.y = BEAGLE_NECK;
+        inked(pieces.moving, moving);
+        root.add(moving);
+      }
+      shoot(kind, root, kind === 'bagel' ? 0.75 : 0.3, kind === 'sprinkler' ? 0.56 : 0.68);
+    }
+    nozzle.still.dispose();
+    nozzle.moving?.dispose();
     // The next frame sizes the canvas for the lawn again.
     width = 0;
     height = 0;
@@ -1092,5 +1515,5 @@ export function createLawn(canvas: HTMLCanvasElement, opts: { readonly campus: s
   }
 
   for (const t of trays) layFries(t, t.field === 0, sq.FRIES, 0);
-  return { frame, pick, trayPoint, portraits, dispose };
+  return { frame, pick, pickPad, trayPoint, squirrelPoint, padPoint, portraits, dispose };
 }

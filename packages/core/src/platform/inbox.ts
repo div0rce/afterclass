@@ -57,6 +57,7 @@ const LINES: Readonly<Record<string, (data: Data) => InboxLine>> = {
   'guild.accepted': (d) => ({ room: 'guilds', text: `You are in ${guildOf(d)}`, href: guildPage(d) }),
   'guild.invite': (d) => ({ room: 'guilds', text: `${who(d)} invited you to ${guildOf(d)}`, href: guildPage(d), action: 'Join' }),
   'household.invite': (d) => ({ room: 'household', text: `${who(d)} wants to be your roommate here`, href: '/home', action: 'Answer' }),
+  'ground.dawn': (d) => ({ room: 'ground', text: `${who(d)} took their turn. See how night ${text(d, 'day')} went`, href: '/ground', action: 'Play' }),
   'household.joined': (d) => ({ room: 'household', text: `${who(d)} moved in`, href: '/home' }),
   'household.whole': (d) => ({ room: 'household', icon: 'star', text: `Your whole list is done. ${text(d, 'percent')}% more tickets from playing for ${text(d, 'days')} days`, href: '/home' }),
   'guild.removed': (d) => ({ room: 'guilds', text: `You were removed from ${guildOf(d)}`, href: '/guilds' }),

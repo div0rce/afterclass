@@ -44,6 +44,7 @@ Day 10 (February 9) is one ride on the campus bus with someone across the aisle,
 7. **No clock answers for anyone.** "Ten seconds" is the story's; a phone put down is not an answer. A key that has just appeared ignores presses for a third of a second, so a double tap does not answer a moment nobody has read.
 8. **The bus is the campus's own.** Its sign and the day's name show the weekday route from the campus's `transit` settings (`RideView.route`); a campus without buses gets "The date on the bus".
 9. Things in the picture can be touched in place of their key (the empty seat, the pole, the glove). Every one of them has a key too.
+10. **A ride under way is not left by accident.** From the first choice to the ending it is a round in play ([FRONTEND.md](FRONTEND.md) §9h). A cross at the top right, named "Leave", is the way out; it asks first and says "This ride starts over.", which is all that leaving costs (rule 6).
 
 ## 4. Pairing
 
@@ -62,7 +63,7 @@ The engine is the one from the owner's earlier matcher (`one-knight-stand`, `src
 
 Each is a decision (ADR-0036) and each has tests (§9).
 
-1. **Adults only.** An account that has not said its age is asked first; one that says it is under 18 is told the game is not for them and is sent no card. The server checks it on every answer and every join, and again when it pairs.
+1. **Adults only.** An account that is not past the 18 and over line (ADR-0059) is sent to it first; one that said it is under 18 is told the game is not for them and is sent no card. The server checks it on every answer and every join, and again when it pairs.
 2. **Joining is a choice.** Playing a game joins nobody, and the room says so beside the key. A player joins on their own screens, is told that their answers pick their match, and can leave at any time, before matches come out or after. **Leaving deletes what they gave**: their answers, who they are into and their contact. A player who only played can leave too. It works even when the game is switched off. Nothing comes back afterwards: an answer or a join sent from a page that loaded before they left says how much that page knew they had given (`had`), and is refused when the server holds less.
 3. **Who they are into is asked directly**, never guessed from how they played, and is never shown to anyone.
 4. **Answers are private, the ride's included, with one exception that is said out loud.** The two players of a match see how many cards they answered the same and up to three picks they both made. Nothing else a player answered is shown to anyone. Who a player is into and what they answered are never in the feed, a profile, a board, analytics, an ad or an offer, and are never used to choose one. Answering a card is not a play: it moves no streak, pays nothing and is on no board.
@@ -75,7 +76,7 @@ Each is a decision (ADR-0036) and each has tests (§9).
 
 1. **A game a day.** The day's round opens at campus midnight and every earlier one stays open until the games end, so a missed day can be made up. A card is answered with one press and the first answer stands. The campus's split shows after the press, once ten players have answered it (§3.5). A page left open asks the server again at campus midnight, and again when matches come out.
 2. **Joining** is five short screens: who I am, who I am into (more than one is fine), what I am looking for, which contact my match gets, and the contact itself. It then goes straight into the short survey if any of its fourteen cards are unanswered. What a player gave can be changed until the games end.
-3. **The pool** at a campus is every player who joined, answered all fourteen anchors, says they are 18 or older and is active there. Load-test accounts are never in it.
+3. **The pool** at a campus is every player who joined, answered all fourteen anchors, counts as 18 or older and is active there. Load-test accounts are never in it.
 4. **The pairing** runs once for each campus, on the first pass after matches come out (a pass runs every minute, under the season's lock). Late is harmless: it reads what was stored when the games closed. It never runs twice.
 5. **After it**, each player's own room says what happened. There is no push and no mail: a match is not something to put on a lock screen.
 

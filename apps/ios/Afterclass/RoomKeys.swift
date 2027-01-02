@@ -73,9 +73,10 @@ struct RoomKeys: View {
         }
     }
 
-    /// Down the right edge: a party's shelf, the kept rooms, one to see under the loft, and one for the whole building.
+    /// Down the right edge: everything there is, a party's shelf, the kept rooms, one to see under the loft, and one for the whole building.
     private var side: some View {
         VStack(spacing: 12) {
+            if play.opens { small("list", "What's here", on: play.row == .here) { play.toggle(.here) } }
             if let own = home.own {
                 if let party = own.party {
                     small("snow", "\(party.name) party, to \(Room.day(party.until)). See what is for sale", face: Look.paper, ink: Look.ink) { play.toShelf() }
@@ -162,14 +163,21 @@ struct RoomKeys: View {
                 }
             }
         case .pins:
-            if play.pins.isEmpty {
-                Strip(name: "Corkboard", close: play.reset, whole: home.mine ? "Scan a drop on campus to pin it here." : "No pins yet.")
-            } else {
-                Strip(name: "Corkboard", close: play.reset) {
-                    ForEach(play.pins) { pin in Slot(says: pin.name) { play.pick(pin.id) } label: { Shelved(item: pin) } }
-                }
+            if play.pins.isEmpty { Strip(name: "Corkboard", close: play.reset, whole: "No pins yet.") } else { Strip(name: "Corkboard", close: play.reset) { pins } }
+        case .here:
+            Here(doors: Door.list(play.on), waiting: play.waits, open: open, close: play.reset)
+        case .place(let place):
+            Strip(name: Door.names[place] ?? "", close: play.reset, wraps: true) {
+                ForEach(Door.at(place, play.on)) { door in DoorKey(door: door, waits: play.waits.behind(door), open: open) }
+                // What else the thing holds: its pins, or the key that moves it.
+                if place == .board { pins }
+                if place == .laptop, play.desk { Face(icon: "corner", label: "Move", face: Look.deck2, ink: Look.paper) { play.pick(Door.laptop) } }
             }
         }
+    }
+
+    private var pins: some View {
+        ForEach(play.pins) { pin in Slot(says: pin.name) { play.pick(pin.id) } label: { Shelved(item: pin) } }
     }
 
     private var pieces: some View {
@@ -502,14 +510,7 @@ extension RoomKeys {
                     .background(go ? RoomLook.color : face, in: Capsule())
                     .overlay(alignment: .topTrailing) {
                         if key.count > 0 {
-                            Text("\(key.count)")
-                                .font(Look.text(.footnote, .heavy))
-                                .foregroundStyle(Look.ink)
-                                .padding(.horizontal, 4)
-                                .frame(minWidth: 24, minHeight: 24)
-                                .background(Look.paper, in: Capsule())
-                                .overlay(Capsule().strokeBorder(Look.ink, lineWidth: 2))
-                                .offset(x: 4, y: -4)
+                            Count(text: "\(key.count)").offset(x: 4, y: -4)
                         }
                     }
                     .offset(y: down ? 4 : 0)
@@ -572,6 +573,162 @@ extension RoomKeys {
         }
     }
 
+    // MARK: The doors
+
+    /// A part of the app, behind a thing in the room (docs/ROOM.md §13): its icon on its own color, and its name.
+    private struct DoorKey: View {
+        let door: Door
+        /// What waits behind it, a stored count or nothing.
+        let waits: Int
+        let open: (String) -> Void
+
+        var body: some View {
+            let wears = Art.room(door.room)
+            Face(icon: wears.icon, label: door.label, face: Color(hex: wears.color), ink: Color(hex: wears.ink), waits: waits) { open(door.path) }
+        }
+    }
+
+    private struct Face: View {
+        let icon: String
+        let label: String
+        let face: Color
+        let ink: Color
+        var waits = 0
+        let press: () -> Void
+
+        var body: some View {
+            Button { Native.feel("tap"); press() } label: { Text(label).font(Look.text(.footnote)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true) }
+                .buttonStyle(Sunk(icon: icon, face: face, ink: ink, waits: waits))
+                .accessibilityLabel(waits > 0 ? "\(label), \(waits) waiting" : label)
+        }
+    }
+
+    /// The square goes down under the thumb; the name under it stays.
+    private struct Sunk: ButtonStyle {
+        let icon: String
+        let face: Color
+        let ink: Color
+        let waits: Int
+
+        func makeBody(configuration: Configuration) -> some View {
+            let down = configuration.isPressed, cut = RoundedRectangle(cornerRadius: 12)
+            VStack(spacing: 6) {
+                Pixels(icon, size: 24)
+                    .foregroundStyle(ink)
+                    .frame(width: 48, height: 48)
+                    .background(face, in: cut)
+                    .overlay(alignment: .topTrailing) { if waits > 0 { Count(text: Room.Waiting.many(waits)).offset(x: 6, y: -4) } }
+                    .offset(y: down ? 4 : 0)
+                    .background { cut.fill(.black).offset(y: 4) }
+                    .animation(.easeOut(duration: 0.08), value: down)
+                configuration.label
+            }
+            .frame(width: 72)
+            .frame(minHeight: 76, alignment: .top)
+            .contentShape(Rectangle())
+        }
+    }
+
+    /// How many, on the corner of a key.
+    private struct Count: View {
+        let text: String
+
+        var body: some View {
+            Text(text)
+                .font(Look.text(.footnote, .heavy))
+                .foregroundStyle(Look.ink)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 24, minHeight: 24)
+                .background(Look.paper, in: Capsule())
+                .overlay(Capsule().strokeBorder(Look.ink, lineWidth: 2))
+        }
+    }
+
+    /// Every door there is, by name, for anyone who would sooner read than look.
+    private struct Here: View {
+        let doors: [Door]
+        let waiting: Room.Waiting
+        let open: (String) -> Void
+        let close: () -> Void
+
+        var body: some View {
+            let cut = RoundedRectangle(cornerRadius: 20)
+            AtMost(height: 620) {
+                VStack(spacing: 12) {
+                    HStack {
+                        Text("What's here").font(Look.text(.body, .heavy)).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 0)
+                        Button { Native.feel("tap"); close() } label: { Pixels("cross", size: 18).frame(width: 44, height: 44) }
+                            .buttonStyle(Press(cut: Circle(), face: Look.deck2, shade: .black))
+                            .accessibilityLabel("Close")
+                    }
+                    ViewThatFits(in: .vertical) {
+                        grid
+                        ScrollView { grid }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .background(Look.ink, in: cut)
+            .background(cut.fill(RoomLook.shade).offset(x: 4, y: 4))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("What's here")
+            .accessibilityAction(.escape) { close() }
+        }
+
+        private var grid: some View {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 0)], spacing: 12) {
+                ForEach(doors) { door in DoorKey(door: door, waits: waiting.behind(door), open: open) }
+            }
+            .padding(.bottom, 4)
+        }
+    }
+
+    // MARK: Two layouts
+
+    /// Keys 72 wide, as many to a row as the strip has room for. It always takes the whole width it is offered: a
+    /// lazy grid settled for the width of two keys here, and hid the rest under the edge.
+    private struct Rows: Layout {
+        private static let wide: CGFloat = 72, gap: CGFloat = 4
+
+        private func rows(_ width: CGFloat?, _ keys: Subviews) -> (across: Int, tall: [CGFloat]) {
+            let across = max(1, width.map { $0.isFinite ? Int($0 / Self.wide) : keys.count } ?? keys.count)
+            let tall = stride(from: 0, to: keys.count, by: across).map { first in
+                keys[first..<min(first + across, keys.count)].map { $0.sizeThatFits(ProposedViewSize(width: Self.wide, height: nil)).height }.max() ?? 0
+            }
+            return (across, tall)
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let (across, tall) = rows(proposal.width, subviews)
+            return CGSize(width: proposal.width ?? CGFloat(across) * Self.wide, height: tall.reduce(0, +) + Self.gap * CGFloat(max(0, tall.count - 1)))
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let (across, tall) = rows(bounds.width, subviews)
+            for (i, key) in subviews.enumerated() {
+                let (row, column) = (i / across, i % across)
+                let y = bounds.minY + tall[..<row].reduce(0, +) + Self.gap * CGFloat(row)
+                key.place(at: CGPoint(x: bounds.minX + CGFloat(column) * Self.wide, y: y), proposal: ProposedViewSize(width: Self.wide, height: nil))
+            }
+        }
+    }
+
+    /// As tall as what is in it, up to a height. A frame with a `maxHeight` is always that tall where there is room,
+    /// and leaves a gap over and under what it holds.
+    private struct AtMost: Layout {
+        let height: CGFloat
+
+        private func offer(_ asked: ProposedViewSize) -> ProposedViewSize { ProposedViewSize(width: asked.width, height: min(asked.height ?? height, height)) }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews.first?.sizeThatFits(offer(proposal)) ?? .zero }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+
     // MARK: The strips
 
     /// One row where the dock was, slid sideways, so the room stays in view over it. `over` is a line of keys on
@@ -585,13 +742,15 @@ extension RoomKeys {
         let content: Content?
         /// The one thing in its row, as wide as the row.
         let wide: Wide?
+        /// More than fits goes on a second row: nothing in it is out of sight.
+        var wraps = false
 
         var body: some View {
             let cut = RoundedRectangle(cornerRadius: 20)
             VStack(spacing: 0) {
                 over
                 HStack(spacing: 8) {
-                    if let content { slid(content) } else if let wide { wide.frame(maxWidth: .infinity, minHeight: 72).padding(.leading, 12) }
+                    if let content { if wraps { wrapped(content) } else { slid(content) } } else if let wide { wide.frame(maxWidth: .infinity, minHeight: 72).padding(.leading, 12) }
                     Button { Native.feel("tap"); close() } label: { Pixels("cross", size: 18).frame(width: 44, height: 44) }
                         .buttonStyle(Press(cut: Circle(), face: Look.deck2, shade: .black))
                         .accessibilityLabel("Close")
@@ -604,6 +763,16 @@ extension RoomKeys {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(name)
             .accessibilityAction(.escape) { close() }
+        }
+
+        private func wrapped(_ content: Content) -> some View {
+            let rows = Rows { content }.padding(.leading, 8)
+            return AtMost(height: 196) {
+                ViewThatFits(in: .vertical) {
+                    rows
+                    ScrollView { rows }
+                }
+            }
         }
 
         private func slid(_ content: Content) -> some View {
@@ -780,8 +949,9 @@ extension RoomKeys.Strip where Wide == EmptyView {
 }
 
 extension RoomKeys.Strip where Wide == EmptyView, Over == EmptyView {
-    init(name: String, close: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+    init(name: String, close: @escaping () -> Void, wraps: Bool = false, @ViewBuilder content: () -> Content) {
         self.init(name: name, close: close, over: { EmptyView() }, content: content)
+        self.wraps = wraps
     }
 }
 

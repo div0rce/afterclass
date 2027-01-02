@@ -195,7 +195,7 @@ describe('GET /api/v1/achievements', () => {
     await placeMany(ana, 3);
     const body = await page(ana);
     expect(body.total).toBe(body.achievements.length);
-    expect(body.groups.map((g) => g.id)).toEqual(['quad', 'social', 'invites', 'shop', 'events', 'platform']);
+    expect(body.groups.map((g) => g.id)).toEqual(['quad', 'social', 'invites', 'shop', 'events', 'squirrels', 'platform']);
     expect(entry(body, 'quad.ten')).toMatchObject({ name: 'Getting the hang of it', tickets: 25, points: 5, progress: { have: 3, need: 10 } });
     expect(entry(body, 'quad.hundred')?.progress).toEqual({ have: 3, need: 100 });
     expect(entry(body, 'quad.standing25')?.progress).toEqual({ have: 3, need: 25 });

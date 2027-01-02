@@ -242,7 +242,7 @@ private struct RideScene: View {
 }
 
 /// The sign's lit lamps, in the drawing's own pixels.
-private struct Lamps: Shape {
+struct Lamps: Shape {
     let runs: [[Ride.Point]]
 
     func path(in rect: CGRect) -> Path {

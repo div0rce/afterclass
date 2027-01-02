@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bus, quick, squirrels, type blackout, type daily, type drops, type platform, type valentine, type vote } from '@quad/core';
+import { quick, type blackout, type daily, type drops, type platform, type valentine, type vote } from '@quad/core';
 
 let data: platform.StreakResponse | undefined;
 const asked: (string | null)[] = [];
@@ -15,7 +15,7 @@ vi.mock('./api', () => ({
 }));
 const { How, HowSheet, howSeen, markHowSeen, opensUnasked } = await import('./howto');
 const { TOPICS, crewCards, inviteCards, marketCards, streakCards } = await import('./howto-topics');
-const { GAME_TOPICS, blackoutCards, bracketCards, busCards, dailyCards, huntCards, rpsCards, squirrelsCards, valentineCards } = await import('./game-topics');
+const { GAME_TOPICS, blackoutCards, bracketCards, dailyCards, huntCards, rpsCards, valentineCards } = await import('./game-topics');
 type Cards = ReturnType<typeof streakCards>;
 
 const BASE: platform.StreakResponse = {
@@ -208,8 +208,7 @@ const HEARTS = { phase: 'open', standing: 'player', season: { revealAt: '2027-02
 const GAMES: readonly (readonly [keyof typeof GAME_TOPICS, Cards])[] = [
   ['daily', dailyCards(DAILY)],
   ['rps', rpsCards()],
-  ['squirrels', squirrelsCards()],
-  ['bus', busCards()],
+
   ['blackout', blackoutCards(NIGHTS)],
   ['hunt', huntCards(HUNT)],
   ['bracket', bracketCards(FIELD)],
@@ -248,10 +247,7 @@ describe("a game's own first cards", () => {
     expect(text).toContain('1,250 tickets now, up to 60 more then.');
     expect(drawn(dailyCards({ ...DAILY, pays: { ...DAILY.pays, play: 1250 } }), 'once')).toContain('+1,250');
     expect(words(rpsCards())).toContain(`Pick ${quick.HAND} throws`);
-    expect(words(squirrelsCards())).toContain(`You each start with ${squirrels.FRIES}.`);
-    expect(words(squirrelsCards())).toContain(`Still going at ${squirrels.REGULATION_MS / 1000} seconds?`);
-    expect(words(busCards())).toContain(`Your professor is ${bus.PTS.prof}. Crutches cost you ${-bus.PTS.crutches}.`);
-    expect(words(busCards())).toContain(`There are ${bus.BUSES},`);
+
     expect(words(blackoutCards({ ...NIGHTS, nights: 6 }))).toContain('6 nights.');
     expect(words(huntCards(HUNT))).toContain('5 spots around campus.');
     expect(words(bracketCards(FIELD))).toContain('16 things on campus.');
@@ -310,7 +306,12 @@ describe('every how-to', () => {
   it('is on the list the browser suites mark seen, by the same name and version', async () => {
     // @ts-expect-error a plain script, shared with the suites
     const { HOW_TOS } = (await import('../../../../scripts/how-tos.mjs')) as { HOW_TOS: ReadonlyArray<{ id: string; version: number; title: string }> };
-    expect(HOW_TOS.map(({ id, version, title }) => ({ id, version, title }))).toEqual(Object.entries(TOPICS).map(([id, { version, title }]) => ({ id, version, title })));
+    const row = ({ id, version, title }: { id: string; version: number; title: string }) => `${id} ${version} ${title}`;
+    // A game taught in a practice round (first-play.ts) has no cards, and its "?" says "How to play".
+    const lessons = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('-lesson.ts'));
+    const taught = await Promise.all(lessons.map(async (f) => ((await import(`./${f.slice(0, -3)}.ts`)) as { LESSON: { game: string; version: number } }).LESSON));
+    const all = [...Object.entries(TOPICS).map(([id, { version, title }]) => ({ id, version, title })), ...taught.map(({ game, version }) => ({ id: game, version, title: 'How to play' }))];
+    expect(HOW_TOS.map(row).sort()).toEqual(all.map(row).sort());
   });
 
   it('is named in the owning doc', () => {

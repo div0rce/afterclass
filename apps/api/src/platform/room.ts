@@ -8,6 +8,7 @@
 // ADR-0037); which floor a friend has in it is made up, and is the viewer's own: their friends, a floor each.
 import type { FastifyPluginAsync } from 'fastify';
 import { art, hall as halls, platform as contracts, room as rules } from '@quad/core';
+import { campusPartEnabled, householdEnabled } from '@quad/config/games';
 import { hallOf, hallsOf } from '@quad/config/halls';
 import { layoutOf, type RoomHolding, type RoomRow, type RoomStanding, type ShopItemRow } from '@quad/db';
 import { DROPS } from './catalog.js';
@@ -245,6 +246,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
     const neighborRows = inBuilding ? await repo.rooms.neighbors({ tenantId: viewer.tenantId, userId: viewer.userId, day: contracts.localDay(now, zone) }) : [];
     // A room with no floor in the viewer's building (not a friend's, or the building is full) is drawn on its own.
     const floor = mine ? undefined : neighborRows.find((n) => n.userId === room.userId)?.floor;
+    const requests = mine ? await repo.social.waiting(viewer.tenantId, viewer.userId) : 0;
     const home = floor === undefined ? null : await repo.rooms.current(viewer.userId);
     const held = mine ? await repo.rooms.holdings(room.userId) : standing;
     const laid = await repo.rooms.laid(room.userId, [room.floorItemId, room.wallpaperItemId].flatMap((id) => (id ? [id] : [])));
@@ -271,7 +273,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       return card && !hidden.has(s.visitorUserId) ? [{ stamp: s.stamp as rules.StampId, day: contracts.localDay(s.at, zone), by: toCard(card) }] : [];
     });
     const myStamp = mine ? null : await repo.rooms.stampBy(room.id, viewer.userId);
-    // The owner's Instagram, when they gave one and said they are 18 or over (PROFILES "Details").
+    // The owner's Instagram, when they gave one and count as 18 or over (PROFILES "Details").
     const details = await repo.accounts.get(room.userId);
     // The building is drawn as a hall only from inside it: not for staff looking into a room they were not let into.
     const relation = mine ? 'self' : (await repo.social.relations(room.tenantId, viewer.userId, [room.userId])).get(room.userId) === 'friend' ? 'friend' : 'other';
@@ -316,6 +318,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
               weekly,
               ...(weekShown && cards.get(weekShown.userId) ? { week: { card: toCard(cards.get(weekShown.userId)!), mine: weekShown.userId === room.userId } } : {}),
               kept: keptRows.map((k) => ({ term: k.term, name: contracts.termByLabel(k.term)?.name ?? k.term, day: k.day })),
+              doors: { whatsOn: campusPartEnabled('clubs') || campusPartEnabled('halls'), home: householdEnabled(), requests },
               ...(party ? { party } : {}),
             },
           }
@@ -409,6 +412,27 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       return shown ? reply.send(shown satisfies rules.RoomResponse) : fail(reply, request, 404, 'NOT_FOUND', 'No player with that username.');
     });
 
+    // A room as a picture, for the top of a profile (PROFILES §5). Only for someone who may come in, and looking
+    // at a picture is not a visit: nobody is told, and nothing is counted.
+    app.get('/api/v1/rooms/:handle/picture', read, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const missing = (): ReturnType<typeof fail> => fail(reply, request, 404, 'NOT_FOUND', 'No picture of that room.');
+      const found = await repo.accounts.findByHandle(account.tenantId, param(request, 'handle'));
+      const self = found?.userId === account.userId;
+      if (!found || (!self && (await repo.social.blockedEither(account.userId, found.userId)))) return missing();
+      const room = await repo.rooms.current(found.userId);
+      if (!room) return missing();
+      const friend = !self && (await repo.social.relations(account.tenantId, account.userId, [found.userId])).get(found.userId) === 'friend';
+      const entry = (rules.ENTRIES as readonly string[]).includes(room.entry) ? (room.entry as rules.Entry) : rules.DEFAULT_ENTRY;
+      if (!self && !rules.mayEnter(entry, friend ? 'friend' : 'other') && (await weekRoom(account.tenantId))?.roomId !== room.id) return missing();
+      const [shot, owner, viewer] = await Promise.all([picture(room.id), repo.accounts.get(found.userId), repo.accounts.get(account.userId)]);
+      if (!shot) return missing();
+      const hall = hallFor(room.tenantId, owner, self ? owner : viewer, self ? 'self' : friend ? 'friend' : 'other');
+      noStore(reply);
+      return reply.send({ room: shot.picture, sky: skyOver(room.tenantId, platform.now()), ...(hall ? { hall } : {}) } satisfies rules.RoomShot);
+    });
+
     // Stand a piece at a spot, or move it. `{ auto: true }` takes the first free spot.
     app.put('/api/v1/room/placements/:itemId', move, async (request, reply) => {
       const account = requireAccount(request, reply);
@@ -488,12 +512,13 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       return reply.send({ entry });
     });
 
-    // Every hall of the campus, for the page where a player picks theirs. It is the same for everyone.
+    // Every hall of the campus, for the page where a player picks theirs: each by itself, without its block,
+    // which only the room it is round needs. It is the same for everyone.
     app.get('/api/v1/room/halls', read, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       noStore(reply);
-      return reply.send({ halls: hallsOf(account.tenantId) } satisfies rules.HallsResponse);
+      return reply.send({ halls: hallsOf(account.tenantId).map((h) => ({ ...h, look: halls.alone(h.look) })) } satisfies rules.HallsResponse);
     });
 
     // Where you live: a hall of your campus, or `none` to keep the made-up building. The hall and

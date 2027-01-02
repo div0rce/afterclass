@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { GAMES } from '@quad/config';
 import { config, proxy } from './proxy';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -15,6 +16,17 @@ describe('the proxy and growth measurement', () => {
     const res = open('https://afterclass.lol/r/ABC123/quad');
     expect(res.headers.get('location')).toBe('https://quad.afterclass.lol/?utm_source=invite&utm_medium=link');
     expect(res.cookies.get('ac_ref')?.value).toBe('ABC123.quad');
+  });
+
+  // Jan 2, 2027: a challenge to any game but Quad led to a subdomain that game does not have.
+  it('lands an invite to every game on a page there is', () => {
+    for (const game of GAMES) {
+      const to = new URL(open(`https://afterclass.lol/r/ABC123/${game.id}`).headers.get('location') ?? '');
+      expect(to.search, game.id).toBe('?utm_source=invite&utm_medium=link');
+      if (game.id === 'quad') expect(to.origin).toBe('https://quad.afterclass.lol');
+      else expect(to.origin + to.pathname, game.id).toBe(`https://afterclass.lol${game.path ?? '/party'}`);
+      expect(open(to.toString()).headers.get('location'), game.id).toBeNull();
+    }
   });
 
   it('lands an invite to the removed Avalanche on the homepage, and leaves its old page to the 404', () => {

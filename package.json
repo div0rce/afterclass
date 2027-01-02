@@ -20,6 +20,7 @@
     "test:e2e:quad": "node scripts/e2e-quad-gameplay.mjs",
     "test:e2e:platform": "node scripts/e2e-platform.mjs",
     "test:e2e:layout": "node scripts/e2e-layout.mjs",
+    "test:e2e:in-play": "node scripts/e2e-in-play.mjs",
     "test:look": "bash scripts/look/run.sh",
     "test:e2e:install": "playwright install chromium",
     "test:visual": "node scripts/visual-frontend-gate.mjs",
@@ -39,6 +40,7 @@
     "check:docs-index": "node scripts/check-docs-index.mjs"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "eslint": "^9.39.5",
     "playwright": "^1.65.2",
     "turbo": "^2.11.13",
@@ -50,6 +52,9 @@
       "effect": "^3.22.1",
       "mysql2": "^3.25.0",
       "js-yaml": "^4.3.3"
+    },
+    "patchedDependencies": {
+      "planck@1.4.2": "patches/planck@1.4.2.patch"
     }
   }
 }

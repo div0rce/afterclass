@@ -4,12 +4,14 @@
 // it and the basement. The page sends one tap at a time and draws what comes back. Where the house is
 // watching is not in anything it is sent, so there is nothing here to find out.
 import './house.css';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import Link from 'next/link';
 import { house as rules } from '@quad/core';
 import { api, useApi } from './api';
 import { Doorman, Eyes, Guest, HouseFront, ItemArt, WayArt } from './house-art';
-import { DOOR_POLL_MS, LIVE_MS, SHOW_MS, doorLine, keptLine, sceneOf, settledLine, triesLine, visitorLine } from './house-play';
+import { DOOR_POLL_MS, LIVE_MS, NO_TRIES, SHOW_MS, doorLine, heard, keptLine, onScreen, sceneOf, settledLine, triesLine, visitorLine, walkedAway, walkedUp, type Tries } from './house-play';
+import { QuitKey, useInPlay } from './in-play';
+import { Sprite } from './pixels';
 import { usePlayer } from './player';
 import { Gate, Notice, SignInLink, roomStyle } from './ui';
 
@@ -44,14 +46,17 @@ interface StageProps {
   /** A way the door thinks it heard. */
   readonly heard?: number | null;
   readonly onWay: ((i: number) => void) | null;
+  /** The way out of a visit that is on (QuitKey), at the head of the stage. */
+  readonly quit?: ReactNode;
   readonly children: ReactElement;
 }
 
-export function Stage({ name, spot, score, eyes, who, open, items, settled, post = null, heard = null, onWay, children }: StageProps): ReactElement {
+export function Stage({ name, spot, score, eyes, who, open, items, settled, post = null, heard = null, onWay, quit = null, children }: StageProps): ReactElement {
   const at = rules.SPOTS[spot] as rules.Spot;
   return (
     <section className="hs-stage" data-spot={at.id} aria-label={`${name}, ${at.at}`}>
       <header className="hs-top">
+        {quit}
         <ol className="hs-steps" aria-label={`Spot ${spot + 1} of ${rules.SPOTS.length}`}>
           {rules.SPOTS.map((s, i) => (
             <li key={s.id} data-at={i < spot ? 'past' : i === spot ? 'here' : 'ahead'} />
@@ -139,12 +144,21 @@ function Visit({ run, setRun, again, leave }: { readonly run: rules.ListRun; rea
   const [note, setNote] = useState('');
   const [turn, setTurn] = useState(0);
   const url = `/api/v1/list/runs/${encodeURIComponent(run.id)}`;
+  // An answer that lands once this visit is gone (the visitor quit with a pick still on its way) is nobody's to show.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   // Ask again while somebody else is deciding, and once when the time here has run out.
   useEffect(() => {
     if (run.result !== null) return undefined;
     const timer = setTimeout(
       () => void api<rules.ListRun>('GET', url).then((res) => {
+        if (!here.current) return;
         if (res.ok && res.data) setRun(res.data);
         setTurn((t) => t + 1);
       }),
@@ -157,22 +171,31 @@ function Visit({ run, setRun, again, leave }: { readonly run: rules.ListRun; rea
     setBusy(true);
     setNote('');
     const res = await api<rules.ListRun>('POST', `${url}/pick`, { spot: run.spot, choice });
+    if (!here.current) return;
     if (res.ok && res.data) setRun(res.data);
     else {
       setNote(res.message);
       const now = await api<rules.ListRun>('GET', url);
+      if (!here.current) return;
       if (now.ok && now.data) setRun(now.data);
     }
     setBusy(false);
   };
 
   const mine = settled === null && run.phase === 'pick' && !busy && !over;
+  // A try on its clock is not left by accident: ten seconds a spot, and a spot stood at too long ends it (docs/FRONTEND.md §9h).
+  useInPlay(!over);
   // What was in hand at the spot being shown is not sent again; the hands are drawn for the spot being played.
   return (
     <Stage
       name={run.house.name} spot={spot} score={over || settled === null ? run.score : Math.min(run.score, shown * rules.SPOT_POINTS)}
       eyes={settled ? settled.guard : over ? null : run.hint} who={WHO[run.guard ?? 'nobody']}
       open={settled ? [0, 1, 2] : run.open} items={settled ? [] : run.items} settled={settled} onWay={mine ? (i) => void take(i) : null}
+      quit={over ? null : (
+        <QuitKey className="hs-quit" cost="This try ends here." disabled={run.result !== null} onQuit={leave}>
+          <Sprite name="cross" size={18} />
+        </QuitKey>
+      )}
     >
       {over ? (
         <div className="hs-end" role="status">
@@ -217,11 +240,18 @@ function Guarding({ run, setRun, leave }: { readonly run: DoorRun; readonly setR
   };
   const phase = run.phase;
   const mine = settled === null && !over && !busy && (phase === 'post' || phase === 'move');
+  // On the door with somebody at it: a spot let go by hands the door to the Computer (docs/HOUSE.md §4).
+  useInPlay(!over);
   return (
     <Stage
       name="Your door" spot={spot} score={run.score} eyes={settled ? settled.guard : run.post} who="You’re on the door"
       open={phase === 'post' || phase === 'move' ? [0, 1, 2] : run.open} items={[]} settled={settled} post={settled ? null : run.post} heard={settled ? null : run.hint}
       onWay={mine ? (i) => void send(phase === 'post' ? 'post' : 'move', i) : null}
+      quit={over ? null : (
+        <QuitKey className="hs-quit" cost="The Computer takes your door." disabled={run.result !== null} onQuit={leave}>
+          <Sprite name="cross" size={18} />
+        </QuitKey>
+      )}
     >
       {over ? (
         <div className="hs-end" role="status">
@@ -286,20 +316,19 @@ const STREET: readonly rules.ListHouse[] = rules.HOUSES.map((h) => ({ id: h.id, 
 export function ListRoom({ open }: { readonly open: boolean }): ReactElement {
   const { player } = usePlayer();
   const home = useApi<rules.ListResponse>(open && player ? '/api/v1/list' : null);
-  const [run, setRun] = useState<rules.ListRun | null>(null);
+  const [tries, setTries] = useState<Tries<rules.ListRun>>(NO_TRIES);
   const [door, setDoor] = useState<rules.DoorResponse | null>(null);
-  const [left, setLeft] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const top = useRef<HTMLDivElement>(null);
   const reload = home.reload;
 
-  // A run still going is picked up where it is.
+  // A run still going is picked up where it is. One the visitor walked away from is not, whatever is said of it later.
   const carried = home.data?.run ?? null;
-  const at = run ?? (carried && carried.id !== left ? carried : null);
+  const at = onScreen(tries, carried);
   const houses = home.data?.houses ?? [];
   const yours = houses.some((h) => h.yours);
-  const guarding = door?.run && door.run.id !== left ? door.run : null;
+  const guarding = door?.run && !tries.left.includes(door.run.id) ? door.run : null;
   const live = guarding !== null && guarding.result === null;
 
   useEffect(() => {
@@ -326,13 +355,14 @@ export function ListRoom({ open }: { readonly open: boolean }): ReactElement {
     const res = await api<rules.ListRun>('POST', '/api/v1/list/runs', { house: id });
     setBusy(false);
     if (res.ok && res.data) {
-      setRun(res.data);
+      const run = res.data;
+      setTries((t) => walkedUp(t, run));
       top.current?.scrollIntoView({ block: 'start' });
     } else setNote(res.message);
   }, []);
+  const hear = useCallback((run: rules.ListRun): void => setTries((t) => heard(t, run)), []);
   const back = (id: string): void => {
-    setLeft(id);
-    setRun(null);
+    setTries((t) => walkedAway(t, id));
     reload();
   };
   const take = async (id: string): Promise<void> => {
@@ -350,7 +380,7 @@ export function ListRoom({ open }: { readonly open: boolean }): ReactElement {
       {at ? (
         <>
           <h1 className="ac-sr">{at.house.name}</h1>
-          <Visit key={at.id} run={at} setRun={setRun} again={() => void begin(at.house.id)} leave={() => back(at.id)} />
+          <Visit key={at.id} run={at} setRun={hear} again={() => void begin(at.house.id)} leave={() => back(at.id)} />
           {note ? <Notice tone="bad">{note}</Notice> : null}
         </>
       ) : guarding ? (

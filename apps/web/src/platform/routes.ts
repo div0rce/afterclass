@@ -16,7 +16,7 @@ type Env = Record<string, string | undefined>;
 export const PLATFORM_PATHS = [
   '/signin', '/start', '/u', '/shop', '/locker', '/friends', '/guilds', '/scores', '/achievements',
   '/events', '/invite', '/ambassadors', '/plus', '/store', '/workshop', '/market', '/settings', '/admin', '/notifications', '/schools', '/you',
-  '/terms', '/privacy', '/policy', '/partners', '/games', '/unsubscribe', '/avalanche', '/rps', '/squirrels', '/bus', '/exam', '/ground', '/bracket', '/blackout', '/valentine', '/daily', '/d', '/drops', '/hunt', '/feed', '/arcade', '/room', '/character', '/wrapped', '/passing', '/party', '/home', '/list', '/whats-on', '/deadline',
+  '/terms', '/privacy', '/policy', '/partners', '/games', '/unsubscribe', '/avalanche', '/rps', '/squirrels', '/bus', '/exam', '/sandwich', '/ground', '/bracket', '/blackout', '/valentine', '/daily', '/d', '/drops', '/hunt', '/feed', '/arcade', '/room', '/character', '/wrapped', '/passing', '/party', '/home', '/list', '/whats-on', '/deadline',
 ] as const;
 // '/games' and '/avalanche' have no page since Avalanche (/games/avalanche) was removed. They stay here
 // so an old link gets the platform's 404 instead of a redirect to the homepage.
@@ -149,4 +149,11 @@ export function parseInvite(pathname: string): { ref: string; gameId: string | n
   const code = (match[1] ?? '').toUpperCase();
   const game = GAMES.find((g) => g.id === match[2] || g.slug === match[2]);
   return { ref: game ? `${code}.${game.id}` : code, gameId: game?.id ?? null };
+}
+
+/** Where an invite to a game lands: on the game's own page. What a party room plays has none, since a room is the only way in. */
+export function inviteLanding(site: ReturnType<typeof siteOrigins>, gameId: string): string {
+  const game = GAMES.find((g) => g.id === gameId);
+  if (game?.path) return `${site.platform}${game.path}`;
+  return game?.cadence === 'open' ? `${site.platform}/party` : `${site.game(game?.slug ?? gameId)}/`;
 }

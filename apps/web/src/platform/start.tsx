@@ -1,20 +1,21 @@
 'use client';
 
 // apps/web — first run (docs/FRONTEND.md §9b): one flow, left to right, from the first open into the app. You
-// see what Afterclass is on the lounge's own screen, sign in to the seat that is kept for you, say who you are
-// and put something in your room. No game is explained here: each does that itself the first time it is opened.
+// see what Afterclass is on the way home from class, sign in to the seat that is kept for you on the bus, say who
+// you are and get to your room. No game is explained here: each does that itself the first time it is opened.
 // Signing in is a step, so /signin and /start draw the same screens; /signin only opens on the email.
-// Everything happens in one lounge (lounge.tsx) that stays on screen the whole way; first.tsx slides the steps
+// Everything happens in one scene (first-scene.tsx) that stays on screen the whole way; first.tsx slides the steps
 // under it.
+import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { character, platform } from '@quad/core';
 import { afterSignIn, signOut } from '@/auth/auth-client';
 import { api, useApi } from './api';
 import { Bones, First, Keys, type View } from './first';
 import { leaveFor, useWasOn } from './first-back';
+import { PIECE_KEYS, PLACES, piecesBy, placeAt, useBeat, useCalm, type Piece, type Place } from './first-beat';
+import { PIECE_NAME, PieceArt, type SceneProps } from './first-scene';
 import { feel } from './feed-juice';
-import { PIECE_KEYS, PieceArt, pieceName, type Piece } from './lounge-art';
-import { showAt, showsFor, useBeat, type Show } from './lounge';
 import { Maker } from './maker';
 import { backInApp } from './native';
 import { Sprite } from './pixels';
@@ -118,28 +119,31 @@ function useAvailability(wanted: string, mine: string): 'free' | 'taken' | null 
 
 /* ---- The opening -------------------------------------------------------------------------------------------- */
 
-/** What Afterclass is: a line for each thing the screen on the wall is showing, set in two rows. */
-export const LINES: Readonly<Record<Show, readonly [string, string]>> = {
-  sign: ['Class', 'is out.'],
-  quad: ['A new game', 'every week.'],
-  daily: ['One to play', 'every day.'],
+/** What Afterclass is, a line for each place on the way home, set in rows. */
+export const LINES: Readonly<Record<Place, readonly string[]>> = {
+  stop: ['Class', 'is out.'],
+  bus: ['A new', 'game every', 'week.'],
   room: ['And a room', 'that’s yours.'],
 };
+const ALL_LINES = PLACES.map((place) => LINES[place].join(' ')).join(' ');
 
-/** The line that goes with what is on. Whoever is not shown it move is told all of it at once (start.css). */
-function Line({ shows }: { readonly shows: readonly Show[] }): ReactElement {
-  const { show } = showAt(useBeat(), shows);
-  return (
-    <span className="st-lines">
-      <span className="st-whole">{shows.map((s) => LINES[s].join(' ')).join(' ')}</span>
-      {shows.map((s) => (
-        <span key={s} className="st-line" aria-hidden="true" {...(s === show ? { 'data-on': '' } : {})}>
-          <span>{LINES[s][0]}</span>
-          <span>{LINES[s][1]}</span>
-        </span>
-      ))}
-    </span>
-  );
+/** The opening, a place at a time. Whoever asked for less motion stays on the bus and is told all of it at once. */
+function useOpening(): SceneProps {
+  const { place, into } = placeAt(useBeat());
+  if (useCalm()) return { place: 'bus', seat: 'open', line: <span className="fs-line fs-line--whole">{ALL_LINES}</span> };
+  return {
+    place,
+    seat: 'open',
+    pieces: piecesBy(into),
+    round: true,
+    line: (
+      <span className="fs-line">
+        {LINES[place].map((row) => (
+          <span key={row}>{row}</span>
+        ))}
+      </span>
+    ),
+  };
 }
 
 /** One way on, for somebody new and for somebody coming back: the email after it knows which. */
@@ -148,7 +152,7 @@ function WelcomeStep({ onDone }: { readonly onDone: () => void }): ReactElement 
     <div className="st-step">
       <Keys>
         <button type="button" className="st-key" onClick={onDone}>
-          Take your seat
+          Hop on
         </button>
       </Keys>
       <p className="st-fine">Been here before? Same way in.</p>
@@ -261,14 +265,21 @@ function Pennant({ year }: { readonly year: number }): ReactElement {
   );
 }
 
+/** The line that Afterclass is for adults (docs/adr/0059-eighteen-and-over.md), for a screen that does not have the email's. */
+const AgeLine = (): ReactElement => (
+  <p className="st-fine">
+    By going on you confirm you’re 18 or older and agree to the <Link href="/terms">Terms</Link>.
+  </p>
+);
+
 /**
- * Graduation year and the age answer (docs/PROFILES.md "Details"): two taps, saved together. The
- * server will not end first run without both, so there is no Skip here.
+ * Graduation year (docs/PROFILES.md "Details"). The server will not end first run without it, so there is no
+ * Skip here. They went past the 18 and over line at the email, and that is recorded with it. Somebody who came
+ * back to this step in a later sitting may have signed in before there was one: `line` shows it to them here.
  */
-function ClassStep({ player, years, onDone }: { readonly player: Player; readonly years: readonly number[]; readonly onDone: () => void }): ReactElement {
+function ClassStep({ player, years, line, onDone }: { readonly player: Player; readonly years: readonly number[]; readonly line: boolean; readonly onDone: () => void }): ReactElement {
   const { refresh } = usePlayer();
   const [year, setYear] = useState<number | null>(player.details.graduationYear);
-  const [adult, setAdult] = useState<boolean | null>(player.details.age === null ? null : player.details.age === 'adult');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   // Four fit a phone's width at a size worth tapping; the later classes come up on request.
@@ -277,13 +288,13 @@ function ClassStep({ player, years, onDone }: { readonly player: Player; readonl
 
   async function save(event: React.FormEvent): Promise<void> {
     event.preventDefault();
-    if (year === null || adult === null) {
-      setProblem(year === null ? 'Pick the year you graduate.' : 'Say if you are 18 or older.');
+    if (year === null) {
+      setProblem('Pick the year you graduate.');
       return;
     }
     setBusy(true);
     setProblem('');
-    const res = await api<platform.AccountResponse>('PATCH', '/api/v1/account', { graduationYear: year, adult });
+    const res = await api<platform.AccountResponse>('PATCH', '/api/v1/account', { graduationYear: year, ageLine: true });
     if (!res.ok) {
       setBusy(false);
       setProblem(res.message);
@@ -299,7 +310,16 @@ function ClassStep({ player, years, onDone }: { readonly player: Player; readonl
         <legend className="ac-sr">Graduation year</legend>
         {shown.map((y) => (
           <label key={y} className="st-year">
-            <input type="radio" name="year" className="ac-sr" checked={year === y} onChange={() => setYear(y)} />
+            <input
+              type="radio"
+              name="year"
+              className="ac-sr"
+              checked={year === y}
+              onChange={() => {
+                setYear(y);
+                setProblem('');
+              }}
+            />
             <Pennant year={y} />
             <span className="ac-sr">Class of {y}</span>
           </label>
@@ -310,22 +330,53 @@ function ClassStep({ player, years, onDone }: { readonly player: Player; readonl
           Later than {shown.at(-1)}
         </button>
       )}
-      <fieldset className="st-age">
-        <legend className="ac-sr">Are you 18 or older?</legend>
-        {([true, false] as const).map((answer) => (
-          <label key={String(answer)} className="st-age-key">
-            <input type="radio" name="adult" className="ac-sr" checked={adult === answer} onChange={() => setAdult(answer)} />
-            <span>{answer ? '18 or older' : 'Under 18'}</span>
-          </label>
-        ))}
-      </fieldset>
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
       <Keys>
         <button type="submit" className="st-key" disabled={busy}>
           {busy ? 'Saving…' : 'Continue'}
         </button>
       </Keys>
+      {line ? <AgeLine /> : null}
     </form>
+  );
+}
+
+/**
+ * For an account from before Afterclass was 18 and over, once, the next time it opens the app. One that had said
+ * it is under 18 is told, and keeps everything as it is: going on does not change what it said.
+ */
+export function LineStep({ minor, leaving, failed, onDone }: Ending & { readonly minor: boolean; readonly onDone: () => void }): ReactElement {
+  const { refresh } = usePlayer();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  async function pass(): Promise<void> {
+    setBusy(true);
+    setProblem('');
+    const res = await api<platform.AccountResponse>('PATCH', '/api/v1/account', { ageLine: true });
+    setBusy(false);
+    if (!res.ok) {
+      setProblem(res.message);
+      return;
+    }
+    await refresh();
+    onDone();
+  }
+  return (
+    <div className="st-step">
+      {minor ? <p className="st-hint">You told us you’re under 18. Your account stays just as it is.</p> : null}
+      {problem || failed ? <Notice tone="bad">{problem || failed}</Notice> : null}
+      <Keys>
+        <button type="button" className="st-key" disabled={busy || leaving} onClick={() => void pass()}>
+          {busy || leaving ? 'One moment…' : minor ? 'OK' : 'I’m 18 or older'}
+        </button>
+      </Keys>
+      {minor ? null : <AgeLine />}
+      <p className="st-fine">
+        <button type="button" className="st-link" onClick={() => void out()}>
+          Sign out
+        </button>
+      </p>
+    </div>
   );
 }
 
@@ -387,7 +438,7 @@ export function RoomStep({ pieces, leaving, failed, onPlace, onDone }: Ending & 
             key={piece}
             type="button"
             className="st-pick"
-            aria-label={pieceName(piece)}
+            aria-label={PIECE_NAME[piece]}
             aria-pressed={pieces.includes(piece)}
             onClick={() => {
               feel('mark');
@@ -475,13 +526,11 @@ export interface StartProps {
   readonly placeholder?: string;
   /** The request carried a sign-in cookie, so there may be an account to wait for before anything is drawn. */
   readonly known?: boolean;
-  /** Whether the daily is on. The screen on the wall shows nothing that cannot be opened. */
-  readonly daily?: boolean;
 }
 
-const WAIT: View = { screen: 'wait', title: '', body: <Bones />, lounge: { channel: { on: 'sign' }, seat: 'open' } };
+const WAIT: View = { screen: 'wait', title: '', body: <Bones />, scene: { place: 'bus', seat: 'open' } };
 
-export function Start({ next, door = false, placeholder = 'you@school.edu', known = false, daily = true }: StartProps): ReactElement {
+export function Start({ next, door = false, placeholder = 'you@school.edu', known = false }: StartProps): ReactElement {
   const { player, refresh } = usePlayer();
   const offer = useApi<platform.OnboardingResponse>(player ? '/api/v1/account/onboarding' : null);
   // Asked once, here: the phone step exists only where a code can be texted and no number is on file.
@@ -490,7 +539,7 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
 
   // Before there is an account.
   const pending = usePending();
-  const channel = { on: 'shows', shows: showsFor(daily) } as const;
+  const opening = useOpening();
   // On the email: they went on to it (or back to the opening), or came in by its door, or came back to it
   // from reading the Terms.
   const [asked, setAsked] = useState<boolean | null>(null);
@@ -518,12 +567,12 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
 
   const ready = player ? offer.data !== undefined && texts.data !== undefined : false;
   const named = player ? !platform.isPlaceholderHandle(player.card.handle) : false;
-  if (player && ready && missing === undefined) setMissing(player.onboarded ? stepsFor({ onboarded: true, named }, { phone }) : null);
-  const steps = missing ?? stepsFor({ onboarded: false, named }, { phone });
+  if (player && ready && missing === undefined) setMissing(player.onboarded ? stepsFor({ onboarded: true, named, ageLine: player.details.ageLine }, { phone }) : null);
+  const steps = missing ?? stepsFor({ onboarded: false, named, ageLine: true }, { phone });
 
   // Someone who has been through first run and is missing nothing has no business here: send them on. The
   // last screen, once it is showing, leaves by its own key.
-  const settled = player !== null && player !== undefined && !done && !entered && !unfinished({ onboarded: player.onboarded, handle: player.card.handle }) && (door || missing?.length === 0);
+  const settled = player !== null && player !== undefined && !done && !entered && !unfinished({ onboarded: player.onboarded, handle: player.card.handle, ageLine: player.details.ageLine }) && (door || missing?.length === 0);
   useEffect(() => {
     if (!settled) return;
     markPending(false); // signed in some other way (the link): the code this tab waited for is spent
@@ -558,7 +607,7 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         screen: 'code',
         title: 'Check your email.',
         along: along(1),
-        lounge: { channel, seat: 'nobody' },
+        scene: { place: 'bus', seat: 'nobody' },
         back: () => {
           setSentTo('');
           if (!door) setAsked(true);
@@ -572,7 +621,7 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         screen: 'email',
         title: 'Your seat is open.',
         along: along(1),
-        lounge: { channel, seat: 'open' },
+        scene: { place: 'bus', seat: 'open' },
         back: () => {
           if (door && asked === null) void backToWhereTheyWere().then((gone) => (gone ? undefined : setAsked(false)));
           else setAsked(false);
@@ -597,9 +646,10 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
     };
     return {
       screen: 'welcome',
-      title: <Line shows={channel.shows} />,
+      title: ALL_LINES,
       along: along(0),
-      lounge: { channel, seat: 'open' },
+      scene: opening,
+      full: true,
       onScene: sit,
       body: <WelcomeStep onDone={sit} />,
     };
@@ -607,7 +657,12 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
 
   function account(who: Player): View {
     // Which step is showing (setup.ts): never past a name, a phone or a class that is still owed.
-    const step = stepAt(steps, at ?? recall(), { named, phoneVerified: who.phoneVerified, answered: who.details.graduationYear !== null && who.details.age !== null });
+    const step = stepAt(steps, at ?? recall(), {
+      ageLine: who.details.ageLine,
+      named,
+      phoneVerified: who.phoneVerified,
+      answered: who.details.graduationYear !== null && who.details.ageLine,
+    });
     const index = steps.indexOf(step);
     const go = (to: Step): void => {
       setProblem('');
@@ -646,11 +701,21 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
       return {
         screen: 'in',
         title: `You're in, @${card.handle}.`,
-        lounge: { channel: { on: 'sign' }, seat, party: true },
+        scene: { place: 'room', seat, pieces: PIECE_KEYS, round: true, party: true },
         body: <InStep player={who} granted={done.granted} onGo={() => leave(done)} />,
       };
     }
-    if (step === 'look') return { screen: 'look', title: '', back, body: null, lounge: { channel, seat }, over: <LookStep player={who} onDone={onward} /> };
+    if (step === 'line') {
+      const minor = who.details.age === 'minor';
+      return {
+        screen: 'line',
+        title: minor ? 'Afterclass is now 18 and over.' : 'Afterclass is 18 and over.',
+        along,
+        scene: { place: 'bus', seat },
+        body: <LineStep minor={minor} {...end} onDone={onward} />,
+      };
+    }
+    if (step === 'look') return { screen: 'look', title: '', back, body: null, scene: { place: 'bus', seat }, over: <LookStep player={who} onDone={onward} /> };
     if (step === 'name') {
       const typed = draft ?? (named ? card.handle : '');
       return {
@@ -658,7 +723,7 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         title: 'Pick your name',
         along,
         // Their own character when they have made one; until then a name has a face of its own.
-        lounge: { channel, near: true, seat: typed === '' ? 'nobody' : { look: who.characterMade ? card.look : character.called(typed) } },
+        scene: { place: 'bus', near: true, seat: typed === '' ? 'nobody' : { look: who.characterMade ? card.look : character.called(typed) } },
         tag: typed || undefined,
         back,
         body: <NameStep player={who} draft={typed} {...end} onDraft={setDraft} onDone={onward} />,
@@ -669,20 +734,20 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         screen: 'class',
         title: 'Pick your class',
         along,
-        lounge: { channel, seat },
+        scene: { place: 'bus', seat },
         tag: card.handle,
-        body: <ClassStep player={who} years={offer.data?.years.length ? offer.data.years : platform.graduationYears(new Date())} onDone={onward} />,
+        body: <ClassStep player={who} years={offer.data?.years.length ? offer.data.years : platform.graduationYears(new Date())} line={!entered && !who.details.ageLine} onDone={onward} />,
         back,
       };
     }
     if (step === 'phone') {
-      return { screen: 'phone', title: 'Verify your phone', along, lounge: { channel, seat }, back, body: <PhoneStep {...end} onDone={onward} /> };
+      return { screen: 'phone', title: 'Verify your phone', along, scene: { place: 'bus', seat }, back, body: <PhoneStep {...end} onDone={onward} /> };
     }
     return {
       screen: 'room',
       title: 'This room is yours.',
       along,
-      lounge: { channel: { on: 'room', look: card.look, pieces }, seat },
+      scene: { place: 'room', seat, pieces },
       back,
       body: (
         <RoomStep
@@ -722,5 +787,5 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
   }
 
   const shown = view();
-  return <First view={{ ...shown, lounge: { ...shown.lounge, cheer } }} />;
+  return <First view={{ ...shown, scene: { ...shown.scene, cheer } }} />;
 }

@@ -10,9 +10,11 @@ import { describe, expect, it } from 'vitest';
 import { arriving, historyLine, landing, lineUp, roomLine, trayOf, trialLine, trialState, withMoves, withTrial, type Move, type Placed } from './room';
 import { corkArt, windowArt, type Outlook } from './room-fixed';
 import { STAMP_INK, growLine, weekLine } from './room-keys';
+import { PLACES, doorsAt, type PlaceId, type Switches } from './room-doors';
 import { HOUR, beamOf, panes } from './room-light';
 import { floorsAbove, storeysBelow, windowsAcross } from './room-outside';
-import { clampCamera, drawnAt, fitCamera, floorShift, glideFrom, layersOf, looksUnder, slideTo, stampWall, standingTile, wallShift, wholeCamera, worldOf } from './room-scene';
+import { saysOf } from './room-places';
+import { clampCamera, drawnAt, fitCamera, floorShift, glideFrom, layersOf, looksUnder, slideTo, stampWall, standingTile, standingTiles, wallShift, wholeCamera, worldOf } from './room-scene';
 
 const LAYOUTS: readonly rules.Layout[] = [{ loft: false, nook: false }, { loft: true, nook: false }, { loft: false, nook: true }, { loft: true, nook: true }];
 const SEASONS = ['winter', 'spring', 'summer', 'fall'] as const;
@@ -102,6 +104,9 @@ function rooms(): object[] {
     const flatOnes = new Set(standing.filter((s) => (s.surface === 'floor' || s.surface === 'loft') && drawnAt(s, byId.get(s.itemId)!).flat).map((s) => s.itemId));
     const me = standingTile({ layout, standing });
     const layers = layersOf(layout, standing, flatOnes, me);
+    // The owner's own room with the laptop on the floor, and a room that is shared.
+    const [alone, two, four] = [1, 2, 4].map((n) => standingTiles({ layout, standing }, n)) as [readonly { x: number; y: number }[], readonly { x: number; y: number }[], readonly { x: number; y: number }[]];
+    const beside = layersOf(layout, standing, flatOnes, null, two);
     const ground: [string, number][] = [
       ...standing.filter((s) => s.surface === 'floor' && !flatOnes.has(s.itemId)).map((s): [string, number] => [s.itemId, layers.pieces.get(s.itemId)!]),
       ...(me ? [['me', layers.me] as [string, number]] : []),
@@ -124,6 +129,8 @@ function rooms(): object[] {
       boxes: standing.filter((s) => s.surface === 'floor' || s.surface === 'loft').map((s) => ({ id: s.itemId, ...drawnAt(s, byId.get(s.itemId)!) })),
       me,
       ground: names(ground),
+      places: [alone, two, four],
+      beside: names([...ground.filter(([id]) => id !== 'me').map(([id]): [string, number] => [id, id === 'loft' ? beside.loft : id.startsWith('post') ? beside.posts[Number(id.slice(4))]! : beside.pieces.get(id)!]), ...two.map((_, i): [string, number] => [['me', 'laptop'][i]!, beside.more[i]!])]),
       up: names(standing.filter((s) => s.surface === 'loft' && !flatOnes.has(s.itemId)).map((s) => [s.itemId, layers.pieces.get(s.itemId)!])),
       item: item.id,
       tile: tile && { x: tile.x, y: tile.y },
@@ -194,6 +201,7 @@ const card = (handle: string): rules.RoomView['owner'] => ({ handle }) as rules.
 const OWN: NonNullable<rules.RoomView['own']> = {
   entry: 'friends', hall: null, hallSeenBy: 'me', floorId: 'planks', wallpaperId: null, loan: null, next: { expansion: 'loft', amount: 900 }, visitors: [{ card: card('sam'), day: '2027-02-01' }],
   neighbors: [{ card: card('sam'), floor: 2, lit: true }, { card: card('jo'), floor: 5, lit: false }], weekly: true, week: { card: card('jo'), mine: false }, kept: [{ term: 'fall-2026', name: 'Fall 2026', day: '2026-12-22' }],
+  doors: { whatsOn: true, home: false, requests: 3 },
 };
 const base: rules.RoomView = { owner: card('mira'), mine: true, term: 'Spring 2027', layout: { loft: true, nook: false }, sky: SKY, floor: null, wallpaper: null, standing: [], items: PIECES, stamps: [], own: OWN };
 
@@ -255,6 +263,15 @@ function changes(): object {
   };
 }
 
+/** What the things in the owner's room say, for every switch and count, and where the street's two doors are. */
+const things = (): object[] =>
+  [{}, { whatsOn: true }, { home: true }, { whatsOn: true, home: true }].flatMap((on: Switches) =>
+    [{ mail: 0, requests: 0 }, { mail: 1, requests: 1 }, { mail: 120, requests: 2 }].map((waiting) => ({
+      on: Object.keys(on), waiting,
+      says: Object.fromEntries((Object.keys(PLACES) as PlaceId[]).map((place) => [place, saysOf(place, doorsAt(place, on), waiting)])),
+    })),
+  );
+
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(`../../../../${path}`, import.meta.url)), 'utf8');
 const lines = (value: object): string => `{\n${Object.entries(value).map(([key, part]) => `${JSON.stringify(key)}:${Array.isArray(part) && typeof part[0] === 'object' ? `[\n${part.map((p) => JSON.stringify(p)).join(',\n')}\n]` : JSON.stringify(part)}`).join(',\n')}\n}\n`;
 
@@ -297,6 +314,33 @@ describe('the room in the iPhone app', () => {
     expect(asks).toBeLessThan(board.indexOf('await painter.paint('));
   });
 
+  // Jan 2, 2027: a piece moved while the glints were painted stayed where it was until the next change.
+  it('looks again for a newer room once the glints are painted', () => {
+    const board = read('apps/ios/Afterclass/RoomBoard.swift');
+    expect(board).toMatch(/repeat \{\s+while let shot = wanted, shot != shown \{[\s\S]+?await glint\(\)\s+\} while wanted != shown/);
+  });
+
+  // Jan 2, 2027, seen in GitHub's pictures of the app: the keys over the laptop stood two to a row with the third row cut off, and What's here opened with a gap over its name.
+  it('gives the keys of a thing the whole width of the strip, and a sheet no more height than it fills', () => {
+    const keys = read('apps/ios/Afterclass/RoomKeys.swift');
+    expect(keys).toMatch(/let rows = Rows \{ content \}[^\n]*\n\s+return AtMost\(height: 196\) \{/);
+    expect(keys).toMatch(/AtMost\(height: 620\) \{\s+VStack\(spacing: 12\) \{\s+HStack \{\s+Text\("What's here"\)/);
+    expect(keys).not.toMatch(/\.frame\(maxHeight: \d+\)/);
+  });
+
+  it('opens the rest of the app from its own things, and from the street', () => {
+    const board = read('apps/ios/Afterclass/RoomBoard.swift');
+    // Each one is found by looking: a line of light in its turn, and none with less motion asked for.
+    expect(board).toContain('still ? [] : await painter.glints(');
+    expect(board).toContain('if let door = street(point) {');
+    expect(board).toContain('Room.says(place, play.on, play.waits)');
+    const keys = read('apps/ios/Afterclass/RoomKeys.swift');
+    expect(keys).toContain('if play.opens { small("list", "What\'s here", on: play.row == .here) { play.toggle(.here) } }');
+    expect(keys).toContain('ForEach(Door.at(place, play.on)) { door in DoorKey(');
+    // The same look on both: every place the site's strip has is drawn from the same list.
+    expect(read('apps/ios/Afterclass/RoomScreen.swift')).toContain('open: router.open, ready:');
+  });
+
   it('is held to the page’s own rules, places, windows, views and words', async () => {
     const far = dice(11);
     const neighbors = Array.from({ length: 6 }, (_, i) => ({ card: card(`friend_${i}`), floor: 1 + i * 2, lit: i % 2 === 0 }));
@@ -321,6 +365,7 @@ describe('the room in the iPhone app', () => {
       week: [weekLine(true), weekLine(false)],
       answers: answers(),
       changes: changes(),
+      things: things(),
     };
     // Every room holds the same pieces: they are written once, and the checks put them back.
     const told = lines(checks).replaceAll(`"items":${JSON.stringify(PIECES)}`, '"items":"pieces"');

@@ -147,11 +147,14 @@ describe('the arcade in the iPhone app', () => {
   it('selects each extra arcade and visitor picture by its saved name', () => {
     const pictures = read('../../../../scripts/ios/pictures.mjs');
     const shots = pictures.split('for (const [name, ...args] of [')[1]?.split('\n}')[0] ?? '';
-    for (const name of ['arcade-shelf', 'arcade-foot', 'start', 'arcade-offer', 'arcade-deal']) {
+    for (const name of ['arcade-shelf', 'arcade-foot', 'start', 'arcade-offer', 'arcade-deal', 'arcade-adults']) {
       expect(shots).toContain(`['swift-${name}',`);
     }
     expect(shots).toContain('await part(name,');
     expect(shots).toContain('path.join(OUT, `${name}.png`)');
+    // The picture that is there for one game has it first on the shelf: further down it was out of the picture, which passed all the same (2027-01-02).
+    expect(shots).toContain("['swift-arcade-adults', session, '-rehearse-at', 'shelf']");
+    expect(shots).toContain("withGames({ ...onlyDaily, deadline: { enabled: true, app: true } }, picture)");
   });
 
   it('photographs a part of the page only once the app has scrolled to it', () => {
@@ -210,7 +213,7 @@ describe('the arcade in the iPhone app', () => {
 
   it('has the picture of every game it can be sent', () => {
     const drawings = JSON.parse(read('../../../ios/Afterclass/Drawings.json')) as Record<string, unknown>;
-    for (const cover of ['quad', 'rps', 'bracket', 'hunt', 'valentine', 'squirrels', 'list', 'exam', 'party', 'ground', 'encore', 'sixdegrees', 'outbreak', 'hitman', 'button']) {
+    for (const cover of ['quad', 'rps', 'bracket', 'hunt', 'valentine', 'squirrels', 'list', 'exam', 'sandwich', 'party', 'ground', 'encore', 'sixdegrees', 'outbreak', 'hitman', 'button']) {
       expect(coverOf(cover), cover).toBeDefined();
       expect(drawings[`cover.${cover}`], cover).toBeDefined();
       if (coverOf(cover)?.Stage) expect(drawings[`stage.${cover}`], `${cover}'s stage`).toBeDefined();

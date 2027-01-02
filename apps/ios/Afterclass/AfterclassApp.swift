@@ -12,7 +12,7 @@ struct AfterclassApp: App {
 
     var body: some Scene {
         WindowGroup {
-            whole.preferredColorScheme(.dark)
+            whole
         }
     }
 

@@ -23,9 +23,6 @@ import { SlotLine } from './sponsor-line';
 import { TopPlayed } from './top-played';
 import { WhatsOnArt } from './club-art';
 
-/** How far into its painting Quad's mural already is when the page opens. */
-const HEAD_START_MS = 14_000;
-
 function gameColor(cover: string): CSSProperties {
   const { color = '#1b2052', ink = '#fff' } = coverOf(cover) ?? {};
   return { '--game': color, '--game-ink': ink } as CSSProperties;
@@ -41,7 +38,7 @@ function Hero({ game, now }: { readonly game: platform.ArcadeTop; readonly now: 
   return (
     <section className="ac-hero" aria-labelledby="ac-hero-name" style={gameColor(cover)} data-art={art}>
       <div className="ac-hero-art" aria-hidden="true">
-        {art === 'mural' ? <PixelTimelapse headStart={HEAD_START_MS} /> : Stage ? <Stage /> : Art ? <Art /> : null}
+        {art === 'mural' ? <PixelTimelapse /> : Stage ? <Stage /> : Art ? <Art /> : null}
       </div>
       <div className="ac-hero-card">
         {when ? <p className="ar-early">{when}</p> : null}

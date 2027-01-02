@@ -57,6 +57,8 @@ export type AccountResponse =
       readonly details: AccountDetails;
       /** False until they make their own character; until then `card.look` is a starting one. */
       readonly characterMade: boolean;
+      /** Only while the student market is open: without it the shop shows no way there. */
+      readonly market?: true;
       /** Only on a private test site: the player may wipe their own account and begin again. Absent everywhere else. */
       readonly canStartOver?: true;
     };
@@ -71,7 +73,9 @@ export interface UpdateAccountCommand {
   readonly graduationYear?: number;
   /** true: "I am 18 or older". false: "I am under 18", which also removes an Instagram handle. */
   readonly adult?: boolean;
-  /** An Instagram handle to show, or null for none. Refused unless the account said 18 or older. */
+  /** They were shown that Afterclass is 18 and over and went on (ADR-0059). Does not undo "I am under 18". */
+  readonly ageLine?: true;
+  /** An Instagram handle to show, or null for none. Refused unless the account counts as 18 or older. */
   readonly instagram?: string | null;
   /** The profile page's color and cut (profile-look.ts). Putting one on is refused without Afterclass+. */
   readonly look?: import('./profile-look.js').ProfileLookPatch;

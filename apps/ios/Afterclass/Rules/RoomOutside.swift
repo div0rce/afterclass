@@ -1,7 +1,6 @@
 // The parts of the building that are the viewer's own to see (docs/ROOM.md §2a), painted as the site draws
-// them (apps/web/src/platform/room-outside.tsx): a friend's floor under the room, every window of it warm
-// when they played today and the friend at one of them; and, over a friend's room, the floors between seen
-// through. The hall, its block and the sky behind are `World.swift`'s. Only Foundation in here.
+// them (apps/web/src/platform/room-outside.tsx): a friend at a window of the floor they live on, under the
+// room; and, over a friend's room, the floors between seen through. The hall, its block and the sky behind are `World.swift`'s. Only Foundation in here.
 import Foundation
 
 extension Room {
@@ -15,31 +14,15 @@ extension Room {
     private static let dusk: UInt32 = 0x2A3070
     private static let warm: UInt32 = 0xFFC857
 
-    /// One friend's floor, `down` storeys under a room with `under` storeys below it: its windows on both walls,
-    /// where the hall has them.
+    /// The friend `down` storeys under a room with `under` storeys below it, at the hall's own window (`World` draws
+    /// it, with its light on): a dark shape until they have played today. What is wider than the glass is behind the wall.
     static func floor(_ look: HallLook, depth: Double, under: Int, down: Int, lit: Bool, head: Cells?, scale: Int = 2) -> Sheet {
-        let long = cols * tile, short = depth * tile, top = Double(down - 1) * storey
-        let left = project(0, depth), right = project(cols, 0)
-        var sheet = Sheet(from: Dot(x: left.x, y: min(left.y, right.y) + top), w: long + short, h: project(cols, depth).y - min(left.y, right.y) + storey, scale: scale)
-        for (face, plane, width) in [(0, Plane.long(Dot(x: left.x, y: left.y + top)), long), (1, Plane.short(Dot(x: right.x, y: right.y + top)), short)] {
-            let windows = Hallway.home(look, storey: under - down, floors: under + 1, face: face, width: Int(width))
-            let (w, h, y) = (Double(windows.w), Double(windows.h), Double(windows.top)), frame = windows.frame.hex
-            for (i, at) in windows.at.enumerated() {
-                let x = width - Double(at) - w
-                if lit { for (out, much) in [(5.0, 0.14), (3.0, 0.2)] { sheet.lay(plane, x: x - out, y: y - out, w: w + out * 2, h: h + out * 2) { _, _ in Ink(warm, much) } } }
-                sheet.lay(plane, x: x - 1, y: y - 1, w: w + 2, h: h + 2) { u, v in
-                    let (i, j) = (u - x, v - y)
-                    if i < 0 || j < 0 || i >= w || j >= h { return Ink(night) }
-                    if i < 2 || j < 2 || i >= w - 2 || j >= h - 2 { return Ink(frame) }
-                    if !lit { return Ink(dusk) }
-                    return Ink(j >= h - 5 ? 0xC9892A : j < h * 0.36 ? 0xFFE9A8 : j < h * 0.66 ? 0xFFDA80 : warm)
-                }
-                if face == 0, i == (windows.at.count - 1) / 2, let head {
-                    let seat = lit ? head : head.dimmed(0.5)
-                    sheet.lay(seat, on: plane, x: x + ((w - 18) / 2).rounded(.down), y: y + h - 5 - 17)
-                }
-            }
-        }
+        let long = cols * tile, left = project(0, depth), window = Hallway.home(look, under: under, down: down)
+        let w = Double(window.w - 2), h = Double(window.h - 2), x = long - Double(window.at + window.w) + 1, y = Double(window.top) + 1
+        let plane = Plane.long(Dot(x: left.x, y: left.y + Double(down - 1) * storey))
+        let corner = plane.on(x, y)
+        var sheet = Sheet(from: Dot(x: corner.x, y: corner.y), w: w, h: h + w / 2 + 1, scale: scale)
+        if let head { sheet.lay(lit ? head : head.dimmed(0.5), on: plane, x: x + ((w - 18) / 2).rounded(.down), y: y + h - 17, within: Area(x: x, y: y, w: w, h: h)) }
         return sheet
     }
 
@@ -137,10 +120,12 @@ extension Room {
         let scene: Scene
         let around: Around
         let sky: Sky
+        /// The campus board stands by the bus stop.
+        let post: Bool
 
         init(_ home: Home, _ scene: Scene, _ around: Around) {
             room = home.mine && home.keptOn == nil ? "" : "\(home.owner.handle) \(home.keptOn ?? "")"
-            (self.scene, self.around, sky) = (scene, around, home.sky)
+            (self.scene, self.around, sky, post) = (scene, around, home.sky, home.own?.doors?.whatsOn == true)
         }
 
         /// The same room on the same floor of the same building. Only the sun or the moon has gone on a little, and
@@ -150,7 +135,7 @@ extension Room {
 
     /// The building round a room, painted. Where each sheet goes is in cells from the room's back corner.
     struct Surround {
-        /// Friends' floors under the room, the nearest last: a warm window's light reaches a little over the edge of its storey.
+        /// Friends at their windows, on the floors under the room.
         let floors: [Sheet]
         /// Over a friend's room: what stands behind the viewer's own, that room, and the walls in front of it.
         let above: [Sheet]
@@ -172,10 +157,6 @@ extension Room {
 /// The hall and its block (`World.swift`): inside `Room` that name is the room's own.
 typealias Hallway = World
 
-private extension Rgb {
-    var hex: UInt32 { UInt32(r) << 16 | UInt32(g) << 8 | UInt32(b) }
-}
-
 private extension Room.Cells {
     /// The same in poorer light.
     func dimmed(_ by: Double) -> Room.Cells {
@@ -188,9 +169,10 @@ private extension Room.Sheet {
     mutating func lift(_ cells: Double) { from.y -= cells }
 
     /// A drawing in the plane of a wall, a cell of it to a cell of the room.
-    mutating func lay(_ cells: Room.Cells, on plane: Room.Plane, x: Double, y: Double, opacity: Double = 1) {
+    mutating func lay(_ cells: Room.Cells, on plane: Room.Plane, x: Double, y: Double, opacity: Double = 1, within: Room.Area? = nil) {
         let inks = cells.palette.map { Room.Ink($0, opacity) }
         lay(plane, x: x, y: y, w: Double(cells.w), h: Double(cells.h)) { u, v in
+            if let within, u < within.x || v < within.y || u >= within.x + within.w || v >= within.y + within.h { return .none }
             let mark = cells.at[min(cells.h - 1, Int(v - y)) * cells.w + min(cells.w - 1, Int(u - x))]
             return mark == Room.Cells.clear ? .none : inks[Int(mark)]
         }

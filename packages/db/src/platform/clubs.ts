@@ -190,8 +190,9 @@ export function clubs(db: Db) {
   const counts = async (userId: string, firstDay: string): Promise<boolean> => (await db.hallCount.count({ where: { userId, firstDay } })) > 0;
 
   /** Everyone who chose to count, with their hall as it is now and the tickets they earned between two times. */
+  // The looks of a house are one place in the race (`placeOf` in @quad/core).
   const racers = (i: { tenantId: string; firstDay: string; from: Date; to: Date; kinds: readonly string[] }): Prisma.Sql => Prisma.sql`
-    SELECT h.user_id, u.hall, coalesce((SELECT sum(l.delta) FROM ledger_entries l WHERE l.user_id = h.user_id AND l.kind = ANY(${[...i.kinds]}) AND l.delta > 0 AND l.created_at >= ${i.from} AND l.created_at < ${i.to}), 0)::int AS tickets
+    SELECT h.user_id, CASE WHEN u.hall LIKE 'house-%' THEN 'house' ELSE u.hall END AS hall, coalesce((SELECT sum(l.delta) FROM ledger_entries l WHERE l.user_id = h.user_id AND l.kind = ANY(${[...i.kinds]}) AND l.delta > 0 AND l.created_at >= ${i.from} AND l.created_at < ${i.to}), 0)::int AS tickets
     FROM hall_counts h JOIN "User" u ON u.id = h.user_id AND u.hall IS NOT NULL AND u.hall <> 'none'
     JOIN "Membership" m ON m."tenantId" = h.tenant_id AND m."userId" = h.user_id AND m.status = 'active'
     WHERE h.tenant_id = ${i.tenantId} AND h.first_day = ${i.firstDay} AND ${realPlayer('h.user_id')}`;

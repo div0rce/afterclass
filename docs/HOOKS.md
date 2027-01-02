@@ -31,13 +31,25 @@ The first word of a name says what picks it: `next` is the homepage card (the br
 | `fixed.streak` | Counts days played in a row, with freezes to protect it | No | Yes | Same as anyone | Pass it by |
 | `fixed.daily` | One game a day that ends at midnight, and a push when it settles | No | No | Same as anyone | Settings, or the link in it |
 | `fixed.rival` | Tells you somebody passed you | No | Yes | Same as anyone | Settings, or the link in it |
+| `fixed.chase` | After a round of Deadline, how many points behind the next player of today you are | No | Yes | Same as anyone | Pass it by |
+| `fixed.night` | One thing wrong at the desk in Deadline each night, the same for the whole campus, and what is wrong tomorrow | No | No | Same as anyone | Pass it by |
+| `fixed.nights` | Which of Deadline’s five nights you have handed one in on this month | No | Yes | Same as anyone | Pass it by |
 | `fixed.crew` | A crew’s weekly challenge | No | No | Same as anyone | Pass it by |
+| `fixed.gear` | Upgrades for a solo game, earned by playing it and never sold | No | Yes | Same as anyone | Pass it by |
+| `fixed.today` | One run a day of a solo game, the same for the whole campus | No | No | Same as anyone | Pass it by |
 | `fixed.invite` | Tickets for a friend who joins and plays | No | No | Same as anyone | Pass it by |
 | `fixed.drop` | A limited item to scan at a place, with the stock that is left | No | No | Same as anyone | Pass it by |
+| `fixed.ladder` | Fat Sandwich’s cooks: beat one to meet the next, and start over each month | No | Yes | Same as anyone | Pass it by |
+| `fixed.special` | Fat Sandwich’s special: one rule that is different each day, for everybody | No | No | Same as anyone | Pass it by |
 | `fixed.text` | A text, only to a player who asked for texts | No | Yes | Same as anyone | Settings, or the link in it |
 | `fixed.release` | An email when a new game is out | No | No | Same as anyone | Settings, or the link in it |
 | `fixed.school` | One email when a school somebody asked for opens | No | No | Same as anyone | Settings, or the link in it |
+| `fixed.rematch` | Squirrels: the same two again, best of three, for twenty seconds after a match | No | Yes | Same as anyone | Pass it by |
+| `fixed.twist` | Squirrels: one rule is different each day, the same for everyone | No | No | Same as anyone | Pass it by |
+| `fixed.cards` | Squirrels: four more cards to choose from, each after a number of finished matches, won or lost | No | Yes | Same as anyone | Pass it by |
+| `fixed.season` | Squirrels: a rank that is climbed again each month, with a badge for a lobby reached | No | Yes | Same as anyone | Pass it by |
 | `fixed.plus` | Afterclass+, which renews until it is cancelled, and a notice when a card fails | Yes | No | Same as anyone | Cancel |
+| `fixed.camp` | One bell line when the other player in your camp has taken their turn and the night fell, never two unread | No | Yes | Same as anyone | Pass it by |
 | `fixed.store` | The starter pack, the season pass and limited items | Yes | No | Same as anyone | Pass it by |
 | `fixed.sponsor` | A shop’s card in the feed or line on a page, drawn by the shares it bought | A shop paid, and it says so | No | Same as anyone | Pass it by |
 
@@ -69,4 +81,4 @@ Write its entry first. If a ban catches it, it is not built: changing a ban take
 
 ## Document Control
 
-- **Path:** `docs/HOOKS.md` · **Owner:** product owner · **Linked:** ADR-0015, ADR-0023, ADR-0045, ADR-0046, ADR-0039, ADR-0044, `NON_GOALS.md`
+- **Path:** `docs/HOOKS.md` · **Owner:** product owner · **Linked:** ADR-0015, ADR-0023, ADR-0045, ADR-0046, ADR-0039, ADR-0044, ADR-0060, `NON_GOALS.md`

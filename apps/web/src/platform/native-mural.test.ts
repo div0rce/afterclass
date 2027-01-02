@@ -1,12 +1,17 @@
-// The iPhone app paints Quad's living mural itself (docs/IOS.md §1i), from its own copy of the art and of the
-// raids (apps/ios/Afterclass/Rules/MuralArt.swift and Mural.swift). The boards below are painted by the site's code;
-// CI paints each one in Swift and compares every pixel (apps/ios/Checks/main.swift). After changing the mural,
+// The iPhone app fights Quad's war itself (docs/IOS.md §1i), from its own copy of the drawings and of the rules
+// (apps/ios/Afterclass/Rules/MuralArt.swift and Mural.swift). The boards below are painted by the site's code;
+// CI paints each one in Swift and compares every pixel (apps/ios/Checks/main.swift). After changing the war,
 // bring those two files in line and run `npx vitest run src/platform/native-mural.test.ts -u` in apps/web.
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { gameplay } from '@quad/core';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ARTS, flag, type Sprite } from '../components/campus-art';
-import { createMural, HEIGHT, seeded, WIDTH } from '../components/campus-territories';
+import { ARTS, PALETTE } from '../components/campus-art';
+import { WarNote } from '../components/pixel-timelapse';
+import { realWar } from '../components/war-replay';
+import { COOLDOWN_MS, createMural, HEIGHT, HISTORY, PAINTERS, seeded, SPEED, WIDTH } from '../components/campus-territories';
 
 const file = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
@@ -18,41 +23,62 @@ function print(rows: readonly ArrayLike<number>[]): number {
   }
   return h;
 }
-const pad = (s: Sprite): readonly ArrayLike<number>[] => [[s.w, s.h], s.px];
 
 const SEEDS = Array.from({ length: 24 }, (_, i) => i * 7919 + 3);
-/** How long each moving board is painted, in thousandths of a second: under way, and well into its raids. */
-const MOMENTS = [14_000, 60_000];
+
+/** The war as a board opens, and a minute on, by the frames of a phone. */
+const wars = [3, 14, 2026].map((seed) => {
+  const mural = createMural(seeded(seed));
+  mural.play(HISTORY);
+  const opens = print([mural.pixels]);
+  for (let t = 0; t < 1800; t++) mural.step(33);
+  return { seed, opens, turn: mural.turn, raids: mural.raids, print: print([mural.pixels]), sides: mural.onBoard() };
+});
+
+/** A campus's own board, as the API would send it: played at a few moments, over the hold and past it. */
+const replay: gameplay.WarReplay = {
+  width: 9,
+  height: 6,
+  colors: [gameplay.WAR_BLANK, '#ff8000', '#0a28c8', '#12a150'],
+  board: Array.from({ length: 54 }, (_, i) => (i * 5) % 4),
+  placements: Array.from({ length: 1200 }, (_, n) => [(n * 31) % 54, 1 + ((n + Math.floor(n / 54)) % 3)]).flat(),
+};
+const real = realWar(replay);
+const campus = {
+  war: replay,
+  note: renderToStaticMarkup(createElement(WarNote, { count: real.count })).replace(/<[^>]+>/g, ''),
+  moments: [0, 33, 9_999, 29_990, 30_000, 33_999, 34_000, 41_234].map((ms) => { real.show(ms); return { ms, print: print([real.pixels]) }; }),
+  finished: (real.finish(), print([real.pixels])),
+};
 
 const boards = {
   width: WIDTH,
   height: HEIGHT,
-  arts: ARTS.map((art) => ({ name: art.name, print: print(SEEDS.flatMap((seed) => pad(art.make(seeded(seed))))) })),
-  flags: SEEDS.map((seed) => ({ seed, print: print([flag(64, 41, seeded(seed))]) })),
-  finished: [1, 7, 14, 2026].map((seed) => ({ seed, print: print([createMural(seeded(seed), true).pixels]) })),
-  moving: [3, 14, 2026].flatMap((seed) => MOMENTS.map((ms) => {
-    const mural = createMural(seeded(seed));
-    for (let t = 0; t < ms; t += 100) mural.step(100);
-    return { seed, ms, raids: mural.raids, print: print([mural.pixels]) };
-  })),
+  cooldownMs: COOLDOWN_MS,
+  painters: PAINTERS,
+  speed: SPEED,
+  history: HISTORY,
+  palette: [...PALETTE],
+  arts: ARTS.map((art) => ({ name: art.name, print: print(SEEDS.flatMap((seed) => { const s = art.make(seeded(seed)); return [[s.w, s.h], s.px]; })) })),
+  wars,
+  campus,
 };
 
-describe('the mural in the iPhone app', () => {
+describe('the war in the iPhone app', () => {
   it('is held to the boards the site paints', async () => {
     expect(new Set(boards.arts.map((art) => art.print)).size).toBe(ARTS.length);
     // A board nobody raids would prove only half of it.
-    expect(Math.min(...boards.moving.filter((board) => board.ms === 60_000).map((board) => board.raids))).toBeGreaterThan(5);
-    const text = `{\n${Object.entries(boards).map(([key, part]) => `${JSON.stringify(key)}:${Array.isArray(part) ? `[\n${part.map((p) => JSON.stringify(p)).join(',\n')}\n]` : part}`).join(',\n')}\n}\n`;
+    expect(Math.min(...wars.map((war) => war.raids))).toBeGreaterThan(40);
+    const row = (part: unknown) => JSON.stringify(part);
+    const text = `{\n${Object.entries(boards).map(([key, part]) => `${row(key)}:${Array.isArray(part) && typeof part[0] === 'object' ? `[\n${part.map(row).join(',\n')}\n]` : row(part)}`).join(',\n')}\n}\n`;
     await expect(text).toMatchFileSnapshot('../../../ios/Checks/mural.json');
   });
 
-  it('opens as it does on the site: under way, or one finished board for less motion', () => {
-    const swift = file('../../../ios/Afterclass/Rules/Mural.swift');
+  it('opens as it does on the site: a war of its own, or the one board for less motion', () => {
     const still = /const STILL = (\d+);/.exec(file('../components/pixel-timelapse.tsx'))?.[1];
     expect(still).toBeDefined();
-    expect(swift).toContain(`Mural(seeded(${still}), settled: true)`);
-    const head = /const HEAD_START_MS = ([\d_]+);/.exec(file('./landing.tsx'))?.[1]?.replaceAll('_', '');
-    expect(head).toBeDefined();
-    expect(swift).toContain(`for _ in 0 ..< ${Number(head) / 100} { mural.step(100) }`);
+    const swift = file('../../../ios/Afterclass/Rules/Mural.swift');
+    expect(swift).toContain(`seeded(still ? ${still} : UInt32.random(in: 0 ... .max))`);
+    expect(swift).toContain('mural.play(history)');
   });
 });

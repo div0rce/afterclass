@@ -146,6 +146,11 @@ struct HallLook: Decodable, Equatable, Sendable {
         let ground: String?
         let main: String?
         let top: String?
+        /// A roof of its own, for a building that is not the hall.
+        let cap: HallLook.Roof?
+
+        /// The same wing with nothing left of it: it keeps its place in the list, which the features count by.
+        var gone: Wing { Wing(x0: x0, y0: y0, x1: x0, y1: y0, rise: rise, floors: floors, roof: roof, ground: ground, main: main, top: top, cap: cap) }
     }
 
     struct Roof: Decodable, Equatable, Sendable {
@@ -176,6 +181,8 @@ struct HallLook: Decodable, Equatable, Sendable {
         let z: Stand?
         /// Once for each storey from this one up.
         let each: Int?
+        /// With `each`: up to this storey, for a building that is not as tall as the hall.
+        let to: Int?
         let color: Rgb
     }
 
@@ -192,6 +199,8 @@ struct HallLook: Decodable, Equatable, Sendable {
         let z: Int
         let kind: Kind
         let color: Rgb
+
+        func moved(by wings: Int) -> Feature { Feature(wing: wing + wings, face: face, at: at, w: w, h: h, z: z, kind: kind, color: color) }
     }
 
     enum Ground: String, Lenient, Sendable {
@@ -273,6 +282,37 @@ struct HallLook: Decodable, Equatable, Sendable {
         /// `[x, y, radius]`.
         let shrubs: [[Double]]?
         let far: Far
+        /// A lane a bus comes along, and where on it the bus stops.
+        let bus: Bus?
+        /// Walks people go along.
+        let folk: [Lane]?
+    }
+
+    /// A line over the ground: `x` runs along x at a fixed y, `y` the other way.
+    struct Lane: Decodable, Equatable, Sendable {
+        let run: Run
+        let at: Double
+        let from: Double
+        let to: Double
+    }
+
+    struct Bus: Decodable, Equatable, Sendable {
+        let run: Run
+        let at: Double
+        let from: Double
+        let to: Double
+        let stop: Double
+
+        var lane: Lane { Lane(run: run, at: at, from: from, to: to) }
+    }
+
+    /// The block a hall stands on: buildings nobody here lives in, each wing with its own floors, skins and roof.
+    struct Around: Decodable, Equatable, Sendable {
+        let skins: [String: Skin]
+        let wings: [Wing]
+        /// `wing` counts within `wings` here.
+        let features: [Feature]?
+        let blocks: [Block]?
     }
 
     let floors: Int
@@ -285,6 +325,8 @@ struct HallLook: Decodable, Equatable, Sendable {
     let blocks: [Block]?
     let features: [Feature]?
     let lot: Lot
+    /// The buildings next to it and over the road.
+    let around: Around?
 
     /// The skin of one storey of a wing that is `floors` storeys high.
     func skin(_ wing: Wing, storey: Int, floors: Int) -> Skin? {
@@ -300,4 +342,30 @@ struct HallLook: Decodable, Equatable, Sendable {
 
     /// The wing the room is cut into: the one whose near corner is the building's.
     var near: Int { wings.firstIndex { $0.x1 == 0 && $0.y1 == 0 } ?? 0 }
+}
+
+extension HallLook {
+    /// The hall without its block: all a small picture of it needs.
+    var alone: HallLook {
+        around == nil ? self : HallLook(floors: floors, skins: skins, ground: ground, main: main, top: top, wings: wings, roof: roof, blocks: blocks, features: features, lot: lot, around: nil)
+    }
+
+    /// The hall and its block as one building plan, for drawing: the hall's own wings come first and keep their
+    /// numbers. A building whose foot would be past `far` has no ground to stand on, so it is left out, with what
+    /// is on its roof.
+    func standing(past far: Double) -> HallLook {
+        guard let around else { return self }
+        func near(_ w: Wing) -> Bool { Double(w.x0 + w.y1) > far && Double(w.x1 + w.y0) > far }
+        let gone = around.wings.filter { !near($0) }
+        let blocks = (around.blocks ?? []).filter { b in
+            !gone.contains { w in b.x + b.w > Double(w.x0 - 40) && b.x < Double(w.x1 + 40) && b.y + b.d > Double(w.y0 - 40) && b.y < Double(w.y1 + 40) }
+        }
+        return HallLook(
+            floors: floors, skins: around.skins.merging(skins) { $1 }, ground: ground, main: main, top: top,
+            wings: wings + around.wings.map { near($0) ? $0 : $0.gone }, roof: roof,
+            blocks: (self.blocks ?? []) + blocks,
+            features: (features ?? []) + (around.features ?? []).map { $0.moved(by: wings.count) },
+            lot: lot, around: nil
+        )
+    }
 }

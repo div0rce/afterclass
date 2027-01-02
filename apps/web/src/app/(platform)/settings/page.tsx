@@ -208,8 +208,8 @@ function Messages({ player }: { readonly player: Player }): ReactElement {
 
 /** The feed's own switches (docs/FEED.md §4, §7.2): who is named, what the mix learns from, and a clean start. */
 /**
- * Graduation year, the age answer and the Instagram handle (docs/PROFILES.md "Details"). The handle
- * field is there only for an account that says 18 or older; the server decides the same again.
+ * Graduation year, the Instagram handle, and the age answer of an account that said it is under 18 (docs/PROFILES.md "Details"). The handle
+ * field is there only for an account that is 18 or older; the server decides the same again.
  */
 function About({ player }: { readonly player: Player }): ReactElement {
   const { saved, busy, save } = useSave();
@@ -233,19 +233,21 @@ function About({ player }: { readonly player: Player }): ReactElement {
             ))}
           </select>
         </label>
-        <Choice
-          legend="Are you 18 or older?"
-          name="adult"
-          value={details.age ?? ''}
-          onChange={(age) => {
-            if (age === 'minor') setInstagram('');
-            void save({ adult: age === 'adult' });
-          }}
-          options={[
-            { value: 'adult', label: '18 or older', detail: 'You can add an Instagram handle below.' },
-            { value: 'minor', label: 'Under 18', detail: 'You are still counted and ranked. No feed card names you.' },
-          ]}
-        />
+        {/* Afterclass is 18 and over (ADR-0059), so only an account that said otherwise still has an answer to change. */}
+        {details.age === 'minor' ? (
+          <Choice
+            legend="Are you 18 or older?"
+            name="adult"
+            value={details.age ?? ''}
+            onChange={(age) => {
+              void save({ adult: age === 'adult' });
+            }}
+            options={[
+              { value: 'adult', label: '18 or older', detail: 'You can add an Instagram handle below.' },
+              { value: 'minor', label: 'Under 18', detail: 'You are still counted and ranked. No feed card names you.' },
+            ]}
+          />
+        ) : null}
         {adult ? (
           <form
             className="ac-form"

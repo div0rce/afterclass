@@ -4,7 +4,7 @@ import SwiftUI
 
 struct PassingState: Decodable {
     let on: Bool
-    /// "age": the player has not said they are 18 or older.
+    /// "age": the player does not count as 18 or older.
     let needs: String?
 }
 

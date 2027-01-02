@@ -1,9 +1,9 @@
-// What a player tells us at first run (graduation year, 18 or older, an optional Instagram handle),
+// What a player tells us at first run (graduation year, the 18 and over line, an optional Instagram handle),
 // what follows from it (an under-18 player is counted and never named on the feed; a handle is for
 // adults and signed-in readers only), the week on the campus clock, and the staff hit bar.
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { platform, type feed } from '@quad/core';
-import { TENANT_ID, call, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
+import { GAME_HOST, TENANT_ID, call, makeWorld, place, platformRepo, prisma, promote, reset, seedWorld, signIn, useGameHost, type Player, type World } from './harness.js';
 
 useGameHost();
 
@@ -37,9 +37,9 @@ const details = async (p: Player) => (await call<Account>(world, p, 'GET', '/api
 const complete = (p: Player) => call<platform.CompleteOnboardingResponse>(world, p, 'POST', '/api/v1/account/onboarding/complete', {});
 const profile = (reader: Player | null, handle: string) => call<platform.PlayerProfile>(world, reader, 'GET', `/api/v1/players/${handle}`);
 
-describe('graduation year and the age answer', () => {
-  it('are asked at first run: it cannot finish until both are answered', async () => {
-    expect(await details(ana)).toEqual({ graduationYear: null, age: null, instagram: null });
+describe('graduation year and the 18 and over line', () => {
+  it('are both behind a player before first run can finish', async () => {
+    expect(await details(ana)).toEqual({ graduationYear: null, age: null, ageLine: false, instagram: null });
     const offer = await call<platform.OnboardingResponse>(world, ana, 'GET', '/api/v1/account/onboarding');
     expect(offer.body.years).toEqual([2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034]);
 
@@ -47,14 +47,20 @@ describe('graduation year and the age answer', () => {
     expect([early.status, (early.body as unknown as { error: { details: unknown } }).error.details]).toEqual([409, { reason: 'details_required' }]);
     expect((await patch(ana, { graduationYear: 2029 })).status).toBe(200);
     expect((await complete(ana)).status).toBe(409); // the year alone is not enough
-    expect((await patch(ana, { adult: true })).body.details).toEqual({ graduationYear: 2029, age: 'adult', instagram: null });
+    expect((await patch(ana, { ageLine: true })).body.details).toEqual({ graduationYear: 2029, age: 'adult', ageLine: true, instagram: null });
     expect((await complete(ana)).body).toMatchObject({ onboarded: true, granted: 150 });
   });
 
-  it('takes only a year on the list and a true or false', async () => {
+  it('lets an app from before the line finish with the answer it still asks for', async () => {
+    expect((await patch(ana, { graduationYear: 2029, adult: true })).body.details).toMatchObject({ age: 'adult', ageLine: false });
+    expect((await complete(ana)).status).toBe(200);
+  });
+
+  it('takes only a year on the list, a true or false, and a line that was passed', async () => {
+    for (const bad of [false, 'yes', 1, null]) expect((await patch(ana, { ageLine: bad })).status, String(bad)).toBe(422);
     for (const bad of [2026, 2035, '2028', 2028.5, null]) expect((await patch(ana, { graduationYear: bad })).status, String(bad)).toBe(422);
     for (const bad of ['yes', 1, null]) expect((await patch(ana, { adult: bad })).status, String(bad)).toBe(422);
-    expect(await details(ana)).toEqual({ graduationYear: null, age: null, instagram: null });
+    expect(await details(ana)).toEqual({ graduationYear: null, age: null, ageLine: false, instagram: null });
   });
 
   it('lets an account that finished first run before the questions existed carry on', async () => {
@@ -63,8 +69,45 @@ describe('graduation year and the age answer', () => {
   });
 });
 
+describe('the 18 and over line (ADR-0059)', () => {
+  const session = async (p: Player) => (await call<{ onboarded: boolean; ageLine: boolean }>(world, p, 'GET', '/api/v1/session', undefined, { host: GAME_HOST })).body;
+  const age = (p: Player) => prisma.user.findUniqueOrThrow({ where: { id: p.userId }, select: { adultAttestedAt: true, ageLineAt: true, minorSaidAt: true } });
+
+  it('leaves an account that said it is under 18 under 18, and counts it as told', async () => {
+    await patch(ana, { adult: false });
+    const before = await age(ana);
+    expect((await patch(ana, { ageLine: true })).body.details).toMatchObject({ age: 'minor', ageLine: true });
+    expect(await age(ana)).toEqual({ ...before, ageLineAt: new Date(NOW) });
+    // Still none of what is for adults: no handle, no passing, no game for players of 18 or over.
+    expect((await patch(ana, { instagram: 'ana.paints' })).status).toBe(403);
+    expect(await platformRepo.passing.turnOn(ana.userId, new Date(NOW))).toBe(false);
+    expect((await call<{ shelf: unknown[] }>(world, ana, 'GET', '/api/v1/arcade/adults')).body.shelf).toEqual([]);
+    expect(await platformRepo.feed.hiddenAmong([ana.userId])).toEqual(new Set([ana.userId]));
+  });
+
+  it('lets everyone else into what is for adults, and says nothing to a shop', async () => {
+    expect((await session(ana)).ageLine).toBe(false);
+    await patch(ana, { ageLine: true });
+    expect((await session(ana)).ageLine).toBe(true);
+    expect((await patch(ana, { instagram: 'ana.paints' })).body.details).toMatchObject({ age: 'adult', instagram: 'ana.paints' });
+    expect(await platformRepo.passing.turnOn(ana.userId, new Date(NOW))).toBe(true);
+    // The box at checkout is the only thing an offer or a payment reads (ADR-0023): the line writes nothing there.
+    expect((await age(ana)).adultAttestedAt).toBeNull();
+    expect(await platformRepo.plus.age(ana.userId)).toBeNull();
+    expect(await platformRepo.plus.attestedAt(ana.userId)).toBeNull();
+    expect((await call(world, ana, 'POST', '/api/v1/plus/checkout', {})).status).not.toBe(200);
+  });
+
+  it('is undone by saying under 18 afterwards, and goes with a deleted account', async () => {
+    await patch(ana, { ageLine: true, instagram: null });
+    expect((await patch(ana, { adult: false })).body.details).toMatchObject({ age: 'minor', instagram: null });
+    await platformRepo.erasure.erase(ana.userId, new Date(NOW), []);
+    expect(await age(ana)).toEqual({ adultAttestedAt: null, ageLineAt: null, minorSaidAt: null });
+  });
+});
+
 describe('an Instagram handle', () => {
-  it('is off by default, and only an account that said 18 or older can add one', async () => {
+  it('is off by default, and only an account that is 18 or older can add one', async () => {
     const unasked = await patch(ana, { instagram: 'ana.paints' });
     expect([unasked.status, (unasked.body as unknown as { error: { details: unknown } }).error.details]).toEqual([403, { reason: 'adult_required' }]);
     await patch(ana, { adult: false });

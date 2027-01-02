@@ -43,7 +43,7 @@ struct Freeze: Decodable {
 struct Shop: View {
     private struct Answer: Decodable { let items: [ShopItem] }
 
-    /// What the address named: the freeze, for the streak card's way here.
+    /// What the address named: a thing, an aisle, or the freeze for the streak card's way here (`Store.asked`).
     var spot: String?
 
     @EnvironmentObject private var router: Router
@@ -70,6 +70,7 @@ struct Shop: View {
         GeometryReader { glass in
             VStack(spacing: 0) {
                 top
+                ShopRow(here: "shop").padding(.bottom, 8)
                 if let items, !items.isEmpty || freeze != nil {
                     let stock = Store.stock(items)
                     Aisles(aisles: stock.map(\.aisle), at: aisle ?? "window", go: go)
@@ -161,9 +162,8 @@ struct Shop: View {
                         .scrollIndicators(.hidden)
                         .refreshable { await load() }
                         .overlay(alignment: .bottom) {
-                            if here.aisle.key == "students", player != nil {
-                                Button("Player market") { router.open("/market") }.buttonStyle(ShopKey()).padding(.bottom, under + 16)
-                            }
+                            if here.aisle.key == "students" { more("Draw your own", "/workshop", under) }
+                            if here.aisle.key == Store.yours { more("Open your locker", "/locker", under) }
                         }
                         .frame(width: room.size.width, height: room.size.height)
                         .accessibilityHidden(here.aisle.key != aisle)
@@ -182,6 +182,11 @@ struct Shop: View {
         .onChange(of: stock.map(\.aisle.key)) { _, keys in
             if let here = aisle, !keys.contains(here) { aisle = "window" }
         }
+    }
+
+    /// The key at the foot of an aisle that leads on to another counter.
+    private func more(_ words: String, _ path: String, _ under: CGFloat) -> some View {
+        Button(words) { router.along(to: path) }.buttonStyle(ShopKey()).padding(.bottom, under + 16)
     }
 
     // MARK: What a tap does
@@ -232,19 +237,31 @@ struct Shop: View {
 
     /// Once, when the shelves first stand: up comes what the address named.
     private func arrive() {
-        guard !arrived, items != nil, player != nil else { return }
-        arrived = true
-        if spot == Store.freeze, freeze != nil { open(Store.freeze) }
+        guard !arrived, let items else { return }
+        if let asked = Store.asked(spot, items), asked.item != Store.freeze || freeze != nil {
+            arrived = true
+            if let item = asked.item { open(item) }
+            if asked.aisle != "window" { turn(to: asked.aisle, after: .milliseconds(100)) }
+        }
         #if DEBUG
+        guard player != nil else { return }
+        arrived = true
         switch Rehearsal.part {
         case nil: break
         case "freeze": open(Store.freeze)
-        case "tray", "sure": if let piece = items?.first(where: { $0.kind == "furniture" && $0.owned != true && ($0.price ?? 0) > 0 }) { open(piece.id) }
-        case "wear": if let banner = items?.first(where: { $0.kind == "banner" && $0.owned != true && ($0.price ?? 0) > 0 }) { open(banner.id) }
-        // A shelf's swipe is only there once the shelves are on the glass.
-        case let key: Task { try? await Task.sleep(for: .seconds(1)); aisle = key }
+        case "tray", "sure": if let piece = items.first(where: { $0.kind == "furniture" && $0.owned != true && ($0.price ?? 0) > 0 }) { open(piece.id) }
+        case "wear": if let banner = items.first(where: { $0.kind == "banner" && $0.owned != true && ($0.price ?? 0) > 0 }) { open(banner.id) }
+        case let key?: turn(to: key, after: .seconds(1))
         }
         #endif
+    }
+
+    /// A shelf's swipe is only there once the shelves are on the glass.
+    private func turn(to key: String, after wait: Duration) {
+        Task {
+            try? await Task.sleep(for: wait)
+            aisle = key
+        }
     }
 }
 

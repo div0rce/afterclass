@@ -178,12 +178,13 @@ export function plus(db: Db) {
   }
 
   /**
-   * What a player said of their age, or null. Only `adult` may be profiled or enrolled in an offers test, and
+   * What a player themselves said of their age, or null: going past the line that Afterclass is 18 and over is
+   * not enough here (ADR-0059). Only `adult` may be profiled or enrolled in an offers test, and
    * `minor` is offered nothing for sale. "Under 18" said in Settings wins over a box ticked at checkout (`ageOf`).
    */
   async function age(userId: string): Promise<'adult' | 'minor' | null> {
     const u = await db.user.findUnique({ where: { id: userId }, select: { adultAttestedAt: true, minorSaidAt: true } });
-    return u && ageOf(u);
+    return u && ageOf({ ...u, ageLineAt: null });
   }
 
   async function attestedAt(userId: string): Promise<Date | null> {

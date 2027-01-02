@@ -69,7 +69,9 @@ export const MOVES: Readonly<Record<string, Move>> = {
     ms: 900, ease: 'io', pivot: 'foot',
     keys: [{ t: 0 }, ...[0.17, 0.33, 0.5, 0.67, 0.83].map((t, i): Key => (i % 2 === 0 ? { t, go: [0, 10], grow: 1.03, tall: 0.95 } : { t })), { t: 1 }],
   },
+  'ac-d-nod': held({ go: [0, -16] }),
   'ac-h-mark': { ms: 520, ease: 'o', keys: [{ t: 0, drawn: 0 }, { t: 1 }] },
+  'ac-y-next': held({ go: [0, 22] }),
   'ac-v-half': held({ go: [-12, -2] }),
   'ac-s-link': { ms: 520, ease: 'o', pivot: 'middle', keys: [{ t: 0 }, { t: 0.4, grow: 1.1 }, { t: 1 }] },
   // The germ turns about its own drawing's corner, which its group puts in the middle of it.

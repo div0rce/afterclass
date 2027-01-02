@@ -13,6 +13,10 @@ export interface DuelStanding {
   readonly streak: number;
   /** Results in a row against the computer: 3 is three wins, -2 is two losses. */
   readonly computerStreak: number;
+  /** The month the rating belongs to (`2027-02`), its best rating, and the best of the month played before it. */
+  readonly season: string | null;
+  readonly peak: number;
+  readonly lastPeak: number | null;
 }
 
 export interface DuelFinished {
@@ -33,7 +37,7 @@ export interface DuelFinished {
   readonly standings: ReadonlyArray<DuelStanding & { readonly userId: string }>;
 }
 
-const STANDING = { rating: true, played: true, won: true, lost: true, streak: true, computerStreak: true } as const;
+const STANDING = { rating: true, played: true, won: true, lost: true, streak: true, computerStreak: true, season: true, peak: true, lastPeak: true } as const;
 const json = (value: unknown): Prisma.InputJsonValue => value as Prisma.InputJsonValue;
 
 export function duels(db: Db) {

@@ -54,6 +54,7 @@ export const PAGE_SURFACES = [
   { id: 'squirrels', route: '/squirrels' },
   { id: 'bus', route: '/bus' },
   { id: 'exam', route: '/exam' },
+  { id: 'sandwich', route: '/sandwich' },
   { id: 'ground', route: '/ground' },
   { id: 'deadline', route: '/deadline' },
   { id: 'valentine', route: '/valentine' },

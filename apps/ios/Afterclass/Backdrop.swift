@@ -16,6 +16,8 @@ struct Backdrop: UIViewRepresentable {
     let under: Int
     /// Storeys down from the room that friends live on: the room draws their windows.
     var homes: Set<Int> = []
+    /// The campus board stands by the bus stop.
+    var post = false
     let sky: Sky
     /// Where the room's back corner is in this space, and how many points an art cell takes.
     var corner: CGPoint
@@ -25,7 +27,7 @@ struct Backdrop: UIViewRepresentable {
     func makeUIView(context: Context) -> BackdropView { BackdropView() }
 
     func updateUIView(_ view: BackdropView, context: Context) {
-        view.show(look: look, depth: depth, under: under, homes: homes, sky: sky, still: still)
+        view.show(look: look, depth: depth, under: under, homes: homes, post: post, sky: sky, still: still)
         view.place(corner: corner, scale: scale)
     }
 }
@@ -42,7 +44,8 @@ final class BackdropView: UIView {
     private let heavens = Heavens()
     private let base = CALayer()
     private let ground = Ground()
-    private var shown: (scene: World.Scene, sky: Sky, still: Bool)?
+    private let life = BlockLife()
+    private var shown: (scene: World.Scene, post: Bool, sky: Sky, still: Bool)?
     private var corner = CGPoint.zero
     private var scale: CGFloat = 1
     private var glide: Glide?
@@ -52,24 +55,25 @@ final class BackdropView: UIView {
         isUserInteractionEnabled = false
         accessibilityElementsHidden = true
         clipsToBounds = true
-        [heavens.layer, base, ground.layer].forEach(layer.addSublayer)
+        [heavens.layer, base, ground.layer, life.layer].forEach(layer.addSublayer)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    func show(look: HallLook?, depth: Int, under: Int, homes: Set<Int> = [], sky: Sky, still asked: Bool? = nil) {
+    func show(look: HallLook?, depth: Int, under: Int, homes: Set<Int> = [], post: Bool = false, sky: Sky, still asked: Bool? = nil) {
         let still = asked ?? UIAccessibility.isReduceMotionEnabled
         let scene = World.Scene(
             look: look ?? SkyArt.kept.plain, depth: depth, under: under, homes: homes,
             season: sky.season, light: sky.light, weather: sky.air, white: sky.snowy
         )
-        if let shown, shown.scene == scene, shown.sky == sky, shown.still == still { return }
-        shown = (scene, sky, still)
+        if let shown, shown.scene == scene, shown.post == post, shown.sky == sky, shown.still == still { return }
+        shown = (scene, post, sky, still)
         quietly {
             // Ground that is not drawn yet is plain ground, not a hole.
             base.backgroundColor = UIColor(Color(hex: World.ground(sky.season, sky.light, sky.air, white: sky.snowy))).cgColor
             heavens.show(sky, still: still)
+            life.show(scene, post: post, still: still)
         }
         setNeedsLayout()
     }
@@ -103,7 +107,7 @@ final class BackdropView: UIView {
         heavens.place(over: Far(seen), middle: CGPoint(x: corner.x, y: level), scale: scale)
         // Wide enough to glide under the glass without showing its ends.
         base.frame = CGRect(x: -bounds.width, y: level, width: bounds.width * 3, height: max(0, bounds.height - level) + bounds.height * 2)
-        ground.layer.setAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: corner.x, ty: corner.y))
+        for part in [ground.layer, life.layer] { part.setAffineTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: corner.x, ty: corner.y)) }
         CATransaction.commit()
         ground.want(shown.scene, seen.squares)
     }

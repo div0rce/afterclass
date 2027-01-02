@@ -197,7 +197,7 @@ export function GuildFields({ draft, onChange, full, level = 1 }: { readonly dra
           <EmblemPicker value={draft.emblem} onChange={(emblem) => onChange({ ...draft, emblem })} owned={locker.data?.items.emblem ?? []} level={level} />
           {full ? (
             <p className="ac-hint">
-              Emblems you buy in the <Link href="/shop">shop</Link> show up here.
+              Emblems you buy in the <Link href="/shop#crews">shop</Link> show up here.
             </p>
           ) : null}
         </>

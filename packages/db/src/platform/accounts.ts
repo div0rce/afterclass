@@ -3,6 +3,7 @@
 // the two booleans `phoneVerified` and consent flags. The phone number and the consent to
 // promotional texts are written in one place only, `texts.ts`.
 import { character, platform as contracts } from '@quad/core';
+import { Prisma } from '../generated/prisma/client.js';
 import type { Conn, Db } from './shared.js';
 import { isUniqueViolation, newReferralCode, placeholderHandle } from './shared.js';
 
@@ -25,6 +26,8 @@ export interface AccountRow {
   readonly graduationYear: number | null;
   /** What they last said about their age; null: never asked. */
   readonly age: 'adult' | 'minor' | null;
+  /** They have gone past the line that Afterclass is 18 and over (ADR-0059). */
+  readonly ageLine: boolean;
   readonly instagram: string | null;
   /** The profile look as stored: names from @quad/core's lists, or null. */
   readonly profileColor: string | null;
@@ -41,16 +44,23 @@ export interface AccountRow {
 const drawnLook = (look: string | null, handle: string): string => (character.isLook(look) ? look : character.called(handle));
 
 /**
- * What an account last said about its age. "Under 18" wins while it is set: a later checkout box
- * (docs/PAYMENTS.md §4) writes only `adultAttestedAt`, and does not undo it.
+ * How old an account is treated as. "Under 18" wins while it is set: neither going past the line that
+ * Afterclass is for adults (ADR-0059) nor a later checkout box (docs/PAYMENTS.md §4) undoes it.
  */
-export const ageOf = (u: { adultAttestedAt: Date | null; minorSaidAt: Date | null }): 'adult' | 'minor' | null =>
-  u.minorSaidAt ? 'minor' : u.adultAttestedAt ? 'adult' : null;
+export const ageOf = (u: { adultAttestedAt: Date | null; ageLineAt: Date | null; minorSaidAt: Date | null }): 'adult' | 'minor' | null =>
+  u.minorSaidAt ? 'minor' : u.adultAttestedAt || u.ageLineAt ? 'adult' : null;
+
+/** The same rule as `ageOf(u) === 'adult'`, for a query: accounts that may be in what is for adults. */
+export const ADULT = { minorSaidAt: null, OR: [{ adultAttestedAt: { not: null } }, { ageLineAt: { not: null } }] } satisfies Prisma.UserWhereInput;
+/** And as SQL, for the "User" row under `alias`, a name written in code. */
+export const adultSql = (alias: string): Prisma.Sql => Prisma.raw(`(${alias}."minorSaidAt" IS NULL AND (${alias}."adultAttestedAt" IS NOT NULL OR ${alias}."ageLineAt" IS NOT NULL))`);
 
 export interface AccountPatch {
   readonly graduationYear?: number;
   /** true: said 18 or older. false: said under 18, which also clears the Instagram handle. */
   readonly adult?: boolean;
+  /** They were shown that Afterclass is 18 and over and went on. An "under 18" they said before stands. */
+  readonly ageLine?: true;
   /** A cleaned handle, or null to remove it. The caller has checked the account may hold one. */
   readonly instagram?: string | null;
   /** A profile color or card cut by name, or null to take it off. The caller has checked the account may set one. */
@@ -126,7 +136,7 @@ export function accounts(db: Db) {
         phoneVerifiedAt: true, smsMarketingConsentAt: true, releaseEmailOptInAt: true,
         rivalEmailOffAt: true, rivalInboxOffAt: true, weeklyEmailOffAt: true, offersOffAt: true,
         profileVisibility: true, friendRequestPolicy: true, activityVisibility: true, referralCode: true,
-        graduationYear: true, adultAttestedAt: true, minorSaidAt: true, instagramHandle: true,
+        graduationYear: true, adultAttestedAt: true, ageLineAt: true, minorSaidAt: true, instagramHandle: true,
         profileColor: true, profileCard: true, look: true, hall: true,
       },
     });
@@ -148,6 +158,7 @@ export function accounts(db: Db) {
       referralCode: u.referralCode,
       graduationYear: u.graduationYear,
       age: ageOf(u),
+      ageLine: u.ageLineAt !== null,
       instagram: u.instagramHandle,
       profileColor: u.profileColor,
       profileCard: u.profileCard,
@@ -173,6 +184,7 @@ export function accounts(db: Db) {
     // One answer stands at a time. Saying under 18 takes the Instagram handle down with it.
     if (patch.adult === true) Object.assign(data, { adultAttestedAt: now, minorSaidAt: null });
     if (patch.adult === false) Object.assign(data, { adultAttestedAt: null, minorSaidAt: now, instagramHandle: null });
+    if (patch.ageLine) data['ageLineAt'] = now;
     if (patch.profileVisibility !== undefined) data['profileVisibility'] = patch.profileVisibility;
     if (patch.friendRequestPolicy !== undefined) data['friendRequestPolicy'] = patch.friendRequestPolicy;
     if (patch.activityVisibility !== undefined) data['activityVisibility'] = patch.activityVisibility;
@@ -190,7 +202,7 @@ export function accounts(db: Db) {
       const guarded = typeof patch.instagram === 'string' && patch.adult === undefined;
       // `status`: a request that was already running when the account was deleted writes nothing
       // (erase holds the row's lock, so this statement waits and then sees `deleted`).
-      const done = await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' }, ...(guarded ? { adultAttestedAt: { not: null }, minorSaidAt: null } : {}) }, data });
+      const done = await db.user.updateMany({ where: { id: userId, status: { not: 'deleted' }, ...(guarded ? ADULT : {}) }, data });
       if (guarded && done.count === 0) return { kind: 'adult_required' };
       return { kind: 'ok' };
     } catch (e) {

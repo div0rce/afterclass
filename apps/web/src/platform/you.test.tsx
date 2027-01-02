@@ -12,9 +12,15 @@ vi.mock('./player', () => ({
   PlayerProvider: ({ children }: { children: unknown }) => children,
 }));
 
+vi.mock('./api', async (original) => ({
+  ...(await original<object>()),
+  useApi: (path: string | null) => ({ data: path?.startsWith('/api/v1/players/') ? { card: player?.card, relation: 'self', limited: false, friends: 0, games: [] } : undefined, error: null, status: 200, loading: false, reload: () => Promise.resolve() }),
+}));
+
 const { default: YouPage } = await import('@/app/(platform)/you/page');
 const { BarEnd, TabBar } = await import('./shell');
 const { ROOMS } = await import('./rooms');
+const { ROOM_DOORS } = await import('./room-doors');
 
 const ada = (role: string): Player => ({ role, tickets: 120, unread: 0, card: { handle: 'ada', displayName: 'Ada' } }) as unknown as Player;
 
@@ -30,34 +36,48 @@ beforeEach(() => {
 });
 
 describe('the You hub', () => {
-  it('shows a visitor every room and a way in, and nothing that needs an account', () => {
+  // Jan 2, 2027: an edit left open on your page was laid over the next account that signed in, and Save wrote it there.
+  it('starts over when another account signs in, so an edit not saved yet is never theirs', () => {
+    const page = (handle: string): string | null => {
+      player = { ...ada('participant'), card: { handle } } as unknown as Player;
+      return YouPage()?.key ?? null;
+    };
+    expect(page('ada')).toBe('ada');
+    expect(page('bo')).toBe('bo');
+  });
+
+  it('shows a visitor every door of the dorm and a way in, and nothing that needs an account', () => {
     const html = renderToStaticMarkup(<YouPage />);
-    for (const href of ['/shop', '/locker', '/friends', '/scores', '/achievements', '/invite', '/workshop', '/market', '/store', '/plus', '/wrapped', '/guilds', '/events', '/schools', '/ambassadors']) expect(html).toContain(`href="${href}"`);
-    // The games and hunts no tab holds are reachable from here too.
-    for (const href of ['/daily', '/rps', '/drops', '/hunt']) expect(html).toContain(`href="${href}"`);
-    expect(html).toContain('href="/signin"');
+    for (const door of ROOM_DOORS.filter((d) => !d.needs)) expect(html, door.id).toContain(`href="${door.href}"`);
+    for (const href of ['/schools', '/ambassadors', '/signin']) expect(html).toContain(`href="${href}"`);
     expect(html).not.toContain('Sign out');
     expect(html).not.toContain('href="/admin"');
   });
 
-  it('is doors with names and no captions or section headings', () => {
+  it('is a player\'s own card and not a wall of doors', () => {
     player = ada('participant');
     const html = renderToStaticMarkup(<YouPage />);
-    for (const gone of ['Yours', 'Around campus', 'Spend your tickets', 'The boards of every game', 'Sign in to open', 'View profile']) expect(html).not.toContain(gone);
-    expect(html.split('<h2').length - 1).toBeLessThanOrEqual(1);
-    expect(html.split('<a class="ac-way').length - 1).toBe(17);
+    expect(html).toContain('<article class="pc"');
+    expect(html).toContain('href="/room"');
+    for (const door of ['/shop', '/scores', '/guilds', '/workshop', '/wrapped']) expect(html, door).not.toContain(`href="${door}"`);
   });
 
-  it('gives a player their profile, settings and sign-out, and staff their desk', () => {
+  it('gives a player settings and sign-out behind the gear, and staff their desk', () => {
     player = ada('participant');
     const html = renderToStaticMarkup(<YouPage />);
-    expect(html).toContain('href="/u/ada"');
     expect(html).toContain('href="/settings"');
     expect(html).toContain('Sign out');
     expect(html).not.toContain('href="/admin"');
 
     player = ada('moderator');
     expect(renderToStaticMarkup(<YouPage />)).toContain('href="/admin"');
+  });
+
+  it('says so while nobody has made the face yet', () => {
+    player = ada('participant');
+    expect(renderToStaticMarkup(<YouPage />)).toContain('Make it you');
+    player = { ...player, characterMade: true };
+    expect(renderToStaticMarkup(<YouPage />)).not.toContain('Make it you');
   });
 });
 
@@ -87,7 +107,7 @@ describe('the way to You', () => {
   it('carries the way back first in the tab bar on every page that is not a tab or You, and never on one that is', () => {
     player = ada('participant');
     const links = (): (string | undefined)[] => [...renderToStaticMarkup(<TabBar />).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-    for (const [path, up] of [['/shop', '/you'], ['/settings', '/you'], ['/daily', '/arcade'], ['/guilds/owls', '/guilds']] as const) {
+    for (const [path, up] of [['/shop', '/room'], ['/settings', '/you'], ['/daily', '/arcade'], ['/guilds/owls', '/guilds']] as const) {
       pathname = path;
       expect(links(), path).toEqual([up, '/feed', '/arcade', '/room']);
       expect(tab(renderToStaticMarkup(<TabBar />), up), path).toContain('aria-label="Back"');
@@ -100,7 +120,7 @@ describe('the way to You', () => {
 
   it('leaves the arcade lit in each of its games, so every door of the hub opens on a lit bar', () => {
     player = ada('participant');
-    for (const path of ['/daily', '/rps', '/rps/cup', '/hunt', '/bracket', '/valentine', '/squirrels', '/bus', '/exam', '/ground', '/list', '/deadline']) {
+    for (const path of ['/daily', '/rps', '/rps/cup', '/hunt', '/bracket', '/valentine', '/squirrels', '/bus', '/exam', '/sandwich', '/ground', '/list', '/deadline']) {
       pathname = path;
       // The back key of a game leads to the arcade too; the tab is the one after it.
       const tabs = renderToStaticMarkup(<TabBar />).replace(/<a class="ac-back".*?<\/a>/, '');

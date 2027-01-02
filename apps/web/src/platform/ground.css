@@ -131,8 +131,9 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   position: absolute;
   inset: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));
   color: var(--paper);
   pointer-events: none;
@@ -155,6 +156,12 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   box-shadow: var(--gr-drop);
 }
 
+/* Out in the clearing it is a key that asks first (QuitKey), and looks the same. */
+button.gr-back {
+  padding: 0;
+  cursor: pointer;
+}
+
 .gr-day {
   flex: none;
   font-size: var(--gr-l);
@@ -162,11 +169,21 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   white-space: nowrap;
 }
 
+.gr-goal {
+  flex-basis: 100%;
+  font-size: var(--gr-s);
+  font-weight: 800;
+  line-height: 1.1;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+
 .gr-who {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: calc(100% - 168px);
   min-height: 44px;
   margin-left: auto;
   padding: 0 8px;
@@ -290,6 +307,68 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   color: var(--ink);
 }
 
+/* The practice day: the coach's note stands in the trees over the clearing and the camp, clear of what is said and pressed
+   under it. In the morning there is nothing left to press but its own key, so it comes down to the thumb. */
+.gr[data-lesson='day'] .gr-stage {
+  --fp-top: calc(64px + env(safe-area-inset-top));
+  --fp-foot: auto;
+}
+
+/* What to walk to now. */
+.gr-aim {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+
+.gr-aim:not([data-on]) {
+  display: none;
+}
+
+.gr-aim i {
+  position: absolute;
+  bottom: 14px;
+  left: -13px;
+  width: 26px;
+  height: 22px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  animation: gr-aim 700ms steps(4) infinite alternate;
+}
+
+.gr-aim i::after {
+  content: '';
+  position: absolute;
+  inset: 3px 5px 6px;
+  background: var(--ticket);
+  clip-path: inherit;
+}
+
+@keyframes gr-aim {
+  to {
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gr-aim i {
+    animation: none;
+  }
+}
+
+/* What the note says already, and what was just seen. */
+.gr[data-lesson='day'] :is(.gr-night, .gr-delta, .gr-say small) {
+  display: none;
+}
+
+.gr[data-lesson='morning'] .gr-stage {
+  --fp-foot: calc(12px + env(safe-area-inset-bottom));
+}
+
+.gr[data-lesson='morning'] .gr-dock {
+  bottom: 124px;
+}
+
 .gr-stores {
   display: flex;
   flex-wrap: wrap;
@@ -350,8 +429,14 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   text-shadow: 2px 2px 0 var(--ink);
 }
 
-.gr-night[data-storm] {
-  color: #9dd1ff;
+.gr-night b {
+  margin-right: 4px;
+  padding: 2px 8px;
+  border: var(--gr-edge);
+  border-radius: 8px;
+  background: #ffc06a;
+  color: var(--ink);
+  text-shadow: none;
 }
 
 .gr-turn,
@@ -429,7 +514,7 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
 
 .gr-answers {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -506,6 +591,106 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   opacity: 0.6;
 }
 
+/* Where to gather: each key is a window onto the place. */
+.gr-places {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 12px;
+}
+
+.gr-place {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 0 12px;
+  border: var(--gr-edge);
+  border-radius: 14px;
+  background: #ffc06a;
+  color: inherit;
+  box-shadow: var(--gr-drop);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.gr-view {
+  position: relative;
+  height: 76px;
+  margin-bottom: 4px;
+  border-bottom: var(--gr-edge);
+  background: #2a5441;
+}
+
+.gr-view img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 80%;
+  image-rendering: pixelated;
+}
+
+.gr-view em {
+  position: absolute;
+  inset: 8px 8px auto auto;
+  padding: 2px 8px;
+  border: var(--gr-edge);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: var(--gr-s);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.gr-place > :is(b, small) {
+  padding: 0 12px;
+  font-size: var(--gr-m);
+  line-height: 1.2;
+}
+
+.gr-place > small {
+  font-size: var(--gr-s);
+  font-weight: 600;
+}
+
+.gr-place:active:not(:disabled) {
+  box-shadow: none;
+  transform: translate(3px, 3px);
+}
+
+.gr-place:disabled {
+  opacity: 0.6;
+}
+
+.gr-visitor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--gr-s);
+  font-weight: 800;
+}
+
+.gr-visitor button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: var(--gr-edge);
+  border-radius: 12px;
+  background: #b9e6b1;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.gr-visitor button:disabled {
+  background: none;
+  opacity: 0.6;
+}
+
 .gr-ask {
   display: flex;
   flex-wrap: wrap;
@@ -571,7 +756,7 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   font-variant-numeric: tabular-nums;
 }
 
-.gr :is(.gr-story ol, .gr-option, .gr-nothing, .gr-back, .gr-goods button, .gr-number button):focus-visible {
+.gr :is(.gr-story ol, .gr-option, .gr-place, .gr-visitor button, .gr-nothing, .gr-back, .gr-goods button, .gr-number button):focus-visible {
   outline: 3px solid #2f6bff;
   outline-offset: -3px;
 }
@@ -655,6 +840,13 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   font-weight: 800;
 }
 
+/* A short phone keeps its fires in view: the windows on the keys give up the room. */
+@media (max-height: 700px) {
+  .gr-view {
+    height: 48px;
+  }
+}
+
 @media (max-width: 359px) {
   .gr-who > :first-child {
     display: none;
@@ -663,6 +855,21 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
 
 /* A phone on its side: the dock stands at the right and the wood has the rest. */
 @media (max-height: 480px) and (orientation: landscape) {
+  /* The coach stands at the left, over the wood, where the plate is not. */
+  .gr .fp {
+    justify-items: start;
+    padding-left: calc(16px + env(safe-area-inset-left));
+  }
+
+  .gr[data-lesson='morning'] .gr-stage {
+    --fp-top: calc(64px + env(safe-area-inset-top));
+    --fp-foot: auto;
+  }
+
+  .gr[data-lesson='morning'] .gr-dock {
+    bottom: 0;
+  }
+
   .gr-dock {
     inset: auto 0 0 auto;
     width: min(56%, 400px);

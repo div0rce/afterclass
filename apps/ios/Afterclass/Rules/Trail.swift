@@ -35,8 +35,18 @@ extension [Page] {
             trail.removeSubrange(at...)
         } else {
             while trail.last?.passing == true { trail.removeLast() }
+            // From one counter of the shop on a page of the site to one drawn in Swift: the same walk along the same row.
+            if ShopCounter.stands(at: screen.path), let top = trail.last, top.web != nil, ShopCounter.stands(at: top.path) { trail.removeLast() }
         }
         return trail + [screen]
+    }
+
+    /// Along the row of the shop's counters: the next one stands where the last one stood, so the way back leads out of
+    /// the shop and not through every counter they looked at.
+    func along(to next: Page) -> [Page] {
+        var trail = self
+        while let top = trail.last, ShopCounter.stands(at: top.path) { trail.removeLast() }
+        return trail + [next]
     }
 
     /// The trail once the player backs out of signing in or setting up: what it was opened over. Nothing when neither is on top.

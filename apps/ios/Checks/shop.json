@@ -660,6 +660,127 @@
    "key": "Your locker"
   }
  ],
+ "asked": [
+  {
+   "spot": ""
+  },
+  {
+   "spot": "gone",
+   "aisle": "room",
+   "item": "gone"
+  },
+  {
+   "spot": "dear",
+   "aisle": "room",
+   "item": "dear"
+  },
+  {
+   "spot": "by%20a%20student",
+   "aisle": "students",
+   "item": "by a student"
+  },
+  {
+   "spot": "mine",
+   "aisle": "room",
+   "item": "mine"
+  },
+  {
+   "spot": "crews",
+   "aisle": "crews"
+  },
+  {
+   "spot": "yours",
+   "aisle": "yours"
+  },
+  {
+   "spot": "window",
+   "aisle": "window"
+  },
+  {
+   "spot": "titles",
+   "aisle": "titles"
+  },
+  {
+   "spot": "freezes",
+   "aisle": "window",
+   "item": "freezes"
+  },
+  {
+   "spot": "%E0%A4%A"
+  }
+ ],
+ "counters": [
+  {
+   "market": true,
+   "here": "shop",
+   "ids": [
+    "shelves",
+    "season",
+    "market",
+    "workshop",
+    "plus",
+    "yours"
+   ]
+  },
+  {
+   "market": true,
+   "here": "market",
+   "ids": [
+    "shelves",
+    "season",
+    "market",
+    "workshop",
+    "plus",
+    "yours"
+   ]
+  },
+  {
+   "market": true,
+   "here": "locker",
+   "ids": [
+    "shelves",
+    "season",
+    "market",
+    "workshop",
+    "plus",
+    "yours"
+   ]
+  },
+  {
+   "market": false,
+   "here": "shop",
+   "ids": [
+    "shelves",
+    "season",
+    "workshop",
+    "plus",
+    "yours"
+   ]
+  },
+  {
+   "market": false,
+   "here": "market",
+   "ids": [
+    "shelves",
+    "season",
+    "market",
+    "workshop",
+    "plus",
+    "yours"
+   ]
+  },
+  {
+   "market": false,
+   "here": "locker",
+   "ids": [
+    "shelves",
+    "season",
+    "workshop",
+    "plus",
+    "yours"
+   ]
+  }
+ ],
  "aisles": [
   {
    "key": "window",
@@ -740,6 +861,14 @@
    "key": "students",
    "items": [
     "by a student"
+   ]
+  },
+  {
+   "key": "yours",
+   "items": [
+    "mine",
+    "mine and gone",
+    "mine and earned"
    ]
   }
  ],

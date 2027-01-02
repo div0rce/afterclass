@@ -4,7 +4,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { art, platform } from '@quad/core';
-import { AISLES, Good, PIECE_CELL, Store, aisleOf, cellSize, closing, leaving, rankOf, shelved, snug, spoken, stock, tagOf } from './shopfront';
+import { AISLES, FREEZE, Good, PIECE_CELL, Store, aisleOf, askedFor, cellSize, closing, leaving, rankOf, shelved, snug, spoken, stock, tagOf } from './shopfront';
 import { BuyKeys, Picture, Short, placeOf, settled } from './shop-tray';
 import { KIND_LABEL } from './wardrobe';
 
@@ -30,6 +30,23 @@ describe('the aisles', () => {
     expect(aisles.map((a) => a.key)).toEqual(['window', 'room', 'paint', 'frames', 'students']);
     expect(aisles.filter((a) => a.key !== 'window').flatMap((a) => a.items.map((i) => i.id))).toEqual(['desk', 'tiles', 'neon', 'drawn']);
     expect(aisles[0]?.items.map((i) => i.id)).toEqual(['neon']);
+  });
+
+  it('end with what they own already, once they own something', () => {
+    const aisles = stock([thing('desk', { owned: true }), thing('neon', { kind: 'frame' })]);
+    expect(aisles.at(-1)).toMatchObject({ key: 'yours', items: [{ id: 'desk' }] });
+    // It still stands on its own shelf, marked.
+    expect(aisles.find((a) => a.key === 'room')?.items.map((i) => i.id)).toEqual(['desk']);
+    expect(stock([thing('neon')]).some((a) => a.key === 'yours')).toBe(false);
+  });
+
+  it('open on what a link asks for: a thing on its shelf, an aisle, or the freeze; and on nothing it does not know', () => {
+    const items = [thing('frame.neon', { kind: 'frame' }), thing('owls', { kind: 'emblem' }), thing('drawn by me', { shelves: ['community'] })];
+    expect(askedFor('#frame.neon', items)).toEqual({ aisle: 'frames', item: 'frame.neon' });
+    expect(askedFor('#drawn%20by%20me', items)).toEqual({ aisle: 'students', item: 'drawn by me' });
+    expect(askedFor('#crews', items)).toEqual({ aisle: 'crews' });
+    expect(askedFor(`#${FREEZE}`, items)).toEqual({ aisle: 'window', item: FREEZE });
+    for (const bad of ['', '#', '#gone', '#titles', '#%E0%A4%A']) expect(askedFor(bad, items), bad).toBeNull();
   });
 
   it('put what can be bought first, the cheapest nearest, then what is yours, sold out, and only earned', () => {

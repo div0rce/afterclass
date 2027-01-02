@@ -5,9 +5,10 @@
 import Foundation
 
 enum Setup {
-    /// A new account's steps, in order, after the opening and the sign-in that every first run begins with.
+    /// A new account's steps, in order, after the opening and the sign-in that every first run begins with. `line` is for
+    /// an account from before the 18 and over line: a new one went past it at the email, and says so with its class.
     enum Step: String, CaseIterable {
-        case name
+        case line, name
         case year = "class"
         case look, phone, room
 
@@ -24,20 +25,22 @@ enum Setup {
         return (6 ... 10).contains(rest.count) && rest.allSatisfy { (48 ... 57).contains($0) || (97 ... 102).contains($0) }
     }
 
-    static func unfinished(onboarded: Bool, handle: String) -> Bool { !onboarded || placeholder(handle) }
+    /// Not through first run, still under the name it was made with, or not yet past the line that Afterclass is 18 and over.
+    static func unfinished(onboarded: Bool, handle: String, ageLine: Bool) -> Bool { !onboarded || !ageLine || placeholder(handle) }
 
     // MARK: Which step
 
     /// The steps an account is asked. One that finished first run before a name was asked for comes back for what it is missing and nothing else.
-    static func steps(onboarded: Bool, named: Bool, phone: Bool) -> [Step] {
-        if onboarded { return Step.allCases.filter { ($0 == .name && !named) || ($0 == .phone && phone) } }
-        return Step.allCases.filter { $0 != .phone || phone }
+    static func steps(onboarded: Bool, named: Bool, ageLine: Bool, phone: Bool) -> [Step] {
+        if onboarded { return Step.allCases.filter { ($0 == .line && !ageLine) || ($0 == .name && !named) || ($0 == .phone && phone) } }
+        return Step.allCases.filter { $0 != .line && ($0 != .phone || phone) }
     }
 
     /// The step to show. `at` is where this phone says the player left off. Without a name there is only the name;
     /// nothing after the phone opens until the number is verified, and nothing after the class until it is answered.
-    static func step(_ steps: [Step], at: String?, named: Bool, phoneVerified: Bool, answered: Bool) -> Step {
+    static func step(_ steps: [Step], at: String?, ageLine: Bool, named: Bool, phoneVerified: Bool, answered: Bool) -> Step {
         let first = steps.first ?? .name
+        if !ageLine, steps.contains(.line) { return .line }
         if !named, steps.contains(.name) { return .name }
         let next = (steps.firstIndex(of: .name) ?? -1) + 1
         let afterName = next < steps.count ? steps[next] : first

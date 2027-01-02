@@ -52,7 +52,8 @@ The games and the player-facing systems around them.
 - [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
 - [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
 - [RUNS.md](RUNS.md): Solo Runs (the seed, the log, the server's own replay, boards)
-- [EYES_DOWN.md](EYES_DOWN.md): Eyes Down (cheat four exams without getting caught: a solo game scored as a GPA)
+- [SANDWICH.md](SANDWICH.md): Fat Sandwich (stack higher than the cook in 45 seconds: a solo game with real weight and a monthly ladder)
+- [EYES_DOWN.md](EYES_DOWN.md): Eyes Down (cheat three exams without getting caught: a solo game scored as a GPA)
 - [LAST_BUS.md](LAST_BUS.md): Last Bus (shove through the crowd before the doors shut: the first solo game)
 - [PARTY.md](PARTY.md): Party Rooms (several phones join one room by its code)
 - [KITCHEN.md](KITCHEN.md): Order Up (the first party room game: one kitchen, every phone a station)
@@ -183,6 +184,13 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0055-the-household.md](adr/0055-the-household.md): ADR-0055: The Household: Roommates Who Said Yes, No Blame, No Money Moved
 - [0056-houses-clubs-and-the-hall-race.md](adr/0056-houses-clubs-and-the-hall-race.md): ADR-0056: Houses, Clubs and the Hall Race: Nobody Listed, and a House That Never Sees Your Pick
 - [0057-seven-pregame-games.md](adr/0057-seven-pregame-games.md): ADR-0057: Seven Pregame Games: Secrets Stay on the Phone They Belong To, and a Game That Lasts All Night
+- [0058-the-dorm-is-the-way-in.md](adr/0058-the-dorm-is-the-way-in.md): ADR-0058: The Dorm Is the Way In: Things in the Room Open the Rest, and a Block Stands Round the Hall
+- [0059-eighteen-and-over.md](adr/0059-eighteen-and-over.md): ADR-0059: Afterclass Is for People 18 or Older: One Line, Not a Question
+- [0060-upgrades-earned-by-playing.md](adr/0060-upgrades-earned-by-playing.md): ADR-0060: Upgrades Are Earned by Playing, and Ranked Runs Bring None
+- [0061-a-real-war-on-quads-stage.md](adr/0061-a-real-war-on-quads-stage.md): ADR-0061: A Real War on Quad's Stage: Painters Who Wait Their Turn, or the Campus's Own Placements
+- [0062-deadline-in-the-iphone-app.md](adr/0062-deadline-in-the-iphone-app.md): ADR-0062: Drunk Deadline Is "Deadline" in the iPhone App, Behind a Switch of Its Own, and Has a New Trouble Each Night
+- [0063-a-ladder-of-cooks.md](adr/0063-a-ladder-of-cooks.md): ADR-0063: A Ladder of Cooks: What Fat Sandwich Keeps From One Run to the Next
+- [0064-a-round-in-play.md](adr/0064-a-round-in-play.md): ADR-0064: A Round in Play: Never Left by Accident, Always Left on Purpose
 - [0050-games-for-adults.md](adr/0050-games-for-adults.md): ADR-0050: Games for Adults: Shown to Nobody Who Hasn't Said 18 or Over
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves
 - [0054-the-date-on-the-bus.md](adr/0054-the-date-on-the-bus.md): ADR-0054: The Date on the Bus: One Story, Two Seats, and Only the First Ride Counts

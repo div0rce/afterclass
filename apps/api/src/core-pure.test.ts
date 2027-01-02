@@ -14,6 +14,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 // TypeScript is the repository's own tool, not a dependency of the API.
 const ts = createRequire(path.join(root, 'package.json'))('typescript') as typeof TS;
 const src = path.join(root, 'packages/core/src');
+/** Rules that need an engine live beside the core and are held to the same. What each may import is named here. */
+const BESIDE = [{ at: 'packages/sandwich/src', may: ['@quad/core', 'planck'] }];
 
 /** Methods that read the machine's own time zone. Their UTC twins and Intl with a zone do not. */
 const LOCAL_TIME = new Set([
@@ -23,7 +25,7 @@ const LOCAL_TIME = new Set([
 const LOCALE = new Set(['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']);
 const OUTSIDE = new Set(['process', 'fetch', 'setTimeout', 'setInterval', 'setImmediate', 'performance', 'crypto', 'require', 'globalThis']);
 
-function impurities(file: string, text: string): string[] {
+function impurities(file: string, text: string, may: readonly string[] = []): string[] {
   const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const found: string[] = [];
   const say = (node: TS.Node, what: string): void => {
@@ -32,7 +34,7 @@ function impurities(file: string, text: string): string[] {
   const names = (node: TS.Node | undefined, key: string): boolean =>
     node !== undefined && ts.isObjectLiteralExpression(node) && node.properties.some((p) => p.name?.getText() === key);
   const visit = (node: TS.Node): void => {
-    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) && !node.moduleSpecifier.text.startsWith('.')) {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) && !node.moduleSpecifier.text.startsWith('.') && !may.includes(node.moduleSpecifier.text)) {
       say(node, `imports ${node.moduleSpecifier.text}: the core stands alone`);
     }
     if (ts.isNewExpression(node) && node.expression.getText() === 'Date' && (node.arguments?.length ?? 0) === 0) say(node, 'reads the clock: pass the time in');
@@ -70,6 +72,12 @@ describe('the shared rules are pure', () => {
     const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'));
     expect(files.length).toBeGreaterThan(40);
     expect(files.flatMap((f) => impurities(f, readFileSync(path.join(src, f), 'utf8')))).toEqual([]);
+  });
+
+  it.each(BESIDE)('and neither do the rules in $at', ({ at, may }) => {
+    const files = readdirSync(path.join(root, at), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.flatMap((f) => impurities(f, readFileSync(path.join(root, at, f), 'utf8'), may))).toEqual([]);
   });
 
   it.each([

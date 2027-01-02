@@ -106,14 +106,14 @@ export async function walkValentine(t) {
     await look(visitor.page, 'visitor');
 
     const ana = await person(`vda${run}`, { first: true });
-    // First run asks a new account its age. An account from before it did is asked here.
-    await sql('UPDATE "User" SET "adultAttestedAt" = NULL WHERE id = $1', [ana.id]);
+    // An account from before the 18 and over line is taken to it, and led back here (ADR-0059).
+    await sql('UPDATE "User" SET "adultAttestedAt" = NULL, "ageLineAt" = NULL WHERE id = $1', [ana.id]);
     const ben = await person(`vdb${run}`);
     const cal = await person(`vdc${run}`);
     await go(ana.page, `${WEB}/valentine`);
-    await says(ana.page, 'Valentine is 18 and over.');
-    await look(ana.page, 'age');
-    await key(ana.page, '18 or older').click();
+    await ana.page.getByRole('heading', { name: 'Afterclass is 18 and over.' }).waitFor();
+    await ana.page.getByRole('button', { name: 'I’m 18 or older' }).click();
+    await ana.page.waitForURL((url) => url.pathname === '/valentine');
     // The first time she can play, the game says what it is, once (docs/FRONTEND.md §9b-3).
     const intro = ana.page.locator('dialog.ht[open]');
     await intro.waitFor();

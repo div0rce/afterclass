@@ -1,23 +1,23 @@
 'use client';
 
-// apps/web — the frame of first run (docs/FRONTEND.md §9b): the lounge above, one thing to do below, and
+// apps/web — the frame of first run (docs/FRONTEND.md §9b): the scene above, one thing to do below, and
 // how far along you are across the top. Signing in, a new account's first steps and the last screen are all
 // drawn in it, so going from one to the next only slides what is below: on is from the right, back from the
-// left. The lounge is never built again on the way.
+// left. The scene stays, and slides along only when you get to the next place.
 import './start.css';
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { useStepBack } from './first-back';
 import { useFrame } from './first-frame';
+import { Scene, type SceneProps } from './first-scene';
 import { Sprite } from './pixels';
-import { Lounge, type LoungeProps } from './lounge';
 import { bleed } from './native';
 import { roomStyle } from './ui';
 
 /** Every screen of first run, left to right. Which way a change slides comes from here. */
-export const SCREENS = ['wait', 'welcome', 'email', 'code', 'link', 'name', 'class', 'look', 'phone', 'room', 'in'] as const;
+export const SCREENS = ['wait', 'welcome', 'email', 'code', 'link', 'line', 'name', 'class', 'look', 'phone', 'room', 'in'] as const;
 export type Screen = (typeof SCREENS)[number];
 
-/** One screen: what to do, and what the lounge does meanwhile. */
+/** One screen: what to do, and where it happens. */
 export interface View {
   readonly screen: Screen;
   readonly title: ReactNode;
@@ -26,12 +26,14 @@ export interface View {
   readonly back?: (() => void) | undefined;
   /** What a tap on the scene does: the same as the way on, for whoever goes for the seat itself. */
   readonly onScene?: () => void;
-  readonly lounge: LoungeProps;
+  readonly scene: SceneProps;
+  /** The scene fills the window, and the way on lies over it: the opening. */
+  readonly full?: boolean;
   /** The name on the sticker by the seat. */
   readonly tag?: string | undefined;
   /** How far along: the segment this screen is on, and how many there are. */
   readonly along?: { readonly at: number; readonly of: number } | undefined;
-  /** A screen of its own over the whole frame (the character maker). The lounge waits behind it. */
+  /** A screen of its own over the whole frame (the character maker). The scene waits behind it. */
   readonly over?: ReactNode;
 }
 
@@ -63,12 +65,12 @@ interface Slide {
 }
 
 export function First({ view }: { readonly view: View }): ReactElement {
-  const { screen, title, body, back, onScene, lounge, tag, along, over } = view;
+  const { screen, title, body, back, onScene, scene: where, full, tag, along, over } = view;
   const frame = useRef<HTMLDivElement>(null);
   const scene = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   useFrame(frame, scene, panel);
-  // In the iPhone app the lounge goes up behind the island (start.css pads for it and the home bar).
+  // In the iPhone app the scene goes up behind the island (start.css pads for it and the home bar).
   useEffect(() => {
     bleed(true);
     return () => bleed(false);
@@ -121,10 +123,10 @@ export function First({ view }: { readonly view: View }): ReactElement {
   }, [screen]);
 
   return (
-    <div ref={frame} className="st" style={roomStyle('account')} data-screen={screen}>
+    <div ref={frame} className="st" style={roomStyle('account')} data-screen={screen} {...(full ? { 'data-full': '' } : {})}>
       <title>{screen === 'email' || screen === 'code' || screen === 'link' ? 'Sign in · Afterclass' : 'Start · Afterclass'}</title>
       <div ref={scene} className="st-scene" onClick={onScene}>
-        <Lounge {...lounge} />
+        <Scene {...where} />
         {tag ? (
           <span className="st-tag" style={{ '--st-long': Math.max(tag.length, 12) } as CSSProperties} aria-hidden="true">
             @{tag}

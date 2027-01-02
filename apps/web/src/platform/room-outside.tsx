@@ -11,7 +11,7 @@ import Link from 'next/link';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { room as rules, type hall } from '@quad/core';
 import { RoomHead } from './character';
-import { homeWindows } from './world/draw';
+import { homeWindow } from './world/draw';
 import { PLAIN_HALL } from './world/plain';
 import { World, type Seen } from './world/world';
 
@@ -60,13 +60,12 @@ function Head({ who }: { readonly who: rules.RoomNeighbor }): ReactElement {
 }
 
 /**
- * A friend's floor on one face: every window of it lit or dim together, the friend at one of them. On
- * the long face it is the door to their room; the short face's is the same door for a finger, kept out
- * of the tab order so the room is named once. The windows are where the hall has them.
+ * A friend's floor on one face: a door to their room, as wide as the wall. The hall draws it as it draws
+ * every other floor (`World`); only the friend is added, at one of its windows on the long face, with the light on: a dark shape until they have played today. The short
+ * face's door is the same one for a finger, kept out of the tab order so the room is named once.
  */
 function Home({ who, storey, count, look, width, lead }: { readonly who: rules.RoomNeighbor; readonly storey: number; readonly count: number; readonly look: hall.HallLook; readonly width: number; readonly lead: boolean }): ReactElement {
-  const windows = homeWindows(look, count - storey, count + 1, lead ? 0 : 1, width);
-  const seat = Math.floor((windows.at.length - 1) / 2);
+  const pane = lead ? homeWindow(look, count, storey) : null;
   return (
     <Link
       className="rm-out-home"
@@ -76,11 +75,12 @@ function Home({ who, storey, count, look, width, lead }: { readonly who: rules.R
       data-floor={who.floor}
       {...(lead ? { 'aria-label': `@${who.card.handle}'s room, floor ${who.floor} under yours${who.lit ? ', played today' : ''}` } : { tabIndex: -1, 'aria-hidden': true })}
     >
-      {windows.at.map((a, i) => (
-        <span key={a} className="rm-out-pane" style={{ ...sheet(width - a - windows.w, windows.top, windows.w, windows.h), borderColor: windows.frame }}>
-          {lead && i === seat ? <Head who={who} /> : null}
+      {pane ? (
+        // Inside the window's frame: what is wider than the glass is behind the wall.
+        <span className="rm-out-pane" style={sheet(width - pane.at - pane.w + 1, pane.top + 1, pane.w - 2, pane.h - 2)}>
+          <Head who={who} />
         </span>
-      ))}
+      ) : null}
     </Link>
   );
 }
@@ -96,10 +96,14 @@ export interface OutsideProps {
   readonly hall?: hall.Hall | undefined;
   /** What the screen shows, once it is known: only that much is drawn. */
   readonly seen?: Seen | null;
+  /** What a step back would show, drawn ahead of it. */
+  readonly next?: Seen | null;
+  /** The campus board stands by the bus stop (§13). */
+  readonly board?: boolean;
 }
 
 /** The building from the room in view down, and the campus round it. Drawn at the room's back corner, under everything in the room. */
-export function Outside({ depth, sky, floor = 0, neighbors = [], hall: lived, seen = null }: OutsideProps): ReactElement {
+export function Outside({ depth, sky, floor = 0, neighbors = [], hall: lived, seen = null, next = null, board = false }: OutsideProps): ReactElement {
   const look = lived?.look ?? PLAIN_HALL;
   const long = rules.COLS * T;
   const short = depth * T;
@@ -111,7 +115,7 @@ export function Outside({ depth, sky, floor = 0, neighbors = [], hall: lived, se
   const [dx, dy] = at(rules.COLS, 0, 0);
   return (
     <div className="rm-out" data-hall={lived?.id ?? ''} data-storeys={count + floor + 1}>
-      <World look={look} depth={short} under={count} homes={new Set(homes.keys())} sky={sky} seen={seen} />
+      <World look={look} depth={short} under={count} homes={new Set(homes.keys())} sky={sky} seen={seen} next={next} board={board} />
       <div className="rm-out-face" style={{ ...sheet(0, 0, long, tall), transform: lean(1, 0.5, 0, 1, lx, ly) }}>
         {doors(long, true)}
       </div>

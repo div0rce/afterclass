@@ -1,0 +1,11 @@
+# Squirrels gets deeper: six cards and a hand of four, guards on your own lawn, acorns to bury, a twist a day, ranked or casual, and a result with one thing to go for (asked for Jan 1: "the games are sort of boring... reference games like clash royale and btd battles")
+# Its three picture cards are now a practice round you play (asked for Jan 1: "there needs to be a practice fake live onboarding")
+/squirrels
+# Three acorn badges for reaching a lobby in Squirrels
+/achievements
+# What a match keeps now
+/privacy
+# The three acorn badges stand with the other finds
+/shop
+# A profile counts three more achievements to get
+/u/*

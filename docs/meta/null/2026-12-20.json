@@ -2094,6 +2094,30 @@
       "deployed": null
     },
     {
+      "id": "quads-stage",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for the art on Quad's stage to be a real pixel war. It replaces a drawing that was there, so it adds no page and asks nothing of anybody. A campus whose own board has enough on it sees its last placements, labeled; any other sees a made-up war that claims nothing. The read is one small query for each campus every five minutes.",
+      "evidence": [
+        {
+          "file": "docs/adr/0061-a-real-war-on-quads-stage.md",
+          "has": "It says so, and only then."
+        },
+        {
+          "file": "apps/web/src/components/pixel-timelapse.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/quad-war.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeWarRoutes"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "houses-and-clubs",
       "kind": "feature",
       "decision": "test",
@@ -2170,10 +2194,42 @@
       "deployed": null
     },
     {
+      "id": "fat-sandwich",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner played eight playables of this game and asked for it to come in (2027-01-01): 45 seconds of stacking against a computer cook, one tap to drop. It is a game on the solo runs that Last Bus brought, so it adds rules, a page and a line in each list, and no route. Its ladder of cooks is two columns on the runs it already keeps. It ships behind its game registry entry, off in production; the first weeks read runs finished, runs per player in a sitting, how far up the cooks players get, and players who come back the next day.",
+      "evidence": [
+        {
+          "file": "docs/SANDWICH.md"
+        },
+        {
+          "file": "docs/RUNS.md",
+          "has": "never a score"
+        },
+        {
+          "file": "docs/adr/0063-a-ladder-of-cooks.md"
+        },
+        {
+          "file": "apps/api/src/platform/sandwich-rules.test.ts"
+        }
+      ],
+      "covers": {
+        "surfaces": [
+          "sandwich"
+        ],
+        "modules": [],
+        "metadata": [
+          "(platform)/sandwich/opengraph-image.tsx",
+          "(platform)/sandwich/twitter-image.tsx"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "eyes-down",
       "kind": "feature",
       "decision": "test",
-      "because": "The owner asked for the exam cheating game with the other campus games: four exams in a few minutes, one player, one GPA. It is a second game on the solo runs that Last Bus brought, so it adds rules, a page and a line in each list, and no table or route. It ships behind its game registry entry, off in production; the first weeks read runs finished, how many reach the final, and players who come back the next day.",
+      "because": "The owner asked for the exam cheating game with the other campus games: four exams in a few minutes, one player, one GPA. It is a second game on the solo runs that Last Bus brought, so it adds rules, a page and a line in each list, and no table or route. The owner then called it boring (2027-01-01), so it was made again: three shorter papers, three ways to cheat that each risk what they have won so far, and upgrades that are earned. It ships behind its game registry entry, off in production; the first weeks read runs finished, how many reach the final, and players who come back the next day.",
       "evidence": [
         {
           "file": "docs/EYES_DOWN.md"

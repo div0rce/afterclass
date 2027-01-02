@@ -60,6 +60,9 @@ async function friendCount(tx: Tx, tenantId: string, userId: string): Promise<nu
 }
 
 export function social(db: Db) {
+  /** How many friend requests wait for an answer. A block ends the requests between two players, so none of them is here. */
+  const waiting = (tenantId: string, userId: string): Promise<number> => db.friendship.count({ where: { tenantId, addresseeUserId: userId, status: { not: 'accepted' } } });
+
   async function overview(tenantId: string, userId: string): Promise<FriendsOverview> {
     const [rows, blocks] = await Promise.all([
       db.friendship.findMany({
@@ -236,7 +239,7 @@ export function social(db: Db) {
   }
 
   return {
-    overview, relations, friendIds, request, accept, drop, block, unblock, search, blockedWith,
+    overview, waiting, relations, friendIds, request, accept, drop, block, unblock, search, blockedWith,
     blockedEither: (a: string, b: string) => blockedEither(db, a, b),
     areFriends: (tenantId: string, a: string, b: string) => areFriends(db, tenantId, a, b),
   };

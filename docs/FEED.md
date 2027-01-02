@@ -59,7 +59,7 @@ In this order. Each is left out when there is nothing stored to draw it from, an
 | `standing` | "Night Owls is #2 of 7 crews this week": the reader's guild among the guilds with a score this week, ties sharing a place | The guild board's own scores (`GUILDS.md`), active guilds only, with the game they are scored in (`gameId`). The page draws it on This week's card when that card is the same game, and as its own card otherwise |
 | `club` | What the reader's own club or house has on today or tomorrow (`CLUBS.md` §2): the event's title, then the club, the day and time on the campus clock and the place, with a key to `/whats-on`. Two at most, the soonest first. Each event is told the day before and again on its day, to members only | `club_events` of the reader's crew |
 | `held` | "4 players went for yours. 1 beat it.": the reader's newest playable moment (`MOMENTS.md` §7) that other players tried since they last caught up, with up to three of the players who beat it, named by the rules of §4 | `moment_tries` decided inside the window |
-| `tried` | "You beat @ana.", "You didn't get past @ana." or "You and @ana finished level.": a try of the reader's that was left open (a daily score, a Squirrels win, a Last Bus score, an Eyes Down GPA, ground on Quad) and has been decided since they last caught up. An owner §4 keeps unnamed is no card | `moment_tries` of the reader |
+| `tried` | "You beat @ana.", "You didn't get past @ana." or "You and @ana finished level.": a try of the reader's that was left open (a daily score, a Squirrels win, a Last Bus score, an Eyes Down GPA, a Fat Sandwich, ground on Quad) and has been decided since they last caught up. An owner §4 keeps unnamed is no card | `moment_tries` of the reader |
 | `wrapped` | "Your Spring 2027 Wrapped is here" (`WRAPPED.md` §4a), with the first of the reader's own cards as its small line ("41 days you showed up") and a key that opens `/wrapped` | The same read as the page (`wrappedFor`): the term and the reader's own counts. Told once, to a reader whose last catch-up was on a campus day before the day the cards open; a term the reader did nothing in is no card |
 
 **The campus's** (a visitor sees them too):
@@ -117,7 +117,7 @@ After the catch-up the scroll carries on with things to do, for a signed-in play
 | `room` | A friend's room the reader may walk into (`repo.rooms.doors`, `ROOM.md` §2a): the friend at their door by handle, the window lit when they played today, and a key to the room. Friends who played today come first, whether or not they have one of the 24 floors of the reader's building. Every such friend is read, however many there are, so a card served for one is still theirs on a reload after other friends have played. A friend the feed never names (§4: hidden, under 18, not active, a load-test account), who has a block with the reader or whose door is shut is never on the card, and a room is never shown to a player who is not its owner's friend | 20% | 0.8 | A friend once in 3 days |
 | `hint` | A drop that is out now, has a hint staff wrote, and that the reader has not claimed (`repo.drops.liveHints`, `DROPS.md` §11): the hint as the card's line, the drop's name under it, and a key to the drops page. Never the place, the code or who found it. The newest drop first | 10% | 0.6 | A drop once a day |
 | `said` | A settled split of the last 14 days the player has not upvoted on, voted on in the card (§7.9). The most evenly split first | 30% | 0.6 | Each split once |
-| `moment` | Something another player's finished game left to be played (§7.14, `MOMENTS.md`): a daily score, a Squirrels win, a Last Bus score an Eyes Down GPA or a try at a house to beat, a winning hand to meet, a bracket match to pick up from where it turned, ground on Quad to take | 35% | 1.0 | Never again once shown, for 90 days |
+| `moment` | Something another player's finished game left to be played (§7.14, `MOMENTS.md`): a daily score, a Squirrels win, a Last Bus score, an Eyes Down GPA, a Fat Sandwich or a try at a house to beat, a winning hand to meet, a bracket match to pick up from where it turned, ground on Quad to take | 35% | 1.0 | Never again once shown, for 90 days |
 
 Every card is something that exists when it is sent: a board the player is on, a guild with a seat, news that happened. A board card never names a player who is hidden or has a block with the reader.
 
@@ -226,12 +226,12 @@ Two answers of one settled prompt stand side by side under the prompt, and the r
 
 ### 7.13 The calm reel
 
-A player who answered at first run that they are under 18 (`age: 'minor'` on the account, `PROFILES.md`) reads the same feed with two defaults turned down:
+A player who once answered that they are under 18 (`age: 'minor'` on the account, `PROFILES.md`) reads the same feed with two defaults turned down:
 
 - **"Next card by itself" starts off.** A played card shows its "Next" key. The switch is still theirs: turned on, it stays on for that device.
 - **No run is counted or shown.** A call still says Right, Close or Miss.
 
-Everything else is the same reel: the same cards, sound, and the same end when the day's cards run out. An account that was never asked (every account from before the question) is not treated as under 18; only the answer is. The page reads the answer from the signed-in account (`GET /api/v1/account`); nothing about it is stored by the feed.
+Everything else is the same reel: the same cards, sound, and the same end when the day's cards run out. Only that answer turns them down; going past the 18 and over line (ADR-0059) does not undo it. The page reads the answer from the signed-in account (`GET /api/v1/account`); nothing about it is stored by the feed.
 
 ### 7.14 A moment
 

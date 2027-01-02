@@ -5,7 +5,7 @@
 /* global document */
 
 /** Every element the site marks `data-drawn` once it is painted. */
-export const DRAWN = ['.hs-ground', '.hl-art', '.bo-hall canvas', '.gr-canvas'];
+export const DRAWN = ['.hs-ground', '.hl-art', '.bo-hall canvas', '.gr-canvas', '.fat-canvas', '.fat-built'];
 
 /** Whichever of them is on the page and still empty. */
 export const UNDRAWN = DRAWN.map((each) => `${each}:not([data-drawn])`).join(', ');
@@ -39,4 +39,43 @@ export async function steadyShot(take, wait, { same = 3, most = 10, alike = (a, 
     else [first, run] = [last, 1];
   }
   return { shot: last, steady: run >= same };
+}
+
+/**
+ * Paint the whole page again in one go. Chromium paints only the strips something has passed over, and a round
+ * corner painted in strips comes out a few shades off one painted whole. So a page where something has been moving
+ * (the phone's box over Eyes Down's answers) differs by a dozen pixels from run to run, by which frames were drawn.
+ * It waits by the clock on the wall, as such a page may have had its frames stopped.
+ */
+export async function freshPaint(page, wait = () => new Promise((done) => setTimeout(done, 60))) {
+  const visible = (how) => page.evaluate((v) => { document.documentElement.style.visibility = v; }, how);
+  await visible('hidden');
+  await page.screenshot(); // the empty page is really drawn, whatever the machine is busy with
+  await visible('');
+  await wait();
+}
+
+/**
+ * `freshPaint` tried on a page made to need it: a box walked over the same keys by three ways to the same place has to
+ * give one photograph. Every look check starts with this.
+ */
+export async function paintsWhole(browser) {
+  const shots = new Set();
+  for (const walk of [[], [[184.3, 20.5], [186.7, 42.6], [190.2, 71.4]], [[182.5, 11.2], [189.1, 55.3]]]) {
+    const page = await browser.newPage({ viewport: { width: 600, height: 300 } });
+    try {
+      await page.setContent(`<style>i,b{position:absolute;box-sizing:border-box;border:2px solid #0b0d1a;border-radius:14px;width:233px;height:56px;background:#fff}
+        b{width:78px;height:78px;border-width:6px;background:rgb(150 240 210/.7)}</style>
+        <i style="left:20px;top:80px"></i><i style="left:261px;top:80px"></i><i style="left:20px;top:144px"></i><i style="left:261px;top:144px"></i><b></b>`);
+      for (const [x, y] of [...walk, [400, 20]]) {
+        await page.evaluate(([left, top]) => { document.querySelector('b').style.cssText = `left:${left}px;top:${top}px`; }, [x, y]);
+        await page.screenshot();
+      }
+      await freshPaint(page);
+      shots.add((await page.screenshot()).toString('base64'));
+    } finally {
+      await page.close();
+    }
+  }
+  if (shots.size !== 1) throw new Error('the look check photographs the strips something passed over (scripts/look/drawn.mjs, freshPaint)');
 }

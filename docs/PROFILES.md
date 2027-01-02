@@ -25,21 +25,32 @@ Public handle/display identity (**`DC2`**); contribution stats (placements, reta
 ## 5. Private / Self Profile Data
 The owner sees: own settings/preferences, own membership/verification status, own report/moderation-status views (as appropriate). **Own email is visible to self only, never public** (`DC3`). No password (none exists).
 
-## 5a. Details: class year, age answer, Instagram
+## 5a. Details: class year, 18 and over, Instagram
 
-Three things a player says about themselves. Rules in `packages/core/src/platform/details.ts`; stored on `User` (`graduationYear`, `adultAttestedAt` / `minorSaidAt`, `instagramHandle`).
+Three things a player says about themselves. Rules in `packages/core/src/platform/details.ts`; stored on `User` (`graduationYear`, `ageLineAt`, `adultAttestedAt` / `minorSaidAt`, `instagramHandle`).
 
 - **Graduation year.** Asked at first run ("Pick your class") and changeable in Settings. One of eight years, from this year's class (next year's from July). Shown on the first-run card as "Class of YYYY". It is what Semester Wrapped and class-year cuts read.
-- **The age answer.** "Are you 18 or older?", asked at first run beside the year, changeable in Settings. It is a statement, not a check: no birthday is asked or stored. First run cannot end without both answers (`409 {reason: "details_required"}`). Accounts made before this exist with neither; they are not stopped, and answer in Settings. Saying "Under 18" means: no feed card names you (`FEED.md` §4), no Instagram handle (below), and the existing rules for accounts that have not confirmed 18 (no Afterclass+, offers only take turns). Saying "18 or older" here is the same record the Afterclass+ checkout writes.
-- **Instagram handle.** Optional and off by default: there is nothing until the player types one in Settings. Only a player who said they are 18 or older can set one (`403 {reason: "adult_required"}`); every account is a verified student already. Changing the answer to "Under 18" deletes it. It is cleaned to Instagram's own shape (letters, digits, dots, underscores, 30 at most; a leading `@` is dropped) and anything else is `422`. It is shown as a link on the player's profile and on their room door, to whoever may see the full profile (§4), and is never sent for a player who has not said they are 18 or older. Nothing is posted to or read from Instagram.
+- **18 and over (ADR-0059).** Afterclass is for people 18 or older. Nobody is asked: the line is under the email in first run, next to the Terms, and going on is recorded with the class year (`ageLineAt`). It is a statement, not a check: no birthday is asked or stored. First run cannot end without the year and the line (`409 {reason: "details_required"}`; an app from before the line still sends its answer, which does too). An account from before is taken to the line once, the next time it opens Afterclass.
+- **"Under 18", said before the line.** It stands until the player changes it in Settings, where the question is shown to nobody else. Passing the line does not undo it. It means: no feed card names you (`FEED.md` §4), no Instagram handle (below), no game for adults, no Afterclass+ and nothing else to buy.
+- **What counts as 18 or older** is `ageOf` (`packages/db/src/platform/accounts.ts`): past the line or said so, and never said "under 18". Money is stricter: a checkout asks for its own box every time, and offers tests and the brain take only what a player said themselves, never the line (ADR-0023, ADR-0045).
+- **Instagram handle.** Optional and off by default: there is nothing until the player types one in Settings. Only a player who counts as 18 or older can set one (`403 {reason: "adult_required"}`); every account is a verified student already. Changing the answer to "Under 18" deletes it. It is cleaned to Instagram's own shape (letters, digits, dots, underscores, 30 at most; a leading `@` is dropped) and anything else is `422`. It is shown as a link on the player's profile and on their room door, to whoever may see the full profile (§4), and is never sent for a player who does not count as 18 or older. Nothing is posted to or read from Instagram.
 
 ## 5b. The page, and its look
 
-The page is the player's card (banner, face, name, marks, campus), then figures, then games. On your own page the face is a key to the character maker ([CHARACTER.md](CHARACTER.md) §4). The figures are a strip of numbers with a name each and no sentence: friends, badges and points for whoever may see the full profile, and for the owner alone their prestige and their RPS calls, each under a lock. The owner's friends and badges figures open those pages.
+The page is one card, and it is the same card whoever looks (`profile-card.tsx`, prefix `pc-`; `/you` and `/u/<username>` both draw it through `profile-page.tsx`).
 
-**The look** is what an Afterclass+ subscriber picks for the page, from the **Style** key on their own profile: a color (eleven, by name) and a cut for the card (ticket stub, photo corners, marquee). Rules in `packages/core/src/platform/profile-look.ts`; stored on `User` as two names (`profileColor`, `profileCard`).
+- **On top, their room,** as it stands, for whoever may come in (`GET /api/v1/rooms/<name>/picture`, which counts no visit). Where the door is shut to the reader, the hall it is in if they may know it, and otherwise their banner or their face as a poster in their color.
+- **Then the player:** face, badges, name, username with their title and crew, then two keys. On somebody else's page those are the friend key (Challenge, once you are friends) and Room, with the rest behind three dots. On your own, Edit profile and Room, with Settings, the staff desk and Sign out behind a gear.
+- **Then what they say about themselves,** figures, and a row for each game with its one number. A game opens to the rest of its numbers, with yours beside theirs.
+- The figures only the owner is sent (prestige, RPS calls) each carry a lock.
 
-- **Anyone can try one.** The tray paints the owner's own page as they pick, and nothing is stored until they save. Someone without Afterclass+ gets a link to its page where a subscriber has Save.
+Under the card on `/you`: the streak, the deals you hold, and two plain links. On your own page the face is a key to the character maker ([CHARACTER.md](CHARACTER.md) §4).
+
+**Editing** happens on the card. Edit profile opens a tray under it with the name, a line about yourself and the look; the card shows each change as it is made, Save keeps it and Cancel puts it back.
+
+**The look** is what an Afterclass+ subscriber picks for the page, in the same tray: a color (eleven, by name) and a cut for the card (ticket stub, photo corners, marquee). Rules in `packages/core/src/platform/profile-look.ts`; stored on `User` as two names (`profileColor`, `profileCard`).
+
+- **Anyone can try one.** The tray paints the owner's own page as they pick, and nothing is stored until they save. Someone without Afterclass+ is led to its page to keep a look; their name and their line are saved either way.
 - **The server decides.** `PATCH /api/v1/account` refuses a name that is not on the list (`422`) and a look from an account without Afterclass+ (`403 {reason: "plus_required"}`). Taking a look off is open to everyone.
 - **It is shown only while the subscription is paid up.** `PlayerProfile.look` is left out otherwise. The choice is kept, so the page looks the same again if they come back.
 - It is paint and nothing else: no rule of play, score, reward or place in a list reads it.

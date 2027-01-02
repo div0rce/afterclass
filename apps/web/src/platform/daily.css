@@ -321,6 +321,44 @@
   gap: 16px;
 }
 
+/* The way out in the middle of a game (in-play.tsx): a cross in the stage's own ink, where the dots
+   begin. It stands outside the prompt's card, which is drawn anew for each prompt, so that its question
+   stays up from one prompt to the next. */
+.daily-play {
+  --edge: clamp(20px, 4vw, 40px);
+
+  position: relative;
+}
+
+.daily-quit {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--edge) - 4px);
+  left: calc(var(--edge) - 12px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--room-ink);
+  cursor: pointer;
+}
+
+.daily-quit:active {
+  background: color-mix(in srgb, var(--room-ink) 12%, transparent);
+}
+
+.daily-quit:focus-visible {
+  outline-color: var(--room-ink);
+}
+
+.daily-play:has(> .daily-quit) .daily-top {
+  padding-left: 32px;
+}
+
 .daily-dots {
   display: flex;
   gap: 8px;

@@ -19,7 +19,7 @@ async function fromLog(apiLog, from, pattern) {
 
 /**
  * Finish first run for the account signed in to `context`, which already has its name: a verified
- * phone where the stack can text a code (TEXTS_DEV_LOG=1), the class year, the age answer, done.
+ * phone where the stack can text a code (TEXTS_DEV_LOG=1), the class year and the 18 and over line, done.
  */
 export async function finishFirstRun(context, { web, apiLog }) {
   const prefs = await (await context.request.get(`${web}/api/v1/notifications/preferences`)).json();
@@ -34,7 +34,7 @@ export async function finishFirstRun(context, { web, apiLog }) {
     if (verified.status() >= 300) throw new Error(`phone code: ${verified.status()} ${await verified.text()}`);
   }
   const offer = await (await context.request.get(`${web}/api/v1/account/onboarding`)).json();
-  const about = await context.request.patch(`${web}/api/v1/account`, { data: { graduationYear: offer.years[0], adult: true } });
+  const about = await context.request.patch(`${web}/api/v1/account`, { data: { graduationYear: offer.years[0], ageLine: true } });
   if (about.status() !== 200) throw new Error(`class year: ${about.status()} ${await about.text()}`);
   const done = await context.request.post(`${web}/api/v1/account/onboarding/complete`, { data: {} });
   if (done.status() !== 200) throw new Error(`first run: ${done.status()} ${await done.text()}`);

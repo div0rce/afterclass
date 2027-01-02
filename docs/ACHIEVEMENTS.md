@@ -10,7 +10,7 @@ One line of data in `apps/api/src/platform/achievements.ts`:
 | --- | --- |
 | `id` | Stable id, `group.name` style. Never reused. |
 | `name`, `description` | What the player reads. |
-| `group` | `quad`, `social`, `invites`, `shop`, `events` or `platform`. |
+| `group` | `quad`, `social`, `invites`, `shop`, `events`, `squirrels` or `platform`. |
 | `stat`, `need` | The number it is judged on (a field of `PlayerStats` in `packages/db/src/platform/progress.ts`) and how much of it is needed. Unlocked when `have >= need`; a yes/no stat counts as 0 or 1. |
 | `tickets` | Paid once, on unlock (25 to 500). |
 | `points` | What it adds to the achievement points board (5 to 100). |
@@ -47,6 +47,9 @@ To add an achievement, add a line. If no existing stat counts what it asks for, 
 | `shop.published` | On the shelf | 1 workshop item published | 150 | 30 | |
 | `event.enter` | In the bracket | 1 event entered | 50 | 10 | |
 | `event.win` | Champion | 1 event won | 300 | 60 | |
+| `squirrels.junior` | Bronze acorn | Rating 1250 reached in Squirrels | 75 | 15 | `col_acorn_bronze` |
+| `squirrels.senior` | Silver acorn | Rating 1400 reached | 150 | 30 | `col_acorn_silver` |
+| `squirrels.super` | Gold acorn | Rating 1600 reached | 300 | 60 | `col_acorn_gold` |
 | `platform.setup` | All set | Account setup finished | 25 | 5 | |
 | `platform.tutorial` | Quick study | 1 tutorial finished | 25 | 5 | |
 | `platform.two-games` | Double major | 2 different games played | 75 | 15 | |

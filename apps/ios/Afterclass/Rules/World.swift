@@ -15,12 +15,12 @@ struct Painting: Sendable {
 extension World {
     /// Everything a drawing depends on. The same scene is always the same picture.
     struct Scene: Equatable, Sendable {
-        let look: HallLook
+        var look: HallLook
         /// How deep the room is, in cells: the cut in the near corner.
         let depth: Int
         /// Storeys of the building under the room in view.
         let under: Int
-        /// Storeys, counted down from the room, whose windows by the near corner are left out because the room draws them (a friend's floor).
+        /// The storeys a friend lives on, counted down from the room. The one window they look out of has its light on, whatever the hour (`World.home`).
         var homes: Set<Int> = []
         /// No room is cut into the corner: a picture of the building alone.
         var whole = false
@@ -32,6 +32,14 @@ extension World {
 
         /// Storeys of the building from the ground to the top of the room's own.
         var storeys: Int { under + 1 }
+
+        /// The hall with the buildings round it that have ground to stand on.
+        fileprivate var standing: Scene {
+            var scene = self
+            let far = -2 * (Double(World.horizon) + Double(World.long + depth) / 2 + Double(under * HallLook.storey)) + 8
+            scene.look = whole ? look.alone : look.standing(past: far)
+            return scene
+        }
 
         /// The building alone, as the picture it is picked by.
         static func thumb(_ look: HallLook, _ season: Sky.Season) -> Scene {
@@ -74,7 +82,8 @@ struct World: Sendable {
     /// What stands out of each wall, by wing and face.
     fileprivate let features: [[[HallLook.Feature]]]
 
-    init(_ scene: Scene) {
+    init(_ asked: Scene) {
+        let scene = asked.standing
         let plan = Plan(scene)
         let features = scene.look.wings.indices.map { wing in
             [0, 1].map { face in (scene.look.features ?? []).filter { $0.wing == wing && $0.face == face } }
@@ -115,7 +124,7 @@ struct World: Sendable {
     }
 
     /// What the hour and the weather do to every color.
-    fileprivate static func tint(_ light: Sky.Light, _ weather: Sky.Weather) -> Rgb {
+    static func tint(_ light: Sky.Light, _ weather: Sky.Weather) -> Rgb {
         let tint = Lamp.of(light).tint
         return weather != .clear && light != .night ? Rgb(tint.r * 0.84, tint.g * 0.88, tint.b * 0.94) : tint
     }
@@ -149,27 +158,28 @@ struct World: Sendable {
         return box
     }
 
-    /// A friend's windows on one wall under the room. `at` counts from the near corner, `top` from the storey's ceiling.
+    /// The window a friend looks out of. `at` counts from the near corner, `top` from the storey's ceiling.
     struct Home: Equatable {
-        let at: [Int]
+        let at: Int
         let w: Int
         let h: Int
         let top: Int
-        let frame: Rgb
     }
 
-    /// Where the hall has windows on that storey, each large enough for a friend to look out of.
-    static func home(_ look: HallLook, storey: Int, floors: Int, face: Int, width: Int) -> Home {
-        let wing = look.near
-        // A hall with none on that floor still has a friend's.
-        let w = look.skin(look.wings[wing], storey: storey, floors: floors)?.windows
+    /// The friend `down` storeys under a room with `under` storeys below it is at one of the hall's own windows on
+    /// the long wall, the one nearest its middle that no door cuts. Where the street floor is all shop glass, it is
+    /// where the floor over it has one.
+    static func home(_ look: HallLook, under: Int, down: Int) -> Home {
+        let near = look.near
+        let wing = look.wings[near]
+        let floors = wing.floors ?? under + 1 + (wing.rise ?? 0)
+        let storey = under - down
+        let w = look.skin(wing, storey: storey, floors: floors)?.windows ?? look.skin(wing, storey: storey + 1, floors: floors)?.windows
             ?? HallLook.Windows(gap: 40, w: 22, h: 28, sill: 10, panes: .two, frame: Rgb(hex: 0xF1EFE6))
-        let wide = max(w.w, 20)
-        let tall = max(w.h, 24)
-        let top = min(HallLook.storey - tall - 5, HallLook.storey - w.sill - w.h - ((tall - w.h) >> 1))
-        let all = w.along(storey: storey, width: width).map { max(3, min(width - wide - 3, $0 - ((wide - w.w) >> 1))) }
-        let clear = all.filter { !isCut(look, wing, face, storey, w: wide, h: tall, sill: HallLook.storey - top - tall, at: $0) }
-        return Home(at: clear.isEmpty ? Array(all.prefix(1)) : clear, w: wide, h: tall, top: top, frame: w.frame)
+        let all = w.along(storey: storey, width: long)
+        let whole = all.filter { !isCut(look, near, 0, storey, w: w.w, h: w.h, sill: w.sill, at: $0) }
+        let some = whole.isEmpty ? all : whole
+        return Home(at: some.isEmpty ? 0 : some[(some.count - 1) / 2], w: w.w, h: w.h, top: HallLook.storey - w.sill - w.h)
     }
 
     /// Whether a door, a stair or a pier would cut a window at `a` in half.
@@ -327,6 +337,8 @@ private struct Plan: Sendable {
         /// How high its walls stand, in cells.
         let wall: Int
         let flat: Bool
+        /// Its roof: its own, or the hall's.
+        let cap: HallLook.Roof
     }
 
     let x0: Int
@@ -344,25 +356,27 @@ private struct Plan: Sendable {
         let look = scene.look
         let n = scene.storeys
         let storey = HallLook.storey
-        let lip = look.roof.lip ?? 10
         let wings = look.wings.map { wing in
+            let cap = wing.cap ?? look.roof
             let floors = max(1, wing.floors ?? n + (wing.rise ?? 0))
             let flat = (wing.roof ?? .flat) == .flat
-            return Part(wing: wing, floors: floors, wall: floors * storey + (flat ? lip : 2), flat: flat)
+            return Part(wing: wing, floors: floors, wall: floors * storey + (flat ? cap.lip ?? 10 : 2), flat: flat, cap: cap)
         }
         let sun = scene.weather == .clear ? Lamp.of(scene.light).from : nil
-        let reach = sun.map { min(420, Int((Double(n * storey + 60) * (max(abs($0.x), abs($0.y)) / $0.z)).rounded(.up))) } ?? 0
-        let x0 = (look.wings.map(\.x0).min() ?? 0) - 4
-        let y0 = (look.wings.map(\.y0).min() ?? 0) - 4 - reach
-        let nx = (look.wings.map(\.x1).max() ?? 0) + 4 + reach - x0
-        let ny = (look.wings.map(\.y1).max() ?? 0) + 4 - y0
+        let reach = sun.map { min(420, Int((Double(max(n, wings.filter { $0.wing.cap != nil }.map(\.floors).max() ?? 0) * storey + 60) * (max(abs($0.x), abs($0.y)) / $0.z)).rounded(.up))) } ?? 0
+        let there = look.wings.filter { $0.x1 > $0.x0 }
+        let x0 = (there.map(\.x0).min() ?? 0) - 4
+        let y0 = (there.map(\.y0).min() ?? 0) - 4 - reach
+        let nx = (there.map(\.x1).max() ?? 0) + 4 + reach - x0
+        let ny = (there.map(\.y1).max() ?? 0) + 4 - y0
         var high = [Int16](repeating: 0, count: nx * ny)
         var part = [UInt8](repeating: 0, count: nx * ny)
-        let pitch = look.roof.pitch ?? 0.8
 
         for (i, one) in wings.enumerated() {
             let wing = one.wing
             let wall = one.wall
+            let pitch = one.cap.pitch ?? 0.8
+            let lip = one.cap.lip ?? 10
             let roof = wing.roof ?? .flat
             for y in wing.y0 ..< wing.y1 {
                 for x in wing.x0 ..< wing.x1 {
@@ -382,7 +396,7 @@ private struct Plan: Sendable {
                 }
             }
             // Dormers: small boxes with a flat top, standing out of a pitched roof over every other window or so.
-            guard let every = look.roof.dormers, every > 0, roof != .flat else { continue }
+            guard let every = one.cap.dormers, every > 0, roof != .flat else { continue }
             func put(_ x: Int, _ y: Int, _ w: Int, _ d: Int) {
                 for Y in max(y, wing.y0) ..< max(wing.y0, min(y + d, wing.y1)) {
                     for X in max(x, wing.x0) ..< max(wing.x0, min(x + w, wing.x1)) {
@@ -470,6 +484,8 @@ private struct Side: Sendable {
     var starts: [[Int]] = []
     /// Per storey and cell: 1 + the index of the window it is in, or 0.
     var map: [[UInt8]] = []
+    /// Where a friend's window starts, by storey.
+    var homes: [Int: Int] = [:]
 
     /// A window another part of the building stands in front of is left out whole.
     init(_ scene: World.Scene, _ plan: Plan, wing i: Int, face: Int) {
@@ -488,14 +504,13 @@ private struct Side: Sendable {
             var cells = [UInt8](repeating: 0, count: width)
             var list: [Int] = []
             if let w = scene.look.skin(wing, storey: s, floors: floors)?.windows {
-                // Round the near corner every wall is as wide as the room, so a friend's floor has whole windows of its own.
+                // Round the near corner every wall is as wide as the room, so the corner under it has whole windows.
                 list = corner && s < n
                     ? w.along(storey: s, width: across) + w.along(storey: s, width: width - across).map { $0 + across }
                     : w.along(storey: s, width: width)
-                let home = corner && scene.homes.contains(n - 1 - s)
                 let z = s * HallLook.storey + w.sill
                 list = list.filter { a in
-                    (!home || a >= across) && !World.isCut(scene.look, i, face, s, w: w.w, h: w.h, sill: w.sill, at: a)
+                    !World.isCut(scene.look, i, face, s, w: w.w, h: w.h, sill: w.sill, at: a)
                         && open(max(0, a - 1), z) && open(min(width - 1, a + w.w), z)
                 }
                 for (k, a) in list.enumerated() {
@@ -504,6 +519,7 @@ private struct Side: Sendable {
             }
             starts.append(list)
             map.append(cells)
+            if corner, face == 0, scene.homes.contains(n - 1 - s) { homes[s] = World.home(scene.look, under: scene.under, down: n - 1 - s).at }
         }
     }
 
@@ -733,7 +749,8 @@ private final class Painter {
     }
 
     /// Glass: by day the sky in it, after dark a lit room or an empty one.
-    private func glass(_ seed: Int, _ u: Int, _ v: Int, _ h: Int) -> Spot {
+    private func glass(_ seed: Int, _ u: Int, _ v: Int, _ h: Int, home: Bool = false) -> Spot {
+        if home { return Spot(c: Ink.lit, glow: night || scene.light == .dusk, flat: true) }
         let half = Double(v) > Double(h) * 0.5
         if night || scene.light == .dusk {
             guard seed % (night ? 5 : 4) < 2 else {
@@ -756,17 +773,17 @@ private final class Painter {
         let a = face == 0 ? wing.x1 - 1 - x : wing.y1 - 1 - y
         let storey = HallLook.storey
         let s = down(z, storey)
-        if z >= part.wall - 3, part.flat { return Spot(c: look.roof.edge) }
+        if z >= part.wall - 3, part.flat { return Spot(c: part.cap.edge) }
         guard let skin = look.skin(wing, storey: min(s, floors - 1), floors: floors) else { return Spot(c: Ink.ink) }
         if s >= floors {
             // Over the last ceiling: the parapet, or the end of a pitched roof with a small window in it.
             let width = face == 0 ? wing.x1 - wing.x0 : wing.y1 - wing.y0
             let u = a - (width >> 1) + 9
             let v = z - floors * storey - 14
-            if !part.flat, Double((width >> 1) - 9) * (look.roof.pitch ?? 0.8) > 42, u >= 0, u < 18, v >= 0, v < 24 {
-                return HallLook.Windows.Panes.sash.bar(u, v, 18, 24) ? Spot(c: look.roof.edge) : glass(World.scatter(i, face, 71), u, v, 24)
+            if !part.flat, Double((width >> 1) - 9) * (part.cap.pitch ?? 0.8) > 42, u >= 0, u < 18, v >= 0, v < 24 {
+                return HallLook.Windows.Panes.sash.bar(u, v, 18, 24) ? Spot(c: part.cap.edge) : glass(World.scatter(i, face, 71), u, v, 24)
             }
-            return Spot(c: !part.flat && z < floors * storey + 5 ? look.roof.edge : skin.wall.ink(a, z, face))
+            return Spot(c: !part.flat && z < floors * storey + 5 ? part.cap.edge : skin.wall.ink(a, z, face))
         }
         let v = z - s * storey
         for f in world.features[i][face] where a >= f.at && a < f.at + f.w {
@@ -809,10 +826,11 @@ private final class Painter {
             let side = world.sides[i][face]
             let hit = side.window(s, a)
             if hit > 0 {
-                let u = a - side.starts[s][hit - 1]
+                let start = side.starts[s][hit - 1]
+                let u = a - start
                 let up = v - w.sill
                 if up >= 0, up < w.h {
-                    return w.panes.bar(u, up, w.w, w.h) ? Spot(c: w.frame) : glass(World.scatter(hit + i * 31, s, face), u, up, w.h)
+                    return w.panes.bar(u, up, w.w, w.h) ? Spot(c: w.frame) : glass(World.scatter(hit + i * 31, s, face), u, up, w.h, home: side.homes[s] == start)
                 }
                 if let under = w.under, v < w.sill, v >= w.underTo ?? 6 {
                     return Spot(c: v == w.underTo ?? 6 ? under.mixed(Ink.ink, 0.18) : v == w.sill - 1 ? under.mixed(Ink.white, 0.3) : under)
@@ -842,12 +860,9 @@ private final class Painter {
     // MARK: The ground and the building, a column of the picture at a time
 
     private func ground() {
-        let roof = look.roof.color
-        let line = look.roof.line
         let x0 = plan.x0, y0 = plan.y0, nx = plan.nx, ny = plan.ny
         let room = look.near
         let stop = max(0, frame.horizon)
-        let dormers = look.roof.dormers ?? 1
         plan.high.withUnsafeBufferPointer { high in
             plan.part.withUnsafeBufferPointer { part in
                 for px in 0 ..< W {
@@ -893,12 +908,13 @@ private final class Painter {
                                         let spot = wall(room, face, x, y, z)
                                         put(p, spot.c, face, shadow: shadow, glow: spot.glow, flat: spot.flat)
                                     } else if kind > Plan.dormer {
-                                        let spot = dormer(plan.wings[Int(kind - Plan.dormer) - 1], every: dormers, face, x, y, z)
+                                        let spot = dormer(plan.wings[Int(kind - Plan.dormer) - 1], face, x, y, z)
                                         put(p, spot.c, face, shadow: shadow, glow: spot.glow, flat: spot.flat)
                                     } else {
                                         let one = plan.wings[Int(kind) - 1]
                                         let edge = face == 0 ? y == one.wing.y1 - 1 : x == one.wing.x1 - 1
                                         let over = !one.flat && z >= one.wall
+                                        let roof = one.cap.color
                                         if over, ahead < part.count, part[ahead] >= Plan.cut {
                                             // Where the roof is cut open over the room.
                                             put(p, roof.mixed(Ink.ink, 0.7), face, shadow: false, flat: true)
@@ -906,7 +922,7 @@ private final class Painter {
                                             sloped = true
                                             let row = down(z, 4)
                                             let tile = white ? snow(x, y)
-                                                : z % 4 == 0 ? line
+                                                : z % 4 == 0 ? one.cap.line
                                                 : World.scatter(down(x + y + (row % 2) * 3, 6), row) % 6 == 0 ? roof.mixed(Ink.white, 0.14) : roof
                                             put(p, tile, face, shadow: shadow)
                                         } else {
@@ -927,14 +943,15 @@ private final class Painter {
                                     lay(p, x, y)
                                 } else {
                                     let flat = kind < Plan.dormer && plan.wings[Int(kind) - 1].flat
+                                    let cap = kind >= Plan.cut ? look.roof : plan.wings[Int(kind > Plan.dormer ? kind - Plan.dormer : kind) - 1].cap
                                     let base: Rgb = if kind >= Plan.cut {
                                         Ink.ink
                                     } else if flat, h == plan.wings[Int(kind) - 1].wall {
-                                        look.roof.edge
+                                        cap.edge
                                     } else if flat {
-                                        World.scatter(x >> 1, y >> 1) % 5 == 0 ? line : roof
+                                        World.scatter(x >> 1, y >> 1) % 5 == 0 ? cap.line : cap.color
                                     } else {
-                                        h % 4 == 0 ? line : roof
+                                        h % 4 == 0 ? cap.line : cap.color
                                     }
                                     put(p, white && kind < Plan.cut ? snow(x, y) : base, 2, shadow: dark(cx, cy, h))
                                     near[p] = Int32(x + y + h)
@@ -959,14 +976,15 @@ private final class Painter {
     }
 
     /// The front or the cheek of a dormer.
-    private func dormer(_ part: Plan.Part, every: Int, _ face: Int, _ x: Int, _ y: Int, _ z: Int) -> Spot {
+    private func dormer(_ part: Plan.Part, _ face: Int, _ x: Int, _ y: Int, _ z: Int) -> Spot {
         let wing = part.wing
+        let every = part.cap.dormers ?? 1
         let a = mod((face == 0 ? wing.x1 - 1 - x : wing.y1 - 1 - y) - ((every - 26) >> 1), every)
         let v = z - part.wall
         if a >= 5, a < 21, v >= 4, v < 20, (face == 0) == (y > wing.y1 - 40 && wing.roof != .gableY) {
             return HallLook.Windows.Panes.sash.bar(a - 5, v - 4, 16, 16) ? Spot(c: Ink.chalk) : glass(World.scatter(x >> 5, y >> 5, 9), a - 5, v - 4, 16)
         }
-        return Spot(c: v >= 21 ? look.roof.edge : look.roof.color.mixed(Ink.white, 0.12))
+        return Spot(c: v >= 21 ? part.cap.edge : part.cap.color.mixed(Ink.white, 0.12))
     }
 
     // MARK: Things: every one is an ellipsoid or a box, laid over what is behind it
@@ -1092,11 +1110,11 @@ private final class Painter {
         }
         for b in look.blocks ?? [] {
             // A chimney over the room would stand in the middle of it.
-            if b.z == .roof, !scene.whole, b.x + b.w > -Double(World.long), b.y + b.d > -Double(scene.depth) { continue }
+            if b.z == .roof, !scene.whole, b.x < 0, b.y < 0, b.x + b.w > -Double(World.long), b.y + b.d > -Double(scene.depth) { continue }
             let own = id()
             let up = if case let .up(z) = b.z { z } else { 0.0 }
             if let each = b.each {
-                for s in each ..< max(each, scene.storeys) { box(id(), b.x, b.y, Double(s * HallLook.storey) + up, b.w, b.d, b.h, b.color, snow: true) }
+                for s in each ..< max(each, b.to ?? scene.storeys) { box(id(), b.x, b.y, Double(s * HallLook.storey) + up, b.w, b.d, b.h, b.color, snow: true) }
                 continue
             }
             box(own, b.x, b.y, b.z == .roof ? roof(at: b.x + b.w / 2, b.y + b.d / 2) : up, b.w, b.d, b.h, b.color, snow: true)
@@ -1187,6 +1205,13 @@ private final class Painter {
                 if look.wings.contains(where: { x >= $0.x0 - 46 && x <= $0.x1 + 46 && y >= $0.y0 - 46 && y <= $0.y1 + 46 }) { continue }
                 if x - y > -190, x - y < 230, v > -20, v < 200 { continue }
                 if [(0, 0), (16, 0), (-16, 0), (0, 16), (0, -16)].contains(where: { lot.ground(x + $0.0, y + $0.1).kind != .lawn }) { continue }
+                // Nor where its leaves would be behind a bus that goes by behind it, or over someone on a walk.
+                func inFront(of at: Double, _ run: HallLook.Run, _ reach: Double) -> Bool {
+                    let off = Double(run == .x ? y : x) - at
+                    return off > 0 && off < reach
+                }
+                if let bus = lot.bus, inFront(of: bus.at, bus.run, 110) { continue }
+                if (lot.folk ?? []).contains(where: { inFront(of: $0.at, $0.run, 60) }) { continue }
                 if lot.trees.contains(where: { abs($0.x - Double(x)) + abs($0.y - Double(y)) < 60 }) { continue }
                 out.append(HallLook.Tree(x: Double(x), y: Double(y), size: 0.9 + Double((signed >> 3) % 5) * 0.09, bloom: h % 5 == 0))
             }

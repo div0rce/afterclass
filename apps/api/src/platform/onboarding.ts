@@ -2,7 +2,7 @@
 //
 //   GET  /api/v1/account/onboarding            what first run offers: its reward and the graduation years
 //   POST /api/v1/account/onboarding/complete   finished: mark it, pay once, say where to go (needs a verified phone where texts
-//                                              work, and a graduation year and an age answer, saved through PATCH /api/v1/account)
+//                                              work, and a graduation year and the 18-and-over line, saved through PATCH /api/v1/account)
 //   GET  /api/v1/tutorials/:gameId             the game's current tutorial, and whether it is done
 //   POST /api/v1/tutorials/:gameId/complete    done: recorded and paid once per game and version
 //
@@ -58,11 +58,12 @@ export function makeOnboardingRoutes(platform: Platform): FastifyPluginAsync {
       if (phone.available && !phone.phone.verified) {
         return fail(reply, request, 409, 'CONFLICT', 'Verify your phone number to finish setting up.', { reason: 'phone_required' });
       }
-      // First run asks two things every account answers: graduation year and 18 or older
-      // (docs/PROFILES.md "Details"). An account that finished first run before they were asked is let through.
+      // First run asks every account its graduation year and takes it past the line that Afterclass is for people
+      // 18 or older (docs/PROFILES.md "Details"). Any answer about age will do: an app from before the line still
+      // asks for one. An account that finished first run before they were asked is let through.
       const row = await repo.accounts.get(account.userId);
       if (row && !row.onboarded && (row.graduationYear === null || row.age === null)) {
-        return fail(reply, request, 409, 'CONFLICT', 'Pick your graduation year and say if you are 18 or older to finish setting up.', { reason: 'details_required' });
+        return fail(reply, request, 409, 'CONFLICT', 'Pick your graduation year to finish setting up.', { reason: 'details_required' });
       }
       const now = platform.now();
       await repo.accounts.markOnboarded(account.userId, now);

@@ -50,6 +50,34 @@ describe('duels: ratings', () => {
   });
 });
 
+describe('duels: casual matches, seasons and sets', () => {
+  it('a casual match counts as played and leaves the rating alone', () => {
+    const s = duel.standingAfter({ ...duel.NEW_STANDING, rating: 1200, peak: 1200 }, 1500, 1, false, true);
+    expect(s).toMatchObject({ rating: 1200, peak: 1200, played: 1, won: 1, streak: 1 });
+  });
+
+  it('a season is a month: half the lead over the start is carried, once, and nobody is raised', () => {
+    const jan = { ...duel.NEW_STANDING, rating: 1401, season: '2027-01', peak: 1500 };
+    expect(duel.seasonOf('2027-02-14')).toBe('2027-02');
+    expect(duel.inSeason(jan, '2027-01')).toBe(jan);
+    const feb = duel.inSeason(jan, '2027-02');
+    expect(feb).toMatchObject({ rating: 1201, peak: 1201, lastPeak: 1500, season: '2027-02' });
+    expect(duel.inSeason(feb, '2027-02')).toBe(feb);
+    expect(duel.inSeason({ ...jan, rating: 850 }, '2027-02').rating).toBe(850);
+    // A standing from before there were seasons keeps its rating through its first one.
+    expect(duel.inSeason({ ...duel.NEW_STANDING, rating: 1400 }, '2027-02')).toMatchObject({ rating: 1400, peak: 1400, lastPeak: null });
+    expect(duel.standingAfter(feb, 1000, 1, false).peak).toBeGreaterThan(feb.peak);
+    expect(duel.standingAfter(feb, 1000, 0, false).peak).toBe(feb.peak);
+  });
+
+  it('a set goes to whoever wins two', () => {
+    let wins = duel.NO_WINS;
+    for (const w of [0, null, 1] as const) wins = duel.setAfter(wins, w);
+    expect([wins, duel.setWinner(wins)]).toEqual([[1, 1], null]);
+    expect(duel.setWinner(duel.setAfter(wins, 1))).toBe(1);
+  });
+});
+
 describe('duels: who meets whom', () => {
   const w = (id: string, rating: number, since = 0): duel.Waiting => ({ id, rating, since });
 
@@ -109,6 +137,20 @@ describe('duels: the computer', () => {
     expect(duel.leaned(0.5, -0.4)).toBeCloseTo(0.7);
     expect(duel.leaned(0.1, 1)).toBe(duel.MIN_SKILL);
     expect(duel.leaned(0.9, -5)).toBe(duel.MAX_SKILL);
+  });
+});
+
+describe('duels: a page that went away', () => {
+  it('is told apart from one that is only slow, and noticed while its seat can still be had back', () => {
+    // One ping lost on the way is not a player gone: silence is two pings missed and a second over.
+    expect(duel.SILENT_MS).toBeGreaterThanOrEqual(2 * duel.PING_MS + 1_000);
+    // A quiet page is noticed, and its socket let go, with seconds of its ten still left: the page that was
+    // only slow has time to open a new one, four tries of which take under seven seconds (duel-client).
+    expect(duel.AWAY_MS - duel.SILENT_MS).toBeGreaterThanOrEqual(4_000);
+    // The ten seconds are the rule the player is told in words ("more than 10 seconds"), in whole seconds.
+    expect(duel.AWAY_MS % 1000).toBe(0);
+    // A page asleep from the moment it asked is still out of reach when the computer would step in.
+    expect(duel.COMPUTER_AFTER_MS).toBeGreaterThanOrEqual(duel.SILENT_MS);
   });
 });
 

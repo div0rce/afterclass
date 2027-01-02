@@ -34,6 +34,8 @@ export interface PlayerStats {
   readonly tutorials: number;
   readonly gamesPlayed: number;
   readonly lifetimeTickets: number;
+  /** The best Squirrels rating of this season or the last one played. 0: never played. */
+  readonly squirrelsPeak: number;
 }
 
 /** Queue an in-app notification. `data` carries public display fields only (names, counts). */
@@ -185,7 +187,7 @@ export function progress(db: Db) {
   }
 
   async function stats(tenantId: string, userId: string): Promise<PlayerStats> {
-    const [placements, surviving, days, firstCanvas, friends, member, referrals, gameInvites, owned, purchases, published, events, user, tutorials, games, wallet] =
+    const [placements, surviving, days, firstCanvas, friends, member, referrals, gameInvites, owned, purchases, published, events, user, tutorials, games, wallet, squirrels] =
       await Promise.all([
         db.pixelEvent.count({ where: { tenantId, actorUserId: userId, type: 'PixelPlaced', burstOf: null } }),
         db.pixel.count({ where: { tenantId, ownerUserId: userId } }),
@@ -221,6 +223,7 @@ export function progress(db: Db) {
         db.tutorialCompletion.count({ where: { userId } }),
         db.gameParticipation.groupBy({ by: ['gameId'], where: { userId } }),
         db.wallet.findUnique({ where: { userId }, select: { lifetimeEarned: true } }),
+        db.duelRating.findUnique({ where: { userId_game: { userId, game: 'squirrels' } }, select: { peak: true, lastPeak: true } }),
       ]);
     const pioneer = firstCanvas
       ? (await db.pixelEvent.findFirst({ where: { canvasId: firstCanvas.id, actorUserId: userId, type: 'PixelPlaced' }, select: { id: true } })) !== null
@@ -247,6 +250,7 @@ export function progress(db: Db) {
       tutorials,
       gamesPlayed: games.length,
       lifetimeTickets: wallet?.lifetimeEarned ?? 0,
+      squirrelsPeak: squirrels ? Math.max(squirrels.peak, squirrels.lastPeak ?? 0) : 0,
     };
   }
 

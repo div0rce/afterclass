@@ -19,7 +19,7 @@ struct RoomScreen: View {
             case .nobody: Knock(handle: handle, leave: leave).onAppear(perform: there)
             case .player(let account):
                 // Somebody else on this phone starts over.
-                Inside(handle: handle, tickets: account.tickets ?? 0, session: session, leave: leave, there: there).id(account.card?.handle)
+                Inside(handle: handle, tickets: account.tickets ?? 0, unread: account.unread ?? 0, session: session, leave: leave, there: there).id(account.card?.handle)
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -42,6 +42,7 @@ extension RoomScreen {
     private struct Inside: View {
         let handle: String?
         let tickets: Int
+        let unread: Int
         let leave: () -> Void
         let there: () -> Void
         @State private var stay: Room.Stay
@@ -56,8 +57,8 @@ extension RoomScreen {
         @Environment(\.openURL) private var openURL
         @Environment(\.scenePhase) private var phase
 
-        init(handle: String?, tickets: Int, session: Session, leave: @escaping () -> Void, there: @escaping () -> Void) {
-            (self.handle, self.tickets, self.leave, self.there) = (handle, tickets, leave, there)
+        init(handle: String?, tickets: Int, unread: Int, session: Session, leave: @escaping () -> Void, there: @escaping () -> Void) {
+            (self.handle, self.tickets, self.unread, self.leave, self.there) = (handle, tickets, unread, leave, there)
             _stay = State(initialValue: Room.Stay(handle) { whose in
                 Room.Play(handle: whose, line: API.shared, feel: { Native.feel($0) }, spent: { await session.refresh() })
             })
@@ -67,8 +68,8 @@ extension RoomScreen {
             let play = stay.play
             GeometryReader { space in
                 ZStack {
-                    if let home = play.view, let scene = play.scene(person: RoomCast.whole(home.owner.look), icons: Art.sprites) {
-                        RoomBoard(play: play, scene: scene, home: home, away: $away, visit: { go(.visit($0)) }, ready: { up = true; there() })
+                    if let home = play.view, let scene = play.scene(person: RoomCast.whole(home.owner.look), icons: Art.sprites, flyer: RoomCast.flyer) {
+                        RoomBoard(play: play, scene: scene, home: home, away: $away, visit: { go(.visit($0)) }, open: router.open, ready: { up = true; there() })
                             .ignoresSafeArea()
                         Falling(sky: home.sky).ignoresSafeArea()
                         if up {
@@ -86,6 +87,7 @@ extension RoomScreen {
             .background(Opening.night.ignoresSafeArea())
             .sheet(isPresented: $asksHall) { halls(play) }
             .onChange(of: tickets, initial: true) { stay.play.tickets = tickets }
+            .onChange(of: unread, initial: true) { stay.play.unread = unread }
             // The shop sends something to be seen here.
             .onChange(of: router.asked[.room], initial: true) { _, address in
                 guard handle == nil, let id = Room.tried(address) else { return }
@@ -110,6 +112,11 @@ extension RoomScreen {
             case "door": stay.play.toggle(.door)
             case "hold": if let first = stay.play.view?.standing.first { stay.play.pick(first.itemId) }
             case "back": away = true
+            case "here": stay.play.toggle(.here)
+            case "laptop": stay.play.toggle(.place(.laptop))
+            case "board": stay.play.toggle(.place(.board))
+            case "window": stay.play.toggle(.place(.window))
+            case "you": stay.play.toggle(.place(.you))
             default: break
             }
         }

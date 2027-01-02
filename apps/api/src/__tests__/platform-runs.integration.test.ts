@@ -1,4 +1,4 @@
-// Solo runs over the real routes and tables (docs/RUNS.md), with Last Bus as the game and Eyes Down beside it: who may play,
+// Solo runs over the real routes and tables (docs/RUNS.md), with Last Bus as the game, and Eyes Down and Fat Sandwich beside it: who may play,
 // that the server works the score out itself, that a run counts once and only for its player, today's
 // board, and the card a score leaves in the feed.
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -6,12 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bus, exam, runs, type feed, type moments, type platform } from '@quad/core';
+import * as sandwich from '@quad/sandwich';
 import { LOG_DAYS, sweepRuns } from '../platform/runs.js';
 import { call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, TENANT_ID, type Player, type World } from './harness.js';
 
 const NOW = '2026-11-04T17:00:00Z'; // a Wednesday noon in New Jersey
 const gamesFile = join(mkdtempSync(join(tmpdir(), 'runs-')), 'games.json');
-writeFileSync(gamesFile, JSON.stringify({ bus: { enabled: true }, exam: { enabled: true } }));
+writeFileSync(gamesFile, JSON.stringify({ bus: { enabled: true }, exam: { enabled: true }, sandwich: { enabled: true } }));
 
 let world: World;
 let ana: Player;
@@ -146,6 +147,29 @@ describe('solo runs', () => {
     expect((await home(ana)).body.best).toBeGreaterThanOrEqual(best);
   });
 
+  it('keep the day’s run on the day it was dealt, though it ends after midnight', async () => {
+    world.clock.now = Date.parse('2026-11-05T04:59:00Z'); // a minute before midnight in New Jersey
+    const body = await dealt(ana);
+    world.clock.now += 120_000;
+    const { log } = bus.botRun(body.seed, 14);
+    const { body: done } = await send(ana, body.id, log);
+    expect(done).toMatchObject({ place: 1, of: 1 });
+    expect((await prisma.soloRun.findUniqueOrThrow({ where: { id: body.id } })).day).toBe('2026-11-04');
+    expect((await home(ana)).body).toMatchObject({ today: null, top: [], best: done.score });
+    // And a run of the new day is not in the old day's places.
+    const ben = await signIn(world, 'ben');
+    expect((await play(ben, 24)).done).toMatchObject({ place: 1, of: 1 });
+  });
+
+  it('leave a score made by older rules on the all-time board alone', async () => {
+    const { id, score } = await play(ana);
+    await prisma.soloRun.update({ where: { id }, data: { version: bus.RULES.version - 1 } });
+    const board = async (period: string) => (await call<platform.ScoresResponse>(world, ana, 'GET', `/api/v1/scores?board=bus.best&period=${period}`)).body.rows.map((r) => r.score);
+    expect((await home(ana)).body).toMatchObject({ today: null, top: [] });
+    expect(await board('week')).toEqual([]);
+    expect(await board('all')).toEqual([score]);
+  });
+
   it('leave a score for the next player to beat, decided by the next run they play', async () => {
     const hers = await play(ana, 40);
     const cat = await signIn(world, 'cat');
@@ -187,17 +211,86 @@ describe('solo runs', () => {
     const out = await send(ana, body.id, log, 'exam');
     const gpa = exam.RULES.score(state);
     expect(gpa).toBeGreaterThan(0);
-    expect(out.body).toEqual({ score: gpa, before: null, place: 1, of: 1 });
+    expect(out.body).toMatchObject({ score: gpa, before: null, place: 1, of: 1 });
     expect((await home(ana, 'exam')).body).toMatchObject({ open: true, best: gpa });
     expect((await home(ana)).body).toMatchObject({ best: null, top: [] });
     const board = await call<platform.ScoresResponse>(world, ana, 'GET', '/api/v1/scores?board=exam.best&period=week');
     expect(board.body).toMatchObject({ rows: [{ score: gpa }] });
     expect(await prisma.moment.findFirst()).toMatchObject({ game: 'exam', type: 'beat', facts: { score: gpa } });
-    // A paper nobody wrote on is four Fs, and nothing for anybody to beat.
+    // A paper nobody wrote on is three Fs, and nothing for anybody to beat.
     const blank = await dealt(ana, 'exam');
     world.clock.now += Math.ceil((exam.RULES.maxTicks * 1000) / runs.TPS);
     expect((await send(ana, blank.id, [], 'exam')).body).toMatchObject({ score: 0, before: gpa });
     expect(await prisma.moment.count()).toBe(1);
+  });
+
+  it('pay credits for an exam in the room a player is in, with what they bought, and rank it nowhere', async () => {
+    await prisma.$executeRaw`INSERT INTO solo_progress(user_id, game, earned, kit) VALUES (${ana.userId}, 'exam', 200, '{"year":1,"lens":1}')`;
+    const { body } = await call<runs.RunDeal>(world, ana, 'POST', '/api/v1/runs/exam', { kind: 'kit' });
+    expect(body).toMatchObject({ kind: 'kit', kit: { year: 1, lens: 1 } });
+    const { log, state } = exam.botRun(body.seed, body.kit);
+    expect(state.bag).toMatchObject({ year: 1, lens: 1 });
+    world.clock.now += Math.ceil((state.at * 1000) / runs.TPS);
+    const out = await send(ana, body.id, log, 'exam');
+    const earned = exam.creditsOf(state);
+    expect(out.body).toMatchObject({ score: exam.RULES.score(state), place: null, earned, gear: { coins: 200 - 60 - 30 + earned, kit: { year: 1, lens: 1 } } });
+    expect((await home(ana, 'exam')).body).toMatchObject({ today: null, top: [] });
+    expect(await prisma.moment.count()).toBe(0);
+    const spent = await call<runs.GearResponse>(world, ana, 'POST', '/api/v1/runs/exam/gear', { item: 'cover' });
+    expect(spent.body.gear).toMatchObject({ coins: 200 - 60 - 30 - 40 + earned, kit: { year: 1, lens: 1, cover: 1 } });
+  });
+
+  it('climb a ladder one cook at a time, decided by the server, and start over each month', async () => {
+    /** A seed on which a careful player beats this cook, or on which one who does nothing does not. */
+    const special = sandwich.specialOf('2026-11-04');
+    const seedFor = (rung: number): number => {
+      for (let seed = 1; ; seed += 1) if (sandwich.beaten(sandwich.botRun(seed, rung, 0, special).state)) return seed;
+    };
+    /** Deal, play it well or not at all, and send it. */
+    const stack = async (rung: number, well: boolean): Promise<runs.RunDone> => {
+      const { body: run } = await deal(ana, 'sandwich');
+      expect(run, 'the cook and the day dealt').toMatchObject({ rung, day: '2026-11-04' });
+      const seed = well ? seedFor(rung) : 1;
+      await prisma.soloRun.update({ where: { id: run.id }, data: { seed } });
+      const log = well ? sandwich.botRun(seed, rung, 0, special).log : [];
+      world.clock.now += Math.ceil((sandwich.RULES.maxTicks * 1000) / sandwich.TPS);
+      const out = await send(ana, run.id, log, 'sandwich');
+      expect(out.status).toBe(200);
+      return out.body;
+    };
+    const at = async (): Promise<number | undefined> => (await home(ana, 'sandwich')).body.rung;
+
+    expect((await home(ana)).body, 'a game without a ladder says nothing of one').not.toHaveProperty('rung');
+    expect((await home(ana, 'sandwich')).body.day, 'which names the special').toBe('2026-11-04');
+    expect((await home(ana)).body, 'and a game without one names no day').not.toHaveProperty('day');
+    expect(await at()).toBe(0);
+    // Doing nothing beats nobody, and the same cook is dealt again.
+    expect(await stack(0, false)).toMatchObject({ score: 0 });
+    expect(await at()).toBe(0);
+    const first = await stack(0, true);
+    expect(first.score).toBeGreaterThan(0);
+    expect(await at()).toBe(1);
+    expect(await prisma.moment.findFirst({ where: { game: 'sandwich' } })).toMatchObject({ type: 'beat', facts: { score: first.score }, play: { cook: 0, beaten: true } });
+    await stack(1, true);
+    expect(await at()).toBe(2);
+    // The day of a run decides its month, so the rest of the ladder is stood up here instead of played.
+    const last = sandwich.COOKS.length - 1;
+    await prisma.soloRun.updateMany({ where: { game: 'sandwich', rung: 1 }, data: { rung: last } });
+    expect(await at()).toBe(last + 1);
+    // With every cook beaten, the last one wants a rematch, and another.
+    expect((await deal(ana, 'sandwich')).body.rung).toBe(last + 1);
+    // A run is judged by the special of the day it was dealt on, also when it ends after midnight.
+    world.clock.now = Date.parse('2026-11-05T04:59:50Z');
+    const late = (await deal(ana, 'sandwich')).body;
+    expect(late.day).toBe('2026-11-04');
+    const { log, state } = sandwich.botRun(late.seed, late.rung, 2, special);
+    world.clock.now += 50_000;
+    expect((await send(ana, late.id, log, 'sandwich')).body.score).toBe(sandwich.count(state.sides[0]));
+    expect((await prisma.soloRun.findUniqueOrThrow({ where: { id: late.id } })).day, 'and stays on that day').toBe('2026-11-04');
+    expect((await home(ana, 'sandwich')).body).toMatchObject({ day: '2026-11-05', today: null, top: [] });
+    world.clock.now = Date.parse('2026-12-01T17:00:00Z');
+    expect(await at()).toBe(0);
+    expect((await home(ana, 'sandwich')).body.best, 'the best stays').toBeGreaterThanOrEqual(first.score);
   });
 
   it('keep the score and drop the touches after a week, and sweep runs nobody finished', async () => {

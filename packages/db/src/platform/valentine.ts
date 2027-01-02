@@ -9,6 +9,7 @@
 // Nothing here is read by any other repository: no feed, board, profile or report query touches
 // these tables.
 import { character, type valentine as rules } from '@quad/core';
+import { ADULT } from './accounts.js';
 import type { Conn, Db } from './shared.js';
 import { Prisma } from '../generated/prisma/client.js';
 
@@ -217,7 +218,7 @@ export function valentine(db: Db): ValentineRepository {
   async function reach(viewerId: string, partnerId: string, season: number): Promise<{ handle: string; look: string; contact: rules.Contact } | null> {
     const [theirs, blocks] = await Promise.all([
       db.valentineEntry.findFirst({
-        where: { userId: partnerId, season, user: { status: 'active', adultAttestedAt: { not: null }, minorSaidAt: null } },
+        where: { userId: partnerId, season, user: { status: 'active', ...ADULT } },
         select: { contactKind: true, contactValue: true, user: { select: { publicHandle: true, look: true } } },
       }),
       db.block.count({ where: { OR: [{ blockerUserId: viewerId, blockedUserId: partnerId }, { blockerUserId: partnerId, blockedUserId: viewerId }] } }),
@@ -245,7 +246,7 @@ export function valentine(db: Db): ValentineRepository {
           tenantId,
           season,
           counted: true,
-          user: { status: 'active', isSynthetic: false, adultAttestedAt: { not: null }, minorSaidAt: null, memberships: { some: { tenantId, status: 'active' } } },
+          user: { status: 'active', isSynthetic: false, ...ADULT, memberships: { some: { tenantId, status: 'active' } } },
         },
         select: { userId: true, gender: true, into: true, goal: true },
         orderBy: { userId: 'asc' },

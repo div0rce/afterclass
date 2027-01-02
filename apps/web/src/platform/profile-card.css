@@ -1,0 +1,453 @@
+/* Who a player is, as one card (docs/PROFILES.md §5). */
+
+.pc {
+  --pc-seam: clamp(168px, 30vw, 260px);
+
+  position: relative;
+  display: grid;
+  /* A field is never wider than the card, whatever its own size says. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 16px 16px;
+  box-sizing: border-box;
+  border-radius: 24px;
+  background: linear-gradient(color-mix(in srgb, var(--pc) 34%, var(--deck)) var(--pc-seam), var(--deck) calc(var(--pc-seam) + 320px));
+  color: var(--paper);
+  overflow: hidden;
+}
+
+.pc-top {
+  position: relative;
+  height: var(--pc-seam);
+  margin: 0 -16px;
+  overflow: hidden;
+}
+
+.pc-top > .rm-view {
+  position: absolute;
+  inset: 0;
+}
+
+.pc-top--face > .ac-pixels {
+  position: absolute;
+  top: 50%;
+  right: 4%;
+  width: 240px;
+  height: auto;
+  aspect-ratio: 1;
+  opacity: 0.16;
+  transform: translateY(-50%) rotate(9deg);
+}
+
+.pc-corner {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+}
+
+.pc-corner > .ac-more {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.pc-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -72px;
+}
+
+.pc-face {
+  position: relative;
+  flex: none;
+  color: inherit;
+}
+
+.pc-face > .ac-avatar {
+  outline: 6px solid color-mix(in srgb, var(--pc) 30%, var(--deck));
+}
+
+.pc-pen {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  box-sizing: content-box;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--pc);
+  color: var(--pc-ink);
+  box-shadow: 0 0 0 3px var(--deck);
+}
+
+.pc-new {
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  padding: 4px 8px;
+  border-radius: 14px;
+  background: var(--pc);
+  color: var(--pc-ink);
+  box-shadow: 0 0 0 3px var(--deck);
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.pc-marks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 0;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--ink);
+  list-style: none;
+}
+
+.pc-marks > li {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.pc-id {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pc h1 {
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: clamp(1.75rem, 8vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.pc-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.pc-title {
+  color: var(--pc);
+}
+
+.pc-crew {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #0fa697;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.pc-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pc-keys > .pc-key:first-child,
+.pc-keys > .ac-btn:first-child {
+  flex: 1 1 auto;
+}
+
+.pc-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pc-key--go {
+  background: var(--pc);
+  color: var(--pc-ink);
+}
+
+.pc-key:active {
+  transform: translateY(2px);
+}
+
+.pc-box {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+.pc-shut {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+}
+
+.pc-bio {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pc-dim {
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.pc-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+  list-style: none;
+}
+
+.pc-facts a {
+  color: inherit;
+}
+
+.pc-nums {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 16px 12px;
+  margin: 0;
+  padding: 0 4px;
+}
+
+.pc-nums > div {
+  position: relative;
+  display: grid;
+  gap: 4px;
+}
+
+.pc-nums dd {
+  order: -1;
+  margin: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.75rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.pc-nums small {
+  color: var(--dim);
+  font-size: 1rem;
+}
+
+.pc-nums dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.pc-nums a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.pc-nums a::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.pc-games {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-game {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pc-cover {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--ink);
+  width: 42px;
+  height: 56px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.pc-cover > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pc-game-name,
+.pc-game-n {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pc-game-name {
+  flex: 1;
+}
+
+.pc-game-n {
+  justify-items: end;
+  text-align: right;
+}
+
+/* A game with more to say opens under its own row. */
+.pc-more > summary {
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pc-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pc-more > dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 12px;
+  margin: 12px 0 4px 54px;
+}
+
+.pc-more dd {
+  margin: 4px 0 0;
+  font-weight: 800;
+}
+
+.pc-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 4px;
+}
+
+/* ---- Editing it, in place ------------------------------------------------------------------------- */
+
+.pc-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--ink);
+}
+
+.pc-edit-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.pc-edit-field > span {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* ---- The cuts of the card, from Afterclass+ (PROFILES §5b) ----------------------------------------- */
+
+.pc::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Ticket stub: a bite out of each side where the banner ends, and a perforation between the bites. */
+.pc[data-card='ticket'] {
+  mask:
+    radial-gradient(circle 12px at 0 var(--pc-seam), #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 12px at 100% var(--pc-seam), #0000 97%, #000) right / 51% 100% no-repeat;
+}
+
+.pc[data-card='ticket']::after {
+  inset: var(--pc-seam) 20px auto;
+  height: 0;
+  margin-top: -2px;
+  border-top: 4px dotted var(--night);
+}
+
+/* Photo corners: the card is a print on paper, held by four black corners. */
+.pc[data-card='photo'] {
+  border: 8px solid var(--paper);
+  border-radius: 8px;
+}
+
+.pc[data-card='photo']::after {
+  background:
+    linear-gradient(135deg, var(--ink) 16px, #0000 0) top left,
+    linear-gradient(225deg, var(--ink) 16px, #0000 0) top right,
+    linear-gradient(45deg, var(--ink) 16px, #0000 0) bottom left,
+    linear-gradient(315deg, var(--ink) 16px, #0000 0) bottom right;
+  background-size: 50% 50%;
+  background-repeat: no-repeat;
+}
+
+/* Marquee: a frame in the page's color with a row of bulbs along the top and where the banner ends. */
+.pc[data-card='marquee'] {
+  border: 4px solid var(--pc);
+}
+
+.pc[data-card='marquee']::after {
+  height: var(--pc-seam);
+  background:
+    radial-gradient(circle 4px at center, var(--paper) 96%, #0000) 4px 4px / 24px 16px repeat-x,
+    radial-gradient(circle 4px at center, var(--paper) 96%, #0000) 4px calc(100% - 4px) / 24px 16px repeat-x;
+  filter: drop-shadow(2px 2px 0 var(--ink));
+}

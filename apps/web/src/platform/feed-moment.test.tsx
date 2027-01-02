@@ -74,7 +74,7 @@ describe('a moment card before it is played', () => {
     const out = html(run);
     expect(out).toContain('@ana caught the last bus with 1,240 points.');
     expect(out).toContain('Beat it');
-    expect(momentHref('bus', null)).toBe('/bus');
+    expect(momentHref('bus', null)).toBe('/bus?run=today');
     expect(momentRoom('bus')).toBe('bus');
   });
 

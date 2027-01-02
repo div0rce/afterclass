@@ -9,7 +9,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { withGames } from '../e2e-games-file.mjs';
 import { PEOPLE, seed } from '../look/seed.mjs';
+import { panelFaults } from './panel.mjs';
+import { hung, onceMoreIfHung } from './hung.mjs';
 
 const { PHONES, APP, CA, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const [PHONE, SMALL, LARGE] = PHONES.split(' ');
@@ -51,11 +54,13 @@ drawn.push('/start');
 // Quad's board stands on a game's host, so it is not among the root's paths; the root hands /canvas on to it. A pixel is placed there, so it is last.
 drawn.push('/canvas');
 const inSwift = (screen) => drawn.includes(screen) || named.includes(path.posix.dirname(screen));
-/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets and each step of its photo, the shop's aisles and what its tray holds, first run's screens (those with a field also as they are with the keyboard up), and Quad's board on its way, in play and cheering. */
+/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets and each step of its photo, the shop's aisles and what its tray holds, first run's screens (those with a field also as they are with the keyboard up), Fat Sandwich's three, and Quad's board on its way, in play and cheering. */
 const INSIDE = {
   '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'],
   '/shop': ['room', 'frames', 'banners', 'titles', 'tray', 'sure', 'wear', 'freeze'],
   '/start': [.../enum Screen: Int, CaseIterable \{\s*case ([^\n]+)/.exec(readFileSync(new URL('../../apps/ios/Afterclass/Start.swift', import.meta.url), 'utf8'))[1].split(', ')].filter((part) => part !== 'wait').flatMap((part) => (['email', 'code', 'name'].includes(part) ? [part, `${part}.typing`] : [part])),
+  // Fat Sandwich's first play, a run half way and a won one, each played by the game's own rules from one seed.
+  '/sandwich': ['teach', 'run', 'over'],
   '/canvas': ['load', 'practice', 'cheer', 'pick', 'mix', 'place'],
 };
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */
@@ -96,14 +101,18 @@ const states = [
   { name: 'guilds-none', screen: '/guilds', as: fresh },
   // The game's own cards, one by one, then the door they lead to.
   ...[1, 2, 3].map((card) => ({ name: `daily-how-${card}`, screen: '/daily', as: fresh, more: ['-rehearse-part', `how.${card}`] })),
-  { name: 'daily-start', screen: '/daily', as: fresh },
+  // A game's door has the tab bar under it and a round in play has the whole glass (docs/FRONTEND.md §9h). No picture can be held
+  // to a bar that is or is not in it, so the app says it of itself and `says` is what it has to say here (`Rehearsal.sayBar`).
+  { name: 'daily-start', screen: '/daily', as: fresh, says: 'bar' },
   // The clock is running: the picture is of the prompt, not of a game that ran out while the app opened.
-  { name: 'daily-play', screen: '/daily', as: fresh, first: () => contexts.new.request.post(`${WEB}/api/v1/daily/start`, { data: {} }), wait: 6000 },
+  { name: 'daily-play', screen: '/daily', as: fresh, first: () => contexts.new.request.post(`${WEB}/api/v1/daily/start`, { data: {} }), wait: 6000, says: 'bare in play' },
 ];
 /** The room as it is lived in: something open in it, a view from across the street, and a friend's on their own floor. */
 const friend = made['/room/[handle]']?.[0];
 const ROOMS = {
   'room-pieces': ['/room', 'pieces'], 'room-paint': ['/room', 'paint'], 'room-door': ['/room', 'door'], 'room-hold': ['/room', 'hold'], 'room-back': ['/room', 'back'],
+  // What opens the rest of Afterclass from it (docs/ROOM.md §13).
+  ...Object.fromEntries(['here', 'laptop', 'board', 'window', 'you'].map((pose) => [`room-${pose}`, ['/room', pose]])),
   ...(friend ? { 'room-friend': [`/room/${friend}`] } : {}),
 };
 const all = [...shots.map((shot) => ({ ...shot, as: session })), ...states];
@@ -121,7 +130,7 @@ async function part(name, take) {
   if (!wanted(name)) return;
   try { await take(); } catch (error) {
     // The phone's own words where it had any: the message of a command is the command, with the player's session on it.
-    const why = error.code === 'ETIMEDOUT' ? 'the simulator stopped answering' : String(error.stderr ?? '').trim() || (error.status ? `it ended with ${error.status}` : error.message);
+    const why = hung(error) ? 'the simulator stopped answering' : String(error.stderr ?? '').trim() || (error.status ? `it ended with ${error.status}` : error.message);
     bad.push(`${name}: ${why.split('\n')[0].slice(0, 200)}`);
   }
 }
@@ -158,7 +167,7 @@ async function quiet() {
 }
 /** Starts the app as this player with these words on its launch line and photographs what it shows after `wait`. `first`: what the player does just before.
  *  `asks`: what only this screen asks the server, so a picture of another screen fails the run. */
-const shoot = (phone, name, wait, { as = session, first, asks }, ...words) => part(name, async () => {
+const shoot = (phone, name, wait, { as = session, first, asks }, ...words) => part(name, () => onceMoreIfHung(async () => {
   stop(phone);
   const before = asked();
   const wanted = asks && asked(asks);
@@ -176,9 +185,11 @@ const shoot = (phone, name, wait, { as = session, first, asks }, ...words) => pa
   if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
   if (asks && asked(asks) === wanted) bad.push(`${name}: never asked for ${asks}, so the picture is of another screen`);
   if (gone(phone)) bad.push(`${name}: the app is gone`);
+  // First run's panel is inside the glass and nothing lies over its title (Jan 1: the scene behind it was wider than most phones and took it along).
+  if (/^swift-start-(line|email|code|name|year|phone|room|done)(\.typing|-small|-large)?$/.test(name)) for (const fault of await panelFaults(browser, file)) bad.push(`${name}: ${fault}`);
   console.log(`${name} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
   inLog(file, 1400);
-});
+}, () => console.log(`${name}: the simulator hung, so it is taken once more`)));
 // First what no single picture shows, so a run cut short still has it. The first launch on a fresh phone is slow, and so is
 // the room's art the first time, so both go ahead of the camera.
 await shoot(PHONE, 'first', 25000, {}, '-rehearse-open', '/room');
@@ -239,11 +250,25 @@ const bytes = (name) => { try { return readFileSync(path.join(OUT, `${name}.png`
 const twin = (screen, file) => taken.find((one) => one.screen === screen && bytes(one.file).equals(bytes(file)))?.file;
 /** The account is asked for before any screen's own things, so the Daily waits for the Daily's own question. */
 const OWN = { '/daily': 'GET /api/v1/daily ' };
-for (const { name, screen, as, more = [], first, asks = OWN[screen], wait = SCREEN } of all) {
+/** Where the app says, twice a second, whether its tab bar is on the glass and whether it takes a round to be on: "bar", "bare",
+ *  "bare in play" (`Rehearsal.sayBar`). The app that was up is stopped before the note is put away, or it would write it again. */
+const barNote = () => path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'bar.txt');
+const forgetBar = () => rmSync(barNote(), { force: true });
+/** Holds the app to those words. A page says a round is on a moment after it is drawn and that it is over a moment after the
+ *  server does, so the app has `wait` to come to them. `when` is the moment, for a picture that is held to more than one. */
+const says = (name, words, { when = '', wait = 10000 } = {}) => part(name, async () => {
+  const note = barNote();
+  const said = () => (existsSync(note) ? readFileSync(note, 'utf8').trim() : 'nothing');
+  for (const end = Date.now() + wait; said() !== words && Date.now() < end;) await sleep(500);
+  console.log(`${name}:${when && ` ${when},`} the app says "${said()}" of its tab bar`);
+  if (said() !== words) bad.push(`${name}:${when && ` ${when},`} the app says "${said()}" of its tab bar, and there it is "${words}"`);
+});
+for (const { name, screen, as, more = [], first, says: words, asks = OWN[screen], wait = SCREEN } of all) {
   const file = `${inSwift(screen) ? 'swift' : 'web'}-${name}`;
   if (!wanted(file)) continue;
   const views = asked(SLOT);
-  await shoot(PHONE, file, wait, { as, first, asks }, '-rehearse-open', screen, ...more);
+  await shoot(PHONE, file, wait, { as, first: words ? async () => { forgetBar(); await first?.(); } : first, asks }, '-rehearse-open', screen, ...more);
+  if (words) await says(file, words);
   // The same picture as another place in the shop was taken before the app got there: once more, with time for a slow Mac.
   if (screen === '/shop' && twin(screen, file)) {
     await shoot(PHONE, file, wait * 3, { as, first, asks }, '-rehearse-open', screen, ...more);
@@ -255,6 +280,50 @@ for (const { name, screen, as, more = [], first, asks = OWN[screen], wait = SCRE
   // The whole way there and back: the app's own key, the session, the server's rules, the board.
   if (name === 'canvas-place' && (await db.query("SELECT 1 FROM pixels WHERE canvas_id = 'look_now' AND x = 12 AND y = 8")).rowCount !== 1) bad.push('the pixel the app placed never reached the board');
 }
+// A round that a page of the site holds says so through the bridge, and the shell takes the page's word (docs/FRONTEND.md §9h):
+// Order Up in a party room. The player in the app opened the room and is one cook; the other cook's phone is a page here, kept
+// open so the game has its two. The bar is up in the room, off once the game is on, and back when the host stops it, all on
+// the one page, so it is the page's word that moved it and not a new screen.
+await part('web-party-play', async () => {
+  const host = contexts.new, guest = contexts.staff;
+  const opened = await host.request.post(`${WEB}/api/v1/party/rooms`, { data: {} });
+  if (!opened.ok()) throw new Error(`no party room could be opened (${opened.status()})`);
+  const { code } = await opened.json();
+  const table = `${WEB}/api/v1/party/rooms/${code}`;
+  const own = `GET /api/v1/party/rooms/${code} `;
+  const sat = await guest.request.post(`${table}/join`, { data: {} });
+  if (!sat.ok()) throw new Error(`the second cook could not sit down (${sat.status()})`);
+  const seat = await guest.newPage();
+  try {
+    await seat.goto(`${WEB}/party/${code}`);
+    stop(PHONE);
+    forgetBar();
+    const before = asked(own);
+    simctl('launch', PHONE, BUNDLE, '-rehearse-session', fresh, '-rehearse-open', `/party/${code}`);
+    for (const end = Date.now() + 60000; asked(own) === before && Date.now() < end;) await sleep(500);
+    if (asked(own) === before) throw new Error('the app never asked for the room, so there was nothing to photograph');
+    await says('web-party-play', 'bar', { when: 'in the room before a game', wait: 20000 });
+    const started = await host.request.post(`${table}/start`, { data: { game: 'kitchen' } });
+    if (!started.ok()) throw new Error(`Order Up did not start (${started.status()})`);
+    await says('web-party-play', 'bare in play', { when: 'with Order Up on', wait: 20000 });
+    // The kitchen is drawn, and the count before the first order is over.
+    await sleep(6000);
+    const file = path.join(OUT, 'web-party-play.png');
+    simctl('io', PHONE, 'screenshot', file);
+    console.log(`web-party-play -> ${path.basename(file)} (${statSync(file).size} bytes)`);
+    inLog(file, 1400);
+    if (gone(PHONE)) bad.push('web-party-play: the app is gone');
+    const stopped = await host.request.post(`${table}/stop`, { data: {} });
+    if (!stopped.ok()) throw new Error(`Order Up did not stop (${stopped.status()})`);
+    // The page lets go by itself when the game is over, so nobody is left on a screen with no bar.
+    await says('web-party-play', 'bar', { when: 'once the game is stopped', wait: 20000 });
+  } finally {
+    // The room is closed behind the picture: the two leave, the guest first.
+    await seat.close().catch(() => {});
+    await guest.request.post(`${table}/leave`, { data: {} }).catch(() => {});
+    await host.request.post(`${table}/leave`, { data: {} }).catch(() => {});
+  }
+});
 /** One of the rooms above, on a phone of that size. */
 async function room(name, phone, wait, size = '') {
   const [screen, open] = ROOMS[name] ?? [];
@@ -271,8 +340,9 @@ for (const [name, ...args] of [
   ['swift-start', 'none'],
   ['swift-arcade-offer', session, '-rehearse-at', 'slot'],
   ['swift-arcade-deal', session, '-rehearse-at', 'slot', '-rehearse-part', 'deal'],
+  ['swift-arcade-adults', session, '-rehearse-at', 'shelf'],
 ]) {
-  await part(name, async () => {
+  const take = async () => {
     stop(PHONE);
     // The app says when it is at the part of the page that was asked for: before that the picture is of the top.
     const to = args[args.indexOf('-rehearse-at') + 1 || args.length];
@@ -289,7 +359,20 @@ for (const [name, ...args] of [
     simctl('io', PHONE, 'screenshot', file);
     inLog(file, 1400);
     if (gone(PHONE)) bad.push(`${name}: the app is gone`);
-  });
+  };
+  const picture = async () => {
+    await part(name, take);
+  };
+  if (name !== 'swift-arcade-adults') await picture();
+  else {
+    // The shelf of a player who said 18 or over, with Deadline switched on for the app (ADR-0062).
+    const says = (at) => db.query(`UPDATE "User" SET "adultAttestedAt" = ${at} WHERE id = $1`, [`look_${PEOPLE.active}`]);
+    await says('now()');
+    // With the others off it is the first on the shelf, so it is in the picture.
+    const onlyDaily = Object.fromEntries(Object.keys(JSON.parse(readFileSync(process.env.AFTERCLASS_GAMES_FILE, 'utf8'))).map((id) => [id, { enabled: id === 'daily' }]));
+    if (!(await withGames({ ...onlyDaily, deadline: { enabled: true, app: true } }, picture))) bad.push(`${name}: the site reads no copy of the games file`);
+    await says('NULL');
+  }
 }
 // Every kind of card the feed can show, from the cards the site's own test writes for the app's checks.
 if (fronts.includes('/feed')) {

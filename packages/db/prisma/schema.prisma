@@ -132,6 +132,10 @@ model User {
   // Null: never, or they have since said 18 or older. While set, the feed counts them and never
   // names them, and they cannot add an Instagram handle.
   minorSaidAt           DateTime?
+  // When the account went past the line that Afterclass is for people 18 or older (ADR-0059). It lets
+  // them into what is for adults, unless they said they are under 18; it is never read for an offer or a
+  // payment, which still need `adultAttestedAt`. Null: not shown yet.
+  ageLineAt             DateTime?
   // The year the player expects to graduate, asked at first run. Null: not asked yet.
   graduationYear        Int?
   // An Instagram handle the player chose to show (lowercase, no @). Null: none, the default. Only an
@@ -277,6 +281,7 @@ model User {
   duelSeatsA        DuelMatch[]          @relation("duelSeatA")
   duelSeatsB        DuelMatch[]          @relation("duelSeatB")
   soloRuns          SoloRun[]
+  soloProgress SoloProgress[]
   groundLife        GroundLife?
   groundSeatsA      GroundCamp[]         @relation("groundSeatA")
   groundSeatsB      GroundCamp[]         @relation("groundSeatB")
@@ -3282,6 +3287,10 @@ model DuelRating {
   streak         Int      @default(0)
   // Results in a row against the computer: 3 is three wins, -2 is two losses.
   computerStreak Int      @default(0) @map("computer_streak")
+  // The month the rating belongs to (`2027-02`), the best rating of it, and of the month played before it.
+  season         String?
+  peak           Int      @default(1000)
+  lastPeak       Int?     @map("last_peak")
   playedAt       DateTime @map("played_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -3336,6 +3345,12 @@ model SoloRun {
   score    Int?
   ticks    Int?
   log      Json?
+  // plain: nothing brought, and ranked. kit: with what the player had earned when it was dealt (ADR-0060).
+  kind     String    @default("plain")
+  kit      Json?
+  // In a game with a ladder (docs/RUNS.md §9): the rung it was played on, and whether it was beaten.
+  rung     Int?
+  cleared  Boolean?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -3344,6 +3359,21 @@ model SoloRun {
   @@index([userId, game, score])
   @@index([beganAt])
   @@map("solo_runs")
+}
+
+// What a player has earned in one solo game and the upgrades they hold in it (ADR-0060). What they
+// have left is worked out from the two, so no balance is stored.
+model SoloProgress {
+  userId String @map("user_id")
+  game   String
+  earned Int    @default(0)
+  kit    Json   @default("{}")
+  reach  Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, game])
+  @@map("solo_progress")
 }
 
 // Party rooms (docs/PARTY.md): several phones in one place join one room by its code. A room's truth

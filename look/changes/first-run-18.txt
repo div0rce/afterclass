@@ -1,0 +1,10 @@
+# The first run drawn again in the art of the ride to your room, on cream, without the yellow (asked for Jan 1)
+# One line that Afterclass is for people 18 or older, in place of the question: first run, the Terms, Privacy and Settings
+/start
+/signin
+/signin/confirm
+/terms
+/privacy
+/settings
+/deadline
+/valentine

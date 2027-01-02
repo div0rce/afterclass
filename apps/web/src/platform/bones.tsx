@@ -18,7 +18,7 @@ import './bones.css';
  *   `strip 180`      cards that run off the side
  *   `tiles 4 170`    four tiles, two to a row on a phone and more on a wide screen
  *   `poster`         one big card: its art on top, its words and its key below
- *   `profile`        a player's banner, face and name
+ *   `profile`        a player's card: their room, their face on its edge, their name and what is under it
  */
 export type Shape = readonly string[];
 
@@ -68,13 +68,15 @@ export const SHAPES: Readonly<Record<string, Shape>> = {
   '/squirrels': ['poster'],
   '/bus': ['poster'],
   '/exam': ['poster'],
+  '/sandwich': ['poster'],
   '/ground': ['poster'],
   '/list': ['title', 'rows 3 320 260'],
   '/whats-on': ['title', 'rows 3 170'],
   '/start': ['title', 'card 300'],
   '/store': ['cols 500 120'],
-  '/u/': ['profile', 'tiles 2 72', 'title', 'card 200'],
+  '/u/': ['profile'],
   '/workshop': ['pills', 'cols 400 340'],
+  '/you': ['profile', 'card 170'],
 };
 
 /** The shapes of the page at this address. A page with none of its own is drawn as a list. */

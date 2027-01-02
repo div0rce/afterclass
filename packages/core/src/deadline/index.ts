@@ -10,7 +10,7 @@ import { roll, TPS, type Dice, type Log, type RunRules, type Touch } from '../ru
 export const WIDE = 800;
 export const DEEP = 1420;
 
-/** The round: from 11:57:00 to midnight, which passes twice as fast as it does for anybody sober. */
+/** The round: from 11:57:00 to midnight, which passes twice as fast as it does anywhere else. */
 export const ROUND = 90 * TPS;
 export const CLOCK_SPEED = 2;
 /** What a kind professor adds. */
@@ -26,6 +26,8 @@ export const END = 1.5 * TPS;
 
 /** Keys a sentence takes. */
 export const KEYS_NEEDED = 8;
+/** And how many the practice round asks for. */
+export const KEYS_PRACTICE = 4;
 
 /** What a submitted assignment is worth. */
 export const PTS = { submit: 100, second: 10, clean: 150, awake: 150 } as const;
@@ -34,6 +36,46 @@ export type Step = 'lid' | 'write' | 'tabs' | 'file' | 'submit';
 export const STEPS: readonly Step[] = ['lid', 'write', 'tabs', 'file', 'submit'];
 /** play: the five steps. email: after midnight, once. reply: the professor's answer. sent, missed: the end, watched. */
 export type Phase = 'play' | 'email' | 'reply' | 'sent' | 'missed' | 'over';
+
+// ---- What is wrong tonight --------------------------------------------------------------------------
+
+/**
+ * One thing is wrong at the desk each night, the same for the whole campus (ADR-0062). It is read off the seed the
+ * server deals (`nights` in RUNS.md §1), so a round played again needs nothing but its seed.
+ */
+export const TROUBLES = ['cat', 'dark', 'fan', 'tabs', 'phone'] as const;
+export type Trouble = (typeof TROUBLES)[number];
+export const troubleOf = (seed: number): Trouble => TROUBLES[seed % TROUBLES.length] as Trouble;
+
+/** The cat lies on two keys by two, and moves when it is touched or when it has had enough. */
+export const CAT_STAYS = 5 * TPS;
+/** The power goes for this much of every round of that many ticks. */
+export const DARK = { every: 7 * TPS, off: 3 * TPS, fade: 12 } as const;
+/** The fan turns this way and that: it blows for part of every turn. */
+export const FAN = { every: 4 * TPS, on: 2 * TPS, hand: 2.4, file: 0.45 } as const;
+/** Two tabs trade places this often. */
+export const SWAP_EVERY = 2.5 * TPS;
+/** The phone on the desk: how near a hand has to come down, how long it rings, and how long it is quiet. */
+export const PHONE = { x: 690, y: 1196, r: 100, rings: 5 * TPS, quiet: 12 * TPS, first: 3 * TPS, shake: 1.6 } as const;
+
+/** How dark the room is, 0 to 1. It fades, and never flashes. */
+export function darkness(s: Pick<State, 'trouble' | 'phase' | 't'>): number {
+  if (s.trouble !== 'dark' || s.phase !== 'play') return 0;
+  const into = (s.t % DARK.every) - (DARK.every - DARK.off);
+  return into < 0 ? 0 : Math.min(1, into / DARK.fade, (DARK.off - into) / DARK.fade);
+}
+/** Which way the fan blows now: -1, 0 or 1. */
+export function wind(s: Pick<State, 'trouble' | 'phase' | 't'>): number {
+  if (s.trouble !== 'fan' || s.phase !== 'play' || s.t % FAN.every < FAN.every - FAN.on) return 0;
+  return Math.floor(s.t / FAN.every) % 2 === 0 ? 1 : -1;
+}
+/** Whether the cat is on this key. */
+export const underCat = (s: Pick<State, 'trouble' | 'cat'>, key: number): boolean => {
+  if (s.trouble !== 'cat') return false;
+  const across = (key % KEYS.cols) - (s.cat % KEYS.cols);
+  const down = Math.floor(key / KEYS.cols) - Math.floor(s.cat / KEYS.cols);
+  return across >= 0 && across < 2 && down >= 0 && down < 2;
+};
 
 // ---- Where things are ------------------------------------------------------------------------------
 
@@ -119,13 +161,23 @@ export interface Floating {
 /** Something to show and hear. The last few are kept so a page can draw them; they decide nothing. */
 export interface Fx {
   readonly at: number;
-  readonly t: 'slap' | 'key' | 'between' | 'face' | 'wake' | 'lift' | 'grab' | 'slip' | 'fall' | 'wrong' | 'step' | 'catch' | 'midnight' | 'sent' | 'missed';
+  readonly t: 'slap' | 'key' | 'between' | 'face' | 'wake' | 'lift' | 'grab' | 'slip' | 'fall' | 'wrong' | 'step' | 'catch' | 'midnight' | 'sent' | 'missed' | 'cat' | 'swap' | 'ring' | 'hush';
   readonly x: number;
   readonly y: number;
   readonly text: string;
 }
 
 export interface State extends Dice {
+  /** What is wrong tonight. Null in the practice round. */
+  trouble: Trouble | null;
+  /** The practice round: nothing in it can be lost, and it is never sent. */
+  practice: boolean;
+  /** The key under the cat's left ear, and how long it stays there. */
+  cat: number;
+  catFor: number;
+  /** Ticks the phone still rings, 0 while it is quiet, and how long until it rings again. */
+  ring: number;
+  ringIn: number;
   /** Ticks since the run began. */
   at: number;
   /** Ticks of the round played: it stands still during the email. */
@@ -182,7 +234,7 @@ function say(s: State, t: Fx['t'], x: number, y: number, text = ''): void {
 
 export function start(seed: number): State {
   const s: State = {
-    dice: seed, at: 0, t: 0, limit: ROUND, phase: 'play', wait: 0, step: 'lid', hands: [hand(0), hand(1)],
+    dice: seed, trouble: troubleOf(seed), practice: false, cat: 1, catFor: CAT_STAYS, ring: 0, ringIn: PHONE.first, at: 0, t: 0, limit: ROUND, phase: 'play', wait: 0, step: 'lid', hands: [hand(0), hand(1)],
     drop: 0, asleep: false, nudges: 0, liftAt: -9, sway: 0, swayTo: 0, faces: 0,
     lid: 0, text: '', typed: 0, clean: true, tabs: [], wrong: 0, wrongFor: 0,
     file: { x: 200, y: 610, vx: 0, vy: 0 }, boxX: 480, boxV: 4, words: [], caught: [], extended: false, left: null, fx: [],
@@ -191,6 +243,13 @@ export function start(seed: number): State {
   while (pages.length > 0) s.tabs.push(pages.splice(roll(s, pages.length), 1)[0] as number);
   return s;
 }
+
+/** The practice round: nothing is wrong, the clock waits at every step, and a short sentence will do. */
+export function lesson(seed: number): State {
+  return { ...start(seed), trouble: null, practice: true };
+}
+/** Keys this round's sentence takes. */
+export const keysOf = (s: Pick<State, 'practice'>): number => (s.practice ? KEYS_PRACTICE : KEYS_NEEDED);
 
 /** Seconds past 11:57:00 on the laptop's clock. */
 export const clockAt = (s: Pick<State, 't'>): number => Math.floor((s.t * CLOCK_SPEED) / TPS);
@@ -327,9 +386,19 @@ function land(s: State, h: Hand): void {
     return;
   }
   if (s.phase !== 'play') return;
+  if (s.ring > 0 && (x - PHONE.x) * (x - PHONE.x) + (y - PHONE.y) * (y - PHONE.y) < PHONE.r * PHONE.r) {
+    hush(s);
+    say(s, 'hush', PHONE.x, PHONE.y);
+    return;
+  }
   if (s.step === 'write') {
     const key = keyAt(x, y);
     if (!key) return;
+    if (underCat(s, key.i)) {
+      say(s, 'cat', x, y);
+      shoo(s);
+      return;
+    }
     s.typed += 1;
     s.text += LETTERS[key.i] as string;
     if (key.inside) say(s, 'key', x, y, LETTERS[key.i] as string);
@@ -339,7 +408,7 @@ function land(s: State, h: Hand): void {
       s.text += LETTERS[(key.i + 1) % LETTERS.length] as string;
       say(s, 'between', x, y);
     }
-    if (s.typed >= KEYS_NEEDED) next(s);
+    if (s.typed >= keysOf(s)) next(s);
   } else if (s.step === 'tabs') {
     const tile = s.wrongFor > 0 ? null : tileAt(x, y);
     if (!tile?.inside) return;
@@ -360,11 +429,44 @@ function land(s: State, h: Hand): void {
 /** How long a wrong page stays open. */
 export const WRONG = 1.5 * TPS;
 
+// ---- Tonight's trouble -----------------------------------------------------------------------------
+
+/** The cat gets up and lies down somewhere else. */
+function shoo(s: State): void {
+  const spots = (KEYS.cols - 1) * (KEYS.rows - 1);
+  const at = Math.floor(s.cat / KEYS.cols) * (KEYS.cols - 1) + (s.cat % KEYS.cols);
+  const to = (at + 1 + roll(s, spots - 1)) % spots;
+  s.cat = Math.floor(to / (KEYS.cols - 1)) * KEYS.cols + (to % (KEYS.cols - 1));
+  s.catFor = CAT_STAYS;
+}
+function hush(s: State): void {
+  s.ring = 0;
+  s.ringIn = PHONE.quiet + roll(s, 2 * TPS);
+}
+
+function trouble(s: State): void {
+  if (s.trouble === 'cat' && s.step === 'write') {
+    if ((s.catFor -= 1) <= 0) shoo(s);
+  } else if (s.trouble === 'tabs' && s.step === 'tabs' && s.wrongFor === 0 && s.t % SWAP_EVERY === 0) {
+    const a = roll(s, TAB_COUNT);
+    const b = (a + 1 + roll(s, TAB_COUNT - 1)) % TAB_COUNT;
+    [s.tabs[a], s.tabs[b]] = [s.tabs[b] as number, s.tabs[a] as number];
+    say(s, 'swap', 400, 500);
+  } else if (s.trouble === 'phone') {
+    if (s.ring > 0) {
+      if ((s.ring -= 1) === 0) hush(s);
+    } else if ((s.ringIn -= 1) <= 0) {
+      s.ring = PHONE.rings;
+      say(s, 'ring', PHONE.x, PHONE.y);
+    }
+  }
+}
+
 // ---- One tick --------------------------------------------------------------------------------------
 
 function wander(s: State, h: Hand): void {
   if (roll(s, 16) === 0) {
-    const far = 70 + Math.trunc(s.drop * 0.7);
+    const far = Math.trunc((70 + Math.trunc(s.drop * 0.7)) * (s.practice ? 0.5 : s.ring > 0 && s.phase === 'play' ? PHONE.shake : 1));
     h.gx = roll(s, 2 * far + 1) - far;
     h.gy = roll(s, 2 * far + 1) - far;
   }
@@ -407,7 +509,7 @@ function move(s: State, h: Hand, i: 0 | 1): void {
   }
   const [tx, ty, k, c] = going ? [h.tx + h.wx, h.ty + h.wy, 0.04, 0.12] : h.lie > 0 ? [h.x, h.y, 0, 0.5] : [HOME[i] + h.wx, HOME_Y, 0.03, 0.2];
   if (h.lie > 0) h.lie -= 1;
-  h.vx += (tx - h.x) * k - h.vx * c;
+  h.vx += (tx - h.x) * k - h.vx * c + (going ? wind(s) * FAN.hand : 0);
   h.vy += (ty - h.y) * k - h.vy * c;
   h.x = clamp(h.x + h.vx, 0, WIDE);
   h.y = clamp(h.y + h.vy, 0, DEEP);
@@ -451,6 +553,7 @@ function paper(s: State): void {
     f.y = by.y;
   } else {
     f.vy += 0.12;
+    f.vx += wind(s) * FAN.file;
     f.vx *= 0.95;
     f.vy *= 0.95;
     f.x += f.vx;
@@ -472,6 +575,11 @@ function nod(s: State): void {
   if (roll(s, 45) === 0) s.swayTo = roll(s, 121) - 60;
   s.sway += (s.swayTo - s.sway) * 0.04;
   if (s.asleep) return;
+  // In practice it sinks once, after the first key, so there is one thing to learn at a time.
+  if (s.practice) {
+    if (s.typed > 0 && s.liftAt < 0) s.drop = Math.min(95, s.drop + 3);
+    return;
+  }
   // Slowly at first, and sooner every time.
   s.drop += 0.42 + s.t * 0.00016;
   if (s.drop < 100) return;
@@ -532,7 +640,9 @@ export function step(s: State): void {
   // A hand coming down may have been the one that pressed Submit.
   if (!live(s)) return;
   if (s.phase === 'play') {
-    s.t += 1;
+    // In practice the clock waits for the step to be done.
+    if (!s.practice || s.t < ((STEPS.indexOf(s.step) + 1) * ROUND) / (STEPS.length + 1)) s.t += 1;
+    trouble(s);
     if (s.step === 'lid') laptop(s);
     else if (s.step === 'file') paper(s);
     if (s.wrongFor > 0) s.wrongFor -= 1;
@@ -580,7 +690,8 @@ const LONGEST = ROUND + EMAIL + REPLY + EXTRA + END + 2;
 
 export const RULES: RunRules<State> = {
   id: 'deadline',
-  version: 1,
+  version: 2,
+  nights: TROUBLES.length,
   maxTicks: LONGEST,
   // Both hands following a thumb for the whole run, and letting go and tapping as fast as a person can.
   maxTouches: Math.ceil((2 * LONGEST) / MOVE_EVERY) + 1_500,
@@ -588,6 +699,9 @@ export const RULES: RunRules<State> = {
   over: (s) => s.phase === 'over',
   score,
 };
+
+/** The practice round, for the page alone: the server deals no such run and would score none. */
+export const PRACTICE: RunRules<State> = { ...RULES, maxTouches: Infinity, start: lesson };
 
 // ---- A player made of rules, for the lobby's picture and the tests ----------------------------------
 
@@ -610,7 +724,7 @@ export function bot(s: State, every = 6): readonly Touch[] {
   const o = s.hands[i === 0 ? 1 : 0];
   const out: Touch[] = [];
   if (o.held && o.grip === 'none') out.push([1, 1 - i]);
-  if (s.step === 'file' && s.phase === 'play') {
+  if (s.step === 'file' && s.phase === 'play' && s.ring === 0) {
     const by = s.hands.findIndex((q) => q.grip === 'file');
     if (by >= 0) {
       const q = s.hands[by] as Hand;
@@ -632,8 +746,13 @@ function target(s: State): readonly [number, number] | null {
     return f ? [Math.round(clamp(f.x + f.v * 5, 0, WIDE)), f.y] : null;
   }
   if (s.phase !== 'play') return null;
+  if (s.ring > 0) return [PHONE.x, PHONE.y];
   const middle = (g: typeof KEYS | typeof TILES, i: number): readonly [number, number] => [Math.round(g.x + (i % g.cols) * g.w + g.w / 2), Math.round(g.y + Math.floor(i / g.cols) * g.h + g.h / 2)];
-  if (s.step === 'write') return middle(KEYS, [0, 9, 1, 8, 6, 3, 5, 4][s.typed % 8] as number);
+  if (s.step === 'write') {
+    const want = [0, 9, 1, 8, 6, 3, 5, 4];
+    const free = [...want.slice(s.typed % 8), ...want].find((i) => !underCat(s, i));
+    return middle(KEYS, free as number);
+  }
   if (s.step === 'tabs') return middle(TILES, s.tabs.indexOf(0));
   if (s.step === 'file') return [Math.round(s.file.x), Math.round(s.file.y)];
   return [BUTTON.x, BUTTON.y];

@@ -5,7 +5,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { platform } from '@quad/core';
 import { isTrustedHost, platformRootFor } from '@quad/config';
-import { chalkLanding, parseInvite, routePage, schemeFor, siteOrigins } from '@/platform/routes';
+import { chalkLanding, inviteLanding, parseInvite, routePage, schemeFor, siteOrigins } from '@/platform/routes';
 import { contentSecurityPolicy, newNonce } from '@/security/csp';
 
 /** Who invited this visitor. HttpOnly: only the API reads it, when the visitor signs up. */
@@ -27,7 +27,7 @@ export function proxy(request: NextRequest) {
     // A game invite lands on that game; a platform invite on the homepage, marked `invited` so its
     // link preview reads "You're invited" (app/(platform)/page.tsx). The utm tag tells the landing
     // page's visit count that this one came through an invite link (it counts one open of it).
-    const landing = new URL(invite.gameId ? `${site.game(invite.gameId)}/` : `${site.platform}/`);
+    const landing = new URL(invite.gameId ? inviteLanding(site, invite.gameId) : `${site.platform}/`);
     landing.search = invite.gameId ? 'utm_source=invite&utm_medium=link' : 'invited=1&utm_source=invite&utm_medium=link';
     const response = NextResponse.redirect(landing, 307);
     response.cookies.set(REFERRAL_COOKIE, invite.ref, cookie);

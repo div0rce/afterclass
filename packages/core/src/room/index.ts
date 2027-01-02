@@ -478,7 +478,7 @@ export interface RoomLoan {
 export interface RoomView {
   readonly closed?: undefined;
   readonly owner: PlayerCard;
-  /** The owner's Instagram username, no `@`: only when they gave one and said they are 18 or over. */
+  /** The owner's Instagram username, no `@`: only when they gave one and count as 18 or over. */
   readonly instagram?: string;
   readonly mine: boolean;
   /** The term the room is from, as a name: "Spring 2027". */
@@ -505,7 +505,7 @@ export interface RoomView {
     readonly entry: Entry;
     /** Where the owner said they live: a hall's id, `none` when they would rather not say, null when they have not been asked. */
     readonly hall: string | null;
-    /** Who the hall is drawn for besides the owner: friends, or nobody until the owner has said they are 18 or over. */
+    /** Who the hall is drawn for besides the owner: friends, or nobody until the owner counts as 18 or over. */
     readonly hallSeenBy: 'friends' | 'me';
     readonly floorId: string | null;
     readonly wallpaperId: string | null;
@@ -523,9 +523,18 @@ export interface RoomView {
     readonly week?: { readonly card: PlayerCard; readonly mine: boolean };
     /** The rooms kept at the end of earlier terms, newest first (§9c). */
     readonly kept: ReadonlyArray<{ readonly term: string; readonly name: string; readonly day: string }>;
+    /** Which of the room's doors stand on this campus (§13), and the friend requests waiting at the window. */
+    readonly doors: { readonly whatsOn: boolean; readonly home: boolean; readonly requests: number };
     /** The party on today, its last day, and its favor: `given` when this very answer handed it over. */
     readonly party?: { readonly name: string; readonly until: string; readonly favor: { readonly id: string; readonly name: string; readonly given: boolean } };
   };
+}
+
+/** GET /api/v1/rooms/:handle/picture: a room to look at on a profile, in the hall it is drawn as. */
+export interface RoomShot {
+  readonly room: RoomPicture;
+  readonly sky: Sky;
+  readonly hall?: Hall;
 }
 
 /**

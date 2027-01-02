@@ -346,9 +346,11 @@ html:has(.sp) body {
 
 /* ---- Between aisles ------------------------------------------------------------------------------- */
 
-.sp-more {
+/* Both classes: the plain key below stretches to fill its row, and down a shelf that is a slab. */
+.sp-key.sp-more {
   position: sticky;
   bottom: 16px;
+  flex: none;
   align-self: center;
 }
 

@@ -10,19 +10,27 @@ const HAIR = Array.from({ length: 26 }, (_, i) => {
   return `${(150 + Math.cos(a) * r * 1.06).toFixed(1)} ${(306 + Math.sin(a) * r).toFixed(1)}`;
 }).join('L');
 
-export default function DeadlineCover(): ReactElement {
+/** Each line of the sign: where it stands, how big, and how wide it is set. */
+const SIGN = {
+  two: [{ y: 56, size: 46, wide: 196 }, { y: 98, size: 40, wide: 252 }],
+  one: [{ y: 84, size: 54, wide: 264 }],
+} as const;
+
+/** `name` is what the game is called where the player is (ADR-0062): two words on the site, one in the iPhone app. */
+export default function DeadlineCover({ name }: { readonly name: string }): ReactElement {
+  const words = name.split(' ');
+  const sign = words.length > 1 ? SIGN.two : SIGN.one;
   return (
     <svg className="ac-art" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
       <rect width="300" height="400" fill="#43367a" />
       <path d="M0 46H300M0 92H300M0 138H300M70 0V46M210 0V46M30 46V92M170 46V92M70 92V138M250 92V138" stroke="#352a66" strokeWidth="4" />
       <rect y="250" width="300" height="150" fill="#a8643c" />
       <path d="M0 250H300" stroke={INK} strokeWidth="6" />
-      <text className="ac-art-display" x="150" y="56" fontSize="46" fill="#f7f4ea" stroke={INK} strokeWidth="9" paintOrder="stroke" strokeLinejoin="round" textAnchor="middle" textLength="196" lengthAdjust="spacingAndGlyphs">
-        DRUNK
-      </text>
-      <text className="ac-art-display" x="150" y="98" fontSize="40" fill="#f7f4ea" stroke={INK} strokeWidth="9" paintOrder="stroke" strokeLinejoin="round" textAnchor="middle" textLength="252" lengthAdjust="spacingAndGlyphs">
-        DEADLINE
-      </text>
+      {sign.map(({ y, size, wide }, i) => (
+        <text key={y} className="ac-art-display" x="150" y={y} fontSize={size} fill="#f7f4ea" stroke={INK} strokeWidth="9" paintOrder="stroke" strokeLinejoin="round" textAnchor="middle" textLength={wide} lengthAdjust="spacingAndGlyphs">
+          {words[i]}
+        </text>
+      ))}
       <rect x="38" y="114" width="224" height="150" rx="12" fill="#2a2f4a" stroke={INK} strokeWidth="6" />
       <rect x="50" y="126" width="200" height="132" rx="4" fill="#2743ff" stroke={INK} strokeWidth="4" />
       <text className="ac-art-display" x="150" y="176" fontSize="44" fill="#f7f4ea" textAnchor="middle" textLength="164" lengthAdjust="spacingAndGlyphs">
@@ -46,7 +54,7 @@ export default function DeadlineCover(): ReactElement {
           <rect x="24" y="304" width="38" height="36" rx="14" />
           <rect x="238" y="304" width="38" height="36" rx="14" />
         </g>
-        <path d="M26 420C40 372 100 360 150 360S260 372 274 420Z" fill="#ff6b5e" stroke={INK} strokeWidth="6" />
+        <path d="M26 420C40 372 100 360 150 360C200 360 260 372 274 420Z" fill="#ff6b5e" stroke={INK} strokeWidth="6" />
         <path d={`M${HAIR}Z`} fill="#3b2346" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
         <path d="M112 292Q122 270 142 266M104 318Q112 342 128 350M160 264Q186 274 194 296" fill="none" stroke="#5b3a6b" strokeWidth="6" strokeLinecap="round" />
         <g transform="translate(172 322) rotate(-38)">

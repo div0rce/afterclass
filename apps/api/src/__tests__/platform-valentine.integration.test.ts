@@ -42,7 +42,7 @@ const join = (p: Player | null, entry: Record<string, unknown>) => call<rules.Va
 const leave = (p: Player | null) => call(world, p, 'POST', '/api/v1/valentine/leave');
 const sweep = async (): Promise<void> => world.app.runValentine?.();
 
-/** A signed-in player who said they are 18 or over. */
+/** A signed-in player who counts as 18 or over. */
 async function adult(name: string): Promise<Player> {
   const p = await signIn(world, name);
   expect((await call(world, p, 'PATCH', '/api/v1/account', { adult: true })).status).toBe(200);

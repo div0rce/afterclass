@@ -42,7 +42,9 @@ APP_BUILD=$!
 
 export DATABASE_URL="$PG/ios_pictures" REDIS_URL="${LOOK_REDIS:-redis://127.0.0.1:6379}/13"
 export QUAD_TENANT_HOSTS=rutgers=quad.afterclass.localhost AFTERCLASS_PLATFORM_HOST=afterclass.localhost QUAD_COOKIE_INSECURE=1
-export API_PROXY_ORIGIN=http://127.0.0.1:3131 AFTERCLASS_GAMES_FILE="$ROOT/scripts/e2e-games.json" PUSH_DEV_LOG=1
+export API_PROXY_ORIGIN=http://127.0.0.1:3131 AFTERCLASS_GAMES_FILE="$WORK/games.json" PUSH_DEV_LOG=1
+# A copy: one picture turns a game on in it.
+cp "$ROOT/scripts/e2e-games.json" "$AFTERCLASS_GAMES_FILE"
 pnpm exec turbo run build --filter=api --filter=web > "$WORK/site-build.log" 2>&1 || { tail -n 40 "$WORK/site-build.log"; exit 1; }
 psql "$PG/postgres" -v ON_ERROR_STOP=1 -q -c 'DROP DATABASE IF EXISTS ios_pictures WITH (FORCE)' -c 'CREATE DATABASE ios_pictures'
 redis-cli -u "$REDIS_URL" flushdb > /dev/null

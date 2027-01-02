@@ -101,4 +101,29 @@ describe('a solo run on a page', () => {
     expect(solo).toMatchObject({ phase: 'over', practice: true, done: null });
     expect(sent).toEqual([]);
   });
+
+  it('gives a game that ticks sixty times a second one tick a frame, however a phone rounds its frames', async () => {
+    const fine: runs.RunRules<{ at: number; rung: number }> = {
+      id: 'fine', version: 1, tps: 60, rungs: 9, maxTicks: 9999, maxTouches: 9, start: (_, { rung = 0 } = {}) => ({ at: 0, rung }), isTouch: () => true, touch: () => true,
+      step: (s) => void (s.at += 1), over: () => false, score: (s) => s.at,
+    };
+    const solo = new Solo(fine, { counts: () => false, onChange: () => undefined, rung: () => 4 });
+    await solo.play();
+    expect([solo.rung, solo.state?.rung]).toEqual([4, 4]);
+    let now = 1000;
+    solo.frame(now);
+    for (let i = 1; i <= 600; i += 1) {
+      now += i % 3 === 0 ? 17.1 : 16.45; // a screen's frames, as a browser hands them out
+      expect(solo.frame(now)?.at).toBe(i);
+    }
+    // A screen twice as quick still runs the game at its own pace.
+    for (let i = 0; i < 240; i += 1) solo.frame((now += 1000 / 120));
+    expect(solo.state?.at).toBe(720);
+  });
+
+  it('plays a run on the rung the server dealt it on', async () => {
+    const { solo } = page([ok({ ...DEAL, rung: 3 })]);
+    await solo.play();
+    expect(solo.rung).toBe(3);
+  });
 });
