@@ -8,6 +8,7 @@
 import { gpaText, type PlayerCard } from '../platform/index.js';
 import { SPOTS, gotIn, isItem } from '../house/index.js';
 import { cookName } from '../sandwich/cooks.js';
+import { countOf, type RoundGame } from '../rounds/index.js';
 
 /**
  * What the reader is asked to do.
@@ -196,6 +197,9 @@ export interface GameWords {
   readonly missed?: (who: string) => string;
 }
 
+/** A round left in the feed (docs/FEED.md §7.17): the same go, with the number to beat. It is played in the card. */
+const roundOf = (game: RoundGame, poster: string): GameWords => ({ base: (c) => `@${c.owner.handle} got ${countOf(game, c.facts.score ?? 0)}. Same go, your turn.`, key: 'Beat it', poster });
+
 /** A run at a house: how it ended, where, and what it took. */
 function listBase(c: Pick<MomentCard, 'facts' | 'play'>): string {
   const item = c.play['item'];
@@ -223,16 +227,20 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
     turf: { base: (c) => `@${c.owner.handle} holds the ${PART_WORDS[String(c.play['part'])] ?? 'middle'} of Quad with ${many(c.facts.held ?? 0, 'pixel', 'pixels')}.`, key: 'Take a pixel', poster: 'Turf' },
   },
   squirrels: {
+    ghost: roundOf('squirrels', 'Fries'),
     // The computer is always called the computer (ADR-0047). A student who lost is never on the card.
     beat: { base: (c) => `@${c.owner.handle} ${c.play['computer'] === true ? 'beat the computer' : 'won'} with ${many(c.facts.score ?? 0, 'fry', 'fries')} left. Win with more.`, key: 'Play Squirrels', poster: 'Fries' },
   },
   bus: {
+    ghost: roundOf('bus', 'Shove'),
     beat: { base: (c) => `@${c.owner.handle} caught the last bus with ${many(c.facts.score ?? 0, 'point', 'points')}.`, key: 'Beat it', poster: 'Shove' },
   },
   exam: {
+    ghost: roundOf('exam', 'Cheat'),
     beat: { base: (c) => `@${c.owner.handle} got a ${gpaText(c.facts.score ?? 0)} and learned nothing.`, key: 'Beat it', poster: 'Cheat' },
   },
   sandwich: {
+    ghost: roundOf('sandwich', 'Stack'),
     beat: {
       base: (c) => `@${c.owner.handle} ${c.play['beaten'] === true ? `beat ${Number.isInteger(c.play['cook']) ? cookName(c.play['cook'] as number) : 'the cook'} with` : 'stacked'} ${many(c.facts.score ?? 0, 'layer', 'layers')}.`,
       key: 'Beat it', poster: 'Stack',
@@ -256,6 +264,7 @@ export const GAMES: Readonly<Record<string, Readonly<Partial<Record<MomentType, 
     beat: { base: listBase, key: 'Try the door', poster: 'List' },
   },
   deadline: {
+    ghost: roundOf('deadline', 'Late'),
     beat: { base: (c) => `@${c.owner.handle} submitted at ${String(c.play['clock'] ?? '11:59:59')}. Nobody read it. ${many(c.facts.score ?? 0, 'point', 'points')}.`, key: 'Beat it', poster: 'Late' },
   },
 };
@@ -285,7 +294,7 @@ export function lines(card: Pick<MomentCard, 'game' | 'type' | 'owner' | 'facts'
 }
 
 /** The line of a card once the reader's own try has been decided in it. */
-export function outcomeLine(card: Pick<MomentCard, 'game' | 'type' | 'owner'>, outcome: Exclude<Outcome, 'open'>): string {
+export function outcomeLine(card: Pick<MomentCard, 'game' | 'type'> & { readonly owner: Pick<PlayerCard, 'handle'> }, outcome: Exclude<Outcome, 'open'>): string {
   const who = `@${card.owner.handle}`;
   const words = wordsOf(card.game, card.type);
   if (outcome === 'beat') return words?.beat?.(who) ?? `You beat ${who}.`;
@@ -432,6 +441,12 @@ export const TURF_MIN = 6;
 export const TURF_HOURS = 24;
 /** A win in a head-to-head game is there to be beaten for this long, or until its player wins again. */
 export const DUEL_DAYS = 7;
+/** What a round left in the feed is about: the seed it was played on, by which rules. Null when it is something else. */
+export const roundAbout = (seed: number, version: number): string => `round:${seed}:${version}`;
+export function readRound(about: string): { readonly seed: number; readonly version: number } | null {
+  const m = /^round:(\d{1,10}):(\d{1,4})$/.exec(about);
+  return m ? { seed: Number(m[1]), version: Number(m[2]) } : null;
+}
 /** A try at one is decided by the reader's next match, when they finish it inside this many hours. */
 export const DUEL_HOURS = 24;
 /** The ninth a cell falls in, 0 to 8, row by row from the top-left: the same split `feed.canvasPart` names. */

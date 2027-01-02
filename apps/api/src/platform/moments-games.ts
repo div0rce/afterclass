@@ -9,9 +9,10 @@
 //   bus, deadline  beat  a solo run's score (docs/RUNS.md); decided by the reader's next run
 //   exam       beat  the same, with a GPA as the score
 //   list   beat     how far a player got at a house; decided by the reader's next try at it
+//   bus, squirrels, sandwich, exam, deadline  ghost  a round somebody played in the feed (rounds.ts); decided when the reader's own ends
 //   squirrels  beat  the fries a player had left when they won; decided by the reader's next match
 //   ground  beat     the days a player lasted in Common Ground; decided as the reader's own run goes on
-import { ground, house, moments as rules, platform as contracts, quick, rps } from '@quad/core';
+import { ground, house, moments as rules, platform as contracts, quick, rounds, rps } from '@quad/core';
 import { campusOffers } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { Platform } from './platform.js';
@@ -20,6 +21,7 @@ import { dailyOpen } from './daily.js';
 import { duelOpen } from './duel.js';
 import { mayKnow } from './adults.js';
 import { RUN_RULES, runOpen } from './runs.js';
+import { ROUND_RULES, roundOpen } from './rounds.js';
 import { daysOf, groundOpen } from './ground.js';
 import { beatOutcome, endMoments, factsOf, offerMoment, playOf, type MomentCtx, type MomentGame, type OpenTry } from './moments.js';
 import { lockHand, quickPerDay } from './quick.js';
@@ -188,6 +190,17 @@ const soloBeat = (game: string): MomentGame => ({
 });
 
 /**
+ * A round somebody left in the feed, for the same go. It is dealt and decided as a run (rounds.ts), so the
+ * try route takes none of these: a try is written down when the round is finished, with how it went.
+ */
+const roundGhost = (game: rounds.RoundGame): MomentGame => ({
+  game, type: 'ghost',
+  open: async ({ platform, tenantId, userId, inApp }, moment) => roundOpen(game, tenantId) && rules.readRound(moment.about)?.version === ROUND_RULES[game].version && mayKnow(platform, game, { userId, inApp: inApp === true }),
+  parse: () => null,
+  judge: async () => ({ gone: 'That one is played in the feed.' }),
+});
+
+/**
  * Days somebody lasted. Decided by `groundDay` after each of the reader's own nights, once their run has
  * got further or is over. A reader whose run is already past it has nothing to beat.
  */
@@ -212,4 +225,4 @@ const listBeat: MomentGame = {
 };
 
 /** Every game that makes moments today. A new game adds itself here (docs/MOMENTS.md §6). */
-export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat, ...Object.keys(RUN_RULES).map(soloBeat), groundBeat, listBeat];
+export const MOMENT_GAMES: readonly MomentGame[] = [daily, quickGhost, rpsReplay, quadTurf, squirrelsBeat, ...Object.keys(RUN_RULES).map(soloBeat), ...rounds.ROUND_GAMES.map(roundGhost), groundBeat, listBeat];

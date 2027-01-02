@@ -16,7 +16,8 @@ vi.mock('./api', () => ({
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/deadline', useRouter: () => ({ push: () => undefined }) }));
 import { DeadlineRoom } from './deadline';
-import { chase, cueOf, DeadlineGame, whyLate } from './deadline-game';
+import { chase, DeadlineGame, whyLate } from './deadline-game';
+import { cueOf } from './deadline-hands';
 import { nightWords } from './deadline-nights';
 import DeadlineCover from './deadline-cover';
 import { adultCovers } from './adult-covers';

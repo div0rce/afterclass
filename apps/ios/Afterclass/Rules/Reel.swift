@@ -98,6 +98,12 @@ struct ReelCard: Decodable, Hashable, Identifiable {
         let name, href: String
         let coupon: Coupon?
     }
+    /// A game played in the card (docs/FEED.md §7.17): the page that is its picture.
+    struct Round: Decodable, Hashable {
+        let game, href: String
+        /// The other player's round it is played against.
+        var moment: String? { URLComponents(string: href)?.queryItems?.first { $0.name == "moment" }?.value }
+    }
 
     let id, kind: String
     /// From the mix: what the reader did with it is reported.
@@ -108,6 +114,7 @@ struct ReelCard: Decodable, Hashable, Identifiable {
     var match: Match?
     var moment: Moment?
     var sponsor: Sponsor?
+    var round: Round?
 }
 
 struct ReelNews: Decodable {
@@ -179,6 +186,38 @@ struct SaidAnswer: Decodable, Hashable {
     var told: PlayedWords?
 }
 
+/// What the page that is a round's picture says of it (apps/web/src/platform/native.ts `roundSays`).
+struct RoundWord: Equatable {
+    enum Phase: String { case rest, dealing, live, over }
+    let id: String
+    let phase: Phase
+    /// The game stands in the picture. Until it does, its cover is shown.
+    let drawn: Bool
+    var line, sub, mood: String?
+    /// All there is to say of it is known, so the reel may move on.
+    var settled = false
+
+    /// Nil for anything a page of ours does not say.
+    init?(_ ask: [String: Any]) {
+        guard let id = ask["id"] as? String, let phase = (ask["phase"] as? String).flatMap(Phase.init) else { return nil }
+        (self.id, self.phase) = (id, phase)
+        drawn = ask["drawn"] as? Bool ?? false
+        (line, sub, mood) = (ask["line"] as? String, ask["sub"] as? String, ask["mood"] as? String)
+        settled = ask["settled"] as? Bool ?? false
+    }
+
+    /// The reader's fingers are the game's: the reel does not turn and nothing lies over the picture.
+    var playing: Bool { phase == .live || phase == .dealing }
+    var scored: Scored? {
+        switch mood {
+        case "right": .right
+        case "wrong": .wrong
+        case "level": .level
+        default: nil
+        }
+    }
+}
+
 enum Scored { case right, wrong, level }
 
 /// What the reader has done with one card. It outlives the card's view, which goes when it scrolls away.
@@ -196,6 +235,8 @@ struct ReelPlay: Equatable {
     var said: SaidAnswer?
     /// The shop's deal, once it was taken here.
     var deal: Deal?
+    /// What the round in the card last said.
+    var round: RoundWord?
 
     /// Decided: the card can be left.
     var over: Bool { quick != nil || tried != nil || picked != nil || said != nil || gone }
@@ -223,6 +264,15 @@ extension ReelCard {
             face.line = tried.told?.line ?? face.line
             face.sub = tried.told?.sub
             face.scene.art = "moment.\(Self.mood(won: tried.outcome == "beat", lost: tried.outcome == "missed"))"
+        } else if round != nil {
+            if let word = play.round, word.phase == .over, let line = word.line {
+                face.line = line
+                face.sub = word.sub
+            } else if play.round?.playing == true, face.people.isEmpty {
+                // What to do is said on the picture while it is played. Under it is only which game it is.
+                face.line = face.sub ?? face.line
+                face.sub = nil
+            }
         } else if sponsor != nil {
             face.sub = play.deal?.line ?? face.sub
         } else if let note = play.note {

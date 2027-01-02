@@ -1,0 +1,360 @@
+/* apps/web — a round played on a card of the feed (rd-*, docs/FEED.md §7.17): the game where a card has its
+   scene, the count over it while it is played, and the number it came to. Sizes and gaps follow feed.css. */
+
+/* The counter keeps its height from rest to result, so the game above it never changes size. */
+.fd-card[data-kind='round'] .fd-info {
+  align-content: start;
+  min-height: 124px;
+}
+
+/* The game's own poster stands there until the game does, held by its top, where its name is. */
+.fd-card[data-kind='round'] .fd-cover .ac-art {
+  height: auto;
+  min-height: 100%;
+  aspect-ratio: 3 / 4;
+}
+
+.rd-stage,
+.rd-said,
+.rd-pad {
+  position: absolute;
+  inset: 0;
+}
+
+.rd-stage {
+  opacity: 0;
+  background: var(--rd-ground, var(--ink));
+  pointer-events: none;
+}
+
+.rd-stage[data-drawn] {
+  opacity: 1;
+  transition: opacity 160ms ease-out;
+}
+
+.rd-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+}
+
+.fd-card[data-game='squirrels'] { --rd-ground: #4f9f3d; }
+.fd-card[data-game='exam'] { --rd-ground: #47688a; }
+.fd-card[data-game='deadline'] { --rd-ground: #2c2456; }
+.fd-card[data-game='sandwich'] .rd-canvas {
+  inset: 0 auto auto 0;
+  image-rendering: pixelated;
+}
+
+.rd-said {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rd-pop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--paper);
+  white-space: nowrap;
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  animation: rd-rise 800ms ease-out both;
+}
+
+.rd-pop[data-tone='good'] {
+  color: var(--good);
+}
+
+.rd-pop[data-tone='bad'] {
+  color: #ff7a70;
+}
+
+@keyframes rd-rise {
+  from {
+    transform: translate(-50%, 0) scale(0.7);
+  }
+
+  20% {
+    transform: translate(-50%, -12px) scale(1.1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(-50%, -52px) scale(1);
+  }
+}
+
+/* While it is played the whole picture is the game's: a finger on it moves nothing else. */
+.rd-pad {
+  z-index: 3;
+  outline: none;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+
+.fd-card[data-state='live'] .fd-rail,
+.fd-card[data-state='live'] .fx-tag,
+.fd-room:has(.rd-pad) .fx-run {
+  display: none;
+}
+
+/* The count and the time, on one line at the top. */
+.rd-top {
+  position: absolute;
+  z-index: 4;
+  inset: 8px 12px auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  pointer-events: none;
+}
+
+.rd-top b {
+  min-width: 56px;
+  padding: 4px 12px;
+  box-sizing: border-box;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1;
+  text-align: center;
+}
+
+.rd-left {
+  flex: 1;
+  height: 16px;
+  box-sizing: border-box;
+  border: 4px solid var(--ink);
+  border-radius: 8px;
+  background: var(--ink);
+  overflow: hidden;
+}
+
+.rd-left i {
+  display: block;
+  height: 100%;
+  background: var(--paper);
+  transform-origin: left;
+}
+
+.rd-left i[data-late] {
+  background: var(--bad);
+}
+
+/* The whole picture is the key, and the sticker on it says so. */
+.rd-go {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 0 24px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.rd-go span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border: 4px solid var(--ink);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+  text-transform: uppercase;
+  rotate: -3deg;
+}
+
+.rd-go svg {
+  width: 20px;
+  height: 20px;
+}
+
+.rd-go:hover span {
+  background: var(--room);
+  color: var(--room-ink);
+}
+
+.rd-go:active span,
+.rd-go span[data-wait] {
+  box-shadow: none;
+  translate: 6px 6px;
+}
+
+.rd-go:focus-visible {
+  outline: none;
+}
+
+.rd-go:focus-visible span {
+  outline: 4px solid var(--paper);
+  outline-offset: 4px;
+}
+
+/* The number it came to. */
+.rd-score {
+  position: absolute;
+  z-index: 2;
+  top: 16%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 16px 24px;
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 8px 8px 0 var(--ink);
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  translate: -50% 0;
+  rotate: -2deg;
+  pointer-events: none;
+}
+
+.rd-score[data-mood='right'] {
+  background: var(--good);
+}
+
+.rd-score b {
+  font-size: 4.5rem;
+  font-weight: 400;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+}
+
+.rd-score span {
+  font-size: 1.125rem;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+/* Under it while it is played: what to do now, and the way on. */
+.rd-now {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rd-skip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 4px solid var(--dim);
+  border-radius: 16px;
+  background: none;
+  color: var(--paper);
+  cursor: pointer;
+}
+
+.rd-skip:hover {
+  border-color: var(--paper);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rd-go span {
+    animation: rd-nudge 1.6s ease-in-out infinite;
+  }
+
+  .rd-score {
+    animation: rd-land 260ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+}
+
+@keyframes rd-nudge {
+  50% {
+    scale: 1.06;
+  }
+}
+
+@keyframes rd-land {
+  from {
+    scale: 1.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-stage[data-drawn] {
+    transition: none;
+  }
+
+  .rd-pop {
+    animation-duration: 1ms;
+    animation-delay: 700ms;
+  }
+}
+
+/* On its own, in the iPhone app's card: the picture is the page (docs/IOS.md §1n). */
+html:has(.rd-alone),
+html:has(.rd-alone) body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.fd-card.rd-alone {
+  position: fixed;
+  inset: 0;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.rd-strip {
+  position: absolute;
+  z-index: 4;
+  inset: auto 12px 12px;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  color: var(--paper);
+  text-align: center;
+  pointer-events: none;
+}
+
+.rd-strip .rd-skip {
+  display: none;
+}
+
+.rd-strip .fd-key {
+  pointer-events: auto;
+}
+
+.rd-strip .fd-line:not(:empty) {
+  padding: 8px 16px;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+}

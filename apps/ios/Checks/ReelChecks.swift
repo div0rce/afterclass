@@ -37,6 +37,27 @@ private func plain(_ id: String, match: Bool = false) -> ReelCard {
     return card
 }
 
+/// A game played in the card (docs/FEED.md §7.17).
+private func rounds(_ all: [ReelCard]) {
+    let sent = all.filter { $0.round != nil }
+    check("the app is sent rounds to play, and a round of somebody's to beat", sent.count > 4 && sent.contains { $0.round?.moment != nil } && sent.contains { $0.round?.moment == nil })
+    check("each opens our own page for its game", sent.allSatisfy { $0.round!.href.hasPrefix("/feed/round/\($0.round!.game)") && $0.face.scene.art == "cover.\($0.round!.game)" })
+    let card = sent.first { $0.round?.moment == nil }!, met = sent.first { $0.round?.moment != nil }!
+    func said(_ more: [String: Any]) -> ReelPlay {
+        var play = ReelPlay()
+        play.round = RoundWord(["id": "x", "drawn": true].merging(more) { $1 })
+        return play
+    }
+    check("at rest it says what to do and which game it is", card.shown(said(["phase": "rest"])) == card.face && !said(["phase": "rest"]).round!.playing)
+    let live = said(["phase": "live"])
+    check("while it is played the reel holds, and only the game's name stays under it", live.round!.playing && card.shown(live).line == card.face.sub && card.shown(live).sub == nil)
+    check("or whose round it is", met.shown(live).line == met.face.line)
+    let over = said(["phase": "over", "line": "Your best yet.", "sub": NSNull(), "mood": "right", "settled": true])
+    check("then what came of it", card.shown(over).line == "Your best yet." && card.shown(over).sub == nil && over.round!.scored == .right && over.round!.settled && !over.round!.playing)
+    check("a round that is over stays on its card and can be had again", !over.over)
+    check("anything else a page says is no word of a round", RoundWord(["phase": "live"]) == nil && RoundWord(["id": "x", "phase": "won"]) == nil && RoundWord([:]) == nil)
+}
+
 func reelChecks() {
     let sent: Sent = read("apps/ios/Checks/reel.json")
     let all = sent.feed.cards + sent.mix.cards
@@ -44,6 +65,7 @@ func reelChecks() {
     check("each has a line and a room", all.allSatisfy { !$0.face.line.isEmpty && !$0.face.room.isEmpty })
     check("the mix ends on tomorrow", sent.mix.next == nil && sent.mix.end?.scene.art == "quiet.tomorrow")
     order()
+    rounds(all)
     check("the reel moves on when the site's does", Poster.advance == sent.site.auto)
     looks(sent.site.flick)
     runs(sent.site)

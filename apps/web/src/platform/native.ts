@@ -206,6 +206,24 @@ export const WAKE = 'afterclass:wake';
 /** Said by the app on `window`: a second tap on the tab that is up, so go back to the top. */
 export const TOP = 'afterclass:top';
 
+/** Said by the app on `window` to the page its feed's card holds: show this round (`{ id, game, moment }`), or none. */
+export const ROUND_SHOW = 'afterclass:round';
+/** What a round in the app's card says back (docs/IOS.md §1n): that it is drawn, that it is being played, and what came of it. */
+export interface RoundWord {
+  /** The app's own name for the card, as it gave it. */
+  readonly id: string;
+  readonly phase: 'rest' | 'dealing' | 'live' | 'over';
+  readonly drawn: boolean;
+  readonly line?: string;
+  readonly sub?: string | null;
+  readonly mood?: 'right' | 'level' | 'wrong';
+  /** All there is to say of it has been said: the reel may move on. */
+  readonly settled?: boolean;
+}
+export function roundSays(word: RoundWord): void {
+  void ask({ do: 'round', ...word });
+}
+
 /** What a buzz in the middle of a night says. It is the same on every phone, and gives nothing away to whoever reads it over a shoulder. */
 export const BUZZ_SAYS: Pick<push.PushMessage, 'title' | 'body'> = { title: 'Afterclass', body: 'Something new in the room.' };
 

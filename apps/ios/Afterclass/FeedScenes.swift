@@ -46,7 +46,7 @@ struct ReelStage: View {
                 if let word = face.word ?? card.sponsor?.name {
                     PosterWord(word: word, shop: card.sponsor != nil, color: paint.far)
                 }
-                ReelBoard(scene: face.scene, paint: paint, me: me, live: live, size: size, named: card.kind == "game")
+                ReelBoard(scene: face.scene, paint: paint, me: me, live: live, size: size, named: card.kind == "game" || card.round != nil)
                 if let call = card.call {
                     CallBlocks(call: call, picked: play.picked, paint: paint, size: size, pick: self.call)
                 }

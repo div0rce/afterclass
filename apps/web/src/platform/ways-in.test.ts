@@ -167,8 +167,8 @@ describe('every page can be walked to', () => {
 });
 
 describe('pages that open only from a link', () => {
-  it('are these six, each with its reason and the code that sends the link', () => {
-    expect(LINKED.map((r) => r.page).sort()).toEqual(['/d/[code]', '/partners/plan/[token]', '/schools/confirm', '/schools/unsubscribe', '/signin/confirm', '/unsubscribe']);
+  it('are these seven, each with its reason and the code that sends the link', () => {
+    expect(LINKED.map((r) => r.page).sort()).toEqual(['/d/[code]', '/feed/round/[game]', '/partners/plan/[token]', '/schools/confirm', '/schools/unsubscribe', '/signin/confirm', '/unsubscribe']);
     for (const row of LINKED) {
       expect(row.site.link!.length, row.page).toBeGreaterThan(20);
       expect(row.site.sent!.length, `${row.page}: what sends the link`).toBeGreaterThan(0);

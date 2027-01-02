@@ -25,13 +25,12 @@ describe('the key that plays today\'s game where it is', () => {
 });
 
 describe('the feed while it loads', () => {
-  it('already shows the first card\'s own scene, so nothing changes color when it lands', () => {
-    const scene = (html: string): string => /<svg class="fd-board".*?<\/svg>/s.exec(html)?.[0] ?? '';
-    const color = (html: string): string => /style="([^"]*)"/.exec(html)?.[1] ?? '';
-    const [waiting, landed] = [renderToStaticMarkup(<Waiting />), renderToStaticMarkup(<Today card={card()} campus={null} />)];
-    expect(scene(waiting)).not.toBe('');
-    expect(scene(waiting)).toBe(scene(landed));
-    expect(color(waiting)).toBe(color(landed));
+  it('promises no game it may not open on, and no key that is not there yet', () => {
+    const waiting = renderToStaticMarkup(<Waiting />);
+    expect(waiting).toContain('Loading the feed');
+    expect(waiting).not.toContain('<svg');
+    expect(waiting).not.toMatch(/fd-key|href=/);
+    expect(renderToStaticMarkup(<Today card={card()} campus={null} />)).toContain('<svg');
   });
 });
 

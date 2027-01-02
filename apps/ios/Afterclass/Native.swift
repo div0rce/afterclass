@@ -159,6 +159,10 @@ extension Browser {
         case "back":
             // The first screen of signing in has nowhere to go back to by itself.
             replyHandler(leave(), nil)
+        case "round":
+            // The picture of a card in the feed: what happens in the round it shows (RoundHall.swift).
+            says(ask)
+            replyHandler(true, nil)
         case "feel":
             Native.feel(ask["kind"] as? String ?? "")
             replyHandler(true, nil)

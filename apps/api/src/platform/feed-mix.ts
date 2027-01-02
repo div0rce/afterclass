@@ -29,6 +29,7 @@ import { rank } from './ranking.js';
 import { describe, weekBoards, type Board } from './scores.js';
 import { fromApp, unknownTo } from './adults.js';
 import { asReel, reelContext } from './reel.js';
+import { roundsFor } from './rounds.js';
 import { campusZone } from './streaks.js';
 import { turnsFor, worthACard } from './turns.js';
 
@@ -306,7 +307,7 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
       const less = new Set(muted.filter(rules.isMixKind));
       const lessGames = new Set(muted.filter((m) => m.startsWith(LESS_GAME)).map((m) => m.slice(LESS_GAME.length)));
       const inApp = fromApp(request);
-      const [left, pixel, hands, boards, old, seats, soon, splits, pairs, clues, rooms, campus, mine, gamesHere, gamesMine, mySteps] = await Promise.all([
+      const [left, pixel, hands, boards, old, seats, soon, splits, pairs, clues, rooms, campus, mine, gamesHere, gamesMine, mySteps, rounds] = await Promise.all([
         // What other players' finished games left to be played (docs/MOMENTS.md). A failed read costs the reader these cards, not the feed.
         (moments?.sources({ tenantId, reader, now, minor: profile?.age === 'minor', inApp, passedItems }) ?? Promise.resolve([])).catch((err: unknown) => {
           platform.warn('the feed was sent without moments', err);
@@ -331,6 +332,7 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
           platform.warn('the feed was sent without the games’ own cards', err);
           return [];
         }),
+        roundsFor(platform, { tenantId, userId, inApp, fresh: history.every((h) => h.day === day) }, day),
       ]);
       // A crew with a seat and an event coming up take turns in the one kind they share.
       const open: Source[] = [];
@@ -351,6 +353,10 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
         const base = { id: row.id, slot: row.slot };
         if (row.kind === 'pixel') return pixel ? { ...base, kind: 'pixel' } : null;
         if (row.kind === 'match') return hands > 0 ? { ...base, kind: 'match', left: hands } : null;
+        if (row.kind === 'round') {
+          const offer = rounds.find((r) => r.game === row.game);
+          return offer ? { ...base, kind: 'round', ...offer } : null;
+        }
         const source = byKey.get(`${row.kind}:${row.item}`);
         return source && source.kind !== 'pixel' ? { ...base, ...source.card } : null;
       };
@@ -366,6 +372,8 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
           // One quick match card for each hand left, the cards already waiting unseen counted in.
           const waiting = [...today.values()].filter((h) => h.kind === 'match' && h.shownAt === null).length;
           if (hands - waiting > 0) candidates.push({ kind: 'match', item: `${day}:${slot}`, game: 'quick' });
+          // Every open round, however many were played today: there is always another.
+          for (const { game } of rounds) candidates.push({ kind: 'round', item: `${game}:${day}:${slot}`, game });
           // The first of each kind, and of a kind about games the first of each game.
           const met = new Set<string>();
           for (const s of sources) {
@@ -427,8 +435,8 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
         seen: onScreen >= rules.SHOWN_MS, done: done === true, less: less === true, counted,
       });
       if (!result) return fail(reply, request, 404, 'NOT_FOUND', 'No such card.');
-      // "Show less" on a game's own card is about that game; on any other card it is about the kind.
-      const turned = result.kind === 'game' && result.game !== null ? `${LESS_GAME}${result.game}` : rules.isMixKind(result.kind) ? result.kind : null;
+      // "Show less" on a game's own card or its round is about that game; on any other card it is about the kind.
+      const turned = (result.kind === 'game' || result.kind === 'round') && result.game !== null ? `${LESS_GAME}${result.game}` : rules.isMixKind(result.kind) ? result.kind : null;
       if (result.less && turned !== null) await repo.feed.mute(account.userId, turned, new Date(now.getTime() + rules.LESS_DAYS * DAY_MS));
       if (counted) {
         const day = contracts.localDay(now, campusZone(account.tenantId));

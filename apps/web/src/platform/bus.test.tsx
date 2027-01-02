@@ -13,7 +13,8 @@ vi.mock('./api', () => ({
   },
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/bus', useRouter: () => ({ push: () => undefined }) }));
-import { BusRoom, cueOf, shoveOf } from './bus';
+import { BusRoom } from './bus';
+import { cueOf, shoveOf } from './bus-hands';
 import { toGo } from './bus-gear';
 
 const home = (more: Partial<runs.RunHome> = {}): runs.RunHome => ({ open: true, best: 2940, today: 1200, color: '#cc0033', words: null, top: [], ...more });

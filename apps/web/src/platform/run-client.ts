@@ -51,6 +51,8 @@ export class Solo<S> {
   problem = '';
   /** The score did not get through, and can be sent again. */
   unsent = false;
+  /** There is no run because what it was asked to be played against is gone, or was had already. */
+  gone = false;
 
   private id = '';
   private log: number[][] = [];
@@ -76,9 +78,10 @@ export class Solo<S> {
 
   /**
    * Ask for a run. `kind` matters only in a game with a shop. `kit` is what a visitor's practice run brings:
-   * the server says what a counted one does. It starts when the answer lands.
+   * the server says what a counted one does. `moment` is another player's round to have a go at, for a round in
+   * the feed. It starts when the answer lands.
    */
-  async play(kind: runs.RunKind = 'plain', kit: runs.Kit = {}): Promise<boolean> {
+  async play(kind: runs.RunKind = 'plain', kit: runs.Kit = {}, moment?: string): Promise<boolean> {
     if (this.phase === 'dealing' || this.phase === 'playing' || this.phase === 'sending') return false;
     const turn = (this.turn += 1);
     this.practice = !this.opts.counts();
@@ -87,16 +90,18 @@ export class Solo<S> {
     this.done = null;
     this.problem = '';
     this.unsent = false;
+    this.gone = false;
     let rung = this.opts.rung?.() ?? 0;
     let day = this.opts.day?.() ?? dayHere();
     let seed = this.opts.seed?.() ?? 1 + Math.floor(Math.random() * (runs.SEED_MAX - 1));
     if (!this.practice) {
       this.phase = 'dealing';
       this.opts.onChange();
-      const { data, message } = await this.post<runs.RunDeal>(`/api/v1/runs/${this.rules.id}`, { kind });
+      const { data, message, details } = await this.post<runs.RunDeal>(`/api/v1/runs/${this.rules.id}`, { kind, ...(moment === undefined ? {} : { moment }) });
       if (turn !== this.turn) return false;
       if (!data || data.version !== this.rules.version) {
         this.phase = 'idle';
+        this.gone = details?.['reason'] === 'gone';
         this.problem = data ? (this.opts.old ?? 'The game was updated. Reload the page to play.') : message;
         this.opts.onChange();
         return false;

@@ -69,6 +69,7 @@ export const SIZES = { phone: { width: 375, height: 667 }, tablet: { width: 768,
  * `me` is replaced by the signed-in player's handle.
  */
 const PARTS = {
+  '/feed/round/[game]': ['bus', 'squirrels', 'sandwich', 'exam'],
   '/u/[handle]': ['me'],
   '/d/[code]': ['n0tadr0p0000'],
   '/partners/plan/[token]': ['not-a-plan'],

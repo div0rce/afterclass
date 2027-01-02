@@ -64,6 +64,7 @@ export const NEXT_HOOKS: Readonly<Record<NextAction, Hook>> = {
 
 /** What the feed's mix picks from (docs/FEED.md §7). */
 export const MIX_HOOKS: Readonly<Record<MixKind, Hook>> = {
+  round: { ...mix('Ten to thirty seconds of a game, in the card. There is always another'), proof: `${API}rounds.integration.test.ts` },
   said: mix('How the campus answered a day’s question, to vote on'),
   call: mix('Two answers to a day’s question: which did more players give'),
   match: mix('A quick match'),

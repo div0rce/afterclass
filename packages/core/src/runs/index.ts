@@ -7,6 +7,8 @@
 // it one tick and nothing in it reads a clock or a random number of its own. Arithmetic is + - * / and
 // Math.sqrt, which every engine rounds the same way, and never Math.sin, pow or hypot, which they do not.
 
+import type { RoundLeft } from '../rounds/index.js';
+
 /** Ticks in a second, for a solo game that names no other. */
 export const TPS = 30;
 export const TICK_MS = 1000 / TPS;
@@ -20,8 +22,9 @@ export type Kit = Readonly<Record<string, number>>;
 /**
  * plain: nobody brings anything, and in a game with a shop everybody on a campus is dealt the same run
  * that day. Only these are ranked. kit: with what the player has earned. It earns more, and is ranked nowhere.
+ * round: one short go by rules of its own, played in the feed (docs/FEED.md §7.17). It earns nothing and is ranked nowhere.
  */
-export type RunKind = 'plain' | 'kit';
+export type RunKind = 'plain' | 'kit' | 'round';
 /** What a run is played with beside its seed. Each game reads the ones it has. */
 export interface Terms {
   /** What the player brought to a kit run, an empty one included. Left out, it is a plain run. */
@@ -279,4 +282,6 @@ export interface RunDone {
   readonly gear?: Gear;
   /** In a game with a ladder: whether the run beat its rung. */
   readonly cleared?: boolean;
+  /** Only for a round in the feed: what came of it. `before` is then their best round, and it is on no board. */
+  readonly round?: RoundLeft;
 }

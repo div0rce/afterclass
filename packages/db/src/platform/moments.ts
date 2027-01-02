@@ -104,6 +104,11 @@ export function moments(db: Db) {
       ORDER BY m.created_at DESC, m.id DESC`;
   }
 
+  /** One moment by its id, over or not. Who may see it was settled when it was handed out. */
+  function one(id: string): Promise<MomentRow | null> {
+    return db.moment.findUnique({ where: { id }, select: MOMENT_SELECT });
+  }
+
   /** Of these moments, how many of these players tried each and did not beat it. A moment one of them did beat is left out. */
   async function missedAmong(momentIds: readonly string[], userIds: readonly string[]): Promise<Map<string, number>> {
     if (momentIds.length === 0 || userIds.length === 0) return new Map();
@@ -263,7 +268,7 @@ export function moments(db: Db) {
     return rows.length > 0;
   }
 
-  return { offer, end, open, missedAmong, tally, tryOnce, untry, settle, openTries, openTriesFrom, lapse, sweep, heldSince, decidedSince, quickOutcomes, newestHand, turf, tookFrom };
+  return { offer, end, open, one, missedAmong, tally, tryOnce, untry, settle, openTries, openTriesFrom, lapse, sweep, heldSince, decidedSince, quickOutcomes, newestHand, turf, tookFrom };
 }
 
 export type MomentsRepository = ReturnType<typeof moments>;

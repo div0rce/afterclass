@@ -58,7 +58,7 @@ const RIDER_SEEN = 27;
 export const FULL = 100;
 const STRESS = { floored: 4, stuck: 0.3, back: 22, slip: 18, hit: 22 } as const;
 /** Once or twice a stop, never more. */
-const RAGES = 2;
+export const RAGES = 2;
 /** scream: hold, then let go. swing: swipe side to side. charge: tap. They come round in this order. */
 export type Move = 'scream' | 'swing' | 'charge';
 export const MOVES: readonly Move[] = ['scream', 'swing', 'charge'];
@@ -281,8 +281,19 @@ export function start(seed: number, kit?: Kit): State {
       route.push(on[roll(dice, on.length)] as number);
     }
   } else for (let i = 0; i < LINE.length; i += 1) route.push(i);
+  return along(dice, route, kit ?? null);
+}
+
+/** One bus at one stop, and that is the whole of it: the round the feed deals (docs/FEED.md §7.17). One of the stops up to the hill, chosen by the seed: past it a stop is for somebody with upgrades. */
+export const ROUND_STOPS = 7;
+export function startRound(seed: number): State {
+  const dice: Dice = { dice: seed };
+  return along(dice, [roll(dice, ROUND_STOPS)], null);
+}
+
+function along(dice: Dice, route: number[], kit: Kit | null): State {
   const s: State = {
-    dice: dice.dice, kit: kit ?? null, route, at: 0, t: 0, bus: 1, phase: 'board', wait: 0, doorX: 0, doorTo: 0, doorFrom: 0, stress: 0, rage: null, ragedHere: 0, raged: 0, worst: 0, rush: 0, nextId: 0, people: [], puddles: [],
+    dice: dice.dice, kit, route, at: 0, t: 0, bus: 1, phase: 'board', wait: 0, doorX: 0, doorTo: 0, doorFrom: 0, stress: 0, rage: null, ragedHere: 0, raged: 0, worst: 0, rush: 0, nextId: 0, people: [], puddles: [],
     me: { x: 0, y: 0, vx: 0, vy: 0, stun: 0, shoveAt: 0, faceX: 0, faceY: -1 },
     squeeze: 0, lastOn: 0, points: 0, banked: 0, floored: 0, chain: 0, caught: 0, fx: [],
   };

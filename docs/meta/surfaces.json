@@ -1268,6 +1268,10 @@
   ],
   "exempt": [
     {
+      "file": "apps/web/src/app/(round)/feed/round/[game]/page.tsx",
+      "reason": "The picture inside a card of the iPhone app's feed: the app keeps this one page for the whole reel and the card it stands in is reported by the feed's own marks, so a view here would count the same look twice."
+    },
+    {
       "component": "NextCardView",
       "file": "apps/web/src/platform/next-card.tsx",
       "reason": "The presentational body of NextCard, split out for tests; NextCard (card.next) records its decision and outcome."

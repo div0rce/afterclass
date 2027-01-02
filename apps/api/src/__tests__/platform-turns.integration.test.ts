@@ -34,7 +34,8 @@ let ben: Player;
 async function feedOf(p: Player, headers = {}): Promise<feed.MixCard[]> {
   const out: feed.MixCard[] = [];
   let from: number | null = 0;
-  while (from !== null && from < 120) {
+  // The rounds have no end (docs/FEED.md §7.17): fifteen pages hold every card of a game's own there is.
+  while (from !== null && from < 60) {
     const { body, status }: { body: feed.MixResponse; status: number } = await call<feed.MixResponse>(world, p, 'GET', `/api/v1/feed/mix?from=${from}`, undefined, headers);
     expect(status).toBe(200);
     out.push(...body.cards);

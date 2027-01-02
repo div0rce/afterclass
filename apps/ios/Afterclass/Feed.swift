@@ -46,6 +46,7 @@ struct FeedFront: View {
         .onChange(of: desk.reel != nil || desk.refused, initial: true) { _, there in
             if there { router.arrived(.feed) }
         }
+        .onAppear { desk.ready(site: router.site) { router.open($0) } }
         .onChange(of: up, initial: true) {
             desk.up = up
             if up { Task { await desk.woke() } } else { desk.stay() }
@@ -75,10 +76,11 @@ struct FeedFront: View {
         .scrollPosition(id: $desk.at, anchor: .top)
         .contentMargins(.bottom, Self.peek, for: .scrollContent)
         .scrollIndicators(.hidden)
+        .scrollDisabled(desk.playing)
         .refreshable { await desk.start() }
         .clipped()
         .overlay(alignment: .topLeading) {
-            if desk.run.count > 0 { RunBadge(run: desk.run).padding(12) }
+            if desk.run.count > 0, !desk.playing { RunBadge(run: desk.run).padding(12) }
         }
     }
 
@@ -102,20 +104,19 @@ struct FeedFront: View {
     }
 }
 
-/// The first card while the feed loads. It is always today's game, so its scene already stands there, and only
-/// its lines and its key are still to come.
+/// The first card while the feed loads. Which game it will be is not known yet, so it is the night and nothing else.
 private struct Ghost: View {
-    private static let today = ReelCard(id: "today", kind: "today", face: ReelFace(room: "daily", word: "Daily", line: "", people: [], scene: ReelScene(art: "today.open")))
+    private static let night = ReelCard(id: "ghost", kind: "ghost", face: ReelFace(room: "feed", color: "#2a3070", ink: "#f7f4ea", line: "", people: [], scene: ReelScene(art: "")))
 
     var body: some View {
         VStack(spacing: 0) {
-            ReelStage(card: Self.today, face: Self.today.face, play: ReelPlay(), paint: ReelPaint(Self.today.face), me: nil, live: false) { _ in } vote: { _ in }
+            ReelStage(card: Self.night, face: Self.night.face, play: ReelPlay(), paint: ReelPaint(Self.night.face), me: nil, live: false) { _ in } vote: { _ in }
             VStack(alignment: .leading, spacing: 8) {
                 RoundedRectangle(cornerRadius: 8).fill(Look.deck2).frame(height: 28).padding(.trailing, 100)
                 RoundedRectangle(cornerRadius: 6).fill(Look.deck2).frame(height: 16).padding(.trailing, 160)
-                RoundedRectangle(cornerRadius: 16).fill(Look.deck2).frame(height: 56).padding(.top, 8)
             }
             .padding(EdgeInsets(top: 20, leading: 20, bottom: 24, trailing: 20))
+            .frame(minHeight: ReelCardView.roundTall, alignment: .top)
             .background(Look.ink)
         }
         .clipShape(RoundedRectangle(cornerRadius: 24))

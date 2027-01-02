@@ -3363,8 +3363,11 @@ model SoloRun {
   ticks    Int?
   log      Json?
   // plain: nothing brought, and ranked. kit: with what the player had earned when it was dealt (ADR-0060).
+  // round: one short go in the feed, ranked nowhere (ADR-0067).
   kind     String    @default("plain")
   kit      Json?
+  // The other player's round this one is played against, when it is.
+  momentId String?   @map("moment_id")
   // In a game with a ladder (docs/RUNS.md §9): the rung it was played on, and whether it was beaten.
   rung     Int?
   cleared  Boolean?

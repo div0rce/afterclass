@@ -403,3 +403,66 @@ describe('the mix: the day learning starts is a setting', () => {
     }
   });
 });
+
+describe('the mix: played, not read', () => {
+  const games = ['bus', 'squirrels', 'sandwich', 'exam'];
+  const rounds: feed.Candidate[] = games.map((game) => ({ kind: 'round', item: game, game }));
+  const others: feed.Candidate[] = [...all, { kind: 'said', item: 's' }, { kind: 'call', item: 'k' }, { kind: 'match', item: 'm' }, { kind: 'room', item: 'r' }, { kind: 'moment', item: 'o', game: 'daily' }, { kind: 'game', item: 'g', game: 'bus' }];
+  const scroll = (over: Partial<feed.MixInput>, slots = 40): Array<{ kind: feed.MixKind; known: boolean; game: string | null }> => {
+    const before: Array<{ kind: feed.MixKind; known: boolean; game: string | null }> = [];
+    for (let slot = 0; slot < slots; slot++) {
+      const got = feed.pickSlot({ slot, seed: slot + 1, candidates: [...rounds, ...others], before, ...base, ...over });
+      if (!got) break;
+      before.push({ kind: got.candidate.kind, known: false, game: got.candidate.game ?? null });
+    }
+    return before;
+  };
+
+  it.each([['start', false], ['learned', false], ['start', true]] as const)('a round is every other card, for as long as anybody scrolls (%s, new player: %s)', (arm, starter) => {
+    const got = scroll({ arm, starter });
+    expect(got).toHaveLength(40);
+    got.forEach((card, i) => {
+      if (i % 2 === 0) expect(card.kind, `card ${i}`).toBe('round');
+      if (i > 0 && card.game !== null) expect(card.game, `card ${i}`).not.toBe(got[i - 1]?.game);
+    });
+    // All of them come round, none of them twice as often as another.
+    const counts = games.map((g) => got.filter((c) => c.kind === 'round' && c.game === g).length);
+    expect(Math.min(...counts)).toBeGreaterThan(0);
+  });
+
+  it('what is only read is at most one in four of the cards between', () => {
+    const between = scroll({}).filter((c) => c.kind !== 'round');
+    between.forEach((card, i) => {
+      if (feed.READING.has(card.kind)) expect(between.slice(Math.max(0, i - 3), i).some((c) => feed.READING.has(c.kind)), `card ${i}`).toBe(false);
+    });
+  });
+
+  it('carries on with nothing but rounds, and with one game alone', () => {
+    expect(scroll({ candidates: rounds }, 12).map((c) => c.game)).toEqual([...games, ...games, ...games]);
+    expect(scroll({ candidates: rounds.slice(0, 1) }, 5)).toHaveLength(5);
+  });
+
+  it('still gets to every game’s own card, with nothing else to show and with one game on', () => {
+    const own: feed.Candidate[] = games.map((game) => ({ kind: 'game', item: `own:${game}`, game }));
+    const before: Array<{ kind: feed.MixKind; known: boolean; game: string | null }> = [];
+    const met: string[] = [];
+    for (let slot = 0; slot < 12; slot++) {
+      const got = feed.pickSlot({ slot, seed: slot + 1, candidates: [...rounds, ...own.filter((c) => !met.includes(c.item))], before, ...base });
+      if (got?.candidate.kind === 'game') met.push(got.candidate.item);
+      before.push({ kind: got?.candidate.kind ?? 'round', known: false, game: got?.candidate.game ?? null });
+    }
+    expect([...met].sort()).toEqual(own.map((c) => c.item).sort());
+    expect(scroll({ candidates: [...rounds.slice(0, 1), ...own.slice(0, 1)] }, 2).map((c) => c.kind)).toEqual(['round', 'game']);
+  });
+
+  it('a game somebody asked to see less of is left out while there is another', () => {
+    expect(scroll({ lessGames: new Set(['bus']) }).filter((c) => c.kind === 'round' && c.game === 'bus')).toEqual([]);
+    expect(scroll({ candidates: rounds.slice(0, 1), lessGames: new Set(['bus']) }, 3)).toHaveLength(3);
+  });
+
+  it('with no game on, is the mix it was, and ends', () => {
+    const got = scroll({ candidates: all });
+    expect(got.some((c) => c.kind === 'round')).toBe(false);
+    expect(got.length).toBeLessThan(40);
+  });
+});

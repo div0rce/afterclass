@@ -18,6 +18,8 @@ struct ReelCardView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var still
 
+    /// The counter under a round keeps its height from rest to result, so the game above it never changes size.
+    static let roundTall: CGFloat = 124
     private static let rest: [CGFloat] = [0]
     private static let shake: [CGFloat] = [0, -8, 8, -4, 0]
     private var play: ReelPlay { desk.play(stop) }
@@ -34,10 +36,11 @@ struct ReelCardView: View {
                 Task { await desk.vote(row, stop, card) }
             }
             .phaseAnimator(still ? Self.rest : Self.shake, trigger: missed(play)) { scene, x in scene.offset(x: x) } animation: { _ in .linear(duration: 0.07) }
+            .overlay { if card.round != nil { RoundPicture(stop: stop, drawn: play.round?.drawn == true, hall: desk.hall) } }
             // A cover has its name across its top, so on a game's card the keys and the sticker go to its foot.
-            .overlay(alignment: card.kind == "game" ? .bottomTrailing : .topTrailing) { corner(face, paint).padding(16) }
+            .overlay(alignment: card.kind == "game" ? .bottomTrailing : .topTrailing) { if play.round?.playing != true { corner(face, paint).padding(16) } }
             .overlay(alignment: card.kind == "game" ? .bottomLeading : .topLeading) {
-                if let tag, desk.run.count == 0 { Pinned(text: tag, turn: -4).padding(16) }
+                if let tag, desk.run.count == 0, play.round?.playing != true { Pinned(text: tag, turn: -4).padding(16) }
             }
             .frame(minHeight: 160)
             counter(face, paint, play)
@@ -76,7 +79,12 @@ struct ReelCardView: View {
                 (Text("Sponsored · Presented by ") + Text(sponsor.name).foregroundStyle(Look.paper)).modifier(Small())
             }
             if card.asks > 0 { HandRow(asks: card.asks, play: play, paint: paint) { desk.takeBack($0, stop) } }
-            line(face)
+            if play.round?.playing == true {
+                HStack(alignment: .top, spacing: 16) {
+                    line(face).frame(maxWidth: .infinity, alignment: .leading)
+                    RoundSkip { desk.next() }
+                }
+            } else { line(face) }
             // A match says how many hands are left under its key; every other card says its small line first.
             if card.match == nil || play.over { small(face.sub) }
             if card.sponsor != nil { small(play.note) }
@@ -87,7 +95,7 @@ struct ReelCardView: View {
         .padding(.horizontal, 20)
         .padding(.top, face.you == true ? 28 : 20)
         .padding(.bottom, 24)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: card.round == nil ? nil : Self.roundTall, alignment: .topLeading)
         .background(Look.ink)
         .overlay(alignment: .top) {
             if face.you == true { paint.field.frame(height: 8) }
@@ -115,6 +123,8 @@ struct ReelCardView: View {
     private func act(_ face: ReelFace, _ paint: ReelPaint, _ play: ReelPlay) -> some View {
         if let again {
             key("Try again", paint, action: again)
+        } else if card.round != nil {
+            RoundLost(stop: stop, hall: desk.hall) { key("Try again", paint) { desk.hall.again() } }
         } else if play.over, card.mix == true {
             if desk.going != stop { key("Next", paint) { desk.next() } }
         } else if card.asks > 0 {

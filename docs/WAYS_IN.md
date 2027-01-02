@@ -82,6 +82,7 @@ A press on a tab or on a key of the bar counts as one; a page where Afterclass o
 | `/admin/events/[slug]` | your face, in the bar › the gear, then Staff desk › Events › an event. Only while an event has been set up | 5 | The same |  | `/admin/events` |
 | `/moderation` | your face, in the bar › the gear, then Staff desk › Quad reports | 4 | The same |  | the staff desk, by its own key |
 | `/moderation/quad` | your face, in the bar › the gear, then Staff desk › Quad rules | 4 | The same |  | the staff desk, by its own key |
+| `/feed/round/[game]` | Only from a link. The picture in a card of the iPhone app's feed, which holds the page there. On the site a round is played in the feed itself. |  | The same |  | `/you` |
 | `/signin/confirm` | Only from a link. The link in the sign-in email. |  | The same |  | No key: a tab, or a screen with its own way on |
 | `/schools/confirm` | Only from a link. The link in the email that checks a request for a school. |  | The same |  | `/schools` |
 | `/schools/unsubscribe` | Only from a link. The link that stops a school's launch notice, in that email. |  | The same |  | `/schools` |

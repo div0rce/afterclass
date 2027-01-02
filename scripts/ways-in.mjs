@@ -169,6 +169,7 @@ export const WAYS_IN = [
   { ...desk('/moderation/quad', 'Quad rules'), back: 'the staff desk, by its own key' },
 
   // ---- Opened only from a link ----------------------------------------------------------------------------
+  { page: '/feed/round/[game]', site: { link: "The picture in a card of the iPhone app's feed, which holds the page there. On the site a round is played in the feed itself.", sent: [['packages/core/src/feed/reel.ts', '/feed/round/${offer.game}']] }, app: { at: [[`${IOS}RoundHall.swift`, 'https://\\(site.root)\\(round.href)']] } },
   { page: '/signin/confirm', site: { link: 'The link in the sign-in email.', sent: [['apps/api/src/auth/mail.ts', "new URL('/signin/confirm', baseUrl)"]] } },
   { page: '/schools/confirm', site: { link: 'The link in the email that checks a request for a school.', sent: [['apps/api/src/platform/schools.ts', "link('/schools/confirm', token)"]] } },
   { page: '/schools/unsubscribe', site: { link: "The link that stops a school's launch notice, in that email.", sent: [['apps/api/src/platform/schools.ts', "link('/schools/unsubscribe'"]] } },

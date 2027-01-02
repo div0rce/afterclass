@@ -4,14 +4,15 @@
 // named, and what the key opens. A new kind of card is then a case here and nothing in the app.
 import type { ItemArt } from '../art/index.js';
 import * as moments from '../moments/index.js';
+import { ROUND_WORDS, type RoundGame, type RoundOffer } from '../rounds/index.js';
 import type { GuildEmblem, PlayerCard } from '../platform/index.js';
 import type { QuickResponse } from '../quick/index.js';
 import { keySaid } from '../turns/index.js';
 import { cardNumber } from '../wrapped/index.js';
-import { CAMPUS_KINDS, NAMED_MAX, STAMPS_DRAWN, YOURS_KINDS, type FeedCard, type FeedResponse, type MixCard, type MixResponse, type NewsCard, type SaidCard, type SaidRow, type StandingCard, type StoredCard } from './index.js';
+import { CAMPUS_KINDS, NAMED_MAX, STAMPS_DRAWN, withRounds, YOURS_KINDS, type FeedCard, type FeedResponse, type MixCard, type MixResponse, type NewsCard, type SaidCard, type SaidRow, type StandingCard, type StoredCard } from './index.js';
 import { catchUpPlace, type SponsoredCard } from './sponsor.js';
 import {
-  ago, archiveHref, backedLine, blackoutHall, blackoutLine, blackoutSub, boardLine, clubSub, bracketLine, bracketSub, CALL_WORD, callLine, callOutcome, dayWord, dropLine, endsLine, eventPage, eventWhen, heldCells, huntLine, huntSub,
+  ago, archiveHref, backedLine, blackoutHall, blackoutLine, blackoutSub, boardLine, clubSub, bracketLine, bracketSub, CALL_WORD, callLine, callOutcome, dayWord, dropLine, endsLine, eventPage, eventWhen, heldCells, huntLine, huntSub, isRoundMoment,
   leftLine, lineOf, lostCells, matchLine, MIX_ROOM, momentHref, momentRoom, onGame, placeTag, plateOf, pointTier, rareLine, resultLine, ROOM_OF, roomWeekLine, saidLine, seatsLine, settledLine,
   settledSub, sharedLine, stampedLine, stampedSub, standingLine, standingShort, territoryLine, territorySub, throwsOf, todaySub, until, wrappedLine, wrappedSub, type CallOutcome, type CardRoom,
 } from './words.js';
@@ -82,6 +83,8 @@ export interface ReelCard {
   /** `throws`: how many the reader picks in the card. Zero: the try is taken and the game opened at `href`. */
   readonly moment?: { readonly id: string; readonly throws: number; readonly key: string; readonly href: string | null };
   readonly sponsor?: { readonly name: string; readonly href: string; readonly coupon: SponsoredCard['coupon'] };
+  /** A round (§7.17): the card is the page at `href`, which draws it and plays it (docs/IOS.md §1n). */
+  readonly round?: { readonly game: RoundGame; readonly href: string };
 }
 
 /** GET /api/v1/feed?as=reel */
@@ -294,6 +297,19 @@ function weekFace(week: ReelWeek, crew: StandingCard | null, ctx: FaceContext): 
   return { room: 'games', line: week.tagline, ...sub([endsLine(week.endsAt, ctx.now), crew ? standingShort(crew) : ''].filter(Boolean).join('. ')), key: { label: `Play ${week.name}`, href: week.url }, people: [], scene: { art: `cover.${week.id}` } };
 }
 
+/** A round before it is played. The face is what stands there until the page with the game in it is up, and what VoiceOver reads. */
+function roundCard(id: string, offer: RoundOffer, part: Partial<ReelCard> = {}, against?: Extract<MixCard, { kind: 'moment' }>): ReelCard {
+  const said = against ? moments.lines(against) : null;
+  return {
+    id, kind: 'round', ...part,
+    face: {
+      room: momentRoom(offer.game), line: said?.line ?? `${ROUND_WORDS[offer.game].cue}.`, ...sub(said ? (said.small ?? '') : offer.name), people: against ? [against.owner] : [],
+      scene: { art: `cover.${offer.game}` },
+    },
+    round: { game: offer.game, href: `/feed/round/${offer.game}${against ? `?moment=${encodeURIComponent(against.moment)}` : ''}` },
+  };
+}
+
 /** It says "Sponsored" and who presents it wherever it is drawn (SPONSOR-INV-1): the app sets both from `sponsor`. */
 function sponsored(card: SponsoredCard): ReelCard {
   return {
@@ -324,7 +340,9 @@ export function reelOf(feed: FeedResponse, week: ReelWeek | null, ctx: FaceConte
   ];
   const place = feed.sponsored ? catchUpPlace(cards.length) : null;
   if (feed.sponsored && place !== null) cards.splice(place, 0, sponsored(feed.sponsored));
-  return { cards, until: feed.until, tag: yours.length + told.length + news.length === 0 ? 'Nothing new yet' : 'Caught up' };
+  // A round before every card: what the feed opens on is a game (§7.17).
+  const reel = withRounds(cards, feed.rounds).map((stop) => ('card' in stop ? stop.card : roundCard(`round:${stop.nth}`, stop.round)));
+  return { cards: reel, until: feed.until, tag: yours.length + told.length + news.length === 0 ? 'Nothing new yet' : 'Caught up' };
 }
 
 /** One card of the mix. Null: it is about a game that cannot be opened from here. */
@@ -338,10 +356,12 @@ function mixCard(card: MixCard, ctx: FaceContext): ReelCard | null {
       return of({ room, word: CALL_WORD.open, line: card.prompt, sub: 'Which did more players say?', scene: { art: '' } }, {
         call: { sides: card.sides.map((side) => { const outcome = callOutcome(card, side.id); return { ...side, outcome, word: CALL_WORD[outcome], line: callLine(card, side.id) }; }) },
       });
+    case 'round': return roundCard(id, card, { mix: true });
     case 'match': return of({ room, word: 'Quick match', line: 'Rock, paper, scissors. Best of three.', sub: leftLine(card.left), scene: { art: 'match.open' } }, { match: { left: card.left } });
     case 'said': return of(saidFace(card.said), saidPart(card.said));
     case 'earlier': return of(newsFace(card.news, ctx));
     case 'moment': {
+      if (isRoundMoment(card)) return roundCard(id, { game: card.game, name: '' }, { mix: true }, card);
       const words = moments.wordsOf(card.game, card.type);
       const href = momentHref(card.game, ctx.quadUrl);
       if (!words || (moments.DEFERRED.has(card.type) && href === null)) return null;

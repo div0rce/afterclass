@@ -26,6 +26,9 @@ final class FeedDesk: ObservableObject {
     /// A reader who said they are under 18: no run is counted, and the next card waits unless they ask for it.
     let calm: Bool
     private let voice = ReelVoice()
+    /// The games played in the cards.
+    let hall = RoundHall()
+    private var site: Site?
     private var read = Date.distantPast
     private var asking = false
     /// Counts the reels begun, so an answer for an older one is dropped.
@@ -33,7 +36,13 @@ final class FeedDesk: ObservableObject {
     private var told = false
 
     /// The feed is in front of the reader, with nothing over it.
-    var up = false { didSet { if up != oldValue { watch(up ? at : nil) } } }
+    var up = false {
+        didSet {
+            guard up != oldValue else { return }
+            watch(up ? at : nil)
+            stage()
+        }
+    }
     private var clocks: [String: Dwell] = [:]
     private var watched: String?
     private var presented: Set<String> = []
@@ -75,6 +84,8 @@ final class FeedDesk: ObservableObject {
             read = .now
             at = fresh.stops.first?.id
             watch(up ? at : nil)
+            hall.rest()
+            stage()
             await more()
         } catch is CancellationError {
         } catch {
@@ -132,6 +143,7 @@ final class FeedDesk: ObservableObject {
         at = fresh.stops.first?.id
         guard Rehearsal.plays, let stop = at, let card = cards.first else { return }
         auto = false
+        if card.round != nil, let word = RoundWord(["id": stop, "phase": "over", "line": "Beat that.", "mood": "right"]) { plays[stop, default: ReelPlay()].round = word }
         if let side = card.call?.sides.first { call(side, stop, card) }
         for move in Throw.allCases.prefix(max(0, card.asks - 1)) { put(move, stop, card) }
     }
@@ -159,6 +171,7 @@ final class FeedDesk: ObservableObject {
     func moved(turned: Bool) {
         if going != at { stay() }
         watch(up ? at : nil)
+        stage()
         guard let at else { return }
         if !told, let reel, reel.caughtUp(at: at) {
             told = true
@@ -203,6 +216,44 @@ final class FeedDesk: ObservableObject {
     func stay() {
         advance?.cancel()
         if going != nil { going = nil }
+    }
+
+    // MARK: Rounds
+
+    /// Where the games' pages are, and the way out of one to another screen.
+    func ready(site: Site, open: @escaping (String) -> Void) {
+        self.site = site
+        hall.heard = { [weak self] in self?.heard($0) }
+        hall.leave = open
+        stage()
+    }
+
+    /// A round on the card that is up is being played: the reel does not turn under the reader's fingers.
+    var playing: Bool { at.map { play($0).round?.playing == true } ?? false }
+
+    /// The card the reel rests on gets its game, if it has one.
+    private func stage() {
+        #if DEBUG
+        if Rehearsal.cards != nil { return }
+        #endif
+        guard up, let site, let at, let round = card(at)?.round else {
+            if let was = hall.stop { plays[was]?.round = nil }
+            return hall.rest()
+        }
+        if let was = hall.stop, was != at { plays[was]?.round = nil }
+        hall.show(at, round, sound: sound, site: site)
+    }
+
+    private func heard(_ word: RoundWord) {
+        guard let card = card(word.id) else { return }
+        let before = play(word.id).round
+        plays[word.id, default: ReelPlay()].round = word
+        if word.playing { stay() }
+        guard word.settled, before?.settled != true else { return }
+        done(word.id, card)
+        // The page made the sounds of the game. What came of it is heard from here, with the run.
+        if let scored = word.scored { score(scored) }
+        go(word.id)
     }
 
     // MARK: Being looked at

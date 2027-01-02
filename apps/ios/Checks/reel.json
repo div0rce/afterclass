@@ -1070,6 +1070,23 @@
     }
    },
    {
+    "id": "round:0",
+    "kind": "round",
+    "face": {
+     "room": "bus",
+     "line": "Swipe to shove.",
+     "sub": "Last Bus",
+     "people": [],
+     "scene": {
+      "art": "cover.bus"
+     }
+    },
+    "round": {
+     "game": "bus",
+     "href": "/feed/round/bus"
+    }
+   },
+   {
     "id": "today",
     "kind": "today",
     "face": {
@@ -1089,6 +1106,23 @@
      "scene": {
       "art": "today.open"
      }
+    }
+   },
+   {
+    "id": "round:1",
+    "kind": "round",
+    "face": {
+     "room": "squirrels",
+     "line": "Tap the squirrels.",
+     "sub": "Squirrels",
+     "people": [],
+     "scene": {
+      "art": "cover.squirrels"
+     }
+    },
+    "round": {
+     "game": "squirrels",
+     "href": "/feed/round/squirrels"
     }
    },
    {
@@ -1137,6 +1171,23 @@
     }
    },
    {
+    "id": "round:2",
+    "kind": "round",
+    "face": {
+     "room": "sandwich",
+     "line": "Tap to drop.",
+     "sub": "Fat Sandwich",
+     "people": [],
+     "scene": {
+      "art": "cover.sandwich"
+     }
+    },
+    "round": {
+     "game": "sandwich",
+     "href": "/feed/round/sandwich"
+    }
+   },
+   {
     "id": "week:quad",
     "kind": "week",
     "face": {
@@ -1151,6 +1202,23 @@
      "scene": {
       "art": "cover.quad"
      }
+    }
+   },
+   {
+    "id": "round:3",
+    "kind": "round",
+    "face": {
+     "room": "exam",
+     "line": "Hold to peek.",
+     "sub": "Eyes Down",
+     "people": [],
+     "scene": {
+      "art": "cover.exam"
+     }
+    },
+    "round": {
+     "game": "exam",
+     "href": "/feed/round/exam"
     }
    },
    {
@@ -1193,6 +1261,23 @@
     }
    },
    {
+    "id": "round:4",
+    "kind": "round",
+    "face": {
+     "room": "deadline",
+     "line": "Drag to click.",
+     "sub": "Deadline",
+     "people": [],
+     "scene": {
+      "art": "cover.deadline"
+     }
+    },
+    "round": {
+     "game": "deadline",
+     "href": "/feed/round/deadline"
+    }
+   },
+   {
     "id": "daily:1",
     "kind": "daily.finished",
     "face": {
@@ -1232,6 +1317,23 @@
     }
    },
    {
+    "id": "round:5",
+    "kind": "round",
+    "face": {
+     "room": "bus",
+     "line": "Swipe to shove.",
+     "sub": "Last Bus",
+     "people": [],
+     "scene": {
+      "art": "cover.bus"
+     }
+    },
+    "round": {
+     "game": "bus",
+     "href": "/feed/round/bus"
+    }
+   },
+   {
     "id": "daily:2",
     "kind": "daily.finished",
     "face": {
@@ -1253,6 +1355,23 @@
        }
       ]
      }
+    }
+   },
+   {
+    "id": "round:6",
+    "kind": "round",
+    "face": {
+     "room": "squirrels",
+     "line": "Tap the squirrels.",
+     "sub": "Squirrels",
+     "people": [],
+     "scene": {
+      "art": "cover.squirrels"
+     }
+    },
+    "round": {
+     "game": "squirrels",
+     "href": "/feed/round/squirrels"
     }
    },
    {
@@ -1301,6 +1420,23 @@
     }
    },
    {
+    "id": "round:7",
+    "kind": "round",
+    "face": {
+     "room": "sandwich",
+     "line": "Tap to drop.",
+     "sub": "Fat Sandwich",
+     "people": [],
+     "scene": {
+      "art": "cover.sandwich"
+     }
+    },
+    "round": {
+     "game": "sandwich",
+     "href": "/feed/round/sandwich"
+    }
+   },
+   {
     "id": "drop:2",
     "kind": "drop.claimed",
     "face": {
@@ -1322,6 +1458,23 @@
        }
       ]
      }
+    }
+   },
+   {
+    "id": "round:8",
+    "kind": "round",
+    "face": {
+     "room": "exam",
+     "line": "Hold to peek.",
+     "sub": "Eyes Down",
+     "people": [],
+     "scene": {
+      "art": "cover.exam"
+     }
+    },
+    "round": {
+     "game": "exam",
+     "href": "/feed/round/exam"
     }
    },
    {
@@ -1356,6 +1509,23 @@
     }
    },
    {
+    "id": "round:9",
+    "kind": "round",
+    "face": {
+     "room": "deadline",
+     "line": "Drag to click.",
+     "sub": "Deadline",
+     "people": [],
+     "scene": {
+      "art": "cover.deadline"
+     }
+    },
+    "round": {
+     "game": "deadline",
+     "href": "/feed/round/deadline"
+    }
+   },
+   {
     "id": "quick:1",
     "kind": "quick.won",
     "face": {
@@ -1383,6 +1553,23 @@
        }
       ]
      }
+    }
+   },
+   {
+    "id": "round:10",
+    "kind": "round",
+    "face": {
+     "room": "bus",
+     "line": "Swipe to shove.",
+     "sub": "Last Bus",
+     "people": [],
+     "scene": {
+      "art": "cover.bus"
+     }
+    },
+    "round": {
+     "game": "bus",
+     "href": "/feed/round/bus"
     }
    },
    {
@@ -2127,6 +2314,205 @@
      "throws": 0,
      "key": "Try the door",
      "href": "/list"
+    }
+   },
+   {
+    "id": "r0",
+    "kind": "round",
+    "mix": true,
+    "face": {
+     "room": "bus",
+     "line": "Swipe to shove.",
+     "sub": "Last Bus",
+     "people": [],
+     "scene": {
+      "art": "cover.bus"
+     }
+    },
+    "round": {
+     "game": "bus",
+     "href": "/feed/round/bus"
+    }
+   },
+   {
+    "id": "r1",
+    "kind": "round",
+    "mix": true,
+    "face": {
+     "room": "squirrels",
+     "line": "Tap the squirrels.",
+     "sub": "Squirrels",
+     "people": [],
+     "scene": {
+      "art": "cover.squirrels"
+     }
+    },
+    "round": {
+     "game": "squirrels",
+     "href": "/feed/round/squirrels"
+    }
+   },
+   {
+    "id": "r2",
+    "kind": "round",
+    "mix": true,
+    "face": {
+     "room": "sandwich",
+     "line": "Tap to drop.",
+     "sub": "Fat Sandwich",
+     "people": [],
+     "scene": {
+      "art": "cover.sandwich"
+     }
+    },
+    "round": {
+     "game": "sandwich",
+     "href": "/feed/round/sandwich"
+    }
+   },
+   {
+    "id": "r3",
+    "kind": "round",
+    "mix": true,
+    "face": {
+     "room": "exam",
+     "line": "Hold to peek.",
+     "sub": "Eyes Down",
+     "people": [],
+     "scene": {
+      "art": "cover.exam"
+     }
+    },
+    "round": {
+     "game": "exam",
+     "href": "/feed/round/exam"
+    }
+   },
+   {
+    "id": "r4",
+    "kind": "round",
+    "mix": true,
+    "face": {
+     "room": "deadline",
+     "line": "Drag to click.",
+     "sub": "Deadline",
+     "people": [],
+     "scene": {
+      "art": "cover.deadline"
+     }
+    },
+    "round": {
+     "game": "deadline",
+     "href": "/feed/round/deadline"
+    }
+   },
+   {
+    "id": "r0a",
+    "kind": "round",
+    "mix": true,
+    "face": {
+     "room": "bus",
+     "line": "@ben got 24 points. Same go, your turn.",
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "cover.bus"
+     }
+    },
+    "round": {
+     "game": "bus",
+     "href": "/feed/round/bus?moment=r0a-moment"
+    }
+   },
+   {
+    "id": "r1a",
+    "kind": "round",
+    "mix": true,
+    "face": {
+     "room": "squirrels",
+     "line": "@ben got 25 squirrels. Same go, your turn.",
+     "sub": "1 player tried. 0 beat it.",
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "cover.squirrels"
+     }
+    },
+    "round": {
+     "game": "squirrels",
+     "href": "/feed/round/squirrels?moment=r1a-moment"
+    }
+   },
+   {
+    "id": "r2a",
+    "kind": "round",
+    "mix": true,
+    "face": {
+     "room": "sandwich",
+     "line": "@ben got 26 layers. Same go, your turn.",
+     "sub": "2 players tried. 0 beat it.",
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "cover.sandwich"
+     }
+    },
+    "round": {
+     "game": "sandwich",
+     "href": "/feed/round/sandwich?moment=r2a-moment"
+    }
+   },
+   {
+    "id": "r3a",
+    "kind": "round",
+    "mix": true,
+    "face": {
+     "room": "exam",
+     "line": "@ben got 27 points. Same go, your turn.",
+     "sub": "3 players tried. 0 beat it.",
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "cover.exam"
+     }
+    },
+    "round": {
+     "game": "exam",
+     "href": "/feed/round/exam?moment=r3a-moment"
+    }
+   },
+   {
+    "id": "r4a",
+    "kind": "round",
+    "mix": true,
+    "face": {
+     "room": "deadline",
+     "line": "@ben got 28 points. Same go, your turn.",
+     "sub": "4 players tried. 0 beat it.",
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "scene": {
+      "art": "cover.deadline"
+     }
+    },
+    "round": {
+     "game": "deadline",
+     "href": "/feed/round/deadline?moment=r4a-moment"
     }
    },
    {

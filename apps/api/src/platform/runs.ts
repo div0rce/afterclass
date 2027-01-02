@@ -1,7 +1,9 @@
 // apps/api — solo games (docs/RUNS.md): a game one player plays alone for a score.
 //
 //   GET  /api/v1/runs/:game               whether it is open, the reader's best and today's board
-//   POST /api/v1/runs/:game { kind }      deal a run: an id, a seed and, for a kit run, what the player brought
+//   POST /api/v1/runs/:game { kind }      deal a run: an id, a seed and, for a kit run, what the player brought.
+//                                         `kind: 'round'` is a short go in the feed (docs/FEED.md §7.17), and
+//                                         `moment` the other player's round it is played against
 //   POST /api/v1/runs/:game/gear { item } one level more of an upgrade, paid in what the game's own runs earned (ADR-0060)
 //   POST /api/v1/runs/:game/:id { log }   finish it with what the player did; the answer is the score
 //
@@ -10,8 +12,8 @@
 // sooner than it takes to play. A run that failed the check is not stored and its deal stays out.
 import { createHmac, randomInt } from 'node:crypto';
 import { setImmediate as breathe } from 'node:timers/promises';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { bus, exam, deadline, moments, platform as contracts, runs as rules } from '@quad/core';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { bus, exam, deadline, moments, platform as contracts, rounds, runs as rules } from '@quad/core';
 import * as sandwich from '@quad/sandwich';
 import { campusOffers, forAdults, getTenantById, titleOf } from '@quad/config';
 import { arcadeGameEnabled, inAppToo } from '@quad/config/games';
@@ -22,6 +24,7 @@ import type { SoloGear } from '@quad/db';
 import type { Platform } from './platform.js';
 import { recordPlay } from './play.js';
 import { rank } from './ranking.js';
+import { ROUND_RULES, roundDone, roundMoment, roundOpen } from './rounds.js';
 import { campusZone } from './streaks.js';
 
 type Rules = rules.RunRules<unknown>;
@@ -109,6 +112,22 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
   const openFor = (request: FastifyRequest, game: string, tenantId: string): boolean => runOpen(game, tenantId) && (!fromApp(request) || inAppToo(game));
   const ADULTS_ONLY = 'That game is for players 18 or older.';
 
+  /** Deal a round. Nothing about the player goes into it: a seed, or the seed of the round they are having a go at. */
+  async function dealRound(request: FastifyRequest, reply: FastifyReply, { tenantId, userId }: { tenantId: string; userId: string }, game: string, moment: unknown): Promise<FastifyReply> {
+    if (!rounds.isRoundGame(game) || !roundOpen(game, tenantId) || (fromApp(request) && !inAppToo(game))) return fail(reply, request, 404, 'NOT_FOUND', "That game isn't open.");
+    const shut = await refusedFor(game, userId);
+    if (shut) return fail(reply, request, 403, 'FORBIDDEN', ADULTS_ONLY, { reason: shut });
+    if (moment !== undefined && typeof moment !== 'string') return fail(reply, request, 400, 'VALIDATION_ERROR', 'No such round.');
+    const now = platform.now();
+    const met = moment === undefined ? null : await roundMoment(platform, { tenantId, userId, game, id: moment, now });
+    if (moment !== undefined && !met) return fail(reply, request, 409, 'CONFLICT', 'That one is gone, or you have had your go.', { reason: 'gone' });
+    const { version } = ROUND_RULES[game];
+    const seed = met?.seed ?? randomInt(1, rules.SEED_MAX);
+    const id = await repo.runs.deal({ tenantId, userId, game, seed, version, rung: null, now, round: { momentId: met?.row.id ?? null } });
+    noStore(reply);
+    return reply.status(201).send({ id, seed, version, kind: 'round', kit: {} } satisfies rules.RunDeal);
+  }
+
   return async (app) => {
     app.get('/api/v1/runs/:game', reads, async (request, reply) => {
       const account = requireAccount(request, reply);
@@ -151,12 +170,14 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const game = param(request, 'game');
+      const wanted = body(request);
+      if (wanted['kind'] === 'round') return dealRound(request, reply, account, game, wanted['moment']);
       if (!openFor(request, game, account.tenantId)) return fail(reply, request, 404, 'NOT_FOUND', "That game isn't open.");
       const shut = await refusedFor(game, account.userId);
       if (shut) return fail(reply, request, 403, 'FORBIDDEN', ADULTS_ONLY, { reason: shut });
       const { version, shop, daily, rungs, nights } = RUN_RULES[game] as Rules;
       const { tenantId, userId } = account;
-      const asked = body(request)['kind'] ?? 'plain';
+      const asked = wanted['kind'] ?? 'plain';
       if (asked !== 'plain' && !(asked === 'kit' && shop)) return fail(reply, request, 400, 'VALIDATION_ERROR', 'No such run.');
       // One reading of the clock: the day the page is told is the one the run is judged by.
       const now = platform.now();
@@ -200,13 +221,25 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       if (!account) return reply;
       const game = param(request, 'game');
       const { tenantId, userId } = account;
-      const run = isRun(game) ? await repo.runs.get(param(request, 'id'), userId) : null;
+      const run = isRun(game) || rounds.isRoundGame(game) ? await repo.runs.get(param(request, 'id'), userId) : null;
       // A run dealt before the game was switched off still counts: it was open when they pressed Play.
       if (!run || run.game !== game || run.tenantId !== tenantId) return fail(reply, request, 404, 'NOT_FOUND', 'No such run.');
       const shut = await refusedFor(game, userId);
       if (shut) return fail(reply, request, 403, 'FORBIDDEN', ADULTS_ONLY, { reason: shut });
       if (run.finished) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
       const now = platform.now();
+      if (run.kind === 'round') {
+        const judged = await rules.judgeGently(ROUND_RULES[game as rounds.RoundGame], { seed: run.seed, version: run.version, beganMs: run.beganAt.getTime(), rung: null }, body(request)['log'], now.getTime(), () => breathe());
+        if ('refused' in judged) return fail(reply, request, 422, 'VALIDATION_ERROR', REFUSED[judged.refused], { reason: judged.refused });
+        if (!(await repo.runs.finish({ id: run.id, userId, score: judged.score, ticks: judged.ticks, log: judged.log, cleared: null, day: today(tenantId), now }))) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
+        // It counts as having played that day and nothing else: no board, no coins, no try at a score made in the whole game.
+        await recordPlay(platform, { tenantId, userId, gameId: game, instanceId: game, key: `run:${run.id}`, score: 1, at: now });
+        onPlay({ tenantId, userId }, game);
+        const before = await repo.runs.bestRound(userId, game, run.version, run.id);
+        const round = await roundDone(platform, run, userId, judged.score, now);
+        noStore(reply);
+        return reply.send({ score: judged.score, before, place: null, of: 0, round } satisfies rules.RunDone);
+      }
       const played = RUN_RULES[game] as Rules;
       const { shop } = played;
       const kitRun = shop !== undefined && run.kind === 'kit';

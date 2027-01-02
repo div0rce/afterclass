@@ -15,6 +15,7 @@ The first word of a name says what picks it: `next` is the homepage card (the br
 | `next.plus_offer` | Says Afterclass+ is open | Yes | Yes | Never if under 18, never aimed if unknown | Pass it by |
 | `next.store_offer` | Says the store is open | Yes | Yes | Never if under 18, never aimed if unknown | Pass it by |
 | `next.none` | Shows nothing | No | No | Same as anyone | Pass it by |
+| `feed.round` | Ten to thirty seconds of a game, in the card. There is always another | No | Yes | Same as anyone | Pass it by |
 | `feed.said` | How the campus answered a day’s question, to vote on | No | Yes | Same as anyone | Pass it by |
 | `feed.call` | Two answers to a day’s question: which did more players give | No | Yes | Same as anyone | Pass it by |
 | `feed.match` | A quick match | No | Yes | Same as anyone | Pass it by |

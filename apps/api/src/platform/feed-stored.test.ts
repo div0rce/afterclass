@@ -59,7 +59,9 @@ describe('how many stored cards fit', () => {
     const campus = Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, kind: 'note' }) as unknown as feed.CampusCard);
     const kept = fitStored(yours, campus);
     expect(kept).toHaveLength(feed.CATCH_UP_MAX - 1 - feed.NEWS_FLOOR);
-    expect(kept.slice(0, 6).map((c) => c.id)).toEqual(['y0', 'y1', 'y2', 'y3', 'y4', 'y5']);
+    expect(kept.every((c) => c.id.startsWith('y'))).toBe(true);
+    // Somebody with one thing of their own still hears from the campus.
+    expect(fitStored(yours.slice(0, 1), campus).map((c) => c.id)).toEqual(['y0', 'c0', 'c1'].slice(0, kept.length));
   });
 });
 

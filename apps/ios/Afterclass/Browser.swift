@@ -48,10 +48,15 @@ final class Browser: NSObject, ObservableObject {
 
     /// The page this one was opened for, over a front drawn in Swift. Nothing for a tab's own page.
     let over: URL?
+    /// It is the picture of a card and no page of its own: it neither scrolls nor goes back, so the reel round it can turn.
+    let picture: Bool
+    /// What the round in such a picture says (Rules/Reel.swift `RoundWord`).
+    var says: ([String: Any]) -> Void = { _ in }
 
-    init(site: Site, tab: MainTab, over: URL? = nil) {
+    init(site: Site, tab: MainTab, over: URL? = nil, picture: Bool = false) {
         self.site = site
         self.over = over
+        self.picture = picture
         self.tab = tab
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -71,7 +76,8 @@ final class Browser: NSObject, ObservableObject {
         view.navigationDelegate = self
         view.uiDelegate = self
         view.configuration.userContentController.addScriptMessageHandler(Ear(self), contentWorld: .page, name: Native.channel)
-        view.allowsBackForwardNavigationGestures = true
+        view.allowsBackForwardNavigationGestures = !picture
+        view.scrollView.isScrollEnabled = !picture
         view.allowsLinkPreview = false
         view.isOpaque = false
         view.backgroundColor = UIColor(named: "Night")
@@ -151,7 +157,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// A swipe from the edge must not throw the player out halfway through signing in or first run, or out of a round.
     private func swipes() {
-        view.allowsBackForwardNavigationGestures = !passing && !inPlay
+        view.allowsBackForwardNavigationGestures = !passing && !inPlay && !picture
     }
 
     /// The page says a round is in play, or over. Nothing of ours leads out of one.

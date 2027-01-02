@@ -8,7 +8,7 @@ import { fnv1a } from '../platform/pulse.js';
 import { seeded } from '../platform/offers.js';
 
 /** The kinds of card the mix can show. A kind with nothing to show on a campus is simply never picked. */
-export const MIX_KINDS = ['said', 'call', 'match', 'moment', 'game', 'pixel', 'room', 'board', 'earlier', 'crew', 'hint'] as const;
+export const MIX_KINDS = ['round', 'said', 'call', 'match', 'moment', 'game', 'pixel', 'room', 'board', 'earlier', 'crew', 'hint'] as const;
 export type MixKind = (typeof MIX_KINDS)[number];
 export const isMixKind = (value: unknown): value is MixKind => typeof value === 'string' && (MIX_KINDS as readonly string[]).includes(value);
 
@@ -25,6 +25,8 @@ export interface MixSpec {
 
 /** The starting table (docs/FEED.md §7.1). The rates only decide the order until a campus has its own counts. */
 export const MIX: Readonly<Record<MixKind, MixSpec>> = {
+  // A game's own rules cut down to one short go, played in the card (§7.17). It takes every other slot and never runs out.
+  round: { rate: 0.6, worth: 1, playable: true, againDays: 0 },
   said: { rate: 0.3, worth: 0.6, playable: true, againDays: 90 },
   call: { rate: 0.5, worth: 0.7, playable: true, againDays: 90 },
   match: { rate: 0.25, worth: 1, playable: true, againDays: 0 },
@@ -73,6 +75,9 @@ export const GAME_IN_SIX = 2;
  * other game card, the one shown least first, so that a new game is judged on a fair number of showings.
  */
 export const GAME_FLOOR = 40;
+/** Kinds that are read and not played. While there are rounds, one of them takes at most one in this many of the cards between rounds. */
+export const READING: ReadonlySet<MixKind> = new Set<MixKind>(['board', 'earlier', 'crew', 'hint']);
+export const READING_EVERY = 4;
 /** A moment of somebody the reader knows counts this much more against another game's. */
 export const KNOWN_BOOST = 1.5;
 /** The longest time on screen stored for one card. */
@@ -243,7 +248,7 @@ const spaced = (before: MixInput['before']) => (c: Candidate): boolean => c.game
   || (c.game !== before[before.length - 1]?.game && lastN(before, 5).filter((b) => b.game === c.game).length < GAME_IN_SIX);
 
 /** The variety rules (docs/FEED.md §7.4) that say whether a kind may take the next slot at all. */
-export function allowedKinds(candidates: readonly Candidate[], before: MixInput['before']): Candidate[] {
+export function allowedKinds(candidates: readonly Candidate[], before: MixInput['before'], fillers = true): Candidate[] {
   const last = before[before.length - 1]?.kind;
   let pool = candidates.filter((c) => {
     if (c.kind === last) return false; // never two of a kind together
@@ -260,7 +265,8 @@ export function allowedKinds(candidates: readonly Candidate[], before: MixInput[
   // Each game has one such card a day, so this ends.
   if (pool.length === 0) {
     const fill = (kind: MixKind): Candidate[] => candidates.filter((c) => c.kind === kind);
-    return [fill('call'), fill('game').filter(own), fill('game'), fill('match')].find((some) => some.length > 0) ?? [];
+    // Between rounds no match is brought back: a round fills that slot.
+    return [fill('call'), fill('game').filter(own), fill('game'), fillers ? fill('match') : []].find((some) => some.length > 0) ?? [];
   }
   // At least one card in every three is a game played in place, when one may be shown.
   const dry = before.length >= 2 && lastN(before, 2).every((b) => !MIX[b.kind].playable);
@@ -308,11 +314,50 @@ function pickGame(pool: readonly Candidate[], input: MixInput, random: () => num
   return pool.map((c) => ({ c, s: score(c) })).reduce((top, x) => (x.s > top.s ? x : top)).c;
 }
 
+const isRound = (c: { readonly kind: MixKind }): boolean => c.kind === 'round';
+
+/**
+ * Which game's round comes next: never the game of the card before it, nor one asked to see less of, while
+ * there is another. Then the one met longest ago, or for a reader the feed learns from, a draw among the
+ * ones not met lately.
+ */
+function pickRound(rounds: readonly Candidate[], input: MixInput, random: () => number): Candidate {
+  const narrow = (pool: readonly Candidate[], keep: (c: Candidate) => boolean): readonly Candidate[] => (pool.some(keep) ? pool.filter(keep) : pool);
+  const last = input.before[input.before.length - 1]?.game;
+  const pool = narrow(narrow(rounds, (c) => input.lessGames?.has(c.game ?? '') !== true), (c) => c.game !== last);
+  const met = input.before.filter(isRound).map((b) => b.game);
+  const since = (c: Candidate): number => met.lastIndexOf(c.game);
+  if (input.arm === 'learned') {
+    const lately = new Set(lastN(met, Math.floor(rounds.length / 2)));
+    return pickGame(narrow(pool, (c) => !lately.has(c.game)), input, random);
+  }
+  return pool.reduce((best, c) => (since(c) < since(best) ? c : best));
+}
+
+/**
+ * The card for one slot. While a game has a round to play, every other card is one (§7.17), what comes
+ * between them is picked as it always was, and a round also takes any slot nothing else can: the feed has
+ * no end to reach. With no rounds it is `pickBetween` alone, and null when the rules leave nothing to show.
+ */
+export function pickSlot(input: MixInput): MixPick | null {
+  const rounds = input.candidates.filter(isRound);
+  if (rounds.length === 0) return pickBetween(input);
+  const last = input.before[input.before.length - 1];
+  const round = (): MixPick => ({ candidate: pickRound(rounds, input, seeded(input.seed)), random: false });
+  if (last === undefined || !isRound(last)) return round();
+  const before = input.before.filter((b) => !isRound(b));
+  // What is only read keeps its distance. Two cards about one game are kept apart, unless it is the only game there is.
+  const alone = rounds.every((c) => c.game === last.game || input.lessGames?.has(c.game ?? '') === true);
+  const read = lastN(before, READING_EVERY - 1).some((b) => READING.has(b.kind));
+  const candidates = input.candidates.filter((c) => !isRound(c) && !(read && READING.has(c.kind)) && (alone || c.game === undefined || c.game !== last.game));
+  return pickBetween({ ...input, candidates, before, slot: input.slot - (input.before.length - before.length) }, false) ?? round();
+}
+
 /**
  * The card for one slot, or null when the rules leave nothing to show. Kinds are scored in a fixed
  * order, so the result never depends on the order the kinds came in. Within a kind, which game.
  */
-export function pickSlot(input: MixInput): MixPick | null {
+function pickBetween(input: MixInput, fillers = true): MixPick | null {
   const random = seeded(input.seed);
   if (input.starter === true && input.slot < STARTER.length) {
     // Games are kept apart here as well: a kind with only the last card's game to show waits its turn, while
@@ -327,7 +372,7 @@ export function pickSlot(input: MixInput): MixPick | null {
       return { candidate: pickGame(other.length > 0 ? other : own, input, random), random: false };
     }
   }
-  const pool = allowedKinds(input.candidates, input.before);
+  const pool = allowedKinds(input.candidates, input.before, fillers);
   const kinds = MIX_KINDS.filter((kind) => pool.some((c) => c.kind === kind));
   const of = (kind: MixKind): Candidate[] => pool.filter((c) => c.kind === kind);
   if (kinds.length === 0) return null;

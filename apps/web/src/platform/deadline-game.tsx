@@ -9,7 +9,7 @@
 // for the left hand, the arrows and Enter for the right, Space for the head.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { deadline as dl, runs } from '@quad/core';
-import { handsOff } from './deadline-hands';
+import { cueOf, handsOff, KEYS, LET_GO, reach, type Aim, type Held } from './deadline-hands';
 import { createDesk, drawFace, type Desk, type DeskEvent } from './deadline-scene';
 import { feel, play, setPref, usePref } from './feed-juice';
 import { LESSON, lessonOn } from './deadline-lesson';
@@ -27,23 +27,6 @@ import { Notice } from './ui';
 type Shown = Pick<Solo<dl.State>, 'phase' | 'done' | 'problem' | 'unsent'> & { readonly end: dl.State | null };
 
 const two = (n: number): string => n.toLocaleString('en-US');
-
-/** What to do now, in a few words beside the thing to do it to. */
-export function cueOf(s: dl.State): string {
-  if (s.phase === 'email') return s.caught.length === 0 ? 'Email the professor: grab five nice words' : `${s.caught.map((w) => dl.WORDS[w]?.text).join(' ')} ${'_ '.repeat(dl.CATCH - s.caught.length)}`.trim();
-  if (s.phase !== 'play') return '';
-  if (s.asleep) return dl.NUDGES - s.nudges === 1 ? 'Once more' : 'Tap your head. Wake up';
-  if (s.drop > 62) return 'Tap your head';
-  if (s.ring > 0) return 'Slap the phone quiet';
-  if (s.step === 'lid') {
-    if (s.hands.some((h) => h.grip === 'lid')) return s.hands.some((h) => h.grip === 'corner') ? 'Keep pulling' : 'Hold the corner down too';
-    return s.hands.some((h) => h.grip === 'corner') ? 'Now pull the lid up' : 'Hold the corner down';
-  }
-  if (s.step === 'write') return s.typed === 0 ? (s.trouble === 'cat' ? 'Slap eight keys around the cat' : 'Slap any eight keys') : `${dl.keysOf(s) - s.typed} more`;
-  if (s.step === 'tabs') return 'Find History 101';
-  if (s.step === 'file') return s.hands.some((h) => h.grip === 'file') ? 'Let go over the box' : 'Drag the file into the box';
-  return 'Press Submit';
-}
 
 /** What got you, for a round that never went in. */
 export function whyLate(s: dl.State): string {
@@ -97,39 +80,6 @@ function attract(reduced: boolean, night: number): (now: number) => dl.State {
     }
     return state;
   };
-}
-
-interface Held {
-  readonly hand: 0 | 1;
-  x: number;
-  y: number;
-}
-const KEYS: Readonly<Record<string, readonly [hand: 0 | 1, dx: number, dy: number]>> = {
-  KeyW: [0, 0, -1], KeyA: [0, -1, 0], KeyS: [0, 0, 1], KeyD: [0, 1, 0],
-  ArrowUp: [1, 0, -1], ArrowLeft: [1, -1, 0], ArrowDown: [1, 0, 1], ArrowRight: [1, 1, 0],
-};
-const LET_GO: Readonly<Record<string, 0 | 1>> = { KeyE: 0, Enter: 1, NumpadEnter: 1 };
-/** Units of the desk a second, for a hand moved by keys. */
-const KEY_SPEED = 760;
-
-interface Aim {
-  x: number;
-  y: number;
-  on: boolean;
-}
-
-/** Tell the round where each hand is wanted now. The rules take as many of these as a hand can follow. */
-function reach(solo: Pick<Solo<dl.State>, 'act'>, held: Iterable<Held>, keys: Iterable<string>, aim: readonly [Aim, Aim], passed: number): void {
-  for (const p of held) solo.act([0, p.hand, p.x, p.y]);
-  for (const code of keys) {
-    const key = KEYS[code];
-    if (!key) continue;
-    const a = aim[key[0]];
-    a.on = true;
-    a.x = Math.max(0, Math.min(dl.WIDE, a.x + key[1] * KEY_SPEED * passed));
-    a.y = Math.max(0, Math.min(dl.DEEP, a.y + key[2] * KEY_SPEED * passed));
-  }
-  for (const i of [0, 1] as const) if (aim[i].on) solo.act([0, i, Math.round(aim[i].x), Math.round(aim[i].y)]);
 }
 
 export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; readonly reload: () => void }): ReactElement {

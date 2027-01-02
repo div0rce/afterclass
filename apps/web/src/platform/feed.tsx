@@ -9,7 +9,7 @@ import './feed.css';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { feed as rules, type daily, type feed, type platform } from '@quad/core';
+import { feed as rules, type daily, type feed, type platform, type rounds } from '@quad/core';
 import { ago } from '@/lib/ago';
 import { api, useApi } from './api';
 import { campusOf } from './daily';
@@ -19,7 +19,8 @@ import { DropScene, FinishedScene, JoinScene, KnockoutScene, QuietScene, TodaySc
 import { Card, NIGHT, ReportPlayer } from './feed-card';
 import { play, setCalm } from './feed-juice';
 import { Mix, type NewsFrame } from './feed-mix';
-import { ReelRun, RunBadge } from './feed-run';
+import { useRound } from './feed-round';
+import { ReelRun, ReelSwitches, RunBadge } from './feed-run';
 import { TOP } from './native';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { Standing, Stored, standingShort } from './feed-stored';
@@ -209,6 +210,17 @@ export function News({ card, now, campus = null, frame }: { readonly card: feed.
   );
 }
 
+/** A game between two cards of the catch-up, and all through a visitor's feed (docs/FEED.md §7.17). */
+function Go({ id, offer, campus }: { readonly id: string; readonly offer: rounds.RoundOffer; readonly campus: string | null }): ReactElement {
+  const ref = useRef<HTMLElement>(null);
+  const round = useRound({ ...offer, id, campus, card: ref });
+  return (
+    <Card cardRef={ref} room={rules.momentRoom(offer.game)} kind="round" data-game={offer.game} data-state={round.state} {...(round.style ? { style: round.style } : {})} sceneRead scene={round.scene} tool={<ReelSwitches />}>
+      {round.info}
+    </Card>
+  );
+}
+
 /**
  * Where the catch-up ends. It is a mark between two cards, not a card: the reel carries straight on.
  * Reaching it is still what "caught up" means, so that is when the server is told.
@@ -229,19 +241,15 @@ function CaughtUp({ until }: { /** The end of what this feed covered. */ readonl
   return <div ref={ref} className="fd-caught-mark" aria-hidden="true" />;
 }
 
-/**
- * The first card while the feed loads. It is always today's game, so its scene is already the right
- * one: only its line and key are still to come, and nothing changes color or moves when they do.
- */
+/** The first card while the feed loads. What it will be is not known yet, so it is in no game's color. */
 export function Waiting(): ReactElement {
   return (
-    <Card room="daily" kind="waiting" word="Daily" scene={<TodayScene done={false} points={null} />} aria-busy="true">
+    <Card room="feed" kind="waiting" style={NIGHT} scene={null} aria-busy="true">
       <p className="ac-sr" role="status">
         Loading the feed
       </p>
       <span className="fd-ghost" />
       <span className="fd-ghost fd-ghost--sub" />
-      <span className="fd-ghost fd-ghost--key" />
     </Card>
   );
 }
@@ -303,9 +311,13 @@ function Reading({ signedIn, campus, quadUrl, week }: { readonly signedIn: boole
   ].filter((el): el is ReactElement => el !== null);
   const place = data.sponsored ? rules.catchUpPlace(before.length) : null;
   if (data.sponsored && place !== null) before.splice(place, 0, <Sponsored key={data.sponsored.id} card={data.sponsored} />);
+  // Something to play before every card, and for a visitor one more go at each game before the door.
+  const go = (offer: rounds.RoundOffer, nth: number): ReactElement => <Go key={`round:${nth}`} id={`round:${nth}`} offer={offer} campus={visitor} />;
+  const reel = rules.withRounds(before, data.rounds).map((stop) => ('card' in stop ? stop.card : go(stop.round, stop.nth)));
   return (
     <>
-      {before}
+      {reel}
+      {signedIn ? null : data.rounds.map((_, i) => go(data.rounds[(before.length + i) % data.rounds.length] as rounds.RoundOffer, before.length + i))}
       {signedIn ? <CaughtUp until={data.until} /> : null}
       {signedIn ? (
         <Mix quadUrl={quadUrl} saidLine={saidLine} firstTag={news.length === 0 && stored.length === 0 ? 'Nothing new yet' : 'Caught up'} renderNews={(card, frame) => <News key={card.id} card={card} now={now} frame={frame} />} />
@@ -392,6 +404,11 @@ function useReel(): { readonly ref: RefObject<HTMLDivElement | null>; readonly t
     const touchStart = (event: TouchEvent): void => {
       clearTimeout(settle);
       const touch = event.touches[0];
+      // A finger on a round that is being played is the round's (feed-round.tsx).
+      if (event.target instanceof Element && event.target.closest('[data-hands]')) {
+        began = null;
+        return;
+      }
       began = touch && event.touches.length === 1 ? { y: touch.clientY, card: card() } : null;
     };
     const touchEnd = (event: TouchEvent): void => {

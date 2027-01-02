@@ -17,6 +17,7 @@ import { sponsorDay, sponsoredFor } from './feed-sponsor.js';
 import { body, fail, noStore, query, requireAccount, toCard } from './http.js';
 import { campusZone } from './streaks.js';
 import { asReel, reelContext } from './reel.js';
+import { roundsFor } from './rounds.js';
 
 /** The counter the hit bar reads (docs/ANALYTICS.md §13.1): feed opened and caught up, per campus day. */
 export const FEED_METRIC = 'feed';
@@ -240,8 +241,9 @@ export function makeFeedRoutes(platform: Platform, game: DailyGame, moments?: Pi
       // only when the catch-up is long enough to have a fourth slot.
       const sponsored = account && rules.catchUpPlace(out.length) !== null ? await sponsoredFor(platform, account, rules.CATCH_UP_SPOT, await sponsorDay(platform, account, now), now) : null;
       noStore(reply);
+      const rounds = await roundsFor(platform, { tenantId, userId, inApp: fromApp(request), fresh: prefs?.seenAt == null }, contracts.localDay(now, campusZone(tenantId)));
       const feed = {
-        cards: out, since: from.toISOString(), until: now.toISOString(), hidden: prefs ? prefs.hidden : null, tailor: prefs ? prefs.tailor : null,
+        cards: out, rounds, since: from.toISOString(), until: now.toISOString(), hidden: prefs ? prefs.hidden : null, tailor: prefs ? prefs.tailor : null,
         ...(sponsored ? { sponsored } : {}),
       } satisfies rules.FeedResponse;
       if (!asReel(request)) return reply.send(feed);

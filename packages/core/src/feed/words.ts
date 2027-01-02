@@ -2,7 +2,9 @@
 // numbers a card carries and from nothing else. The site and the iPhone app say the same thing because
 // both read it here: a page calls these, and the app is sent what they return (faces.ts). Pure: the
 // time and the time zone are passed in.
-import { REPLAY_MAX_THROWS, type MomentCard } from '../moments/index.js';
+import { REPLAY_MAX_THROWS, outcomeLine, tallyLine, type MomentCard } from '../moments/index.js';
+import { ROUND_WORDS, isRoundGame, type RoundGame } from '../rounds/index.js';
+import type { RunDone } from '../runs/index.js';
 import { NIGHTS, winnersOf, type Side } from '../blackout/index.js';
 import { GPA_UNIT, scoreText, type GuildSummary, type PlayerCard } from '../platform/index.js';
 import type { QuickResponse } from '../quick/index.js';
@@ -295,7 +297,7 @@ export function dayWord(card: { readonly day: string; readonly yesterday: boolea
 // ---- The mix ----
 
 /** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<MixCard['kind'], CardRoom>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', moment: 'games', game: 'games', hint: 'drop', room: 'room', sponsor: 'feed' };
+export const MIX_ROOM: Readonly<Record<MixCard['kind'], CardRoom>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', moment: 'games', game: 'games', round: 'games', hint: 'drop', room: 'room', sponsor: 'feed' };
 
 /** "3 pixels behind @ben" / "25 pixels ahead of @ben" / "Level with @ben". One unit is said in the singular. */
 export function boardLine(card: Pick<BoardMixCard, 'gap' | 'ahead' | 'other' | 'board'>): string {
@@ -387,6 +389,44 @@ export function plateOf(card: Pick<MomentCard, 'game' | 'facts' | 'play' | 'type
   const { score, streak } = card.facts;
   if (score !== undefined) return scoreText(card.game === 'exam' ? GPA_UNIT : 'points', score);
   return streak !== undefined ? `x${streak.toLocaleString('en-US')}` : null;
+}
+
+
+// ---- A round (§7.17) ----
+
+/** A moment that is another player's round, played in the card. */
+export const isRoundMoment = (card: Pick<MomentCard, 'game' | 'type'>): card is Pick<MomentCard, 'game' | 'type'> & { readonly game: RoundGame } => card.type === 'ghost' && isRoundGame(card.game);
+
+/** What a finished round says: the number on the scene, one line, and one small line when there is more to it. */
+export interface RoundSaid {
+  /** "24", or nothing when the round came to nothing. */
+  readonly number: string;
+  /** What the number counts, or what happened instead. */
+  readonly unit: string;
+  readonly line: string;
+  readonly sub: string | null;
+  /** How the reel takes it: a run carries on with anything but a miss. */
+  readonly mood: 'right' | 'level' | 'wrong';
+}
+
+/**
+ * A finished round in words. `score` is the page's own, which the server's always equals; `done` is null in
+ * practice and until the server has answered, and then only the number is known.
+ */
+export function roundSaid(game: RoundGame, score: number, done: RunDone | null): RoundSaid {
+  const words = ROUND_WORDS[game];
+  const number = score > 0 ? n(score) : '';
+  const unit = score > 0 ? (score === 1 ? words.one : words.many) : words.none;
+  const met = done?.round?.against;
+  if (met) return { number, unit, line: outcomeLine({ game, type: 'ghost', owner: met }, met.outcome), sub: tallyLine(met), mood: met.outcome === 'beat' ? 'right' : met.outcome === 'level' ? 'level' : 'wrong' };
+  const before = done?.before ?? null;
+  return {
+    number, unit,
+    // The plate has the number, so the line never says it again.
+    line: score === 0 ? `${words.cue}.` : before === null ? 'Beat that.' : score > before ? 'Your best yet.' : `Your best is ${n(before)}.`,
+    sub: done?.round?.left ? "It's in the feed now. Somebody has to beat it." : null,
+    mood: score > 0 ? 'right' : 'wrong',
+  };
 }
 
 

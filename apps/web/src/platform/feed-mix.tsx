@@ -6,7 +6,8 @@
 // is nothing left the scroll says so and stops: it never repeats a card to look endless.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
-import { feed as words, moments, turns, type feed, type platform } from '@quad/core';
+import { feed as words, moments, turns, type feed, type rounds, type platform } from '@quad/core';
+import { titleOf } from '@quad/config';
 import { api } from './api';
 import { BoardScene, DoorScene, DropScene, EventScene, PixelScene, QuietScene } from './feed-art';
 import { eventPage, eventWhen, readerZone } from './feed-stored';
@@ -15,9 +16,11 @@ import { Card, NIGHT } from './feed-card';
 import { feel } from './feed-juice';
 import { useMatch } from './feed-match';
 import { momentHref, momentRoom, useMoment } from './feed-moment';
+import { useRound, type RoundProps } from './feed-round';
 import { AdvanceLine, ReelSwitches, useAdvance, useReelRun } from './feed-run';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
 import { gameCover, roomOf } from './game-cover';
+import { inShell } from './native';
 import { Sprite } from './pixels';
 import { Sponsored } from './feed-sponsor';
 import type { RoomKey } from './rooms';
@@ -75,6 +78,10 @@ interface SlotProps {
   readonly going?: boolean;
   /** A sticker on the scene: "Caught up", on the first card below the news. */
   readonly tag?: string | undefined;
+  /** What the card is called in its styles, when that is not its own kind: a moment that is a round. */
+  readonly kind?: string;
+  /** The game on the card, where it is played on it. */
+  readonly game?: string;
   /** Where a played card stands, for its styles. */
   readonly state?: string;
   readonly children: ReactNode;
@@ -84,7 +91,7 @@ interface SlotProps {
  * One card's frame: it times itself while at least half of it is on screen, reports once it has
  * been seen for a second and again when it leaves, and carries "Show less".
  */
-function Slot({ card, room, word, scene, sceneRead = false, people, onLess, style, cardRef, going = false, tag, state, children }: SlotProps): ReactElement {
+function Slot({ card, room, word, scene, sceneRead = false, people, onLess, style, cardRef, going = false, tag, kind = card.kind, game, state, children }: SlotProps): ReactElement {
   const own = useRef<HTMLElement>(null);
   const ref = cardRef ?? own;
   const clock = useRef({ since: 0, total: 0, sent: 0 });
@@ -132,7 +139,7 @@ function Slot({ card, room, word, scene, sceneRead = false, people, onLess, styl
     <Card
       cardRef={ref}
       room={room}
-      kind={card.kind}
+      kind={kind}
       scene={
         <>
           {scene}
@@ -141,6 +148,7 @@ function Slot({ card, room, word, scene, sceneRead = false, people, onLess, styl
       }
       sceneRead={sceneRead}
       onClickCapture={tapped}
+      {...(game ? { 'data-game': game } : {})}
       {...(state ? { 'data-state': state } : {})}
       {...(word ? { word } : {})}
       {...(style ? { style } : {})}
@@ -263,6 +271,17 @@ function MomentSlot({ card, quadUrl, onLess, tag }: { readonly card: feed.Moment
   );
 }
 
+/** A short go at a game, played in the card (docs/FEED.md §7.17): on its own, or against the one another player left. */
+function RoundSlot({ card, game, name, against, onLess, tag }: { readonly card: feed.RoundMixCard | feed.MomentMixCard; readonly game: rounds.RoundGame; readonly name: string; readonly against?: RoundProps['against']; readonly onLess: () => void; readonly tag?: string | undefined }): ReactElement {
+  const ref = useRef<HTMLElement>(null);
+  const round = useRound({ game, name, id: card.id, card: ref, against, onPlayed: () => report(card.id, { done: true }) });
+  return (
+    <Slot card={card} kind="round" game={game} room={momentRoom(game)} sceneRead scene={round.scene} onLess={onLess} cardRef={ref} tag={tag} state={round.state} {...(round.style ? { style: round.style } : {})} {...(card.kind === 'moment' ? { people: [card.owner] } : {})}>
+      {round.info}
+    </Slot>
+  );
+}
+
 /**
  * The scroll below the line. `renderNews` draws a card of news the way the catch-up does, so
  * "Earlier this week" looks like what it is.
@@ -284,6 +303,11 @@ export function mixCard(card: feed.MixCard, { quadUrl, saidLine, renderNews, onL
   if (card.kind === 'sponsor') return <Sponsored key={card.id} card={card} />;
   if (card.kind === 'call') return <CallSlot key={card.id} card={card} onLess={onLess} tag={tag} />;
   if (card.kind === 'match') return <MatchSlot key={card.id} card={card} onLess={onLess} tag={tag} onPlayed={onPlayed} />;
+  if (card.kind === 'round') return <RoundSlot key={card.id} card={card} game={card.game} name={card.name} onLess={onLess} tag={tag} />;
+  if (card.kind === 'moment' && words.isRoundMoment(card)) {
+    const { line, small } = moments.lines(card);
+    return <RoundSlot key={card.id} card={card} game={card.game} name={titleOf(card.game, inShell())} against={{ moment: card.moment, line, small }} onLess={onLess} tag={tag} />;
+  }
   if (card.kind === 'moment') return <MomentSlot key={card.id} card={card} quadUrl={quadUrl} onLess={onLess} tag={tag} />;
   if (card.kind === 'said') return <SaidSlot key={card.id} card={card} onLess={onLess} tag={tag} line={saidLine(card.said)} />;
   if (card.kind === 'earlier') return renderNews(card.news, (parts) => <Slot key={card.id} card={card} onLess={onLess} tag={tag} {...parts} />);

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { feed, moments, squirrels, turns, type art, type platform, type quick } from '@quad/core';
+import { feed, moments, squirrels, turns, rounds as rules, type art, type platform, type quick } from '@quad/core';
 import { drawnHall, litPanes, type Drawn } from './blackout-hall';
 import halls from './blackout-halls.json';
 import { GAMES, titleOf } from '@quad/config';
@@ -87,6 +87,7 @@ const STEPS: ReadonlyArray<readonly [string, turns.Turn]> = [
   ['deadline', { kind: 'night', night: 1, done: 2, of: 5 }], ['squirrels', { kind: 'twist', twist: squirrels.twistOn(20_000), ends: '2027-03-01T05:00:00.000Z' }],
   ['ground', { kind: 'camp', day: 4, waited: true }], ['ground', { kind: 'rest', days: 9 }], ['list', { kind: 'new' }], ['party', { kind: 'plain' }],
 ];
+const OFFERS: readonly rules.RoundOffer[] = rules.ROUND_GAMES.map((game) => ({ game, name: titleOf(game, true) }));
 const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
   { id: 'm1', slot: 0, kind: 'pixel' },
   { id: 'm2', slot: 1, kind: 'board', board: { id: 'quad.placed', name: 'Quad this week', unit: 'pixels' }, rank: 14, score: 90, gap: 3, ahead: false, other: ben },
@@ -107,6 +108,9 @@ const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
   moment('m18', { game: 'squirrels', facts: { score: 14 }, play: { computer: true } }), moment('m19', { game: 'squirrels', facts: { score: 1 }, relation: null }),
   moment('m19a', { game: 'list', facts: { score: 1000, tries: 1 }, play: { house: 'theta-nu-couch', name: 'Theta Nu Couch', in: true, spot: 4, tries: 1, item: 'pizza' } }),
   moment('m19b', { game: 'list', facts: { score: 300 }, play: { house: 'theta-nu-couch', name: 'Theta Nu Couch', in: false, spot: 3, tries: 11 } }),
+  // A game played in the card, and one somebody left to be beaten.
+  ...OFFERS.map((offer, i): feed.RoundMixCard => ({ id: `r${i}`, slot: 40 + i, kind: 'round', ...offer })),
+  ...rules.ROUND_GAMES.map((game, i) => moment(`r${i}a`, { game, type: 'ghost', facts: { score: 24 + i }, tally: { tried: i, beat: 0 } })),
   // Every game's own card, each with a next step of its own.
   ...STEPS.map(([game, turn], i): feed.GameMixCard => {
     const g = GAMES.find((x) => x.id === game) as (typeof GAMES)[number];
@@ -158,7 +162,7 @@ function fits(face: feed.Face): void {
 }
 
 const faceOf = (card: feed.FeedCard): feed.Face => {
-  const { cards } = feed.reelOf({ cards: [card], since: at, until: at, hidden: false, tailor: true }, null, ctx);
+  const { cards } = feed.reelOf({ cards: [card], since: at, until: at, hidden: false, tailor: true, rounds: [] }, null, ctx);
   expect(cards).toHaveLength(1);
   return (cards[0] as feed.ReelCard).face;
 };
@@ -191,7 +195,7 @@ describe('a card the app is sent says what the site says', () => {
 
   it("this week's game, with the reader's crew in it", () => {
     const crew: feed.StandingCard = { id: 'standing:1', kind: 'standing', gameId: 'quad', guild, rank: 2, of: 7 };
-    const { cards } = feed.reelOf({ cards: [today(), crew], since: at, until: at, hidden: false, tailor: true }, week, ctx);
+    const { cards } = feed.reelOf({ cards: [today(), crew], since: at, until: at, hidden: false, tailor: true, rounds: [] }, week, ctx);
     // The crew stands on this week's card, and is no card of its own beside it.
     expect(cards.map((c) => c.kind)).toEqual(['today', 'week']);
     expect(told((cards[1] as feed.ReelCard).face)).toEqual(page(<Week game={week} now={NOW} crew={crew} />));
@@ -226,14 +230,20 @@ describe('a card the app is sent says what the site says', () => {
     const face = (sent as feed.ReelCard).face;
     const site = page(drawMix(card));
     // A card that is played has keys of its own: the throws, the call, the try.
-    if (card.kind === 'moment') {
+    const round = card.kind === 'round' || (card.kind === 'moment' && feed.isRoundMoment(card));
+    if (round) {
+      // The picture is the key, on the site and in the app alike.
+      expect(site.key).toBeUndefined();
+      expect(sent?.round?.href).toBe(`/feed/round/${card.game}${card.kind === 'moment' ? `?moment=${card.moment}` : ''}`);
+      expect(sent?.moment).toBeUndefined();
+    } else if (card.kind === 'moment') {
       const key = moments.wordsOf(card.game, card.type)?.key;
       expect(sent?.moment).toEqual({ id: card.moment, throws: feed.throwsOf(card), key, href: feed.momentHref(card.game, QUAD) });
       if (sent?.moment?.throws === 0) expect(site.key?.label).toBe(key);
       delete site.key;
     }
     expect(told(face)).toEqual(site);
-    expect(sent).toMatchObject({ id: card.id, kind: card.kind, mix: true });
+    expect(sent).toMatchObject({ id: card.id, kind: round ? 'round' : card.kind, mix: true });
     fits(face);
   });
 });
@@ -256,18 +266,26 @@ describe('what is played in a card', () => {
   });
 
   it('a card about a game that cannot be opened from here is not sent', () => {
-    const about = MIX.filter((c) => c.kind === 'pixel' || c.kind === 'moment');
+    const about = MIX.filter((c) => c.kind === 'pixel' || (c.kind === 'moment' && !feed.isRoundMoment(c)));
     expect(reelMix(about, { quadUrl: null }).cards.map((c) => c.id)).toEqual(['m14', 'm15', 'm16', 'm20', 'm21', 'm18', 'm19', 'm19a', 'm19b']);
   });
 });
 
 describe('the reel', () => {
-  const all = (cards: readonly feed.FeedCard[], sponsored?: feed.SponsoredCard): feed.ReelResponse => feed.reelOf({ cards, since: at, until: at, hidden: false, tailor: true, ...(sponsored ? { sponsored } : {}) }, week, ctx);
+  const all = (cards: readonly feed.FeedCard[], sponsored?: feed.SponsoredCard, rounds: readonly rules.RoundOffer[] = []): feed.ReelResponse => feed.reelOf({ cards, since: at, until: at, hidden: false, tailor: true, rounds, ...(sponsored ? { sponsored } : {}) }, week, ctx);
 
   it("reads today, the reader's own, this week's game, the campus, then the news, with the sponsored card fourth", () => {
     const { cards, tag } = all([today(), said(), settled(), NEWS[0] as feed.NewsCard], ad);
     expect(cards.map((c) => c.kind)).toEqual(['today', 'settled', 'week', 'sponsor', 'said', 'daily.finished']);
     expect(tag).toBe('Caught up');
+  });
+
+  it('opens on a game and has one before every card, as the site does', () => {
+    const { cards } = all([today(), said()], undefined, OFFERS.slice(0, 2));
+    expect(cards.map((c) => [c.kind, c.round?.href])).toEqual([
+      ['round', '/feed/round/bus'], ['today', undefined], ['round', '/feed/round/squirrels'], ['week', undefined], ['round', '/feed/round/bus'], ['said', undefined],
+    ]);
+    expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
   });
 
   it('says so when there is nothing new, and holds a sponsored card back from a short catch-up', () => {
@@ -344,9 +362,9 @@ describe('the reel', () => {
   });
 
   it('is what the app reads', async () => {
-    const cards = [...TODAY, ...STORED].flatMap((c) => feed.reelOf({ cards: [c], since: at, until: at, hidden: false, tailor: true }, null, ctx).cards);
+    const cards = [...TODAY, ...STORED].flatMap((c) => feed.reelOf({ cards: [c], since: at, until: at, hidden: false, tailor: true, rounds: [] }, null, ctx).cards);
     const sent = {
-      feed: { ...all([today(), settled(), ...NEWS], ad), cards: [...cards, ...all([today(), settled(), ...NEWS], ad).cards] },
+      feed: { ...all([today(), settled(), ...NEWS], ad), cards: [...cards, ...all([today(), settled(), ...NEWS], ad, OFFERS).cards] },
       mix: { ...feed.reelMixOf({ cards: [...MIX, { ...plain, slot: 7 }], next: null, opensAt: '2027-01-21T05:00:00.000Z' }, { ...ctx, zone: 'America/New_York' }) },
       // The reel's own numbers on the site, which the app keeps a copy of (Reel.swift).
       site: {

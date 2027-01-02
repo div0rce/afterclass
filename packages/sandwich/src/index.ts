@@ -579,14 +579,42 @@ export const RULES: runs.RunRules<State> = {
   cleared: beaten,
 };
 
+/** Seconds in the round the feed deals. */
+export const ROUND_SECONDS = 20;
+/** The cooks a round is played beside: the first ones, who play at a pace anybody can watch. */
+const ROUND_COOKS = 3;
+/** The feed's round (docs/FEED.md §7.17): a third of a run, one cook, and a tap drops. Grease and prizes go off by themselves as they are earned. */
+export const ROUND: runs.RunRules<State> = {
+  id: 'sandwich',
+  version: 1,
+  tps: TPS,
+  maxTicks: (ROUND_SECONDS + 1) * TPS,
+  maxTouches: ROUND_SECONDS * 5,
+  start: (seed) => Object.assign(start(seed, seed % ROUND_COOKS), { left: ROUND_SECONDS }),
+  isTouch: (nums) => nums.length === 1 && nums[0] === 0,
+  touch, over,
+  step: (g) => {
+    toss(g, 0);
+    const what = (['giant', 'rush', 'press'] as const).find((w) => canUse(g, 0, w));
+    if (what) use(g, 0, what);
+    step(g);
+  },
+  score: (g) => count(g.sides[0]),
+};
+
 // ---- A player for the tests -------------------------------------------------------------------------
 
 /** What a player whose hand is off by up to `sloppy` units would do now. */
 export function bot(g: State, sloppy = 4): readonly number[] | null {
   const s = g.sides[0];
-  const c = s.cur;
   if (s.prizes > 0 && s.stack.length > 3) for (const what of [abs(lean(s)) > 0.5 ? 'press' : 'giant', 'rush', 'press'] as const) if (canUse(g, 0, what)) return useOf(what);
   if (s.grease > 1) return TOSS;
+  return aimed(g, sloppy);
+}
+/** The drop alone, which is all a round asks for. */
+export function aimed(g: State, sloppy = 4): readonly number[] | null {
+  const s = g.sides[0];
+  const c = s.cur;
   if (!canDrop(g, 0) || c.age < 0.3) return null;
   // As often early as late, and the same every time: read off the food's own numbers, not the dice.
   const aim = topOf(s).x + (((c.wait * 9973) % 2) - 1) * sloppy;

@@ -12,6 +12,9 @@ import type { GuildSummary, PlayerCard } from '../platform/index.js';
 import type { StampId } from '../room/index.js';
 import type { CardKind as WrappedKind } from '../wrapped/index.js';
 import type { HeldCard, MomentCard, TriedCard } from '../moments/index.js';
+import type { RoundOffer } from '../rounds/index.js';
+import { seeded } from '../platform/offers.js';
+import { fnv1a } from '../platform/pulse.js';
 import type { SponsoredCard, SponsorMixCard } from './sponsor.js';
 
 /** The kinds of thing the feed records. A new kind is a new entry here and one writer. */
@@ -30,8 +33,8 @@ export const KIND_WEIGHT: Readonly<Record<FeedKind, number>> = { 'knockout.rps':
 export const HALF_LIFE_HOURS = 12;
 /** The catch-up reaches back to the last visit, and never further than this. */
 export const WINDOW_DAYS = 7;
-/** Cards before "You're caught up", the Today card included. */
-export const CATCH_UP_MAX = 12;
+/** Cards before "You're caught up", the Today card included and the rounds between them not. Few: the feed is played, not read. */
+export const CATCH_UP_MAX = 6;
 /**
  * A claimed drop is shown this long after the claim. The card then says someone was there, never that
  * they are there now.
@@ -508,7 +511,7 @@ export const YOURS_KINDS: ReadonlyArray<YoursCard['kind']> = ['settled', 'added'
 export const CAMPUS_KINDS: ReadonlyArray<CampusCard['kind']> = ['blackout', 'said', 'result', 'hunt', 'bracket', 'roomweek', 'event', 'note', 'club'];
 export const isStoredCard = (card: FeedCard): card is StoredCard => (YOURS_KINDS as readonly string[]).includes(card.kind) || (CAMPUS_KINDS as readonly string[]).includes(card.kind);
 /** The news the catch-up always keeps room for, however many stored cards there are. */
-export const NEWS_FLOOR = 3;
+export const NEWS_FLOOR = 2;
 export type FeedCard = TodayCard | StoredCard | NewsCard;
 
 /** GET /api/v1/feed */
@@ -524,6 +527,22 @@ export interface FeedResponse {
   readonly tailor: boolean | null;
   /** The catch-up's sponsored card (§8), drawn as its fourth card. It is outside `cards` and their cap. */
   readonly sponsored?: SponsoredCard;
+  /** The games with a round this reader may play here (§7.17), in the order theirs come up. Empty: there are none, and the cards stand one after another. */
+  readonly rounds: readonly RoundOffer[];
+}
+
+/** The order one reader meets the rounds in on one day. A new player meets them as they are listed: the easiest to follow first. */
+export function roundOrder<T>(games: readonly T[], reader: string | null, day: string): T[] {
+  if (reader === null) return [...games];
+  const random = seeded(fnv1a(`feed-rounds:${reader}:${day}`));
+  return games.map((game) => ({ game, at: random() })).sort((a, b) => a.at - b.at).map((x) => x.game);
+}
+
+/** One place in the catch-up as it is scrolled: something to play, or a card. `nth` counts the rounds, from 0. */
+export type Stop<T> = { readonly round: RoundOffer; readonly nth: number } | { readonly card: T };
+/** The catch-up with a round before every card: the first thing in the feed is a game, and so is every other thing. */
+export function withRounds<T>(cards: readonly T[], rounds: readonly RoundOffer[]): Stop<T>[] {
+  return cards.flatMap((card, nth): Stop<T>[] => (rounds.length === 0 ? [{ card }] : [{ round: rounds[nth % rounds.length] as RoundOffer, nth }, { card }]));
 }
 
 /** PUT /api/v1/feed/me: either switch, or both. The answer is both as they now stand. */
@@ -635,7 +654,12 @@ export interface GameMixCard extends MixBase, GameTurn {
   readonly words: TurnWords;
 }
 
-export type MixCard = GameMixCard | MomentMixCard | PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | HintMixCard | RoomMixCard | SponsorMixCard;
+/** One short go at a game, played in the card (docs/FEED.md §7.17). Its seed comes when it is played. */
+export interface RoundMixCard extends MixBase, RoundOffer {
+  readonly kind: 'round';
+}
+
+export type MixCard = RoundMixCard | GameMixCard | MomentMixCard | PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | HintMixCard | RoomMixCard | SponsorMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {
