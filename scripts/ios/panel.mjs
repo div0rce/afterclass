@@ -13,7 +13,7 @@ const AWAY = 14;
 export async function panelFaults(browser, file) {
   const page = await browser.newPage();
   try {
-    return await page.evaluate(async ({ src, cream, away }) => {
+    return await page.evaluate(async ({ src, cream, away, keyboard }) => {
       const { document, Image } = globalThis;
       const img = new Image();
       img.src = src;
@@ -25,6 +25,10 @@ export async function panelFaults(browser, file) {
       ctx.drawImage(img, 0, 0);
       const { data } = ctx.getImageData(0, 0, w, h);
       const isCream = (x, y) => cream.every((c, i) => Math.abs(data[(y * w + x) * 4 + i] - c) <= away);
+      // iOS rounds its keyboard's corners: the panel shows behind them, not the night the scene stands on.
+      const night = [0x1b, 0x23, 0x50];
+      for (const x of [Math.round(w * 0.01), Math.round(w * 0.99) - 1]) if (night.every((c, i) => Math.abs(data[(Math.round(h * 0.992) * w + x) * 4 + i] - c) <= 2 * away)) return ['the night shows behind the keyboard'];
+      if (keyboard) return [];
       // Everything in the panel keeps 20 points off its sides, so a line 8 points in meets nothing but the panel.
       const [left, right] = [Math.round(w * 0.02), Math.round(w * 0.98) - 1];
       // From just over the phone's round corners up to the panel's edge.
@@ -38,7 +42,7 @@ export async function panelFaults(browser, file) {
       const under = top + Math.round(w * 0.02);
       for (let x = left; x <= right; x += 1) if (!isCream(x, under)) { faults.push("something lies over the panel's title"); break; }
       return faults;
-    }, { src: `data:image/${file.endsWith('.png') ? 'png' : 'jpeg'};base64,${readFileSync(file).toString('base64')}`, cream: CREAM, away: AWAY });
+    }, { src: `data:image/${file.endsWith('.png') ? 'png' : 'jpeg'};base64,${readFileSync(file).toString('base64')}`, cream: CREAM, away: AWAY, keyboard: /-code|\.typing/.test(file) });
   } finally {
     await page.close();
   }
