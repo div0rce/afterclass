@@ -72,6 +72,8 @@ async function turn(p: Player, over: { answer?: g.Answer; deed?: g.Option } = {}
   expect((await send(p, 'answer', { day, answer: over.answer ?? 'no' })).status).toBe(200);
   await edit(p, (s) => ({ turn: { ...s.turn, options: [over.deed ?? { do: 'chop' }, { do: 'rest' }] } }));
   expect((await send(p, 'choose', { day, pick: 0 })).status).toBe(200);
+  // The evening before the wolves there is nothing left to ask.
+  if ((await look(p)).camp?.step !== 'ask') return look(p);
   const asked = await send(p, 'ask', { day, ask: { good: 'wood', n: 2 } });
   expect(asked.status).toBe(200);
   return asked.body;
@@ -84,7 +86,7 @@ describe('the door', () => {
     expect(await look(ana)).toMatchObject({ open: true, at: 'start', best: 0, me: null });
     delete process.env['AFTERCLASS_GAMES_FILE'];
     expect((await look(ana)).open).toBe(false);
-    for (const act of ['find', 'gather', 'haul', 'answer', 'choose', 'ask', 'on']) expect((await send(ana, act, { day: 1 })).status, act).toBe(404);
+    for (const act of ['find', 'gather', 'haul', 'deal', 'answer', 'choose', 'ask', 'on']) expect((await send(ana, act, { day: 1 })).status, act).toBe(404);
     expect(await prisma.groundLife.count()).toBe(0);
   });
 });
@@ -202,6 +204,79 @@ describe('a turn', () => {
     const plays = await prisma.gameDay.findMany({ where: { gameId: 'ground' }, select: { userId: true, score: true } });
     expect(plays.map((p) => p.score)).toEqual([1, 1]);
     expect(await prisma.ledgerEntry.count({ where: { userId: ana.userId, refId: 'ground' } })).toBe(0);
+  });
+});
+
+describe('days that differ', () => {
+  it('sends where one can gather and never what lies there, holds a player to the place they set out for, and refuses a made-up one', async () => {
+    await meet();
+    await edit(ana, () => ({ day: 6 }));
+    await turn(ana);
+    await turn(ben);
+    const seen = await call<g.View>(world, ana, 'GET', '/api/v1/ground');
+    expect(seen.body.camp!.places).toHaveLength(2);
+    for (const secret of ['"seed"', '"par"', '"woodIn100"']) expect(seen.raw).not.toContain(secret);
+    expect((await send(ana, 'gather', { day: 2, place: 2 })).status).toBe(422);
+    const first = (await send(ana, 'gather', { day: 2, place: 1 })).body;
+    expect((await send(ana, 'gather', { day: 2, place: 0 })).body.clearing).toEqual(first.clearing);
+    const clearing = g.layOut(first.clearing);
+    const trail = g.stroll(clearing);
+    wait(trail.end * g.TICK_MS);
+    const { wood, food, back } = g.haulOf(g.walk(clearing, trail));
+    expect((await send(ana, 'haul', { day: 2, trail })).body.camp!.haul).toEqual({ wood, food, back });
+  });
+
+  it('swaps with a trader once, however many times it is asked, and feeds one dog between two', async () => {
+    await meet();
+    expect((await send(ana, 'deal', { day: 1 })).status).toBe(409);
+    await rig((c) => ({ ...c, visitor: { who: 'trader', wants: { good: 'wood', n: 2 }, gives: { good: 'food', n: 4 } } }));
+    const tries = await Promise.all([1, 2, 3].map(() => send(ana, 'deal', { day: 1 })));
+    expect(tries.map((t) => t.status).sort()).toEqual([200, 409, 409]);
+    expect((await look(ana)).me).toMatchObject({ wood: 4, food: 10 });
+    await edit(ben, () => ({ wood: 1 }));
+    expect((await send(ben, 'deal', { day: 1 })).body.error.details?.reason).toBe('short');
+    await rig((c) => ({ ...c, visitor: { who: 'dog', wants: g.DOG_EATS }, seats: c.seats.map((s) => ({ ...s, turn: { ...s.turn, dealt: false } })) as unknown as g.Camp['seats'] }));
+    const both = await Promise.all([send(ana, 'deal', { day: 1 }), send(ben, 'deal', { day: 1 })]);
+    expect(both.map((t) => t.status).sort()).toEqual([200, 409]);
+    expect((await look(ben)).me!.things).toEqual(['dog']);
+  });
+
+  it('the wolves come on the fourth night, and both see what became of an okay', async () => {
+    await meet();
+    await rig((c) => ({ ...c, day: 3 }));
+    expect((await turn(ana)).camp).toMatchObject({ step: 'done', wolvesNext: true });
+    await turn(ben);
+    expect((await look(ana)).camp).toMatchObject({ day: 4, wolves: true, theirAsk: g.WATCH, myAsk: g.WATCH });
+    await turn(ana, { answer: 'okay', deed: { do: 'watch' } });
+    await turn(ben, { answer: 'okay', deed: { do: 'rest' } });
+    expect((await look(ana)).camp).toMatchObject({ day: 5, word: { mine: ['kept'], theirs: ['broken'] }, morning: { wolves: true } });
+    expect((await look(ben)).camp).toMatchObject({ word: { mine: ['broken'], theirs: ['kept'] } });
+  });
+});
+
+describe('a night that fell without somebody', () => {
+  const lines = (p: Player) => prisma.notification.findMany({ where: { userId: p.userId, type: 'ground.dawn' }, orderBy: { createdAt: 'asc' } });
+
+  it('puts one line in the bell of whoever was away, never two unread, none for somebody still there, and reading the page clears it', async () => {
+    await meet();
+    await turn(ana);
+    await turn(ben);
+    // Twenty seconds is somebody who is still looking at the page.
+    expect([await lines(ana), await lines(ben)]).toEqual([[], []]);
+    await turn(ana);
+    wait(g.TELL_AFTER_MS);
+    // Ben's turn goes by the API alone: reading the page as Ana would clear it.
+    await turn(ben);
+    expect((await lines(ana)).map((l) => [l.data, l.readAt])).toEqual([[{ handle: 'ben', day: 2 }, null]]);
+    expect(await lines(ben)).toEqual([]);
+    const bell = (await call<{ notifications: { text: string; href: string }[] }>(world, ana, 'GET', '/api/v1/notifications')).raw;
+    expect(bell).toContain('@ben took their turn. See how night 2 went');
+    await platformRepo.ground.tell(ana.userId, { handle: 'ben', day: 3 });
+    expect(await lines(ana)).toHaveLength(1);
+    await look(ana);
+    expect((await lines(ana))[0]!.readAt).not.toBeNull();
+    await platformRepo.ground.tell(ana.userId, { handle: 'ben', day: 3 });
+    expect(await lines(ana)).toHaveLength(2);
   });
 });
 

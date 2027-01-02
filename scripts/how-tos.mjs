@@ -22,6 +22,8 @@ export const HOW_TOS = [
   // Fat Sandwich teaches itself in a played round (docs/SANDWICH.md §7), under the same mark:
   // `played` says there are no cards behind its key.
   { id: 'sandwich', version: 1, title: 'How to play', page: '/sandwich', played: true },
+  // Taught in a practice round and not on cards (docs/FRONTEND.md §9b-4).
+  { id: 'ground', version: 1, title: 'How to play', page: '/ground', played: true },
 ];
 
 /** Every page this context opens finds the how-tos already seen, but for the ones named in `except`. */

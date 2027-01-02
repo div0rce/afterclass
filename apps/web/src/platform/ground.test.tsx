@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { character, ground as g } from '@quad/core';
 import { GroundRoom } from './ground';
-import { deedOf, endingLine, morningLine, optionWords, shortLine, shortName, truthLine } from './ground-words';
+import { PLACE_LINES, PLACE_NAMES, askLine, deedOf, endingLine, morningLine, needLine, nextLine, optionWords, shortLine, shortName, skyLine, truthLine, visitorWords, wolvesLine, wordLine } from './ground-words';
 
 const state = vi.hoisted(() => ({ player: undefined as unknown, view: null as unknown, error: null as string | null }));
 vi.mock('./player', async (real) => ({ ...(await real<typeof import('./player')>()), usePlayer: () => ({ player: state.player }) }));
@@ -16,12 +16,13 @@ const card = { handle: 'ben', look: character.STARTERS[1]!, frame: null } as unk
 const BEN: g.Partner = { card, computer: false };
 const COMPUTER: g.Partner = { card: null, computer: true };
 const WOOD: g.Ask = { good: 'wood', n: 6 };
-const EVERY: readonly g.Option[] = [{ do: 'send', good: 'wood', n: 6 }, { do: 'lean' }, { do: 'rest' }, { do: 'chop' }, { do: 'hut' }, { do: 'share' }, { do: 'leave' }];
+const EVERY: readonly g.Option[] = [{ do: 'send', good: 'wood', n: 6 }, { do: 'lean' }, { do: 'rest' }, { do: 'chop' }, { do: 'hut' }, { do: 'share' }, { do: 'leave' }, { do: 'watch' }, { do: 'settle', good: 'food', n: 3 }, ...(['sled', 'path', 'smokehouse', 'tower'] as const).map((what) => ({ do: 'build' as const, what }))];
 
-const me: NonNullable<g.View['me']> = { day: 41, health: 7, huts: 1, wood: 14, food: 9, tonight: { wood: 6, food: 2 }, storm: false, stormIn: 3 };
+const me: NonNullable<g.View['me']> = { day: 41, health: 7, huts: 1, things: [], wood: 14, food: 9, tonight: { wood: 6, food: 2 }, storm: false, stormIn: 3 };
 const camp = (over: Partial<g.CampView>): g.CampView => ({
   id: 'c1', day: 4, partner: BEN, tookOver: false, step: 'answer', morning: null, haul: { wood: 3, food: 0, back: true }, theirAsk: WOOD, answer: null, options: null, pick: null, myAsk: { good: 'food', n: 2 },
-  theirAnswer: null, wish: { good: 'food', n: 3 }, theyAreDone: false, mayMoveOn: false, ...over,
+  theirAnswer: null, wish: { good: 'food', n: 3 }, theyAreDone: false, mayMoveOn: false,
+  places: [{ place: 'woods', most: 'wood' }, { place: 'river', most: 'food' }], went: null, sky: 'clear', wolves: false, wolvesNext: false, visitor: null, dealt: false, word: { mine: [], theirs: [] }, owed: { byMe: null, byThem: null }, ...over,
 });
 const view = (over: Partial<g.View>): g.View => ({ open: true, now: 1, best: 12, at: 'start', looking: null, me: null, camp: null, over: null, ...over });
 const shown = (v: g.View | null, open = true): string => {
@@ -100,18 +101,62 @@ describe('a day', () => {
 
   it('warns of a storm the day before and on the day', () => {
     expect(at({ step: 'gather' }, { stormIn: 1 })).toContain('Storm tomorrow');
-    expect(at({ step: 'gather' }, { storm: true })).toContain('Storm tonight takes 6 wood, 2 food');
+    expect(at({ step: 'gather' }, { storm: true })).toContain('<b>Storm tonight</b> Tonight: 6 wood, 2 food');
     expect(at({ step: 'gather' })).not.toContain('Storm');
   });
 
   it('tells the morning what they said, what they did and what it cost', () => {
-    const morning: g.Morning = { answer: 'okay', did: { do: 'rest' }, kept: false, asked: WOOD, mine: { got: { wood: 0, food: 0 }, lost: { wood: 0, food: 0 }, burned: { wood: 1, food: 2 }, short: ['wood'], change: -3, kept: false }, myDeed: { do: 'rest' }, storm: false };
+    const morning: g.Morning = { answer: 'okay', did: { do: 'rest' }, kept: false, asked: WOOD, mine: { got: { wood: 0, food: 0 }, lost: { wood: 0, food: 0 }, took: { wood: 0, food: 0 }, burned: { wood: 1, food: 2 }, short: ['wood'], change: -3, kept: false }, myDeed: { do: 'rest' }, storm: false, wolves: false };
     const out = at({ step: 'gather', morning });
     expect(out).toContain('@ben said okay to 6 wood, then rested.');
     expect(out).toContain('−3 health');
     expect(out).toContain('Not enough wood.');
     // Nothing is a number nobody has to read.
     expect(at({ step: 'gather', morning: { ...morning, mine: { ...morning.mine, short: [], change: 0 } } })).not.toContain('data-way');
+  });
+});
+
+describe('days that differ', () => {
+  it('sends you to one of the places there are, and says which is new', () => {
+    const out = at({ step: 'gather', places: [{ place: 'den', most: 'food' }, { place: 'river', most: 'wood' }] }, { day: 5 });
+    expect(out.match(/class="gr-place"/g)).toHaveLength(2);
+    expect(out).toContain("The bear's den");
+    expect(out.match(/<em>New<\/em>/g)).toHaveLength(1);
+    expect(out).toContain('Mostly wood');
+    // Somebody who lost the page on the way goes back to where they were going, not to the other place.
+    const back = at({ step: 'gather', went: 1 });
+    expect(back).toContain('data-place="river"');
+    expect(back).not.toContain('data-place="woods"');
+  });
+
+  it('names one thing to last for: what opens next, or your best when that is nearer', () => {
+    expect([nextLine(1, 0), nextLine(4, 0), nextLine(9, 30), nextLine(19, 0), nextLine(20, 0)]).toEqual(['Day 3: the river', "Day 5: the bear's den", 'Day 10: the deep woods', 'Day 20: a watchtower', null]);
+    expect([nextLine(11, 12), nextLine(13, 12), nextLine(14, 12), nextLine(31, 12)]).toEqual(['Day 13 beats your best', 'Tonight beats your best', 'Day 20: a watchtower', null]);
+  });
+
+  it('says what is in the sky, and wolves before anything', () => {
+    const line = (c: Partial<g.CampView>, m: Partial<typeof me> = {}): string | null => skyLine(camp(c), { ...me, ...m });
+    expect([line({ wolves: true }), line({ wolves: true }, { storm: true }), line({ sky: 'frost' }), line({ wolvesNext: true }), line({})]).toEqual(['Wolves tonight', 'Wolves and a storm tonight', 'Cold snap', 'Wolves tomorrow', null]);
+  });
+
+  it('offers a swap only to somebody who can pay for it, and once', () => {
+    const visitor: g.Visitor = { who: 'trader', wants: { good: 'food', n: 3 }, gives: { good: 'wood', n: 5 } };
+    expect(at({ step: 'gather', visitor })).toContain('A trader offers 5 wood.');
+    expect(at({ step: 'gather', visitor })).not.toMatch(/disabled="">Swap/);
+    expect(at({ step: 'gather', visitor }, { food: 2 })).toMatch(/disabled="">Swap for 3 food/);
+    expect(at({ step: 'gather', visitor, dealt: true })).not.toContain('trader');
+  });
+
+  it('asks for the watch on the night the wolves come, and for nothing else the evening before', () => {
+    const out = at({ step: 'answer', theirAsk: g.WATCH, myAsk: g.WATCH, wolves: true });
+    expect(out).toContain('Will you keep watch tonight?');
+    expect(out).toContain('Keep watch with me.');
+    expect(at({ step: 'done', wolvesNext: true })).toContain('Wolves tomorrow. You have each asked the other to watch.');
+  });
+
+  it('shows what is owed both ways, and tells a string of lanterns to whoever cannot see it', () => {
+    expect(at({ owed: { byMe: WOOD, byThem: null } } as Partial<g.CampView>)).toContain('You still owe them 6 wood.');
+    expect(at({ word: { mine: ['kept', 'late'], theirs: ['broken', 'part'] } })).toContain('Your last promises: kept, kept late. Their last promises: broken, kept in part.');
   });
 });
 
@@ -157,7 +202,7 @@ it('every sentence the game can put together is plain: no dash, no guess at who 
   const lines: string[] = [];
   for (const o of EVERY) {
     lines.push(shortName(o), deedOf(o));
-    for (const said of ['okay', 'no', 'silent', null] as const) for (const asked of [WOOD, { good: 'food', n: 2 } as const, { good: 'wood', n: 12 } as const]) lines.push(optionWords(o, asked, said).name, optionWords(o, asked, said).line);
+    for (const said of ['okay', 'no', 'silent', null] as const) for (const asked of [g.WATCH, WOOD, { good: 'food', n: 2 } as const, { good: 'wood', n: 12 } as const]) lines.push(optionWords(o, asked, said).name, optionWords(o, asked, said).line);
     for (const answer of ['okay', 'no', 'silent'] as const) {
       for (const partner of [BEN, COMPUTER]) {
         lines.push(morningLine({ answer, did: o, kept: false, asked: WOOD } as g.Morning, partner), morningLine({ answer, did: o, kept: true, asked: WOOD } as g.Morning, partner));
@@ -166,6 +211,10 @@ it('every sentence the game can put together is plain: no dash, no guess at who 
     }
   }
   for (const ending of ['died', 'left', 'robbed', 'widowed', 'moved'] as const) for (const partner of [BEN, COMPUTER, { card: null, computer: false }]) lines.push(endingLine({ ending, partner }));
+  for (const answer of ['okay', 'no', 'silent'] as const) for (const kept of [true, false]) lines.push(truthLine({ asked: g.WATCH, answer, options: [{ do: 'watch' }, { do: 'rest' }], pick: kept ? 0 : 1, had: true, kept }));
+  for (const took of [{ wood: 0, food: 0 }, { wood: 2, food: 2 }, { wood: 0, food: 4 }]) lines.push(wolvesLine({ wolves: true, mine: { took } } as g.Morning)!);
+  for (const v of [{ who: 'dog', wants: g.DOG_EATS }, { who: 'trader', wants: WOOD, gives: { good: 'food', n: 4 } }] as g.Visitor[]) lines.push(visitorWords(v).line, visitorWords(v).key);
+  lines.push(...Object.values(PLACE_NAMES), ...Object.values(PLACE_LINES), askLine(g.WATCH), askLine(WOOD), needLine(g.WATCH, BEN), needLine(WOOD, COMPUTER), wordLine('Your', ['kept', 'broken']));
   lines.push(shortLine(['wood'])!, shortLine(['wood', 'food'])!);
   for (const line of lines) {
     expect(line).not.toBe('');

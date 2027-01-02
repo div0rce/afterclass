@@ -469,15 +469,16 @@ A game one player plays alone for a score (`RUNS.md`). The score is never in a r
 
 ### 12.3b-1a Afterclass: Common Ground
 
-Two players, one camp, a day to a turn (`GROUND.md`). All of it is REST. Every answer is the whole `View`, so a page that was behind is right again after any call. While the game is off every route answers 404. Refusals carry `details.reason`: `day` (another day than the camp's), `turn` (not the step for that), `early` and `late` (a walk that could not be over yet, or came too long after dark), `bad`. `no-store`.
+Two players, one camp, a day to a turn (`GROUND.md`). All of it is REST. Every answer is the whole `View`, so a page that was behind is right again after any call. While the game is off every route answers 404. Refusals carry `details.reason`: `day` (another day than the camp's), `turn` (not the step for that), `early` and `late` (a walk that could not be over yet, or came too long after dark), `bad`, `short` (they have not got what it costs). `no-store`.
 
 | Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/ground` | participant | own university | — | `View` `{open, now, best, at, looking, me, camp, over}`. `camp.options` is null until the answer is locked; `camp.partner` is a player card or the computer, and nothing else of theirs | 401,404,429 | `GROUND` §4 |
+| GET | `/api/v1/ground` | participant | own university | — | `View` `{open, now, best, at, looking, me, camp, over}`. `camp.options` is null until the answer is locked; `camp.partner` is a player card or the computer, and nothing else of theirs but their last promises and what is owed. `camp.places` names where one can gather, never what it is laid out from. Marks the bell line about this camp read | 401,404,429 | `GROUND` §4 |
 | POST | `/api/v1/ground/find` | participant | own university | — | `View`: in a camp, or looking. The page asks again while it looks | 401,404,429 | `GROUND` §6 |
 | POST | `/api/v1/ground/rest` | participant | own university | — | `View`: stops looking, or puts the ending away | 401,404,429 | `GROUND` §8 |
-| POST | `/api/v1/ground/gather` | participant | own university | `{day}` | `{clearing, day}`: what the evening's clearing is laid out from. The twenty seconds begin | 401,404,409,429 | `GROUND` §3 |
+| POST | `/api/v1/ground/gather` | participant | own university | `{day, place}`: 0 or 1, the first when left out | `{clearing, day}`: what the evening's clearing is laid out from. The evening begins. A place once set out for stays the place | 401,404,409,422,429 | `GROUND` §3 |
 | POST | `/api/v1/ground/haul` | participant | own university | `{day, trail: {turns, end}}`: the walk, never what it gathered | `View` | 401,404,409,422,429 | `GROUND` §3 |
+| POST | `/api/v1/ground/deal` | participant | own university | `{day}` | `View`: swapped with the trader, or fed the dog. Once a day each | 401,404,409,429 | `GROUND` §2a |
 | POST | `/api/v1/ground/answer` | participant | own university | `{day, answer}`: `okay`, `no` or `silent` | `View`, now with two options | 401,404,409,422,429 | `GROUND` §4 |
 | POST | `/api/v1/ground/choose` | participant | own university | `{day, pick}`: 0 or 1 | `View` | 401,404,409,422,429 | `GROUND` §4 |
 | POST | `/api/v1/ground/ask` | participant | own university | `{day, ask: {good, n}}`, 1 to 12 | `View`; the night falls if the other one is done | 401,404,409,422,429 | `GROUND` §1 |
