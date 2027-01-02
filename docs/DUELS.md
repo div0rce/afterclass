@@ -100,6 +100,7 @@ A finished match is deleted after 30 days, by an hourly pass that runs whether o
 ## 9. Limits to know about
 
 - One process holds the queue and the matches. A second API process needs both moved to Redis, or players split by game.
+- A page that goes quiet less than 5 seconds before it is seated is still given the match, since nothing tells it from a page that is there. Its seat is empty from the moment the match was made, so it has those ten seconds to come back. Closing that would take the page saying "here" before a match is made, which the socket does not ask for.
 - The silence rule reads the page's pings. A browser that keeps a hidden tab's timers running, even slowed to one a second, keeps the seat; one that stops them for 10 seconds gives the match up, as a phone in a pocket does. Which browser does which has not been measured, and nothing of this has been tried on a phone yet.
 - What became of a match nobody was at the page for is kept in that one process's memory, for 30 minutes and 2,000 players at most (`MISSED_KEPT_MS`, `MAX_MISSED`). A restart of the API, or a player back later than that, gets the lobby with the record changed and no line saying why.
 - A tampered page can claim up to 400 ms of reaction time (`MAX_LAG_MS`), and can tap without a thumb. Nothing looks for that yet. The stored log is what a check would read.
