@@ -12,6 +12,7 @@ import { Doorman, Eyes, Guest, HouseFront, ItemArt, WayArt } from './house-art';
 import { DOOR_POLL_MS, LIVE_MS, NO_TRIES, SHOW_MS, doorLine, heard, keptLine, onScreen, sceneOf, settledLine, triesLine, visitorLine, walkedAway, walkedUp, type Tries } from './house-play';
 import { QuitKey, useInPlay } from './in-play';
 import { Sprite } from './pixels';
+import { NextGame } from './next-game';
 import { usePlayer } from './player';
 import { Gate, Notice, SignInLink, roomStyle } from './ui';
 
@@ -208,6 +209,9 @@ function Visit({ run, setRun, again, leave }: { readonly run: rules.ListRun; rea
             <button type="button" className="hs-key hs-key--quiet" onClick={leave}>
               Houses
             </button>
+          </div>
+          <div className="hs-next">
+            <NextGame after="list" />
           </div>
         </div>
       ) : (

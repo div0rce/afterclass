@@ -1,0 +1,403 @@
+/* apps/web — the character on the arcade's stage (stage-host.tsx, docs/FRONTEND.md §9i, ADR-0066): a
+   whole figure standing on the week's game's card, and what they say in a bubble beside them. The stage
+   (platform.css, .ac-hero) has three rows, the art, the note and the card. The figure stands across the
+   first two with their soles behind the card's top edge; the bubble is the second. No height here is
+   fixed: the stage grows by what the figure and the bubble need, and only then. Prefix: os-. */
+
+/* A cell of the character's drawing is two pixels, three where the stage is wide. The drawing is 40
+   cells by 54, and that is the column it stands in. (A container's width here is the stage's inside,
+   without its padding.) */
+.ac-hero[data-host] > * {
+  --os-cell: 2px;
+  --os-col: calc(40 * var(--os-cell));
+  /* How far the soles go down behind the card's edge: the sticker's white edge under them, and no more. */
+  --os-dip: 2px;
+  /* From the bubble down to the row's end. It is set so the bubble's tail can leave its side at the mouth. */
+  --os-under: calc(22 * var(--os-cell) - 44px);
+}
+
+@container hero (min-width: 660px) {
+  .ac-hero[data-host] > * {
+    --os-cell: 3px;
+  }
+}
+
+.os-host {
+  display: contents;
+}
+
+/* ---- The figure ------------------------------------------------------------------------------------ */
+
+.os-you {
+  grid-area: art-start / 1 / note-end / 2;
+  align-self: end;
+  justify-self: start;
+  position: relative;
+  display: block;
+  width: var(--os-col);
+  height: calc(54 * var(--os-cell));
+  /* Down through the gap over the card, to stand behind its edge. */
+  margin-bottom: calc(-1 * (var(--hero-gap) + var(--os-dip)));
+}
+
+/* Cut out like a sticker: a white edge all round, whatever is behind them. */
+.os-whole {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff);
+}
+
+/* Their own face again, while the note is pressed. */
+.os-glad,
+.os-host:has(a:active) .os-whole:not(.os-glad) {
+  visibility: hidden;
+}
+
+.os-host:has(a:active) .os-glad {
+  visibility: visible;
+}
+
+/* Their eyes shut, for a blink (Motion, below). */
+.os-blink {
+  opacity: 0;
+}
+
+/* A drawn scene, or a cover propped up, moves over: the character is never stood on top of the art. */
+.ac-hero[data-host]:not([data-art='mural']) .ac-hero-art {
+  margin-left: var(--os-col);
+}
+
+/* Quad's mural says what is being played in its top corner (pixel-timelapse.tsx), and on a phone that
+   note is as wide as the stage: the character's head stays under it. */
+@container hero (max-width: 376px) {
+  .ac-hero[data-art='mural']:has(.pixel-war-note) .os-you {
+    margin-top: 36px;
+  }
+}
+
+@container hero (max-width: 286px) {
+  /* There the note takes two lines. */
+  .ac-hero[data-art='mural']:has(.pixel-war-note) .os-you {
+    margin-top: 58px;
+  }
+}
+
+/* ---- What they say: a bubble in ink with a hard shadow, beside them, its tail at their mouth. The
+   bubble is the key ----------------------------------------------------------------------------------- */
+
+.os-note {
+  grid-area: note-start / 1 / note-end / 2;
+  display: grid;
+  /* Never wider than the stage, whatever is said. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  min-width: 0;
+  padding-left: var(--os-col);
+}
+
+.os-note-in {
+  min-height: 0;
+}
+
+.os-say {
+  --tail: 11px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  /* As wide as the card under it at most. Its hard shadow falls in the stage's own margin, as the card's does. */
+  max-width: calc(100% - var(--tail));
+  margin: 0 0 var(--os-under) var(--tail);
+  padding: 7px 8px 7px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  text-decoration: none;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+/* The tail leaves the bubble's side level with the character's mouth, and never at a corner. */
+.os-say::before,
+.os-say::after {
+  content: '';
+  position: absolute;
+  right: 100%;
+  bottom: clamp(7px, 26.5 * var(--os-cell) - var(--os-dip) - var(--hero-gap) - var(--os-under) - 9px, 100% - 25px);
+  width: var(--tail);
+  height: 18px;
+  background: var(--ink);
+  clip-path: polygon(100% 0, 0 60%, 100% 100%);
+}
+
+.os-say::after {
+  right: calc(100% - 4px);
+  height: 10px;
+  margin-bottom: 4px;
+  background: #fff;
+}
+
+a.os-say:hover {
+  transform: translateY(-2px);
+  box-shadow: 4px 6px 0 var(--ink);
+}
+
+a.os-say:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.os-say .ac-sprite {
+  flex: none;
+}
+
+.os-text {
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.os-text strong {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.os-go {
+  flex: none;
+  padding: 0.6em 0.8em 0.66em;
+  border-radius: 9px;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 0.875rem;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Pressed, today's pixel lands and stays (next-card.css draws it). */
+a.os-say:active .ac-whatnext-pixel {
+  opacity: 1;
+  animation: none;
+}
+
+/* ---- An offer (ADR-0023): who it is for, on a counter in the room's color that runs the width of the
+   stage. The character stands behind it ----------------------------------------------------------------- */
+
+.os-host[data-says$='_offer'] > * {
+  --os-under: calc(42px - var(--hero-gap));
+}
+
+.os-host[data-says$='_offer'] .os-say {
+  margin-bottom: 8px;
+}
+
+.os-fine {
+  position: relative;
+  min-height: 34px;
+  margin: 0 calc(-1 * var(--hero-pad)) calc(-1 * var(--hero-gap)) calc(-1 * (var(--os-col) + var(--hero-pad)));
+  padding: 7px var(--hero-pad) 8px;
+  border-top: 3px solid var(--ink);
+  background: var(--note);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* ---- A next step in another game (docs/FEED.md §7.15): the game's name over its line, which is a
+   sentence and not three words, so it is set a size down. Its small cover says whose line it is where
+   there is room for a picture. Its key is written first (stage-host.tsx) and stands last ------------- */
+
+.os-host[data-says='play_game'] .os-text {
+  font-size: 1rem;
+}
+
+.os-host[data-says='play_game'] .os-go {
+  order: 1;
+}
+
+.os-text .ac-whatnext-name {
+  margin-bottom: 2px;
+  font-family: var(--font-display), 'Arial Black', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+/* ---- By the size of the stage ---------------------------------------------------------------------- */
+
+/* Wider than a phone: the line is read from further away. */
+@container hero (min-width: 440px) {
+  .os-say {
+    gap: 12px;
+    padding: 8px 9px 8px 16px;
+  }
+
+  .os-text {
+    font-size: 1.3rem;
+  }
+
+  .os-host[data-says='play_game'] .os-text {
+    font-size: 1.125rem;
+  }
+
+  .os-go {
+    font-size: 1rem;
+  }
+}
+
+/* A phone: an offer's name is one long word, and a count of pixels can run to five figures. Beside a key
+   they need the room their small picture takes, to keep to two lines. */
+@container hero (max-width: 439.98px) {
+  .os-host[data-says$='_offer'] .os-say .ac-sprite,
+  .os-host[data-says='play_game'] .os-say .ac-sprite,
+  .os-say > .ac-whatnext-cover,
+  .os-say:has(.os-go) > .ac-whatnext-patch {
+    display: none;
+  }
+
+  /* A game's line is as long as its game makes it, so on a phone it has the bubble's whole width: the
+     game's name and the key stand side by side over it, and nothing is cut off. */
+  .os-host[data-says='play_game'] .os-say {
+    display: flow-root;
+  }
+
+  .os-host[data-says='play_game'] .os-go {
+    float: right;
+    margin-left: 10px;
+    padding: 0.5em 0.7em 0.56em;
+    font-size: 0.8125rem;
+  }
+
+  .os-host[data-says='play_game'] .os-text {
+    display: block;
+  }
+
+  /* As tall as the key beside it, so the line starts under both. */
+  .os-host[data-says='play_game'] .ac-whatnext-name {
+    padding-block: 7px;
+    margin-bottom: 0;
+  }
+}
+
+/* A small phone: every small picture gives its room, and the key is set a size down. */
+@container hero (max-width: 326px) {
+  .os-say > :not(.os-text, .os-go) {
+    display: none;
+  }
+
+  .os-say {
+    gap: 8px;
+    padding: 7px 7px 7px 10px;
+  }
+
+  .os-go {
+    padding: 0.58em 0.62em 0.64em;
+    font-size: 0.8125rem;
+  }
+}
+
+/* Narrower still, the words are set a size down too. */
+@container hero (max-width: 306px) {
+  .os-text {
+    font-size: 0.9375rem;
+  }
+}
+
+/* The narrowest phones: a long word and the key do not fit side by side, so the key stands under the
+   words. Nothing is cut off; the bubble is a line taller. */
+@container hero (max-width: 286px) {
+  .os-say {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 6px;
+  }
+
+  .os-text {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---- Motion ---------------------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The bubble eases up under a pointer and down into its shadow when pressed. */
+  .os-say {
+    transition:
+      transform 90ms ease-out,
+      box-shadow 90ms ease-out;
+  }
+
+  /* With their own face on, they blink now and then. */
+  .os-blink {
+    animation: os-blink 4.6s steps(1) 1.4s infinite;
+  }
+
+  /* They came after the page did: up from behind the card. */
+  .os-host[data-rose] .os-you {
+    animation: os-up 340ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  }
+
+  /* So did the note: its row opens, with nothing in it yet to be cut off, and then it is said. */
+  .os-note[data-arriving] {
+    animation: os-open 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .os-note[data-arriving] .os-say {
+    transform-origin: 0 70%;
+    animation: os-said 220ms 300ms cubic-bezier(0.2, 0.9, 0.3, 1.4) backwards;
+  }
+
+  .os-note[data-arriving] .os-fine {
+    animation: os-shown 200ms 280ms backwards;
+  }
+}
+
+/* Shut for a moment at the end of each turn, and open the rest of it. */
+@keyframes os-blink {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  94% {
+    opacity: 1;
+  }
+
+  97% {
+    opacity: 0;
+  }
+}
+
+@keyframes os-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes os-open {
+  from {
+    grid-template-rows: 0fr;
+  }
+}
+
+@keyframes os-shown {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes os-said {
+  from {
+    transform: scale(0);
+  }
+}

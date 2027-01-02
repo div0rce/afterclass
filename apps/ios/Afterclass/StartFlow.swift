@@ -161,12 +161,11 @@ extension Start {
             switch screen {
             case .wait, .welcome, .email: return .open
             case .code: return .nobody
+            // Alone in their room it is the player. Wherever there are four, the fourth is always the same friend.
+            case .room: return account?.card?.look.map { .taken(look: $0) } ?? .nobody
             case .name:
-                if typed.isEmpty { return .nobody }
-                // Their own character when they have made one; until then a name has a face of its own.
-                if account?.characterMade == true, let look = account?.card?.look { return .taken(look: look) }
-                return .taken(look: Cast.art.called(typed, from: Making.rules.book.starters))
-            default: return account?.card?.look.map { .taken(look: $0) } ?? .nobody
+                return typed.isEmpty ? .nobody : .taken(look: Firsts.rules.book.fourth)
+            default: return .taken(look: Firsts.rules.book.fourth)
             }
         }
 

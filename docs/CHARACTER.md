@@ -14,7 +14,7 @@ Code:
 
 ## 1. Who has one
 
-Everyone, from their first second. A player who has not made one is given one of 18 starting people, chosen by their name (`character.called`; capitals do not matter), so it is the same person on every page and every device. Each letter moves on to somebody else, which is what first run shows while the name is typed (`FRONTEND.md` §9b), and a new name later brings a new person until the player makes their own. Nothing is written for them: `User.look` stays null until they save, and `AccountResponse.characterMade` says which it is. That flag and the look beside it come from one read, so an answer given during a save never mixes the old and the new.
+Everyone, from their first second. A player who has not made one is given one of 18 starting people, chosen by their name (`character.called`; capitals do not matter), so it is the same person on every page and every device. Each letter moves on to somebody else, and a new name later brings a new person until the player makes their own. Nothing is written for them: `User.look` stays null until they save, and `AccountResponse.characterMade` says which it is. That flag and the look beside it come from one read, so an answer given during a save never mixes the old and the new.
 
 The first run offers the maker as a step with a Skip (`FRONTEND.md` §9b). After that it is one tap from the You page.
 

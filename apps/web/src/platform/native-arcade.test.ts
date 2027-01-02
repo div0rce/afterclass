@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { character, type platform } from '@quad/core';
+import { character, turns, type platform } from '@quad/core';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/arcade', useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -17,6 +17,7 @@ const { coverOf } = await import('./covers');
 const { dailyKeyLabel } = await import('./landing-client');
 const { liveLine } = await import('./live');
 const { ASKING, jumpHref, NextCardView, ROBBED } = await import('./next-card');
+const { stand } = await import('./on-stage');
 const { resetsAt, shares } = await import('./rivalry');
 const { SlotLineView } = await import('./sponsor-line');
 
@@ -53,12 +54,19 @@ const live = LOOKS.flatMap(([name, here, now]) => ZONES.map((zone) => {
 const QUAD = 'https://quad.example.test';
 const NOW = at('2026-12-25T20:00:00.000Z');
 const place = (x: number, cells: number, painters: number, ago: number): platform.PulseSpot => ({ x, y: 90, w: 9, h: 14, cells, painters, latestAt: NOW - ago });
+/** A next step in a game, one that is worth a line and one that only has its tagline. */
+const STEPS: readonly turns.GameTurn[] = [
+  { game: 'bus', name: 'Last Bus', tagline: 'Shove your way on.', path: '/bus', turn: { kind: 'save', item: 'shoes', level: 1, more: 12 } },
+  { game: 'ground', name: 'Common Ground', tagline: 'Promise first. Find out after.', path: '/ground', turn: { kind: 'camp', day: 4, waited: true } },
+  { game: 'list', name: 'Not on the List', tagline: 'Talk your way into the party.', path: '/list', turn: { kind: 'plain' } },
+];
 const CARDS: readonly platform.NextCard[] = [
   { kind: 'play_quad' }, { kind: 'territory', cells: 1 }, { kind: 'territory', cells: 14 }, { kind: 'territory', cells: 1250 },
   { kind: 'territory', cells: 21, pulse: { regions: [place(120, 12, 3, 20_000), place(7, 5, 1, 61_000), place(300, 1, 1, 3_700_000)], more: 3 } },
   { kind: 'territory', cells: 4, pulse: { regions: [place(40, 4, 2, 200_000_000)], more: 0 } },
   { kind: 'territory', cells: 4, pulse: { regions: [], more: 0 } },
   { kind: 'plus_offer' }, { kind: 'store_offer' },
+  ...STEPS.map((step): platform.NextCard => ({ kind: 'play_game', game: step.game, name: step.name, ...turns.wordsOf(step, 'America/New_York') })),
 ];
 /** The words inside every element of one class, tags taken out. */
 function words(html: string, cls: string): string[] {
@@ -89,6 +97,22 @@ const notes = CARDS.flatMap((card) => [true, false].map((quadOnTop) => {
   };
 }));
 
+// ---- Who stands on the stage ---------------------------------------------------------------------------
+
+/** Every note the server has, and none: a sponsor's line among them, which is never the character's to say. */
+const STAGE_CARDS: ReadonlyArray<platform.NextCard | null> = [
+  null, { kind: 'play_quad' }, { kind: 'territory', cells: 14 }, CARDS[4]!, CARDS[6]!,
+  { kind: 'sponsor_offer', id: 'p1', sponsor: 'A shop', text: 'Coffee till late.', href: '/api/v1/slots/click/p1' },
+  { kind: 'plus_offer' }, { kind: 'store_offer' },
+  // A next step in another game needs no Quad to go to.
+  CARDS.find((card) => card.kind === 'play_game')!,
+];
+/** Every visit there is: a game on the stage or none, who is looking, whether Quad can be played, and each of those notes. */
+const stage = [true, false].flatMap((on) => (['in', 'out', 'loading'] as const).flatMap((who) => [true, false].flatMap((hint) => [true, false].flatMap((quad) => STAGE_CARDS.map((card) => {
+  const { figure, says, off } = stand({ stage: on, who, hint, card, quad });
+  return { stage: on, who, hint, quad, card, figure, says: says?.kind ?? null, off };
+})))));
+
 // ---- The rest ------------------------------------------------------------------------------------------
 
 const slot = (line: platform.SlotLine) => {
@@ -102,7 +126,10 @@ const cases = {
   now: NOW,
   live,
   notes,
+  stage,
   faces: { play_quad: ASKING, territory: ROBBED },
+  /** What is offered at the end of a round, as the server sends it. */
+  after: [...STEPS.map((step) => ({ next: { game: step.game, name: step.name, ...turns.wordsOf(step, 'America/New_York') } })), { next: null }],
   slots: [
     slot({ kind: 'sponsor', id: 'p1', sponsor: 'A shop', text: 'Coffee till late.', href: '/api/v1/slots/click/p1' }),
     slot({ kind: 'house', id: 'h1', text: 'Every game free.', cta: 'Look', href: '/plus' }),
@@ -126,6 +153,12 @@ describe('the arcade in the iPhone app', () => {
     expect(new Set(live.map((c) => c.line?.text)).size).toBeGreaterThan(25);
     expect(notes.every((n) => n.said.length > 0)).toBe(true);
     expect(notes.flatMap((n) => n.spots)).toHaveLength(8);
+    // Somebody on every stage, each of the three there is, and every place a note can go.
+    expect(stage.filter((s) => s.stage).every((s) => s.figure !== null)).toBe(true);
+    expect(new Set(stage.map((s) => s.figure))).toEqual(new Set(['you', 'nobody', 'wait', null]));
+    expect(new Set(stage.map((s) => s.off))).toEqual(new Set(['ticket', 'places', 'band', null]));
+    // Everything the character says for themselves, and never a sponsor's line.
+    expect(new Set(stage.map((s) => s.says))).toEqual(new Set([null, 'play_quad', 'territory', 'plus_offer', 'store_offer', 'play_game']));
     const text = `{\n${Object.entries(cases).map(([key, part]) => `${JSON.stringify(key)}:${Array.isArray(part) ? `[\n${part.map((p) => JSON.stringify(p)).join(',\n')}\n]` : JSON.stringify(part)}`).join(',\n')}\n}\n`;
     await expect(text).toMatchFileSnapshot('../../../ios/Checks/arcade.json');
   });
@@ -155,6 +188,51 @@ describe('the arcade in the iPhone app', () => {
     // The picture that is there for one game has it first on the shelf: further down it was out of the picture, which passed all the same (2027-01-02).
     expect(shots).toContain("['swift-arcade-adults', session, '-rehearse-at', 'shelf']");
     expect(shots).toContain("withGames({ ...onlyDaily, deadline: { enabled: true, app: true } }, picture)");
+  });
+
+  it('photographs the stage with everything that can stand on it, each picture held to who the app says is there', async () => {
+    const { stages } = (await import('../../../../scripts/ios/stages.mjs')) as {
+      stages: (now?: number) => ReadonlyArray<{ name: string; on: string | null; card: platform.NextCard | null; words: string; games?: Record<string, { enabled: boolean }>; sizes?: boolean }>;
+    };
+    const rows = stages(NOW);
+    // What the app says of its own stage (`Rehearsal.stood`), worked out here from the site's rule: the camera never
+    // waits for a sentence the rule cannot say, and a rule that changes fails here before it fails an hour of pictures.
+    const told = rows.map(({ on, card }) => {
+      const { figure, says, off } = stand({ stage: on !== null, who: 'in', hint: true, card, quad: on === 'quad' });
+      return { figure, says: says?.kind ?? null, off, words: `${figure ? `${figure} ${says?.kind ?? 'idle'} on ${on}` : 'no stage'}${off ? `, ${off} off it` : ''}` };
+    });
+    expect(rows.map((row) => row.words)).toEqual(told.map((one) => one.words));
+    const rehearsal = swift('Rehearsal');
+    expect(rehearsal).toContain('"\\($0.rawValue) \\(stand.says?.kind.rawValue ?? "idle") on \\(cover ?? "a stage with no game yet")" } ?? "no stage"');
+    expect(rehearsal).toContain('stand.off.map { ", \\($0.rawValue) off it" }');
+    expect(rehearsal).toContain('appending(path: "stand.txt")');
+    // Idle and everything they say for themselves, a sponsor's ticket and the places off the stage, the band with no
+    // stage, and the stage with Quad's board on it and with another game's scene.
+    expect(new Set(told.map((one) => one.says))).toEqual(new Set([null, 'play_quad', 'territory', 'plus_offer', 'play_game']));
+    expect(new Set(told.map((one) => one.off))).toEqual(new Set([null, 'ticket', 'places', 'band']));
+    expect(new Set(rows.map((row) => row.on))).toEqual(new Set(['quad', 'bracket', null]));
+    expect(rows.filter((row) => row.card === null).map((row) => row.on)).toEqual(['quad', 'bracket']);
+    expect(rows.filter((row) => row.card?.kind === 'play_game').map((row) => row.on)).toEqual(['quad', 'bracket', null]);
+    // Another game is on the stage because the games file says so, for that picture alone.
+    for (const row of rows) expect(row.games?.quad?.enabled ?? true, row.name).toBe(row.on === 'quad');
+    expect(new Set(rows.map((row) => row.name)).size).toBe(rows.length);
+    for (const row of rows) expect(row.name).toMatch(/^swift-arcade-[a-z-]+$/);
+    // The longest line, over the board and under a scene, on the smallest and the largest phone too.
+    expect(rows.filter((row) => row.sizes).map((row) => row.name)).toEqual(['swift-arcade-step', 'swift-arcade-scene-step']);
+
+    const pictures = read('../../../../scripts/ios/pictures.mjs');
+    expect(pictures).toContain('for (const { name, card, words, games } of stages()) await stage(PHONE, name, card, words, games);');
+    expect(pictures).toContain('for (const { name, card, words, games } of stages().filter((one) => one.sizes)) await stage(phone, `${name}-${size}`, card, words, games);');
+    const take = pictures.split('async function stage(phone, name, card, words, games) {')[1]?.split('\n}')[0] ?? '';
+    // The run forgets the last picture's word before the app starts, waits for this one's, and fails without it.
+    expect(take).toMatch(/rmSync\(note, \{ force: true \}\);\n\s*simctl\('launch', phone, BUNDLE, '-rehearse-session', session, '-rehearse-open', '\/arcade', '-rehearse-note', JSON\.stringify\(\{ decisionId: '', card \}\)\);/);
+    expect(take).toContain('if (said() !== words) bad.push(');
+    expect(take).toContain('if (!(await withGames(games, take))) bad.push(');
+    // The note on the launch line is only ever read by a build for the camera, and nothing is told the server of it.
+    expect(swift('ArcadeFloor')).toMatch(/#if DEBUG\n[^#]*if let given = Rehearsal\.note \{ return \(note, decision\) = \(given\.card, nil\) \}\n\s*#endif/);
+    expect(swift('Arcade')).toMatch(/#if DEBUG\n[^#]*\.onChange\(of: Stood\(stand: stand, cover: floor\.page\?\.top\?\.cover\), initial: true\) \{ _, now in Rehearsal\.stood\(now\.stand, on: now\.cover\) \}\n\s*#endif/);
+    expect(rehearsal.startsWith('// Only in a debug build')).toBe(true);
+    expect(rehearsal).toMatch(/\n#if DEBUG\nimport SwiftUI/);
   });
 
   it('photographs a part of the page only once the app has scrolled to it', () => {

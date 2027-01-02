@@ -141,10 +141,10 @@ describe('the same facts give the same answer', () => {
     }
   });
 
-  it('answers as brain-1 always has: a change to its scoring needs a new policy name', () => {
+  it('answers as brain-2 always has: a change to its scoring needs a new policy name', () => {
     // Frozen answers (Cherry's engine freeze). If this fails and you meant to change the brain, give
     // BRAIN_POLICY a new name and take new numbers; readings under one name must share one set of rules.
-    expect(rules.BRAIN_POLICY).toBe('brain-1');
+    expect(rules.BRAIN_POLICY).toBe('brain-2');
     const l: rules.BrainLearned = { counts: [count('plus_offer', { days: 300, back: 110, payments: 4, cents: 1996 }), count('store_offer', { days: 250, back: 100, payments: 6, cents: 1794 }), count('sponsor_offer', { days: 200, back: 90, followed: 30 }), count('none', { days: 60, back: 25 })], visitDays: 900, visitCents: 3790 };
     const t = think(ALL, { learned: l, seed: 42 });
     expect({ action: t.action, moves: t.moves.map((m) => [m.action, m.today, m.later, m.spread, m.score]) }).toMatchInlineSnapshot(`
@@ -160,6 +160,13 @@ describe('the same facts give the same answer', () => {
           ],
           [
             "play_quad",
+            0,
+            0,
+            0,
+            0,
+          ],
+          [
+            "play_game",
             0,
             0,
             0,

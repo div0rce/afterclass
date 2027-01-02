@@ -10,7 +10,8 @@ import type { platform } from '@quad/core';
 import { useApi } from './api';
 import { usePlayer } from './player';
 
-const DRAWN: Readonly<Record<string, { readonly color: string; readonly Art: ComponentType<{ readonly name: string }> }>> = {
+/** Drawn only when one is shown: the public arcade's bundle does not carry them. */
+export const DRAWN: Readonly<Record<string, { readonly color: string; readonly Art: ComponentType<{ readonly name: string }> }>> = {
   deadline: { color: '#b8c4ff', Art: lazy(() => import('./deadline-cover')) },
 };
 

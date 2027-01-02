@@ -368,7 +368,7 @@ try {
   const prefs = await json(playerContext, '/api/v1/notifications/preferences');
   const offer = await json(playerContext, '/api/v1/account/onboarding');
   const phoneStep = prefs.available === true && !prefs.phone.verified;
-  // The seat: a grey nobody until there is a letter, and then somebody else with every letter.
+  // The seat: a grey nobody until there is a letter, and then the fourth friend, who stays for the ride.
   const who = () => page.locator('.fs-you').getAttribute('data-who');
   check('nobody has a name yet: a grey nobody in the seat and no sticker by it', (await who()) === 'nobody' && (await page.locator('.st-tag').count()) === 0, await who());
   await shots(page, 'start-name-empty');
@@ -377,7 +377,7 @@ try {
     await page.locator('#st-handle').press(letter);
     faces.push(await who());
   }
-  check('every letter typed is somebody else in the seat', faces.every((face, i) => face !== (faces[i - 1] ?? 'nobody')), faces.join(' '));
+  check('with the first letter somebody sits down, and stays', faces[0] !== 'nobody' && new Set(faces).size === 1, faces.join(' '));
   await page.locator('#st-handle').fill('');
   check('and with it all rubbed out, nobody again', (await until(who, (w) => w === 'nobody')) === 'nobody');
   const clipped = await page.locator('.st-at').evaluate((el) => {
@@ -419,7 +419,7 @@ try {
       check('the texted code verifies the number', (await until(async () => (await json(playerContext, '/api/v1/account')).phoneVerified, (v) => v === true)) === true);
       await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
     } else if (heading === 'Pick your class') {
-      check('the person in the seat is the one everybody sees', (await json(playerContext, '/api/v1/account')).card.look === typedWho, typedWho);
+      check('the same person is in the seat on the next step', (await who()) === typedWho && typedWho !== 'nobody', typedWho);
       await shots(page, 'start-class');
       // The tallest panel there is, on phones with little to see: every face is still between the line of steps and the sticker.
       for (const size of [{ width: 390, height: 664 }, { width: 375, height: 667 }]) {
@@ -471,6 +471,7 @@ try {
   }
   check('the steps are the ones asked for, in order', seen.join(' > ') === ['Pick your name', 'Pick your class', 'Make it you', ...(phoneStep ? ['Verify your phone'] : []), 'This room is yours.'].join(' > '), seen.join(' > '));
   check('first run ends by naming the player', last === `You're in, @${me}.`, last);
+  check('with the friends round, and the fourth from the bus among them', (await until(who, (w) => w === typedWho)) === typedWho && (await page.locator('.fs-person').count()) === 4, await who());
   check('and shows what finishing paid, from the server', offer.reward > 0 ? (await text(page.locator('.st-paid'))).includes(offer.reward.toLocaleString('en-US')) : (await page.locator('.st-paid').count()) === 0, String(offer.reward));
   await shots(page, 'start-in');
   // Nothing has been shared, and nothing has to be: the way on works on the first tap.
@@ -905,7 +906,7 @@ try {
     await context.close();
   }
 
-  // ---- The "what next" note: the player's own character, asking for today's pixel -----------------------
+  // ---- The "what next" note: the player's own character on the stage, asking for today's pixel ----------
   {
     const context = await browser.newContext({ storageState: await playerContext.storageState(), viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const phone = await context.newPage();
@@ -919,12 +920,16 @@ try {
       await route.continue();
     });
     await go(phone, `${WEB}/arcade`);
-    const note = phone.locator('.ac-whatnext');
+    const note = phone.locator('.ac-hero .os-note');
     await note.waitFor({ timeout: 8000 }).catch(() => {});
     check('Quad leads the arcade before launch', (await text(phone.locator('.ac-hero h2 .ac-sr'))) === 'QUAD' && (await text(phone.locator('.ac-hero-card'))).includes('Early access'), await text(phone.locator('.ac-hero-card')));
     check('a player with no pixel today is asked for one', (await text(note)).includes('No pixel today?'), await text(note));
-    const drawing = (at) => phone.locator(at).first().evaluate((svg) => svg.innerHTML);
-    check('by their own character, the one in the bar', (await drawing('.ac-whatnext-glad')) === (await drawing('.ac-bar .ac-me svg')));
+    // The bar shows their head and shoulders and the stage shows all of them: every color of the one is in the other.
+    const colors = (at) => phone.locator(at).first().evaluate((svg) => [...svg.querySelectorAll('path')].map((path) => path.getAttribute('fill'))).catch(() => []);
+    const [onStage, inBar] = [await colors('.ac-hero .os-you .os-glad'), await colors('.ac-bar .ac-me svg')];
+    const strange = inBar.filter((color) => !onStage.includes(color));
+    check('by their own character, the one in the bar', (await phone.locator('.ac-hero .os-host').getAttribute('data-figure').catch(() => null)) === 'you' && inBar.length > 0 && strange.length === 0, `${strange.length} of the bar's ${inBar.length} colors are not on the stage's ${onStage.length}`);
+    check('and no band of theirs stands over the games', (await phone.locator('.ac-whatnext-band').count()) === 0);
     await shots(phone, 'arcade-note');
     // Away and back, with the server slow to answer: the note is still there, and the games do not move.
     await phone.locator('.ac-tabs a[href="/feed"]').click();
@@ -942,7 +947,7 @@ try {
     // Its key goes to Quad, and the decision it came from is closed as followed.
     const followed = () => sql("SELECT count(*)::int AS n FROM decisions d JOIN \"User\" u ON u.id = d.user_id WHERE u.\"handleKey\" = lower($1) AND d.action = 'play_quad' AND d.outcome = 'acted'", [me]).then((r) => r[0].n);
     const none = await followed();
-    await phone.locator('.ac-whatnext-go').click();
+    await phone.locator('.ac-hero a.os-say').click();
     const onQuad = await phone.waitForURL((url) => url.origin === GAME, { timeout: 8000 }).then(() => true, () => false);
     check('its key opens Quad', onQuad, phone.url());
     check('and the server counts it as followed, once', (await until(followed, (n) => n > none)) === none + 1, `${none} then ${await followed()}`);
@@ -3121,15 +3126,21 @@ try {
     await unfurls(playerContext, `${WEB}/blackout?campus=rutgers`);
   }
 
+  // A run waits when a frame takes over a quarter of a second, as if the player had looked away (AWAY_MS in
+  // run-client.ts). Every page still open draws its own scene, and on a machine with no graphics card the games
+  // below then stand still until the suite gives up, or lose a match because their page said nothing for ten
+  // seconds. So whatever the walks above left open is put away before each.
+  const putAway = async () => {
+    for (const context of browser.contexts()) for (const left of context.pages()) if (left !== page) await left.goto('about:blank');
+  };
+  await putAway();
+
   // ---- Squirrels: the first play, a visitor's match, a student's, and two students meeting ------------------
   const duelHome = await playerContext.request.get(`${WEB}/api/v1/duels/squirrels`);
   if (!duelHome.ok() || !(await duelHome.json()).open) check('Squirrels is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"squirrels":{"enabled":true}} on the API and the web app');
   else await walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, sleep, json, page, staff, playerContext, staffContext, sizes: SIZES, errors });
 
-  // A run waits when a frame takes over a quarter of a second, as if the player had looked away (AWAY_MS in
-  // run-client.ts). Every page still open draws its own scene, and on a machine with no graphics card the games
-  // below then stand still until the suite gives up. So whatever the walks above left open is put away first.
-  for (const context of browser.contexts()) for (const left of context.pages()) if (left !== page) await left.goto('about:blank');
+  await putAway();
 
   // ---- Last Bus: a visitor practises, and a student's runs are scored by the server (docs/LAST_BUS.md) ---------
   await walkBus({ browser, page, playerContext, WEB, sql, go, shots, check, text, until, sleep, json, errors, sizes: SIZES });

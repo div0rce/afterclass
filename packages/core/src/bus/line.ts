@@ -55,5 +55,13 @@ export const SHOP: ReadonlyArray<{ readonly id: Gear; readonly costs: readonly n
   { id: 'nerve', costs: [35, 90, 200, 360, 560] },
 ];
 
+/** What each upgrade is called and does, in the fewest words. */
+export const GEAR_WORDS: Readonly<Record<Gear, { readonly name: string; readonly does: string }>> = {
+  arms: { name: 'Arms', does: 'Shove harder' },
+  bag: { name: 'Bag', does: 'Hit more people' },
+  shoes: { name: 'Shoes', does: 'Walk faster' },
+  nerve: { name: 'Nerve', does: 'Lose it sooner' },
+};
+
 export const closesAt = (at: Stop): number => Math.round(at.closes * TPS);
 export const shutsAt = (at: Stop): number => Math.round(at.shuts * TPS);

@@ -158,6 +158,7 @@ await keeperChecks()
 buzzChecks()
 await inTurnChecks()
 inPlayChecks()
+glanceChecks()
 
 print(failed == 0 ? "all hold" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

@@ -16,7 +16,7 @@ import { drawBeta } from '../feed/mix.js';
  * Stored with every thought. Any change to what the brain would choose or how it scores takes a new
  * name, so two readings under one name always come from the same rules (held by a frozen-answers test).
  */
-export const BRAIN_POLICY = 'brain-1';
+export const BRAIN_POLICY = 'brain-2';
 /** The policy stored when a live brain picked at random, so the moves it does not favour keep being measured. */
 export const BRAIN_EXPLORE_POLICY = `${BRAIN_POLICY}+explore`;
 
@@ -54,10 +54,10 @@ export const BRAIN_GUESS = {
   days: 40,
   buyDays: 200,
   /** Chance of coming back tomorrow after each move. Close together: only counts should pull them apart. */
-  back: { territory: 0.44, play_quad: 0.42, sponsor_offer: 0.397, plus_offer: 0.397, store_offer: 0.397, none: 0.4 } satisfies Record<NextAction, number>,
+  back: { territory: 0.44, play_quad: 0.42, play_game: 0.41, sponsor_offer: 0.397, plus_offer: 0.397, store_offer: 0.397, none: 0.4 } satisfies Record<NextAction, number>,
   follow: 0.03,
   buy: 0.005,
-  cents: { territory: 0, play_quad: 0, sponsor_offer: 0, plus_offer: 499, store_offer: 299, none: 0 } satisfies Record<NextAction, number>,
+  cents: { territory: 0, play_quad: 0, play_game: 0, sponsor_offer: 0, plus_offer: 499, store_offer: 299, none: 0 } satisfies Record<NextAction, number>,
   /** Payments the guessed price counts as. */
   payments: 3,
   /** What a visit day brings in, and how many visit days that guess counts as. */
@@ -68,7 +68,7 @@ export const BRAIN_GUESS = {
   hereDays: 14,
 } as const;
 
-/** `play`: the player has something of their own to go to (territory or Quad). `quiet`: they do not. */
+/** `play`: the player has something of their own to go to on Quad. `quiet`: they do not, though another game may be open to them. */
 export type BrainSituation = 'play' | 'quiet';
 
 /** What a campus's closed player-days say about one move in one situation. A player-day counts once. */

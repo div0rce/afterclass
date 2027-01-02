@@ -168,8 +168,9 @@ export function nameOf(id: string, inApp: boolean): string | undefined {
   return inApp ? (game?.appName ?? game?.name) : game?.name;
 }
 
-/** The same name as it is written in a line of text: "Last Bus". */
-export const titleOf = (id: string, inApp: boolean): string => (nameOf(id, inApp) ?? id).toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+/** The same name as it is written in a line of text: "Last Bus", "Not on the List". */
+export const titleOf = (id: string, inApp: boolean): string =>
+  (nameOf(id, inApp) ?? id).toLowerCase().replace(/\S+/g, (word, at: number) => (at > 0 && /^(on|the|it|at|of)$/.test(word) ? word : /^[b-df-hj-np-tv-z]+$/.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)));
 
 /** Whether a campus plays a game: a registered game its list names, or any registered game when it lists none. */
 export function campusOffers(tenantId: string, gameId: string): boolean {

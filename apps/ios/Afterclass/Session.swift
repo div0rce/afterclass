@@ -131,6 +131,7 @@ final class Session: ObservableObject {
     /// Whose session it is, as soon as the cookies are known: before the answer that changed it is handed on.
     private func look() {
         guard let all = cookies.known else { return }
+        Glances.take(all)
         let now = all.first { $0.name == "ac_session" }?.value
         if looked && now == held { return }
         let first = !looked

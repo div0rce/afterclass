@@ -46,6 +46,8 @@ struct ReelHall: Decodable, Hashable {
 struct ReelFace: Decodable, Hashable {
     struct Way: Decodable, Hashable {
         let label, href: String
+        /// The key read aloud, when its words alone do not say what it opens.
+        var said: String?
     }
     struct Tag: Decodable, Hashable {
         let text: String

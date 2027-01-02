@@ -151,6 +151,12 @@ final class Router: ObservableObject {
         browser(tab).open(url)
     }
 
+    /// A widget was tapped (docs/IOS.md §6). Like a reminder, it does not pull the player out of a round.
+    func knock(_ url: URL) {
+        guard let door = Glance.door(url), InPlay.opens(inPlay: inPlay) else { return }
+        open(door)
+    }
+
     /// Another tab's front page or a Swift screen: true when it was opened here, so the page that asked stays put.
     private func take(_ url: URL, from asking: MainTab, over: Bool = false, on page: Browser? = nil) -> Bool {
         // A board stands on a game's own host, so it is asked about before the root's paths are.

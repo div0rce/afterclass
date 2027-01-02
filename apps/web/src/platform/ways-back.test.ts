@@ -2,6 +2,8 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { GAMES } from '@quad/config';
+import { arcadeHolds } from './rooms';
 import { parentOf, previousPath, stepsBack, wayBack, withCampus } from './ways-back';
 
 /** Every platform page path, as the app directory has it. */
@@ -37,6 +39,21 @@ describe('parentOf', () => {
 
   it('hangs a game off the arcade', () => {
     for (const game of ['/daily', '/bracket', '/blackout', '/hunt', '/rps', '/valentine', '/squirrels', '/ground', '/list', '/whats-on', '/deadline']) expect(parentOf(game)).toBe('/arcade');
+  });
+
+  it('hangs every game of the registry that has a page off the arcade, with its tab lit', () => {
+    // Pregame was left out when it was added: its way back led to You, and no tab was lit in it.
+    const paged = GAMES.flatMap((g) => (g.path ? [g.path] : []));
+    expect(paged.length).toBeGreaterThan(10);
+    for (const game of paged) {
+      expect(parentOf(game), game).toBe('/arcade');
+      expect(arcadeHolds(game), `${game} lights the Arcade tab`).toBe(true);
+    }
+  });
+
+  it('hangs a party room off the page that starts one', () => {
+    expect(parentOf('/party/ZZZZ')).toBe('/party');
+    expect(arcadeHolds('/party/ZZZZ')).toBe(true);
   });
 
   it('hangs one row off its list', () => {

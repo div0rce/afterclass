@@ -12,6 +12,9 @@
          <TestableReference skipped = "NO">
             <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "AC0000000000000000000114" BuildableName = "AfterclassMessagesTests.xctest" BlueprintName = "AfterclassMessagesTests" ReferencedContainer = "container:Afterclass.xcodeproj"></BuildableReference>
          </TestableReference>
+         <TestableReference skipped = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "AC0000000000000000000214" BuildableName = "AfterclassWidgetsTests.xctest" BlueprintName = "AfterclassWidgetsTests" ReferencedContainer = "container:Afterclass.xcodeproj"></BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
 </Scheme>

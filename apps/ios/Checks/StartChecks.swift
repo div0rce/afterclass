@@ -13,7 +13,7 @@ private struct Answers: Decodable {
     struct Place: Decodable { let onboarded, phone: Bool; let at: String?; let ageLine, named, phoneVerified, answered: Bool; let step: String }
     struct Opening: Decodable { let beat: Int; let place: String; let into: Int; let pieces: [String] }
     struct You: Decodable { let beat: Int; let sat, happy, party: FirstBook.Act }
-    struct Lit: Decodable { let light: String; let look: String?; let pose: Figure.Pose; let print: UInt32 }
+    struct Person: Decodable { let look: String?; let pose: Figure.Pose; let print: UInt32 }
 
     let names: [Named]
     let placeholders: [Shape]
@@ -25,7 +25,7 @@ private struct Answers: Decodable {
     let places: [Place]
     let opening: [Opening]
     let you: [You]
-    let lit: [Lit]
+    let people: [Person]
 }
 
 private struct Starters: Decodable { let starters: [String] }
@@ -111,14 +111,12 @@ func startChecks(_ art: CharacterArt) {
     check("the player sits as the site has them sit", site.you.count == 24 && site.you.allSatisfy {
         first.you($0.beat, happy: false, party: false) == $0.sat && first.you($0.beat, happy: true, party: false) == $0.happy && first.you($0.beat, happy: true, party: true) == $0.party
     })
-    let lamps = Dictionary(uniqueKeysWithValues: book.lights.map { ($0.key, Relief.Light(lit: Paint.hex($0.lit), body: Paint.hex($0.body), shade: Paint.hex($0.shade), rim: Paint.hex($0.rim))) })
-    let off = site.lit.filter { one in
+    let off = site.people.filter { one in
         let flat = one.look.map { Figure(look: $0, art: art)?.picture(.big, one.pose) } ?? book.nobody.first { $0.name == one.pose.rawValue }?.picture
-        guard let flat, let lamp = lamps[one.light] else { return true }
-        return sum(Relief(flat, lamp).picture) != one.print
+        return flat.map(sum) != one.print
     }
-    check("\(site.lit.count) people are lit as the site lights them", site.lit.count == 26 && off.isEmpty)
-    check("three friends on every beat, all of them drawable", book.friends.count == 3 && book.friends.allSatisfy { Figure(look: $0, art: art) != nil }
+    check("\(site.people.count) people are drawn flat, as the site draws them", site.people.count == 14 && off.isEmpty)
+    check("three friends on every beat, all of them drawable", book.friends.count == 3 && (book.friends + [book.fourth]).allSatisfy { Figure(look: $0, art: art) != nil }
         && (book.script + book.party).allSatisfy { $0.acts.count == 3 } && book.bench.count == 3 && book.cushions.count == 3)
     let everybody = (book.script + book.party).flatMap(\.acts) + (0 ..< 24).flatMap { [first.you($0, happy: false, party: false), first.you($0, happy: true, party: false), first.you($0, happy: true, party: true)] }
     check("nobody puts a hand up or gets up: they sit, or play on their phones", everybody.allSatisfy { $0.pose == .sit || $0.pose == .play } && everybody.contains { $0.pose == .play } && everybody.contains(where: \.ha))

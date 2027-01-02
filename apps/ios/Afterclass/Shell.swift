@@ -22,6 +22,9 @@ struct Shell: View {
         .onPreferenceChange(Daylight.self) { day = $0 }
         .preferredColorScheme(day ? .light : .dark)
         .background(Counted(views: views, router: router, session: router.session, awake: phase == .active))
+        // On the way out, while the app is still in front.
+        .onChange(of: phase) { before, _ in if before == .active { Glances.left(router.session) } }
+        .onOpenURL { router.knock($0) }
         .environmentObject(router)
         .environmentObject(router.session)
         #if DEBUG

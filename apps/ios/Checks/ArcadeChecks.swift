@@ -20,6 +20,12 @@ private struct Cases: Decodable {
         let go, note, foot: String?
         let spots, why, links: [String]
     }
+    struct Stage: Decodable {
+        let stage, hint, quad: Bool
+        let who: String
+        let card: Note?
+        let figure, says, off: String?
+    }
     struct Slot: Decodable {
         let line: SlotLine
         let tag, key: String
@@ -48,8 +54,11 @@ private struct Cases: Decodable {
     let now, play: Double
     let live: [Live]
     let notes: [Said]
+    /// Who stands on the stage, for every kind of visit.
+    let stage: [Stage]
     /// What is laid over the character's own face, by note.
     let faces: [String: [String: Int]]
+    let after: [NextGame]
     let slots: [Slot]
     let daily: [Daily]
     let countdowns: [Countdown]
@@ -72,7 +81,7 @@ func arcadeChecks() {
         if ours?.text == one.line?.text, ours?.label == one.line?.label, ours?.lit == one.line?.lit { return nil }
         return "\(one.zone): \(ours?.text ?? "nothing"), the site \(one.line?.text ?? "nothing")"
     }
-    hold("the character says what the site's does", cases.notes, atLeast: 18) { one in
+    hold("the character says what the site's does", cases.notes, atLeast: 24) { one in
         let note = one.card, places = note.places
         let same = note.said(quadOnTop: one.quadOnTop).whole == one.said && note.go == one.go
             && (note.isOffer ? Note.grown : nil) == one.note
@@ -82,10 +91,36 @@ func arcadeChecks() {
             && (places.isEmpty ? nil : note.pulse?.foot) == one.foot
         return same ? nil : "\(note.said(quadOnTop: one.quadOnTop).whole), the site \(one.said)"
     }
+    hold("somebody stands on the stage for every visit the site has somebody for, and says the same from the same place", cases.stage, atLeast: 216) { one in
+        guard let who = StageStand.Who(rawValue: one.who) else { return "nobody is \(one.who)" }
+        let ours = StageStand(stage: one.stage, who: who, hint: one.hint, card: one.card, quad: one.quad)
+        // What is said is the server's note itself, never another.
+        let same = ours.figure?.rawValue == one.figure && ours.says?.kind.rawValue == one.says && ours.off?.rawValue == one.off
+            && (ours.says == nil || ours.says == one.card)
+        if same { return nil }
+        let visit = "\(one.stage ? "a stage" : "no stage"), \(one.who)\(one.hint ? " with a hint" : ""), \(one.quad ? "Quad" : "no Quad"), \(one.card?.kind.rawValue ?? "no note")"
+        return "\(visit): \(ours.figure?.rawValue ?? "nobody") says \(ours.says?.kind.rawValue ?? "nothing") with \(ours.off?.rawValue ?? "nothing") off; the site \(one.figure ?? "nobody"), \(one.says ?? "nothing"), \(one.off ?? "nothing")"
+    }
+    check("and somebody is there on every stage", cases.stage.filter(\.stage).allSatisfy { $0.figure != nil } && cases.stage.filter { !$0.stage }.allSatisfy { $0.figure == nil })
+    // The stage's room for what is said, on an iPhone 17's stage and on a small phone's.
+    let quiet = StageFit(.board, tall: 350, top: 118, said: 0), idle = StageFit(.picture, tall: 350, top: 118, art: 134, said: 0)
+    check("a stage with nothing said on it is as tall as it always is, and its art stands on the panel", quiet.height == 350 && quiet.lift == 0 && idle == quiet)
+    let small = StageFit(.board, tall: 267, top: 76, said: 233)
+    check("Quad's board runs on behind what is said, and the stage grows only when that is taller than it",
+          StageFit(.board, tall: 350, top: 118, said: 153) == quiet && small.height == 309 && small.lift == 0)
+    let low = StageFit(.picture, tall: 350, top: 118, art: 100, said: 113)
+    check("a scene stands on what is said, in the room there is over it", low.lift == 121 && low.height == 350)
+    check("and the stage grows by what is missing, so nothing said covers it or pushes it under the bar's keys", [(350.0, 118.0, 134.0, 113.0), (267, 76, 120, 113), (267, 76, 200, 177), (350, 118, 256, 40)].allSatisfy { tall, top, art, said in
+        let fit = StageFit(.picture, tall: tall, top: top, art: art, said: said)
+        let over = fit.height - fit.lift - art
+        return fit.lift == said + StageFit.gap && fit.height > tall && over == top
+    })
     check("and says it with the same face", cases.faces.count == 2 && cases.faces.allSatisfy { kind, face in
         guard let kind = Note.Kind(rawValue: kind) else { return false }
         return Dictionary(uniqueKeysWithValues: Note(kind: kind).face.map { ("\($0.key)", $0.value) }) == face
     })
+    check("a next step in a game says where it is played", cases.notes.filter { $0.card.kind == .game }.allSatisfy { $0.card.href?.hasPrefix("/") == true && $0.card.game != nil })
+    check("the end of a round is offered what the site is", cases.after.count == 4 && cases.after.last?.next == nil && cases.after.dropLast().allSatisfy { $0.next?.href.hasPrefix("/") == true })
     hold("a slot's line is labeled as on the site", cases.slots, atLeast: 2) { $0.line.tag == $0.tag && $0.line.key == $0.key ? nil : $0.tag }
     hold("the Daily's key says what today holds", cases.daily, atLeast: 7) { one in
         DailyKey(status: one.status, refused: one.http) == DailyKey(text: one.text, key: one.key) ? nil : one.text

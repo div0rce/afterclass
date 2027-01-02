@@ -11,7 +11,7 @@
 // the facts it decides from and builds the card. Every card is something that exists now: a board the
 // player is on, a guild with a seat, news that happened. When nothing is left the mix says so.
 import type { FastifyPluginAsync } from 'fastify';
-import { cooldown, feed as rules, moments as momentRules, platform as contracts, quick } from '@quad/core';
+import { cooldown, feed as rules, moments as momentRules, platform as contracts, quick, turns as turnRules } from '@quad/core';
 import { campusOffers, currentGame } from '@quad/config';
 import { loadGames, withStatus } from '@quad/config/games';
 import type { FeedEventRow, FeedShowRow } from '@quad/db';
@@ -26,16 +26,17 @@ import { guildSummaries } from './guilds.js';
 import { feedArm } from './judge.js';
 import { quickPerDay } from './quick.js';
 import { rank } from './ranking.js';
-import { BOARDS } from './scores.js';
-import { fromApp } from './adults.js';
+import { describe, weekBoards, type Board } from './scores.js';
+import { fromApp, unknownTo } from './adults.js';
 import { asReel, reelContext } from './reel.js';
 import { campusZone } from './streaks.js';
+import { turnsFor, worthACard } from './turns.js';
 
 const DAY_MS = 86_400_000;
 /** The counter the Feb 15 read uses (docs/ANALYTICS.md §13.1): mix cards seen and done, per campus day. */
 export const MIX_METRIC = 'feed_mix';
-/** The board a board card reads: this week's pixels on Quad. */
-const BOARD_ID = 'quad.placed';
+/** How "show less" of one game is stored, beside the kinds. */
+const LESS_GAME = 'game:';
 /** Guilds considered for one crew card. */
 const CREW_POOL = 20;
 /** A settled split can be voted on from the mix for this many days. */
@@ -59,8 +60,8 @@ export async function sweepFeed(platform: Platform): Promise<void> {
   await platform.repo.feed.sweep(new Date(now.getTime() - rules.SHOWN_KEEP_DAYS * DAY_MS), now);
 }
 
-/** One thing a slot could show, with what is needed to build its card. */
-type Source =
+/** One thing a slot could show, with what is needed to build its card. `game`: the one it is about, when it is about one. */
+type Source = { readonly game?: string } & (
   | { kind: 'pixel'; item: string; known: false }
   | { kind: 'board'; item: string; known: boolean; card: Omit<rules.BoardMixCard, 'id' | 'slot'> }
   | { kind: 'earlier'; item: string; known: boolean; card: Omit<rules.EarlierMixCard, 'id' | 'slot'> }
@@ -70,7 +71,8 @@ type Source =
   | { kind: 'call'; item: string; known: false; card: Omit<rules.CallMixCard, 'id' | 'slot'> }
   | { kind: 'hint'; item: string; known: false; card: Omit<rules.HintMixCard, 'id' | 'slot'> }
   | { kind: 'room'; item: string; known: true; card: Omit<rules.RoomMixCard, 'id' | 'slot'> }
-  | { kind: 'moment'; item: string; known: boolean; card: Omit<rules.MomentMixCard, 'id' | 'slot'> };
+  | { kind: 'moment'; item: string; known: boolean; card: Omit<rules.MomentMixCard, 'id' | 'slot'> }
+  | { kind: 'game'; item: string; known: false; card: Omit<rules.GameMixCard, 'id' | 'slot'> });
 
 export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 'sources'>): FastifyPluginAsync {
   const { repo } = platform;
@@ -87,12 +89,25 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
     return lastPlacedAt === null || now.getTime() - lastPlacedAt.getTime() >= cooldown.COOLDOWN_MAX_MINUTES * 60_000;
   }
 
-  /** The reader's place on this week's board and the player next to them, when both may be named. */
-  async function boardMoment(tenantId: string, reader: rules.Reader, now: Date): Promise<Source | null> {
-    const board = BOARDS.find((b) => b.id === BOARD_ID);
-    const userId = reader.userId;
-    if (!board || userId === null) return null;
+  /**
+   * The reader's place on each game's board of the week (docs/FEED.md §7.16), the closest race first: the
+   * gap against the score it is a gap in, since a point of one game is not a point of another.
+   */
+  async function boardMoments(tenantId: string, reader: rules.Reader, now: Date, inApp: boolean): Promise<Source[]> {
+    if (reader.userId === null) return [];
+    const boards = weekBoards().filter((b) => campusOffers(tenantId, b.gameId?.() ?? ''));
+    const secret = await unknownTo(platform, boards.map((b) => b.gameId?.() ?? ''), { userId: reader.userId, inApp });
+    const found = await Promise.all(boards.filter((b) => !secret.has(b.gameId?.() ?? '')).map((b) => boardMoment(tenantId, reader, now, b, inApp)));
+    const near = (s: Extract<Source, { kind: 'board' }>): number => s.card.gap / Math.max(1, s.card.score);
+    return found.flatMap((s) => (s ? [s] : [])).sort((a, b) => near(a) - near(b) || (a.item < b.item ? -1 : 1));
+  }
+
+  /** The reader's place on one board of the week and the player next to them, when both may be named. */
+  async function boardMoment(tenantId: string, reader: rules.Reader, now: Date, board: Board, inApp: boolean): Promise<Extract<Source, { kind: 'board' }> | null> {
+    const userId = reader.userId as string;
     const all = await board.scores(platform, tenantId, 'week');
+    // Nobody reads who may be on a board they are not on themselves.
+    if (!all.some((r) => r.id === userId)) return null;
     const keys = await repo.scores.eligible(tenantId, board.id, all.map((r) => r.id));
     const ranked = rank(all.flatMap((r) => {
       const key = keys.get(r.id);
@@ -110,9 +125,25 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
     if (!row) return null;
     // By handle only, as every feed card is (ADR-0030): a display name can be a real name.
     return {
-      kind: 'board', item: `${board.id}:${weekStart(now, campusZone(tenantId)).toISOString().slice(0, 10)}`, known: reader.friends.has(other.id) || reader.crew.has(other.id),
-      card: { kind: 'board', board: { id: board.id, name: board.name, unit: board.unit }, rank: own.rank, score: own.score, gap: Math.abs(other.score - own.score), ahead: at === 0, other: toCard({ ...row, displayName: null }) },
+      kind: 'board', game: board.gameId?.() as string, item: `${board.id}:${weekStart(now, campusZone(tenantId)).toISOString().slice(0, 10)}`, known: reader.friends.has(other.id) || reader.crew.has(other.id),
+      card: { kind: 'board', board: { id: board.id, name: describe(board, inApp).name, unit: board.unit }, rank: own.rank, score: own.score, gap: Math.abs(other.score - own.score), ahead: at === 0, other: toCard({ ...row, displayName: null }) },
     };
+  }
+
+  /**
+   * The reader's own next step in each open game (docs/FEED.md §7.15), one card a game a day. A game whose
+   * card they passed over on several days lately rests, and so does one they asked to see less of; a player
+   * who is waited for in a camp is told all the same.
+   */
+  async function steps(tenantId: string, userId: string, day: string, now: Date, inApp: boolean, history: readonly FeedShowRow[], less: ReadonlySet<string>): Promise<Source[]> {
+    const own = history.filter((h) => h.kind === 'game' && h.game !== null);
+    return (await turnsFor(platform, { tenantId, userId, now, inApp }))
+      .filter((t) => worthACard(t) && (t.turn.kind === 'camp' || (!less.has(t.game)
+        && !turnRules.resting(own.filter((h) => h.game === t.game).map((h) => ({ day: h.day, shown: h.shownAt !== null, done: h.doneAt !== null })), day))))
+      .map(({ game, name, tagline, path, turn }): Source => {
+        const step = { game, name, tagline, path, turn };
+        return { kind: 'game', game, item: `${game}:${day}`, known: false, card: { kind: 'game', ...step, words: turnRules.wordsOf(step, campusZone(tenantId)) } };
+      });
   }
 
   /** News from before the catch-up's window, newest and nearest first, as cards. */
@@ -272,16 +303,19 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
       // What could be shown, read once. A kind's list is in the order its items would be shown.
       // Moments sent today as "someone you passed" stay that on a reload, and there is one such card a day.
       const passedItems = new Set(history.filter((h) => h.day === day && h.kind === 'moment' && h.item.endsWith(PASSED_MARK)).map((h) => h.item));
-      const [left, pixel, hands, board, old, seats, soon, splits, pairs, clues, rooms, campus, mine] = await Promise.all([
+      const less = new Set(muted.filter(rules.isMixKind));
+      const lessGames = new Set(muted.filter((m) => m.startsWith(LESS_GAME)).map((m) => m.slice(LESS_GAME.length)));
+      const inApp = fromApp(request);
+      const [left, pixel, hands, boards, old, seats, soon, splits, pairs, clues, rooms, campus, mine, gamesHere, gamesMine, mySteps] = await Promise.all([
         // What other players' finished games left to be played (docs/MOMENTS.md). A failed read costs the reader these cards, not the feed.
-        (moments?.sources({ tenantId, reader, now, minor: profile?.age === 'minor', inApp: fromApp(request), passedItems }) ?? Promise.resolve([])).catch((err: unknown) => {
+        (moments?.sources({ tenantId, reader, now, minor: profile?.age === 'minor', inApp, passedItems }) ?? Promise.resolve([])).catch((err: unknown) => {
           platform.warn('the feed was sent without moments', err);
           return [];
         }),
         pixelReady(tenantId, userId, now),
         // Hands the player may still lock today in a quick match. Zero when it is off.
         quickPerDay(platform) > 0 ? repo.quick.playedOn(userId, day).then((played) => quick.handsLeft(quickPerDay(platform), played)) : 0,
-        boardMoment(tenantId, reader, now),
+        boardMoments(tenantId, reader, now, inApp),
         earlier(tenantId, reader, prefs.seenAt, now),
         crews(tenantId, userId, now),
         upcoming(tenantId, now),
@@ -291,6 +325,12 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
         doors(tenantId, userId, day),
         repo.feed.campusCounts(tenantId, situation),
         repo.feed.myCounts(userId, situation, rules.LESS_SHOWINGS),
+        repo.feed.campusGames(tenantId),
+        repo.feed.myGames(userId, rules.LESS_SHOWINGS),
+        steps(tenantId, userId, day, now, inApp, history, lessGames).catch((err: unknown) => {
+          platform.warn('the feed was sent without the games’ own cards', err);
+          return [];
+        }),
       ]);
       // A crew with a seat and an event coming up take turns in the one kind they share.
       const open: Source[] = [];
@@ -300,11 +340,12 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
       const starter = !history.some((h) => h.day !== day) && now.getTime() - joined.getTime() < rules.SHOWN_KEEP_DAYS * DAY_MS;
       // Quad is what a new player is shown first, so the run's one moment is Quad's when the campus has one.
       const dealt = starter ? momentRules.leadWith(left, (m) => m.card.game, 'quad') : left;
-      const sources: Source[] = [...splits, ...pairs, ...dealt.map((m): Source => ({ kind: 'moment', ...m })), ...(board ? [board] : []), ...old, ...open, ...clues, ...rooms];
+      const sources: Source[] = [...splits, ...pairs, ...dealt.map((m): Source => ({ kind: 'moment', game: m.card.game, ...m })), ...mySteps, ...boards, ...old, ...open, ...clues, ...rooms];
       const byKey = new Map(sources.map((s) => [`${s.kind}:${s.item}`, s]));
 
       const counts = (m: ReadonlyMap<string, rules.Counts>): rules.KindCounts => Object.fromEntries([...m].filter(([k]) => rules.isMixKind(k)));
-      const less = new Set(muted.filter(rules.isMixKind));
+      const byGame = (rows: ReadonlyArray<{ kind: string; game: string; shown: number; done: number }>): rules.GameCounts => Object.fromEntries(rows.map(({ kind, game, shown, done }) => [rules.gameKey(kind, game), { shown, done }]));
+      const games = { campus: byGame(gamesHere), mine: byGame(gamesMine) };
 
       const build = (row: FeedShowRow): rules.MixCard | null => {
         const base = { id: row.id, slot: row.slot };
@@ -321,13 +362,17 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
         let row = today.get(slot);
         if (!row) {
           const candidates: rules.Candidate[] = [];
-          if (pixel) candidates.push({ kind: 'pixel', item: `${day}:${slot}` });
+          if (pixel) candidates.push({ kind: 'pixel', item: `${day}:${slot}`, game: 'quad' });
           // One quick match card for each hand left, the cards already waiting unseen counted in.
           const waiting = [...today.values()].filter((h) => h.kind === 'match' && h.shownAt === null).length;
-          if (hands - waiting > 0) candidates.push({ kind: 'match', item: `${day}:${slot}` });
-          for (const kind of ['said', 'call', 'moment', 'board', 'earlier', 'crew', 'hint', 'room'] as const) {
-            const first = sources.find((s) => s.kind === kind && !used.has(`${s.kind}:${s.item}`));
-            if (first) candidates.push({ kind, item: first.item, known: first.known });
+          if (hands - waiting > 0) candidates.push({ kind: 'match', item: `${day}:${slot}`, game: 'quick' });
+          // The first of each kind, and of a kind about games the first of each game.
+          const met = new Set<string>();
+          for (const s of sources) {
+            const one = `${s.kind}:${s.game ?? ''}`;
+            if (met.has(one) || used.has(`${s.kind}:${s.item}`)) continue;
+            met.add(one);
+            candidates.push({ kind: s.kind, item: s.item, known: s.known, ...(s.game === undefined ? {} : { game: s.game }) });
           }
           const placed = [...today.values()].filter((h) => h.slot < slot && rules.isMixKind(h.kind)).sort((a, b) => a.slot - b.slot);
           const missedToday: Partial<Record<rules.MixKind, number>> = {};
@@ -335,15 +380,15 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
           for (const h of placed) if (h.doneAt === null && (h.shownAt !== null || h.ms >= rules.FLICK_MS)) missedToday[h.kind as rules.MixKind] = (missedToday[h.kind as rules.MixKind] ?? 0) + 1;
           const pick = rules.pickSlot({
             slot, seed: rules.slotSeed(userId, day, slot), candidates,
-            before: placed.map((h) => ({ kind: h.kind as rules.MixKind, known: h.known })),
-            campus: counts(campus), mine: counts(mine), missedToday, less, arm, tailor: prefs.tailor, starter,
+            before: placed.map((h) => ({ kind: h.kind as rules.MixKind, known: h.known, game: h.game })),
+            campus: counts(campus), mine: counts(mine), missedToday, less, games, lessGames, arm, tailor: prefs.tailor, starter,
           });
           if (!pick) {
             next = null;
             break;
           }
           row = await repo.feed.serve({
-            tenantId, userId, day, slot, kind: pick.candidate.kind, item: pick.candidate.item, known: pick.candidate.known ?? false,
+            tenantId, userId, day, slot, kind: pick.candidate.kind, item: pick.candidate.item, game: pick.candidate.game ?? null, known: pick.candidate.known ?? false,
             random: pick.random, arm, situation, now,
           });
           today.set(slot, row);
@@ -382,7 +427,9 @@ export function makeFeedMixRoutes(platform: Platform, moments?: Pick<Moments, 's
         seen: onScreen >= rules.SHOWN_MS, done: done === true, less: less === true, counted,
       });
       if (!result) return fail(reply, request, 404, 'NOT_FOUND', 'No such card.');
-      if (result.less && rules.isMixKind(result.kind)) await repo.feed.mute(account.userId, result.kind, new Date(now.getTime() + rules.LESS_DAYS * DAY_MS));
+      // "Show less" on a game's own card is about that game; on any other card it is about the kind.
+      const turned = result.kind === 'game' && result.game !== null ? `${LESS_GAME}${result.game}` : rules.isMixKind(result.kind) ? result.kind : null;
+      if (result.less && turned !== null) await repo.feed.mute(account.userId, turned, new Date(now.getTime() + rules.LESS_DAYS * DAY_MS));
       if (counted) {
         const day = contracts.localDay(now, campusZone(account.tenantId));
         const count = (key: string): Promise<unknown> => repo.growth.count(day, account.tenantId, MIX_METRIC, key).catch((err: unknown) => platform.warn('a feed counter failed', err));

@@ -248,7 +248,7 @@ struct Note: Decodable, Equatable {
         let card: Note?
     }
     enum Kind: String, Decodable {
-        case play = "play_quad", territory, sponsor = "sponsor_offer", plus = "plus_offer", store = "store_offer"
+        case play = "play_quad", game = "play_game", territory, sponsor = "sponsor_offer", plus = "plus_offer", store = "store_offer"
     }
     /// A place on the canvas where some of theirs were painted over.
     struct Place: Decodable, Equatable, Identifiable {
@@ -275,8 +275,10 @@ struct Note: Decodable, Equatable {
     }
     /// A line with its weight in the middle.
     struct Said: Equatable {
+        /// Whose line it is, small above it: a game's name.
+        var above = ""
         var before = "", strong = "", after = ""
-        var whole: String { before + strong + after }
+        var whole: String { (above.isEmpty ? "" : above + " ") + before + strong + after }
     }
 
     let kind: Kind
@@ -284,6 +286,8 @@ struct Note: Decodable, Equatable {
     var pulse: Pulse?
     /// A sponsor's line.
     var id, sponsor, text, href: String?
+    /// The player's next step in a game: which, what it is called and the line. `href` is where it is played.
+    var game, name, line: String?
 
     /// The places to go to, when there are some.
     var places: [Place] { kind == .territory ? pulse?.regions ?? [] : [] }
@@ -293,6 +297,7 @@ struct Note: Decodable, Equatable {
     func said(quadOnTop: Bool) -> Said {
         switch kind {
         case .play: Said(before: quadOnTop ? "No pixel today?" : "No Quad today?")
+        case .game: Said(above: name ?? "", before: line ?? "")
         case .territory: Said(before: "We lost ", strong: cells == 1 ? "a pixel." : "\(Words.some(cells ?? 0, "pixel")).")
         case .plus: Said(strong: "Afterclass+", after: " is open.")
         case .store: Said(strong: "The store", after: " is open.")
@@ -304,6 +309,7 @@ struct Note: Decodable, Equatable {
     var go: String? {
         switch kind {
         case .play: "Place"
+        case .game: "Play"
         case .territory: places.isEmpty ? "Fix it" : nil
         case .plus, .store: "See it"
         case .sponsor: nil
@@ -326,6 +332,82 @@ struct Note: Decodable, Equatable {
     static func taken(_ n: Int) -> ArraySlice<Int> { [2, 1, 5, 4, 8, 0, 7, 3, 6].prefix(max(0, min(n, 8))) }
     /// Colors other players paint in. Which color is whose is not known, so none stands for anyone.
     static let rivals: [UInt32] = [0x2450A4, 0xFFD635, 0x00A368, 0x51E9F4, 0x811E9F, 0xFFA800]
+}
+
+/// Who stands on the arcade's stage and what they say there: the site's `stand()` (apps/web/src/platform/on-stage.ts,
+/// ADR-0066). The server still picks the note; this only says where it is shown. Somebody is there always.
+struct StageStand: Equatable {
+    /// Who is playing, as far as the page knows: signed in, signed out, or not heard yet. Named as the site names them.
+    enum Who: String { case player = "in", visitor = "out", loading }
+    /// The player's own character, the grey stand-in of a visitor, or the place kept while a returning player's
+    /// account is read, so nobody is shown a stranger first.
+    enum Figure: String { case you, nobody, wait }
+    /// What stands off the stage: a sponsor's ticket, the places of Quad Pulse (each a key of its own), or the
+    /// whole band where no game is on a stage to say it from.
+    enum Off: String { case ticket, places, band }
+
+    /// Nil: no stage.
+    var figure: Figure?
+    /// The note the character says from the stage. Nil: they idle.
+    var says: Note?
+    var off: Off?
+
+    /// `stage`: a game is on the stage this week. `hint`: somebody has played on this phone, so a player is likely
+    /// on their way in. `card`: the server's note for this visit. `quad`: Quad can be played, so a note about it
+    /// has somewhere to go.
+    init(stage: Bool, who: Who, hint: Bool = false, card: Note?, quad: Bool) {
+        // Only a player who is known has a note.
+        let heard = who == .player ? card : nil
+        let note = heard.flatMap { ($0.kind == .play || $0.kind == .territory) && !quad ? nil : $0 }
+        guard stage else {
+            off = note.map { $0.kind == .sponsor ? .ticket : .band }
+            return
+        }
+        figure = who == .player ? .you : who == .visitor || !hint ? .nobody : .wait
+        guard let note else { return }
+        // Someone else's words are never the character's: a sponsor keeps its labeled ticket.
+        if note.kind == .sponsor {
+            off = .ticket
+            return
+        }
+        says = note
+        off = note.places.isEmpty ? nil : .places
+    }
+}
+
+/// How tall the arcade's stage stands and where its art does, for what is said on it (ADR-0066). Quad's board
+/// runs on behind whoever stands there and whatever they say. A drawn scene, or a cover propped up, is never
+/// talked over: it stands on what is said, and the stage is as tall as it takes to keep it under the bar's keys.
+struct StageFit: Equatable {
+    /// Quad's board, which fills the stage, or a picture that stands on it whole.
+    enum Art { case board, picture }
+    /// Between a picture's foot and what is said under it.
+    static let gap = 8.0
+
+    let height: Double
+    /// How far a picture's foot stands off the panel.
+    let lift: Double
+
+    /// `tall`: the stage with nothing said. `top`: where the bar's keys end. `art`: how tall the picture stands.
+    /// `said`: how much of the stage's foot what is said takes, and none when nothing is.
+    init(_ kind: Art, tall: Double, top: Double, art: Double = 0, said: Double) {
+        let said = max(0, said)
+        switch kind {
+        case .board:
+            lift = 0
+            height = max(tall, said > 0 ? top + said : 0)
+        case .picture:
+            lift = said > 0 ? said + Self.gap : 0
+            // Idle, it stands on the panel as it always has, whatever is over it.
+            height = max(tall, said > 0 ? top + art + lift : 0)
+        }
+    }
+}
+
+/// GET /api/v1/next/game: what to play after a round of something else. None when nothing else is open.
+struct NextGame: Decodable {
+    struct Offer: Decodable, Equatable { let game, name, line, key, href: String }
+    let next: Offer?
 }
 
 /// Whether the slot is asked for now. The server counts one view for each request and a sponsor is told that

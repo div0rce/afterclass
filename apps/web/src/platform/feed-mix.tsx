@@ -6,7 +6,7 @@
 // is nothing left the scroll says so and stops: it never repeats a card to look endless.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
-import { feed as words, moments, type feed, type platform } from '@quad/core';
+import { feed as words, moments, turns, type feed, type platform } from '@quad/core';
 import { api } from './api';
 import { BoardScene, DoorScene, DropScene, EventScene, PixelScene, QuietScene } from './feed-art';
 import { eventPage, eventWhen, readerZone } from './feed-stored';
@@ -17,6 +17,7 @@ import { useMatch } from './feed-match';
 import { momentHref, momentRoom, useMoment } from './feed-moment';
 import { AdvanceLine, ReelSwitches, useAdvance, useReelRun } from './feed-run';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
+import { gameCover, roomOf } from './game-cover';
 import { Sprite } from './pixels';
 import { Sponsored } from './feed-sponsor';
 import type { RoomKey } from './rooms';
@@ -296,6 +297,19 @@ export function mixCard(card: feed.MixCard, { quadUrl, saidLine, renderNews, onL
       </Slot>
     );
   }
+  if (card.kind === 'game') {
+    // The player's own next step in a game, on that game's cover. The server wrote the words (`turns.wordsOf`).
+    const cover = gameCover(card.game, card.name);
+    return (
+      <Slot key={card.id} card={card} room={momentRoom(card.game)} scene={cover ? <span className="fd-cover">{cover.art}</span> : <QuietScene />} onLess={onLess} tag={tag} {...(cover ? { style: roomOf(cover) } : {})}>
+        <h2 className="fd-line">{card.words.line}</h2>
+        {card.words.sub ? <p className="fd-sub">{card.words.sub}</p> : null}
+        <Link className="fd-key" href={card.words.href} aria-label={turns.keySaid(card.words, card.name)} data-done>
+          {card.words.key}
+        </Link>
+      </Slot>
+    );
+  }
   if (card.kind === 'board') {
     return (
       <Slot key={card.id} card={card} room="scores" word={`#${n(card.rank)}`} scene={<BoardScene other={card.other} ahead={card.ahead} />} people={[card.other]} onLess={onLess} tag={tag}>
@@ -303,7 +317,7 @@ export function mixCard(card: feed.MixCard, { quadUrl, saidLine, renderNews, onL
         <p className="fd-sub">
           #{n(card.rank)} on {card.board.name}
         </p>
-        <Link className="fd-key" href="/scores" data-done>
+        <Link className="fd-key" href={words.boardHref(card.board)} data-done>
           See the board
         </Link>
       </Slot>

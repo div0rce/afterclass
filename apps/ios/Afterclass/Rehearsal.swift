@@ -17,6 +17,12 @@
 //   … -rehearse-open /room -rehearse-room pieces
 // While a screen is open this way the app writes to Documents/bar.txt twice a second whether its tab bar is up and whether it
 // takes a round to be on: "bar", "bare" or "bare in play". The picture walk holds a game's door and a round to those words.
+// The arcade's stage with a note of the caller's own choosing on it, in the shape the server answers in, and no note for `null`:
+//   … -rehearse-open /arcade -rehearse-note '{"decisionId":"","card":{"kind":"play_quad"}}'
+// The arcade writes who stands on its stage and what they say to Documents/stand.txt ("you play_quad on quad"), and each
+// picture of the stage is held to those words.
+// `-rehearse-glance YES` draws the room's pictures for the widgets, shows them, and says in Documents/glance.txt what the
+// app and its widgets share.
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -42,6 +48,8 @@ enum Rehearsal {
         return all.indices.contains(at) ? Array(all[at...].prefix(2)) : nil
     }
     static var plays: Bool { UserDefaults.standard.bool(forKey: "rehearse-play") }
+    /// The room as the widgets have it (`GlanceStage`).
+    static var glance: Bool { UserDefaults.standard.bool(forKey: "rehearse-glance") }
     static var deal: DealScreen.Mode? { UserDefaults.standard.string(forKey: "rehearse-deal").flatMap { DealScreen.Mode(rawValue: $0) } }
     static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
     private static var then: String? { UserDefaults.standard.string(forKey: "rehearse-then") }
@@ -63,6 +71,25 @@ enum Rehearsal {
         else { fatalError("-rehearse-world: cannot read the hall and the sky") }
         return shot
     }()
+    /// What the server would answer a player who asks what is next, for the arcade's stage. Read off the launch line as it
+    /// was typed, like the world's sky, and for the same reason: an answer that cannot be read stops the app, so the picture
+    /// is not quietly of another note.
+    static let note: Note.Answer? = {
+        let words = ProcessInfo.processInfo.arguments
+        guard let at = words.firstIndex(of: "-rehearse-note") else { return nil }
+        guard words.indices.contains(at + 1), let answer = try? JSONDecoder().decode(Note.Answer.self, from: Data(words[at + 1].utf8))
+        else { fatalError("-rehearse-note: cannot read the note") }
+        return answer
+    }()
+    /// Who stands on the arcade's stage, what they say there and what stands off it, in a file of the app's own: "you idle on
+    /// quad", "you play_game on bracket", "you territory on quad, places off it", "no stage, band off it". No picture can be
+    /// held to a character who is or is not in it, so the app says it (`StageStand`).
+    @MainActor
+    static func stood(_ stand: StageStand, on cover: String?) {
+        let who = stand.figure.map { "\($0.rawValue) \(stand.says?.kind.rawValue ?? "idle") on \(cover ?? "a stage with no game yet")" } ?? "no stage"
+        let words = who + (stand.off.map { ", \($0.rawValue) off it" } ?? "")
+        try? words.write(to: URL.documentsDirectory.appending(path: "stand.txt"), atomically: true, encoding: .utf8)
+    }
     private static var session: String? { UserDefaults.standard.string(forKey: "rehearse-session") }
 
     @MainActor
@@ -138,7 +165,7 @@ struct Rehearsed<App: View>: View {
 
     var body: some View {
         if ready {
-            if let shot = Rehearsal.world { WorldStage(shot: shot) } else { app() }
+            if let shot = Rehearsal.world { WorldStage(shot: shot) } else if Rehearsal.glance { GlanceStage() } else { app() }
         } else {
             Look.night.ignoresSafeArea().task { await Rehearsal.signIn(); ready = true }
         }
