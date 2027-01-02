@@ -15,6 +15,7 @@ import { deal, drawHall, exam, holdClock } from '../e2e-exam.mjs';
 import { withGames } from '../e2e-games-file.mjs';
 import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
+import { freshPaint } from './drawn.mjs';
 import { PARTY } from './party.mjs';
 import { PHONES } from './phones.mjs';
 import { PREGAME } from './pregame.mjs';
@@ -139,6 +140,7 @@ const EXAM = [
     await page.clock.runFor(1000); // a word on its way up is gone
     await page.clock.resume();
     await settle(page);
+    await freshPaint(page);
     await shoot(name);
   },
 }));
