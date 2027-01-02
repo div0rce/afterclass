@@ -4,6 +4,7 @@
 // What swings when comes from the run's seed, so the walk plays the same run beside the page: it knows the
 // seed, steps the game's own rules here with the page's clock (which it moves by hand), and does on the page
 // what it does here. Whatever the page then says must be what the rules say.
+import { nextGameOnly } from './e2e-next-game.mjs';
 import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 import { dealtEarlier } from './e2e-dealt-earlier.mjs';
@@ -233,6 +234,8 @@ export async function walkSandwich(t) {
     check('the server counts the same layers from what the keyboard did', home.best === score && (await text(page.locator('.fat-score'))).startsWith(`${score}to`), `${home.best} for ${score}`);
     check('and says where it stands today', /^\d+(st|nd|rd|th) of \d+ today$/.test(await text(page.locator('.fat-place'))), await text(page.locator('.fat-place')));
     check('beating the cook is the server’s to say, and moves the ladder up one', home.rung === (sw.beaten(run.state) ? 1 : 0), `rung ${home.rung}, ${run.state.sides.map(sw.count)}`);
+    const links = await nextGameOnly(page.locator('.fat-over'), 'sandwich');
+    check('the result offers another game, and no key leads to a shop', links === '', links);
     await page.getByRole('button', { name: 'Done' }).click();
     await page.locator('.fat-board').waitFor();
     check("the lobby has today's best, and the cooks beaten", (await text(page.locator('.fat-board li[data-you] strong'))) === String(score) && (await text(page.locator('.fat-month p'))).startsWith(`${home.rung} of ${sw.COOKS.length}`), await text(page.locator('.fat-month')));

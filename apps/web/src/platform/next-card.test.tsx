@@ -3,6 +3,7 @@ import { character } from '@quad/core';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { COVERS } from './covers';
 import { ago, askFor, followsLink, jumpHref, NextCardView } from './next-card';
 
 const QUAD = 'https://quad.afterclass.lol';
@@ -13,7 +14,7 @@ type Props = ComponentProps<typeof NextCardView>;
 /** The card as a page draws it, for a player with a character of their own. */
 const draw = (card: Props['card'], more: Partial<Props> = {}): string => renderToStaticMarkup(<NextCardView card={card} quadUrl={QUAD} look={LOOK} now={NOW} {...more} />);
 /** What a player reads on it. */
-const words = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ').replace(/ ([.?])/g, '$1').trim();
+const words = (html: string): string => html.replace(/(<span class="ac-whatnext-cover"[^>]*>)<svg.*?<\/svg>/gs, '$1').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ').replace(/ ([.?])/g, '$1').trim();
 /** How many squares of the picture are somebody else's color. */
 const taken = (html: string): number => (/<svg class="ac-whatnext-patch".*?<\/svg>/s.exec(html)?.[0].match(/<rect x=/g) ?? []).length;
 
@@ -35,6 +36,18 @@ describe('the what-next card', () => {
     expect(faces).toHaveLength(2);
     expect(faces[0]).not.toBe(faces[1]?.replace(' ac-whatnext-glad', ''));
     expect(draw({ kind: 'play_quad' }, { look: OTHER })).not.toBe(draw({ kind: 'play_quad' }));
+  });
+
+  it("gives any game's next step its own cover and key, with no Quad to link to", () => {
+    const card = { kind: 'play_game', game: 'bus', name: 'Last Bus', line: '12 coins to Shoes.', sub: 'Walk faster.', key: 'Play Last Bus', href: '/bus' } as const;
+    const html = draw(card, { quadUrl: null });
+    expect(words(html)).toBe('Last Bus 12 coins to Shoes. Play');
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain('<a class="ac-whatnext-band" href="/bus">');
+    expect(html).toMatch(/class="ac-whatnext-cover" aria-hidden="true"><svg/);
+    expect(html).toContain(`--note:${COVERS['bus']?.color}`);
+    // A game this page has no drawing for is still a card that works.
+    expect(words(draw({ ...card, game: 'tomorrow' }, { quadUrl: null }))).toBe('Last Bus 12 coins to Shoes. Play');
   });
 
   it('names Quad when another game is on the stage under it', () => {

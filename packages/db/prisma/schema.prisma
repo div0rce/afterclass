@@ -51,6 +51,7 @@ model Tenant {
   feedNotes  FeedNote[]
   feedShows  FeedShow[]
   feedCounts FeedCount[]
+  feedGameCounts     FeedGameCount[]
   quickPlays   QuickPlay[]
   sittings     Sitting[]
   moneyEvents  MoneyEvent[]
@@ -1061,7 +1062,7 @@ model Decision {
   userId     String    @map("user_id")
   surface    String // home
   policy     String
-  action     String // territory | play_quad | sponsor_offer | plus_offer | store_offer | none
+  action     String // territory | play_quad | play_game | sponsor_offer | plus_offer | store_offer | none
   candidates Json
   thought    Json? // the brain's view of the same options (ADR-0045); null: not asked
   createdAt  DateTime  @map("created_at")
@@ -2633,6 +2634,8 @@ model FeedShow {
   slot      Int
   kind      String
   item      String
+  // The game the card is about, by its id in the registry. Null: none.
+  game      String?
   known     Boolean   @default(false)
   random    Boolean   @default(false)
   arm       String
@@ -2667,7 +2670,21 @@ model FeedCount {
   @@map("feed_counts")
 }
 
-// "Show less" of one kind of card, until a date.
+// The same for one game on one kind of card, over every situation: what the feed learns each game from.
+model FeedGameCount {
+  tenantId String @map("tenant_id")
+  kind     String
+  game     String
+  shown    Int    @default(0)
+  done     Int    @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, kind, game])
+  @@map("feed_game_counts")
+}
+
+// "Show less" of one kind of card, or of one game (`game:<id>`), until a date.
 model FeedMute {
   userId String   @map("user_id")
   kind   String

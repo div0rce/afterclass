@@ -36,6 +36,17 @@ export const GEAR = [
   { id: 'poker', costs: [40, 120] },
 ] as const;
 export type GearId = (typeof GEAR)[number]['id'];
+/** What each upgrade is called and does. */
+export const GEAR_WORDS: Readonly<Record<GearId, { readonly name: string; readonly does: string }>> = {
+  year: { name: 'Next year', does: 'A harder room that pays more' },
+  lens: { name: 'Better camera', does: 'Films an answer faster' },
+  cover: { name: 'Good friends', does: 'Tap one to block the view' },
+  cough: { name: 'Fake cough', does: 'Everybody looks the wrong way' },
+  poker: { name: 'Poker face', does: 'A straight face is easier to keep' },
+};
+export const YEAR_NAMES: readonly string[] = ['Freshman', 'Sophomore', 'Junior', 'Senior'];
+/** What the next level of something is called. Each year has its own name. */
+export const gearName = (id: string, kit: Kit): string => (id === 'year' ? `${YEAR_NAMES[Math.min(3, (kit['year'] ?? 0) + 1)]} year` : GEAR_WORDS[id as GearId].name);
 export type Bag = Readonly<Record<GearId, number>>;
 
 export const YEARS = ['freshman', 'sophomore', 'junior', 'senior'] as const;

@@ -1,0 +1,7 @@
+# Every page has a way in (the overhaul's reachability walk, asked for Jan 1). Two screens change for it.
+# The staff desk gains a door, "Quad reports": a moderator had no way in to Quad's report queue.
+/admin
+# Pregame and a party room hang from the arcade now, as every other game does: the Arcade tab is lit
+# there and the back key leads to the arcade, then to Pregame, instead of to You.
+/party
+/party/*

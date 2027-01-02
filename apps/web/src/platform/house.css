@@ -539,6 +539,13 @@ button.hs-try:hover:enabled .hs-front {
   cursor: default;
 }
 
+/* A short phone has room for the party and the keys, and for nothing under them. */
+@media (max-height: 620px) {
+  .hs-next {
+    display: none;
+  }
+}
+
 @media (min-width: 900px) {
   .hs-stage {
     height: max(560px, calc(100svh - 152px));

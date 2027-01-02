@@ -1,6 +1,7 @@
-/* apps/web — the arcade's own layout (docs/FRONTEND.md §9b): this week's game on its stage with the
-   game slot's line under it, today's game in its band, then one shelf of covers. The pieces themselves
-   (the hero, the daily band, a cover) are platform.css's; this sheet only places them. Prefix: ar-. */
+/* apps/web — the arcade's own layout (docs/FRONTEND.md §4, the arcade row, and §9i): this week's game on
+   its stage with the game slot's line under it, today's game in its band, then one shelf of covers. The
+   pieces themselves (the hero, the daily band, a cover) are platform.css's, and the character on the
+   stage is on-stage.css's; this sheet only places them. Prefix: ar-. */
 
 .ar-page {
   max-width: var(--w);
@@ -50,8 +51,19 @@
   font-weight: 800;
 }
 
+/* Quad Pulse's places (next-card.tsx) stand by the stage in one of two spots: under the game, in its
+   column, or on a laptop in a row of their own across the page. Both are in the page; one is shown. */
+.ar-page > .ac-whatnext--list {
+  display: none;
+}
+
+.ar-lead > .ac-whatnext--list {
+  margin: 14px 0 0;
+}
+
 /* A phone: the stage, its card, the line under it and today's game all show before any scrolling, with
-   the tab bar on screen and (signed in) the "what next" card above. */
+   the tab bar on screen. What the character says is said on the stage, so nothing stands over it but a
+   sponsor's ticket. */
 @media (max-width: 620px) {
   /* One line, edge to edge: the words are 12.6 times as wide as their type is tall. */
   .ar-page > .ac-motto {
@@ -65,27 +77,35 @@
     min-height: clamp(360px, 100svh - 382px, var(--scene-fits));
   }
 
-  .ar-page:has(.ac-whatnext) .ac-hero {
+  .ar-page:has(> .ac-whatnext--slot) .ac-hero {
     min-height: clamp(330px, 100svh - 488px, var(--scene-fits));
+  }
+
+  /* Beside the character (on-stage.css) a scene is their column narrower, 80px on a phone, and so half
+     of that shorter. Quad's mural is behind them and gives nothing up. */
+  .ar-page .ac-hero[data-host]:not([data-art='mural']) {
+    --scene-fits: calc(50vw + 174px);
   }
 }
 
-/* The card comes after the page does and opens its own room (next-card.css): the stage gives its share
-   over the same moment. */
+/* A ticket over the stage comes after the page does and opens its own room (next-card.css): the stage
+   gives its share over the same moment. */
 @media (max-width: 620px) and (prefers-reduced-motion: no-preference) {
   .ar-page .ac-hero {
     transition: min-height 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 
-/* Leave the play button above the tabs on short phones, even with a suggestion above it. */
+/* Leave the play button above the tabs on short phones: with a ticket over the stage, or with the
+   character saying something on it, the scene gives up height first. */
 @media (max-width: 620px) and (max-height: 700px) {
-  .ar-page:has(.ac-whatnext) .ac-hero {
+  .ar-page:has(> .ac-whatnext--slot) .ac-hero {
     min-height: 300px;
   }
 
-  .ar-page:has(.ac-whatnext) .ac-hero-art {
-    flex-basis: 72px;
+  .ar-page:has(> .ac-whatnext--slot) .ac-hero-art,
+  .ar-page .ac-hero:has(.os-note) .ac-hero-art {
+    min-height: 72px;
   }
 }
 
@@ -131,11 +151,21 @@
     margin: 0;
   }
 
-  /* The "what next" card stands over the stage, in its column. The stage gives it the room, so the
-     covers beside them never move when the card arrives. */
+  /* What stands off the stage (a sponsor's ticket, or the whole band in a week with no game on a stage)
+     stands over it, in its column. The stage gives it the room, so the covers beside them never move
+     when it arrives. */
   .ar-page > .ac-whatnext {
     grid-area: next;
     margin: calc(var(--w) * 0.018) 0 0;
+  }
+
+  /* Here Quad Pulse's places are the row across the page, and the ones under the game are put away. */
+  .ar-page > .ac-whatnext--list {
+    display: grid;
+  }
+
+  .ar-lead > .ac-whatnext--list {
+    display: none;
   }
 
   .ar-lead {
@@ -147,15 +177,22 @@
     margin-top: 14px;
   }
 
-  /* With the card over it the stage's scene gives up height first, down to a strip, before the page
+  /* With something over it the stage's scene gives up height first, down to a strip, before the page
      grows past one view. */
   .ar-page > .ac-whatnext + .ar-lead .ac-hero-art {
-    flex-basis: calc(var(--w) * 0.045);
+    min-height: calc(var(--w) * 0.045);
   }
 
-  /* Quad Pulse lists up to three places, which the stage's column cannot hold: it takes a row of its
-     own across the page, its sentence beside its places, and the games start under it. With it the
-     page is taller than one view by about that row. */
+  /* So it does for what the character says on it. A game's sentence is as long as its game makes it, and
+     a machine with wider letters sets it a line longer: the scene gives that height too, and the two rows
+     of covers beside the stage stay where they are. (Quad's mural is behind the card and gives nothing.) */
+  .ar-page .ac-hero:has(.os-note) .ac-hero-art {
+    min-height: calc(var(--w) * 0.045);
+  }
+
+  /* Quad Pulse lists up to three places, which the stage's column cannot hold: they take a row of their
+     own across the page, and the games start under it, the character saying the sentence from the
+     stage. With it the page is taller than one view by about that row. */
   .ar-page:has(> .ac-whatnext--pulse) {
     grid-template-areas:
       'motto daily'
@@ -176,21 +213,25 @@
   }
 
   .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero-art {
-    flex-basis: calc(var(--w) * 0.12);
+    min-height: calc(var(--w) * 0.12);
   }
 
   /* Quad's mural has no scene to keep whole, so it does run down to that line, and the card stands
-     near its top, where the key is still on the first screen. */
+     near its top, right under the character, where the key is still on the first screen. */
   .ar-page > .ac-whatnext--pulse + .ar-lead:has(> .ac-hero[data-art='mural']) {
     align-self: stretch;
   }
 
   .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero[data-art='mural'] {
     flex: 1;
+    grid-template-rows: [art-start] auto [art-end note-start] auto [note-end card-start] auto [card-end];
+    align-content: start;
   }
 
-  .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero[data-art='mural'] .ac-hero-card {
-    margin-top: calc(var(--w) * 0.024);
+  /* Packed that close, what the character says would touch the line in the mural's corner that names a
+     real war (pixel-timelapse.tsx): they stand a little lower under it. */
+  .ar-page > .ac-whatnext--pulse + .ar-lead .ac-hero[data-art='mural']:has(.pixel-war-note) .os-you {
+    margin-top: 10px;
   }
 
   /* The stage takes the height the two rows of covers give it. */
@@ -205,7 +246,7 @@
 
   /* Beside eight covers the stage is nearly square: the scene gives height before the card does. */
   .ar-page .ac-hero-art {
-    flex-basis: calc(var(--w) * 0.09);
+    min-height: calc(var(--w) * 0.09);
   }
 
   .ar-page .ac-hero-card {

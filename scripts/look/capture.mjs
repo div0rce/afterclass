@@ -22,7 +22,7 @@ import { howTosSeen } from '../how-tos.mjs';
 import { addresses, countsFirst, pages, partsFor, pictureName, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
 import { differ, samePicture } from './compare.mjs';
-import { UNDRAWN, paintsWhole, steadyShot } from './drawn.mjs';
+import { CAMERA, UNDRAWN, paintsWhole, steadyShot } from './drawn.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
@@ -174,7 +174,7 @@ const kind = (bytes) => (bytes.subarray(0, 8).toString('hex') === '89504e470d0a1
 const started = Date.now();
 const pg = createRequire(new URL('../../packages/db/package.json', import.meta.url))('pg');
 const db = new pg.Client({ connectionString: DATABASE_URL, options: '-c TimeZone=UTC' });
-const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {});
+const browser = await chromium.launch({ args: CAMERA, ...(process.env.E2E_CHANNEL ? { channel: process.env.E2E_CHANNEL } : {}) });
 await db.connect();
 const pictures = await differ(browser);
 await holdsStill(browser); // the camera first: a fault of its own would look like a changed design

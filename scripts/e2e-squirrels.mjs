@@ -2,6 +2,7 @@
 // practice round that teaches it, a visitor's match by keyboard, a rematch, a student's match for a rank and
 // for none, and two students meeting, with what the server kept of each.
 /* global window */
+import { nextGameOnly } from './e2e-next-game.mjs';
 import { cornerKey, howTosSeen } from './how-tos.mjs';
 
 export async function walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, sleep, json, page, staff, playerContext, staffContext, sizes, errors }) {
@@ -203,20 +204,37 @@ export async function walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots,
   const [kept] = await sql('SELECT computer_skill, winner_seat FROM duel_matches WHERE seat_b IS NOT NULL ORDER BY finished_at DESC LIMIT 1');
   check('the match is kept as one between two students, with no computer level in it', kept !== undefined && kept.computer_skill === null && kept.winner_seat !== null, JSON.stringify(kept));
 
-  // The same match on a second device, with other cards picked there.
+  // The same match on a second device, with other cards picked there. Drawing a lawn in software can hold a slow
+  // machine's page still for ten seconds, and a page that says nothing for that long has left its match
+  // (duel.AWAY_MS). So the student who is done here stops drawing one, and a match that was over before the
+  // second device could show its cards is played again: what is asked is about a match that is on.
+  await staff.goto('about:blank');
   const sends = (p) => p.locator('.sq-send').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')).join(' | '));
   await page.getByRole('button', { name: 'Done' }).click();
-  await versus(page);
-  await page.locator('.sq-clock').waitFor();
-  const four = await sends(page);
-  const device = await browser.newContext({ viewport: sizes.phone, storageState: await playerContext.storageState() });
-  await howTosSeen(device);
-  await device.addInitScript(() => window.localStorage.setItem('ac.squirrels.deck', JSON.stringify(['gang', 'hoodie', 'mustard', 'digger', 'bagel', 'beagle'])));
-  const there = await device.newPage();
-  there.on('pageerror', (e) => errors.push(`squirrels second device: ${e.message}`));
-  await go(there, `${WEB}/squirrels`);
-  await there.locator('.sq-clock').waitFor();
-  check('a match opened on another device has the hand it is played with', four !== '' && (await sends(there)) === four, await sends(there));
+  let device;
+  let there;
+  let four = '';
+  let moved = '';
+  for (let match = 1; match <= 3 && moved === ''; match += 1) {
+    if (match > 1) {
+      console.log(`     the match was over before the second device showed it: match ${match}`);
+      await device.close();
+      await go(page, `${WEB}/squirrels`);
+    }
+    await versus(page);
+    await page.locator('.sq-send').first().waitFor();
+    four = await sends(page);
+    device = await browser.newContext({ viewport: sizes.phone, storageState: await playerContext.storageState() });
+    await howTosSeen(device);
+    await device.addInitScript(() => window.localStorage.setItem('ac.squirrels.deck', JSON.stringify(['gang', 'hoodie', 'mustard', 'digger', 'bagel', 'beagle'])));
+    there = await device.newPage();
+    there.on('pageerror', (e) => errors.push(`squirrels second device: ${e.message}`));
+    await go(there, `${WEB}/squirrels`);
+    // The cards of a match, or the lobby's Play key ready to be pressed: then there is no match to show.
+    await there.locator('.sq-send, .sq-lobby .sq-play:enabled').first().waitFor();
+    moved = await sends(there);
+  }
+  check('a match opened on another device has the hand it is played with', four !== '' && moved === four, moved);
   await page.getByRole('button', { name: 'Play here' }).waitFor();
   check('and the first device shows nothing of it', (await page.locator('.sq-clock').count()) === 0);
   // The lobby cannot be read as the match ends: the result is still shown.
@@ -254,6 +272,8 @@ export async function walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots,
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.locator('.sq-verdict').waitFor();
     check('a result offers the same player again first, and one thing to go for', (await buttons(page)) === 'Rematch, New match, Done' && (await page.locator('.sq-goal, .sq-gained').count()) === 1, `${await buttons(page)}: ${await text(page.locator('.sq-over'))}`);
+    const links = await nextGameOnly(page.locator('.sq-over'), 'squirrels');
+    check('and another game under them, and nothing to buy', links === '', links);
     await shots(page, 'squirrels-rematch');
     await page.getByRole('button', { name: 'Rematch' }).click();
     check('asking waits for the other player', (await text(page.locator('.sq-over .sq-play'))) === 'Waiting for them' && heard.at(-1) === 'rematch', heard.join(' '));

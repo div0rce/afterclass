@@ -45,6 +45,14 @@ export type Phase = 'play' | 'email' | 'reply' | 'sent' | 'missed' | 'over';
  */
 export const TROUBLES = ['cat', 'dark', 'fan', 'tabs', 'phone'] as const;
 export type Trouble = (typeof TROUBLES)[number];
+/** What is wrong, in a few words that stand after "Tonight:". */
+export const NIGHT_WORDS: Readonly<Record<Trouble, string>> = {
+  cat: 'the cat is on the keys',
+  dark: 'the power keeps going out',
+  fan: 'the fan is on high',
+  tabs: 'the tabs won’t sit still',
+  phone: 'your mom keeps calling',
+};
 export const troubleOf = (seed: number): Trouble => TROUBLES[seed % TROUBLES.length] as Trouble;
 
 /** The cat lies on two keys by two, and moves when it is touched or when it has had enough. */

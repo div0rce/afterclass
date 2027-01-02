@@ -13,6 +13,7 @@ import { withGames } from '../e2e-games-file.mjs';
 import { PEOPLE, seed } from '../look/seed.mjs';
 import { panelFaults } from './panel.mjs';
 import { hung, onceMoreIfHung } from './hung.mjs';
+import { stages } from './stages.mjs';
 
 const { PHONES, APP, CA, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const [PHONE, SMALL, LARGE] = PHONES.split(' ');
@@ -374,6 +375,35 @@ for (const [name, ...args] of [
     await says('NULL');
   }
 }
+// Somebody stands on the arcade's stage always, and says the server's note from it (ADR-0066, docs/IOS.md §1j). The note is the
+// camera's own here, in the shape the server answers in (`-rehearse-note`), so every kind is seen whatever the player's story is
+// by now. No picture can be held to who is in it, so the app says who stands on its stage, what they say and what stands off it
+// (`Rehearsal.stood`), and each picture is held to those words. Another game on the stage, or none, is the games file's for the
+// one picture. The pictures are listed in stages.mjs, where the site's test reads them too.
+/** The arcade's stage with this note on it, on that phone, once the app says of itself what `words` say. */
+async function stage(phone, name, card, words, games) {
+  const take = () => part(name, () => onceMoreIfHung(async () => {
+    stop(phone);
+    const note = path.join(simctl('get_app_container', phone, BUNDLE, 'data').trim(), 'Documents', 'stand.txt');
+    const said = () => (existsSync(note) ? readFileSync(note, 'utf8').trim() : 'nothing');
+    // The app that was up is stopped before the last picture's word is put away, or it would write it again.
+    rmSync(note, { force: true });
+    simctl('launch', phone, BUNDLE, '-rehearse-session', session, '-rehearse-open', '/arcade', '-rehearse-note', JSON.stringify({ decisionId: '', card }));
+    await sleep(SCREEN);
+    for (const end = Date.now() + 45000; said() !== words && Date.now() < end;) await sleep(500);
+    if (said() !== words) bad.push(`${name}: the app says "${said()}" of its stage, and there it is "${words}"`);
+    // What is said is out, and the stage has made its room.
+    await sleep(2000);
+    const file = path.join(OUT, `${name}.png`);
+    simctl('io', phone, 'screenshot', file);
+    console.log(`${name} -> ${path.basename(file)} (${statSync(file).size} bytes), the app says "${said()}" of its stage`);
+    inLog(file, 1400);
+    if (gone(phone)) bad.push(`${name}: the app is gone`);
+  }, () => console.log(`${name}: the simulator hung, so it is taken once more`)));
+  if (!games) return take();
+  if (!(await withGames(games, take))) bad.push(`${name}: the site reads no copy of the games file`);
+}
+for (const { name, card, words, games } of stages()) await stage(PHONE, name, card, words, games);
 // Every kind of card the feed can show, from the cards the site's own test writes for the app's checks.
 if (fronts.includes('/feed')) {
   const file = fileURLToPath(new URL('../../apps/ios/Checks/reel.json', import.meta.url));
@@ -434,6 +464,9 @@ for (const [size, phone] of Object.entries({ small: SMALL, large: LARGE })) {
     await shoot(phone, `swift-passing-many-${size}`, SCREEN, {}, '-rehearse-open', '/passing');
     // The room's art is worked out the first time it is opened on a phone, which a slow Mac takes a while over.
     for (const [i, name] of ['room-pieces', 'room-hold', 'room-friend'].entries()) await room(name, phone, i === 0 ? 20000 : SCREEN, `-${size}`);
+    // The stage is two fifths of the glass, so what is said takes another share of it on every size of phone: a long line
+    // over Quad's board, and under another game's scene.
+    for (const { name, card, words, games } of stages().filter((one) => one.sizes)) await stage(phone, `${name}-${size}`, card, words, games);
     // First run's scene stands behind a panel, so what shows of it is another part on every size of phone.
     for (const [i, step] of ['welcome', 'name', 'year'].entries()) await shoot(phone, `swift-start-${step}-${size}`, i === 0 ? 20000 : SCREEN, {}, '-rehearse-open', '/start', '-rehearse-part', step);
   });

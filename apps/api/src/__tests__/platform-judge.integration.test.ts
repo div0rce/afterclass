@@ -64,7 +64,7 @@ async function half(arm: platform.BrainArm, ids: string[], payers: number, cents
   const versions = [await policyId('next-baseline')];
   await prisma.decision.createMany({ data: ids.map((userId) => ({
     tenantId: TENANT_ID, userId, surface: 'home', policy: 'baseline-1', policyVersions: versions, action: 'none', candidates: [], createdAt: on(0, HOUR),
-    thought: { policy: 'brain-1', action: 'none', situation: 'quiet', explored: false, choices: 3, moves: [], arm, live: true },
+    thought: { policy: 'brain-2', action: 'none', situation: 'quiet', explored: false, choices: 3, moves: [], arm, live: true },
   })) });
   await prisma.moneyEvent.createMany({ data: ids.slice(0, payers).map((userId) => ({ id: `me_${userId}`, source: 'plus', kind: 'paid', ref: `r_${userId}`, amountCents: cents, currency: 'usd', at: on(1), tenantId: TENANT_ID, userId, decisionAction: null, postedAt: on(1) })) });
   await visit(ids, visits, 30);
@@ -481,7 +481,7 @@ describe('the staff read', () => {
     const [a, b] = await crowd(2) as [string, string];
     const think = (userId: string, when: Date) => prisma.decision.create({ data: {
       tenantId: TENANT_ID, userId, surface: 'home', policy: 'baseline-1', policyVersions: versions, action: 'plus_offer', candidates: [], createdAt: when,
-      thought: { policy: 'brain-1', action: 'none', situation: 'quiet', explored: false, choices: 3, arm: 'rules', live: false, moves: [{ action: 'plus_offer', back: 0.8, paid: 0.05 }, { action: 'none', back: 0.1, paid: 0 }] },
+      thought: { policy: 'brain-2', action: 'none', situation: 'quiet', explored: false, choices: 3, arm: 'rules', live: false, moves: [{ action: 'plus_offer', back: 0.8, paid: 0.05 }, { action: 'none', back: 0.1, paid: 0 }] },
     } });
     await think(a, on(0));
     await think(b, on(0));
