@@ -166,6 +166,8 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   const shoved = useRef(false);
   /** The quit question is up: the run stands still under it, whatever the tab does. */
   const asking = useRef(false);
+  /** The keys that are down. Their release is not heard while the quit question is up. */
+  const keys = useRef(new Set<string>());
 
   const gear: runs.Gear = mine ?? home.data?.gear ?? NEW;
   useEffect(() => {
@@ -399,6 +401,18 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
     const r = soloRef.current?.state?.rage;
     return r?.move === 'scream' && !r.done;
   };
+  /** The quit question came up or went. Whatever was held is let go first: its release goes to the question, not to the run. */
+  function ask(open: boolean): void {
+    asking.current = open;
+    if (open) {
+      if (screaming()) soloRef.current?.act([2]);
+      keys.current.clear();
+      pull.current = null;
+      aim.current = null;
+      wanted.current = null;
+    }
+    soloRef.current?.hold(open || document.hidden);
+  }
   function down(e: ReactPointerEvent<HTMLCanvasElement>): void {
     if (!playing() || pull.current) return;
     e.preventDefault();
@@ -452,7 +466,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   }, []);
 
   useEffect(() => {
-    const held = new Set<string>();
+    const held = keys.current;
     const name = (e: KeyboardEvent): string => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
     const onDown = (e: KeyboardEvent): void => {
       if (soloRef.current?.phase !== 'playing' || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -628,12 +642,9 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
                 </p>
                 <QuitKey
                   className="lb-quit"
-                  cost={d?.practice ? 'Practice. It counts nowhere.' : 'This run is not scored.'}
+                  cost={d?.practice ? 'Practice. It counts nowhere.' : line ? 'You lose the coins from this run.' : 'This run is not scored.'}
                   onQuit={() => soloRef.current?.leave()}
-                  onAsk={(open) => {
-                    asking.current = open;
-                    soloRef.current?.hold(open || document.hidden);
-                  }}
+                  onAsk={ask}
                 />
               </>
             ) : null}

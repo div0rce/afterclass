@@ -33,6 +33,13 @@ export async function walkBus({ browser, page, playerContext, WEB, sql, go, shot
     await shots(visitor, 'last-bus-run');
     await visitor.getByRole('button', { name: 'Quit' }).click();
     check('quitting asks first, and says a practice run counts nowhere', (await text(visitor.locator('dialog[data-quit-ask] p'))) === 'Practice. It counts nowhere.');
+    const clock = () => text(visitor.locator('.lb-clock'));
+    const stood = await clock();
+    await sleep(1500);
+    check('the run stands still under the question', (await clock()) === stood, `${stood} ${await clock()}`);
+    await visitor.locator('dialog[data-quit-ask] [data-quit-no]').click();
+    check('and goes on after Keep playing', (await until(clock, (t) => t !== stood, 5000)) !== stood);
+    await visitor.getByRole('button', { name: 'Quit' }).click();
     await visitor.locator('dialog[data-quit-ask] [data-quit-yes]').click();
     check('quitting is the lobby again, and a visitor sent the server nothing', (await visitor.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false)) && asked.length === 0, asked.join(' '));
     await visitorContext.close();
@@ -70,6 +77,9 @@ export async function walkBus({ browser, page, playerContext, WEB, sql, go, shot
     await shots(page, 'last-bus-scream');
     await page.keyboard.up('Space');
     check('a held breath says when to let go', breath === 'go', `${breath}`);
+    await page.getByRole('button', { name: 'Quit' }).click();
+    check('the way out is there in the middle of a scream, and says what it costs', (await text(page.locator('dialog[data-quit-ask] p'))) === 'You lose the coins from this run.');
+    await page.locator('dialog[data-quit-ask] [data-quit-no]').click();
     await until(rage, (r) => r === null, 8000);
     check('and then the crowd is back, from above', (await rage()) === null);
     check('walking away from the doors ends the run', await push(page, 'ArrowDown', over, 60000));
