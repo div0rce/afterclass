@@ -146,6 +146,29 @@ describe('solo runs', () => {
     expect((await home(ana)).body.best).toBeGreaterThanOrEqual(best);
   });
 
+  it('keep the day’s run on the day it was dealt, though it ends after midnight', async () => {
+    world.clock.now = Date.parse('2026-11-05T04:59:00Z'); // a minute before midnight in New Jersey
+    const body = await dealt(ana);
+    world.clock.now += 120_000;
+    const { log } = bus.botRun(body.seed, 14);
+    const { body: done } = await send(ana, body.id, log);
+    expect(done).toMatchObject({ place: 1, of: 1 });
+    expect((await prisma.soloRun.findUniqueOrThrow({ where: { id: body.id } })).day).toBe('2026-11-04');
+    expect((await home(ana)).body).toMatchObject({ today: null, top: [], best: done.score });
+    // And a run of the new day is not in the old day's places.
+    const ben = await signIn(world, 'ben');
+    expect((await play(ben, 24)).done).toMatchObject({ place: 1, of: 1 });
+  });
+
+  it('leave a score made by older rules on the all-time board alone', async () => {
+    const { id, score } = await play(ana);
+    await prisma.soloRun.update({ where: { id }, data: { version: bus.RULES.version - 1 } });
+    const board = async (period: string) => (await call<platform.ScoresResponse>(world, ana, 'GET', `/api/v1/scores?board=bus.best&period=${period}`)).body.rows.map((r) => r.score);
+    expect((await home(ana)).body).toMatchObject({ today: null, top: [] });
+    expect(await board('week')).toEqual([]);
+    expect(await board('all')).toEqual([score]);
+  });
+
   it('leave a score for the next player to beat, decided by the next run they play', async () => {
     const hers = await play(ana, 40);
     const cat = await signIn(world, 'cat');
