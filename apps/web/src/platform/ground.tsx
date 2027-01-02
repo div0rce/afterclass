@@ -8,11 +8,15 @@
 // The evening is played here tick by tick with the same rules the server replays it by. Keyboard: the
 // arrows or WASD walk, and every key on the page is a button.
 import './ground.css';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import Link from 'next/link';
 import { character, ground as g } from '@quad/core';
 import { api, remember, useApi, type ApiResult } from './api';
 import { feel, play, useCalm } from './feed-juice';
+import { Coach } from './first-play';
+import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
+import { LESSON, aimOf } from './ground-lesson';
+import { lightGone, move, partOf, passTime, practiceView, startPractice, type Practice } from './ground-practice';
 import type { Painter, Scene } from './ground-scene';
 import {
   PLACE_LINES, PLACE_NAMES, askLine, deedOf, endingLine, morningLine, mostOf, needLine, nextLine, optionWords, shortLine, shortName, skyLine, some, truthLine, visitorWords, whoOf, whomOf, wolvesLine, wordLine,
@@ -48,6 +52,12 @@ interface Evening {
   over: boolean;
 }
 
+/** A practice day and whoever is teaching it. */
+interface Lesson {
+  readonly day: Practice;
+  readonly coach: Coach<Practice>;
+}
+
 /** What the page draws for itself, once the art has loaded. */
 interface Pictures {
   readonly goods: Readonly<Record<g.Good, string>>;
@@ -61,6 +71,13 @@ const KEYS: Readonly<Record<string, readonly [number, number]>> = {
 function begun(spec: g.ClearingSpec, day: number, idle: boolean): Evening {
   const run = g.begin();
   return { day, clearing: g.layOut(spec), run, turns: [], idle, startedAt: performance.now(), from: { x: run.x, y: run.y }, heading: g.STILL, over: false };
+}
+
+/** Set off that way, and say whether it is a way at all. */
+function headed(e: { heading: number; readonly over?: boolean }, heading: number): boolean {
+  if (e.over) return false;
+  e.heading = heading;
+  return heading !== g.STILL;
 }
 
 /** A store and how much of it there is. */
@@ -81,10 +98,15 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
   const home = useApi<g.View>(open && player ? PATH : null);
   const [mine, setMine] = useState<g.View | null>(null);
   // Whichever was sent later: an act's answer, or the page's own asking.
-  const view = mine && (!home.data || mine.now >= home.data.now) ? mine : (home.data ?? null);
+  const sent = mine && (!home.data || mine.now >= home.data.now) ? mine : (home.data ?? null);
+  // A practice day is played on this page alone, over whatever the server last said.
+  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const view = lesson ? practiceView(lesson.day) : sent;
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState('');
-  const [away, setAway] = useState(false);
+  const [gone, setAway] = useState(false);
+  const away = lesson ? lesson.day.evening !== null : gone;
   const [near, setNear] = useState(true);
   const [moved, setMoved] = useState(false);
   const [drawn, setDrawn] = useState(true);
@@ -96,6 +118,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
   const { report, dialog: reporting } = useReport();
   const { ask: confirm, dialog: asking } = useConfirm();
 
+  const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
@@ -105,6 +128,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
   const carryRef = useRef<HTMLElement>(null);
   const stickRef = useRef<HTMLSpanElement>(null);
   const evening = useRef<Evening | null>(null);
+  const lessonRef = useRef<Lesson | null>(null);
   const thumb = useRef<{ readonly id: number; readonly x: number; readonly y: number } | null>(null);
   const held = useRef(new Set<string>());
   const painter = useRef<Painter | null>(null);
@@ -139,6 +163,12 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
 
   /** One act, and the view it leaves. A page that was behind asks where it really is. */
   const act = useCallback(async (what: string, input: Record<string, unknown> = {}): Promise<boolean> => {
+    const teach = lessonRef.current;
+    if (teach) {
+      move(teach.day, what, input);
+      redraw();
+      return true;
+    }
     if (flying.current) return false;
     flying.current = true;
     setBusy(true);
@@ -154,9 +184,30 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
     return ok;
   }, [take]);
 
+  // ---- The first play --------------------------------------------------------------------------------------
+
+  const first = useFirstPlay(LESSON, at === 'start' && !me);
+  useEffect(() => {
+    lessonRef.current = lesson;
+  }, [lesson]);
+  const teach = (): void => {
+    setWrong('');
+    setMoved(false);
+    setLesson({ day: startPractice(), coach: new Coach(LESSON, redraw) });
+  };
+  /** Out of the practice day, and into a real one when that is what was pressed for. */
+  const unteach = (go: boolean): void => {
+    first.seen();
+    lessonRef.current = null;
+    setLesson(null);
+    setMoved(false);
+    setWish(null);
+    if (go) void act('find');
+  };
+
   // ---- Asking again while somebody else has the next move ----------------------------------------------
 
-  const waiting = at === 'looking' || (at === 'camp' && !out);
+  const waiting = !lesson && (at === 'looking' || (at === 'camp' && !out));
   const eager = at === 'looking' || step === 'done';
   useEffect(() => {
     if (!waiting) return undefined;
@@ -243,15 +294,13 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
     };
   }, [at]);
 
-  const steer = (dx: number, dy: number): void => {
-    const e = evening.current;
-    if (!e || e.over) return;
-    e.heading = g.headingTo(Math.round(dx), Math.round(dy));
-    if (e.heading !== g.STILL) setMoved(true);
-  };
+  const steer = useCallback((dx: number, dy: number): void => {
+    const e = lessonRef.current?.day.evening ?? evening.current;
+    if (e && headed(e, g.headingTo(Math.round(dx), Math.round(dy)))) setMoved(true);
+  }, []);
 
   function down(e: ReactPointerEvent<HTMLCanvasElement>): void {
-    if (!evening.current || thumb.current) return;
+    if (!(lessonRef.current?.day.evening ?? evening.current) || thumb.current) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     thumb.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -288,10 +337,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
     const keys = held.current;
     const turn = (): void => {
       const [dx, dy] = [...keys].reduce<[number, number]>(([x, y], k) => [x + (KEYS[k]?.[0] ?? 0), y + (KEYS[k]?.[1] ?? 0)], [0, 0]);
-      const e = evening.current;
-      if (!e || e.over) return;
-      e.heading = g.headingTo(dx, dy);
-      if (e.heading !== g.STILL) setMoved(true);
+      steer(dx, dy);
     };
     const name = (e: KeyboardEvent): string => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
     const press = (e: KeyboardEvent): void => {
@@ -316,14 +362,14 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
       window.removeEventListener('keyup', lift);
       window.removeEventListener('blur', drop);
     };
-  }, [walking]);
+  }, [walking, steer]);
 
   // On a phone a drag in from the screen's edge goes back a page. Not from the clearing.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const hold = (e: TouchEvent): void => {
-      if (evening.current) e.preventDefault();
+      if (lessonRef.current?.day.evening ?? evening.current) e.preventDefault();
     };
     canvas.addEventListener('touchstart', hold, { passive: false });
     return () => canvas.removeEventListener('touchstart', hold);
@@ -351,10 +397,18 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
     if (!canvas) return undefined;
     let gone = false;
     let raf = 0;
+    let last = 0;
     const reduced = calm || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let wasNear = true;
     // The camp keeps its place while the dock under it grows and shrinks from step to step.
     let room = { w: 0, h: 0, under: 0 };
+    const carry = ({ carrying, safe }: g.Run): void => {
+      const text = `${safe.wood + carrying.wood}|${safe.food + carrying.food}`;
+      if (!carryRef.current || carryRef.current.dataset['has'] === text) return;
+      carryRef.current.dataset['has'] = text;
+      const [wood, food] = carryRef.current.querySelectorAll('b');
+      if (wood && food) [wood.textContent, food.textContent] = text.split('|') as [string, string];
+    };
     const frame = (): void => {
       raf = requestAnimationFrame(frame);
       const p = painter.current;
@@ -366,7 +420,35 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
       const [top, bottom, right] = [topRef.current?.offsetHeight ?? 0, aside ? 0 : (dock?.offsetHeight ?? 0), aside ? dock.offsetWidth : 0];
       // The look check waits for it (scripts/look/drawn.mjs).
       canvas.dataset['drawn'] = '';
-      const e = evening.current;
+      const taught = lessonRef.current;
+      const passed = Math.min(100, now - last);
+      last = now;
+      if (taught) {
+        const { day, coach } = taught;
+        const carried = day.evening?.run.taken.length;
+        if (!coach.holding) passTime(day, passed);
+        if (day.evening && day.evening.run.taken.length !== carried) feel('tap');
+        if (carried !== undefined && !day.evening) {
+          feel('right');
+          redraw();
+        }
+        coach.see(day, now);
+      }
+      const e = taught ? null : evening.current;
+      const drill = taught?.day.evening;
+      if (taught && drill) {
+        const { day } = taught;
+        p.frame({ view: 'field', me: scene.current.me, clearing: drill.clearing, run: drill.run, from: drill.from, part: partOf(day), deep: lightGone(drill.run) }, now, { top, bottom, right });
+        barRef.current?.style.setProperty('--gr-part', String(1 - lightGone(drill.run)));
+        carry(drill.run);
+        const aim = aimOf(day);
+        const at = aim && p.spot(aim);
+        if (at && (!day.mark || Math.hypot(at.x - day.mark.x, at.y - day.mark.y) > 4)) {
+          day.mark = at;
+          redraw();
+        }
+        return;
+      }
       if (!e) {
         const { clientWidth: w, clientHeight: h } = canvas;
         if (room.w !== w || room.h !== h) room = { w, h, under: 0 };
@@ -410,15 +492,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
       const gone = e.run.tick / dark;
       p.frame({ view: 'field', me: scene.current.me, clearing: e.clearing, run: e.run, from: e.from, part: e.over ? 1 : Math.min(1, Math.max(0, due - e.run.tick)), deep: e.idle ? 0.35 : gone, ...(e.idle || !scene.current.sky ? {} : { sky: scene.current.sky }) }, now, { top, bottom, right });
       barRef.current?.style.setProperty('--gr-part', String(1 - gone));
-      if (carryRef.current) {
-        const { carrying, safe } = e.run;
-        const text = `${safe.wood + carrying.wood}|${safe.food + carrying.food}`;
-        if (carryRef.current.dataset['has'] !== text) {
-          carryRef.current.dataset['has'] = text;
-          const [wood, food] = carryRef.current.querySelectorAll('b');
-          if (wood && food) [wood.textContent, food.textContent] = text.split('|') as [string, string];
-        }
-      }
+      carry(e.run);
       if (e.idle && e.run.tick >= dark) evening.current = begun({ seed: Math.floor(Math.random() * 2 ** 31), par: g.parOf(1), woodIn100: 60 }, 0, true);
       else if (!e.over && e.run.tick >= dark) comeBack.current();
     };
@@ -451,7 +525,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
   const status = at === 'looking' ? 'Looking for somebody to camp with.' : out && !out.idle ? 'Gather, and be back before dark. The arrow keys walk.' : said;
 
   const special = camp && me ? skyLine(camp, me) : null;
-  const goal = camp && me ? nextLine(me.day, view?.best ?? 0) : null;
+  const goal = camp && me && !lesson ? nextLine(me.day, view?.best ?? 0) : null;
   const opens = me ? g.opensOn(me.day) : null;
   const visitor = camp && !camp.dealt ? camp.visitor : null;
 
@@ -473,12 +547,12 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
   };
 
   return (
-    <div className="gr" style={roomStyle('ground')} {...(live ? { 'data-live': '' } : {})} {...(out ? { 'data-out': '' } : {})} data-step={at === 'camp' ? (step ?? '') : at}>
+    <div className="gr" style={roomStyle('ground')} {...(live ? { 'data-live': '' } : {})} {...(out ? { 'data-out': '' } : {})} {...(lesson && camp && !out ? { 'data-lesson': lesson.day.slept ? 'morning' : 'day' } : {})} data-step={at === 'camp' ? (step ?? '') : at}>
       <title>Common Ground · Afterclass</title>
       <p className="ac-sr" role="status">
         {status}
       </p>
-      <div className="gr-stage">
+      <div className="gr-stage" ref={stageRef}>
         <canvas className="gr-canvas" ref={canvasRef} onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={up} aria-hidden="true" />
         <span className="gr-stick" ref={stickRef} aria-hidden="true">
           <i />
@@ -491,6 +565,8 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
             <p>Promise first. Find out after.</p>
           </div>
         ) : null}
+        {at === 'start' ? <ReplayKey title="How to play" onReplay={teach} /> : null}
+        {lesson ? <CoachMark coach={lesson.coach} state={{ ...lesson.day }} stage={stageRef} onPlay={() => unteach(true)} onSkip={() => unteach(first.due)} /> : null}
 
         {live ? (
           <div className="gr-top" ref={topRef}>
@@ -562,7 +638,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
                     <Count good="food" n={0} icons={icons} />
                   </span>
                 )}
-                {out.idle ? (
+                {lesson ? null : out.idle ? (
                   <p className="gr-say">
                     Looking for somebody.
                     <small>{moved ? 'Nobody in eight seconds and the computer joins you.' : 'Drag to walk.'}</small>
@@ -570,7 +646,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
                 ) : (
                   <p className="gr-hint">{scare === 'up' ? "It's awake. Run to the fire" : scare === 'caught' ? 'The bear has what you carried' : !moved ? (where !== 'woods' ? PLACE_LINES[where] : 'Drag to walk') : near ? 'Safe by the fire' : 'Back before dark, or drop half'}</p>
                 )}
-                {out.idle ? (
+                {lesson ? null : out.idle ? (
                   <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={() => void act('rest')}>
                     Cancel
                   </button>
@@ -628,7 +704,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
                     ) : null}
                     {/* Somebody who set out and lost the page goes back to where they were going. */}
                     <div className="gr-places">
-                      {camp.places.map(({ place, most }, i) =>
+                      {(lesson ? [] : camp.places).map(({ place, most }, i) =>
                         camp.went !== null && camp.went !== i ? null : (
                           <button key={place} type="button" className="gr-place" data-place={place} disabled={busy} onClick={() => void gather(i)}>
                             <span className="gr-view">
@@ -809,7 +885,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
                 {me ? `Day ${me.day}. ${me.wood} wood, ${me.food} food.` : 'Two strangers, one camp.'}
                 {view && view.best > 0 ? <small>Your best is {view.best} {view.best === 1 ? 'day' : 'days'}.</small> : null}
               </p>
-              <button type="button" className="ac-btn gr-key" disabled={busy || at === 'wait'} onClick={() => void act('find')}>
+              <button type="button" className="ac-btn gr-key" disabled={busy || at === 'wait'} onClick={() => (first.due ? teach() : void act('find'))}>
                 {me ? 'Carry on' : 'Play'}
               </button>
             </>

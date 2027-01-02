@@ -56,6 +56,11 @@ export const EVENINGS = [
   ['the woods in fog', { seed: 7, par: 6, woodIn100: 60 }, 'fog'],
 ];
 
+const stopped = (page) => page.evaluate(() => {
+  const still = globalThis.performance.now();
+  globalThis.performance.now = () => still;
+});
+
 export const GROUND = [
   {
     path: '/ground',
@@ -71,6 +76,20 @@ export const GROUND = [
         await settle(page);
         await shoot(name);
       }
+      // The practice day, stopped on its first step.
+      now = { at: 'start', best: 0 };
+      await page.reload();
+      await page.locator('.gr-lobby .gr-key').waitFor({ timeout: 10000 });
+      const how = page.getByRole('button', { name: 'How to play' });
+      if (await how.count()) {
+        await settle(page);
+        await shoot('before a first game');
+        await stopped(page);
+        await how.click();
+        await page.locator('.fp[data-at]').waitFor();
+        await settle(page);
+        await shoot('the practice day, its first step');
+      }
       // The clock is stopped on the first step out, so the fish and the daylight are where they were last time.
       await page.route('**/api/v1/ground/gather', (route) => route.fulfill({ json: { clearing, day: 6 } }));
       let clearing;
@@ -81,10 +100,7 @@ export const GROUND = [
         await page.locator('.gr-turn').waitFor({ timeout: 10000 });
         if ((await page.locator('.gr-place').count()) === 0) return; // a commit from before there were places
         await settle(page);
-        await page.evaluate(() => {
-          const still = globalThis.performance.now();
-          globalThis.performance.now = () => still;
-        });
+        await stopped(page);
         await page.locator('.gr-place').click();
         await page.locator('.gr-sun').waitFor();
         await settle(page);

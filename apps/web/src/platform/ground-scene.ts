@@ -555,6 +555,8 @@ export interface Painter {
   readonly frame: (scene: Scene, now: number, over: Over) => void;
   /** Where a place in the camp is, in CSS pixels: over each head. */
   readonly head: (who: 'me' | 'them') => { readonly x: number; readonly y: number };
+  /** The same for a place in the clearing, by its own units. */
+  readonly spot: (at: { readonly x: number; readonly y: number }) => { readonly x: number; readonly y: number };
   readonly dispose: () => void;
 }
 
@@ -565,6 +567,7 @@ export function createPainter(canvas: HTMLCanvasElement, reduced: boolean): Pain
   let small = canvasOf(1, 1);
   let dark = canvasOf(1, 1);
   let base: { readonly key: string; readonly el: HTMLCanvasElement } | null = null;
+  let field = { x: 0, y: 0, css: 1 };
   const heads = { me: { x: 0, y: 0 }, them: { x: 0, y: 0 } };
 
   const ground_ = (key: string, make: () => HTMLCanvasElement): HTMLCanvasElement => {
@@ -690,6 +693,7 @@ export function createPainter(canvas: HTMLCanvasElement, reduced: boolean): Pain
     } else {
       const { clearing, run, from, part, deep } = scene;
       const [ox, oy] = [mid.x - FIELD.w / 2, mid.y - FIELD.h / 2 + 4];
+      field = { x: ox, y: oy, css };
       const px = (x: number): number => ox + x / UNIT;
       const py = (y: number): number => oy + y / UNIT;
       const fire = { x: px(ground.FIRE.x), y: py(ground.FIRE.y) };
@@ -776,7 +780,7 @@ export function createPainter(canvas: HTMLCanvasElement, reduced: boolean): Pain
     screen!.drawImage(small.el, 0, 0, w, h, 0, 0, w * cell, h * cell);
   }
 
-  return { frame, head: (who) => heads[who], dispose: () => { base = null; } };
+  return { frame, head: (who) => heads[who], spot: ({ x, y }) => ({ x: (field.x + x / UNIT) * field.css, y: (field.y + y / UNIT) * field.css }), dispose: () => { base = null; } };
 }
 
 /** Digits three cells by five, for how many lie in a pile. */

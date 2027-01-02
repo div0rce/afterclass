@@ -301,6 +301,21 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   color: var(--ink);
 }
 
+/* The practice day: the coach's note stands in the trees over the camp, clear of what is said and pressed
+   under it. In the morning there is nothing left to press but its own key, so it comes down to the thumb. */
+.gr[data-lesson='day'] .gr-stage {
+  --fp-top: calc(64px + env(safe-area-inset-top));
+  --fp-foot: auto;
+}
+
+.gr[data-lesson='morning'] .gr-stage {
+  --fp-foot: calc(12px + env(safe-area-inset-bottom));
+}
+
+.gr[data-lesson='morning'] .gr-dock {
+  bottom: 124px;
+}
+
 .gr-stores {
   display: flex;
   flex-wrap: wrap;

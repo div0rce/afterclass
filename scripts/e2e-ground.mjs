@@ -12,6 +12,8 @@
 import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 
+const { ground } = await import(new URL('../packages/core/dist/index.js', import.meta.url).href);
+
 const PHONE = { width: 375, height: 812 };
 const LAPTOP = { width: 1280, height: 800 };
 const LOOKED_AT = [{ width: 320, height: 568 }, { width: 375, height: 667 }, LAPTOP];
@@ -22,10 +24,10 @@ export async function walkGround(t) {
   const { browser, WEB, run, sql, go, shots, check, text, until, signInQuietly, unfurls, errors } = t;
   const contexts = [];
   const said = [];
-  const person = async (handle, viewport, options = {}) => {
+  const person = async (handle, viewport, { fresh = false, ...options } = {}) => {
     const context = await browser.newContext({ viewport, ...options });
     contexts.push(context);
-    await howTosSeen(context);
+    await howTosSeen(context, { except: fresh ? ['ground'] : [] });
     if (handle) await signInQuietly(context, handle);
     const page = await context.newPage();
     page.setDefaultTimeout(12_000);
@@ -75,6 +77,56 @@ export async function walkGround(t) {
     check('a visitor to Common Ground is asked to sign in', await visitor.locator('.gr-lobby').getByText('Sign in').isVisible());
     await look(visitor, 'door');
     await unfurls(visitor.context(), `${WEB}/ground`);
+
+    // The first play: a practice day beside the computer, which nobody else hears about, and then the real thing.
+    const eve = await person(`ge${run}`, PHONE, { fresh: true });
+    await go(eve, `${WEB}/ground`);
+    await eve.locator('.yay').waitFor({ state: 'detached' }); // what finishing first run unlocked
+    const sentTo = [];
+    eve.on('request', (req) => void (req.url().includes('/api/v1/ground') && sentTo.push(`${req.method()} ${req.url().split('/api/v1')[1]}`)));
+    const taught = (id) => eve.locator(`.fp[data-step="${id}"]`).waitFor();
+    await key(eve, 'Play').click();
+    await taught('walk');
+    await eve.locator('.fp[data-at]').waitFor();
+    check('the first play of Common Ground is a practice day with the computer', (await text(eve.locator('.fp-card small'))) === 'Practice');
+    await look(eve, 'practice-walk');
+    // To the nearest wood in the clearing it is always played in (ground-practice.ts), and back the same way.
+    const from = ground.begin();
+    const off = (pile) => [pile.x - from.x, pile.y - from.y];
+    const [dx, dy] = ground.layOut({ seed: 12, par: 6, woodIn100: 60 }).piles.filter((pile) => pile.good === 'wood').map(off).sort((a, b) => Math.hypot(...a) - Math.hypot(...b))[0];
+    const middle = { x: PHONE.width / 2, y: PHONE.height / 2 };
+    await eve.mouse.move(middle.x, middle.y);
+    await eve.mouse.down();
+    const drag = (way) => eve.mouse.move(middle.x + (60 * way * dx) / Math.hypot(dx, dy), middle.y + (60 * way * dy) / Math.hypot(dx, dy), { steps: 2 });
+    await drag(1);
+    await taught('home');
+    await drag(-1);
+    await taught('answer');
+    await eve.mouse.up();
+    await look(eve, 'practice-answer');
+    await key(eve, 'Okay').click();
+    await taught('choose');
+    await look(eve, 'practice-choose');
+    await eve.locator('.gr-option').first().click();
+    await taught('ask');
+    await look(eve, 'practice-ask');
+    await key(eve, /^Ask for/).click();
+    await taught('morning');
+    await taught('end');
+    check('the practice day ends on a promise kept', (await eve.locator('.gr-news').getAttribute('data-kept')) === 'true');
+    await look(eve, 'practice-morning');
+    check('nothing of a practice day is sent', sentTo.length === 0, sentTo.join(', '));
+    await key(eve, 'Play').click();
+    await eve.locator('.gr[data-step="looking"], .gr-place').first().waitFor();
+    check('and its last key begins a real one', sentTo.includes('POST /ground/find'), sentTo.join(', '));
+    await sql('DELETE FROM ground_lives WHERE user_id = (SELECT id FROM "User" WHERE email = $1)', [`ge${run}@rutgers.edu`]);
+    await eve.reload();
+    await key(eve, 'How to play').click();
+    await taught('walk');
+    await key(eve, 'Skip').click();
+    await eve.locator('.gr-lobby').waitFor();
+    check('the practice day plays again from the "?", and can be skipped', (await eve.locator('.fp').count()) === 0);
+    await eve.context().close();
 
     // Walking before anybody is there, and within five seconds of Play. Nobody else plays on this campus now.
     await sql("UPDATE ground_lives SET status = 'idle', waiting_since = NULL WHERE status = 'looking'");

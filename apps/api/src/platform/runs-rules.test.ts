@@ -67,4 +67,14 @@ describe('a solo run', () => {
     expect(runs.judge(TOY, { ...dealt, version: 2 }, [], LATER)).toEqual({ refused: 'version' });
     expect(runs.judge({ ...TOY, over: () => false }, dealt, [], LATER)).toEqual({ refused: 'unfinished' });
   });
+
+  it('runs at the pace its game asks for, and is called too quick by that pace', () => {
+    const fine = { ...TOY, tps: 60 };
+    expect([runs.tpsOf(TOY), runs.tpsOf(fine)]).toEqual([30, 60]);
+    // Sixty ticks are two seconds in one and one second in the other.
+    const after = (ms: number) => dealt.beganMs + ms;
+    expect(runs.judge(TOY, dealt, [], after(2000 - runs.EARLY_MS - 10))).toEqual({ refused: 'early' });
+    expect(runs.judge(fine, { ...dealt }, [], after(0))).toMatchObject({ score: 0 });
+    expect(runs.judge({ ...fine, over: (s: Toy) => s.at >= 100 }, dealt, [], after(100))).toEqual({ refused: 'early' });
+  });
 });

@@ -17,6 +17,8 @@ export const HOW_TOS = [
   { id: 'hunt', version: 1, title: 'How the Hunt works', page: '/hunt' },
   { id: 'bracket', version: 1, title: 'How the bracket works', page: '/bracket' },
   { id: 'valentine', version: 1, title: 'How Valentine works', page: '/valentine' },
+  // Taught in a practice round and not on cards (docs/FRONTEND.md §9b-4).
+  { id: 'ground', version: 1, title: 'How to play', page: '/ground', played: true },
 ];
 
 /** Every page this context opens finds the how-tos already seen, but for the ones named in `except`. */
