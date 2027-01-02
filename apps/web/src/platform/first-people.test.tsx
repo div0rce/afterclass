@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { nobodyWhole, picksOf, Whole } from './character';
 import { PARTY, SCRIPT } from './first-beat';
 import { PERSON, Somebody } from './first-people';
-import { FOURTH, FRIENDS } from './regulars';
+import { FRIENDS } from './regulars';
 
 const colors = (html: string): string[] => [...new Set([...html.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1]!))].sort();
 const own = (picture: character.Picture): string[] => [...new Set(picture.cells.filter((c) => c !== null))].sort();
@@ -17,19 +17,17 @@ const picture = (html: string): string => /<svg.*<\/svg>/.exec(html)![0];
 /** What somebody picked, in the maker's own words. */
 const said = (look: string): Record<string, string> => Object.fromEntries(Object.entries(picksOf(look)).map(([field, n]) => [field, character.OPTIONS[field as character.Field][n]!]));
 
-describe('the four on the bus', () => {
-  it('are who they were cast as, in this order', () => {
-    const [brunette, boy, guy] = FRIENDS.map(said);
-    expect(brunette).toMatchObject({ hair: 'Long waves', hairColor: 'Chestnut', hat: 'None', beard: 'None' });
-    expect(boy).toMatchObject({ hair: 'Messy', hairColor: 'Light brown', eyeColor: 'Blue', hat: 'None' });
-    expect(guy).toMatchObject({ hair: 'Short locs', skin: 'Tone 22', beard: 'Goatee', hat: 'Headphones', hatColor: 'Red', top: 'Hoodie', topColor: 'Red' });
-    expect(said(FOURTH)).toMatchObject({ hair: 'Long with a fringe', hairColor: 'Black', hat: 'None', beard: 'None' });
+describe('the three friends', () => {
+  it('are who they were cast as, in this order, the first two side by side', () => {
+    const [girl, guy, boy] = FRIENDS.map(said);
+    expect(girl).toMatchObject({ hair: 'Long with a fringe', hairColor: 'Black', top: 'Cardigan', topColor: 'Purple', hat: 'None', beard: 'None' });
+    expect(guy).toMatchObject({ hair: 'Twists', hairColor: 'Dark brown', skin: 'Tone 15', head: 'Heart', brows: 'Bushy', neck: 'Pearls', earrings: 'Studs', metal: 'Silver', topColor: 'Denim', shoeColor: 'Sky', hat: 'None', beard: 'None' });
+    expect(boy).toMatchObject({ hair: 'Messy', hairColor: 'Light brown', eyeColor: 'Blue', hat: 'Headphones', hatColor: 'Red', top: 'Hoodie', topColor: 'Red', bottom: 'Joggers', bottomColor: 'Grey' });
   });
 
-  it('are four different people, none of them a starting person as they stand', () => {
-    const faces = [...FRIENDS, FOURTH];
-    expect(new Set(faces).size).toBe(4);
-    for (const face of faces) expect(character.STARTERS).not.toContain(face);
+  it('are three different people, none of them a starting person as they stand', () => {
+    expect(new Set(FRIENDS).size).toBe(3);
+    for (const face of FRIENDS) expect(character.STARTERS).not.toContain(face);
   });
 });
 

@@ -368,7 +368,7 @@ try {
   const prefs = await json(playerContext, '/api/v1/notifications/preferences');
   const offer = await json(playerContext, '/api/v1/account/onboarding');
   const phoneStep = prefs.available === true && !prefs.phone.verified;
-  // The seat: a grey nobody until there is a letter, and then the fourth friend, who stays for the ride.
+  // The seat: a grey nobody until there is a letter, and then somebody else with every letter.
   const who = () => page.locator('.fs-you').getAttribute('data-who');
   check('nobody has a name yet: a grey nobody in the seat and no sticker by it', (await who()) === 'nobody' && (await page.locator('.st-tag').count()) === 0, await who());
   await shots(page, 'start-name-empty');
@@ -377,7 +377,7 @@ try {
     await page.locator('#st-handle').press(letter);
     faces.push(await who());
   }
-  check('with the first letter somebody sits down, and stays', faces[0] !== 'nobody' && new Set(faces).size === 1, faces.join(' '));
+  check('every letter typed is somebody else in the seat', faces.every((face, i) => face !== (faces[i - 1] ?? 'nobody')), faces.join(' '));
   await page.locator('#st-handle').fill('');
   check('and with it all rubbed out, nobody again', (await until(who, (w) => w === 'nobody')) === 'nobody');
   const clipped = await page.locator('.st-at').evaluate((el) => {
@@ -419,7 +419,7 @@ try {
       check('the texted code verifies the number', (await until(async () => (await json(playerContext, '/api/v1/account')).phoneVerified, (v) => v === true)) === true);
       await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
     } else if (heading === 'Pick your class') {
-      check('the same person is in the seat on the next step', (await who()) === typedWho && typedWho !== 'nobody', typedWho);
+      check('the person in the seat is the one everybody sees', (await json(playerContext, '/api/v1/account')).card.look === typedWho && (await who()) === typedWho, typedWho);
       await shots(page, 'start-class');
       // The tallest panel there is, on phones with little to see: every face is still between the line of steps and the sticker.
       for (const size of [{ width: 390, height: 664 }, { width: 375, height: 667 }]) {
@@ -471,7 +471,8 @@ try {
   }
   check('the steps are the ones asked for, in order', seen.join(' > ') === ['Pick your name', 'Pick your class', 'Make it you', ...(phoneStep ? ['Verify your phone'] : []), 'This room is yours.'].join(' > '), seen.join(' > '));
   check('first run ends by naming the player', last === `You're in, @${me}.`, last);
-  check('with the friends round, and the fourth from the bus among them', (await until(who, (w) => w === typedWho)) === typedWho && (await page.locator('.fs-person').count()) === 4, await who());
+  const own = (await json(playerContext, '/api/v1/account')).card.look;
+  check('with the three friends round, and the player in front as they made themselves', (await until(who, (w) => w === own)) === own && (await page.locator('.fs-person').count()) === 4, await who());
   check('and shows what finishing paid, from the server', offer.reward > 0 ? (await text(page.locator('.st-paid'))).includes(offer.reward.toLocaleString('en-US')) : (await page.locator('.st-paid').count()) === 0, String(offer.reward));
   await shots(page, 'start-in');
   // Nothing has been shared, and nothing has to be: the way on works on the first tap.

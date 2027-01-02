@@ -65,8 +65,6 @@ struct FirstBook: Decodable {
 
     /// The three who are always here.
     let friends: [String]
-    /// The fourth wherever there are four: on the bus, and in the room at the end.
-    let fourth: String
     /// In the order you get to them.
     let places: [Stop]
     /// Where the three sit on the bus and in the room, and the place in each that is kept for the player.

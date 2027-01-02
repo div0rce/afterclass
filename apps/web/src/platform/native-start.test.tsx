@@ -12,7 +12,7 @@ import { nobodyWhole, picksOf } from './character';
 import { SCREENS } from './first';
 import { PARTY, PIECE_KEYS, PLACES, SCRIPT, piecesBy, placeAt, yoursAt, type Act } from './first-beat';
 import { BENCH, CUSHIONS, HEADSIGN, PIECE_AT, PIECE_NAME, YOUR_RUG, YOUR_SEAT } from './first-scene';
-import { FOURTH, FRIENDS } from './regulars';
+import { FRIENDS } from './regulars';
 import { STEPS, stepAt, stepsFor, unfinished, type Step } from './setup';
 import { LINES } from './start';
 
@@ -37,7 +37,6 @@ const act = ({ pose, over: face, ha }: Act): object => ({ pose, ...(face ? { ove
 
 const BOOK = (): object => ({
   friends: FRIENDS,
-  fourth: FOURTH,
   places: PLACES.map((key) => ({ key, line: LINES[key] })),
   bench: BENCH,
   cushions: CUSHIONS,
@@ -95,7 +94,7 @@ const ANSWERS = (): object => ({
   // The flat picture of every friend, as they play; nobody; and a few who are named above.
   people: [
     ...FRIENDS.map((look) => ({ look, pose: 'play', print: print(character.figure(picksOf(look), 'big', 'play')) })),
-    { look: FOURTH, pose: 'sit', print: print(character.figure(picksOf(FOURTH), 'big', 'sit')) },
+    { look: character.STARTERS[0]!, pose: 'sit', print: print(character.figure(picksOf(character.STARTERS[0]!), 'big', 'sit')) },
     ...(['sit', 'stand'] as const).flatMap((pose) => [
       { look: null, pose, print: print(nobodyWhole(pose)) },
       ...NAMES.slice(0, 4).map((name) => ({ look: character.called(name), pose, print: print(character.figure(picksOf(character.called(name)), 'big', pose)) })),
@@ -123,11 +122,11 @@ describe('first run in the iPhone app', () => {
     expect(scene).toMatch(/Image\(uiImage: Firsts\.person\(look, over, pose\)\)\s+\.interpolation\(\.none\)\s+\.resizable\(\)\s+\.frame\([^\n]+\)\s+\.shadow\([^\n]+\)\s+\.offset\([^\n]+\)\s+\}/);
   });
 
-  it('has the same fourth friend wherever there are four, and the player only alone in their room', () => {
+  it('has somebody new in the seat with every letter of a name, and the player from there to the last screen', () => {
     const seats = /var seat: FirstScene\.Seat \{([\s\S]*?)\n        \}\n/.exec(swift('StartFlow.swift'))![1]!;
-    expect(seats.match(/card\?\.look/g)).toHaveLength(1);
-    expect(seats).toContain('case .room: return account?.card?.look');
-    expect(seats).toContain('default: return .taken(look: Firsts.rules.book.fourth)');
+    expect(seats).toContain('return .taken(look: Cast.art.called(typed, from: Making.rules.book.starters))');
+    expect(seats).not.toContain('case .done');
+    expect(seats).toContain('default: return account?.card?.look.map { .taken(look: $0) } ?? .nobody');
   });
 
   it('is laid out and timed as the site has it', () => {
