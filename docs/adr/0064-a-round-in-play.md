@@ -4,7 +4,7 @@
 
 ## 1. Context
 
-The owner left a match of Squirrels in the middle of it without meaning to, and asked whether it was only Squirrels. It was not. On the site every game kept the top bar, the tab bar and the browser's Back live through a round. In the iPhone app only Quad took the tab bar away, so in every other game a tap on a tab, a second tap on the lit one, or a swipe from the edge ended a round the player was in the middle of. Each game also had a quit of its own: a key that turned into "Sure?", or no key at all (a match of RPS and a try at Not on the List could not be given up).
+The owner left a match of Squirrels in the middle of it without meaning to, and asked whether it was only Squirrels. It was not. On the site every game kept the top bar, the tab bar and the browser's Back live through a round. In the iPhone app the tab bar was away only on the pages that take the whole screen for reasons of their own (Quad's board, Common Ground, a party game), so in every other game a tap on a tab, a second tap on the lit one, or a swipe from the edge ended a round the player was in the middle of. Each game also had a quit of its own: a key that turned into "Sure?", or no key at all (a match of RPS and a try at Not on the List could not be given up).
 
 Two rules were already there. A live match whose page has been gone for ten seconds is given up (`DUELS.md` §5). And nothing is built that a player cannot make stop (the `no-way-out` ban in `HOOKS.md`, from ADR-0015 rules 3 and 4).
 
@@ -13,7 +13,7 @@ Two rules were already there. A live match whose page has been gone for ten seco
 1. **The page says it, the shell does it.** A game's page says when a round is in play, with one flag. The shell has no list of games and no code for any one of them, on the site or in the app.
 2. **While it is said, nothing the shell draws leads out.** The site's bars are put away, Back does not leave and a link is not followed. The app's tab bar, its back key and both swipes are off.
 3. **Leaving is one key away, and that key asks once.** A page in play shows exactly one way out. It says what leaving costs in one true sentence of at most eight words, and the answer that keeps the player in comes first. There is no second question.
-4. **The lock is for accidents only.** A player who wants out is out in two presses at any moment of any round. A call, the home bar and closing the tab are never blocked; the most a page does there is the browser's own question.
+4. **The lock is for accidents only.** A player who wants out is out in two presses at any moment of any round. A call, the home bar and closing the tab are never blocked. The most a page does there is the browser's own question, and the most the app does is what iOS offers any game: it asks that the first swipe up from the bottom edge bring up the system's bar and the second go home.
 5. **The app believes a page only while the page keeps saying so.** In play is said again every two seconds and believed for six. A page that hangs, crashes or loses its signal holds nobody.
 6. **A request on its way never holds a page.** The flag follows what is on the screen, so an answer that never comes cannot trap a player.
 7. **One question for every game.** The games' own "Sure?" keys are gone. It is the shell's dialog on the site and iOS's own alert on a Swift screen, with the same words.
@@ -42,8 +42,9 @@ Two rules were already there. A live match whose page has been gone for ten seco
 
 - Players say they cannot find the way out of a game, or press it by mistake: then the key's place is wrong in that game.
 - A round appears that lasts for hours (a night game played with phones in pockets is not a round in play for this reason: `PARTY.md` §4).
-- iOS gives a web view a way to take the home bar's swipe away for a while: it would still be left alone, by item 4.
+- iOS gives an app a way to take the home bar's swipe away altogether: it would still be left with the player, by item 4.
+- The second swipe home turns out to annoy on a phone more than it saves: nobody has held one yet (`IOS.md` §1a), and it is one line to take out.
 
 ## Document Control
 
-- **Path:** `docs/adr/0064-a-round-in-play.md` · **Acceptance:** ☑ every rule of the page's guard is tried without a browser (`in-play-guard.test.ts`) ☑ every page with a round shows a way out and says its cost in eight words or fewer (`in-play.test.tsx`) ☑ the app takes its bar, back key and swipes away on the page's word, and lets go when the page goes quiet, is replaced, crashes or is lost (`native-shell.test.ts`, `apps/ios/Checks/InPlayChecks.swift`) ☑ every way out of every game in the registry is tried in a browser, and a game with no entry fails (`scripts/e2e-in-play.mjs`, one file a game in `scripts/in-play/`)
+- **Path:** `docs/adr/0064-a-round-in-play.md` · **Acceptance:** ☑ every rule of the page's guard is tried without a browser (`in-play-guard.test.ts`) ☑ every page with a round shows a way out and says its cost in eight words or fewer (`in-play.test.tsx`) ☑ the app takes its bar, back key and swipes away on the page's word, and lets go when the page goes quiet, is replaced, crashes or is lost (`native-shell.test.ts`, `apps/ios/Checks/InPlayChecks.swift`) ☑ every way out of every game in the registry is tried in a browser, and a game with no entry fails (`scripts/e2e-in-play.mjs`, one file a game in `scripts/in-play/`) ☐ the iPhone picture walk asks the app itself: the bar is up at a game's door, off in a round, and back when the round is over (`scripts/ios/pictures.mjs`, `Rehearsal.sayBar`; written, and not yet run on a Mac) ☐ the second swipe home, held on a phone

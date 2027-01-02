@@ -14,6 +14,8 @@
 //   … -rehearse-world '{"hall":"<id>","sky":{"season":"winter","light":"night"},"back":false}'
 // Or with something open in the room (`RoomScreen`): pieces, paint, door, hold (a piece picked up), back (across the street)
 //   … -rehearse-open /room -rehearse-room pieces
+// While a screen is open this way the app writes to Documents/bar.txt twice a second whether its tab bar is up and whether it
+// takes a round to be on: "bar", "bare" or "bare in play". The picture walk holds a game's door and a round to those words.
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -65,6 +67,10 @@ enum Rehearsal {
     @MainActor
     static func play(on router: Router) async {
         if let open { router.open(open) }
+        // The picture walk asks the app itself whether its bar is up and whether it takes a round to be on: under a
+        // game's door the bar is there, and a round in play has the whole glass (docs/FRONTEND.md §9h). No picture
+        // can be held to that, so the app says it.
+        if open != nil { Task { @MainActor in await sayBar(router) } }
         guard then != nil || !walk.isEmpty else { return }
         try? await Task.sleep(for: .seconds(after))
         if let then { router.open(then) }
@@ -91,6 +97,17 @@ enum Rehearsal {
         guard !walk.isEmpty else { return }
         waits.append(String(format: "%.2f s for %@", Date().timeIntervalSince(since), "\(what) \(url.path)"))
         try? waits.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "waits.txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// Says twice a second, in a file of the app's own, whether the tab bar is on the glass and whether the shell takes
+    /// a round to be on: "bar", "bare" or "bare in play". "bar in play" is the fault the lock is there for.
+    @MainActor
+    private static func sayBar(_ router: Router) async {
+        let file = URL.documentsDirectory.appending(path: "bar.txt")
+        while !Task.isCancelled {
+            try? ((barShows ? "bar" : "bare") + (router.inPlay ? " in play" : "")).write(to: file, atomically: true, encoding: .utf8)
+            try? await Task.sleep(for: .milliseconds(500))
+        }
     }
 
     /// Whether the tab bar is on the glass, asked of the bar itself.

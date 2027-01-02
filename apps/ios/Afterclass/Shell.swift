@@ -46,6 +46,10 @@ private struct Tabs: View {
         .sensoryFeedback(.selection, trigger: router.tab)
         .overlay { RideOver(motion: router.motion) }
         .modifier(PassingCarried())
+        // A round in play (Rules/InPlay.swift): a thumb that slips off the bottom of a game only brings up iOS's own bar, and
+        // it takes a second swipe to go home, as in any game on the phone. Nothing is taken away, and iOS may not grant it.
+        .defersSystemGestures(on: router.inPlay ? .bottom : [])
+        .persistentSystemOverlays(router.inPlay ? .hidden : .automatic)
     }
 
     private static let icons = Dictionary(uniqueKeysWithValues: MainTab.allCases.map { ($0, Pixels.image(room($0).icon)) })

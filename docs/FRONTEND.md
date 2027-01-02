@@ -510,6 +510,8 @@ Quad, the bracket and the hunt have no round: nothing is lost by walking away fr
 
 **In pictures** (`scripts/look/in-play.mjs`, the look check, [TESTING.md](TESTING.md) §5.3). The question is photographed over a try at Not on the List and over the party room's menu, on a phone and on a desktop, with the flows those two already had (`askedFirst`). Two rounds no flow reached are answered for the page and photographed with their key: today's game with a prompt on the clock, and a match of RPS with "Give up" under it. A game that gets a key of its own shape adds its round there.
 
+**In the iPhone app** the picture walk asks the app itself whether its tab bar is up and whether it takes a round to be on ([IOS.md](IOS.md) §4): the bar is up under the Daily's door and off with a prompt on the clock, and on one page of a party room it is up before a game, off with the game on, and back once the game is stopped.
+
 ## 10. Accessibility (Canvas-Heavy App)
 
 A pixel canvas is inherently opaque to assistive tech, so the frontend provides accessible **parallels** (target: WCAG AA; detailed bar in `TESTING.md`/`specs/ui`):
