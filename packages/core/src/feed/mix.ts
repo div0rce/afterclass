@@ -316,13 +316,13 @@ export function pickSlot(input: MixInput): MixPick | null {
   const random = seeded(input.seed);
   if (input.starter === true && input.slot < STARTER.length) {
     // Games are kept apart here as well: a kind with only the last card's game to show waits its turn, while
-    // another kind has something else.
-    const apart = input.candidates.filter(spaced(input.before));
+    // another kind has something else. A pixel does not count as Quad's: its moment is what the campus did with it.
+    const apart = input.candidates.filter(spaced(input.before.filter((b) => b.kind !== 'pixel')));
     const from = starterKind(apart, input.before) === null ? input.candidates : apart;
     const kind = starterKind(from, input.before);
     if (kind !== null) {
       const own = from.filter((c) => c.kind === kind);
-      // A game not met yet today. Having placed a pixel does not count: Quad's moment is what the campus did with it.
+      // A game not met yet today, a pixel again left out.
       const other = own.filter((c) => c.game === undefined || !input.before.some((b) => b.game === c.game && b.kind !== 'pixel'));
       return { candidate: pickGame(other.length > 0 ? other : own, input, random), random: false };
     }

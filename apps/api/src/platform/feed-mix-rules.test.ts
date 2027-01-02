@@ -146,6 +146,9 @@ describe('the mix: which game', () => {
       const two = day({ starter: true, candidates: [...of('game', ['bus', 'exam']), ...of('moment', ['bus']), quick] }, 6, seed);
       two.forEach((b, i) => { if (i > 0 && b.game) expect(b.game).not.toBe(two[i - 1]?.game); });
     }
+    // Quad's moment may still follow its pixel: it is what the campus did with theirs.
+    const quad = day({ starter: true, candidates: [{ kind: 'pixel', item: 'p', game: 'quad' }, ...of('moment', ['quad', 'bus']), quick] }, 2);
+    expect(quad.map((b) => [b.kind, b.game])).toEqual([['pixel', 'quad'], ['moment', 'quad']]);
     // With nothing else at all the run still goes on.
     expect(day({ starter: true, candidates: [...of('game', ['bus']), ...of('moment', ['bus'])] }, 2).map((b) => b.kind)).toEqual(['game', 'moment']);
   });
