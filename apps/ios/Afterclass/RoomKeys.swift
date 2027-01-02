@@ -623,7 +623,7 @@ extension RoomKeys {
                     .animation(.easeOut(duration: 0.08), value: down)
                 configuration.label
             }
-            .frame(width: 68)
+            .frame(width: 72)
             .frame(minHeight: 76, alignment: .top)
             .contentShape(Rectangle())
         }
@@ -721,12 +721,12 @@ extension RoomKeys {
         }
 
         private func wrapped(_ content: Content) -> some View {
-            let rows = LazyVGrid(columns: [GridItem(.adaptive(minimum: 68, maximum: 76), spacing: 0, alignment: .top)], alignment: .leading, spacing: 4) { content }.padding(.leading, 8)
+            let rows = LazyVGrid(columns: [GridItem(.adaptive(minimum: 72, maximum: 80), spacing: 0, alignment: .top)], alignment: .leading, spacing: 4) { content }.padding(.leading, 8)
             return ViewThatFits(in: .vertical) {
                 rows
                 ScrollView { rows }
             }
-            .frame(maxHeight: 184)
+            .frame(maxHeight: 196)
         }
 
         private func slid(_ content: Content) -> some View {
