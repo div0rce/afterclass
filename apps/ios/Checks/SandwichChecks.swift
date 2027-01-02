@@ -36,21 +36,24 @@ func sandwichChecks() {
         check("and is drawn with the same strokes", strokes == one.strokes && abs(sum - one.sum) < 1e-3)
         let picture = script.easel.picture(of: Easel.stage)
         check("on a counter of the same size", picture.map { [$0.width, $0.height] } == one.size)
-        check("with the same colors in the same places", picture.map { seen($0, one.cells) } == true)
+        let wrong = picture.map { unlike($0, one.cells) } ?? ["no picture"]
+        check((["with the same colors in the same places"] + wrong).joined(separator: ", "), wrong.isEmpty && !one.cells.isEmpty)
     }
     check("the month's sandwich is drawn", script.built(won: false).map { $0.width > 20 && $0.height > 20 } == true)
 }
 
-/// Each cell is where it is, then its color. A cell may be off by a shade: color spaces round.
-private func seen(_ picture: CGImage, _ cells: [[Int]]) -> Bool {
+/// The cells that are another color here than on the site. Each is where it is, then its color, and may be off by a
+/// shade: color spaces round.
+private func unlike(_ picture: CGImage, _ cells: [[Int]]) -> [String] {
     var bytes = [UInt8](repeating: 0, count: picture.width * picture.height * 4)
-    guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return false }
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return ["no color space"] }
     bytes.withUnsafeMutableBytes { raw in
         CGContext(data: raw.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
             .draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
     }
-    return !cells.isEmpty && cells.allSatisfy { cell in
+    return cells.compactMap { cell in
         let at = (cell[1] * picture.width + cell[0]) * 4
-        return (0 ..< 3).allSatisfy { abs(Int(bytes[at + $0]) - cell[2 + $0]) <= 3 }
+        let here = (0 ..< 3).map { Int(bytes[at + $0]) }
+        return (0 ..< 3).allSatisfy { abs(here[$0] - cell[2 + $0]) <= 3 } ? nil : "\(cell[0]),\(cell[1]) is \(here), not \(Array(cell[2...]))"
     }
 }

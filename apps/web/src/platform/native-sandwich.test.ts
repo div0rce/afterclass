@@ -47,7 +47,9 @@ function paint(): { draw(c: Counter): void; at(id: number, x: number, y: number)
     let on: { w: number; h: number; px: Uint8ClampedArray } | undefined;
     let m = { sx: 1, sy: 1, x: 0, y: 0, clip: [-1e9, -1e9, 2e9, 2e9] };
     const kept: (typeof m)[] = [];
-    const over = (x: number, y: number, rgba: readonly number[]): void => {
+    const over = (left: number, top: number, rgba: readonly number[]): void => {
+      // The right-hand counter starts half a cell in: what is drawn there lands on whole cells all the same.
+      const [x, y] = [Math.floor(left), Math.floor(top)];
       if (!on || x < 0 || y < 0 || x >= on.w || y >= on.h) return;
       const [cx, cy, cw, ch] = m.clip as [number, number, number, number];
       if (x < cx || y < cy || x >= cx + cw || y >= cy + ch) return;
@@ -225,6 +227,7 @@ describe('the counter on its own', () => {
       const spots: [number, number][] = [[2, 2], [Math.floor(w / 4), 3], [w - 3, 2], [Math.floor(w / 2), 5], [Math.floor(w / 2), h - 5], [2, 60]];
       return { seed, ticks, counts: hud?.counts, left: hud?.left, strokes: tape.length, sum: tape.reduce((sum, n, i) => sum + n * ((i % 97) + 1), 0), size, cells: spots.map(([x, y]) => [x, y, ...easel.at(SURFACE.stage, x, y)]) };
     });
+    for (const { cells } of cases) expect(cells[2]?.slice(2), 'one sky over both sandwiches').toEqual(cells[0]?.slice(2));
     await expect(`${JSON.stringify(cases, null, 1)}\n`).toMatchFileSnapshot('../../../ios/Checks/sandwich.json');
   });
 });
