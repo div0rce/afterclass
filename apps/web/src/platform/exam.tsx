@@ -6,7 +6,7 @@
 // question, the exam or what the thumb is doing changes. Everything that moves is written straight to the page.
 //
 // Every cheat is one held thumb, and letting go always means eyes up.
-// Keyboard: A and D lean to a neighbor, S films (the left and right arrows follow the line), W aims a note
+// Keyboard: Enter or Space on a cheat's own key starts it and ends it. Or A and D lean to a neighbor, S films (the left and right arrows follow the line), W aims a note
 // (all four arrows), each for as long as it is held. 1 to 4 answer, E picks a note up, Q coughs, Z X C ask a
 // friend to lean over, the left and right arrows keep a straight face, Enter goes on.
 import './exam.css';
@@ -605,6 +605,13 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
           e.preventDefault();
           if (dive(cheat, side)) hold(e);
         }}
+        onKeyDown={(e) => {
+          // For somebody who can't hold a key down: one press leans over, the next comes back up.
+          if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          if (act_ === cheat) up();
+          else dive(cheat, side);
+        }}
         onPointerMove={drag}
         onPointerUp={() => up()}
         onPointerCancel={() => up(false)}
@@ -693,20 +700,21 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                       </span>
                     </button>
                   ))}
-                  {v.coughs > 0 ? (
-                    <button
-                      type="button"
-                      className="ex-cough"
-                      aria-keyshortcuts="Q"
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        act(DO.cough);
-                      }}
-                    >
-                      Cough <b>{v.coughs}</b>
-                    </button>
-                  ) : null}
                 </>
+              ) : null}
+              {/* Worth the most with somebody already looking, so it stays up while the other thumb cheats. */}
+              {v.phase === 'write' && v.coughs > 0 ? (
+                <button
+                  type="button"
+                  className="ex-cough"
+                  aria-keyshortcuts="Q"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    act(DO.cough);
+                  }}
+                >
+                  Cough <b>{v.coughs}</b>
+                </button>
               ) : null}
               {act_ === 'film' ? (
                 <div className="ex-phone" aria-hidden="true">

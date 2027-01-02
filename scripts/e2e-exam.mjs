@@ -367,6 +367,26 @@ export async function walkExam(t) {
     await page.mouse.up();
     for (let i = 0; i < 7; i += 1) await note.frame();
     check('a note pulled toward a friend by thumb and let go lands on their desk', (await page.locator('.ex-friend').nth(1).getAttribute('data-busy')) === '', `${[left, ahead, right]}`);
+
+    // No key has to be held down: one press leans over and the next comes back. And the cough works best mid-cheat.
+    const doing = async (name, press) => {
+      await page.locator(`[data-cheat="${name}"]`).press(press);
+      for (let i = 0; i < 2; i += 1) await note.frame();
+      return page.locator('.ex-stage').getAttribute('data-act');
+    };
+    const acts = [await doing('peek0', 'Enter')];
+    const cough = page.locator('.ex-cough');
+    const reach = (await cough.count()) === 1 && (await cough.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(globalThis.document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }));
+    await shots(page, 'exam-cough');
+    await fits(page, 'a cough to use');
+    if (reach) await cough.dispatchEvent('pointerdown');
+    for (let i = 0; i < 2; i += 1) await note.frame();
+    check('the cough is in reach during a cheat, and coughing does not end it', reach && (await cough.count()) === 0 && (await page.locator('.ex-stage').getAttribute('data-act')) === 'peek');
+    acts.push(await doing('peek0', 'Enter'), await doing('film', 'Space'), await doing('film', 'Space'));
+    check('a cheat starts and ends with a press, for somebody who cannot hold a key', acts.join() === 'peek,none,film,none', acts.join());
     await context.close();
   }
 

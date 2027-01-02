@@ -633,6 +633,15 @@ html:has(.ex[data-live]) {
   pointer-events: none;
 }
 
+/* On a phone the cough has the right corner. */
+@media (max-width: 859px) {
+  .ex-cough ~ .ex-tip {
+    justify-self: start;
+    margin-left: 12px;
+    max-width: calc(100% - 136px);
+  }
+}
+
 /* ---- The desk: your paper, and your hand --------------------------------------------------------------- */
 
 .ex-desk {

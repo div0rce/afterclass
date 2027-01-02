@@ -85,7 +85,7 @@ What the player does is a cartoon of cheating. The game gives no method that wou
 - **An exam:** the hall on top with the paper, its grade so far, the clock and how sure they are of you; your paper under it, and the four keys at the bottom under the thumbs. On a wide screen the paper is beside the hall. Each way to cheat has one line that says what to do, until it has worked once.
 - **The end:** the GPA, the three grades, who saw what for a player who was caught, and either the place today or the credits.
 
-Keys, for a desktop: hold A or D to peek left or right, S to film and W for a note, with the arrows to follow the line, aim, and keep a straight face. 1 to 4 answer, E picks up a note, Q coughs, Z, X and C ask a friend, Enter goes on.
+Keys, for a desktop: hold A or D to peek left or right, S to film and W for a note, with the arrows to follow the line, aim, and keep a straight face. 1 to 4 answer, E picks up a note, Q coughs, Z, X and C ask a friend, Enter goes on. Nothing has to be held: with a cheat's own button focused, Enter or Space starts it and the next press ends it. The cough button stays up during a cheat, for the other thumb.
 
 With reduced motion on, the lobby is one held moment, and nothing pulses, shakes or slides. In an exam people still walk and turn, because that is the game. A page that loses the player's attention (a call, another tab) brings their eyes up and stops the clock.
 
