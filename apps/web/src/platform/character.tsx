@@ -95,8 +95,13 @@ export function Nobody({ className }: { readonly className?: string }): ReactEle
   return <Picture of={nobody} className={className} />;
 }
 
-/** Nobody, the whole of them: the same grey person, sitting or standing, for a scene that lights its people (first-people.tsx). */
+/** Nobody, the whole of them: the same grey person, sitting or standing. The iPhone app is given these cells. */
 export const nobodyWhole = (pose: character.Pose): character.Picture => greyed(character.figure(picksOf(character.STARTERS[1]!), 'big', pose), 4);
+
+export function NobodyWhole({ pose }: { readonly pose: character.Pose }): ReactElement {
+  const grey = nobodyWhole(pose);
+  return <Picture of={{ w: grey.w, h: grey.h, paths: character.paths(grey) }} />;
+}
 
 /** What to put behind it, in the place of a player's own color. */
 export const NOBODY_TILE: string = NOBODY.tile;

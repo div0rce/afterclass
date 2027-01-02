@@ -23,10 +23,6 @@
 {"key":"whiteboard","name":"Whiteboard","at":[307,375,122,76]},
 {"key":"fern","name":"Fern","at":[99,433,103,110]}
 ],
-"lights":[
-{"key":"bus","lit":"#fff0dc","body":"#f0cfc8","shade":"#a884b4","rim":"#ffc48a"},
-{"key":"room","lit":"#fff0dc","body":"#d6cfe8","shade":"#8a8ac8","rim":"#ffe0b0"}
-],
 "script":[
 {"acts":[{"pose":"play"},{"pose":"sit","over":{"mouth":0}},{"pose":"play"}]},
 {"acts":[{"pose":"play"},{"pose":"sit","over":{"mouth":0}},{"pose":"play","over":{"eyes":6}}]},

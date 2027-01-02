@@ -1,0 +1,4 @@
+# The people on the first run's bus and in its room are flat again, as everywhere else: shaded, they looked scary (asked for Jan 2)
+/start
+/signin
+/signin/confirm

@@ -63,10 +63,6 @@ struct FirstBook: Decodable {
         }
     }
 
-    /// The light somebody stands in: what it makes of a color where it falls, beside that and away from it, and the
-    /// edge it comes from behind.
-    struct Lamp: Decodable { let key, lit, body, shade, rim: String }
-
     /// The three who are always here.
     let friends: [String]
     /// In the order you get to them.
@@ -77,7 +73,6 @@ struct FirstBook: Decodable {
     /// What the bus says over its windshield.
     let sign: String
     let pieces: [Thing]
-    let lights: [Lamp]
     let script, party: [Beat]
     let nobody: [Drawing]
 }

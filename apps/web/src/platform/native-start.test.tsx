@@ -11,7 +11,6 @@ import { cleanCode, codeMessage, isLikelyEmail, requestMessage } from '@/auth/au
 import { nobodyWhole, picksOf } from './character';
 import { SCREENS } from './first';
 import { PARTY, PIECE_KEYS, PLACES, SCRIPT, piecesBy, placeAt, yoursAt, type Act } from './first-beat';
-import { LIGHTS } from './first-people';
 import { BENCH, CUSHIONS, HEADSIGN, PIECE_AT, PIECE_NAME, YOUR_RUG, YOUR_SEAT } from './first-scene';
 import { FRIENDS } from './regulars';
 import { STEPS, stepAt, stepsFor, unfinished, type Step } from './setup';
@@ -45,7 +44,6 @@ const BOOK = (): object => ({
   rug: YOUR_RUG,
   sign: HEADSIGN,
   pieces: PIECE_KEYS.map((key) => ({ key, name: PIECE_NAME[key], at: PIECE_AT[key] })),
-  lights: Object.entries(LIGHTS).map(([key, { lit, body, shade, rim }]) => ({ key, lit, body, shade, rim })),
   script: SCRIPT.map((beat) => ({ acts: beat.map(act) })),
   party: PARTY.map((beat) => ({ acts: beat.map(act) })),
   nobody: (['sit', 'stand'] as const).map((name) => ({ name, ...kept(nobodyWhole(name)) })),
@@ -53,16 +51,13 @@ const BOOK = (): object => ({
 
 /* ---- What the Swift rules are held to ------------------------------------------------------------------------- */
 
-/** One number for a lit picture (FNV-1a over its size and its colors), worked out the same way in Swift. */
-function print({ w, h, rgba }: ReturnType<typeof character.relief>): number {
+/** One number for a picture (FNV-1a over its size and its colors), worked out the same way in Swift. */
+function print({ w, h, cells }: character.Picture): number {
   let sum = 0x811c9dc5;
   const take = (byte: number): void => void (sum = Math.imul(sum ^ byte, 0x01000193) >>> 0);
   take(w);
   take(h);
-  for (let p = 0; p < rgba.length; p += 4) {
-    const on = rgba[p + 3] === 255;
-    for (const byte of on ? [1, rgba[p]!, rgba[p + 1]!, rgba[p + 2]!] : [0, 0, 0, 0]) take(byte);
-  }
+  for (const cell of cells) for (const byte of cell ? [1, ...[1, 3, 5].map((at) => parseInt(cell.slice(at, at + 2), 16))] : [0, 0, 0, 0]) take(byte);
   return sum;
 }
 
@@ -96,14 +91,14 @@ const ANSWERS = (): object => ({
   ),
   opening: Array.from({ length: 80 }, (_, beat) => ({ beat, ...placeAt(beat), pieces: piecesBy(placeAt(beat).into) })),
   you: Array.from({ length: 24 }, (_, beat) => ({ beat, sat: act(yoursAt(beat, false, false)), happy: act(yoursAt(beat, true, false)), party: act(yoursAt(beat, true, true)) })),
-  // Every friend in both lights, as they play; nobody; and a few who are named above.
-  lit: (['bus', 'room'] as const).flatMap((light) => [
-    ...FRIENDS.map((look) => ({ light, look, pose: 'play', print: print(character.relief(character.figure(picksOf(look), 'big', 'play'), LIGHTS[light])) })),
+  // The flat picture of every friend, as they play; nobody; and a few who are named above.
+  people: [
+    ...FRIENDS.map((look) => ({ look, pose: 'play', print: print(character.figure(picksOf(look), 'big', 'play')) })),
     ...(['sit', 'stand'] as const).flatMap((pose) => [
-      { light, look: null, pose, print: print(character.relief(nobodyWhole(pose), LIGHTS[light])) },
-      ...NAMES.slice(0, 4).map((name) => ({ light, look: character.called(name), pose, print: print(character.relief(character.figure(picksOf(character.called(name)), 'big', pose), LIGHTS[light])) })),
+      { look: null, pose, print: print(nobodyWhole(pose)) },
+      ...NAMES.slice(0, 4).map((name) => ({ look: character.called(name), pose, print: print(character.figure(picksOf(character.called(name)), 'big', pose)) })),
     ]),
-  ]),
+  ],
 });
 
 describe('first run in the iPhone app', () => {
@@ -116,6 +111,14 @@ describe('first run in the iPhone app', () => {
     for (const name of ['stop-phone', 'cabin-phone', 'room-phone', ...PIECE_KEYS.map((piece) => `room-phone-${piece}`), 'town']) {
       expect(sum(`../../../ios/Afterclass/First/first-${name}.png`), name).toBe(sum(`./first/${name}.png`));
     }
+  });
+
+  it('draws its people flat, from the one place every other screen has them from', () => {
+    const scene = swift('FirstScene.swift');
+    expect(scene).toContain('Cast.image(Cast.person(look, over), .big, pose, key: Cast.key(look, over))');
+    // A picture of theirs is made in that one function, and nothing is done to it there or laid over it after.
+    expect(scene.match(/Firsts\.person\(/g)).toHaveLength(1);
+    expect(scene).toMatch(/Image\(uiImage: Firsts\.person\(look, over, pose\)\)\s+\.interpolation\(\.none\)\s+\.resizable\(\)\s+\.frame\([^\n]+\)\s+\.shadow\([^\n]+\)\s+\.offset\([^\n]+\)\s+\}/);
   });
 
   it('is laid out and timed as the site has it', () => {
