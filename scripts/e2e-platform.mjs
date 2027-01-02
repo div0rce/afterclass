@@ -368,7 +368,7 @@ try {
   const prefs = await json(playerContext, '/api/v1/notifications/preferences');
   const offer = await json(playerContext, '/api/v1/account/onboarding');
   const phoneStep = prefs.available === true && !prefs.phone.verified;
-  // The seat: a grey nobody until there is a letter, and then the fourth friend, who stays until they make somebody.
+  // The seat: a grey nobody until there is a letter, and then the fourth friend, who stays for the ride.
   const who = () => page.locator('.fs-you').getAttribute('data-who');
   check('nobody has a name yet: a grey nobody in the seat and no sticker by it', (await who()) === 'nobody' && (await page.locator('.st-tag').count()) === 0, await who());
   await shots(page, 'start-name-empty');
@@ -471,6 +471,7 @@ try {
   }
   check('the steps are the ones asked for, in order', seen.join(' > ') === ['Pick your name', 'Pick your class', 'Make it you', ...(phoneStep ? ['Verify your phone'] : []), 'This room is yours.'].join(' > '), seen.join(' > '));
   check('first run ends by naming the player', last === `You're in, @${me}.`, last);
+  check('with the friends round, and the fourth from the bus among them', (await until(who, (w) => w === typedWho)) === typedWho && (await page.locator('.fs-person').count()) === 4, await who());
   check('and shows what finishing paid, from the server', offer.reward > 0 ? (await text(page.locator('.st-paid'))).includes(offer.reward.toLocaleString('en-US')) : (await page.locator('.st-paid').count()) === 0, String(offer.reward));
   await shots(page, 'start-in');
   // Nothing has been shared, and nothing has to be: the way on works on the first tap.

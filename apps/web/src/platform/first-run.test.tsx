@@ -205,7 +205,7 @@ describe('the name', () => {
     expect(html).not.toContain('user_0123456789');
   });
 
-  it('has the fourth friend in it once there is one, and the player as they made themselves after that', () => {
+  it('has the fourth friend in it once there is one, whoever the player has made', () => {
     player = account({ handle: 'nightbus' });
     left('name');
     const html = draw();
@@ -213,8 +213,12 @@ describe('the name', () => {
     expect(html).toContain('@nightbus');
     expect(html).toContain(`fs-you" style="--x:-17;--y:-34;--w:120;--h:162" data-who="${FOURTH}"`);
     player = account({ handle: 'nightbus', characterMade: true });
+    expect(draw()).toContain(`data-who="${FOURTH}"`);
+    expect(draw()).not.toContain(`data-who="${LOOK}"`);
+    // Alone in their own room, it is them.
+    left('room');
     expect(draw()).toContain(`data-who="${LOOK}"`);
-    expect(draw()).not.toContain(FOURTH);
+    expect(draw()).not.toContain(`data-who="${FOURTH}"`);
   });
 });
 

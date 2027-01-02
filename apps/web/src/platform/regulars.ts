@@ -4,17 +4,17 @@
 import { character } from '@quad/core';
 import { picksOf, type Over } from './character';
 
-/** Somebody of ours. None of them is a starting person, so nobody who sits down finds themselves already on the bus. */
+/** Somebody of ours. Who is who, and in what order, was asked for (docs/FRONTEND.md §9b). */
 const ours = (picks: Over): string => character.encode({ ...picksOf(character.STARTERS[1]!), glasses: 0, brows: 0, bottomColor: 11, shoeColor: 0, ...picks });
 
-/** The three who are always here: a girl with long brown hair, a boy with messy light brown hair, and a guy with dark curls. */
+/** The three who are always here: a girl with long brown hair, a boy with messy light brown hair, and a guy with short locs and red headphones. */
 export const FRIENDS = [
   ours({ skin: 4, hair: 18, hairColor: 3, eyes: 7, eyeColor: 2, lips: 1, top: 1, topColor: 14, tile: 0 }),
   ours({ skin: 3, head: 3, cheeks: 1, hair: 8, hairColor: 4, eyes: 1, eyeColor: 5, brows: 5, build: 1, top: 2, topColor: 9, bottomColor: 17, tile: 10 }),
-  ours({ skin: 14, cheeks: 1, hair: 9, hairColor: 1, beard: 4, eyes: 0, eyeColor: 2, brows: 2, build: 1, top: 0, topColor: 7, neck: 1, tile: 7 }),
+  ours({ skin: 21, hair: 30, hairColor: 2, beard: 3, brows: 2, hat: 14, hatColor: 3, build: 1, top: 0, topColor: 3, bottom: 4, bottomColor: 2, tile: 6 }),
 ] as const;
 
-/** The fourth on the bus: a girl with long black hair and a fringe. She has the player's seat until they have made somebody of their own. */
+/** The fourth on the bus: a girl with long black hair and a fringe. She is there whenever there are four, on the bus and in the room at the end, whoever the player made. */
 export const FOURTH = ours({ skin: 5, hair: 17, hairColor: 0, eyes: 7, eyeColor: 1, lips: 1, top: 10, topColor: 12, tile: 6 });
 
 export const BLINK: Over = { eyes: 6 };

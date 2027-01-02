@@ -123,6 +123,13 @@ describe('first run in the iPhone app', () => {
     expect(scene).toMatch(/Image\(uiImage: Firsts\.person\(look, over, pose\)\)\s+\.interpolation\(\.none\)\s+\.resizable\(\)\s+\.frame\([^\n]+\)\s+\.shadow\([^\n]+\)\s+\.offset\([^\n]+\)\s+\}/);
   });
 
+  it('has the same fourth friend wherever there are four, and the player only alone in their room', () => {
+    const seats = /var seat: FirstScene\.Seat \{([\s\S]*?)\n        \}\n/.exec(swift('StartFlow.swift'))![1]!;
+    expect(seats.match(/card\?\.look/g)).toHaveLength(1);
+    expect(seats).toContain('case .room: return account?.card?.look');
+    expect(seats).toContain('default: return .taken(look: Firsts.rules.book.fourth)');
+  });
+
   it('is laid out and timed as the site has it', () => {
     const [rules, css] = [swift('Rules/FirstRules.swift'), site('first-scene.css')];
     const floors = [...css.matchAll(/--fs-floor: (\d+);/g)].map((m) => Number(m[1]));
