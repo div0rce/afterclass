@@ -81,6 +81,23 @@ export function tabs(on: boolean): void {
   void ask({ do: 'tabs', on });
 }
 
+/** How often a page in play says so again. The app believes the last time for three of these (`InPlay.trust` in Rules/InPlay.swift). */
+export const PLAY_BEAT_MS = 2_000;
+let beat: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * A round is in play on this page, or no longer: the app takes every way out it draws itself off the glass
+ * (docs/IOS.md §1a). It is said again every two seconds for as long as it is true, because the app stops
+ * believing a page that has gone quiet: a page that hangs cannot hold a player. Only in-play-guard.ts calls this.
+ */
+export function inPlay(on: boolean): void {
+  clearInterval(beat);
+  beat = undefined;
+  if (!inShell()) return;
+  void ask({ do: 'play', on });
+  if (on) beat = setInterval(() => void ask({ do: 'play', on: true }), PLAY_BEAT_MS);
+}
+
 /**
  * Back from sign-in to the app's own screen it was opened over. True once the app has done it; false when
  * there is no such screen, and outside the app.

@@ -100,6 +100,7 @@ struct Screen<Head: View, Content: View>: View {
     @ViewBuilder let head: Head
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.inPlay) private var inPlay
 
     var body: some View {
         ScrollView {
@@ -116,10 +117,97 @@ struct Screen<Head: View, Content: View>: View {
         .background(Look.night.ignoresSafeArea())
         .overlay(alignment: .top) { Shade(color: Look.night) }
         .overlay(alignment: .bottomLeading) {
-            BackKey { dismiss() }.padding(Lane.edge)
+            // A round in play is left by its own quit, never by the way back.
+            if !inPlay { BackKey { dismiss() }.padding(Lane.edge) }
         }
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBack())
+    }
+}
+
+private struct InPlayKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// A round is in play on the Swift screen this is read in: no way back by key or by swipe (docs/IOS.md §1a).
+    var inPlay: Bool {
+        get { self[InPlayKey.self] }
+        set { self[InPlayKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// A Swift screen that is a game says when a round is on, by its own path. The tab bar, the way back and the
+    /// swipe from the edge are off until it is over, and the screen's own quit (`QuitKey`) is the way out. Put it
+    /// last, after the screen's `SwipeBack`. A page of the site says the same through the bridge (`Browser.play`).
+    func inPlay(_ on: Bool, as mark: String) -> some View { modifier(InPlayScreen(on: on, mark: mark)) }
+}
+
+private struct InPlayScreen: ViewModifier {
+    let on: Bool
+    let mark: String
+    @EnvironmentObject private var router: Router
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.inPlay, on)
+            // Said on every appearing, not only the first: a screen another stood over is back without having changed.
+            .onAppear { say(on) }
+            .onChange(of: on) { _, now in say(now) }
+            .onDisappear { router.clear(mark) }
+    }
+
+    private func say(_ now: Bool) {
+        router.bare(mark, on: router.tab, now)
+        router.play(mark, on: router.tab, now)
+    }
+}
+
+/// The one way out of a round on a Swift screen: a key, then iOS's own question with what leaving costs.
+/// "Keep playing" is the answer a stray tap gives.
+struct QuitKey: View {
+    static let stay = "Keep playing"
+
+    var label = "Quit"
+    /// What leaving does, true and at most eight words.
+    let cost: String
+    let quit: () -> Void
+    @State private var asking = false
+
+    var body: some View {
+        QuitMark(label: label) { asking = true }
+            .quitAsk($asking, label: label, cost: cost, quit: quit)
+    }
+}
+
+/// The key alone, for a screen that keeps the question itself (`quitAsk`): a game whose parts are drawn anew
+/// as it goes on, where a question kept by the key would go with the part the key stands on.
+struct QuitMark: View {
+    var label = "Quit"
+    let press: () -> Void
+
+    var body: some View {
+        Button(action: press) {
+            // In the ink of the screen it stands on.
+            Pixels("cross", size: 17)
+                .frame(width: Lane.key, height: Lane.key)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+extension View {
+    /// The question a quit key asks: what leaving costs, the quit, and "Keep playing".
+    func quitAsk(_ asking: Binding<Bool>, label: String = "Quit", cost: String, quit: @escaping () -> Void) -> some View {
+        alert("\(label)?", isPresented: asking) {
+            Button(label, role: .destructive, action: quit)
+            Button(QuitKey.stay, role: .cancel) {}
+        } message: {
+            Text(cost)
+        }
     }
 }
 
@@ -167,16 +255,20 @@ struct WebPage: View {
 }
 
 /// The way back from a page over a Swift front, by key and by swipe. First run and signing in draw their own,
-/// so ours stands aside there, unless the page is lost and so is its key.
+/// so ours stands aside there, unless the page is lost and so is its key. A game in play has its own quit, and
+/// ours stands aside for the whole round.
 private struct WebBack: View {
     @ObservedObject var browser: Browser
     let leave: () -> Void
 
+    /// Ours to show: not over signing in or first run, and never over a round in play (Rules/InPlay.swift).
+    private var on: Bool { InPlay.wayBack(lost: browser.lost, passing: browser.passing, inPlay: browser.inPlay) }
+
     var body: some View {
-        if browser.lost || !browser.passing {
+        if on {
             BackKey { if browser.view.canGoBack { browser.view.goBack() } else { leave() } }.padding(16)
         }
-        SwipeBack(on: browser.lost || !browser.passing).frame(width: 0, height: 0)
+        SwipeBack(on: on).frame(width: 0, height: 0)
     }
 }
 
@@ -221,8 +313,10 @@ struct Bare: View {
 /// iOS turns its own swipe from the left edge off when the navigation bar is hidden. This keeps it.
 struct SwipeBack: UIViewControllerRepresentable {
     var on = true
+    /// A round on the Swift screen it stands behind turns it off too.
+    @Environment(\.inPlay) private var inPlay
     func makeUIViewController(context: Context) -> Holder { Holder() }
-    func updateUIViewController(_ holder: Holder, context: Context) { holder.on = on }
+    func updateUIViewController(_ holder: Holder, context: Context) { holder.on = on && !inPlay }
 
     final class Holder: UIViewController, UIGestureRecognizerDelegate {
         var on = true

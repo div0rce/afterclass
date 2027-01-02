@@ -393,6 +393,12 @@
   overflow: hidden;
 }
 
+/* A round in play (docs/FRONTEND.md §9h, in-play-guard.ts): the bars, the way back and the footer step aside
+   and cannot be pressed. They keep their place, so a game that does not fill the screen does not jump. */
+:root[data-in-play] :is(.ac-bar, .ac-tabs, .ac-foot) {
+  visibility: hidden;
+}
+
 .ac-tabs a:not(.ac-back) {
   transition: transform 90ms ease-out;
   -webkit-tap-highlight-color: transparent;

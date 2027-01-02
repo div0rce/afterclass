@@ -19,7 +19,7 @@
 //   standing when a player comes back to the page, and counted as followed when its key is pressed
 //   the staff desk and its rooms, and Add your school (its counts are the server's)
 //   and that at 375x812, 768x1024 and 1440x900 no page scrolls sideways
-//   today's game played over the feed card its key is on, left and gone back to,
+//   today's game played over the feed card its key is on, left on purpose (going back asks first) and gone back to,
 //   a whole daily game played by a visitor with no account who arrived by a shared result's link (when
 //   the daily game is on for the run), counted as a game begun from a share
 //   the web app manifest, its icons and the service worker; push offered after a first result, on in one
@@ -2516,9 +2516,19 @@ try {
     await here.keyboard.press('Enter');
     await box.getByLabel('Prompt 2 of 5').waitFor();
     check('the next prompt keeps the keyboard', (await until(() => here.evaluate(() => document.activeElement?.id), (id) => id === 'daily-answer')) === 'daily-answer');
+    // In the middle of a game nothing leaves by accident (docs/FRONTEND.md §9h): going back asks, and the game stays.
     await here.goBack();
+    const ask = here.locator('dialog[data-quit-ask]');
+    await ask.waitFor();
+    check('going back in the middle of a game asks first, and says what leaving costs', here.url() === from && (await box.count()) === 1 && (await text(ask.locator('p'))) === 'The prompt on the clock gets no answer.', `${here.url()} ${await text(ask)}`);
+    await ask.locator('[data-quit-no]').click();
+    await ask.waitFor({ state: 'detached' });
+    check('"Keep playing" keeps the game where it was', (await box.getByLabel('Prompt 2 of 5').count()) === 1 && here.url() === from);
+    // The cross asks the same question, and its yes leaves the game and not the feed.
+    await box.locator('button.daily-close').click();
+    await ask.locator('[data-quit-yes]').click();
     await box.waitFor({ state: 'detached' });
-    check('going back leaves the game and not the feed, and the key says there is one to go back to', here.url() === from && (await text(key)) === 'Keep going', `${here.url()} ${await text(key)}`);
+    check('quitting leaves the game and not the feed, and the key says there is one to go back to', here.url() === from && (await text(key)) === 'Keep going', `${here.url()} ${await text(key)}`);
     await key.click();
     await box.getByLabel('Prompt 2 of 5').waitFor();
     for (let i = 2; i <= 5; i += 1) {
@@ -2555,7 +2565,9 @@ try {
     await intro.getByRole('button', { name: 'Play', exact: true }).click();
     await newcomer.locator('dialog.daily-here').getByLabel('Prompt 1 of 5').waitFor();
     check('"Play" on the last card is the start: the first prompt, with the keyboard, on the same screen', (await until(() => newcomer.evaluate(() => document.activeElement?.id), (id) => id === 'daily-answer')) === 'daily-answer' && newcomer.url() === feedAt && (await intro.count()) === 0);
+    // A prompt is on the clock, so going back asks first (docs/FRONTEND.md §9h).
     await newcomer.goBack();
+    await newcomer.locator('dialog[data-quit-ask] [data-quit-yes]').click();
     await newcomer.locator('dialog.daily-here').waitFor({ state: 'detached' });
   }
 
@@ -3013,7 +3025,7 @@ try {
       const over = p.locator('.sq-verdict').waitFor();
       const quit = async () => {
         await p.getByRole('button', { name: 'Give up' }).click();
-        await p.getByRole('button', { name: 'Sure?' }).click();
+        await p.locator('dialog[data-quit-ask] [data-quit-yes]').click();
       };
       await Promise.race([over, quit().catch(() => {})]);
       await over;
@@ -3140,7 +3152,8 @@ try {
     check('and stops asking once there has been one', await push(visitor, 'ArrowUp', async () => (await cue()) !== 'shove', 5000));
     await shots(visitor, 'last-bus-run');
     await visitor.getByRole('button', { name: 'Quit' }).click();
-    await visitor.getByRole('button', { name: 'Sure?' }).click();
+    check('quitting asks first, and says a practice run counts nowhere', (await text(visitor.locator('dialog[data-quit-ask] p'))) === 'Practice. It counts nowhere.');
+    await visitor.locator('dialog[data-quit-ask] [data-quit-yes]').click();
     check('quitting is the lobby again, and a visitor sent the server nothing', (await visitor.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false)) && asked.length === 0, asked.join(' '));
     await visitorContext.close();
 

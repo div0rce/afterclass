@@ -7,6 +7,8 @@
 import './valentine-ride.css';
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { valentine } from '@quad/core';
+import { QuitKey, useInPlay } from './in-play';
+import { Sprite } from './pixels';
 import { RidePicture, cameraOf, riderFor, sceneOf, touchOf } from './valentine-ride-art';
 
 type Gender = valentine.Gender;
@@ -48,6 +50,9 @@ export interface RideStageProps {
   readonly onLeave?: () => void;
 }
 
+/** A ride with a choice made and no ending yet: leaving now throws those choices away, so it is in play. */
+export const riding = (ride: Pick<RideAt, 'picks'>): boolean => ride.picks.length > 0 && valentine.endOf(ride.picks) === null;
+
 /** Any one state of a ride, as drawn. It holds nothing itself. */
 export function RideStage({ day, route, ride, rider, you, first, saved, busy = false, note = '', fresh = false, onPick = () => undefined, onNext = () => undefined, onAgain = () => undefined, onRetry = () => undefined, onLeave = () => undefined }: RideStageProps): ReactElement {
   const { seat, picks, after } = ride;
@@ -68,6 +73,13 @@ export function RideStage({ day, route, ride, rider, you, first, saved, busy = f
   return (
     <section className="vl-stage vl-stage--play vr" aria-busy={busy}>
       <h1 className="vl-name">Valentine</h1>
+      {/* From the first choice to the last, leaving throws the ride away (docs/VALENTINE.md §3a.6): the one
+          way out asks first (in-play.tsx). Before the first choice the Back key below leaves at no cost. */}
+      {riding(ride) ? (
+        <QuitKey className="vr-quit" label="Leave" cost="This ride starts over." onQuit={onLeave}>
+          <Sprite name="cross" size={18} />
+        </QuitKey>
+      ) : null}
       <p className="vl-bar">
         <span>{`Day ${day}. ${rideName(route)}`}</span>
         <span className="vl-count">
@@ -191,6 +203,7 @@ export function Ride({ day, ride, into: joined, you, ridden, busy, note, onRide,
   const [fresh, setFresh] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
+  useInPlay(on && riding(at));
 
   useEffect(() => {
     if (!moved.current) return undefined;
