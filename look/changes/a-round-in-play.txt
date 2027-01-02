@@ -1,0 +1,8 @@
+# A round in play is not left by accident (asked for Jan 1: a game being played could be left without meaning
+# to). While one is on, the site's top bar and tab bar are put away and the game's own key is the way out, which
+# asks first. Not on the List and the Valentine ride get that key: a cross at the top left of the round.
+/list
+/valentine
+# Today's game gets the same cross beside its five boxes, and a match of RPS gets "Give up" under its moves.
+/daily
+/rps/look

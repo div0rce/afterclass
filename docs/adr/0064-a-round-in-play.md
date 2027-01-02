@@ -26,6 +26,7 @@ Two rules were already there. A live match whose page has been gone for ten seco
 + What leaving costs is said before it is paid, in every game.
 − The way back is gone from a screen where a player may look for it. The quit key has to be easy to find in each game's own look, which is a matter of drawing and not of rule.
 − During a round the browser's Back asks instead of going back. A player who wanted out that way needs one more press.
+− A browser decides for itself whether a page may keep Back. Chrome and Firefox skip a page that adds to the history without having been touched, so the page adds one entry for a round and never another, and answers a press of Back by stepping forward onto it. A round on a page nobody has touched can still be left by Back with no question; a round begins with a press, so that is rare, and the ten second rule is what covers it.
 − The page is trusted to say when a round is over. The app's timing covers a page that has died, not one that is alive and wrong: that one keeps the bars away until it is left. The test on the list of pages and the walk through every game are what hold it.
 
 ## 4. Alternatives Considered
@@ -45,4 +46,4 @@ Two rules were already there. A live match whose page has been gone for ten seco
 
 ## Document Control
 
-- **Path:** `docs/adr/0064-a-round-in-play.md` · **Acceptance:** ☑ every rule of the page's guard is tried without a browser (`in-play-guard.test.ts`) ☑ every page with a round shows a way out and says its cost in eight words or fewer (`in-play.test.tsx`) ☑ the app takes its bar, back key and swipes away on the page's word, and lets go when the page goes quiet, is replaced, crashes or is lost (`native-shell.test.ts`, `apps/ios/Checks/InPlayChecks.swift`)
+- **Path:** `docs/adr/0064-a-round-in-play.md` · **Acceptance:** ☑ every rule of the page's guard is tried without a browser (`in-play-guard.test.ts`) ☑ every page with a round shows a way out and says its cost in eight words or fewer (`in-play.test.tsx`) ☑ the app takes its bar, back key and swipes away on the page's word, and lets go when the page goes quiet, is replaced, crashes or is lost (`native-shell.test.ts`, `apps/ios/Checks/InPlayChecks.swift`) ☑ every way out of every game in the registry is tried in a browser, and a game with no entry fails (`scripts/e2e-in-play.mjs`, one file a game in `scripts/in-play/`)

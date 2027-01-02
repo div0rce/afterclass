@@ -77,6 +77,11 @@ export function replay<S, C extends Timed, L>(rules: Rules<S, C, L>, seed: numbe
 /** From "found" to the first frame of play: the count-in. */
 export const COUNT_IN_MS = 3_500;
 /**
+ * Nothing is played during the count-in, but a player may give the match up in it. That is filed at the
+ * match's first moment, so the key that gives up is never a key that does nothing.
+ */
+export const WALK_OFF_AT = 1;
+/**
  * How far behind the server's clock a command may say it happened. A tap is stamped by the page that
  * made it, so a slow connection does not turn a hit into a miss; a command older than this is moved
  * up to it. ponytail: this is also how much reaction time a tampered page can claim. Tighten it, or

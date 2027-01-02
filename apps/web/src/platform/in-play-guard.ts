@@ -10,7 +10,7 @@ import { inPlay } from './native';
 /** What the guard touches of the page. `window` fits it. */
 export interface PlayHost {
   readonly document: { readonly documentElement: { toggleAttribute(name: string, force?: boolean): boolean } };
-  readonly history: { readonly state: unknown; readonly length: number; pushState(data: unknown, unused: string): void; back(): void };
+  readonly history: { readonly state: unknown; readonly length: number; pushState(data: unknown, unused: string): void; back(): void; forward(): void };
   readonly location: { readonly href: string };
   addEventListener(type: string, listener: (event: never) => void, options?: boolean): void;
   removeEventListener(type: string, listener: (event: never) => void, options?: boolean): void;
@@ -51,6 +51,8 @@ export class PlayGuard {
   private pushed: { readonly href: string; readonly length: number } | null = null;
   /** We stepped back off our own entry; the event that follows is ours, not the player's. */
   private dropping = false;
+  /** We stepped forward onto our own entry again after the player's Back; that event is ours too. */
+  private returning = false;
   private wired: PlayHost | null = null;
   private asker: (() => void) | null = null;
   private back: (() => void) | null = null;
@@ -224,12 +226,19 @@ export class PlayGuard {
       else if (this.on) this.mark(host);
       return;
     }
+    if (this.returning) {
+      // Our own step forward has landed: the page stands on its entry again. Now the game's own question.
+      this.returning = false;
+      if (this.on && !this.lent) this.ask();
+      return;
+    }
     if (!this.on || this.lent) return;
-    // The player's Back: the page under our entry is the same page, so nothing moved. Stand the entry up
-    // again and ask the game's own question.
-    this.pushed = null;
-    this.mark(host);
-    this.ask();
+    // The player's Back: the page under our entry is the same page, so nothing moved. Step forward onto
+    // the entry again. No new entry is made: a browser lets a page keep Back only while the page adds
+    // nothing to the history by itself (Chrome and Firefox skip every entry of a page that does, and the
+    // next Back would leave the site without a word).
+    this.returning = true;
+    host.history.forward();
   };
 
   private readonly onClick = (click: PlayClick): void => {

@@ -98,7 +98,9 @@ describe('today\'s game in the iPhone app', () => {
     expect(page.split('function PromptCard')[1]?.split('export function answerNote')[0]).not.toContain('QuitKey');
     const here = read('./daily-here.tsx');
     expect(here).toContain('<QuitKey className="daily-close" cost={cost} onQuit={close}>');
-    expect(here).toMatch(/if \(guard\.on\) \{\s*window\.history\.pushState\(null, '', window\.location\.href\);\s*guard\.ask\(\);\s*return;/);
+    // Back in the middle of a game steps forward onto the game's one entry again, and asks once that has landed.
+    expect(here).toMatch(/if \(guard\.on\) \{\s*returning = true;\s*window\.history\.forward\(\);\s*return;/);
+    expect(here).toMatch(/if \(returning\) \{\s*returning = false;\s*if \(guard\.on\) guard\.ask\(\);\s*return;/);
     expect(here).toMatch(/onCancel=\{\(event\) => \{\s*event\.preventDefault\(\);\s*if \(guard\.on\) guard\.ask\(\);\s*else close\(\);/);
   });
 
