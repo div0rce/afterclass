@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { blackout, daily, household, platform, valentine } from '@quad/core';
 import { campusCalendar, promoPushesAllowed } from './liveops.js';
-import { GAMES, RERUN_WEEKS, WEEKLY_GAMES } from './platform.js';
+import { forAdults, GAMES, RERUN_WEEKS, WEEKLY_GAMES } from './platform.js';
 import { listTenants } from './tenants.js';
 
 export type GameStatus = 'upcoming' | 'live' | 'ended' | 'archived';
@@ -64,7 +64,7 @@ const CAMPUS_TZ = campusCalendar(undefined)?.timeZone ?? 'America/New_York';
 type Env = Record<string, string | undefined>;
 
 /** Per-game overrides an operator may set in the JSON file (keyed by game id). */
-type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>> & { readonly seconds?: unknown; readonly firstDay?: unknown; readonly revealAt?: unknown };
+type Override = Partial<Pick<GameDefinition, 'releaseAt' | 'endsAt' | 'status' | 'url' | 'enabled'>> & { readonly app?: unknown; readonly seconds?: unknown; readonly firstDay?: unknown; readonly revealAt?: unknown };
 
 /** The file's one key that is not a game: which game each later week runs (`{ "schedule": { "4": "rps" } }`). */
 const SCHEDULE_KEY = 'schedule';
@@ -273,6 +273,13 @@ export function duelGameEnabled(id: string, env: Env = process.env): boolean {
 export function arcadeGameEnabled(id: string, env: Env = process.env): boolean {
   return switchedOn(id, 'arcade', env);
 }
+
+/**
+ * Whether a game for adults (ADR-0050) may be opened in the iPhone app as well as on the site: a second switch,
+ * off until an operator sets it (`{ "deadline": { "enabled": true, "app": true } }`), because the App Store's
+ * answers and rules are the app's alone (ADR-0062). Every other game is in the app whenever it is on.
+ */
+export const inAppToo = (id: string, env: Env = process.env): boolean => !forAdults(id) || readOverrides(env)[id]?.app === true;
 
 /** Whether a game played whenever people get together is on (party rooms and what they play, docs/PARTY.md): `{ "party": { "enabled": true } }`. */
 export function openGameEnabled(id: string, env: Env = process.env): boolean {

@@ -179,12 +179,13 @@ export function createDesk(canvas: HTMLCanvasElement, opts: { readonly reduced: 
   let dpr = 1;
   let room: HTMLCanvasElement | null = null;
   let roomFor = '';
+  let night: HTMLCanvasElement | null = null;
   let pops: Pop[] = [];
   let heard = 0;
   let of: dl.State | null = null;
   let last = 0;
   /** What is shown, which follows the rules' thirty steps a second smoothly. */
-  const show = { x: [170, 630], y: [1330, 1330], drop: 0, sway: 0, lid: 0, boxX: 400, fx: 200, fy: 610, asleep: 0, jolt: 0 };
+  const show = { x: [170, 630], y: [1330, 1330], drop: 0, sway: 0, lid: 0, boxX: 400, fx: 200, fy: 610, asleep: 0, jolt: 0, cx: 0, cy: 0, tiles: [] as [number, number][] };
 
   const write = (say: string, x: number, y: number, fill: string, font: string, align: CanvasTextAlign = 'center', room_ = 9_999): void => {
     c.font = font;
@@ -553,7 +554,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: { readonly reduced: 
       c.fillRect(caret + 4, 408 + Math.max(0, shown.length - 1) * 60, 7, 50);
     }
     // One dot for each key a sentence takes.
-    for (let i = 0; i < dl.KEYS_NEEDED; i += 1) {
+    for (let i = 0; i < dl.keysOf(s); i += 1) {
       disc(c, 424 + i * 30, 354, 10);
       ink(c, i < s.typed ? YES : '#fff', 4);
     }
@@ -564,8 +565,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: { readonly reduced: 
     c.fillRect(100, 286, 600, 424);
     const { x, y, w, h, cols, gap } = dl.TILES;
     s.tabs.forEach((page, i) => {
-      const tx = x + (i % cols) * w + gap;
-      const ty = y + Math.floor(i / cols) * h + gap;
+      const [tx, ty] = show.tiles[page] ?? [x + (i % cols) * w + gap, y + Math.floor(i / cols) * h + gap];
       const tw = w - gap * 2;
       const th = h - gap * 2;
       c.save();
@@ -969,6 +969,189 @@ export function createDesk(canvas: HTMLCanvasElement, opts: { readonly reduced: 
     }
   }
 
+  // ---- Tonight's trouble (docs/DEADLINE.md §3) --------------------------------------------------------
+
+  /** A cat lying on two keys by two, seen from above, who will move when it likes. */
+  function cat(now: number): void {
+    const fur = '#4b4f63';
+    const light = '#6a6f88';
+    const breath = reduced ? 0 : Math.sin(now / 620) * 3;
+    c.save();
+    c.translate(show.cx, show.cy);
+    c.fillStyle = '#0b0d1c55';
+    disc(c, 8, 20, 124, 96);
+    c.fill();
+    // Its tail hangs over the keys beside it, and is never quite still.
+    const flick = reduced ? 0 : Math.sin(now / 300) * 16;
+    const tail = (color: string, w: number): void => {
+      c.beginPath();
+      c.moveTo(84, 44);
+      c.bezierCurveTo(140, 70, 150, 6 + flick, 122, -46 + flick);
+      c.strokeStyle = color;
+      c.lineWidth = w;
+      c.stroke();
+    };
+    tail(INK, 40);
+    tail(fur, 25);
+    disc(c, 14, 14, 108 + breath, 82 + breath);
+    ink(c, fur, 8);
+    c.strokeStyle = light;
+    c.lineWidth = 11;
+    c.beginPath();
+    for (const x of [26, 56, 84]) {
+      c.moveTo(x, -50 + Math.abs(x - 40) * 0.4);
+      c.quadraticCurveTo(x + 14, -18, x + 2, 12);
+    }
+    c.stroke();
+    for (const [x, y] of [[-62, 76], [-8, 88]] as const) {
+      disc(c, x, y, 25, 19);
+      ink(c, PAPER, 7);
+    }
+    c.translate(-46, 2);
+    shape(c, [[-58, -14], [-62, -76], [-20, -50], [20, -50], [62, -76], [58, -14]]);
+    ink(c, fur, 8);
+    disc(c, 0, 0, 62, 51);
+    ink(c, fur, 8);
+    for (const x of [-24, 24]) {
+      // Half shut: it is comfortable.
+      disc(c, x, -4, 14, 12);
+      ink(c, GOLD, 5);
+      disc(c, x, -2, 4, 9);
+      c.fillStyle = INK;
+      c.fill();
+      c.fillStyle = fur;
+      c.fillRect(x - 17, -21, 34, 13);
+      c.beginPath();
+      c.moveTo(x - 15, -8);
+      c.lineTo(x + 15, -8);
+      c.strokeStyle = INK;
+      c.lineWidth = 5;
+      c.stroke();
+    }
+    disc(c, 0, 16, 8, 6);
+    ink(c, '#ff8fb1', 4);
+    c.beginPath();
+    c.moveTo(-15, 27);
+    c.quadraticCurveTo(-7, 34, 0, 24);
+    c.quadraticCurveTo(7, 34, 15, 27);
+    c.stroke();
+    c.restore();
+  }
+
+  /** The fan behind the laptop, turning, faster when it is this way. */
+  function fan(s: dl.State, now: number): void {
+    const blows = dl.wind(s);
+    const x = 214;
+    const y = 150;
+    box(c, x - 16, y + 60, 32, 560, 10);
+    ink(c, '#4b57b8', 7);
+    disc(c, x, y, 84);
+    ink(c, '#dfe5ff', 9);
+    c.save();
+    c.translate(x, y);
+    c.rotate(reduced ? 0.4 : now / (blows === 0 ? 420 : 70));
+    for (let i = 0; i < 3; i += 1) {
+      c.rotate(TAU / 3);
+      disc(c, 0, -36, 20, 30);
+      ink(c, '#1fb7a6', 6);
+    }
+    c.restore();
+    disc(c, x, y, 15);
+    ink(c, GOLD, 6);
+  }
+  /** What it blows across the desk. */
+  function gust(s: dl.State, now: number): void {
+    const blows = dl.wind(s);
+    if (blows === 0) return;
+    c.save();
+    for (let i = 0; i < 7; i += 1) {
+      const t = reduced ? 0.4 + (i % 3) * 0.1 : (now / 900 + i * 0.37) % 1;
+      const wx = blows > 0 ? t * 900 - 80 : 880 - t * 900;
+      const wy = 340 + i * 118;
+      c.globalAlpha = Math.sin(t * Math.PI) * 0.75;
+      c.beginPath();
+      c.moveTo(wx, wy);
+      c.bezierCurveTo(wx + 40, wy - 22, wx + 80, wy + 22, wx + 130, wy);
+      // Seen on white paper and on a dark wall alike.
+      c.strokeStyle = INK;
+      c.lineWidth = 15;
+      c.stroke();
+      c.strokeStyle = '#7cd9f2';
+      c.lineWidth = 7;
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /** The phone on the desk, face up. Somebody's mom. */
+  function phone(s: dl.State, now: number): void {
+    const { x, y } = dl.PHONE;
+    const rings = s.ring > 0;
+    c.save();
+    c.translate(x, y);
+    c.rotate(0.14 + (rings && !reduced ? Math.sin(now / 28) * 0.05 : 0));
+    c.fillStyle = '#0b0d1c66';
+    box(c, -50, -82, 116, 182, 20);
+    c.fill();
+    box(c, -58, -92, 116, 184, 20);
+    ink(c, '#2a2f4a', 8);
+    box(c, -46, -78, 92, 156, 10);
+    c.fillStyle = rings ? '#7cf29a' : '#151a33';
+    c.fill();
+    if (rings) {
+      disc(c, 0, -34, 28);
+      ink(c, '#ff8fb1', 6);
+      write('MOM', 0, 20, INK, big(32), 'center', 84);
+      disc(c, 0, 54, 15);
+      ink(c, NO, 5);
+    }
+    c.restore();
+    if (!rings || s.phase !== 'play') return;
+    const beat = reduced ? 0.5 : (Math.sin(now / 160) + 1) / 2;
+    disc(c, x, y, 118 + beat * 12);
+    c.strokeStyle = INK;
+    c.lineWidth = 18;
+    c.stroke();
+    c.strokeStyle = GOLD;
+    c.lineWidth = 9;
+    c.stroke();
+  }
+
+  /** The power is out. Each hand holds a little light, so what is under it can still be seen. */
+  function dark(s: dl.State): void {
+    const deep = dl.darkness(s);
+    if (deep === 0) return;
+    const w = Math.ceil(canvas.width / 4);
+    const h = Math.ceil(canvas.height / 4);
+    night ??= document.createElement('canvas');
+    if (night.width !== w || night.height !== h) {
+      night.width = w;
+      night.height = h;
+    }
+    const g = night.getContext('2d') as Ctx;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#050611';
+    g.fillRect(0, 0, w, h);
+    g.setTransform((dpr * k) / 4, 0, 0, (dpr * k) / 4, (dpr * ox) / 4, (dpr * oy) / 4);
+    g.globalCompositeOperation = 'destination-out';
+    for (const i of [0, 1] as const) {
+      const x = show.x[i] as number;
+      const y = show.y[i] as number;
+      const light = g.createRadialGradient(x, y, 70, x, y, 210);
+      light.addColorStop(0, '#000000ff');
+      light.addColorStop(1, '#00000000');
+      g.fillStyle = light;
+      g.fillRect(x - 210, y - 210, 420, 420);
+    }
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalAlpha = deep * 0.93;
+    c.drawImage(night, 0, 0, canvas.width, canvas.height);
+    c.restore();
+  }
+
   // ---- The student ----------------------------------------------------------------------------------
 
   function arm(s: dl.State, i: 0 | 1, now: number): void {
@@ -1202,6 +1385,8 @@ export function createDesk(canvas: HTMLCanvasElement, opts: { readonly reduced: 
         c.stroke();
       } else if (p.t === 'key') shout(p.text, p.x + p.lean * 40, p.y - rise - 46, PAPER, big(70));
       else if (p.t === 'between') shout('Both', p.x, p.y - rise - 46, GOLD, big(54));
+      else if (p.t === 'cat') shout('Meow', p.x, p.y - rise - 60, PAPER, big(64));
+      else if (p.t === 'hush') shout('Later', near(p.x, 170, 620), p.y - rise - 60, YES, big(56));
       else if (p.t === 'slip') shout('Slipped', near(p.x, 170, 630), p.y - rise - 40, GOLD, big(54));
       else if (p.t === 'catch') shout(p.text, p.x, p.y - rise, PAPER, big(56));
       else if (p.t === 'wrong') shout('Nope', near(p.x, 180, 620), p.y - rise, NO, big(70));
@@ -1254,6 +1439,17 @@ export function createDesk(canvas: HTMLCanvasElement, opts: { readonly reduced: 
       show.boxX = mix(show.boxX, s.boxX, ease);
       show.fx = mix(show.fx, s.file.x, ease);
       show.fy = mix(show.fy, s.file.y, ease);
+      // The cat and the tabs walk to where the rules already have them.
+      const ease2 = reduced ? 1 : slow;
+      const on = [dl.KEYS.x + ((s.cat % dl.KEYS.cols) + 1) * dl.KEYS.w, dl.KEYS.y + (Math.floor(s.cat / dl.KEYS.cols) + 1) * dl.KEYS.h] as const;
+      show.cx = mix(show.cx, on[0], ease2);
+      show.cy = mix(show.cy, on[1], ease2);
+      const tile = dl.TILES;
+      s.tabs.forEach((page, i) => {
+        const to = [tile.x + (i % tile.cols) * tile.w + tile.gap, tile.y + Math.floor(i / tile.cols) * tile.h + tile.gap] as const;
+        const was = show.tiles[page] ?? to;
+        show.tiles[page] = [mix(was[0], to[0], ease2), mix(was[1], to[1], ease2)];
+      });
       show.jolt = reduced ? 0 : Math.max(0, show.jolt - passed * 3.2);
 
       background();
@@ -1264,12 +1460,19 @@ export function createDesk(canvas: HTMLCanvasElement, opts: { readonly reduced: 
       c.setTransform(dpr * k, 0, 0, dpr * k, dpr * (ox + shakeX * k), dpr * (oy + shakeY * k));
       c.lineJoin = 'round';
       c.lineCap = 'round';
+      const live = s.phase === 'play';
+      if (s.trouble === 'fan') fan(s, now);
       keyboard(s, now);
+      if (s.trouble === 'phone') phone(s, now);
       lid(s, now);
+      // It lies on the keys once they can be seen, and gets off them when they are done with.
+      if (s.trouble === 'cat' && live && s.step === 'write') cat(now);
       marks(s, now);
       arm(s, 0, now);
       arm(s, 1, now);
       head(s, now);
+      gust(s, now);
+      dark(s);
       // Eyes closing: the room goes dark from the edges, and never red.
       const shut = near((show.drop - 30) / 70, 0, 1) * (over ? 0.5 : 1);
       if (shut > 0) {
@@ -1289,6 +1492,7 @@ export function createDesk(canvas: HTMLCanvasElement, opts: { readonly reduced: 
     scale: () => k,
     dispose() {
       room = null;
+      night = null;
       pops = [];
     },
   };

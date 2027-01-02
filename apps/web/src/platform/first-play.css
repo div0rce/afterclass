@@ -27,7 +27,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 12px;
   align-items: center;
-  width: min(100% - 32px, 360px);
+  /* As near its tail as the stage's edges let it be: on a wide stage a card in the middle would leave it behind. */
+  --fp-wide: min(100% - 32px, 360px);
+  justify-self: start;
+  margin-inline-start: clamp(16px, calc(var(--fp-tail, 50%) - var(--fp-wide) / 2), calc(100% - 16px - var(--fp-wide)));
+  width: var(--fp-wide);
   box-sizing: border-box;
   padding: 10px 6px 10px 16px;
   border: 3px solid var(--lit-ink);

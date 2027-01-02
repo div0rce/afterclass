@@ -11,6 +11,9 @@ import { call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, TENANT
 const NOW = '2026-11-04T17:00:00Z';
 const gamesFile = join(mkdtempSync(join(tmpdir(), 'deadline-')), 'games.json');
 writeFileSync(gamesFile, JSON.stringify({ deadline: { enabled: true } }));
+/** Switched on for the iPhone app as well (ADR-0062). */
+const appFile = join(mkdtempSync(join(tmpdir(), 'deadline-app-')), 'games.json');
+writeFileSync(appFile, JSON.stringify({ deadline: { enabled: true, app: true } }));
 const APP = { 'user-agent': 'Mozilla/5.0 (iPhone) AfterclassApp/1.0' };
 const SHUT = { open: false, best: null, today: null, color: null, words: null, top: [] };
 
@@ -111,8 +114,56 @@ describe('an account that has not said 18 or over', () => {
   });
 });
 
+describe('the five nights (ADR-0062)', () => {
+  const DAY = 86_400_000;
+  const N = deadline.TROUBLES.length;
+
+  it('deals everybody on campus the same trouble, and the next one the next day', async () => {
+    const eve = await signIn(world, 'eve');
+    await says(eve, true);
+    const seen: number[] = [];
+    for (let day = 0; day < N + 1; day += 1) {
+      const nights = [(await home(ana)).body.nights, (await home(eve)).body.nights].map((n) => n?.tonight);
+      const dealt = [await deal(ana), await deal(eve), await deal(ana)].map((r) => r.body.seed % N);
+      expect(new Set([...nights, ...dealt]).size, `day ${day}`).toBe(1);
+      seen.push(dealt[0] as number);
+      world.clock.now += DAY;
+    }
+    expect(new Set(seen.slice(0, N)).size).toBe(N);
+    expect(seen[N]).toBe(seen[0]);
+  });
+
+  it('remembers a night that was handed in until the month is over, and only for the one who did', async () => {
+    const eve = await signIn(world, 'eve');
+    await says(eve, true);
+    const tonight = (await home(ana)).body.nights?.tonight as number;
+    expect((await home(ana)).body.nights?.beaten).toEqual([]);
+    const { state } = await play(ana);
+    expect(state.left).not.toBeNull();
+    expect((await home(ana)).body.nights?.beaten).toEqual([tonight]);
+    expect((await home(eve)).body.nights?.beaten).toEqual([]);
+    // A round that was never handed in beats nothing.
+    await play(eve, 1e9);
+    expect((await home(eve)).body.nights?.beaten).toEqual([]);
+    world.clock.now = Date.parse('2026-12-01T17:00:00Z');
+    expect((await home(ana)).body.nights?.beaten).toEqual([]);
+  });
+
+  it('shows who is next ahead today, by the score they really have', async () => {
+    const eve = await signIn(world, 'eve');
+    await says(eve, true);
+    const [a, b] = [await play(ana, 6), await play(eve, 14)];
+    const { top } = (await home(eve)).body;
+    expect(top.map((r) => [r.player.handle, r.score, r.you])).toEqual([['ana', a.done.score, false], ['eve', b.done.score, true]].sort((x, y) => Number(y[1]) - Number(x[1])));
+  });
+
+  it('says nothing of a night to somebody who may not play', async () => {
+    expect((await home(mia)).body).not.toHaveProperty('nights');
+  });
+});
+
 describe('the iPhone app', () => {
-  it('has no such game for anybody until its store answers declare it', async () => {
+  it('has no such game for anybody until an operator switches it on there too', async () => {
     await play(ana);
     const eve = await signIn(world, 'eve');
     await says(eve, true);
@@ -137,6 +188,47 @@ describe('the iPhone app', () => {
     expect([await told(ana, APP), await told(eve, APP)]).toEqual([[], []]);
     await prisma.user.updateMany({ where: { id: { in: [ana.userId, eve.userId] } }, data: { adultAttestedAt: null } });
     expect([await told(ana), await told(eve)]).toEqual([[], []]);
+  });
+});
+
+describe('the iPhone app, once the game is switched on there', () => {
+  beforeEach(() => {
+    process.env['AFTERCLASS_GAMES_FILE'] = appFile;
+  });
+
+  it('deals it and scores it like the site, under the name the app has for it', async () => {
+    expect((await home(ana)).body).toMatchObject({ open: true, name: 'Drunk Deadline' });
+    expect((await home(ana, APP)).body).toMatchObject({ open: true, name: 'Deadline' });
+    const { body, status } = await deal(ana, APP);
+    expect(status).toBe(201);
+    const { log, state } = deadline.botRun(body.seed);
+    world.clock.now += Math.ceil((state.at * 1000) / runs.TPS);
+    expect((await send(ana, body.id, log)).body.score).toBe(deadline.score(state));
+  });
+
+  it('is never told the site\'s name for it, by any route', async () => {
+    await play(ana);
+    const eve = await signIn(world, 'eve');
+    await says(eve, true);
+    const paths = ['/api/v1/arcade', '/api/v1/arcade/adults', '/api/v1/scores/boards', '/api/v1/scores?board=deadline.best&period=week', '/api/v1/players/ana', '/api/v1/friends', '/api/v1/live', '/api/v1/feed', '/api/v1/feed/mix', '/api/v1/runs/deadline'];
+    const named = async (headers = {}): Promise<[string[], string[]]> => {
+      const told = await Promise.all(paths.map(async (path) => [path, JSON.stringify((await call(world, eve, 'GET', path, undefined, headers)).body)] as const));
+      return [told.filter(([, body]) => /deadline/i.test(body)).map(([path]) => path), told.filter(([, body]) => /drunk/i.test(body)).map(([path]) => path)];
+    };
+    const [app, site] = [await named(APP), await named()];
+    expect(app[1]).toEqual([]);
+    // It is told of the game wherever the site is, or the line above would prove nothing.
+    expect(app[0]).toEqual(site[0]);
+    expect(site[1]).toEqual(expect.arrayContaining(['/api/v1/arcade/adults', '/api/v1/scores/boards', '/api/v1/players/ana', '/api/v1/runs/deadline']));
+  });
+
+  it('still has nothing of it for an account that is under 18 or never said', async () => {
+    for (const p of [mia, ben]) {
+      expect(await shelf(p, APP)).toEqual([]);
+      expect((await home(p, APP)).body).toMatchObject({ open: false });
+      expect((await home(p, APP)).body).not.toHaveProperty('name');
+      expect((await deal(p, APP)).status).toBe(403);
+    }
   });
 });
 

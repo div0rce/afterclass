@@ -185,6 +185,7 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0056-houses-clubs-and-the-hall-race.md](adr/0056-houses-clubs-and-the-hall-race.md): ADR-0056: Houses, Clubs and the Hall Race: Nobody Listed, and a House That Never Sees Your Pick
 - [0057-seven-pregame-games.md](adr/0057-seven-pregame-games.md): ADR-0057: Seven Pregame Games: Secrets Stay on the Phone They Belong To, and a Game That Lasts All Night
 - [0060-upgrades-earned-by-playing.md](adr/0060-upgrades-earned-by-playing.md): ADR-0060: Upgrades Are Earned by Playing, and Ranked Runs Bring None
+- [0062-deadline-in-the-iphone-app.md](adr/0062-deadline-in-the-iphone-app.md): ADR-0062: Drunk Deadline Is "Deadline" in the iPhone App, Behind a Switch of Its Own, and Has a New Trouble Each Night
 - [0063-a-ladder-of-cooks.md](adr/0063-a-ladder-of-cooks.md): ADR-0063: A Ladder of Cooks: What Fat Sandwich Keeps From One Run to the Next
 - [0064-a-round-in-play.md](adr/0064-a-round-in-play.md): ADR-0064: A Round in Play: Never Left by Accident, Always Left on Purpose
 - [0050-games-for-adults.md](adr/0050-games-for-adults.md): ADR-0050: Games for Adults: Shown to Nobody Who Hasn't Said 18 or Over

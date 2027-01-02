@@ -141,6 +141,43 @@
   text-transform: uppercase;
 }
 
+/* The five nights: tonight's stands up, and one that was handed in keeps its color. */
+.dl-nights {
+  display: grid;
+  gap: 8px;
+}
+
+.dl-nights p {
+  font-weight: 800;
+  text-align: center;
+}
+
+.dl-nights ol {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 56px));
+  justify-content: center;
+  align-items: end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-nights svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.dl-nights li:not([data-done], [data-tonight]) {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.dl-nights li[data-tonight] {
+  transform: translateY(-4px) rotate(-3deg);
+}
+
 /* A phone shows its controls by being touched; a keyboard has to be told. */
 .dl-how {
   display: none;
@@ -326,7 +363,9 @@ html:has(.dl-room[data-live]) {
   position: absolute;
   inset: 0;
   display: grid;
-  align-content: center;
+  /* On a small phone the rows keep their height and the result scrolls, from its top. */
+  grid-auto-rows: max-content;
+  align-content: safe center;
   justify-items: center;
   gap: 8px;
   padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
@@ -421,6 +460,12 @@ html:has(.dl-room[data-live]) {
 
 .dl-place {
   min-height: 1.5em;
+  font-weight: 800;
+}
+
+.dl-next {
+  color: var(--dim);
+  font-size: var(--dl-s);
   font-weight: 800;
 }
 

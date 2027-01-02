@@ -11,7 +11,7 @@
 // seconds or move ranking into SQL.
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { platform as contracts } from '@quad/core';
-import { currentGame, forAdults, getGame, getTenantBySlug } from '@quad/config';
+import { currentGame, forAdults, getGame, getTenantBySlug, nameOf, titleOf } from '@quad/config';
 import { arcadeGameEnabled } from '@quad/config/games';
 import type { ScoreRow } from '@quad/db';
 import type { Platform } from './platform.js';
@@ -103,11 +103,12 @@ export const BOARDS: readonly Board[] = [
   },
 ];
 
-function describe(board: Board): contracts.ScoreBoard {
+/** A board as the reader's side names it: the iPhone app has a name of its own for some games (ADR-0062). */
+function describe(board: Board, inApp: boolean): contracts.ScoreBoard {
   const gameId = board.gameId?.();
   return {
-    id: board.id, name: board.name, unit: board.unit, kind: board.kind,
-    ...(gameId ? { game: { id: gameId, name: getGame(gameId)?.name ?? gameId } } : {}),
+    id: board.id, name: gameId && inApp && getGame(gameId)?.appName ? titleOf(gameId, true) : board.name, unit: board.unit, kind: board.kind,
+    ...(gameId ? { game: { id: gameId, name: nameOf(gameId, inApp) ?? gameId } } : {}),
     periods: board.periods, scopes: board.scopes, public: board.public,
   };
 }
@@ -128,7 +129,7 @@ export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
 
     app.get('/api/v1/scores/boards', read, async (request, reply) => {
       const may = await Promise.all(BOARDS.map((b) => mayRead(request, b)));
-      return reply.send({ boards: BOARDS.filter((_, i) => may[i]).map(describe) } satisfies contracts.ScoreBoardsResponse);
+      return reply.send({ boards: BOARDS.filter((_, i) => may[i]).map((b) => describe(b, fromApp(request))) } satisfies contracts.ScoreBoardsResponse);
     });
 
     app.get('/api/v1/scores', read, async (request, reply) => {
@@ -153,7 +154,7 @@ export function makeScoreRoutes(platform: Platform): FastifyPluginAsync {
       if (!tenantId) return fail(reply, request, 422, 'VALIDATION_ERROR', 'Say which university: ?university=<slug>.');
 
       const all = await board.scores(platform, tenantId, period);
-      const header = { board: describe(board), scope, period };
+      const header = { board: describe(board, fromApp(request)), scope, period };
       if (account) noStore(reply);
       else void reply.header('Cache-Control', 'public, max-age=30').header('Vary', 'Cookie');
 

@@ -135,7 +135,7 @@ struct ArcadeFront: View {
             .padding(.top, 34)
             .padding(.bottom, 18)
             .id("shelf")
-        shelf(page.shelf.filter { Drawing.has("cover.\($0.cover)") })
+        shelf(page.shelf(with: floor.grown).filter { Drawing.has("cover.\($0.cover)") })
         if let played = floor.played {
             let row = played.row(on: page)
             if !row.isEmpty { MostPlayed(row: row, play: go).padding(.top, 40) }
@@ -223,7 +223,7 @@ struct ArcadeFront: View {
     private var onScreen: [String] {
         guard let page = floor.page else { return [] }
         let stage = [page.top].compactMap { $0 }.filter { Drawing.has("stage.\($0.cover)") }
-        return (stage + page.shelf).map(\.key).filter(seen.contains)
+        return (stage + page.shelf(with: floor.grown)).map(\.key).filter(seen.contains)
     }
 
     private func mark(_ key: String, _ on: Bool) {

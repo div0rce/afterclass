@@ -65,6 +65,11 @@ export interface GameSeed {
    */
   readonly adults?: true;
   /**
+   * What the game is called inside the iPhone app, when that is not `name` (ADR-0062). The server sends this
+   * one to the app and the other to the site, so neither ever shows both.
+   */
+  readonly appName?: string;
+  /**
    * The week of the schedule a staged game is planned for (ADR-0031). The arcade lists it in that
    * week; the game still opens only when staff open it, and it never becomes the current game.
    */
@@ -116,7 +121,7 @@ export const GAMES: readonly GameSeed[] = [
   // Common Ground (docs/GROUND.md): two strangers, one camp, for as long as they last. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'ground', slug: 'ground', name: 'COMMON GROUND', tagline: 'Promise first. Find out after.', week: 0, cadence: 'pair', path: '/ground' },
   // Drunk Deadline (docs/DEADLINE.md): a solo game for players who said they are 18 or over. Off until an operator enables it.
-  { id: 'deadline', slug: 'deadline', name: 'DRUNK DEADLINE', tagline: 'It’s 11:57. Submit it.', week: 0, cadence: 'arcade', path: '/deadline', adults: true },
+  { id: 'deadline', slug: 'deadline', name: 'DRUNK DEADLINE', tagline: 'It’s 11:57. Submit it.', week: 0, cadence: 'arcade', path: '/deadline', adults: true, appName: 'DEADLINE' },
 ];
 
 /** The weekly lineup: every game that has a release slot. */
@@ -156,6 +161,15 @@ export function getGame(id: string): GameSeed | undefined {
 
 /** Whether a game is only for players who have said they are 18 or over (ADR-0050). */
 export const forAdults = (id: string): boolean => getGame(id)?.adults === true;
+
+/** What a game is called where the reader is: in the iPhone app, or on the site (ADR-0062). */
+export function nameOf(id: string, inApp: boolean): string | undefined {
+  const game = getGame(id);
+  return inApp ? (game?.appName ?? game?.name) : game?.name;
+}
+
+/** The same name as it is written in a line of text: "Last Bus". */
+export const titleOf = (id: string, inApp: boolean): string => (nameOf(id, inApp) ?? id).toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 
 /** Whether a campus plays a game: a registered game its list names, or any registered game when it lists none. */
 export function campusOffers(tenantId: string, gameId: string): boolean {

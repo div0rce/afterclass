@@ -147,11 +147,14 @@ describe('the arcade in the iPhone app', () => {
   it('selects each extra arcade and visitor picture by its saved name', () => {
     const pictures = read('../../../../scripts/ios/pictures.mjs');
     const shots = pictures.split('for (const [name, ...args] of [')[1]?.split('\n}')[0] ?? '';
-    for (const name of ['arcade-shelf', 'arcade-foot', 'start', 'arcade-offer', 'arcade-deal']) {
+    for (const name of ['arcade-shelf', 'arcade-foot', 'start', 'arcade-offer', 'arcade-deal', 'arcade-adults']) {
       expect(shots).toContain(`['swift-${name}',`);
     }
     expect(shots).toContain('await part(name,');
     expect(shots).toContain('path.join(OUT, `${name}.png`)');
+    // The picture that is there for one game has it first on the shelf: further down it was out of the picture, which passed all the same (2027-01-02).
+    expect(shots).toContain("['swift-arcade-adults', session, '-rehearse-at', 'shelf']");
+    expect(shots).toContain("withGames({ ...onlyDaily, deadline: { enabled: true, app: true } }, picture)");
   });
 
   it('photographs a part of the page only once the app has scrolled to it', () => {

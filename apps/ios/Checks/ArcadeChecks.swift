@@ -111,6 +111,9 @@ func arcadeChecks() {
     """.utf8)
     let page = try? JSONDecoder().decode(Arcade.self, from: answer)
     check("the arcade's answer is read, with what a cover leaves out", page?.shelf.count == 2 && page?.top?.when == nil && page?.shelf[1].url == nil)
+    let grown = try? JSONDecoder().decode(Arcade.Grown.self, from: Data(#"{"shelf":[{"key":"deadline","cover":"deadline","name":"DEADLINE","tagline":"t","when":"Play anytime","url":"/deadline"}]}"#.utf8))
+    check("a cover for players of 18 or over stands after what can be played and before what is for later", page?.shelf(with: grown?.shelf ?? []).map(\.key) == ["quad", "deadline", "button"])
+    check("and a player who is sent none has the shelf everybody has", page?.shelf(with: []) == page?.shelf)
     check("Quad is found wherever it stands", page?.quad == "https://quad.example")
     let played = try? JSONDecoder().decode(TopPlayed.self, from: Data(#"{"games":[{"id":"rps","players":52},{"id":"button","players":41},{"id":"daily","players":24},{"id":"gone","players":20}],"whatsOn":true}"#.utf8))
     let row = page.flatMap { played?.row(on: $0) } ?? []

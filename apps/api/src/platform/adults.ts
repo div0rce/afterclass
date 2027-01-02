@@ -5,11 +5,12 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { platform as contracts, runs } from '@quad/core';
 import { campusOffers, forAdults } from '@quad/config';
+import { inAppToo } from '@quad/config/games';
 import { adultCovers } from '@quad/config/lineup';
 import { noStore } from './http.js';
 import type { Platform } from './platform.js';
 
-/** The iPhone app. Its store listing has to declare what such a game is about before the app may open one, so until then it has none. */
+/** The iPhone app. It has a game for adults only once an operator has switched it on there too (`inAppToo`, ADR-0062). */
 export const fromApp = (request: FastifyRequest): boolean => /\bAfterclassApp\//.test(request.headers['user-agent'] ?? '');
 
 /** What an account has said about its age. */
@@ -18,17 +19,23 @@ export async function ageStanding(platform: Platform, userId: string): Promise<r
   return age === 'adult' ? 'player' : age === 'minor' ? 'minor' : 'age';
 }
 
-/** Whether this reader may be told about a game at all. Asks the database only for a game that is marked. */
-export async function mayKnow(platform: Platform, game: string, reader: { readonly userId: string | null; readonly inApp: boolean }): Promise<boolean> {
-  if (!forAdults(game)) return true;
-  return !reader.inApp && reader.userId !== null && (await ageStanding(platform, reader.userId)) === 'player';
+export interface AdultReader {
+  readonly userId: string | null;
+  readonly inApp: boolean;
 }
 
-/** The ids, out of these, of the games a reader may not be told about. */
-export async function unknownTo(platform: Platform, games: Iterable<string>, reader: { readonly userId: string | null; readonly inApp: boolean }): Promise<ReadonlySet<string>> {
+/** Whether this reader may be told about a game at all. */
+export async function mayKnow(platform: Platform, game: string, reader: AdultReader): Promise<boolean> {
+  return !(await unknownTo(platform, [game], reader)).has(game);
+}
+
+/** The ids, out of these, of the games a reader may not be told about. Asks the database only when one is marked and could be told. */
+export async function unknownTo(platform: Platform, games: Iterable<string>, reader: AdultReader): Promise<ReadonlySet<string>> {
   const marked = [...new Set(games)].filter(forAdults);
-  if (marked.length === 0) return new Set();
-  return (await mayKnow(platform, marked[0] as string, reader)) ? new Set() : new Set(marked);
+  const kept = marked.filter((id) => reader.inApp && !inAppToo(id));
+  if (kept.length === marked.length) return new Set(kept);
+  const adult = reader.userId !== null && (await ageStanding(platform, reader.userId)) === 'player';
+  return new Set(adult ? kept : marked);
 }
 
 /**
@@ -40,7 +47,7 @@ export function makeAdultArcadeRoutes(platform: Platform): FastifyPluginAsync {
   return async (app) => {
     app.get('/api/v1/arcade/adults', read, async (request, reply) => {
       const { account } = request;
-      const covers = account ? adultCovers().filter((c) => campusOffers(account.tenantId, c.key)) : [];
+      const covers = account ? adultCovers(process.env, fromApp(request)).filter((c) => campusOffers(account.tenantId, c.key)) : [];
       const hidden = account ? await unknownTo(platform, covers.map((c) => c.key), { userId: account.userId, inApp: fromApp(request) }) : new Set<string>();
       noStore(reply);
       return reply.send({ shelf: covers.filter((c) => !hidden.has(c.key)) } satisfies contracts.ArcadeAdultsResponse);

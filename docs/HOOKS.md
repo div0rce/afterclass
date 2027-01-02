@@ -31,6 +31,9 @@ The first word of a name says what picks it: `next` is the homepage card (the br
 | `fixed.streak` | Counts days played in a row, with freezes to protect it | No | Yes | Same as anyone | Pass it by |
 | `fixed.daily` | One game a day that ends at midnight, and a push when it settles | No | No | Same as anyone | Settings, or the link in it |
 | `fixed.rival` | Tells you somebody passed you | No | Yes | Same as anyone | Settings, or the link in it |
+| `fixed.chase` | After a round of Deadline, how many points behind the next player of today you are | No | Yes | Same as anyone | Pass it by |
+| `fixed.night` | One thing wrong at the desk in Deadline each night, the same for the whole campus, and what is wrong tomorrow | No | No | Same as anyone | Pass it by |
+| `fixed.nights` | Which of Deadline’s five nights you have handed one in on this month | No | Yes | Same as anyone | Pass it by |
 | `fixed.crew` | A crew’s weekly challenge | No | No | Same as anyone | Pass it by |
 | `fixed.gear` | Upgrades for a solo game, earned by playing it and never sold | No | Yes | Same as anyone | Pass it by |
 | `fixed.today` | One run a day of a solo game, the same for the whole campus | No | No | Same as anyone | Pass it by |

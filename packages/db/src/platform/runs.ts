@@ -91,6 +91,15 @@ export function runs(db: Db) {
       GROUP BY user_id`;
   }
 
+  /** Which kinds of night (`seed % nights`) a player has scored on since a day, under these rules. */
+  async function nightsBeaten(userId: string, game: string, version: number, nights: number, since: string): Promise<number[]> {
+    const rows = await db.$queryRaw<{ night: number }[]>`
+      SELECT DISTINCT (seed % ${nights}::int)::int AS night FROM solo_runs
+      WHERE user_id = ${userId} AND game = ${game} AND version = ${version} AND score > 0 AND day >= ${since}
+      ORDER BY night`;
+    return rows.map((r) => r.night);
+  }
+
   /** The timed pass: runs nobody finished are deleted, and the touches of old ones are dropped. Scores stay. */
   async function sweep(input: { dealtBefore: Date; logsBefore: Date }): Promise<number> {
     const left = await db.soloRun.deleteMany({ where: { endedAt: null, beganAt: { lt: input.dealtBefore } } });
@@ -98,7 +107,7 @@ export function runs(db: Db) {
     return left.count + old;
   }
 
-  return { deal, get, finish, gear, setKit, best, climbed, bests, sweep };
+  return { deal, get, finish, gear, setKit, best, climbed, bests, nightsBeaten, sweep };
 }
 
 export type RunsRepository = ReturnType<typeof runs>;
