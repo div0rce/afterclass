@@ -2,6 +2,7 @@
 // server nothing; a student buys an upgrade that is still there after a reload, rides the line until a crowd is
 // too much and screams, and is paid what the server worked out; and today's run, reached from a score in the
 // feed, brings nothing and is ranked. Called by scripts/e2e-platform.mjs with a signed-in player's page.
+import { nextGameOnly } from './e2e-next-game.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 
 /** The steps of the first play (apps/web/src/platform/bus-lesson.ts), in order, each with what a player does when it is said. */
@@ -149,7 +150,8 @@ export async function walkBus({ browser, page, playerContext, WEB, sql, go, shot
     const line = await json(playerContext, '/api/v1/runs/bus');
     const brought = Number((await text(page.locator('.lb-score--coins'))).replace(/\D/g, ''));
     check('what the page says it brought in is what the server kept, and no score of it is on a board', brought > 0 && line.gear.coins === 35 + brought && (await coins(page)) === 35 + brought && line.best === null && line.top.length === 0, `${brought} ${JSON.stringify(line.gear)}`);
-    check('the result offers another run and nothing that costs money', (await page.locator('.lb-over a').count()) === 0 && (await page.locator('.lb-keys button').allTextContents()).join(' ') === 'Again Done');
+    const links = await nextGameOnly(page.locator('.lb-over'), 'bus');
+    check('the result offers another run, another game and nothing that costs money', links === '' && (await page.locator('.lb-keys button').allTextContents()).join(' ') === 'Again Done', links);
     await shots(page, 'last-bus-line-result');
 
     // Today's run, from a score somebody left in the feed: nothing brought, and ranked.

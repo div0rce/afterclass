@@ -3,6 +3,7 @@
 //
 // The feed is public to a campus (ADR-0030): a card names players by handle. Every card is built from
 // a stored event, so every count on it is a count of rows (ADR-0015).
+import type { GameTurn, TurnWords } from '../turns/index.js';
 import type { ItemArt } from '../art/index.js';
 import type { DailySplitRow } from '../daily/index.js';
 import type { Side } from '../blackout/index.js';
@@ -628,7 +629,13 @@ export interface MomentMixCard extends MixBase, MomentCard {
   readonly kind: 'moment';
 }
 
-export type MixCard = MomentMixCard | PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | HintMixCard | RoomMixCard | SponsorMixCard;
+/** The reader's own next step in a game (docs/FEED.md §7.15), on the game's cover. `words` is what it says (`turns.wordsOf`). */
+export interface GameMixCard extends MixBase, GameTurn {
+  readonly kind: 'game';
+  readonly words: TurnWords;
+}
+
+export type MixCard = GameMixCard | MomentMixCard | PixelMixCard | BoardMixCard | EarlierMixCard | CrewMixCard | EventMixCard | MatchMixCard | SaidMixCard | CallMixCard | HintMixCard | RoomMixCard | SponsorMixCard;
 
 /** GET /api/v1/feed/mix */
 export interface MixResponse {

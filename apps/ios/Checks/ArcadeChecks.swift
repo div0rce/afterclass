@@ -50,6 +50,7 @@ private struct Cases: Decodable {
     let notes: [Said]
     /// What is laid over the character's own face, by note.
     let faces: [String: [String: Int]]
+    let after: [NextGame]
     let slots: [Slot]
     let daily: [Daily]
     let countdowns: [Countdown]
@@ -72,7 +73,7 @@ func arcadeChecks() {
         if ours?.text == one.line?.text, ours?.label == one.line?.label, ours?.lit == one.line?.lit { return nil }
         return "\(one.zone): \(ours?.text ?? "nothing"), the site \(one.line?.text ?? "nothing")"
     }
-    hold("the character says what the site's does", cases.notes, atLeast: 18) { one in
+    hold("the character says what the site's does", cases.notes, atLeast: 24) { one in
         let note = one.card, places = note.places
         let same = note.said(quadOnTop: one.quadOnTop).whole == one.said && note.go == one.go
             && (note.isOffer ? Note.grown : nil) == one.note
@@ -86,6 +87,8 @@ func arcadeChecks() {
         guard let kind = Note.Kind(rawValue: kind) else { return false }
         return Dictionary(uniqueKeysWithValues: Note(kind: kind).face.map { ("\($0.key)", $0.value) }) == face
     })
+    check("a next step in a game says where it is played", cases.notes.filter { $0.card.kind == .game }.allSatisfy { $0.card.href?.hasPrefix("/") == true && $0.card.game != nil })
+    check("the end of a round is offered what the site is", cases.after.count == 4 && cases.after.last?.next == nil && cases.after.dropLast().allSatisfy { $0.next?.href.hasPrefix("/") == true })
     hold("a slot's line is labeled as on the site", cases.slots, atLeast: 2) { $0.line.tag == $0.tag && $0.line.key == $0.key ? nil : $0.tag }
     hold("the Daily's key says what today holds", cases.daily, atLeast: 7) { one in
         DailyKey(status: one.status, refused: one.http) == DailyKey(text: one.text, key: one.key) ? nil : one.text

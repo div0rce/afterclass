@@ -72,8 +72,9 @@ No tickets are paid for a score, and a result never leads to a shop.
 1. Write its rules in `packages/core/src/<game>/` as `runs.RunRules`, with tests that pin its numbers and replay a hundred seeds to the same state. A change that scores an old log differently raises `version`.
 2. Add it to `GAMES` with `cadence: 'arcade'` and a `path`; to `RUN_RULES` in `apps/api/src/platform/runs.ts`; to `BOARDS` in `scores.ts` (`runBoard`); to `SURFACES`; and give it its words in `moments` and its place in `feed/words.ts`. The feed card is made from `RUN_RULES`.
 3. Build its page on `run-client.ts`, and its picture on `toon.ts` if it is drawn in three.js.
-4. Add it to `apps/api/src/__tests__/platform-runs.integration.test.ts`, to `scripts/e2e-games.json`, and to the look check.
-5. A game for adults also says `adults: true` in `GAMES`. That alone keeps it off the public arcade, the boards, the feed, and profiles for everybody who does not count as 18 or over, and every route in §1 and §2 refuses them (ADR-0050). Its cover goes in `adult-covers.tsx`, not `covers.tsx`, and its page is a door that loads the game as a file of its own. The iPhone app has it only with a switch of its own (`"app": true`) and can call it something else (`appName`, ADR-0062). It stays out of `e2e-games.json`: its own walk and its look flows turn it on while they run.
+4. Put `<NextGame after="<id>" />` under its result, and its upgrades' words in `GEAR_WORDS` if it has a shop (§11).
+5. Add it to `apps/api/src/__tests__/platform-runs.integration.test.ts`, to `scripts/e2e-games.json`, and to the look check.
+6. A game for adults also says `adults: true` in `GAMES`. That alone keeps it off the public arcade, the boards, the feed, and profiles for everybody who does not count as 18 or over, and every route in §1 and §2 refuses them (ADR-0050). Its cover goes in `adult-covers.tsx`, not `covers.tsx`, and its page is a door that loads the game as a file of its own. The iPhone app has it only with a switch of its own (`"app": true`) and can call it something else (`appName`, ADR-0062). It stays out of `e2e-games.json`: its own walk and its look flows turn it on while they run.
 
 ## 8. Upgrades
 
@@ -107,3 +108,7 @@ A game can play by one different rule each day (`daily: true` in its rules): `st
 - **The day is the one the run was dealt on.** `RunDeal.day` names it, and the server works it out again from `began_at` when it judges the run, so a run over midnight is scored by the rule it was played under and stays on that day's board and in that month's ladder.
 - `RunHome.day` lets the lobby say the rule before a run. A visitor's practice uses the day on their own phone.
 - **The seed is never shared.** Every run is dealt its own: with one seed for a whole day, one player's log would score the same for anybody who sent it.
+
+## 11. What the feed says about a run
+
+A game of runs is read from its own `RunRules`, so a new one needs no code here (`runTurn` in `apps/api/src/platform/turns.ts`, [FEED.md](FEED.md) §7.15). Nights come first: tonight's trouble, unless it is beaten. Then a ladder: the next rung this month, and today's special. Then a shop: an upgrade they have the coins for, else today's ranked run if it is not played, else the nearest upgrade and what is missing. An upgrade with no words in `GEAR_WORDS` is never named. A game with none of these is offered by its tagline.

@@ -5,6 +5,7 @@
 // the same run beside the page: it knows the seed, plays the game's own rules here in step with the page's
 // clock (which it moves by hand), and does on the page, by key or by thumb, what the rules' own player would
 // do. Whatever the page then says must be what the rules say.
+import { nextGameOnly } from './e2e-next-game.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 import { dealtEarlier } from './e2e-dealt-earlier.mjs';
@@ -408,6 +409,8 @@ export async function walkExam(t) {
     const home = await json(playerContext, '/api/v1/runs/exam');
     check('the server works out the same GPA from what the keyboard did', score > 0 && home.best === score && (await gpa(page)) === exam.gpaText(score), `${home.best} for ${score}`);
     check("and says where it stands today, with today's exam paying no credits", /\d+(st|nd|rd|th) of \d+ today/.test(await text(page.locator('.ex-over'))) && home.gear.coins === 0, await text(page.locator('.ex-over')));
+    const links = await nextGameOnly(page.locator('.ex-over'), 'exam');
+    check('the result offers another game, and no key leads to a shop', links === '', links);
     await page.getByRole('button', { name: 'Done' }).click();
     await page.locator('.ex-board').waitFor();
     check("the lobby has today's best, as GPAs", (await text(page.locator('.ex-board li[data-you] em'))) === exam.gpaText(score));

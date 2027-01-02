@@ -60,6 +60,8 @@ export interface FeedShowRow {
   readonly slot: number;
   readonly kind: string;
   readonly item: string;
+  /** The game it is about. */
+  readonly game: string | null;
   readonly known: boolean;
   readonly random: boolean;
   readonly servedAt: Date;
@@ -77,6 +79,7 @@ export interface NewFeedShow {
   readonly slot: number;
   readonly kind: string;
   readonly item: string;
+  readonly game?: string | null;
   readonly known: boolean;
   readonly random: boolean;
   readonly arm: string;
@@ -84,7 +87,7 @@ export interface NewFeedShow {
   readonly now: Date;
 }
 
-const SHOW = { id: true, day: true, slot: true, kind: true, item: true, known: true, random: true, servedAt: true, shownAt: true, doneAt: true, lessAt: true, ms: true } as const;
+const SHOW = { id: true, day: true, slot: true, kind: true, item: true, game: true, known: true, random: true, servedAt: true, shownAt: true, doneAt: true, lessAt: true, ms: true } as const;
 
 export function feed(db: Db) {
   /** Record that something happened. False when this event was already recorded. */
@@ -258,10 +261,10 @@ export function feed(db: Db) {
    * first time only, and the campus count moves with that first time when `counted`. Time on screen
    * only grows. Null when the card is not theirs.
    */
-  async function mark(input: { id: string; userId: string; now: Date; ms: number; seen: boolean; done: boolean; less: boolean; counted: boolean }): Promise<{ kind: string; seen: boolean; done: boolean; less: boolean } | null> {
+  async function mark(input: { id: string; userId: string; now: Date; ms: number; seen: boolean; done: boolean; less: boolean; counted: boolean }): Promise<{ kind: string; game: string | null; seen: boolean; done: boolean; less: boolean } | null> {
     return db.$transaction(async (tx) => {
-      const [row] = await tx.$queryRaw<Array<{ tenant_id: string; kind: string; situation: string; shown_at: Date | null; done_at: Date | null; less_at: Date | null }>>`
-        SELECT tenant_id, kind, situation, shown_at, done_at, less_at FROM feed_shows WHERE id = ${input.id} AND user_id = ${input.userId} FOR UPDATE`;
+      const [row] = await tx.$queryRaw<Array<{ tenant_id: string; kind: string; game: string | null; situation: string; shown_at: Date | null; done_at: Date | null; less_at: Date | null }>>`
+        SELECT tenant_id, kind, game, situation, shown_at, done_at, less_at FROM feed_shows WHERE id = ${input.id} AND user_id = ${input.userId} FOR UPDATE`;
       if (!row) return null;
       const done = input.done && row.done_at === null;
       // A card that was done or turned down was seen.
@@ -278,8 +281,13 @@ export function feed(db: Db) {
         await tx.$executeRaw`
           INSERT INTO feed_counts (tenant_id, kind, situation, shown, done) VALUES (${row.tenant_id}, ${row.kind}, ${row.situation}, ${seen ? 1 : 0}, ${done ? 1 : 0})
           ON CONFLICT (tenant_id, kind, situation) DO UPDATE SET shown = feed_counts.shown + EXCLUDED.shown, done = feed_counts.done + EXCLUDED.done`;
+        if (row.game !== null) {
+          await tx.$executeRaw`
+            INSERT INTO feed_game_counts (tenant_id, kind, game, shown, done) VALUES (${row.tenant_id}, ${row.kind}, ${row.game}, ${seen ? 1 : 0}, ${done ? 1 : 0})
+            ON CONFLICT (tenant_id, kind, game) DO UPDATE SET shown = feed_game_counts.shown + EXCLUDED.shown, done = feed_game_counts.done + EXCLUDED.done`;
+        }
       }
-      return { kind: row.kind, seen, done, less };
+      return { kind: row.kind, game: row.game, seen, done, less };
     });
   }
 
@@ -297,6 +305,18 @@ export function feed(db: Db) {
         count(done_at)::int AS done
       FROM feed_shows WHERE user_id = ${userId} AND situation = ${situation} GROUP BY kind`;
     return new Map(rows.map((r) => [r.kind, { shown: r.shown, done: r.done }]));
+  }
+
+  /** How each game's cards did on a campus, by kind of card. */
+  function campusGames(tenantId: string): Promise<Array<{ kind: string; game: string; shown: number; done: number }>> {
+    return db.feedGameCount.findMany({ where: { tenantId }, select: { kind: true, game: true, shown: true, done: true } });
+  }
+
+  /** The same for one player, from the cards they were sent. */
+  function myGames(userId: string, lessShowings: number): Promise<Array<{ kind: string; game: string; shown: number; done: number }>> {
+    return db.$queryRaw`
+      SELECT kind, game, (count(shown_at) + count(less_at) * ${lessShowings - 1})::int AS shown, count(done_at)::int AS done
+      FROM feed_shows WHERE user_id = ${userId} AND game IS NOT NULL GROUP BY kind, game`;
   }
 
   /** The kinds a player asked to see less of, still in force at `now`. */
@@ -319,7 +339,7 @@ export function feed(db: Db) {
     return (await db.feedShow.deleteMany({ where: { servedAt: { lt: before } } })).count;
   }
 
-  return { add, recent, openNotes, notes, addNote, endNote, lastArchive, sameOpinion, crewOf, prefs, seen, setHidden, hiddenAmong, goneAmong, setTailor, shows, serve, mark, campusCounts, myCounts, mutes, mute, unmute, sweep };
+  return { add, recent, openNotes, notes, addNote, endNote, lastArchive, sameOpinion, crewOf, prefs, seen, setHidden, hiddenAmong, goneAmong, setTailor, shows, serve, mark, campusCounts, myCounts, campusGames, myGames, mutes, mute, unmute, sweep };
 }
 
 export type FeedRepository = ReturnType<typeof feed>;

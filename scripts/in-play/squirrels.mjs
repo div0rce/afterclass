@@ -96,6 +96,8 @@ export async function rejoin(t) {
 
   // ---- The connection closes, and is back in three seconds ----------------------------------------------
   await versus();
+  // The seconds below are only the player's when nothing else is taking the machine's time.
+  say('no other page is still drawing while the seconds are counted', t.drawing() === 1, `${t.drawing()} open`);
   await cut();
   const up = await line.waitFor({ timeout: 3000 }).then(() => true, () => false);
   const first = await left();

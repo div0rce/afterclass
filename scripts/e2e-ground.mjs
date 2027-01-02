@@ -9,6 +9,7 @@
 //   a night too many, what the other one could really do, and a new run, where the computer says it is one
 //   the picture holds still for less motion, and every state fits a small phone and a desk
 /* global document, window, DOMMatrix, getComputedStyle */
+import { nextGameOnly } from './e2e-next-game.mjs';
 import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 
@@ -294,6 +295,8 @@ export async function walkGround(t) {
     });
     check('the big number stands clear of the sentence under it', clear >= 6, `${clear}px`);
     check('and shows what the other one could do, both options of every day', (await ana.locator('.gr-story li').count()) === 3 && (await ana.locator('.gr-story em').count()) === 6 && (await ana.locator('.gr-story em[data-picked]').count()) === 3);
+    const links = await nextGameOnly(ana.locator('.gr-end'), 'ground');
+    check('another game is offered under it, and nothing to buy', links === '', links);
     await look(ana, 'over');
 
     // Again, with nobody else about: the computer, called the computer.

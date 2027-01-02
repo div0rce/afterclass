@@ -409,8 +409,9 @@ export async function walkDeadline(t) {
     await page.clock.runFor(5_000);
     await page.locator('.dl-over').waitFor();
     check('a loss says what got you', (await text(page.locator('.dl-verdict'))) === 'Late' && (await text(page.locator('.dl-line'))) === 'The laptop never opened.', await text(page.locator('.dl-line')));
+    await page.locator('.dl-over .ng-next[data-game]').waitFor();
     const offers = await page.locator('.dl-over a, .dl-over button').evaluateAll((all) => all.map((el) => [el.textContent, el.getAttribute('href') ?? '']));
-    check('and offers another go and another game, and nothing to buy', offers.map(([says]) => says).join(' ') === 'Again Next game Done' && !offers.some(([, href]) => /shop|store|plus/.test(href)), JSON.stringify(offers));
+    check('and offers another go and another game, and nothing to buy', offers.length === 3 && offers[0][0] === 'Again' && offers[1][0] === 'Done' && offers[2][0].endsWith('Play') && /^\/\w+/.test(offers[2][1]) && offers[2][1] !== '/deadline' && !offers.some(([, href]) => /shop|store|plus/.test(href)), JSON.stringify(offers));
     await look(page, 'late');
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await page.locator('.dl-nights').waitFor();

@@ -345,6 +345,8 @@ function mixCard(card: MixCard, ctx: FaceContext): ReelCard | null {
         moment: { id: card.moment, throws: throwsOf(card), key: words.key, href },
       });
     }
+    case 'game':
+      return of({ room: momentRoom(card.game), line: card.words.line, ...sub(card.words.sub ?? ''), key: { label: card.words.key, href: card.words.href }, scene: { art: `cover.${card.game}` } });
     case 'pixel': return ctx.quadUrl ? of({ room, ...QUAD, word: 'Quad', line: 'Your pixel is ready.', key: { label: 'Place it', href: onGame(ctx.quadUrl, '/canvas') }, scene: { art: 'pixel' } }) : null;
     case 'board':
       return of({ room, word: `#${n(card.rank)}`, line: boardLine(card), sub: `#${n(card.rank)} on ${card.board.name}`, key: { label: 'See the board', href: '/scores' }, people: [card.other], scene: { art: card.ahead ? 'board.ahead' : 'board.behind', people: [card.other] } });

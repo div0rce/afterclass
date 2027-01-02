@@ -633,6 +633,6 @@ describe('quick arcade games', () => {
     for (const app of [undefined, false, 'yes', 1]) expect(inAppToo('deadline', on({ deadline: { enabled: true, app } })), String(app)).toBe(false);
     expect(inAppToo('deadline', on({ deadline: { enabled: true, app: true } }))).toBe(true);
     expect(inAppToo('bus', on({}))).toBe(true);
-    expect([titleOf('deadline', false), titleOf('deadline', true), titleOf('bus', true)]).toEqual(['Drunk Deadline', 'Deadline', 'Last Bus']);
+    expect([titleOf('deadline', false), titleOf('deadline', true), titleOf('bus', true), titleOf('rps', false)]).toEqual(['Drunk Deadline', 'Deadline', 'Last Bus', 'RPS']);
   });
 });

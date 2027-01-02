@@ -189,6 +189,8 @@ const t = {
     spare.push(page);
     return page;
   },
+  /** How many pages are open on anything at all: each one draws, and slows the others. */
+  drawing: () => browser.contexts().flatMap((context) => context.pages()).filter((page) => page.url() !== 'about:blank').length,
   /** Whether a page says a round is on. */
   marked: (page) => marked(page),
   /** Somebody on staff, for a game that staff start. */
@@ -205,6 +207,15 @@ const t = {
     writeFileSync(GAMES_FILE, JSON.stringify(now));
   },
 };
+
+/**
+ * Put away every page that was left open. Each one still draws its own scene, and on a machine with no graphics card
+ * they slow the page under test until it says nothing for seconds on end: a match then loses its seat, or comes back
+ * with no time left on the count, for a reason no player has.
+ */
+async function putAway() {
+  for (const context of browser.contexts()) for (const page of context.pages()) if (page.url() !== 'about:blank') await page.goto('about:blank').catch(() => {});
+}
 
 const marked = (page) => page.evaluate(() => globalThis.document.documentElement.hasAttribute('data-in-play'));
 /** What the page has told the app about the round that is on now: everything since the last "it is over". */
@@ -356,12 +367,15 @@ try {
       continue;
     }
     try {
+      // The party's games are all played in one room, on pages that stay open from one game to the next.
+      if (cadence !== 'open') await putAway();
       if (round) {
         await walk(id, await mod.intoPlay(t));
         for (const more of mod.also ?? []) await walk(`${id}, ${more.name}`, await more.intoPlay(t));
       } else await none(id, mod);
       // A head-to-head match goes on without its player, so the way back into it is walked as well.
       if (cadence === 'duel') {
+        await putAway();
         if (typeof mod.rejoin === 'function') await mod.rejoin(t);
         else check(`${id}: walks coming back to a match`, false, 'a head-to-head game exports rejoin(t): its connection cut and got back in time, and too late');
       }

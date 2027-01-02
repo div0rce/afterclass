@@ -7,7 +7,7 @@ final class ArcadeFloor: ObservableObject {
         let status: String
         let closesAt: String?
     }
-    private struct Shown: Encodable { let quad, slot: Bool }
+    private struct Shown: Encodable { let quad, slot: Bool; let games = true }
 
     @Published private(set) var page: Arcade?
     /// The covers only a player of 18 or over is sent (ADR-0050). Empty for everybody else, who is told nothing of it.

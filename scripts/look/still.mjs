@@ -89,6 +89,22 @@ function holdTheStrips() {
 }
 
 /**
+ * Runs inside the page. A layer marked `will-change: transform` keeps the drawing it was first given and only moves
+ * and scales that, so the camera got the room as it was drawn on its way to its place: the edge of its lit window was
+ * a few shades off on one run in six, by how far the page had got (51 pixels, Jan 2). For the picture such a layer is
+ * drawn where it stands. One with no transform is left alone: for it the mark also decides what lies over what.
+ */
+function drawKeptLayers() {
+  window.lookKept ??= [];
+  for (const el of document.querySelectorAll('body *')) {
+    const look = window.getComputedStyle(el);
+    if (!look.willChange.includes('transform') || look.transform === 'none') continue;
+    window.lookKept.push({ el, was: el.style.willChange });
+    el.style.willChange = 'auto';
+  }
+}
+
+/**
  * A clock is not a design. The time of day, a countdown, "3 minutes ago" and a code made up for each
  * account are different on every run, so each is rewritten to a fixed stand-in of the same shape just
  * before the picture: the words around it, its type and its place are still compared. Anything else
@@ -97,6 +113,7 @@ function holdTheStrips() {
 export async function still(page) {
   await page.evaluate(hangTheSky).catch(() => {});
   await page.evaluate(holdTheStrips).catch(() => {});
+  await page.evaluate(drawKeptLayers).catch(() => {});
   const flattened = await page.evaluate(stillTheClocks).catch(() => 0);
   // Only words may be rewritten. An element lost here is a piece of the design nobody compares any more.
   if (flattened > 0) throw new Error(`the look check itself removed ${flattened} element${flattened === 1 ? '' : 's'} from the page while stilling its clocks`);
@@ -110,6 +127,8 @@ export async function letGo(page) {
       delete window.lookStill;
       window.lookHeld?.();
       delete window.lookHeld;
+      for (const { el, was } of window.lookKept ?? []) el.style.willChange = was;
+      delete window.lookKept;
     })
     .catch(() => {});
 }
@@ -122,7 +141,7 @@ export const liftTheMouse = (page) => page.mouse.move(-10, -10);
 
 /**
  * The camera tried on a page made to catch it: a countdown much faster than any clock, a key that
- * comes under the mouse, and a strip scrolled sideways. Every look check starts with this, so none of these faults can
+ * comes under the mouse, a strip scrolled sideways, and a layer drawn on its way to its place. Every look check starts with this, so none of these faults can
  * come back unseen.
  */
 export async function holdsStill(browser) {
@@ -163,6 +182,22 @@ export async function holdsStill(browser) {
       if ((await stands()) !== 600) throw new Error(`a picture of a whole page moves a strip from 600 to ${await stands()} (scripts/look/still.mjs)`);
     }
     await letGo(page);
+
+    // One layer, come to the same place by two ways: drawn there, and drawn small on the way.
+    const shots = [];
+    for (const way of [[], [0.4]]) {
+      await page.setContent('<style>body{margin:0}div{transform-origin:0 0;will-change:transform;width:80px}i{display:block;width:60px;height:60px;border-radius:30px;background:#36c;transform:skewY(20deg)}</style><div>room<i></i></div>');
+      for (const scale of [...way, 1.7]) {
+        await page.evaluate((k) => { document.querySelector('div').style.transform = `scale(${k})`; }, scale);
+        await page.screenshot();
+      }
+      await still(page);
+      shots.push((await page.screenshot()).toString('base64'));
+      await letGo(page);
+      const kept = await page.evaluate(() => window.getComputedStyle(document.querySelector('div')).willChange);
+      if (kept !== 'transform') throw new Error(`the look check leaves a layer changed: ${kept} (scripts/look/still.mjs)`);
+    }
+    if (shots[0] !== shots[1]) throw new Error('the look check photographs a layer as it was drawn on its way (scripts/look/still.mjs, drawKeptLayers)');
   } finally {
     await pictures.close();
     await page.close();
