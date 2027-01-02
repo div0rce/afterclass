@@ -36,6 +36,16 @@ beforeEach(() => {
 });
 
 describe('the You hub', () => {
+  // Jan 2, 2027: an edit left open on your page was laid over the next account that signed in, and Save wrote it there.
+  it('starts over when another account signs in, so an edit not saved yet is never theirs', () => {
+    const page = (handle: string): string | null => {
+      player = { ...ada('participant'), card: { handle } } as unknown as Player;
+      return YouPage()?.key ?? null;
+    };
+    expect(page('ada')).toBe('ada');
+    expect(page('bo')).toBe('bo');
+  });
+
   it('shows a visitor every door of the dorm and a way in, and nothing that needs an account', () => {
     const html = renderToStaticMarkup(<YouPage />);
     for (const door of ROOM_DOORS.filter((d) => !d.needs)) expect(html, door.id).toContain(`href="${door.href}"`);

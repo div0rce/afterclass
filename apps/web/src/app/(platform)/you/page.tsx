@@ -50,7 +50,8 @@ export default function YouPage(): ReactElement | null {
   if (player === undefined) return null;
   if (player === null) return <Visitor />;
   return (
-    <ProfilePage handle={player.card.handle} title="You">
+    // Keyed by whose it is: an edit not saved yet never follows another account that signs in here.
+    <ProfilePage key={player.card.handle} handle={player.card.handle} title="You">
       <StreakCard />
       <MyCoupons />
       <Small />
