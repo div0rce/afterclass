@@ -90,7 +90,7 @@ A run is kept while it goes on and for 30 days after; then the hourly sweep dele
 
 ## 8. The page
 
-The lobby is a camp at night and one key. Playing takes the whole screen, with one way out at the top left.
+The lobby is a camp at night and one key. Playing takes the whole screen, with one way out at the top left. On the evening that counts it is a round in play ([FRONTEND.md](FRONTEND.md) §9h): the chevron is named "Stop", asks first and says "Tonight's walk starts over."
 
 Everything is drawn on one canvas of square cells, the same cells the characters are made of, always a whole number of device pixels wide. The dark is a layer over the picture with a hole in it round each fire. The camp keeps its place while the plate under it changes from step to step.
 
