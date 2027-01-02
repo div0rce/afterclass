@@ -6,8 +6,8 @@ import type { Lesson, Step } from './first-play';
 import { move, nearestPile, passTime, startPractice, steerTo, stepNow, type Practice } from './ground-practice';
 
 const STEPS: readonly Step<Practice>[] = [
-  { id: 'walk', say: 'Drag anywhere to walk to the wood', point: (p) => p.mark, live: true, until: (p) => !p.evening || p.evening.run.carrying.wood > 0 },
-  { id: 'home', say: 'Carry it back to your fire', point: (p) => p.mark, live: true, until: (p) => !p.evening },
+  { id: 'walk', say: 'Drag anywhere to walk to the wood', live: true, until: (p) => !p.evening || p.evening.run.carrying.wood > 0 },
+  { id: 'home', say: 'Carry it back to your fire', live: true, until: (p) => !p.evening },
   { id: 'answer', say: 'Answer first. Your options come after.', until: (p) => stepNow(p) !== 'answer' },
   { id: 'choose', say: "Now keep your word. Or don't.", until: (p) => stepNow(p) !== 'choose' },
   { id: 'ask', say: 'Now ask them for something', until: (p) => p.slept },

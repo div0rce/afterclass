@@ -8,7 +8,7 @@
 //   and the one thing to ask for
 //   a night too many, what the other one could really do, and a new run, where the computer says it is one
 //   the picture holds still for less motion, and every state fits a small phone and a desk
-/* global document, window */
+/* global document, window, DOMMatrix, getComputedStyle */
 import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 
@@ -87,7 +87,9 @@ export async function walkGround(t) {
     const taught = (id) => eve.locator(`.fp[data-step="${id}"]`).waitFor();
     await key(eve, 'Play').click();
     await taught('walk');
-    await eve.locator('.fp[data-at]').waitFor();
+    const aimed = () => eve.locator('.gr-aim').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f);
+    await eve.locator('.gr-aim[data-on] i').waitFor();
+    const wood = await aimed();
     check('the first play of Common Ground is a practice day with the computer', (await text(eve.locator('.fp-card small'))) === 'Practice');
     await look(eve, 'practice-walk');
     await eve.goBack();
@@ -105,6 +107,7 @@ export async function walkGround(t) {
     const drag = (way) => eve.mouse.move(middle.x + (60 * way * dx) / Math.hypot(dx, dy), middle.y + (60 * way * dy) / Math.hypot(dx, dy), { steps: 2 });
     await drag(1);
     await taught('home');
+    check('the arrow goes from the wood to the fire', (await until(aimed, (y) => Math.abs(y - wood) > 20)) !== wood);
     await drag(-1);
     await taught('answer');
     await eve.mouse.up();

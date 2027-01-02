@@ -307,11 +307,53 @@ button.gr-back {
   color: var(--ink);
 }
 
-/* The practice day: the coach's note stands in the trees over the camp, clear of what is said and pressed
+/* The practice day: the coach's note stands in the trees over the clearing and the camp, clear of what is said and pressed
    under it. In the morning there is nothing left to press but its own key, so it comes down to the thumb. */
 .gr[data-lesson='day'] .gr-stage {
   --fp-top: calc(64px + env(safe-area-inset-top));
   --fp-foot: auto;
+}
+
+/* What to walk to now. */
+.gr-aim {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+
+.gr-aim:not([data-on]) {
+  display: none;
+}
+
+.gr-aim i {
+  position: absolute;
+  bottom: 14px;
+  left: -13px;
+  width: 26px;
+  height: 22px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  animation: gr-aim 700ms steps(4) infinite alternate;
+}
+
+.gr-aim i::after {
+  content: '';
+  position: absolute;
+  inset: 3px 5px 6px;
+  background: var(--ticket);
+  clip-path: inherit;
+}
+
+@keyframes gr-aim {
+  to {
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gr-aim i {
+    animation: none;
+  }
 }
 
 /* What the note says already, and what was just seen. */

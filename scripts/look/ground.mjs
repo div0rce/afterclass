@@ -86,7 +86,7 @@ export const GROUND = [
         await shoot('before a first game');
         await stopped(page);
         await how.click();
-        await page.locator('.fp[data-at]').waitFor();
+        await page.locator('.gr-aim[data-on] i').waitFor();
         await settle(page);
         await shoot('the practice day, its first step');
       }

@@ -134,6 +134,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
   const barRef = useRef<HTMLElement>(null);
   const carryRef = useRef<HTMLElement>(null);
   const stickRef = useRef<HTMLSpanElement>(null);
+  const aimRef = useRef<HTMLSpanElement>(null);
   const evening = useRef<Evening | null>(null);
   const lessonRef = useRef<Lesson | null>(null);
   const thumb = useRef<{ readonly id: number; readonly x: number; readonly y: number } | null>(null);
@@ -458,9 +459,9 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
         carry(drill.run);
         const aim = aimOf(day);
         const at = aim && p.spot(aim);
-        if (at && (!day.mark || Math.hypot(at.x - day.mark.x, at.y - day.mark.y) > 4)) {
-          day.mark = at;
-          redraw();
+        if (at && aimRef.current) {
+          aimRef.current.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+          aimRef.current.dataset['on'] = '';
         }
         return;
       }
@@ -562,7 +563,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
   };
 
   return (
-    <div className="gr" style={roomStyle('ground')} {...(live ? { 'data-live': '' } : {})} {...(out ? { 'data-out': '' } : {})} {...(lesson && camp && !out ? { 'data-lesson': lesson.day.slept ? 'morning' : 'day' } : {})} data-step={at === 'camp' ? (step ?? '') : at}>
+    <div className="gr" style={roomStyle('ground')} {...(live ? { 'data-live': '' } : {})} {...(out ? { 'data-out': '' } : {})} {...(lesson ? { 'data-lesson': lesson.day.slept ? 'morning' : 'day' } : {})} data-step={at === 'camp' ? (step ?? '') : at}>
       <title>Common Ground · Afterclass</title>
       <p className="ac-sr" role="status">
         {status}
@@ -581,7 +582,12 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
           </div>
         ) : null}
         {at === 'start' ? <ReplayKey title="How to play" onReplay={teach} /> : null}
-        {lesson ? <CoachMark coach={lesson.coach} state={{ ...lesson.day }} stage={stageRef} onPlay={() => unteach(true)} onSkip={() => unteach(first.due)} /> : null}
+        {lesson && away ? (
+          <span className="gr-aim" ref={aimRef} aria-hidden="true">
+            <i />
+          </span>
+        ) : null}
+        {lesson ? <CoachMark coach={lesson.coach} state={lesson.day} stage={stageRef} onPlay={() => unteach(true)} onSkip={() => unteach(first.due)} /> : null}
 
         {live ? (
           <div className="gr-top" ref={topRef}>

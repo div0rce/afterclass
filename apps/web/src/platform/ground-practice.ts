@@ -18,8 +18,6 @@ export interface Practice {
   evening: { readonly clearing: g.Clearing; readonly run: g.Run; from: { x: number; y: number }; heading: number; readonly turns: [number, number][]; ms: number } | null;
   /** The night has passed. */
   slept: boolean;
-  /** Where on the page the thing being walked to is drawn, once it has been. */
-  mark: { readonly x: number; readonly y: number } | null;
 }
 
 const ok = (r: g.Result): g.Camp => {
@@ -35,7 +33,7 @@ export function startPractice(): Practice {
   const met = g.meet([g.NEW_PACK, g.NEW_PACK], no, 0);
   const camp = ok(g.setOut(turned(met, ME, { places: [CLEARING] }), ME, 0, 0));
   const run = g.begin();
-  return { camp, evening: { clearing: g.layOut(CLEARING), run, from: { x: run.x, y: run.y }, heading: g.STILL, turns: [], ms: 0 }, slept: false, mark: null };
+  return { camp, evening: { clearing: g.layOut(CLEARING), run, from: { x: run.x, y: run.y }, heading: g.STILL, turns: [], ms: 0 }, slept: false };
 }
 
 /** Which step of the day it is. */
