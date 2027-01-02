@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { character, type party } from '@quad/core';
-import { MIN_SEATS, fromYou, lineFor, newer, roomUrl, seatAt, seatCount, watch, type Source } from './party';
+import { character, party as rules, type party } from '@quad/core';
+import { MIN_SEATS, fromYou, heldIn, lineFor, newer, roomUrl, seatAt, seatCount, watch, type Source } from './party';
 
 const member = (handle: string, over: Partial<party.MemberView> = {}): party.MemberView => ({ handle, card: { handle, look: character.called(handle) }, host: false, here: true, playing: false, ...over });
 const room = (over: Partial<party.RoomView> = {}): party.RoomView => ({
@@ -31,6 +31,18 @@ describe('the table', () => {
     expect(fromYou(all, 'cat').map((m) => m.handle)).toEqual(['cat', 'dee', 'ana', 'ben']);
     expect(fromYou(all, 'ana').map((m) => m.handle)).toEqual(['ana', 'ben', 'cat', 'dee']);
     expect(fromYou(all, 'zed').map((m) => m.handle)).toEqual(['ana', 'ben', 'cat', 'dee']);
+  });
+});
+
+describe('a game in play (docs/FRONTEND.md §9h)', () => {
+  it('holds the page for every game but a night game, which runs for hours under everything else', () => {
+    const ids = Object.keys(rules.GAMES);
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(heldIn(id), id).toBe(rules.GAMES[id]?.night !== true);
+    expect(heldIn('snitch')).toBe(false);
+    expect(heldIn('kitchen')).toBe(true);
+    // A game this page has never heard of is held: the menu is still its way out.
+    expect(heldIn('')).toBe(true);
   });
 });
 

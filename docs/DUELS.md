@@ -66,6 +66,7 @@ It plays under the player's rules: the same squirrels, the same acorns, one tap 
 - A command is filed at the time the page says, held to at most 400 ms behind the server's clock and never before the same seat's last one. So a slow connection does not turn a hit into a miss.
 - The server calls the result 550 ms after it happens, so a command still on its way counts.
 - A player whose page is gone for 10 seconds gives the match up. A page that comes back sooner gets the match and everything in it.
+- A match is a round in play ([FRONTEND.md](FRONTEND.md) §9h), so a stray tap on a bar, the browser's Back or a link does not take the page away in the first place; giving up is the game's own key, which asks first. The ten seconds are for what the page cannot stop: a call, the home bar, a lost signal.
 - A page may send 40 messages a second, of 512 characters at most.
 
 Live matches are held in one API process, 400 at most. A restart ends them with no result stored and no rating moved.

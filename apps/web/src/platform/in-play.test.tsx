@@ -80,6 +80,10 @@ describe('every page with a round', () => {
     expect(costsOf(read('squirrels.tsx'))).toContain('This match counts as a loss.');
     expect(costsOf(read('party.tsx'))).toEqual(['The game ends for everyone here.', 'You are out of this game.']);
   });
+
+  it('the party room holds a game by its own rule, so a night game is never locked', () => {
+    expect(read('party.tsx')).toContain("useInPlay(heldIn(room.game?.id ?? ''), openMenu);");
+  });
 });
 
 describe('the lock has one door', () => {

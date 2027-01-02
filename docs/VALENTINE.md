@@ -44,6 +44,7 @@ Day 10 (February 9) is one ride on the campus bus with someone across the aisle,
 7. **No clock answers for anyone.** "Ten seconds" is the story's; a phone put down is not an answer. A key that has just appeared ignores presses for a third of a second, so a double tap does not answer a moment nobody has read.
 8. **The bus is the campus's own.** Its sign and the day's name show the weekday route from the campus's `transit` settings (`RideView.route`); a campus without buses gets "The date on the bus".
 9. Things in the picture can be touched in place of their key (the empty seat, the pole, the glove). Every one of them has a key too.
+10. **A ride under way is not left by accident.** From the first choice to the ending it is a round in play ([FRONTEND.md](FRONTEND.md) §9h). A cross at the top right, named "Leave", is the way out; it asks first and says "This ride starts over.", which is all that leaving costs (rule 6).
 
 ## 4. Pairing
 

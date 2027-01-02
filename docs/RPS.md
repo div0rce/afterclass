@@ -41,7 +41,7 @@ A match is a pure state machine: `rps.apply(state, command, digest)`. `rps.repla
 2. A player reaches 2 strikes and loses. If both reach it, nobody advances.
 3. The round cap of `3 × N` is reached. The player with more wins takes the match; on equal wins, the one with fewer strikes; if that is also equal, seat 0.
 
-A forfeit ends the match for the other player.
+A forfeit ends the match for the other player. On the page it is the "Give up" key of a match in play, which asks first and says "This match goes to the other player." ([FRONTEND.md](FRONTEND.md) §9h).
 
 **Deadlines are part of the state.** A command first settles every deadline at or before its own time, so a deadline that has been reached has passed. Time never runs backwards inside a match: a command is applied at the later of its own time and the match clock.
 
