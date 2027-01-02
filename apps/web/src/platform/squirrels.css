@@ -852,6 +852,15 @@ html:has(.sq[data-live]) {
   white-space: nowrap;
 }
 
+/* The seconds the seat is still held: the same width whatever the number, so the line does not twitch. */
+.sq-away b {
+  display: inline-block;
+  min-width: 2ch;
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 .sq-sudden {
   display: none;
   background: var(--bad);

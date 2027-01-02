@@ -140,6 +140,20 @@ describe('duels: the computer', () => {
   });
 });
 
+describe('duels: a page that went away', () => {
+  it('is told apart from one that is only slow, and noticed while its seat can still be had back', () => {
+    // One ping lost on the way is not a player gone: silence is two pings missed and a second over.
+    expect(duel.SILENT_MS).toBeGreaterThanOrEqual(2 * duel.PING_MS + 1_000);
+    // A quiet page is noticed, and its socket let go, with seconds of its ten still left: the page that was
+    // only slow has time to open a new one, four tries of which take under seven seconds (duel-client).
+    expect(duel.AWAY_MS - duel.SILENT_MS).toBeGreaterThanOrEqual(4_000);
+    // The ten seconds are the rule the player is told in words ("more than 10 seconds"), in whole seconds.
+    expect(duel.AWAY_MS % 1000).toBe(0);
+    // A page asleep from the moment it asked is still out of reach when the computer would step in.
+    expect(duel.COMPUTER_AFTER_MS).toBeGreaterThanOrEqual(duel.SILENT_MS);
+  });
+});
+
 describe('duels: where a command is filed', () => {
   it('at the time its page says, inside what the server can vouch for', () => {
     expect(duel.fileAt(9_900, 10_000, 0)).toBe(9_900);

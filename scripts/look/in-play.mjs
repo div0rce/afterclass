@@ -3,6 +3,9 @@
 // there, and they call `askedFirst` for the question. Here are the two no flow reached: today's game with a
 // prompt on the clock, and a match of RPS. Both are answered for the page, so nothing of them is left in the
 // database for the next screen, and the two sides of a comparison see the very same round.
+//
+// Last comes a match its player went away from (docs/DUELS.md §5). That one is real, since what the page says
+// is what the server told it, and it leaves a loss on the player's record: it is the last flow of all.
 import { PEOPLE } from './seed.mjs';
 
 /**
@@ -83,6 +86,59 @@ export const IN_PLAY = [
       await page.locator('.rps-match').waitFor({ timeout: 10000 });
       await settle(page);
       await shoot('your match, a round up');
+    },
+  },
+  {
+    // A match of Squirrels with its connection gone: first while the seat is still held, then the lobby the
+    // player finds once it was given up. Against the computer, so one player is enough. The lawn and the counts
+    // differ from match to match and are put out of sight, as for a lost practice match (flows.mjs); the seconds
+    // left are the one part the page marks as moving by itself.
+    path: '/squirrels',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const record = async () => {
+        const res = await page.request.get(new URL('/api/v1/duels/squirrels', page.url()).href);
+        if (!res.ok()) throw new Error(`the Squirrels record did not answer: ${res.status()}`);
+        return res.json();
+      };
+      // Every socket of the game goes through here, so the connection can be taken away and kept away.
+      const wire = { held: false, open: [] };
+      await page.routeWebSocket(/\/api\/v1\/duels\//, (ws) => {
+        if (wire.held) return void ws.close();
+        wire.open.push({ ws, server: ws.connectToServer() });
+      });
+      await page.reload(); // only a socket opened after this is one of them
+      const { lost } = await record();
+      // One key on a commit from before a player picked who to play; since then the computer, and Play.
+      const computer = page.getByRole('radio', { name: 'Computer' });
+      const before = page.getByRole('button', { name: 'vs computer' });
+      await computer.or(before).waitFor();
+      if (await before.count()) await before.click();
+      else {
+        await computer.click();
+        await page.getByRole('button', { name: 'Play', exact: true }).click();
+      }
+      await page.locator('.sq-clock').filter({ hasText: /^1:2/ }).waitFor({ timeout: 15000 }); // past the count-in
+      wire.held = true;
+      for (const { ws, server } of wire.open.splice(0)) await Promise.allSettled([ws.close(), server.close()]);
+      const line = page.locator('.sq-away');
+      await line.waitFor({ timeout: 8000 });
+      // The drawing stops before the lawn is put out of sight, as for a lost practice match.
+      await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; });
+      await page.locator('.sq-canvas, .sq-top, .sq-dock, .sq-count').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
+      await line.evaluate((el) => { el.style.visibility = 'visible'; });
+      await settle(page);
+      await shoot('the connection being got back');
+      // The seat is given up ten seconds after the connection went, and the loss on the record says it has been.
+      // Only then is the connection let back, so the page is told of a match that is over.
+      for (const until = Date.now() + 40_000; (await record()).lost === lost; ) {
+        if (Date.now() > until) throw new Error('a seat nobody came back to was not given up');
+        await page.waitForTimeout(250);
+      }
+      wire.held = false;
+      await page.locator('.sq-lobby .ac-notice').filter({ hasText: /\baway\b/ }).waitFor({ timeout: 20000 });
+      await settle(page);
+      await shoot('back too late');
     },
   },
 ];

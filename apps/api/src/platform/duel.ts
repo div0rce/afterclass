@@ -43,8 +43,13 @@ export const DUEL_RULES: Readonly<Record<string, Rules>> = {
 };
 
 export const TICK_MS = 100;
+/** How often a page's socket is looked at for having gone quiet (`duel.SILENT_MS`). */
+export const QUIET_CHECK_MS = 1_000;
 /** A player whose page is gone this long gives the match up. */
-export const AWAY_MS = 10_000;
+export const AWAY_MS = duel.AWAY_MS;
+/** How long a result nobody was at the page for is kept for them, and how many: past either, the lobby's record is all they are told. */
+export const MISSED_KEPT_MS = 30 * 60_000;
+export const MAX_MISSED = 2_000;
 /** A match shorter than this is rated but is not a play: nothing for profiles, boards or streaks. */
 export const COUNTS_AFTER_MS = 20_000;
 /** Finished matches are kept this long, then deleted; standings stay. */
@@ -69,6 +74,11 @@ export interface DuelPlayer {
   readonly send: (message: duel.ServerMsg) => void;
   /** Close the page's socket. */
   readonly drop: () => void;
+  /**
+   * False once the page has said nothing for `duel.SILENT_MS`: a phone put away with the queue still open. Such a
+   * page is given no match, and is seated when it speaks again. Left out, the page is taken to be there.
+   */
+  readonly there?: () => boolean;
 }
 
 interface Waiter extends duel.Waiting {
@@ -113,6 +123,8 @@ interface Match {
   readonly last: [number, number];
   /** Match time the computer has played up to. */
   botAt: number;
+  /** The seat the server gave the match up for, its page gone `AWAY_MS`. Null: nobody's time ran out. */
+  timedOut: duel.Seat | null;
   over: boolean;
   /** Who is in it as they queued, to go again with; the second is null for the computer. */
   readonly who: readonly [Waiter, Waiter | null];
@@ -166,6 +178,8 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
   };
   const standingNow = async (player: { readonly userId: string; readonly tenantId: string }, game: string): Promise<duel.Standing> =>
     duel.inSeason((await repo.duels.standing(player.userId, game)) ?? duel.NEW_STANDING, duel.seasonOf(today(player.tenantId).date));
+  /** What became of a match that ended with no page of the player's open, until a page of theirs is told (docs/DUELS.md §5). */
+  const missed = new Map<string, { readonly seat: duel.Seat; readonly away: boolean; readonly result: duel.DuelResult; readonly at: number }>();
 
   const side = (m: Match, seat: duel.Seat): duel.DuelSide => {
     const s = m.seats[seat];
@@ -190,7 +204,7 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
       seats: [seat(a), b ? seat(b) : computer],
       skill: b ? null : duel.computerSkill(a.standing),
       startsAt: clock() + duel.COUNT_IN_MS,
-      state: rules.start(seed, loadouts), log: [], last: [0, 0], botAt: 0, over: false, who: [a, b], wins,
+      state: rules.start(seed, loadouts), log: [], last: [0, 0], botAt: 0, timedOut: null, over: false, who: [a, b], wins,
     };
     matches.add(m);
     for (const w of b ? [a, b] : [a]) {
@@ -211,10 +225,14 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
   const mayMeet = (a: Waiter, b: Waiter, now: number): boolean =>
     (a.casual === b.casual || now - Math.max(a.since, b.since) >= duel.MIX_AFTER_MS) && a.player.game === b.player.game && a.player.tenantId === b.player.tenantId && a.synthetic === b.synthetic && !a.blocked.has(b.player.userId) && !b.blocked.has(a.player.userId);
 
+  /** A match is not started for a page that has gone quiet: its player would come back to one already lost. */
+  const there = (w: Waiter): boolean => w.player.there?.() !== false;
+
   function pair(now: number): void {
-    for (const me of [...waiting.values()].sort((a, b) => a.since - b.since)) {
+    const here = [...waiting.values()].filter(there);
+    for (const me of here.sort((a, b) => a.since - b.since)) {
       if (!waiting.has(me.id)) continue; // met someone earlier in this pass
-      const them = duel.meet(me, [...waiting.values()].filter((w) => mayMeet(me, w, now)), now);
+      const them = duel.meet(me, here.filter((w) => waiting.has(w.id) && mayMeet(me, w, now)), now);
       if (them) begin(me, them);
       else if (now - me.since >= duel.COMPUTER_AFTER_MS) begin(me, null);
     }
@@ -276,7 +294,30 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
       const set: Again = { who: [fresh(m.who[0], 0), m.who[1] && fresh(m.who[1], 1)], wins, until, asked: new Set() };
       for (const seat of humans) again.set(key(m.game, m.seats[seat].userId as string), set);
     }
-    for (const s of standings) m.seats[s.seat].player?.send({ t: 'over', outcome, rating: stored ? { before: s.before, after: s.after.rating } : null, wins, rematchUntil: until });
+    for (const s of standings) {
+      const result: duel.DuelResult = { outcome, rating: stored ? { before: s.before, after: s.after.rating } : null, wins, rematchUntil: until };
+      const there = m.seats[s.seat].player;
+      if (there) {
+        there.send({ t: 'over', ...result });
+        continue;
+      }
+      // Nobody was at the page to be told. A page that opened while the result was being stored hears it now,
+      // and otherwise the next one does, so a player back too late is not left to work it out from their record.
+      const k = key(m.game, s.userId);
+      // Their own time away is what lost it, and not a key they pressed just before the page went.
+      const away = m.timedOut === s.seat && outcome.reason === 'forfeit' && outcome.winner === duel.other(s.seat);
+      const late = pages.get(k);
+      if (late) late.send({ t: 'missed', seat: s.seat, away, outcome, rating: result.rating });
+      else {
+        missed.delete(k);
+        missed.set(k, { seat: s.seat, away, result, at: clock() });
+        // The oldest goes first: a Map keeps the order things were put in.
+        for (const old of missed.keys()) {
+          if (missed.size <= MAX_MISSED) break;
+          missed.delete(old);
+        }
+      }
+    }
     if (!stored) return;
     if (outcome.at >= COUNTS_AFTER_MS) {
       for (const s of standings) await recordPlay(platform, { tenantId: m.tenantId, userId: s.userId, gameId: m.game, instanceId: m.id, key: `duel:${m.id}:${s.userId}`, score: 1, at: finishedAt });
@@ -325,12 +366,17 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
     const now = clock();
     pair(now);
     for (const set of new Set(again.values())) if (now >= set.until) part(set, null);
+    for (const [k, miss] of missed) {
+      // Put in in order of time, so the first one still young ends the look.
+      if (now - miss.at < MISSED_KEPT_MS) break;
+      missed.delete(k);
+    }
     for (const m of [...matches]) {
       const at = now - m.startsAt;
       if (at <= 0 || m.over) continue;
       for (const seat of [0, 1] as const) {
         const s = m.seats[seat];
-        if (s.userId !== null && s.awaySince !== null && now - s.awaySince >= AWAY_MS) file(m, m.rules.forfeit(seat, Math.max(at, m.last[seat])), at);
+        if (s.userId !== null && s.awaySince !== null && now - s.awaySince >= AWAY_MS && file(m, m.rules.forfeit(seat, Math.max(at, m.last[seat])), at)) m.timedOut ??= seat;
       }
       // The computer sees the match as it stands at the start of a step, so a late tick is played in the steps it missed.
       while (m.seats[1].userId === null && m.skill !== null && m.botAt < at && !m.rules.outcome(m.state)) {
@@ -407,7 +453,7 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
    * A page opened its socket. Returns what the route feeds it: each message, and the close. A player
    * with a match under way is put back in it.
    */
-  function connect(player: DuelPlayer): { readonly message: (raw: string) => void; readonly closed: () => void } {
+  function connect(player: DuelPlayer): { readonly message: (raw: string) => void; readonly closed: () => void; readonly quiet: (since: number) => void } {
     const k = key(player.game, player.userId);
     const old = pages.get(k);
     pages.set(k, player);
@@ -427,6 +473,9 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
       if (w) waiting.delete(k);
       const set = again.get(k);
       if (set) part(set, k);
+      const miss = missed.get(k);
+      missed.delete(k);
+      if (miss && clock() - miss.at < MISSED_KEPT_MS) player.send({ t: 'missed', seat: miss.seat, away: miss.away, outcome: miss.result.outcome, rating: miss.result.rating });
       player.send({ t: 'idle' });
     }
 
@@ -472,8 +521,8 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
         if (ask === asked) player.send({ t: 'error', code: 'busy' });
       });
     };
-    const closed = (): void => {
-      if (pages.get(k) !== player) return; // replaced by a newer page, which now owns the seat
+    /** The page is gone, and its seat in a match has been empty since `since`. */
+    const leave = (since: number): void => {
       pages.delete(k);
       waiting.delete(k);
       const set = again.get(k);
@@ -482,9 +531,26 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
       if (!m) return;
       const seat = m.seats[0].userId === player.userId ? m.seats[0] : m.seats[1];
       seat.player = null;
-      seat.awaySince = clock();
+      seat.awaySince = since;
     };
-    return { message, closed };
+    const closed = (): void => {
+      if (pages.get(k) !== player) return; // replaced by a newer page, which now owns the seat
+      leave(clock());
+    };
+    /**
+     * The page has said nothing since `since` and has not hung up: a phone put away, a signal lost. In a match
+     * that is a player gone since their last word, so the ten seconds run from there, and the socket is let
+     * go: a page that was only slow comes back on a new one and finds its seat. A page in the lobby may sleep.
+     */
+    const quiet = (since: number): void => {
+      const m = playing.get(k);
+      if (pages.get(k) !== player || !m) return;
+      // Never from before the match was made: a page that fell silent in the queue a moment before it was
+      // seated has the same ten seconds from then as one that hung up at that moment.
+      leave(Math.max(Math.min(since, clock()), m.startsAt - duel.COUNT_IN_MS));
+      player.drop();
+    };
+    return { message, closed, quiet };
   }
 
   /** The player's standing in a game, as the lobby shows it. */
@@ -505,7 +571,7 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
     await repo.duels.sweep(new Date(clock() - KEEP_DAYS * 86_400_000));
   }
 
-  return { connect, tick, home, sweep, live: () => matches.size, waiting: () => waiting.size };
+  return { connect, tick, home, sweep, live: () => matches.size, waiting: () => waiting.size, missed: () => missed.size };
 }
 
 export type Duels = ReturnType<typeof createDuels>;
@@ -554,6 +620,10 @@ export function makeDuelRoutes(platform: Platform, duels: Duels, accountOf: (ses
         socket.close();
         return;
       }
+      // A page says it is there by asking the time (`duel.PING_MS`). One that stops without hanging up would
+      // keep its seat until the match ran out, so its silence is timed here, on the wall clock: it is this
+      // socket that is judged, not the match. The hub is told when, on its own clock, the page last spoke.
+      let heard = { wall: Date.now(), at: platform.now().getTime() };
       const page = duels.connect({
         userId: account.userId, tenantId: account.tenantId, game, send,
         mayPlay: async () => duelOpen(game, account.tenantId) && (await accountOf(session))?.userId === account.userId,
@@ -564,10 +634,22 @@ export function makeDuelRoutes(platform: Platform, duels: Duels, accountOf: (ses
             /* already closing */
           }
         },
+        there: () => Date.now() - heard.wall < duel.SILENT_MS,
       });
-      socket.on('message', (data) => page.message(data.toString()));
-      socket.on('close', page.closed);
-      socket.on('error', page.closed);
+      const watch = setInterval(() => {
+        if (Date.now() - heard.wall >= duel.SILENT_MS) page.quiet(heard.at);
+      }, QUIET_CHECK_MS);
+      watch.unref();
+      const gone = (): void => {
+        clearInterval(watch);
+        page.closed();
+      };
+      socket.on('message', (data) => {
+        heard = { wall: Date.now(), at: platform.now().getTime() };
+        page.message(data.toString());
+      });
+      socket.on('close', gone);
+      socket.on('error', gone);
     });
   };
 }

@@ -15,6 +15,7 @@ import { useEffect, useReducer, useRef, useState, useSyncExternalStore, type Poi
 import Link from 'next/link';
 import { duel, squirrels as sq } from '@quad/core';
 import { useApi } from './api';
+import { AWAY_SAID, Away, missedLine } from './duel-away';
 import { Duel, duelUrl } from './duel-client';
 import { feel, play } from './feed-juice';
 import { Coach } from './first-play';
@@ -28,7 +29,7 @@ import { Notice, SignInLink, roomStyle } from './ui';
 
 type Match = Duel<sq.State, sq.Cmd, sq.Deck>;
 /** The match as the screen shows it: copied off the live one each time it says something changed. */
-type Shown = Pick<Match, 'phase' | 'match' | 'result' | 'away' | 'missed' | 'full' | 'rematch'> & {
+type Shown = Pick<Match, 'phase' | 'match' | 'result' | 'away' | 'missed' | 'gone' | 'full' | 'rematch'> & {
   /** Finished matches once this one is counted. */
   readonly done: number;
   readonly final: { readonly mine: sq.Side; readonly theirs: sq.Side } | null };
@@ -265,6 +266,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
   const skill = useRef<number>(duel.FIRST_MATCH_SKILL);
   const seen = useRef(new Map<HTMLElement, string>());
   const was = useRef<{ phase: string; combo: number }>({ phase: '', combo: 0 });
+  const missedBefore = useRef(false);
   const reload = useRef(home.reload);
 
   const phase = d?.phase ?? (mode === 'shut' ? 'closed' : mode === 'practice' ? 'idle' : 'connecting');
@@ -380,9 +382,12 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
           setTalking(false);
           hold(null);
         }
-        const { phase, match, result, away, missed, full, rematch } = next;
+        const { phase, match, result, away, missed, gone, full, rematch } = next;
+        // A match that ended while the page was away changed the record as much as one seen to its end.
+        if (missed && !missedBefore.current) reload.current();
+        missedBefore.current = missed;
         const sides = phase === 'over' && match ? next.frame()?.sides : undefined;
-        setD({ phase, match, result, away, missed, full, rematch, done: doneRef.current.here, final: sides && match ? { mine: sides[match.seat], theirs: sides[duel.other(match.seat)] } : null });
+        setD({ phase, match, result, away, missed, gone, full, rematch, done: doneRef.current.here, final: sides && match ? { mine: sides[match.seat], theirs: sides[duel.other(match.seat)] } : null });
       },
     });
     matchRef.current = next;
@@ -695,7 +700,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
   const coming = counted ? sq.nextCard(after) : null;
   const next = standing?.next ?? null;
   const said =
-    lesson ? 'Practice, against the computer.' : phase === 'queued' ? 'Looking for a student to play.' : phase === 'playing' && them ? `Match on, against ${them.computer ? 'the computer' : `@${them.card?.handle ?? 'a student'}`}.` : phase === 'over' ? (won === null ? 'Draw.' : won ? 'You won.' : 'You lost.') : '';
+    lesson ? 'Practice, against the computer.' : phase === 'queued' ? 'Looking for a student to play.' : phase === 'playing' && d?.away ? AWAY_SAID : phase === 'playing' && them ? `Match on, against ${them.computer ? 'the computer' : `@${them.card?.handle ?? 'a student'}`}.` : phase === 'over' ? (won === null ? 'Draw.' : won ? 'You won.' : 'You lost.') : '';
 
   return (
     <div className="sq" style={roomStyle('squirrels')} {...(live ? { 'data-live': '' } : {})}>
@@ -788,7 +793,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
                 ) : null}
                 <p className="sq-rush">Rush. Double acorns.</p>
                 <p className="sq-sudden">Next fry loses</p>
-                {d?.away && phase === 'playing' && !lesson ? <p className="sq-away">Getting the connection back…</p> : null}
+                {d?.away && phase === 'playing' && !lesson ? <Away className="sq-away" left={() => matchRef.current?.awayLeft() ?? null} /> : null}
               </div>
             </div>
 
@@ -1122,7 +1127,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
                 <b>{NAME[shown]}.</b> {LINE[shown]}
                 {sq.unlocked(shown, played) ? null : mode === 'ranked' ? ` Yours in ${matches((sq.UNLOCK[shown] ?? 0) - played)}.` : ' Sign in to unlock it by playing.'}
               </p>
-              {d?.missed ? <Notice>That match ended while you were away.</Notice> : null}
+              {d?.missed ? <Notice>{d.gone ? missedLine(d.gone, REASON) : 'That match ended while you were away.'}</Notice> : null}
               {d?.full ? <Notice tone="bad">Every lawn is taken. Try again in a minute.</Notice> : null}
               {home.error ? <Notice tone="bad">{home.error}</Notice> : null}
               {phase === 'taken' ? (

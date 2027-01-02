@@ -30,8 +30,9 @@ final class Router: ObservableObject {
 
     /// Pages that want no tab bar over them, on screen or not (`MainTab.bare` asks the one on top).
     @Published private var bared: [MainTab: Set<String>] = [:]
-    /// What says a round is in play, by tab: pages of the site by `Page.mark`, Swift screens by path.
-    private var playing: [MainTab: Set<String>] = [:]
+    /// What says a round is in play, by tab: pages of the site by `Page.mark`, Swift screens by path. Published for the
+    /// one thing that follows it from above the tabs: iOS's own way home waits for a second swipe (`Tabs`).
+    @Published private var playing: [MainTab: Set<String>] = [:]
 
     let site: Site
     let session: Session
@@ -259,6 +260,7 @@ final class Router: ObservableObject {
 
     /// A Swift screen says it by its own path, like `bare`.
     func play(_ mark: String, on tab: MainTab, _ on: Bool) {
+        guard playing[tab, default: []].contains(mark) != on else { return }
         if on { playing[tab, default: []].insert(mark) } else { playing[tab]?.remove(mark) }
     }
 

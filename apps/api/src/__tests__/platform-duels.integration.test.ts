@@ -7,7 +7,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { duel, squirrels as sq, type feed, type moments } from '@quad/core';
-import { COUNTS_AFTER_MS, KEEP_DAYS } from '../platform/duel.js';
+import { AWAY_MS, COUNTS_AFTER_MS, KEEP_DAYS, QUIET_CHECK_MS, TICK_MS } from '../platform/duel.js';
 import { PLATFORM_HOST, SITE_URL, TENANT_ID, call, makeWorld, platformRepo, prisma, reset, seedWorld, signIn, type Player, type World } from './harness.js';
 
 const NOW = '2027-02-01T18:00:00.000Z';
@@ -24,6 +24,8 @@ interface Page {
   readonly say: (message: unknown) => void;
   /** The next message of a kind, skipping others. */
   readonly next: <T extends Msg['t']>(t: T) => Promise<Extract<Msg, { t: T }>>;
+  /** The kind of every message so far, in order. */
+  readonly kinds: Msg['t'][];
   readonly closed: Promise<void>;
 }
 
@@ -34,9 +36,11 @@ function open(player: Player | null, game = 'squirrels', origin: string | null =
   const socket = new WebSocket(`ws://127.0.0.1:${port}/api/v1/duels/${game}/ws`, { headers });
   sockets.push(socket);
   const got: Msg[] = [];
+  const kinds: Msg['t'][] = [];
   const waiters: Array<() => void> = [];
   socket.on('message', (data) => {
     got.push(JSON.parse(data.toString()) as Msg);
+    kinds.push((got.at(-1) as Msg).t);
     for (const w of waiters.splice(0)) w();
   });
   const opened = new Promise<void>((resolve, reject) => {
@@ -52,6 +56,7 @@ function open(player: Player | null, game = 'squirrels', origin: string | null =
         await new Promise<void>((resolve) => waiters.push(resolve));
       }
     },
+    kinds,
     closed: new Promise((resolve) => socket.once('close', () => resolve())),
   };
 }
@@ -247,6 +252,66 @@ describe('head-to-head games', () => {
     await expect.poll(() => prisma.userAchievement.findMany({ where: { achievementId: { startsWith: 'squirrels.' } }, select: { userId: true, achievementId: true } })).toEqual([{ userId: ana.userId, achievementId: 'squirrels.junior' }]);
     world.clock.now = Date.parse('2027-03-01T05:00:00Z');
     expect((await home(ana)).body).toMatchObject({ rating: 1132, tier: 'sophomore', lastTier: 'junior', seasonEnds: '2027-04-01T04:00:00.000Z' });
+  });
+
+  it('give a match up ten seconds after the last word of a page that went quiet without hanging up, and tell its next page', async () => {
+    process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+    const ben = await signIn(world, 'ben');
+    // Ben's page sits in the lobby the whole time and says nothing either.
+    const lobby = open(ben);
+    await lobby.next('idle');
+    const page = open(ana);
+    await page.next('idle');
+    page.say({ t: 'queue', computer: true });
+    const match = await page.next('match');
+    // She is there for two seconds of play, and says so.
+    world.clock.now = match.startsAt + 2000;
+    page.say({ t: 'ping', c: 1 });
+    expect(await page.next('pong')).toEqual({ t: 'pong', c: 1, s: match.startsAt + 2000 });
+    const lastWord = world.clock.now;
+    // Cara asks for a student at that moment, and her phone goes in a pocket as well.
+    const cara = await signIn(world, 'cara');
+    const waiting = open(cara);
+    await waiting.next('idle');
+    waiting.say({ t: 'queue' });
+    await waiting.next('queued');
+    const caraQuietAt = Date.now();
+    // Then nothing: the phone is in a pocket and its socket is still open. The server times that on the wall
+    // clock, so this waits for real, and the server hangs up on her a little after `SILENT_MS`.
+    const since = Date.now();
+    await page.closed;
+    const waited = Date.now() - since;
+    expect(waited).toBeGreaterThanOrEqual(duel.SILENT_MS - 200);
+    expect(waited).toBeLessThan(duel.SILENT_MS + 3 * QUIET_CHECK_MS);
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, caraQuietAt + duel.SILENT_MS + 100 - Date.now())));
+    // Her seat has been empty since her last word, not since that was noticed. Short of ten seconds after
+    // it the match is still hers to come back to; past them it is given up.
+    const ticks = (n: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, n * TICK_MS));
+    world.clock.now = lastWord + AWAY_MS - 500;
+    await ticks(4);
+    expect(await prisma.duelMatch.count()).toBe(0);
+    world.clock.now = lastWord + AWAY_MS;
+    await ticks(4);
+    world.clock.now += duel.VERDICT_GRACE_MS + TICK_MS;
+    await expect.poll(async () => (await home(ana)).body).toMatchObject({ played: 1, won: 0, lost: 1 });
+    expect(await prisma.duelMatch.findFirstOrThrow()).toMatchObject({ winnerSeat: 1, reason: 'forfeit', lengthMs: 2000 + AWAY_MS });
+    // Her next page is told what became of it, before the lobby, and the one after that is told nothing.
+    const back = open(ana);
+    expect(await back.next('missed')).toMatchObject({ seat: 0, away: true, outcome: { winner: 1, reason: 'forfeit', at: 2000 + AWAY_MS }, rating: { before: duel.START_RATING } });
+    await back.next('idle');
+    expect(back.kinds).toEqual(['missed', 'idle']);
+    const again = open(ana);
+    await again.next('idle');
+    expect(again.kinds).toEqual(['idle']);
+    // A page in the lobby may sleep: nobody hung up on Ben, and he is still heard.
+    lobby.say({ t: 'ping', c: 7 });
+    expect(await lobby.next('pong')).toMatchObject({ c: 7 });
+    // Nor on Cara in the queue. The clock has gone well past the moment the computer steps in, and she was
+    // given no match to lose in her pocket; the moment she is heard again, she has one.
+    expect(world.clock.now - lastWord).toBeGreaterThan(duel.COMPUTER_AFTER_MS);
+    expect(waiting.kinds).toEqual(['idle', 'queued']);
+    waiting.say({ t: 'ping', c: 3 });
+    expect(await waiting.next('match')).toMatchObject({ seat: 0, sides: [{ computer: false }, { computer: true }] });
   });
 
   it('delete a finished match after a month and keep the standing', async () => {
