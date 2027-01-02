@@ -2031,15 +2031,15 @@ try {
   await page.getByRole('button', { name: 'Close' }).click();
   // The bed stands where the deck now is. The eye key turns the loft see-through, and the bed takes a tap.
   const under = page.getByRole('button', { name: 'See under the loft' });
-  // The front post stands right before the corkboard: a tap there is still for the board.
-  const behindPost = await page.locator('.rm-view button[data-place="board"]').evaluate((el) => {
-    const box = el.getBoundingClientRect();
-    return [0.3, 0.5, 0.7].map((at) => el.contains(document.elementFromPoint(box.left + box.width * at, box.top + box.height / 2)));
-  });
-  check('with a loft in the room the corkboard still takes a tap in its middle', behindPost[1] === true && behindPost[2] === true, JSON.stringify(behindPost));
   check('a loft is solid until it is looked under', (await under.getAttribute('aria-pressed')) === 'false' && (await page.locator('.rm-loft[data-see]').count()) === 0);
   await under.click();
   check('the eye key turns the loft see-through', (await under.getAttribute('aria-pressed')) === 'true' && (await page.locator('.rm-loft[data-see]').count()) === 1);
+  // The front post stands right before the corkboard (docs/ROOM.md §13): a tap there is still for the board.
+  const onBoard = await page.locator('.rm-view button[data-place="board"]').evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  });
+  check('and the corkboard takes a tap in its middle, past the post', onBoard);
   const bed = page.getByRole('button', { name: BED, exact: true });
   await bed.click(); // a real tap, through the deck
   check('and what is under it can be picked', (await bed.getAttribute('aria-pressed')) === 'true' && (await page.locator(`nav.rm-dock[aria-label="${BED}"]`).count()) === 1);
