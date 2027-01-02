@@ -494,7 +494,7 @@ A round in play is never left by accident, and can be left on purpose at every m
 | Squirrels | a match being looked for, and the match | looking: Cancel, which Back presses; the match: "Give up" | "This match counts as a loss." In practice: "Practice. It counts nowhere." |
 | Last Bus, Eyes Down | a run on its clock | "Quit" | "This run is not scored." In practice: "Practice. It counts nowhere." |
 | Drunk Deadline | a round on its clock | "Quit", on the clock's plate | "This round is not scored." |
-| Common Ground | the evening that counts | the chevron at the top left, named "Stop" | "Tonight's walk starts over." |
+| Common Ground | looking for a partner; the evening that counts; the practice day | Cancel; the chevron at the top left, named "Stop"; the coach's Skip | "Tonight's walk starts over." (Cancel and Skip lose nothing and ask nothing) |
 | RPS | a match that is not done | "Give up" | "This match goes to the other player." |
 | Not on the List | a try, and a turn at the door | a cross in the header | "This try ends here." At the door: "The Computer takes your door." |
 | Daily | the first prompt to the result | a cross: top left of the stage on its page, the cross that closes it over the feed | "The prompt on the clock gets no answer." Between prompts: "The rest wait for you until midnight." |
