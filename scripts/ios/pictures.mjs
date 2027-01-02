@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { PEOPLE, seed } from '../look/seed.mjs';
+import { hung, onceMoreIfHung } from './hung.mjs';
 
 const { PHONES, APP, CA, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const [PHONE, SMALL, LARGE] = PHONES.split(' ');
@@ -121,7 +122,7 @@ async function part(name, take) {
   if (!wanted(name)) return;
   try { await take(); } catch (error) {
     // The phone's own words where it had any: the message of a command is the command, with the player's session on it.
-    const why = error.code === 'ETIMEDOUT' ? 'the simulator stopped answering' : String(error.stderr ?? '').trim() || (error.status ? `it ended with ${error.status}` : error.message);
+    const why = hung(error) ? 'the simulator stopped answering' : String(error.stderr ?? '').trim() || (error.status ? `it ended with ${error.status}` : error.message);
     bad.push(`${name}: ${why.split('\n')[0].slice(0, 200)}`);
   }
 }
@@ -158,7 +159,7 @@ async function quiet() {
 }
 /** Starts the app as this player with these words on its launch line and photographs what it shows after `wait`. `first`: what the player does just before.
  *  `asks`: what only this screen asks the server, so a picture of another screen fails the run. */
-const shoot = (phone, name, wait, { as = session, first, asks }, ...words) => part(name, async () => {
+const shoot = (phone, name, wait, { as = session, first, asks }, ...words) => part(name, () => onceMoreIfHung(async () => {
   stop(phone);
   const before = asked();
   const wanted = asks && asked(asks);
@@ -178,7 +179,7 @@ const shoot = (phone, name, wait, { as = session, first, asks }, ...words) => pa
   if (gone(phone)) bad.push(`${name}: the app is gone`);
   console.log(`${name} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
   inLog(file, 1400);
-});
+}, () => console.log(`${name}: the simulator hung, so it is taken once more`)));
 // First what no single picture shows, so a run cut short still has it. The first launch on a fresh phone is slow, and so is
 // the room's art the first time, so both go ahead of the camera.
 await shoot(PHONE, 'first', 25000, {}, '-rehearse-open', '/room');
