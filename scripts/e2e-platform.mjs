@@ -1871,6 +1871,8 @@ try {
     check('a door opens what it names inside a second and a half, and no bus is taken for it', took < 1500 && (await page.locator('.mo-ride').count()) === 0, `${took}ms`);
     const shopRow = await linksOf(page.getByRole('navigation', { name: "The shop's counters" }));
     await page.setViewportSize(SIZES.desktop);
+    // The page comes in a touch larger than it stands (mo-arrive), so it is measured once it has arrived.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
     const edges = await page.evaluate(() => ['.cn-row a', '.ac-bar a'].map((one) => Math.round(document.querySelector(one).getBoundingClientRect().left)));
     check('on a desktop the counters start where the bar does', Math.abs(edges[0] - edges[1]) <= 2, edges.join(' and '));
     await page.setViewportSize(SIZES.phone);
