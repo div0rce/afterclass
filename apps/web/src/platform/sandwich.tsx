@@ -18,6 +18,7 @@ import { Practice } from './first-play';
 import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
 import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
+import { NextGame } from './next-game';
 import { usePlayer } from './player';
 import { Solo, dayHere, type RunPhase } from './run-client';
 import { LESSON } from './sandwich-lesson';
@@ -451,6 +452,7 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
                 Done
               </button>
             </div>
+            <NextGame after="sandwich" />
             {d.practice ? (
               <p className="fat-foot">
                 <SignInLink className="ac-link" /> to get on today&apos;s board.

@@ -1,0 +1,10 @@
+# The feed, the arcade page's "what next" and the end of every round know each game: what is new for you there, on its own cover (asked for Jan 1: "the algorithm now needs to be updated for all of these games too")
+/feed
+/arcade
+/bus
+/exam
+/sandwich
+/squirrels
+/ground
+/list
+/deadline

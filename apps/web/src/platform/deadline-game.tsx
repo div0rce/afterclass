@@ -8,9 +8,7 @@
 // Each thumb moves the arm on its own side; letting go brings the hand down. Keyboard: W A S D and E
 // for the left hand, the arrows and Enter for the right, Space for the head.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
-import Link from 'next/link';
-import { deadline as dl, runs, type platform } from '@quad/core';
-import { api } from './api';
+import { deadline as dl, runs } from '@quad/core';
 import { handsOff } from './deadline-hands';
 import { createDesk, drawFace, type Desk, type DeskEvent } from './deadline-scene';
 import { feel, play, setPref, usePref } from './feed-juice';
@@ -18,6 +16,7 @@ import { LESSON, lessonOn } from './deadline-lesson';
 import { Practice } from './first-play';
 import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
 import { QuitKey, useInPlay } from './in-play';
+import { NextGame } from './next-game';
 import { usePlayer } from './player';
 import { Nights, nightWords } from './deadline-nights';
 import { Solo, type RunPhase } from './run-client';
@@ -145,7 +144,6 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
   const first = useFirstPlay(LESSON, true);
   const [lesson, setLesson] = useState<{ readonly round: Practice<dl.State>; readonly seen: dl.State } | null>(null);
   const [said, setSaid] = useState('');
-  const [next, setNext] = useState<{ readonly name: string; readonly url: string } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const faceRef = useRef<HTMLCanvasElement>(null);
@@ -377,15 +375,6 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
     };
   }, []);
 
-  // The next game is one tap from the result: whatever else is open.
-  useEffect(() => {
-    if (phase !== 'sending' || next) return;
-    void api<platform.ArcadeResponse>('GET', '/api/v1/arcade').then((res) => {
-      const open = res.data ? [...(res.data.daily ? [{ name: 'Daily', url: '/daily' }] : []), ...res.data.shelf.flatMap((c) => (c.url ? [{ name: c.name, url: c.url }] : []))] : [];
-      setNext(open[0] ?? null);
-    });
-  }, [phase, next]);
-
   /** The round the hands are in: the practice one while there is one. */
   function onDesk(): Pick<Solo<dl.State>, 'act' | 'state'> | null {
     return lessonRef.current ?? (soloRef.current?.phase === 'playing' ? soloRef.current : null);
@@ -502,13 +491,11 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
               <button type="button" className={d.unsent ? 'ac-btn ac-btn--quiet' : 'ac-btn'} disabled={phase === 'sending'} onClick={start}>
                 Again
               </button>
-              <Link className="ac-btn ac-btn--quiet" href={next?.url ?? '/arcade'}>
-                {next ? 'Next game' : 'Arcade'}
-              </Link>
               <button type="button" className="dl-done" onClick={() => soloRef.current?.leave()}>
                 Done
               </button>
             </div>
+            <NextGame after="deadline" />
           </div>
         ) : null}
       </div>

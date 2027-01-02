@@ -142,7 +142,7 @@ interface Cast {
 }
 
 /** Everybody in the picture, and the place kept for you in it. */
-function People({ scene, cast, spots, yours, light }: { readonly scene: SceneProps; readonly cast: Cast; readonly spots: readonly Spot[]; readonly yours: Spot; readonly light: 'bus' | 'room' }): ReactElement {
+function People({ scene, cast, spots, yours, place }: { readonly scene: SceneProps; readonly cast: Cast; readonly spots: readonly Spot[]; readonly yours: Spot; readonly place: 'bus' | 'room' }): ReactElement {
   const { seat, near = false, party = false } = scene;
   const { beat, happy, acts } = cast;
   const mine = seat === 'open' ? '' : seat === 'nobody' ? 'nobody' : seat.look;
@@ -150,13 +150,13 @@ function People({ scene, cast, spots, yours, light }: { readonly scene: ScenePro
   return (
     <>
       {spots.map((at, i) => (
-        <Somebody key={i} who={FRIENDS[i]!} at={at} light={light} pose={acts[i]!.pose} over={acts[i]!.over} />
+        <Somebody key={i} who={FRIENDS[i]!} at={at} pose={acts[i]!.pose} over={acts[i]!.over} />
       ))}
       {mine ? (
         // Whoever has just sat down, or just changed, lands on the cushion.
-        <Somebody key={mine} className="fs-land fs-you" who={mine} at={yours} light={light} pose={light === 'room' ? 'stand' : act.pose} over={mine === 'nobody' ? undefined : act.over} />
+        <Somebody key={mine} className="fs-land fs-you" who={mine} at={yours} pose={place === 'room' ? 'stand' : act.pose} over={mine === 'nobody' ? undefined : act.over} />
       ) : (
-        <Arrow at={[yours[0], yours[1] - (light === 'room' ? 78 : 110)]} up={beat % 2 === 0} />
+        <Arrow at={[yours[0], yours[1] - (place === 'room' ? 78 : 110)]} up={beat % 2 === 0} />
       )}
       {near ? null : spots.map((at, i) => (acts[i]!.ha ? <Ha key={i} at={at} beat={beat} tilt={i === 2 ? 12 : -12} /> : null))}
     </>
@@ -172,7 +172,7 @@ function Inside({ scene, cast }: { readonly scene: SceneProps; readonly cast: Ca
           <i data-look="live" style={{ backgroundImage: `url(${town.src})` }} />
         </div>
         <Drawing art={CABIN} />
-        <People scene={scene} cast={cast} spots={BENCH} yours={YOUR_SEAT} light="bus" />
+        <People scene={scene} cast={cast} spots={BENCH} yours={YOUR_SEAT} place="bus" />
       </>
     );
   }
@@ -182,7 +182,7 @@ function Inside({ scene, cast }: { readonly scene: SceneProps; readonly cast: Ca
       {PIECE_KEYS.filter((piece) => scene.pieces?.includes(piece)).map((piece) => (
         <Drawing key={piece} art={PIECE_ART[piece]} className="fs-art fs-drop" />
       ))}
-      <People scene={scene} cast={cast} spots={scene.round ? CUSHIONS : []} yours={YOUR_RUG} light="room" />
+      <People scene={scene} cast={cast} spots={scene.round ? CUSHIONS : []} yours={YOUR_RUG} place="room" />
       {scene.party ? <Paper beat={cast.beat} /> : null}
     </>
   );

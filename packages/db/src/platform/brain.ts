@@ -141,20 +141,21 @@ export function brain(db: Db) {
    * a visit is any day here, on any page: a half that sends players straight to a game has not lost them.
    * Visits are counted from `visitsSince`, which must be inside the 30 days a sitting is kept: beyond them
    * only homepage visits would be left, and a half would be judged by which page its players open.
+   * Only thoughts under `policies` count: the read names one set of rules, so an older set's are left out.
    */
-  async function read(input: { tenantId: string | null; since: Date; visitsSince: Date; live: boolean }): Promise<{ differs: Array<{ shown: string; brain: string; decisions: number }>; arms: BrainArmRow[] }> {
+  async function read(input: { tenantId: string | null; since: Date; visitsSince: Date; live: boolean; policies: readonly string[] }): Promise<{ differs: Array<{ shown: string; brain: string; decisions: number }>; arms: BrainArmRow[] }> {
     const [differs, arms] = await Promise.all([
       db.$queryRaw<Array<{ shown: string; brain: string; decisions: number }>>`
         SELECT d.action AS shown, d.thought->>'action' AS brain, count(*)::int AS decisions
         FROM decisions d
-        WHERE d.created_at >= ${input.since} AND d.thought IS NOT NULL AND (d.thought->>'choices')::int > 1 AND d.policy NOT LIKE 'brain-%'
+        WHERE d.created_at >= ${input.since} AND d.thought IS NOT NULL AND d.thought->>'policy' = ANY(${[...input.policies]}::text[]) AND (d.thought->>'choices')::int > 1 AND d.policy NOT LIKE 'brain-%'
           AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId}) AND ${realPlayer('d.user_id')}
         GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2`,
       db.$queryRaw<BrainArmRow[]>`
         WITH mine AS (
           SELECT d.thought->>'arm' AS arm, d.user_id, min(d.created_at) AS first_at
           FROM decisions d
-          WHERE d.created_at >= ${input.since} AND d.thought IS NOT NULL AND (d.thought->>'live')::boolean = ${input.live}
+          WHERE d.created_at >= ${input.since} AND d.thought IS NOT NULL AND d.thought->>'policy' = ANY(${[...input.policies]}::text[]) AND (d.thought->>'live')::boolean = ${input.live}
             AND (${input.tenantId}::text IS NULL OR d.tenant_id = ${input.tenantId}) AND ${realPlayer('d.user_id')}
           GROUP BY 1, 2
         )

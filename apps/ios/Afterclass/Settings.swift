@@ -76,6 +76,10 @@ private struct SettingsList: View {
             Part(title: "What we send you") { Lines { messages } }
             Texts(doing: doing)
             if let prefs { Part(title: "Feed") { Lines { feed(prefs) } } }
+            // The site ends every page with these (socials.tsx). A screen in Swift has no footer, so they stand here.
+            Part(title: "About") {
+                Lines { ForEach(Legal.all) { page in row(page.name, icon: nil) { router.open(page.path) } } }
+            }
             Part(title: "Signed-in devices") {
                 Lines { row("Sign out everywhere", icon: nil) { asking = .everywhere } }
             }
@@ -349,6 +353,20 @@ private struct SettingsList: View {
         await session.refresh()
         router.open(path)
     }
+}
+
+/// The pages the site keeps in its footer and the Terms (docs/WAYS_IN.md): in the app this is their way in.
+struct Legal: Identifiable {
+    let name: String
+    let path: String
+    var id: String { path }
+
+    static let all = [
+        Legal(name: "Terms", path: "/terms"),
+        Legal(name: "Privacy policy", path: "/privacy"),
+        Legal(name: "Content policy", path: "/policy"),
+        Legal(name: "Sponsor us", path: "/partners"),
+    ]
 }
 
 extension View {

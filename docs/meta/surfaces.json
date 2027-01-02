@@ -113,7 +113,11 @@
       "emit": [
         {
           "file": "apps/web/src/platform/next-card.tsx",
-          "has": "onAct={() => reportActed(decisionId)}"
+          "has": "act: () => (decisionId ? reportActed(decisionId) : undefined)"
+        },
+        {
+          "file": "apps/web/src/platform/stage-host.tsx",
+          "has": "onAct={act}"
         },
         {
           "file": "apps/api/src/platform/next.ts",
@@ -1052,7 +1056,7 @@
         "pulse_exposure",
         "offer_exposure"
       ],
-      "note": "The homepage what-next card (ADR-0021). Each signed-in homepage view stores one decision; a tap within 24 hours is its outcome.",
+      "note": "The homepage what-next note (ADR-0021). Each signed-in homepage view stores one decision; a tap within 24 hours is its outcome. The player's character says it from the arcade's stage (StageHost, ADR-0066); NextCard draws what stays off the stage: a sponsor's ticket, Quad Pulse's places, or the whole band in a week with no stage.",
       "evidence": [
         {
           "file": "apps/web/src/platform/next-card.tsx",

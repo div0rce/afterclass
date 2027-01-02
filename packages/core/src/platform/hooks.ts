@@ -55,6 +55,7 @@ const mix = (does: string): Hook => ({ ...PLAY, does, proof: `${API}feed-mix.int
 export const NEXT_HOOKS: Readonly<Record<NextAction, Hook>> = {
   territory: { ...PLAY, does: 'Says how many of your cells were painted over', proof: `${API}next.integration.test.ts` },
   play_quad: { ...PLAY, does: 'Says you have not played Quad today', numbers: 'none', proof: `${API}next.integration.test.ts` },
+  play_game: { ...PLAY, does: 'Your own next step in a game, when there is nothing of yours on Quad and nothing on offer', proof: `${API}turns.integration.test.ts` },
   sponsor_offer: { ...PLAY, does: 'Shows a shop’s line', numbers: 'none', ad: 'labelled', under18: 'unaimed', proof: `${API}offers.integration.test.ts` },
   plus_offer: { ...PLAY, does: 'Says Afterclass+ is open', sells: true, numbers: 'none', under18: 'out', prize: 'cosmetic', proof: `${API}offers.integration.test.ts` },
   store_offer: { ...PLAY, does: 'Says the store is open', sells: true, numbers: 'none', under18: 'out', prize: 'cosmetic', proof: `${API}offers.integration.test.ts` },
@@ -67,6 +68,7 @@ export const MIX_HOOKS: Readonly<Record<MixKind, Hook>> = {
   call: mix('Two answers to a day’s question: which did more players give'),
   match: mix('A quick match'),
   moment: mix('A game another player finished, to try yourself'),
+  game: { ...mix('Your own next step in a game: today’s run, the next cook, an upgrade in reach, your turn in a camp'), proof: `${API}turns.integration.test.ts` },
   pixel: mix('One pixel to place'),
   room: mix('A friend’s room to visit'),
   board: mix('Where you stand on a board'),
@@ -108,6 +110,7 @@ export const FIXED_HOOKS = {
   drop: { ...PLAY, does: 'A limited item to scan at a place, with the stock that is left', personal: false, prize: 'cosmetic', proof: `${API}drops.integration.test.ts` },
   ladder: { ...PLAY, does: 'Fat Sandwich’s cooks: beat one to meet the next, and start over each month', proof: `${API}runs.integration.test.ts` },
   special: { ...PLAY, does: 'Fat Sandwich’s special: one rule that is different each day, for everybody', personal: false, proof: `${API}runs.integration.test.ts` },
+  chain: { ...PLAY, does: 'After a round, your next step in another game. Never anything for sale', proof: `${API}turns.integration.test.ts` },
   text: { ...PLAY, does: 'A text, only to a player who asked for texts', stop: 'setting', proof: `${API}texts.integration.test.ts` },
   release: { ...PLAY, does: 'An email when a new game is out', personal: false, stop: 'setting', proof: `${API}releases.integration.test.ts` },
   school: { ...PLAY, does: 'One email when a school somebody asked for opens', personal: false, stop: 'setting', proof: `${API}schools.integration.test.ts` },

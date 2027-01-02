@@ -21,6 +21,7 @@ import { Practice } from './first-play';
 import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
 import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
+import { NextGame } from './next-game';
 import { usePlayer } from './player';
 import { Solo, type RunPhase } from './run-client';
 import { ordinal } from './social';
@@ -741,6 +742,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
                 Done
               </button>
             </div>
+            <NextGame after="bus" />
             {d.practice ? (
               <p className="lb-foot">
                 <SignInLink className="ac-link" /> {line ? 'to keep what you earn.' : "to get on today's board."}

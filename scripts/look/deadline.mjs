@@ -4,6 +4,7 @@
 // every time. That the real server deals, refuses and scores is walked by scripts/e2e-deadline.mjs.
 import { pathToFileURL } from 'node:url';
 import { withGames } from '../e2e-games-file.mjs';
+import { lookedAt, offered } from './next-game.mjs';
 import { LOOK } from './seed.mjs';
 
 const SEED = 11;
@@ -62,6 +63,7 @@ const round = (name, play, home = {}) => ({
     const { playWithMouse } = await import('../e2e-deadline.mjs');
     await answer(page, home);
     await page.route('**/api/v1/runs/deadline/lookrun', (route) => route.fulfill({ json: { score: 847, before: 840, place: 2, of: 9 } }));
+    await offered(page, 'bus');
     const pass = await held(page);
     // Nothing on this page waits on the network but the door, so a little time is enough to be let in.
     await page.goto(page.url());
@@ -80,6 +82,7 @@ const round = (name, play, home = {}) => ({
     if ((await play({ page, pass, shoot, playWithMouse })) === 'left') return;
     await page.locator('.dl-over').waitFor();
     await pass(3000);
+    await lookedAt(page);
     await shoot(name);
   }),
 });

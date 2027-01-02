@@ -174,19 +174,21 @@ body:has(.ac-root) {
 }
 
 /* ---- This week's game: its art on top, its card under it. The card is never laid over the art,
-   except on Quad's mural, which is the whole stage -------------------------------------------------- */
+   except on Quad's mural, which is the whole stage. Three rows: the art, what the character on the
+   stage says (on-stage.css; no row at all with nothing said) and the card ------------------------------ */
 
 .ac-hero {
   --hero-pad: clamp(14px, 2.6vw, 36px);
+  --hero-gap: clamp(10px, 1.6vw, 18px);
   --card-pad: clamp(18px, 2.6vw, 32px);
   --name-size: clamp(2.6rem, 6vw, 4.6rem);
   position: relative;
   isolation: isolate;
   /* The name is set against the stage's own width (below), wherever the stage stands. */
   container: hero / inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: clamp(10px, 1.6vw, 18px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: [art-start] 1fr [art-end note-start] auto [note-end card-start] auto [card-end];
   max-width: var(--w);
   min-height: clamp(420px, 58vh, 620px);
   margin: 0 auto;
@@ -198,9 +200,10 @@ body:has(.ac-root) {
 
 /* The art takes the room the card leaves, and always keeps enough of it to be seen. */
 .ac-hero-art {
+  grid-area: art-start / 1 / art-end / 2;
   position: relative;
   z-index: -1;
-  flex: 1 0 clamp(104px, 26vw, 200px);
+  min-height: clamp(104px, 26vw, 200px);
 }
 
 /* A game's scene: shown whole, standing on the card. Its ground runs on past its edges (covers.tsx),
@@ -226,10 +229,12 @@ body:has(.ac-root) {
   box-shadow: 8px 8px 0 var(--ink);
 }
 
-/* Quad's mural fills the screen edge to edge, behind the card. */
+/* Quad's mural fills the screen edge to edge, behind the card: it stands in no row of the stage. */
 .ac-hero[data-art='mural'] .ac-hero-art {
+  grid-area: auto;
   position: absolute;
   inset: 0;
+  min-height: 0;
 }
 
 .ac-hero-art .pixel-war-timelapse {
@@ -256,10 +261,14 @@ body:has(.ac-root) {
   box-shadow: 4px 4px 0 var(--ink);
 }
 
+/* In front of the character, who stands behind its top edge. */
 .ac-hero-card {
-  align-self: flex-start;
+  grid-area: card-start / 1 / card-end / 2;
+  justify-self: start;
+  position: relative;
+  z-index: 1;
   max-width: 100%;
-  margin-top: auto;
+  margin-top: var(--hero-gap);
   padding: clamp(16px, 2.2vw, 28px) var(--card-pad) clamp(20px, 2.6vw, 30px);
   border-radius: clamp(14px, 1.8vw, 22px);
   background: var(--game);
@@ -831,7 +840,7 @@ body:has(.ac-root) {
 
 @media (max-width: 620px) {
   .ac-hero-card {
-    align-self: stretch;
+    justify-self: stretch;
     box-shadow: 7px 7px 0 var(--ink);
   }
 }

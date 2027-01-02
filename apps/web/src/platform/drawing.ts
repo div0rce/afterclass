@@ -319,7 +319,8 @@ interface Style {
 const START: Style = { fill: '#000000', line: 'none', width: 1, cap: false, join: false, dash: null, alpha: 1, crisp: false };
 
 const VARS: Readonly<Record<string, string>> = { '--room': 'room', '--fd-far': 'far' };
-function color(value: string): string {
+/** A color as the app reads it: six figures, a short one written out, or one of the scene's own names. */
+export function color(value: string): string {
   const named = /^var\((--[\w-]+)/.exec(value)?.[1];
   if (named) {
     const name = VARS[named];

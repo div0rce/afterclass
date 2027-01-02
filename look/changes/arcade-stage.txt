@@ -1,0 +1,6 @@
+# Your character is on the Arcade's stage always (the owner's ask of Jan 1, ADR-0066). A signed-in
+# player's own character stands on the week's game's card and says the server's note in a bubble beside
+# them; a visitor sees a grey stand-in there. The band that said the note over the games is gone, so with
+# a note the stage and everything under it stand higher than they did.
+/
+/arcade

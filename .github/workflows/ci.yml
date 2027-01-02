@@ -135,6 +135,12 @@ jobs:
       - name: FIRST shadow
         run: node --test scripts/first/shadow.test.mjs
 
+      # The player that sits Eyes Down beside the page in the browser suites, against a page made of the rules
+      # alone: it sends only what a hand can do, and the two runs end alike (docs/EYES_DOWN.md §8). Needs
+      # @quad/core built, like the step above.
+      - name: Browser walk players
+        run: node --test scripts/e2e-exam.test.mjs
+
       - name: Build
         run: pnpm build
 

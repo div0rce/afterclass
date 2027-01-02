@@ -10,6 +10,7 @@ The first word of a name says what picks it: `next` is the homepage card (the br
 | --- | --- | --- | --- | --- | --- |
 | `next.territory` | Says how many of your cells were painted over | No | Yes | Same as anyone | Pass it by |
 | `next.play_quad` | Says you have not played Quad today | No | Yes | Same as anyone | Pass it by |
+| `next.play_game` | Your own next step in a game, when there is nothing of yours on Quad and nothing on offer | No | Yes | Same as anyone | Pass it by |
 | `next.sponsor_offer` | Shows a shop’s line | A shop paid, and it says so | Yes | In turn, never aimed | Pass it by |
 | `next.plus_offer` | Says Afterclass+ is open | Yes | Yes | Never if under 18, never aimed if unknown | Pass it by |
 | `next.store_offer` | Says the store is open | Yes | Yes | Never if under 18, never aimed if unknown | Pass it by |
@@ -18,6 +19,7 @@ The first word of a name says what picks it: `next` is the homepage card (the br
 | `feed.call` | Two answers to a day’s question: which did more players give | No | Yes | Same as anyone | Pass it by |
 | `feed.match` | A quick match | No | Yes | Same as anyone | Pass it by |
 | `feed.moment` | A game another player finished, to try yourself | No | Yes | Same as anyone | Pass it by |
+| `feed.game` | Your own next step in a game: today’s run, the next cook, an upgrade in reach, your turn in a camp | No | Yes | Same as anyone | Pass it by |
 | `feed.pixel` | One pixel to place | No | Yes | Same as anyone | Pass it by |
 | `feed.room` | A friend’s room to visit | No | Yes | Same as anyone | Pass it by |
 | `feed.board` | Where you stand on a board | No | Yes | Same as anyone | Pass it by |
@@ -41,6 +43,7 @@ The first word of a name says what picks it: `next` is the homepage card (the br
 | `fixed.drop` | A limited item to scan at a place, with the stock that is left | No | No | Same as anyone | Pass it by |
 | `fixed.ladder` | Fat Sandwich’s cooks: beat one to meet the next, and start over each month | No | Yes | Same as anyone | Pass it by |
 | `fixed.special` | Fat Sandwich’s special: one rule that is different each day, for everybody | No | No | Same as anyone | Pass it by |
+| `fixed.chain` | After a round, your next step in another game. Never anything for sale | No | Yes | Same as anyone | Pass it by |
 | `fixed.text` | A text, only to a player who asked for texts | No | Yes | Same as anyone | Settings, or the link in it |
 | `fixed.release` | An email when a new game is out | No | No | Same as anyone | Settings, or the link in it |
 | `fixed.school` | One email when a school somebody asked for opens | No | No | Same as anyone | Settings, or the link in it |

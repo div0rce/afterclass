@@ -26,7 +26,7 @@ import { RUN_RULES } from './runs.js';
 
 const PLAYER_SCOPES: readonly contracts.ScoreScope[] = ['university', 'friends', 'guild'];
 
-interface Board {
+export interface Board {
   readonly id: string;
   readonly name: string;
   readonly unit: string;
@@ -104,8 +104,11 @@ export const BOARDS: readonly Board[] = [
   },
 ];
 
+/** The board of each game that counts a player's week: what a board card in the feed reads (docs/FEED.md §7.16). Quad's is its pixels. */
+export const weekBoards = (): readonly Board[] => BOARDS.filter((b) => b.kind === 'players' && b.gameId !== undefined && b.periods.includes('week') && b.on?.() !== false);
+
 /** A board as the reader's side names it: the iPhone app has a name of its own for some games (ADR-0062). */
-function describe(board: Board, inApp: boolean): contracts.ScoreBoard {
+export function describe(board: Board, inApp: boolean): contracts.ScoreBoard {
   const gameId = board.gameId?.();
   return {
     id: board.id, name: gameId && inApp && getGame(gameId)?.appName ? titleOf(gameId, true) : board.name, unit: board.unit, kind: board.kind,

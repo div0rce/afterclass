@@ -60,11 +60,11 @@ struct Sketch: Decodable, Equatable {
     /// A cover's own color, and the color of words on it.
     var color, ink: String?
 
-    /// The board laid on a frame of any shape.
-    func laid(on size: CGSize) -> CGAffineTransform {
+    /// The board laid on a frame of any shape. `top`: held by its top, where a cover has its name, so a short frame cuts the foot.
+    func laid(on size: CGSize, top: Bool = false) -> CGAffineTransform {
         let (wide, tall) = (Double(size.width), Double(size.height))
         let k = fit == .fill ? max(wide / w, tall / h) : min(wide / w, tall / h)
-        return CGAffineTransform(a: k, b: 0, c: 0, d: k, tx: (wide - w * k) * hold[0], ty: (tall - h * k) * hold[1])
+        return CGAffineTransform(a: k, b: 0, c: 0, d: k, tx: (wide - w * k) * hold[0], ty: top ? 0 : (tall - h * k) * hold[1])
     }
 }
 

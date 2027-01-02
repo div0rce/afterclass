@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { platform } from '@quad/core';
+import { platform, turns } from '@quad/core';
 
 // The decision contract's pure policy lives in @quad/core (ADR-0021); its tests stay here, beside the route.
 const { NO_ACTION, NEXT_ACTIONS, cardFor, decide, evaluate, generateCandidates } = platform;
@@ -85,5 +85,25 @@ describe('the baseline policy', () => {
     expect(cardFor('play_quad', ALL)).toEqual({ kind: 'play_quad' });
     expect(cardFor('territory', ALL)).toEqual({ kind: 'territory', cells: 4 });
     expect(cardFor('sponsor_offer', ALL)).toEqual({ kind: 'sponsor_offer', ...offer });
+  });
+});
+
+describe('the next step in a game', () => {
+  const game = { game: 'bus', name: 'Last Bus', tagline: 'Shove your way on.', path: '/bus', turn: { kind: 'today' } } as const;
+
+  it('only takes what nothing else wanted: every decision made before it is the same with it', () => {
+    for (const ctx of contexts) {
+      const before = decide(ctx);
+      const now = decide({ ...ctx, game });
+      if (before.action === NO_ACTION) expect([now.action, now.policy]).toEqual(['play_game', platform.GAMES_POLICY]);
+      // O-01 and P-01 read these rows by their action and policy.
+      else expect([now.action, now.policy]).toEqual([before.action, before.policy]);
+    }
+  });
+
+  it('is never chosen without one, and its card is the same words the feed says', () => {
+    for (const ctx of contexts) expect(decide({ ...ctx, game: null }).action).not.toBe('play_game');
+    expect(cardFor('play_game', { ...NOTHING, game })).toEqual({ kind: 'play_game', game: 'bus', name: 'Last Bus', ...turns.wordsOf(game, 'UTC') });
+    expect(cardFor('play_game', NOTHING)).toBeNull();
   });
 });
