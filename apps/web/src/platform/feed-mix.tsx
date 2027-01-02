@@ -6,7 +6,7 @@
 // is nothing left the scroll says so and stops: it never repeats a card to look endless.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
-import { feed as words, moments, type feed, type platform } from '@quad/core';
+import { feed as words, moments, turns, type feed, type platform } from '@quad/core';
 import { api } from './api';
 import { BoardScene, DoorScene, DropScene, EventScene, PixelScene, QuietScene } from './feed-art';
 import { eventPage, eventWhen, readerZone } from './feed-stored';
@@ -304,7 +304,7 @@ export function mixCard(card: feed.MixCard, { quadUrl, saidLine, renderNews, onL
       <Slot key={card.id} card={card} room={momentRoom(card.game)} scene={cover ? <span className="fd-cover">{cover.art}</span> : <QuietScene />} onLess={onLess} tag={tag} {...(cover ? { style: roomOf(cover) } : {})}>
         <h2 className="fd-line">{card.words.line}</h2>
         {card.words.sub ? <p className="fd-sub">{card.words.sub}</p> : null}
-        <Link className="fd-key" href={card.words.href} data-done>
+        <Link className="fd-key" href={card.words.href} aria-label={turns.keySaid(card.words, card.name)} data-done>
           {card.words.key}
         </Link>
       </Slot>
@@ -317,7 +317,7 @@ export function mixCard(card: feed.MixCard, { quadUrl, saidLine, renderNews, onL
         <p className="fd-sub">
           #{n(card.rank)} on {card.board.name}
         </p>
-        <Link className="fd-key" href="/scores" data-done>
+        <Link className="fd-key" href={words.boardHref(card.board)} data-done>
           See the board
         </Link>
       </Slot>

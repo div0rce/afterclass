@@ -136,7 +136,7 @@ struct ReelCardView: View {
                     .accessibilityLabel("Visit \(sponsor.name). Opens their site")
             }
         } else if let way = face.key {
-            key(way.label, paint) { go(way.href) }
+            key(way.label, paint) { go(way.href) }.accessibilityLabel(way.said ?? way.label)
         }
     }
 

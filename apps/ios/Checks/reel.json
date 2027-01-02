@@ -1459,7 +1459,7 @@
      "sub": "#14 on Quad this week",
      "key": {
       "label": "See the board",
-      "href": "/scores"
+      "href": "/scores?board=quad.placed&period=week"
      },
      "scene": {
       "art": "board.behind",
@@ -1487,10 +1487,38 @@
      "sub": "#1 on Quad this week",
      "key": {
       "label": "See the board",
-      "href": "/scores"
+      "href": "/scores?board=quad.placed&period=week"
      },
      "scene": {
       "art": "board.ahead",
+      "people": [
+       {
+        "handle": "ben"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "m3a",
+    "kind": "board",
+    "mix": true,
+    "face": {
+     "people": [
+      {
+       "handle": "ben"
+      }
+     ],
+     "room": "scores",
+     "word": "#5",
+     "line": "2 answers behind @ben",
+     "sub": "#5 on Eyes Down this week",
+     "key": {
+      "label": "See the board",
+      "href": "/scores?board=exam.best&period=week"
+     },
+     "scene": {
+      "art": "board.behind",
       "people": [
        {
         "handle": "ben"
@@ -2112,7 +2140,8 @@
      "sub": "The whole campus gets the same one.",
      "key": {
       "label": "Play today's",
-      "href": "/bus?run=today"
+      "href": "/bus?run=today",
+      "said": "Play today's, Last Bus"
      },
      "scene": {
       "art": "cover.bus"
@@ -2148,7 +2177,8 @@
      "sub": "A harder room that pays more.",
      "key": {
       "label": "Get it",
-      "href": "/exam"
+      "href": "/exam",
+      "said": "Get it, Eyes Down"
      },
      "scene": {
       "art": "cover.exam"
@@ -2220,7 +2250,8 @@
      "sub": "Day 4 is waiting on you.",
      "key": {
       "label": "Take yours",
-      "href": "/ground"
+      "href": "/ground",
+      "said": "Take yours, Common Ground"
      },
      "scene": {
       "art": "cover.ground"

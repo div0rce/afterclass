@@ -99,6 +99,13 @@ export function wordsOf({ game, name, tagline, path, turn }: GameTurn, zone: str
   }
 }
 
+/**
+ * The key's words for somebody who is read the card and does not see it. The game's name is drawn on the
+ * cover alone when the key does not say it ("Take yours"), so it is said after the words on the key.
+ * Undefined when the key names the game itself.
+ */
+export const keySaid = (words: Pick<TurnWords, 'key'>, name: string): string | undefined => (words.key.includes(name) ? undefined : `${words.key}, ${name}`);
+
 /** Who is met first: somebody waiting, then what can be done only now, then what is new, then what is left. */
 const RANK: Readonly<Record<TurnKind, number>> = { camp: 0, buy: 1, today: 2, night: 2, cook: 2, twist: 2, new: 2, rest: 3, save: 3, plain: 4 };
 
