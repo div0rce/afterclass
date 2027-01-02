@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { shared } from '@/og/shared';
 import { ValentineRoom } from '@/platform/valentine';
 
-const description = 'Fourteen small games before the fourteenth of February, to find a match on your campus. Coming soon.';
+const description = 'A dating sim in fourteen days. How you play it finds your match on campus, on the fourteenth of February.';
 
 // What the room says depends on the day, so it is read per request.
 export const dynamic = 'force-dynamic';

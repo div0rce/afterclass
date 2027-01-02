@@ -1,30 +1,28 @@
 'use client';
 
-// apps/web — Valentine's room once it is switched on (docs/VALENTINE.md §5). One stage, phone first:
-// the heart fills a band for each day's game played, a day's game is a handful of cards answered with
-// one press each, and the same cards are the questionnaire a match is made from. Joining is its own
-// step with its own words: who you are, who you are into, what you want, and the one contact your
-// match is handed. On the fourteenth the stage shows the match, or says plainly that there is none.
+// apps/web — Valentine's room once it is switched on (docs/VALENTINE.md §4). One stage, phone first: where
+// the two of you are today, how close you are, and a day to play. The story itself is valentine-story.tsx.
+// Joining is its own step with its own words: who you are, who you are into, what you want, and the one
+// contact your match is handed. On the fourteenth the real one is in the seat beside you, or the stage says
+// plainly that there is none.
 //
-// The page decides nothing. Who may play, which cards are open, whether an answer counted, who is
+// The page decides nothing. Who may play, which days are open, whether an answer counted, who is
 // in the pool and what a match may see all come from the server (GET /api/v1/valentine); the page
 // only shows the last thing the server said and asks again when it could have changed.
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
-import { character, valentine } from '@quad/core';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { valentine } from '@quad/core';
 import { api } from './api';
-import { Whole, type Over } from './character';
-import { How } from './howto';
+import { ReplayKey, useFirstPlay } from './first-play-ui';
 import { usePlayer } from './player';
 import { setupAddress } from './setup';
 import { useConfirm, useReport } from './social';
 import { SignInLink } from './ui';
 import { ValentineHeart, type OtherHalf } from './valentine-art';
-import { Ride } from './valentine-ride';
+import { LESSON } from './valentine-lesson';
+import { Day, Hearts, PracticeStop, Short, Text, Who, Window, sceneName, withOf, yourLook } from './valentine-story';
+import { lookOf, reunionOf, sceneOf, waitingOf } from './valentine-story-art';
 
 type View = valentine.ValentineView;
-type Round = valentine.Round;
-type Card = valentine.Card;
-type Answers = valentine.Answers;
 type Contact = valentine.Contact;
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
@@ -43,15 +41,6 @@ export function momentLabel(at: string, timeZone?: string): string {
   return `${dateLabel(at, timeZone)} at ${time}`;
 }
 
-/** The cards of a deck the player has not answered yet, in order. */
-export const cardsLeft = (cards: readonly Card[], answers: Answers): readonly Card[] => cards.filter((c) => !valentine.isOption(c.id, answers[c.id]));
-
-/** The round the main key plays: today's while it has a card left, otherwise the earliest open round that does. */
-export function nextRound(rounds: readonly Round[], today: number, answers: Answers): Round | null {
-  const open = rounds.filter((r) => cardsLeft(r.cards, answers).length > 0);
-  return open.find((r) => r.day === today) ?? open[0] ?? null;
-}
-
 /** A contact as a match is handed it: where it is, what to call it, and a link that opens it. */
 export function reach(contact: Contact): { readonly where: string; readonly label: string; readonly href: string } {
   if (contact.kind === 'instagram') return { where: 'Instagram', label: `@${contact.value}`, href: `https://www.instagram.com/${encodeURIComponent(contact.value)}/` };
@@ -63,7 +52,7 @@ export function reach(contact: Contact): { readonly where: string; readonly labe
 /** Why there is no match, in the engine's three cases. Each is said as it is. */
 export const NO_MATCH: Readonly<Record<valentine.Unmatched, string>> = {
   nobody: 'Nobody in the pool fit who you are into, both ways.',
-  low: 'Some players fit. None answered enough like you to call it a match.',
+  low: 'Some players fit. None played enough like you to call it a match.',
   taken: 'Your closest fits were closer to someone else.',
 };
 
@@ -101,7 +90,7 @@ const CONTACT_LABEL: Readonly<Record<valentine.ContactKind, readonly [label: str
 };
 
 /** Said on the screen that joins, above its key. Each half is something the server does (docs/VALENTINE.md §5). */
-export const PRIVACY = `Your answers pick your match. The two of you see up to ${['no', 'one', 'two', 'three', 'four'][valentine.BOTH_MAX] ?? valentine.BOTH_MAX} you both gave. Who you are into is never shown.`;
+export const PRIVACY = `How you played picks your match. The two of you see up to ${['no', 'one', 'two', 'three', 'four'][valentine.BOTH_MAX] ?? valentine.BOTH_MAX} things you both did. Who you are into is never shown.`;
 
 /** What joining asks, one thing to a screen. Nothing is sent until the last one. */
 export interface JoinDraft {
@@ -136,9 +125,10 @@ export function stepDone(step: number, draft: JoinDraft): boolean {
 /** A draft as the server is sent it. `shown` says the player was told, on the screen that asked, where the contact goes. */
 export const entryOf = (draft: JoinDraft): Record<string, unknown> => ({ gender: draft.gender, into: draft.into, goal: draft.goal, contact: { kind: draft.kind, value: draft.value }, shown: true });
 
-export type Screen = { readonly at: 'home' } | { readonly at: 'round'; readonly day: number } | { readonly at: 'survey' } | { readonly at: 'join' };
+/** Where in the room the player is: the front of it, the minute at the stop, a day, the short version, or joining. */
+export type Screen = { readonly at: 'home' } | { readonly at: 'practice' } | { readonly at: 'day'; readonly day: number } | { readonly at: 'short' } | { readonly at: 'join' };
 
-/** The card just answered, kept on the stage with the campus's split until the player moves on. */
+/** The key moment just answered, kept on the stage with the campus's split until the player moves on. */
 export interface Held {
   readonly card: string;
   readonly split: readonly number[] | null;
@@ -148,10 +138,15 @@ export interface Held {
 export interface Handlers {
   /** Move to a screen of the room. */
   readonly go: (screen: Screen) => void;
-  readonly pick: (card: Card, option: number) => void;
-  /** Send a finished first ride on the bus. */
-  readonly ride: (picks: readonly number[]) => void;
-  /** Leave the answered card: on to the next one, or home when the deck is done. */
+  /** The minute at the stop is played, or skipped: on to the first day. */
+  readonly practised: () => void;
+  /** Who the story is with. */
+  readonly who: (who: number) => void;
+  /** Answer one key moment of the short version. */
+  readonly pick: (card: string, option: number) => void;
+  /** Send a day's first time through. */
+  readonly scene: (day: number, picks: readonly number[]) => void;
+  /** Leave the answered moment: on to the next one, or home after the last. */
   readonly next: (last: boolean) => void;
   readonly join: (entry: Record<string, unknown>) => void;
   readonly leave: () => void;
@@ -159,26 +154,15 @@ export interface Handlers {
   readonly reload: () => void;
 }
 
-const IDLE: Handlers = { go: () => undefined, pick: () => undefined, ride: () => undefined, next: () => undefined, join: () => undefined, leave: () => undefined, block: () => undefined, reload: () => undefined };
+const IDLE: Handlers = { go: () => undefined, practised: () => undefined, who: () => undefined, pick: () => undefined, scene: () => undefined, next: () => undefined, join: () => undefined, leave: () => undefined, block: () => undefined, reload: () => undefined };
 
-/** How a matched pair looks at it: happy, whatever face their player usually wears. */
-const GLAD: Over = { eyes: 5, mouth: 4 };
-
-/** The stage every state stands on: the name, the heart (with the pair in front of it once there is one), and the ink counter with the one line. */
-function Stage({ done, begun, other, pair, line, small, how, children, busy = false }: { readonly done?: readonly number[]; readonly begun?: readonly number[]; readonly other?: OtherHalf; readonly pair?: readonly string[]; readonly line: ReactNode; readonly small?: ReactNode; readonly how?: ReactNode; readonly children?: ReactNode; readonly busy?: boolean }): ReactElement {
+/** The stage a state with no picture of its own stands on: the name, the heart, and the ink counter with the one line. */
+function Stage({ done, begun, other, line, small, children, busy = false }: { readonly done?: readonly number[]; readonly begun?: readonly number[]; readonly other?: OtherHalf; readonly line: ReactNode; readonly small?: ReactNode; readonly children?: ReactNode; readonly busy?: boolean }): ReactElement {
   return (
     <section className="vl-stage" aria-busy={busy}>
       <h1 className="vl-name">Valentine</h1>
-      {how}
       <div className="vl-art">
         <ValentineHeart {...(done ? { done } : {})} {...(begun ? { begun } : {})} {...(other ? { other } : {})} />
-        {pair ? (
-          <div className="vl-pair">
-            {pair.map((look, i) => (
-              <Whole key={i} look={look} over={GLAD} />
-            ))}
-          </div>
-        ) : null}
       </div>
       <div className="vl-front">
         <p className="vl-line" role="status">
@@ -191,33 +175,6 @@ function Stage({ done, begun, other, pair, line, small, how, children, busy = fa
   );
 }
 
-/** One card, by its game: a flag to call, one of two, a reply to send, a night to plan. */
-function CardFace({ card, kind, picked, split, busy, onPick }: { readonly card: Card; readonly kind: valentine.GameKind; readonly picked: number | undefined; readonly split: readonly number[] | null; readonly busy: boolean; readonly onPick: (option: number) => void }): ReactElement {
-  const answered = picked !== undefined;
-  return (
-    <div className="vl-card" data-kind={kind}>
-      {card.prompt ? <p className={kind === 'text' ? 'vl-said' : 'vl-prompt'}>{card.prompt}</p> : null}
-      <div className="vl-opts" role="group" aria-label={card.prompt || 'Pick one'}>
-        {card.options.map((option, i) => (
-          <button
-            key={option}
-            type="button"
-            className="vl-opt"
-            {...(kind === 'flag' ? { 'data-tone': i === 0 ? 'good' : 'bad' } : {})}
-            aria-pressed={picked === i}
-            disabled={busy || answered}
-            style={split ? ({ '--share': `${split[i] ?? 0}%` } as CSSProperties) : undefined}
-            onClick={() => onPick(i)}
-          >
-            <span className="vl-opt-text">{option}</span>
-            {split ? <span className="vl-share">{split[i] ?? 0}%</span> : null}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 interface Option {
   readonly id: string;
   readonly label: string;
@@ -226,7 +183,7 @@ interface Option {
 }
 
 /**
- * One screen of joining, drawn like a card of the game: asked directly, never read from how someone
+ * One screen of joining, a card to a question: asked directly, never read from how someone
  * played. The last screen takes the contact, and the counter under it says where that goes.
  */
 export function JoinStep({ step, draft, editing = false, busy = false, note = '', onDraft = () => undefined, onNext = () => undefined, onBack = () => undefined }: { readonly step: number; readonly draft: JoinDraft; readonly editing?: boolean; readonly busy?: boolean; readonly note?: string; readonly onDraft?: (draft: JoinDraft) => void; readonly onNext?: () => void; readonly onBack?: () => void }): ReactElement {
@@ -342,16 +299,20 @@ export interface RoomProps {
   readonly error?: string;
   readonly screen?: Screen;
   readonly held?: Held | null;
+  /** How the campus answered the key moment of the day just played. */
+  readonly split?: readonly number[] | null;
+  /** The minute at the stop has not been played on this browser yet. */
+  readonly lesson?: boolean;
   readonly busy?: boolean;
   /** Something the server refused, said in its own words. */
   readonly note?: string;
-  /** The reader's own character, to stand beside their match's. */
+  /** The reader's own character: the one on the bus. */
   readonly look?: string | undefined;
   readonly on?: Handlers;
 }
 
 /** The room as drawn from what the server said and where the player is in it. It holds no state of the game. */
-export function ValentineScreen({ tagline, state, view, error = '', screen = { at: 'home' }, held = null, busy = false, note = '', look, on = IDLE }: RoomProps): ReactElement {
+export function ValentineScreen({ tagline, state, view, error = '', screen = { at: 'home' }, held = null, split = null, lesson = false, busy = false, note = '', look, on = IDLE }: RoomProps): ReactElement {
   const confirm = useConfirm();
   const reporting = useReport();
   const home = (): void => on.go({ at: 'home' });
@@ -406,7 +367,7 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
   const leave = (): void =>
     confirm.ask({
       title: 'Leave Valentine?',
-      body: entry ? 'Your answers and the contact you gave are deleted. A match stops seeing you.' : 'Your answers are deleted.',
+      body: entry ? 'Your story and the contact you gave are deleted. A match stops seeing you.' : 'Your story is deleted.',
       action: 'Leave',
       tone: 'bad',
       run: on.leave,
@@ -426,92 +387,87 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
     );
   }
 
-  const round = screen.at === 'round' ? (view.rounds ?? []).find((r) => r.day === screen.day) : undefined;
-  if (round?.kind === 'ride' && view.ride) {
-    return <Ride day={round.day} ride={view.ride} into={entry?.into ?? null} you={look ?? character.STARTERS[0]!} ridden={valentine.ridden(answers)} busy={busy} note={note} onRide={on.ride} onLeave={home} />;
-  }
-  const deck = phase !== 'open' ? null : round ? round.cards : screen.at === 'survey' ? (view.survey ?? []) : null;
-  if (deck) {
-    const left = cardsLeft(deck, answers);
-    const current = held ? deck.find((c) => c.id === held.card) : left[0];
-    if (current) {
-      const kind = valentine.kindOf(current.id);
-      const at = deck.length - left.length + (held ? 0 : 1);
-      const picked = answers[current.id];
-      return (
-        <section className="vl-stage vl-stage--play">
-          <h1 className="vl-name">Valentine</h1>
-          <p className="vl-bar">
-            <span>{round ? `Day ${round.day}. ${round.name}` : 'Short survey'}</span>
-            <span className="vl-count">
-              {at}/{deck.length}
-            </span>
-          </p>
-          <CardFace card={current} kind={kind} picked={valentine.isOption(current.id, picked) ? picked : undefined} split={held?.card === current.id ? held.split : null} busy={busy} onPick={(option) => on.pick(current, option)} />
-          <div className="vl-front">
-            {note ? (
-              <p className="vl-note" role="alert">
-                {note}
-              </p>
-            ) : null}
-            <div className="vl-keys">
-              {held ? (
-                <button type="button" className="vl-key" onClick={() => on.next(left.length === 0)}>
-                  {left.length === 0 ? 'Done' : 'Next'}
-                </button>
-              ) : null}
-              <button type="button" className="vl-key vl-key--quiet" onClick={home}>
-                Back
-              </button>
-            </div>
-          </div>
-        </section>
-      );
-    }
-  }
+  const you = yourLook(look);
+  const seat = view.seat ?? 'on';
+  const route = view.route ?? null;
+  const picked = valentine.castOf(answers) !== null;
+  const today = view.round;
 
   if (phase === 'open') {
-    const up = nextRound(view.rounds ?? [], view.round, answers);
+    const up = valentine.nextScene(answers, today);
+    const day = screen.at === 'day' && valentine.mayPlay(screen.day, today) ? screen.day : null;
+    if (screen.at === 'practice') return <PracticeStop you={you} route={route} onDone={on.practised} onSkip={on.practised} />;
+    const card = screen.at === 'short' ? (held?.card ?? missing[0]?.id ?? null) : null;
+    if ((day !== null || card !== null) && !picked) return <Who into={entry?.into ?? null} busy={busy} note={note} onWho={on.who} onLeave={home} />;
+    if (day !== null) {
+      return <Day key={day} day={day} seat={seat} route={route} you={you} answers={answers} more={up !== null && up !== day} split={split} busy={busy} note={note} onScene={on.scene} onMore={() => on.go({ at: 'day', day: up ?? day })} onLeave={home} />;
+    }
+    if (card !== null) {
+      return <Short card={card} seat={seat} route={route} you={you} answers={answers} split={held?.split ?? null} answered={held !== null} busy={busy} note={note} onPick={(option) => on.pick(card, option)} onNext={() => on.next(missing.length === 0)} onLeave={home} />;
+    }
+
+    const who = withOf(answers);
+    const showing = valentine.STORY[(up ?? today) - 1]!;
+    const last = valentine.STORY[Math.max(0, ...done) - 1];
+    const line = up ? `Day ${up}. ${sceneName(showing, route)}.` : 'Done for today.';
+    const rest = up ? '' : today < valentine.GAME_DAYS ? `Day ${today + 1} opens at midnight.` : 'That was the last day.';
     const play = up ? (
-      <button type="button" className="vl-key" onClick={() => on.go({ at: 'round', day: up.day })}>
+      <button type="button" className="vl-key" onClick={() => on.go(lesson ? { at: 'practice' } : { at: 'day', day: up })}>
         Play
       </button>
     ) : null;
-    const line = up ? `Day ${up.day}. ${up.name}.` : 'Done for today.';
-    const rest = up ? (up.day < view.round ? 'Still open.' : '') : view.round < valentine.GAME_DAYS ? 'The next game opens at midnight.' : 'That was the last game.';
-    const second = play ? 'vl-key vl-key--quiet' : 'vl-key';
+    const second = play ? 'vl-key vl-key--quiet vl-key--small' : 'vl-key';
     return (
       <>
-        <Stage done={done} begun={begun} line={line} small={note || rest} how={<How id="valentine" data={view} corner />}>
-          <div className="vl-keys">
-            {play}
-            {!entry ? (
-              <button type="button" className={second} onClick={() => on.go({ at: 'join' })}>
-                Get matched
-              </button>
-            ) : missing.length > 0 ? (
-              <button type="button" className={second} onClick={() => on.go({ at: 'survey' })}>
-                Finish the survey
-              </button>
+        <section className="vl-stage vr vr--home">
+          <h1 className="vl-name">Valentine</h1>
+          <ReplayKey title="How to play" onReplay={() => on.go({ at: 'practice' })} />
+          <Window shot={picked ? sceneOf({ day: showing.day, seat, rider: lookOf(who), you, route, picks: [], after: false }) : waitingOf({ you, route })} />
+          <div className="vl-front vr-front">
+            <p className="vl-line" role="status">
+              {line}
+            </p>
+            {note || rest ? <p className="vl-small">{note || rest}</p> : null}
+            {picked ? <Hearts of={valentine.heartsOf(answers)} /> : null}
+            <div className="vl-keys">
+              {play}
+              {!entry ? (
+                <button type="button" className={second} onClick={() => on.go({ at: 'join' })}>
+                  Get matched
+                </button>
+              ) : missing.length > 0 ? (
+                <button type="button" className={second} onClick={() => on.go({ at: 'short' })}>
+                  Short version
+                </button>
+              ) : null}
+            </div>
+            <p className="vl-small">
+              {!entry ? 'Playing does not sign you up. If you join, how you played picks your match.' : missing.length > 0 ? `${missing.length} ${missing.length === 1 ? 'day' : 'days'} left to be in the pool. The short version is one moment of each.` : `You are in. Matches come out ${dateLabel(season.revealAt)}.`}
+            </p>
+            {last && picked ? <Text from={who.name}>{last.text[who.voice]}</Text> : null}
+            {done.length > 0 ? (
+              <ul className="vr-days" aria-label="Play a day again">
+                {valentine.STORY.map((s) => (
+                  <li key={s.day}>
+                    <button type="button" className="vr-day" aria-label={`Day ${s.day}. ${sceneName(s, route)}`} disabled={s.day > today} {...(done.includes(s.day) ? { 'data-done': '' } : {})} onClick={() => on.go({ at: 'day', day: s.day })}>
+                      {s.day}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {given ? (
+              <div className="vl-keys">
+                {entry ? (
+                  <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={() => on.go({ at: 'join' })}>
+                    Change
+                  </button>
+                ) : null}
+                {leaveKey}
+              </div>
             ) : null}
           </div>
-          <p className="vl-small">{!entry ? 'Playing does not sign you up. If you join, your answers pick your match.' : missing.length > 0 ? `${missing.length} left to be in the pool.` : `You are in. Matches come out ${dateLabel(season.revealAt)}.`}</p>
-          {given ? (
-            <div className="vl-keys">
-              {view.ride && valentine.ridden(answers) ? (
-                <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={() => on.go({ at: 'round', day: valentine.RIDE_DAY })}>
-                  Ride again
-                </button>
-              ) : null}
-              {entry ? (
-                <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={() => on.go({ at: 'join' })}>
-                  Change
-                </button>
-              ) : null}
-              {leaveKey}
-            </div>
-          ) : null}
-        </Stage>
+        </section>
         {confirm.dialog}
       </>
     );
@@ -522,7 +478,7 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
     const when = momentLabel(season.revealAt);
     return (
       <>
-        <Stage done={done} begun={begun} line={inPool ? `Matches come out ${when}.` : 'The games are over.'} small={note || (inPool ? 'You are in.' : entry ? 'You joined without finishing the survey, so you are not in the pool.' : `Matches come out ${when} for players who joined.`)}>
+        <Stage done={done} begun={begun} line={inPool ? `Matches come out ${when}.` : 'The last bus is gone.'} small={note || (inPool ? 'You are in.' : entry ? 'You joined without playing every day, so you are not in the pool.' : `Matches come out ${when} for players who joined.`)}>
           {given ? <div className="vl-keys">{leaveKey}</div> : null}
         </Stage>
         {confirm.dialog}
@@ -545,33 +501,42 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
       });
     return (
       <>
-        <Stage done={done} begun={begun} other="matched" {...(look ? { pair: [look, match.look] } : {})} line={`@${match.handle}`} small={note || `${match.agreed} of ${match.shared} the same.`}>
-          <div className="vl-keys">
-            <a className="vl-key" href={theirs.href} {...(match.contact.kind === 'phone' ? {} : { target: '_blank', rel: 'noopener noreferrer nofollow' })}>
-              {theirs.where}: {theirs.label}
-            </a>
+        <section className="vl-stage vl-stage--play vr">
+          <h1 className="vl-name">Valentine</h1>
+          <p className="vl-bar">
+            <span>You look up. So do they.</span>
+          </p>
+          <Window shot={reunionOf({ you, them: match.look, route })} />
+          <div className="vl-front vr-front">
+            <p className="vl-line" role="status">{`@${match.handle}`}</p>
+            <p className="vl-small">{note || `You played ${match.agreed} of ${match.shared} moments the same way.`}</p>
+            <div className="vl-keys">
+              <a className="vl-key" href={theirs.href} {...(match.contact.kind === 'phone' ? {} : { target: '_blank', rel: 'noopener noreferrer nofollow' })}>
+                {theirs.where}: {theirs.label}
+              </a>
+            </div>
+            {match.both.length > 0 ? (
+              <ul className="vl-both" aria-label="You both did">
+                {match.both.map((b) => (
+                  <li key={`${b.prompt}|${b.answer}`}>
+                    {b.prompt ? <span className="vl-small">{b.prompt}</span> : null}
+                    <span>{b.answer}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="vl-small">{match.both.length > 0 ? 'They see your handle and character, the contact you chose and these same moments.' : 'They see your handle and character, and the contact you chose.'}</p>
+            <div className="vl-keys">
+              <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={() => reporting.report('player', match.handle, `@${match.handle}`)}>
+                Report
+              </button>
+              <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={block}>
+                Block
+              </button>
+              {leaveKey}
+            </div>
           </div>
-          {match.both.length > 0 ? (
-            <ul className="vl-both" aria-label="You both picked">
-              {match.both.map((b) => (
-                <li key={`${b.prompt}|${b.answer}`}>
-                  {b.prompt ? <span className="vl-small">{b.prompt}</span> : null}
-                  <span>{b.answer}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <p className="vl-small">{match.both.length > 0 ? 'They see your handle and character, the contact you chose and these same picks.' : 'They see your handle and character, and the contact you chose.'}</p>
-          <div className="vl-keys">
-            <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={() => reporting.report('player', match.handle, `@${match.handle}`)}>
-              Report
-            </button>
-            <button type="button" className="vl-key vl-key--quiet vl-key--small" onClick={block}>
-              Block
-            </button>
-            {leaveKey}
-          </div>
-        </Stage>
+        </section>
         {confirm.dialog}
         {reporting.dialog}
       </>
@@ -583,7 +548,7 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
       ? ['Your match is no longer here.', 'Nothing of yours is shown to them.']
       : match.state === 'none'
         ? ['No match this year.', NO_MATCH[match.reason]]
-        : ['You were not in the pool.', entry ? 'You joined without finishing the survey.' : given ? 'You played without joining.' : 'You did not join.'];
+        : ['You were not in the pool.', entry ? 'You joined without playing every day.' : given ? 'You played without joining.' : 'You did not join.'];
   return (
     <>
       <Stage done={done} begun={begun} other="none" line={line} small={note || small}>
@@ -616,6 +581,8 @@ function Room({ tagline }: { readonly tagline: string }): ReactElement {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [held, setHeld] = useState<Held | null>(null);
+  const [split, setSplit] = useState<readonly number[] | null>(null);
+  const first = useFirstPlay(LESSON, true);
   /** Whether the server has answered yet, so a later reload that fails leaves the room up. */
   const shown = useRef(false);
   /** Counts every write twice, as it goes out and as its answer comes back, so a read can tell that one crossed it. */
@@ -661,6 +628,7 @@ function Room({ tagline }: { readonly tagline: string }): ReactElement {
   const had = valentine.givenOf(view?.answers ?? {}, view?.entry ?? null);
   const go = (next: Screen): void => {
     setHeld(null);
+    setSplit(null);
     setNote('');
     setScreen(next);
   };
@@ -684,17 +652,29 @@ function Room({ tagline }: { readonly tagline: string }): ReactElement {
     go,
     reload,
     next: (last) => (last ? go({ at: 'home' }) : setHeld(null)),
-    pick: (card, option) =>
-      void send<valentine.AnswerResponse>('POST', '/api/v1/valentine/answer', { card: card.id, option, had }).then((res) => {
-        // Refused: the day may have turned or the games closed, so show what the server has.
+    practised: () => {
+      first.seen();
+      const up = valentine.nextScene(view?.answers ?? {}, view?.round ?? 0);
+      go(up ? { at: 'day', day: up } : { at: 'home' });
+    },
+    who: (who) =>
+      void send<valentine.WhoResponse>('POST', '/api/v1/valentine/who', { who, had }).then((res) => {
         if (typeof res === 'boolean') return res ? undefined : reload();
-        setHeld({ card: card.id, split: res.split });
         setView((known) => (known ? { ...known, answers: res.answers } : known));
         return undefined;
       }),
-    ride: (picks) =>
-      void send<valentine.RideResponse>('POST', '/api/v1/valentine/ride', { picks, had }).then((res) => {
+    pick: (card, option) =>
+      void send<valentine.AnswerResponse>('POST', '/api/v1/valentine/answer', { card, option, had }).then((res) => {
+        // Refused: the season may have closed, so show what the server has.
         if (typeof res === 'boolean') return res ? undefined : reload();
+        setHeld({ card, split: res.split });
+        setView((known) => (known ? { ...known, answers: res.answers } : known));
+        return undefined;
+      }),
+    scene: (day, picks) =>
+      void send<valentine.SceneResponse>('POST', '/api/v1/valentine/scene', { day, picks, had }).then((res) => {
+        if (typeof res === 'boolean') return res ? undefined : reload();
+        setSplit(res.split);
         setView((known) => (known ? { ...known, answers: res.answers } : known));
         return undefined;
       }),
@@ -703,8 +683,8 @@ function Room({ tagline }: { readonly tagline: string }): ReactElement {
         // Refused: the form stays up with the reason, over whatever the server has now.
         if (typeof res === 'boolean') return res ? undefined : reload();
         setView(res);
-        // Straight into the short survey when it is what stands between them and the pool.
-        setScreen(valentine.ready(res.answers ?? {}) ? { at: 'home' } : { at: 'survey' });
+        // Straight into the short version when that is what stands between them and the pool.
+        setScreen(valentine.ready(res.answers ?? {}) ? { at: 'home' } : { at: 'short' });
         return undefined;
       }),
     leave: () =>
@@ -717,5 +697,5 @@ function Room({ tagline }: { readonly tagline: string }): ReactElement {
     block: (handle) => void send('PUT', `/api/v1/blocks/${encodeURIComponent(handle)}`).then(reload),
   };
 
-  return <ValentineScreen tagline={tagline} state={state} view={view} error={error} screen={screen} held={held} busy={busy} note={note} look={player?.card.look} on={on} />;
+  return <ValentineScreen tagline={tagline} state={state} view={view} error={error} screen={screen} held={held} split={split} lesson={first.due} busy={busy} note={note} look={player?.card.look} on={on} />;
 }

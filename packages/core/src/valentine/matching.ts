@@ -11,7 +11,7 @@
 //    the most compatible pair is always together, and no two people are left who would both have
 //    done better with each other.
 // 2. Evidence counts. Players answer different numbers of cards (someone who played all fourteen
-//    days against someone who only took the short survey), so a score is measured against chance and
+//    days against someone who only took the short version), so a score is measured against chance and
 //    pulled toward it when two people share little. A lucky run over a few cards never outranks the
 //    same agreement over many.
 // 3. A floor. A pair that agrees no better than chance is not a match. Someone left without one is

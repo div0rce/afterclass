@@ -479,7 +479,7 @@ describe('Valentine, announced', () => {
   });
 
   it('names the game from the registry, with nothing that could be taken for a day or a link', () => {
-    expect(announced(at('2026-12-24T12:00:00Z'), env)).toEqual([expect.objectContaining({ id: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.' })]);
+    expect(announced(at('2026-12-24T12:00:00Z'), env)).toEqual([expect.objectContaining({ id: 'valentine', name: 'VALENTINE', tagline: 'One dating sim. One real match.' })]);
     expect(announced(at('2027-03-01T12:00:00Z'), env)).toEqual([]);
   });
 
@@ -514,7 +514,7 @@ describe('Valentine, announced', () => {
   it('is only announced while it is switched off, and until its games open when it is on', () => {
     const on = { ...env, AFTERCLASS_GAMES_FILE: file({ valentine: { enabled: true } }) };
     // Announced: a cover with no link and no line of its own, whether or not it is switched on.
-    expect(announced(at('2026-12-24T12:00:00Z'), env)).toEqual([{ id: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.' }]);
+    expect(announced(at('2026-12-24T12:00:00Z'), env)).toEqual([{ id: 'valentine', name: 'VALENTINE', tagline: 'One dating sim. One real match.' }]);
     expect(announced(at('2026-12-24T12:00:00Z'), on)).toEqual(announced(at('2026-12-24T12:00:00Z'), env));
     // Switched off, the days its games would run change nothing: there is no room to walk into.
     expect(announced(at('2027-02-01T12:00:00Z'), env)).toEqual(announced(at('2026-12-24T12:00:00Z'), env));

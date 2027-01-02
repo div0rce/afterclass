@@ -50,7 +50,7 @@ describe('GET /api/v1/arcade', () => {
     writeFileSync(games, JSON.stringify({ valentine: { enabled: true } }));
     vi.stubEnv('AFTERCLASS_GAMES_FILE', games);
     const seen = async (now: string) => (await asked(now)).shelf.find((c) => c.cover === 'valentine');
-    expect(await seen('2027-01-20T12:00:00Z')).toEqual({ key: 'valentine', cover: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.', when: 'Coming soon' });
+    expect(await seen('2027-01-20T12:00:00Z')).toEqual({ key: 'valentine', cover: 'valentine', name: 'VALENTINE', tagline: 'One dating sim. One real match.', when: 'Coming soon' });
     expect(await seen('2027-02-01T12:00:00Z')).toMatchObject({ when: 'Out now', url: '/valentine' });
     expect(await seen('2027-02-14T16:00:00Z')).toMatchObject({ when: 'Matches are out', url: '/valentine' });
   });

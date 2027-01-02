@@ -22,7 +22,8 @@ export const HOW_TOS = [
   { id: 'blackout', version: 1, title: 'How Blackout works', page: '/blackout' },
   { id: 'hunt', version: 1, title: 'How the Hunt works', page: '/hunt' },
   { id: 'bracket', version: 1, title: 'How the bracket works', page: '/bracket' },
-  { id: 'valentine', version: 1, title: 'How Valentine works', page: '/valentine' },
+  // Taught in a minute at the bus stop (docs/VALENTINE.md §3d). Version 1 was three cards.
+  { id: 'valentine', version: 2, title: 'How to play', page: '/valentine', played: true },
   // Fat Sandwich teaches itself in a played round (docs/SANDWICH.md §7), under the same mark:
   // `played` says there are no cards behind its key.
   { id: 'sandwich', version: 1, title: 'How to play', page: '/sandwich', played: true },

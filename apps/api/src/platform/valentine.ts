@@ -1,6 +1,6 @@
-// apps/api — Valentine (docs/VALENTINE.md): fourteen days of small games whose answers are the
-// questionnaire, a short survey for a player who only comes once, and one pairing of each campus on
-// the morning matches come out.
+// apps/api — Valentine (docs/VALENTINE.md): one dating sim, a scene a day for fourteen days, whose
+// choices are the questionnaire, a short version for a player who only comes once, and one pairing of
+// each campus on the morning matches come out.
 //
 // What the room is held to (docs/VALENTINE.md §5), all of it decided here and never on the page:
 //   - 18 and over only. A player who has not said their age, or said under 18, is sent nothing but
@@ -31,7 +31,7 @@ type Refusal = 'off' | 'age' | 'closed' | 'left';
 
 /**
  * The pairing of a pool, as one stored line for each player in it. Only players who answered the
- * whole short survey are in the pool: the rest joined and cannot be compared, and get no line.
+ * fourteen key moments are in the pool: the rest joined and cannot be compared, and get no line.
  */
 export function outcomesOf(pool: readonly rules.Entrant[], blocked: (a: string, b: string) => boolean): ValentineOutcome[] {
   const able = pool.filter((p) => rules.ready(p.answers));
@@ -47,7 +47,7 @@ export function outcomesOf(pool: readonly rules.Entrant[], blocked: (a: string, 
   return out;
 }
 
-/** The sign on the ride's bus: the campus's weekday route from its own settings. Null where there is none. */
+/** The sign on the story's bus: the campus's weekday route from its own settings. Null where there is none. */
 const routeOf = (tenantId: string): string | null => listTenants().find((t) => t.id === tenantId)?.transit?.weekday ?? null;
 
 export type Valentine = ReturnType<typeof createValentine>;
@@ -94,9 +94,14 @@ export function createValentine(platform: Platform) {
     const base = { phase, season, round, standing, ...(phase === 'soon' || phase === 'open' ? { turnsAt: status.turnsAt } : {}) };
     if (!account || standing !== 'player' || phase === 'soon') return base;
     const [answers, entry] = await Promise.all([repo.valentine.answers(account.userId, season.id), repo.valentine.entry(account.userId, season.id)]);
-    const mine = { ...base, survey: rules.ANCHORS, answers, entry: entry ? { gender: entry.gender, into: entry.into, goal: entry.goal, contact: entry.contact } : null };
-    if (phase === 'open') return { ...mine, rounds: rules.ROUNDS.filter((r) => r.day <= round), ...(rules.mayRide(round) ? { ride: { seat: rules.seatOf(account.userId, season.id), route: routeOf(account.tenantId) } } : {}) };
-    if (phase === 'matching') return mine;
+    const mine = {
+      ...base,
+      seat: rules.seatOf(account.userId, season.id),
+      route: routeOf(account.tenantId),
+      answers,
+      entry: entry ? { gender: entry.gender, into: entry.into, goal: entry.goal, contact: entry.contact } : null,
+    };
+    if (phase !== 'revealed') return mine;
     const match = await matchOf(account.tenantId, account.userId, season.id, answers);
     return { ...mine, ...(match ? { match } : {}) };
   }
@@ -128,21 +133,40 @@ export function createValentine(platform: Platform) {
   }
 
   /**
-   * Store a finished ride (docs/VALENTINE.md §3a), all eight answers or none. Only the first one counts:
-   * a later ride, whatever seat or ending it had, changes nothing and says so.
+   * Who a player's story is with (docs/VALENTINE.md §3a): one of the nine in the game, kept beside
+   * their answers and deleted with them. The first pick stands until they leave. Nobody else is ever
+   * shown it, and the engine does not read it.
    */
-  async function ride(account: domain.Account, input: { picks: unknown; had: unknown }): Promise<rules.RideResponse | Refusal | 'invalid' | 'early'> {
+  async function who(account: domain.Account, input: { who: unknown; had: unknown }): Promise<rules.WhoResponse | Refusal | 'invalid'> {
     const now = platform.now();
     const status = await playing(account, now);
     if (typeof status === 'string') return status;
-    const { picks } = input;
-    if (!rules.isRide(picks)) return 'invalid';
-    if (!rules.mayRide(rules.roundOn(status.season, status.today))) return 'early';
+    if (!rules.isWho(input.who)) return 'invalid';
     const season = status.season.id;
     const counted = !(await repo.accounts.isSynthetic(account.userId));
-    const stored = await repo.valentine.ride({ tenantId: account.tenantId, userId: account.userId, season, answers: rules.rideAnswers(picks), only: rules.RIDE_ONLY, counted, had: rules.readHad(input.had), now });
+    if ((await repo.valentine.answer({ tenantId: account.tenantId, userId: account.userId, season, cardId: rules.WHO, option: input.who, counted, had: rules.readHad(input.had), now })) === 'left') return 'left';
+    return { answers: await repo.valentine.answers(account.userId, season) };
+  }
+
+  /**
+   * Store a finished scene (docs/VALENTINE.md §3), every moment of it or none. Only the first time
+   * through a day counts: a later one, whatever side or ending it had, changes nothing and says so.
+   */
+  async function scene(account: domain.Account, input: { day: unknown; picks: unknown; had: unknown }): Promise<rules.SceneResponse | Refusal | 'invalid' | 'early'> {
+    const now = platform.now();
+    const status = await playing(account, now);
+    if (typeof status === 'string') return status;
+    const played = rules.STORY.find((s) => s.day === input.day);
+    const { picks } = input;
+    if (!played || !rules.isScene(played, picks)) return 'invalid';
+    if (!rules.mayPlay(played.day, rules.roundOn(status.season, status.today))) return 'early';
+    const season = status.season.id;
+    const key = played.moments[0]!;
+    const counted = !(await repo.accounts.isSynthetic(account.userId));
+    const stored = await repo.valentine.scene({ tenantId: account.tenantId, userId: account.userId, season, answers: rules.sceneAnswers(played, picks), only: rules.sceneOnly(played), counted, had: rules.readHad(input.had), now });
     if (stored === 'left') return 'left';
-    return { answers: await repo.valentine.answers(account.userId, season), counted: stored === 'stored' };
+    const [answers, counts] = await Promise.all([repo.valentine.answers(account.userId, season), repo.valentine.counts(account.tenantId, season, key.card, key.choices.length)]);
+    return { answers, counted: stored === 'stored', split: rules.splitOf(counts) };
   }
 
   /** Join the pool, or change what was joined with, while the games are open. */
@@ -202,7 +226,7 @@ export function createValentine(platform: Platform) {
     };
   }
 
-  return { view, answer, ride, join, leave, sweep, desk };
+  return { view, answer, who, scene, join, leave, sweep, desk };
 }
 
 export function makeValentineRoutes(platform: Platform, game: Valentine): FastifyPluginAsync {
@@ -238,13 +262,24 @@ export function makeValentineRoutes(platform: Platform, game: Valentine): Fastif
       return reply.send(stored);
     });
 
-    app.post('/api/v1/valentine/ride', act, async (request, reply) => {
+    app.post('/api/v1/valentine/who', act, async (request, reply) => {
       const account = requireAccount(request, reply);
       if (!account) return reply;
       const input = body(request);
-      const stored = await game.ride(account, { picks: input['picks'], had: input['had'] });
-      if (stored === 'invalid') return fail(reply, request, 422, 'VALIDATION_ERROR', 'A ride is one option for each of its eight moments.');
-      if (stored === 'early') return fail(reply, request, 409, 'CONFLICT', "That game isn't open yet.", { reason: 'early' });
+      const stored = await game.who(account, { who: input['who'], had: input['had'] });
+      if (stored === 'invalid') return fail(reply, request, 422, 'VALIDATION_ERROR', 'Pick one of the people in the story.');
+      if (typeof stored === 'string') return fail(reply, request, REFUSED[stored][0], REFUSED[stored][1], REFUSED[stored][2], { reason: stored });
+      noStore(reply);
+      return reply.send(stored);
+    });
+
+    app.post('/api/v1/valentine/scene', act, async (request, reply) => {
+      const account = requireAccount(request, reply);
+      if (!account) return reply;
+      const input = body(request);
+      const stored = await game.scene(account, { day: input['day'], picks: input['picks'], had: input['had'] });
+      if (stored === 'invalid') return fail(reply, request, 422, 'VALIDATION_ERROR', 'A scene is a day of the story and one choice for each of its moments.');
+      if (stored === 'early') return fail(reply, request, 409, 'CONFLICT', "That day isn't open yet.", { reason: 'early' });
       if (typeof stored === 'string') return fail(reply, request, REFUSED[stored][0], REFUSED[stored][1], REFUSED[stored][2], { reason: stored });
       noStore(reply);
       return reply.send(stored);

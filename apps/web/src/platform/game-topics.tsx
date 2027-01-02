@@ -5,9 +5,9 @@
 // One function a game, given the server's answer its page already holds. A rule's number comes from that
 // answer, or from the game's own rules in @quad/core where the answer has none; none is typed here.
 import type { CSSProperties } from 'react';
-import { daily, quick, valentine, type blackout, type drops, type vote } from '@quad/core';
+import { daily, quick, type blackout, type drops, type vote } from '@quad/core';
 import { sideColor } from './blackout-sides';
-import { CrownScene, DarkScene, FieldScene, HalfScene, HandScene, KeptScene, LitScene, MapScene, MetScene, MidnightScene, PairScene, PickScene, PrizeScene, PromptsScene, RareScene, SidesScene, TagScene, TookScene } from './game-scenes';
+import { CrownScene, DarkScene, FieldScene, HandScene, LitScene, MapScene, MetScene, MidnightScene, PickScene, PrizeScene, PromptsScene, RareScene, SidesScene, TagScene, TookScene } from './game-scenes';
 import type { HowCard, Topic } from './howto-topics';
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -72,17 +72,6 @@ export function bracketCards(b: Pick<vote.BracketView, 'entries'>): readonly How
   ];
 }
 
-const DAY = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' });
-
-/** Valentine (docs/VALENTINE.md). */
-export function valentineCards({ season }: Pick<valentine.ValentineView, 'season'>): readonly HowCard[] {
-  return [
-    { id: 'day', word: 'A day', line: `A small game a day, ${count(valentine.GAME_DAYS)} days.`, sub: 'What you pick is what you are matched on.', scene: <HalfScene />, light: room('#ff9ab8') },
-    { id: 'join', word: 'Join', line: `Join, and matches come out ${DAY.format(new Date(season.revealAt))}.`, sub: 'One person from your campus, if one fits.', scene: <PairScene />, light: room('#ffd635') },
-    { id: 'yours', word: 'Yours', line: 'Only your match sees the contact you give.', sub: 'Leave any time and your answers are deleted.', scene: <KeptScene />, light: room('#a98bff') },
-  ];
-}
-
 /** Each game and the answer its page holds. */
 export interface GameData {
   readonly daily: daily.DailyState;
@@ -91,7 +80,6 @@ export interface GameData {
   readonly blackout: blackout.BlackoutView;
   readonly hunt: drops.SeasonResponse;
   readonly bracket: vote.BracketView;
-  readonly valentine: valentine.ValentineView;
 }
 
 /** Each opens by itself while there is something in the game to do, and never over a game already begun. */
@@ -102,5 +90,4 @@ export const GAME_TOPICS: { readonly [K in keyof GameData]: Topic<GameData[K]> }
   blackout: { title: 'How Blackout works', version: 1, path: '/api/v1/blackout', due: (b) => b.state !== 'over', cards: blackoutCards },
   hunt: { title: 'How the Hunt works', version: 1, path: '/api/v1/hunt', due: (h) => h.season !== null && h.season.hunt && h.season.state !== 'ended', cards: huntCards },
   bracket: { title: 'How the bracket works', version: 1, path: '/api/v1/bracket', due: (b) => b.state === 'soon' || b.state === 'voting', cards: bracketCards },
-  valentine: { title: 'How Valentine works', version: 1, path: '/api/v1/valentine', due: (v) => v.phase === 'open' && v.standing === 'player', cards: valentineCards },
 };

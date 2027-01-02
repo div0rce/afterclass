@@ -8,7 +8,7 @@
 //
 // Nothing here is read by any other repository: no feed, board, profile or report query touches
 // these tables.
-import { character, type valentine as rules } from '@quad/core';
+import { character, valentine as rules } from '@quad/core';
 import { ADULT } from './accounts.js';
 import type { Conn, Db } from './shared.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -64,11 +64,11 @@ export interface ValentineRepository {
    */
   answer(input: { tenantId: string; userId: string; season: number; cardId: string; option: number; counted: boolean; had: number; now: Date }): Promise<'stored' | 'answered' | 'left'>;
   /**
-   * Store a whole ride at once (docs/VALENTINE.md §3a). `ridden` when the player already has one (an
+   * Store a whole scene at once (docs/VALENTINE.md §3). `played` when the player already has it (an
    * answer to any card in `only`): the first stands and nothing changes. A card of it they had already
    * answered elsewhere keeps that answer. `left` as for an answer.
    */
-  ride(input: { tenantId: string; userId: string; season: number; answers: Readonly<Record<string, number>>; only: readonly string[]; counted: boolean; had: number; now: Date }): Promise<'stored' | 'ridden' | 'left'>;
+  scene(input: { tenantId: string; userId: string; season: number; answers: Readonly<Record<string, number>>; only: readonly string[]; counted: boolean; had: number; now: Date }): Promise<'stored' | 'played' | 'left'>;
   /** How many counted players of a campus picked each of a card's `size` options. */
   counts(tenantId: string, season: number, cardId: string, size: number): Promise<number[]>;
   entry(userId: string, season: number): Promise<ValentineEntryRow | null>;
@@ -151,12 +151,12 @@ export function valentine(db: Db): ValentineRepository {
     });
   }
 
-  async function ride(input: { tenantId: string; userId: string; season: number; answers: Readonly<Record<string, number>>; only: readonly string[]; counted: boolean; had: number; now: Date }): Promise<'stored' | 'ridden' | 'left'> {
+  async function scene(input: { tenantId: string; userId: string; season: number; answers: Readonly<Record<string, number>>; only: readonly string[]; counted: boolean; had: number; now: Date }): Promise<'stored' | 'played' | 'left'> {
     const { tenantId, userId, season, counted } = input;
     return db.$transaction(async (tx) => {
       await lockPlayer(tx, userId, season);
       if (await leftSince(tx, userId, season, input.had)) return 'left';
-      if ((await tx.valentineAnswer.count({ where: { userId, season, cardId: { in: [...input.only] } } })) > 0) return 'ridden';
+      if ((await tx.valentineAnswer.count({ where: { userId, season, cardId: { in: [...input.only] } } })) > 0) return 'played';
       await tx.valentineAnswer.createMany({
         data: Object.entries(input.answers).map(([cardId, option]) => ({ tenantId, userId, season, cardId, option, counted, at: input.now })),
         skipDuplicates: true,
@@ -312,7 +312,7 @@ export function valentine(db: Db): ValentineRepository {
 
   async function tally(tenantId: string, season: number, anchors: readonly string[]): Promise<{ played: number; joined: number; ready: number }> {
     const [played, joined, ready] = await Promise.all([
-      db.valentineAnswer.findMany({ where: { tenantId, season, counted: true }, distinct: ['userId'], select: { userId: true } }),
+      db.valentineAnswer.findMany({ where: { tenantId, season, counted: true, cardId: { not: rules.WHO } }, distinct: ['userId'], select: { userId: true } }),
       db.valentineEntry.count({ where: { tenantId, season, counted: true } }),
       db.$queryRaw<Array<{ n: bigint }>>`
         SELECT count(*) AS n FROM valentine_entries e
@@ -322,5 +322,5 @@ export function valentine(db: Db): ValentineRepository {
     return { played: played.length, joined, ready: Number(ready[0]?.n ?? 0) };
   }
 
-  return { answers, answer, ride, counts, entry, join, leave, run, result, reach, pair, seasonsOf, held, purge, tally };
+  return { answers, answer, scene, counts, entry, join, leave, run, result, reach, pair, seasonsOf, held, purge, tally };
 }

@@ -27,7 +27,7 @@
 //   the campus bracket: staff write a field and put it on, a player votes and sees the split (when it is on)
 //   Valentine from the arcade's cover to a match, on dates it sets itself (scripts/e2e-valentine.mjs)
 //   roommates: two players on two phones, from the ask to moving out (scripts/e2e-household.mjs)
-//   Valentine's date on the bus, whole rides from both seats (scripts/e2e-valentine-ride.mjs)
+//   Valentine's story, a whole day of it from both sides (scripts/e2e-valentine-story.mjs)
 //   Not on the List by keyboard and with two players at one door, a crew marked a house by staff, an event
 //   posted, answered, reported and taken down (scripts/e2e-house.mjs)
 //   Blackout: a player picks the campus they light, once, and the page shows the server's counts (when it is on)
@@ -73,7 +73,7 @@ import { walkHousehold } from './e2e-household.mjs';
 import { walkGround } from './e2e-ground.mjs';
 import { walkHouses } from './e2e-house.mjs';
 import { walkValentine } from './e2e-valentine.mjs';
-import { walkRide } from './e2e-valentine-ride.mjs';
+import { walkStory } from './e2e-valentine-story.mjs';
 import { walkBus } from './e2e-bus.mjs';
 import { walkDeadline } from './e2e-deadline.mjs';
 import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
@@ -3060,7 +3060,7 @@ try {
 
   // ---- Valentine, from the cover on the arcade to a match ----------------------------------------------
   await walkValentine({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, json, signInQuietly, staff, errors });
-  await walkRide({ browser, WEB, TENANT, run, sql, go, shots, check, text, json, signInQuietly, errors });
+  await walkStory({ browser, WEB, TENANT, run, sql, go, shots, check, text, json, signInQuietly, errors });
 
   // ---- Roommates: one household on two phones (docs/HOUSEHOLD.md) ----------------------------------------
   await walkHousehold({ browser, WEB, run, go, shots, check, text, until, json, signInQuietly, stranger: staffContext, errors });

@@ -94,10 +94,10 @@ describe('the privacy policy on Valentine (ADR-0036)', () => {
     // Who someone is into is collected only if they join, and shown to nobody.
     expect(row[0]).toMatch(/Only if you join: your gender, who you are into/);
     expect(row[1]).toMatch(/never the feed, an ad or an offer/);
-    expect(row[2]).toMatch(/Who you are into is shown to nobody/);
+    expect(row[2]).toMatch(/Who you are into and who you play the story with are shown to nobody/);
     // What a match does see is all there, and the number is the code's own.
     expect(valentine.BOTH_MAX).toBe(3);
-    expect(row[2]).toMatch(/your username and character, the contact you chose, how many cards you answered the same and up to three picks you both made/);
+    expect(row[2]).toMatch(/your username and character, the contact you chose, how many moments you played the same way and up to three things you both did/);
     expect(valentine.SPLIT_MIN).toBe(10);
     expect(row[2]).toMatch(/once ten players have answered it/);
   });

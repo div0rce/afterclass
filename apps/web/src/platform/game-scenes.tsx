@@ -2,8 +2,8 @@
 // docs/FRONTEND.md §9b-3). The reader is in every one of them, as the character they made, beside the
 // friends from first run (regulars.ts). Every number a scene shows is handed to it, and it was the
 // server's first. A scene plays when its card arrives (first-art.tsx `enter`) and is whole without it.
-import { useId, type ReactElement, type ReactNode } from 'react';
-import { character, valentine, type drops, type rps } from '@quad/core';
+import { type ReactElement, type ReactNode } from 'react';
+import { character, type drops, type rps } from '@quad/core';
 import { Person, type Over } from './character';
 import { Board, bubble, crowd, INK, PAPER, throwMark } from './feed-art';
 import { enter } from './first-art';
@@ -11,7 +11,6 @@ import { amount } from './howto-art';
 import { ItemArt } from './pixels';
 import { usePlayer } from './player';
 import { BLINK, FRIENDS, GRIN, LAUGH, OOPS } from './regulars';
-import { heartHalves } from './valentine-art';
 
 const PINK = '#ff4d8f';
 const YELLOW = '#ffd635';
@@ -437,53 +436,6 @@ export function CrownScene(): ReactElement {
           <path d="M-44 -40V-88L-20 -64L0 -96L20 -64L44 -88V-40Z" fill={YELLOW} stroke={INK} strokeWidth="5" strokeLinejoin="round" />
         </g>,
       )}
-    </Board>
-  );
-}
-
-// ---- Valentine -------------------------------------------------------------------------------------
-
-/** The reader's half of the heart, a band colored in for every day played. */
-export function HalfScene(): ReactElement {
-  const clip = useId();
-  return (
-    <Board>
-      {crowd(228, 26)}
-      {enter('pop', 1, <g transform="translate(84 82) scale(0.99)">{heartHalves(clip, { done: [1, 2, 3, 4, 5, 6], lettered: false })}</g>)}
-      {enter('rise', 0, <You x={200} y={348} r={50} />)}
-    </Board>
-  );
-}
-
-/** Two halves, and two people. */
-export function PairScene(): ReactElement {
-  const clip = useId();
-  return (
-    <Board>
-      {crowd(228, 26)}
-      {enter('pop', 3, <g transform="translate(84 70) scale(0.99)">{heartHalves(clip, { done: Array.from({ length: valentine.GAME_DAYS }, (_, i) => i + 1), other: 'matched', lettered: false })}</g>)}
-      {enter('rise', 0, <You x={138} y={338} r={52} over={GRIN} />)}
-      {enter('rise', 1, friend(2, { x: 264, y: 338, r: 52, over: GRIN }))}
-    </Board>
-  );
-}
-
-/** Kept between the two of them. */
-export function KeptScene(): ReactElement {
-  return (
-    <Board>
-      {crowd(228, 26)}
-      {enter('rise', 0, <You x={200} y={338} r={54} over={BLINK} />)}
-      {enter(
-        'pop',
-        2,
-        <g transform="translate(200 172)">
-          <path d="M-96 -54H108V66H-96Z" fill={INK} transform="translate(0 6)" />
-          <path d="M-102 -60H102V60H-102Z" fill={PAPER} stroke={INK} strokeWidth="5" strokeLinejoin="round" />
-          <path d="M-102 -60L0 18L102 -60" fill="none" stroke={INK} strokeWidth="5" strokeLinejoin="round" />
-        </g>,
-      )}
-      {enter('drop', 6, <path d="M200 214C172 192 162 176 172 162C182 150 196 156 200 168C204 156 218 150 228 162C238 176 228 192 200 214Z" fill={PINK} stroke={INK} strokeWidth="5" strokeLinejoin="round" />)}
     </Board>
   );
 }

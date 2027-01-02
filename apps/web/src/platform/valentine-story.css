@@ -1,0 +1,403 @@
+/* apps/web — Valentine's story as it is played (vr-*), on the stage of its room (valentine.css). The picture
+   is drawn in cells (valentine-story-art.tsx); --cell is how many whole pixels one takes, so they stay square.
+   The window is the width of the stage and shows the part of the picture the camera is over. */
+
+.vr-ride {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  scroll-margin-top: 4px;
+}
+
+.vr {
+  --cell: 4px;
+
+  gap: 12px;
+}
+
+@media (min-width: 390px) and (min-height: 800px) {
+  .vr {
+    --cell: 5px;
+  }
+}
+
+@media (min-width: 720px) and (min-height: 760px) {
+  .vr {
+    --cell: 6px;
+  }
+}
+
+.vr-window {
+  position: relative;
+  height: calc(64 * var(--cell));
+  margin: 0 calc(-1 * var(--bleed));
+  overflow: hidden;
+  border-top: 4px solid var(--room-ink);
+  background: var(--room-ink);
+}
+
+.vr-picture {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: block;
+  width: calc(168 * var(--cell));
+  height: calc(64 * var(--cell));
+  transform-origin: 0 0;
+  transform: translateX(calc(-1 * var(--cam) * var(--cell)));
+  transition: transform 500ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+/* The first look: half as close again, on their face. */
+.vr-window[data-near] > .vr-picture {
+  transform: translate(calc(-1.5 * (var(--cam) - 8) * var(--cell)), calc(-10 * var(--cell))) scale(1.5);
+}
+
+/* The turn: everything in the bus goes over, and a little closer so no corner shows. */
+.vr-picture[data-lean] {
+  transform-origin: calc(var(--cam) * var(--cell)) 50%;
+  transform: translateX(calc(-1 * var(--cam) * var(--cell))) rotate(-6deg) scale(1.25);
+}
+
+/* The way out in the middle of a day (in-play.tsx): a cross in the stage's top right corner, level with
+   the name and in the stage's own ink, so nothing on the stage moves to make room for it. */
+.vr-quit {
+  position: absolute;
+  top: calc(var(--bleed) - 10px);
+  right: calc(var(--bleed) - 12px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.vr-quit:active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.vr-front {
+  margin-top: -12px;
+}
+
+/* Two lines are kept for the story, so the keys do not jump as it is told. */
+.vl-stage--play > .vr-front:not(:has(> .vr-text, > .vl-both)) > .vl-line {
+  min-height: 2.3em;
+}
+
+/* The minute at the stop: the coach's note stands over the name, clear of the picture, the line and the keys.
+   Its last key stands at the foot, in room made for it. */
+.vr--stop {
+  --fp-top: 12px;
+  --fp-foot: auto;
+}
+
+.vr--stop:has(> .fp[data-step='end']) {
+  --fp-top: auto;
+  --fp-foot: 16px;
+}
+
+.vr--stop:has(> .fp[data-step='end']) > .vr-front {
+  padding-bottom: 116px;
+}
+
+.vr-acts {
+  display: grid;
+  gap: 12px;
+}
+
+.vr-act {
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--vl-paper);
+  color: var(--room-ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: left;
+  box-shadow: 4px 4px 0 var(--vl-deep);
+  cursor: pointer;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.vr-act:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--vl-deep);
+}
+
+.vr-act:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 var(--vl-deep);
+}
+
+.vr-act:focus-visible {
+  outline: 4px solid var(--paper);
+  outline-offset: 4px;
+}
+
+@media (min-width: 600px) {
+  /* The name and the note stand side by side. */
+  .vr--stop {
+    --fp-tail: 100%;
+  }
+
+  .vr-acts {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+}
+
+@media (max-width: 599px) {
+  /* On a phone the note is where they are, so it is the note or them. */
+  .vr--stop:has(> .fp:not([data-step='end'])) > :is(.vl-name, .vl-bar) {
+    opacity: 0;
+  }
+}
+
+/* A short phone: the keys still end above the tabs. */
+@media (max-height: 700px) {
+  /* A text under the picture: the picture gives way, so the key under both is still on the screen. */
+  .vr:has(.vr-text) {
+    --cell: 3px;
+  }
+
+  .vr-act {
+    min-height: 44px;
+  }
+}
+
+/* Four keys stand two by two: a phone shows them all, and the longest keeps its words on one line. */
+.vr-acts[data-pairs] {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.vr-touch {
+  cursor: pointer;
+}
+
+/* Motion shows the bus is moving, a phone ringing, a song playing, and the glove waiting to be picked up. */
+.vr-outside {
+  animation: vr-by 12s linear infinite;
+}
+
+.vr-outside[data-still] {
+  animation-play-state: paused;
+}
+
+.vr-ring {
+  animation: vr-ring 500ms steps(2, jump-none) infinite;
+}
+
+.vr-song,
+.vr-bob {
+  animation: vr-bob 900ms steps(2, jump-none) infinite;
+}
+
+.vr-rain {
+  animation: vr-fall 700ms linear infinite;
+}
+
+@keyframes vr-fall {
+  from {
+    transform: translate(2px, -14px);
+  }
+
+  to {
+    transform: translate(-2px, 14px);
+  }
+}
+
+@keyframes vr-by {
+  to {
+    transform: translateX(-84px);
+  }
+}
+
+@keyframes vr-ring {
+  to {
+    transform: translateX(1px);
+  }
+}
+
+@keyframes vr-bob {
+  to {
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-picture,
+  .vr-act {
+    transition: none;
+  }
+
+  .vr-outside,
+  .vr-ring,
+  .vr-song,
+  .vr-rain,
+  .vr-bob {
+    animation: none;
+  }
+}
+
+/* How close you are: ten hearts, empty ones in the counter's own grey. Two pixels to a cell. */
+.vr-hearts {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.vr-hearts > svg {
+  flex: none;
+  width: 18px;
+  height: 16px;
+}
+
+.vr-heart-ink {
+  fill: var(--dim);
+}
+
+.vr-heart-in {
+  fill: var(--room-ink);
+}
+
+.vr-hearts > [data-on] > .vr-heart-ink,
+.vr-hearts > [data-on] > .vr-heart-in {
+  fill: var(--room);
+}
+
+/* A text from them: their bubble, on their side. */
+.vr-text {
+  display: grid;
+  justify-self: start;
+  gap: 2px;
+  max-width: 88%;
+  margin: 4px 0;
+  padding: 10px 16px 12px;
+  border-radius: 20px 20px 20px 4px;
+  background: var(--vl-paper);
+  color: var(--room-ink);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.vr-text > b {
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+/* Who is across from you: three to a row, each in a window of the bus. */
+.vr-cast {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.vr-who {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  padding: 8px 0 0;
+  overflow: hidden;
+  border: 4px solid var(--room-ink);
+  border-radius: 14px;
+  background: #ffc98a;
+  color: var(--room-ink);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 4px 4px 0 var(--room-ink);
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.vr-who > svg {
+  display: block;
+  width: 64px;
+  height: 72px;
+}
+
+.vr-who > b {
+  width: 100%;
+  padding: 8px 0;
+  background: var(--room-ink);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.vr-who[aria-pressed='true'] {
+  background: var(--vl-paper);
+  box-shadow: none;
+  transform: translate(4px, 4px);
+}
+
+.vr-who:focus-visible {
+  outline: 4px solid var(--paper);
+  outline-offset: 4px;
+}
+
+@media (min-width: 600px) {
+  .vr-who > svg {
+    width: 128px;
+    height: 144px;
+  }
+}
+
+/* The days so far: one key each. A day that is done can be played again. */
+.vr-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vr-day {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 0 0 2px var(--dim);
+  cursor: pointer;
+}
+
+.vr-day[data-done] {
+  background: var(--room);
+  color: var(--room-ink);
+  box-shadow: none;
+}
+
+.vr-day:disabled {
+  color: var(--dim);
+  box-shadow: none;
+  cursor: default;
+}
+
+.vr-day:focus-visible {
+  outline: 4px solid var(--paper);
+  outline-offset: 4px;
+}
+
+@media (min-width: 600px) {
+  .vr-days {
+    grid-template-columns: repeat(14, minmax(0, 1fr));
+  }
+}

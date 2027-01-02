@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { quick, type blackout, type daily, type drops, type platform, type valentine, type vote } from '@quad/core';
+import { quick, type blackout, type daily, type drops, type platform, type vote } from '@quad/core';
 
 let data: platform.StreakResponse | undefined;
 const asked: (string | null)[] = [];
@@ -15,7 +15,7 @@ vi.mock('./api', () => ({
 }));
 const { How, HowSheet, howSeen, markHowSeen, opensUnasked } = await import('./howto');
 const { TOPICS, crewCards, inviteCards, marketCards, streakCards } = await import('./howto-topics');
-const { GAME_TOPICS, blackoutCards, bracketCards, dailyCards, huntCards, rpsCards, valentineCards } = await import('./game-topics');
+const { GAME_TOPICS, blackoutCards, bracketCards, dailyCards, huntCards, rpsCards } = await import('./game-topics');
 type Cards = ReturnType<typeof streakCards>;
 
 const BASE: platform.StreakResponse = {
@@ -204,7 +204,6 @@ const HANDS = { open: true, left: 5 } as quick.QuickHome;
 const NIGHTS = { state: 'on', nights: 4, sides: [1, 2, 3, 4] } as unknown as blackout.BlackoutView;
 const HUNT = { signedIn: true, season: { hunt: true, state: 'live', spots: [1, 2, 3, 4, 5], bonus: { item: { name: 'Finder', art: { type: 'title', text: 'Finder' } } } } } as unknown as drops.SeasonResponse;
 const FIELD = { state: 'voting', entries: Array.from({ length: 16 }, () => ({})) } as unknown as vote.BracketView;
-const HEARTS = { phase: 'open', standing: 'player', season: { revealAt: '2027-02-14T15:00:00.000Z' } } as valentine.ValentineView;
 const GAMES: readonly (readonly [keyof typeof GAME_TOPICS, Cards])[] = [
   ['daily', dailyCards(DAILY)],
   ['rps', rpsCards()],
@@ -212,7 +211,6 @@ const GAMES: readonly (readonly [keyof typeof GAME_TOPICS, Cards])[] = [
   ['blackout', blackoutCards(NIGHTS)],
   ['hunt', huntCards(HUNT)],
   ['bracket', bracketCards(FIELD)],
-  ['valentine', valentineCards(HEARTS)],
 ];
 
 describe("a game's own first cards", () => {
@@ -251,7 +249,6 @@ describe("a game's own first cards", () => {
     expect(words(blackoutCards({ ...NIGHTS, nights: 6 }))).toContain('6 nights.');
     expect(words(huntCards(HUNT))).toContain('5 spots around campus.');
     expect(words(bracketCards(FIELD))).toContain('16 things on campus.');
-    expect(words(valentineCards(HEARTS))).toContain('February 14.');
   });
 
   it('promise a guest no tickets, only a way to keep the score', () => {
@@ -271,8 +268,6 @@ describe("a game's own first cards", () => {
     expect(GAME_TOPICS.hunt.due({ ...HUNT, season: null })).toBe(false);
     expect(GAME_TOPICS.bracket.due(FIELD)).toBe(true);
     expect(GAME_TOPICS.bracket.due({ ...FIELD, state: 'done' })).toBe(false);
-    expect(GAME_TOPICS.valentine.due(HEARTS)).toBe(true);
-    expect(GAME_TOPICS.valentine.due({ ...HEARTS, phase: 'waiting' } as unknown as valentine.ValentineView)).toBe(false);
   });
 
   it('end on "Play" where the key starts the game, and on "Got it" everywhere else', () => {

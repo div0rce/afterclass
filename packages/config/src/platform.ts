@@ -92,8 +92,8 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'daily', slug: 'daily', name: 'CAMPUS RARITY', tagline: 'Say what nobody else will.', week: 0, cadence: 'daily', path: '/daily' },
   // The Hunt (docs/DROPS.md §11): a Monday-to-Friday week of tags to find. Its week is the one staff open it for.
   { id: 'hunt', slug: 'hunt', name: 'THE HUNT', tagline: 'Tags are out on campus. Go find them.', week: 0, cadence: 'staged', plannedWeek: 5, path: '/hunt' },
-  // Valentine (docs/VALENTINE.md): fourteen days of small games before February 14, then one match. Off until an operator enables it.
-  { id: 'valentine', slug: 'valentine', name: 'VALENTINE', tagline: 'Fourteen games to find a match.', week: 0, cadence: 'seasonal', path: '/valentine' },
+  // Valentine (docs/VALENTINE.md): a dating sim, a scene a day for the fourteen days before February 14, then one real match. Off until an operator enables it.
+  { id: 'valentine', slug: 'valentine', name: 'VALENTINE', tagline: 'One dating sim. One real match.', week: 0, cadence: 'seasonal', path: '/valentine' },
   // Squirrels (docs/SQUIRRELS.md): the first head-to-head game. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'squirrels', slug: 'squirrels', name: 'SQUIRRELS', tagline: 'Guard your fries. Send squirrels.', week: 0, cadence: 'duel', path: '/squirrels' },
   // Not on the List (docs/HOUSE.md): talk your way past a house's door. Off until an operator enables it.

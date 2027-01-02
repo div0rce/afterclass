@@ -1,5 +1,5 @@
 // Afterclass — a round in play and the question before it is left (docs/FRONTEND.md §9h, docs/TESTING.md §5.3).
-// The rounds other flows already walk to (Not on the List, the Valentine ride, a party room) are photographed
+// The rounds other flows already walk to (Not on the List, a day of Valentine, a party room) are photographed
 // there, and they call `askedFirst` for the question. Here are the two no flow reached: today's game with a
 // prompt on the clock, and a match of RPS. Both are answered for the page, so nothing of them is left in the
 // database for the next screen, and the two sides of a comparison see the very same round.

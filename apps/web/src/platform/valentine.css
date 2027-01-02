@@ -50,40 +50,10 @@
   grid-area: 1 / 1;
 }
 
-.vl-art > .vl-pair {
-  align-self: end;
-}
-
 .vl-heart {
   display: block;
   width: min(100%, 420px);
   height: auto;
-}
-
-/* A match: both players on the counter in front of the heart, one to a half. Whole cells only, so the
-   pixels stay square: two to a cell on a phone, three where there is room. */
-.vl-pair {
-  display: flex;
-  align-items: flex-end;
-  gap: 24px;
-  margin-bottom: -16px;
-}
-
-.vl-pair > svg {
-  display: block;
-  width: 80px;
-  height: 108px;
-}
-
-@media (min-width: 600px) {
-  .vl-pair {
-    gap: 40px;
-  }
-
-  .vl-pair > svg {
-    width: 120px;
-    height: 162px;
-  }
 }
 
 /* The counter everything stands on. */
@@ -121,6 +91,7 @@
 .vl-keys {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
   margin-top: 8px;
 }
@@ -205,7 +176,7 @@
   font-weight: 800;
 }
 
-/* ---- Playing: the card takes the heart's place ------------------------------------------------------ */
+/* ---- Playing and joining: the picture or the card takes the heart's place ------------------------------------------------------ */
 
 .vl-stage--play .vl-name {
   /* Still the page's one heading; the card is the loud thing now. */
@@ -247,38 +218,14 @@
   line-height: 1.15;
 }
 
-/* Finish the text: what they sent is a bubble on the left; the replies are yours, on the right. */
-.vl-said {
-  justify-self: start;
-  max-width: 88%;
-  margin: 0;
-  padding: 12px 16px;
-  border-radius: 20px 20px 20px 4px;
-  background: var(--room-ink);
-  color: #fff;
-  font-size: 1.5rem;
-  font-weight: 800;
-  line-height: 1.15;
-}
-
 .vl-opts {
   display: grid;
   gap: 12px;
 }
 
-/* A night to plan: four choices, side by side once the card is wide enough to keep each on a line or two. */
-@media (min-width: 600px) {
-  .vl-card[data-kind='date'] .vl-opts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 .vl-opt {
-  position: relative;
-  isolation: isolate;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   min-height: 56px;
   padding: 12px 16px;
@@ -307,74 +254,9 @@
   box-shadow: 0 0 0 var(--room-ink);
 }
 
-/* One of two: two tall slabs. */
-.vl-card[data-kind='either'] .vl-opt {
-  justify-content: center;
-  min-height: 120px;
-  font-size: 1.5rem;
-  text-align: center;
-}
-
-/* A flag to call: green and red, the only screen that spends them. */
-.vl-opt[data-tone='good'] {
-  background: var(--good);
-}
-
-.vl-opt[data-tone='bad'] {
-  background: var(--bad);
-}
-
-.vl-card[data-kind='flag'] .vl-opt {
-  justify-content: center;
-  min-height: 72px;
-  text-transform: uppercase;
-}
-
-/* A reply to send: bubbles on the right. */
-.vl-card[data-kind='text'] .vl-opts {
-  justify-items: end;
-}
-
-.vl-card[data-kind='text'] .vl-opt {
-  max-width: 88%;
-  border-radius: 20px 20px 4px 20px;
-}
-
-/* Answered: the pick is pressed in ink, the rest step back, and each shows the campus's share once there is one. */
-.vl-opt:disabled {
-  cursor: default;
-  box-shadow: none;
-  transform: translate(4px, 4px);
-}
-
 .vl-opt[aria-pressed='true'] {
   background: var(--room-ink);
   color: #fff;
-}
-
-.vl-opt:disabled[aria-pressed='false'] {
-  background: #fff;
-  color: var(--room-ink);
-  opacity: 0.6;
-}
-
-.vl-opt::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0 auto 0 0;
-  width: var(--share, 0%);
-  background: var(--room);
-  opacity: 0.6;
-}
-
-.vl-card[data-kind] .vl-opt:disabled {
-  justify-content: space-between;
-}
-
-.vl-share {
-  flex: none;
-  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {

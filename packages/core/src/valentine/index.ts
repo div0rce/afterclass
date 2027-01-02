@@ -1,30 +1,28 @@
-// @quad/core — Valentine (docs/VALENTINE.md): fourteen small games in the two weeks before
-// February 14, and one match for each player who joins. Pure rules, the card bank and the pairing
-// engine; no clock of its own, no database.
+// @quad/core — Valentine (docs/VALENTINE.md): one dating sim in the two weeks before February 14, and
+// one match for each player who joins. Pure rules, the card bank and the pairing engine; no clock of
+// its own, no database.
 //
-// There is no questionnaire. Each day's game is a few cards, and the option a player picks on a card
-// is an answer the engine can compare. The first card of every round is its anchor: the fourteen
-// anchors are the short survey, so a player who joins late, or never comes back, answers those once
-// and is matched on the same footing as everyone else. Cards past the anchors only sharpen a match.
+// There is no questionnaire. The game is a story with one person (`story.ts`), a scene a day, and
+// what a player does in a moment of it is an answer the engine can compare. The first moment of every
+// scene is its key one: the fourteen of them are the short version, so a player who joins late, or
+// never comes back, plays those in one go and is matched on the same footing as everyone else. The
+// other moments only sharpen a match.
 import { dayStarts } from '../platform/ambassadors.js';
 import { cleanInstagram } from '../platform/details.js';
 import { addDays, daysBetween, localDay } from '../platform/streaks.js';
 import { GENDERS, GOALS, type CardSizes, type Gender, type Goal, type Unmatched } from './matching.js';
-import { RIDE_CARDS, RIDE_ONLY, type Seat } from './ride.js';
+import { STORY, type Seat } from './story.js';
 
 export * from './matching.js';
-export * from './ride.js';
+export * from './story.js';
 
 export const VALENTINE_GAME = 'valentine';
 
 // ---- The bank ----
 
-/** The five games. Each is a way of asking: a flag to call, one of two, a reply to send, a night to plan, and one ride on the bus (`ride.ts`). */
-export type GameKind = 'flag' | 'either' | 'text' | 'date' | 'ride';
-
+/** One moment of the story as the engine and a match see it: the same words from either side. */
 export interface Card {
   readonly id: string;
-  /** The situation, the incoming text or the step of the date. Empty for `either`: its two options are the card. */
   readonly prompt: string;
   readonly options: readonly string[];
 }
@@ -32,168 +30,19 @@ export interface Card {
 export interface Round {
   /** 1 to 14: the day of the season it is played on. */
   readonly day: number;
-  readonly kind: GameKind;
   readonly name: string;
   /** The first card is the round's anchor. */
   readonly cards: readonly Card[];
 }
 
-export const FLAG_OPTIONS: readonly string[] = ['Green flag', 'Red flag'];
-
-const flag = (id: string, prompt: string): Card => ({ id, prompt, options: FLAG_OPTIONS });
-const either = (id: string, a: string, b: string): Card => ({ id, prompt: '', options: [a, b] });
-const card = (id: string, prompt: string, ...options: string[]): Card => ({ id, prompt, options });
-
 /** Bump when a card's meaning changes: answers given to an older bank are not compared with a newer one. */
-export const BANK_VERSION = 2;
+export const BANK_VERSION = 3;
 
-const BANK: readonly Omit<Round, 'day'>[] = [
-  {
-    kind: 'flag',
-    name: 'First week',
-    cards: [
-      flag('fast-reply', 'Texts back in under a minute, every time.'),
-      flag('read-then-like', 'Leaves you on read, then likes your story.'),
-      flag('early-love', 'Says "I love you" in week two.'),
-      flag('group-chat', 'Asks the group chat before replying to you.'),
-      flag('plans-it-all', 'Plans the whole first date and just tells you when to show up.'),
-    ],
-  },
-  {
-    kind: 'either',
-    name: 'Friday night',
-    cards: [
-      either('night', 'Night in', 'Night out'),
-      either('crowd', 'Big group', 'Just us'),
-      either('planning', 'Plan it Monday', 'Decide at 9 PM'),
-      either('leaving', 'Leave early', 'Close it down'),
-      either('bill', 'Split the bill', 'Take turns paying'),
-    ],
-  },
-  {
-    kind: 'text',
-    name: 'Finish the text',
-    cards: [
-      card('need-to-talk', 'we need to talk', 'Call me right now.', 'About what? Tell me here.', 'Ok. Tonight, in person.'),
-      card('cancel-again', 'sorry, have to cancel again', 'All good, next time.', "That's twice. What's going on?", 'k'),
-      card('my-friends', 'be honest, do you like my friends?', 'Love them.', 'Most of them.', 'We should talk about one of them.'),
-    ],
-  },
-  {
-    kind: 'date',
-    name: 'Twenty dollars',
-    cards: [
-      card('twenty', 'Twenty dollars. One night. Where to?', 'Diner at 2 AM', 'Cook at home, badly', 'Long walk, gas station snacks', 'Cheapest tickets to anything'),
-      card('music', 'Who picks the music?', 'Me', 'Them', 'We trade songs', 'No music, we talk'),
-      card('midnight', "It's going well. It's midnight.", 'Call it while it is good', 'One more stop', 'Stay up till sunrise', 'Already planning the next one'),
-    ],
-  },
-  {
-    kind: 'flag',
-    name: 'Space',
-    cards: [
-      flag('share-location', 'Wants to share locations.'),
-      flag('night-alone', 'Needs one night a week alone, no questions.'),
-      flag('close-with-ex', 'Still close with an ex.'),
-      flag('tells-roommate', 'Tells their roommate everything about you.'),
-      flag('posts-early', 'Posts you by the second date.'),
-    ],
-  },
-  {
-    kind: 'either',
-    name: 'The fight',
-    cards: [
-      either('after-fight', 'Talk it out tonight', 'Sleep on it'),
-      either('honesty', 'Say it straight', 'Say it nicely'),
-      either('sorry', 'Apologize first', 'Wait it out'),
-      either('bring-up', 'Bring it up now', 'See if it happens again'),
-      either('later', 'Laugh about it later', 'Never speak of it'),
-    ],
-  },
-  {
-    kind: 'text',
-    name: 'Finish the text',
-    cards: [
-      card('rough-day', 'rough day.', 'Want to talk about it?', 'On my way with food.', 'Sending you something dumb.'),
-      card('like-me', 'do you even like me lol', 'Obviously. Come here.', 'Where is this coming from?', 'lol'),
-      card('you-up', 'you up?', "Always. What's up?", 'Asleep. Morning?', 'Depends who is asking.'),
-    ],
-  },
-  {
-    kind: 'date',
-    name: 'No budget',
-    cards: [
-      card('no-budget', 'Money is no problem. One day.', 'Road trip, no map', 'Best dinner in the city', 'Front row at a show', 'Stay in, order everything'),
-      card('phones', 'Phones?', 'Away the whole time', 'Photos only', 'Out on the table', 'We are both posting this'),
-      card('late', 'They are 25 minutes late.', 'Does not matter', 'A text would have fixed it', 'They owe me dessert', 'I already left'),
-    ],
-  },
-  {
-    kind: 'flag',
-    name: 'The plan',
-    cards: [
-      flag('five-year-plan', 'Has a five-year plan and a spreadsheet for it.'),
-      flag('would-move', 'Would move across the country for a job without asking you.'),
-      flag('four-dollars', 'Sends you a payment request for four dollars.'),
-      flag('never-decides', 'Never knows what they want to eat.'),
-      flag('saturday-study', 'Studies on a Saturday night and means it.'),
-    ],
-  },
-  {
-    // The cards of this round are the ride's moments, and its anchor is the card this day always opened on.
-    kind: 'ride',
-    name: 'Date on the bus',
-    cards: RIDE_CARDS,
-  },
-  {
-    kind: 'text',
-    name: 'Finish the text',
-    cards: [
-      card('ex-texted', 'my ex just texted me', 'What did they say?', 'Ok. Thanks for telling me.', 'Block them.'),
-      card('meme', 'i know this is serious but look at this meme', 'Ok, that was funny.', 'Not now.', 'Wait, I have a better one.'),
-      card('told-mom', 'i told my mom about you', 'What did she say?!', 'Already? Wow.', 'I told mine last week.'),
-    ],
-  },
-  {
-    kind: 'date',
-    name: 'The fourteenth',
-    cards: [
-      card('the-night', 'February 14. What is it?', 'Dinner, dressed up', 'Takeout and a movie', 'Something neither of us has done', 'Skip it, go next week'),
-      card('gift', 'The gift?', 'A handwritten note', 'Something they mentioned once', 'Flowers, classic', 'No gifts, split dessert'),
-      card('ending', 'How does it end?', 'Walk them home', 'Sunrise somewhere', 'Asleep by eleven', 'Planning the next one'),
-    ],
-  },
-  {
-    kind: 'flag',
-    name: 'Trust',
-    cards: [
-      flag('hard-truth', 'Tells you the truth even when it stings.'),
-      flag('remembers-all', 'Remembers every little thing you said.'),
-      flag('everyones-friend', 'Friends with everyone, close with no one.'),
-      flag('goes-quiet', 'Goes quiet when they are upset.'),
-      flag('always-early', 'Would rather be early than on time.'),
-    ],
-  },
-  {
-    kind: 'either',
-    name: 'Last call',
-    cards: [
-      either('pace', 'Slow burn', 'All in'),
-      either('love-language', 'Say it with words', 'Show it with time'),
-      either('surprise', 'Surprise me', 'Ask me first'),
-      either('volume', 'Loud love', 'Quiet love'),
-      either('after', 'Stay friends after', 'Clean break'),
-    ],
-  },
-];
-
-/** The fourteen rounds, in the order they are played. */
-export const ROUNDS: readonly Round[] = BANK.map((r, i) => ({ ...r, day: i + 1 }));
+/** The fourteen scenes as cards, in the order they are played. */
+export const ROUNDS: readonly Round[] = STORY.map((s) => ({ day: s.day, name: s.name, cards: s.moments.map((m) => ({ id: m.card, prompt: m.told, options: m.choices.map((c) => c.told) })) }));
 export const GAME_DAYS = ROUNDS.length;
-/** The day of the season the ride is played on. */
-export const RIDE_DAY = ROUNDS.findIndex((r) => r.kind === 'ride') + 1;
 
-/** The short survey: the first card of every round. Answering all of them is what makes a player matchable. */
+/** The short version: the key moment of every scene. Answering all of them is what makes a player matchable. */
 export const ANCHORS: readonly Card[] = ROUNDS.map((r) => r.cards[0] as Card);
 
 const CARDS = new Map<string, { readonly card: Card; readonly round: Round; readonly anchor: boolean }>(ROUNDS.flatMap((round) => round.cards.map((c, i) => [c.id, { card: c, round, anchor: i === 0 }] as const)));
@@ -203,12 +52,6 @@ export const CARD_SIZES: CardSizes = new Map([...CARDS].map(([id, { card: c }]) 
 
 export const cardOf = (id: string): { readonly card: Card; readonly round: Round; readonly anchor: boolean } | undefined => CARDS.get(id);
 
-/** How a card is asked on its own. The ride's first card is also in the short survey, and there it is one of two. */
-export const kindOf = (id: string): GameKind => {
-  const kind = CARDS.get(id)?.round.kind ?? 'flag';
-  return kind === 'ride' && !RIDE_ONLY.includes(id) ? 'either' : kind;
-};
-
 /** Whether `option` is one of the card's options. */
 export function isOption(cardId: string, option: unknown): option is number {
   const size = CARD_SIZES.get(cardId);
@@ -217,7 +60,7 @@ export function isOption(cardId: string, option: unknown): option is number {
 
 export type Answers = Readonly<Record<string, number>>;
 
-/** The anchors a player has not answered yet, in order: what the short survey still has to ask. */
+/** The anchors a player has not answered yet, in order: what the short version still has to play. */
 export function missingAnchors(answers: Answers): readonly Card[] {
   return ANCHORS.filter((c) => !isOption(c.id, answers[c.id]));
 }
@@ -230,7 +73,7 @@ export function roundsDone(answers: Answers): readonly number[] {
   return ROUNDS.filter((r) => r.cards.every((c) => isOption(c.id, answers[c.id]))).map((r) => r.day);
 }
 
-/** The days a player has at least started: the first card of the day's game, which is also the survey's, is answered. */
+/** The days a player has at least started: the key moment of the day, which is also the short version's, is answered. */
 export function roundsBegun(answers: Answers): readonly number[] {
   return ROUNDS.filter((r) => isOption(r.cards[0]?.id ?? '', answers[r.cards[0]?.id ?? ''])).map((r) => r.day);
 }
@@ -373,18 +216,21 @@ export function cleanContact(kind: unknown, raw: unknown): Contact | null {
 // ---- Playing ----
 
 /**
- * Whether a card can be answered on a day of the season (`round` is 1 to 14). A day's game opens on
- * its day and stays open, so a missed day can be caught up. An anchor is open from the first day:
- * the short survey can be done in one sitting on any day. The ride's own cards are never answered one
- * by one: a ride is stored whole or not at all (`mayRide`).
+ * Whether a card can be answered on its own on a day of the season (`round` is 1 to 14): a key moment,
+ * on any of them, since the short version can be played in one sitting. The other moments are never
+ * answered one by one: a scene is stored whole or not at all (`mayPlay`).
  */
-export function mayAnswer(cardId: string, round: number): boolean {
-  const found = CARDS.get(cardId);
-  return found !== undefined && !RIDE_ONLY.includes(cardId) && round >= 1 && round <= GAME_DAYS && (found.anchor || found.round.day <= round);
-}
+export const mayAnswer = (cardId: string, round: number): boolean => CARDS.get(cardId)?.anchor === true && round >= 1 && round <= GAME_DAYS;
 
-/** Whether the ride has opened on a day of the season. Like any day's game it stays open until the games end. */
-export const mayRide = (round: number): boolean => round >= RIDE_DAY && round <= GAME_DAYS;
+/** Whether a day's scene has opened. It stays open until the games end, so a missed day can be caught up. */
+export const mayPlay = (day: number, round: number): boolean => day >= 1 && day <= round && round <= GAME_DAYS;
+
+/** The scene a player is up to: the first that has opened and they have not finished. Null when they are caught up. */
+export function nextScene(answers: Answers, round: number): number | null {
+  const done = roundsDone(answers);
+  for (let day = 1; day <= Math.min(round, GAME_DAYS); day++) if (!done.includes(day)) return day;
+  return null;
+}
 
 /**
  * How a campus answered a card, as whole percents that add to 100, one for each option. Null until
@@ -430,7 +276,6 @@ export function readEntry(input: Readonly<Record<string, unknown>>): Entry | str
 
 /** One thing two matched players both picked: the card and the answer they share. */
 export interface BothLine {
-  readonly kind: GameKind;
   readonly prompt: string;
   readonly answer: string;
 }
@@ -453,7 +298,7 @@ export function bothLines(alike: readonly string[], answers: Answers): readonly 
     })
     .sort((a, b) => b.found.card.options.length - a.found.card.options.length || order.indexOf(a.id) - order.indexOf(b.id))
     .slice(0, BOTH_MAX)
-    .map(({ found, picked }) => ({ kind: kindOf(found.card.id), prompt: found.card.prompt, answer: found.card.options[picked] as string }));
+    .map(({ found, picked }) => ({ prompt: found.card.prompt, answer: found.card.options[picked] as string }));
 }
 
 // ---- What the room is sent (GET /api/v1/valentine) ----
@@ -468,13 +313,8 @@ export type MatchView =
   | { readonly state: 'gone' }
   /** In the pool, and no pair was made. The reason is the engine's. */
   | { readonly state: 'none'; readonly reason: Unmatched }
-  /** Not in the pool: never joined, or joined without finishing the short survey. */
+  /** Not in the pool: never joined, or joined without playing every key moment. */
   | { readonly state: 'out' };
-
-export interface RideView {
-  readonly seat: Seat;
-  readonly route: string | null;
-}
 
 export interface ValentineView {
   readonly phase: Exclude<Phase, 'away'>;
@@ -484,12 +324,9 @@ export interface ValentineView {
   readonly standing: Standing;
   /** When the campus's next day begins, while a new day can change the room (`soon` and `open`): an open page asks again then. */
   readonly turnsAt?: string;
-  /** A player only, from here down. The rounds that have opened, each with its cards. */
-  readonly rounds?: readonly Round[];
-  /** The bus, from the day it runs: the seat their first ride is in, and the campus's route for the sign, if it has buses. */
-  readonly ride?: RideView;
-  /** The short survey: every anchor. */
-  readonly survey?: readonly Card[];
+  /** A player only, from here down. The side their story is told from, and the campus's route for the bus's sign, if it has buses. */
+  readonly seat?: Seat;
+  readonly route?: string | null;
   /** Their own answers, by card. */
   readonly answers?: Answers;
   /** What they joined with. Null: they have not joined. */
@@ -501,11 +338,11 @@ export interface ValentineView {
 /** The moment the campus day after `today` begins. */
 export const turnsAt = (today: string, zone: string): string => dayStarts(addDays(today, 1), zone).toISOString();
 
-/** How much a player has given a season: each card answered, and what they joined with. */
+/** How much a player has given a season: each card answered, who their story is with, and what they joined with. */
 export const givenOf = (answers: Answers, entry: Entry | null): number => Object.keys(answers).length + (entry ? 1 : 0);
 
 /**
- * `had`, sent with every answer and join: `givenOf` as the page knew it. The server holding less means
+ * `had`, sent with every answer, scene and join: `givenOf` as the page knew it. The server holding less means
  * the player left after that page loaded, and nothing more is stored from it. Anything unreadable is
  * nothing known.
  */
@@ -518,11 +355,18 @@ export interface AnswerResponse {
   readonly split: readonly number[] | null;
 }
 
-/** POST /api/v1/valentine/ride. */
-export interface RideResponse {
+/** POST /api/v1/valentine/who. */
+export interface WhoResponse {
   readonly answers: Answers;
-  /** False when an earlier ride already stands: this one changed nothing. */
+}
+
+/** POST /api/v1/valentine/scene. */
+export interface SceneResponse {
+  readonly answers: Answers;
+  /** False when the day was already played: this one changed nothing. */
   readonly counted: boolean;
+  /** How the campus answered the day's key moment, once enough players have. */
+  readonly split: readonly number[] | null;
 }
 
 /** The staff desk: counts only. No name, answer or pair is ever on it. */

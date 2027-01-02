@@ -26,30 +26,35 @@ const idOf = async ({ db }, handle) => (await db.query('SELECT id FROM "User" WH
 const forget = async ({ db }) => {
   for (const table of ['valentine_results', 'valentine_runs', 'valentine_answers', 'valentine_entries']) await db.query(`DELETE FROM ${table}`);
 };
-/** The short survey's card ids, as the signed-in player is sent them. */
-const surveyOf = async (page) => (await (await api(page, '/api/v1/valentine')).json()).survey.map((card) => card.id);
-/** Two players in the pool who answered the whole short survey the same way. */
-async function pool({ db, tenant, page }, firstDay, survey) {
+/**
+ * The card a pool needs for each day, which has been the same first card since the game's first bank: the build
+ * before a change is photographed with these too.
+ */
+const KEY_MOMENTS = ['tempo', 'text-first', 'crowd', 'study-for', 'twenty', 'space', 'rain', 'ex-texted', 'after-fight', 'rough-day', 'sick', 'night', 'would-move', 'pace'];
+/** Mina's place in the cast (packages/core/src/valentine/story.ts). */
+const MINA = 1;
+/** Two players in the pool who played the whole short version the same way. */
+async function pool({ db, tenant, page }, firstDay) {
   const people = [
     [await idOf({ db }, PEOPLE.active), 'woman', 'man', 'instagram', 'look.active'],
     [await idOf({ db }, PEOPLE.pal), 'man', 'woman', 'instagram', 'look.pal'],
   ];
   for (const [id, gender, into, kind, value] of people) {
     await db.query('INSERT INTO valentine_entries (id, tenant_id, user_id, season, gender, "into", goal, contact_kind, contact_value, joined_at, updated_at) VALUES ($1, $2, $1, $3, $4, $5, $6, $7, $8, now(), now())', [id, tenant, seasonOf(firstDay), gender, [into], 'open', kind, value]);
-    for (const card of survey) await db.query('INSERT INTO valentine_answers (user_id, season, card_id, tenant_id, option, at) VALUES ($1, $2, $3, $4, 0, now())', [id, seasonOf(firstDay), card, tenant]);
+    for (const card of KEY_MOMENTS) await db.query('INSERT INTO valentine_answers (user_id, season, card_id, tenant_id, option, at) VALUES ($1, $2, $3, $4, 0, now())', [id, seasonOf(firstDay), card, tenant]);
   }
   await page.reload();
   return people.map(([id]) => id);
 }
 /** The pairing of that pool, as the server would have stored it. */
-async function paired({ db, tenant }, firstDay, survey, [one, other]) {
+async function paired({ db, tenant }, firstDay, [one, other]) {
   await db.query('INSERT INTO valentine_runs (id, tenant_id, season, engine, bank, pool, pairs, nobody, low, taken, ran_at) VALUES ($1, $2, $3, $4, 1, 3, 1, 1, 0, 0, $5)', ['lookrun', tenant, seasonOf(firstDay), 'look', `${addDays(firstDay, 14)}T15:00:00Z`]);
   for (const [me, them] of [[one, other], [other, one]]) {
-    await db.query('INSERT INTO valentine_results (user_id, season, tenant_id, run_id, matched, partner_user_id, shared, agreed, alike) VALUES ($1, $2, $3, $4, true, $5, $6, $6, $7)', [me, seasonOf(firstDay), tenant, 'lookrun', them, survey.length, survey.slice(0, 3)]);
+    await db.query('INSERT INTO valentine_results (user_id, season, tenant_id, run_id, matched, partner_user_id, shared, agreed, alike) VALUES ($1, $2, $3, $4, true, $5, $6, $6, $7)', [me, seasonOf(firstDay), tenant, 'lookrun', them, KEY_MOMENTS.length, KEY_MOMENTS.slice(0, 3)]);
   }
 }
 
-/** The second morning after the last game: matches came out yesterday, unless a later moment is pinned. */
+/** The second morning after the last day: matches came out yesterday, unless a later moment is pinned. */
 const OVER = 16;
 /** A moment still two days off, whatever time of day the run starts. */
 const later = () => ({ revealAt: `${addDays(new Date().toISOString().slice(0, 10), 2)}T15:00:00Z` });
@@ -65,58 +70,119 @@ async function visitor(at) {
   await shoot('on, a visitor');
 }
 
-/**
- * Day 10, the date on the bus (docs/VALENTINE.md §3a): every moment from both seats, what came of each, and
- * the four endings. `done`: the picture after each choice is taken too.
- */
-const RIDES = [
-  { seat: 'on', ending: 'getting off together', into: 'Women', picks: [0, 0, 1, 1, 0, 2, 0, 1], moments: true, done: true },
-  { seat: 'sat', ending: 'a wave', into: 'Men', picks: [0, 1, 2, 0, 2, 1, 2, 2], moments: true },
-  { seat: 'sat', ending: 'a number', into: 'Nonbinary people', picks: [1, 0, 1, 1, 1, 0, 0, 0] },
-  { seat: 'on', ending: 'the stop missed', into: 'Men', picks: [1, 1, 0, 1, 1, 0, 0, 3] },
+const listening = (page, selector) => page.locator(`${selector}:not([aria-disabled]):not([disabled])`);
+const press = (page, name) => listening(page, 'button').filter({ hasText: new RegExp(`^(${name})$`) });
+/** Whether this build has the story: the one before it has a day of cards here. */
+const hasStory = async (page) => (await (await api(page, '/api/v1/valentine')).json()).seat !== undefined;
+
+/** Which side a player's story is told from comes from the account's id, new with every database: it is set here. */
+const sideOf = (page, seat) => page.route('**/api/v1/valentine', async (route) => {
+  const response = await route.fetch();
+  const body = await response.json();
+  await route.fulfill({ response, json: body.seat ? { ...body, seat } : body });
+});
+/** What the signed-in player has done so far, put in by hand. */
+async function told({ db, tenant }, firstDay, answers) {
+  const id = await idOf({ db }, PEOPLE.active);
+  for (const [card, option] of Object.entries(answers)) await db.query('INSERT INTO valentine_answers (user_id, season, card_id, tenant_id, option, at) VALUES ($1, $2, $3, $4, $5, now())', [id, seasonOf(firstDay), card, tenant, option]);
+}
+
+/** The first day's four endings, by what is picked. The first is looked at all the way, and the second from the other side. */
+const FIRST_DAY = [
+  { seat: 'on', ending: 'getting off together', picks: [0, 0, 1, 1, 0, 1], every: true },
+  { seat: 'sat', ending: 'a wave', picks: [1, 1, 2, 0, 2, 2], every: true },
+  { seat: 'sat', ending: 'a number', picks: [0, 0, 0, 1, 1, 0] },
+  { seat: 'on', ending: 'the stop missed', picks: [2, 0, 1, 1, 0, 3] },
 ];
-async function bus(at) {
+
+/** From the first open to the end of day 1: the minute at the stop, who it is with, and the ride. */
+async function dayOne(at) {
   const { page, settle, shoot } = at;
-  if (!(await season(at, 10))) return;
-  const listening = (selector) => page.locator(`${selector}:not([aria-disabled])`);
-  for (const [n, ride] of RIDES.entries()) {
+  const firstDay = await season(at, 1);
+  const shot = async (name) => {
+    await settle(page);
+    await shoot(name);
+  };
+  await forget(at);
+  await page.reload();
+  await shot('the first open');
+  await page.getByRole('button', { name: 'How to play' }).click();
+  await listening(page, '.vr-act').first().waitFor();
+  await shot('the minute at the stop');
+  await page.locator('.vr-act').first().click();
+  await press(page, 'Next').waitFor();
+  await shot('the minute at the stop, how they took it');
+  await press(page, 'Next').click();
+  await listening(page, '.vr-act').first().click();
+  await press(page, 'Get on the bus').waitFor();
+  await shot('the minute at the stop, its end');
+  await press(page, 'Get on the bus').click();
+  await press(page, 'Women').waitFor();
+  await shot('who, the question');
+  for (const into of ['Women', 'Men', 'Nonbinary people']) await press(page, into).click();
+  await press(page, 'Get on').click();
+  await page.locator('.vr-who').nth(MINA).click();
+  await shot('who, all nine');
+
+  for (const ride of FIRST_DAY) {
     await forget(at);
-    // Which seat a first ride is in comes from the account's id, new with every database: it is set here.
-    await page.route('**/api/v1/valentine', async (route) => {
-      const response = await route.fetch();
-      const body = await response.json();
-      await route.fulfill({ response, json: body.ride ? { ...body, ride: { ...body.ride, seat: ride.seat } } : body });
-    });
+    await told(at, firstDay, { who: MINA });
+    await sideOf(page, ride.seat);
     await page.reload();
-    await line(page, 'Day 10.');
-    await key(page, 'Play').click();
-    await page.locator('.vl-opt').first().waitFor();
-    // The build before the bus has a day of cards here.
-    if ((await key(page, ride.into).count()) === 0) break;
-    await key(page, ride.into).click();
-    if (n === 0) {
-      await settle(page);
-      await shoot('the bus, who sits across');
-    }
-    await key(page, 'Get on').click();
-    const shots = async (what) => {
-      await settle(page);
-      await shoot(`the bus, ${ride.seat === 'on' ? 'getting on' : 'already there'}, ${what}`);
-    };
+    await line(page, 'Day 1.');
+    await press(page, 'Play').click();
     for (const [i, pick] of ride.picks.entries()) {
-      await listening('.vr-act').first().waitFor();
-      if (ride.moments) await shots(`moment ${i + 1}`);
+      await listening(page, '.vr-act').first().waitFor();
+      const name = `day 1, ${ride.seat === 'on' ? 'getting on' : 'already there'}, moment ${i + 1}`;
+      if (ride.every) await shot(name);
       await page.locator('.vr-act').nth(pick).click();
       if (i === ride.picks.length - 1) break;
-      const next = listening('.vl-key').filter({ hasText: 'Next' });
-      await next.waitFor();
-      if (ride.done) await shots(`moment ${i + 1}, done`);
-      await next.click();
+      await press(page, 'Next').waitFor();
+      if (ride.every) await shot(`${name}, done`);
+      await press(page, 'Next').click();
     }
-    await listening('.vl-key').filter({ hasText: 'Ride again' }).waitFor({ timeout: 10_000 });
-    await shots(ride.ending);
+    await page.locator('.vr-hearts').waitFor();
+    await shot(`day 1, ${ride.ending}`);
+    await page.unroute('**/api/v1/valentine');
   }
-  await page.unroute('**/api/v1/valentine');
+}
+
+/** Every other day, each from one side, with somebody else of the nine: all its moments and how it ends. */
+async function otherDays(at) {
+  const { page, settle, shoot } = at;
+  const firstDay = await season(at, 14);
+  for (let day = 2; day <= 14; day += 1) {
+    await forget(at);
+    await told(at, firstDay, { who: (day * 2) % 9 });
+    await sideOf(page, day % 2 ? 'sat' : 'on');
+    await page.reload();
+    await page.locator('.vr--home').waitFor();
+    // The days are on the front of the room once one of them is played: any one open can be picked there.
+    await told(at, firstDay, Object.fromEntries(ONE_DAY.map((card) => [card, 0])));
+    await page.reload();
+    await page.locator('.vr-day').nth(day - 1).click();
+    for (let n = 1; n <= 5; n += 1) {
+      await listening(page, '.vr-act').first().waitFor();
+      await settle(page);
+      await shoot(`day ${day}, moment ${n}`);
+      await page.locator('.vr-act').nth(n % 2).click();
+      if (await press(page, 'Next').or(page.locator('.vr-hearts')).first().waitFor().then(() => press(page, 'Next').count())) await press(page, 'Next').click();
+    }
+    await page.locator('.vr-hearts').waitFor();
+    await settle(page);
+    await shoot(`day ${day}, its end`);
+    await page.unroute('**/api/v1/valentine');
+  }
+}
+/** The first day's cards. */
+const ONE_DAY = ['tempo', 'ride-seat', 'ride-music', 'ride-turn', 'ride-drop', 'ride-last'];
+
+async function story(at) {
+  const { page } = at;
+  if (!(await season(at, 1))) return;
+  if (!(await hasStory(page))) return;
+  await dayOne(at);
+  await otherDays(at);
 }
 
 async function room(at) {
@@ -129,9 +195,8 @@ async function room(at) {
   let firstDay = await season(at, 3);
   if (!firstDay) return;
   await forget(at);
-  const survey = await surveyOf(page);
+  const stories = await hasStory(page);
   await page.reload();
-  await looked('day 3', 'Day 3.');
   await key(page, 'Get matched').click();
   await key(page, 'Woman').click();
   await settle(page);
@@ -143,32 +208,38 @@ async function room(at) {
   }
   await page.locator('#vl-contact').fill('look.active');
   await looked('joining, the contact', 'Only your match sees it.');
-  await page.reload();
-  await line(page, 'Day 3.');
-  await key(page, 'Play').click();
-  await page.locator('.vl-card').waitFor();
-  await settle(page);
-  await shoot('a card');
-  await page.locator('.vl-opt').first().click();
-  await page.getByRole('button', { name: /^(Next|Done)$/ }).waitFor();
-  await settle(page);
-  await shoot('a card, answered');
-  await key(page, 'Back').click();
-  await looked('playing without joining', 'Day 3.');
-  await bus(at);
+  if (stories) {
+    // Two days in, and then the short version of the rest.
+    await told(at, firstDay, { who: MINA, ...Object.fromEntries(ONE_DAY.map((card) => [card, 0])) });
+    await page.reload();
+    await looked('day 2 is next', 'Day 2.');
+    await db.query("DELETE FROM valentine_answers WHERE card_id <> 'who'");
+    await pool(at, firstDay);
+    await db.query("DELETE FROM valentine_answers WHERE card_id = 'rain' AND user_id = $1", [await idOf(at, PEOPLE.active)]);
+    await page.reload();
+    await press(page, 'Short version').click();
+    await listening(page, '.vr-act').first().waitFor();
+    await settle(page);
+    await shoot('the short version');
+    await page.locator('.vr-act').first().click();
+    await press(page, 'Done').waitFor();
+    await settle(page);
+    await shoot('the short version, done');
+  }
   firstDay = await season(at, 3);
   await forget(at);
-  await pool(at, firstDay, survey);
+  if (stories) await told(at, firstDay, { who: MINA });
+  await pool(at, firstDay);
   await page.getByText('You are in. Matches come out').waitFor();
   await settle(page);
   await shoot('in the pool');
 
-  // The games are over: before the matches come out, and after.
+  // The days are over: before the matches come out, and after.
   await forget(at);
   firstDay = await season(at, OVER, later());
-  const people = await pool(at, firstDay, survey);
+  const people = await pool(at, firstDay);
   await looked('waiting', 'Matches come out');
-  await paired(at, firstDay, survey, people);
+  await paired(at, firstDay, people);
   await season(at, OVER);
   await page.reload();
   await looked('a match', `@${PEOPLE.pal}`);
@@ -185,8 +256,7 @@ async function desk(at) {
   await forget(at).catch(() => {});
   const firstDay = await season(at, OVER, later());
   if (!firstDay) return;
-  const survey = await surveyOf(page);
-  await paired(at, firstDay, survey, await pool(at, firstDay, survey));
+  await paired(at, firstDay, await pool(at, firstDay));
   await season(at, OVER);
   await page.reload();
   await page.locator('.ad-counts').nth(1).waitFor({ timeout: 10_000 });
@@ -196,6 +266,7 @@ async function desk(at) {
 
 export const VALENTINE = [
   { path: '/valentine', as: 'out', walk: visitor },
+  { path: '/valentine', as: 'active', walk: story },
   { path: '/valentine', as: 'active', walk: room },
   { path: '/admin/valentine', as: 'staff', walk: desk },
 ];

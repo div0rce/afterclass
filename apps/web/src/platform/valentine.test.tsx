@@ -71,7 +71,7 @@ describe("Valentine's room", () => {
     expect(html).toContain('<h1 class="vl-name">Valentine</h1>');
     expect(html).toContain('class="vl-heart"');
     expect(html).toContain('<p class="vl-line">Coming soon.</p>');
-    expect(html).toContain('<p class="vl-small">Fourteen games to find a match.</p>');
+    expect(html).toContain('<p class="vl-small">One dating sim. One real match.</p>');
     expect(html).toContain(`--room:${ROOMS.valentine.color}`);
     expect(html).toContain(`--room-ink:${ROOMS.valentine.ink}`);
     // The art comes before the words, and nothing here is a link, a button or a form.

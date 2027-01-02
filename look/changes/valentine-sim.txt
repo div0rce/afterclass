@@ -1,0 +1,5 @@
+# Valentine is one dating sim from start to end and no longer card games and a survey: its room, its line on the shelf, and what the privacy page says it keeps (asked for Jan 2: "the whole thing is a dating simulator")
+/
+/arcade
+/valentine
+/privacy

@@ -1,6 +1,6 @@
 # ADR-0054: The Date on the Bus: One Story, Two Seats, and Only the First Ride Counts
 
-- **Status:** **Accepted** · **Date:** 2027-01 · **Deciders:** Product owner (asked for the game, 2026-12-31) · **Linked docs:** `VALENTINE.md` §3a, ADR-0036, ADR-0015
+- **Status:** **Superseded by ADR-0067** (the whole game is the story now; rules 2, 3, 4, 6, 7 and 8 carry over to it) · **Date:** 2027-01 · **Deciders:** Product owner (asked for the game, 2026-12-31) · **Linked docs:** `VALENTINE.md` §3a, ADR-0036, ADR-0015
 
 ## 1. Context
 

@@ -1,6 +1,6 @@
 // apps/web — Valentine's artwork (docs/VALENTINE.md), drawn in code as flat shapes with ink outlines,
-// like the covers in covers.tsx. One picture is the whole game: a heart in two halves. The left half
-// is the player's, cut into fourteen bands, one for each day's game. The right half is the match's,
+// like the covers in covers.tsx. The heart is the game's mark: a heart in two halves. The left half
+// is the player's, cut into fourteen bands, one for each day of the story. The right half is the match's,
 // and until the fourteenth it is only a dashed outline that casts no shadow.
 import { useId, type ReactElement } from 'react';
 import { valentine } from '@quad/core';
@@ -20,14 +20,14 @@ const BAND = TALL / valentine.GAME_DAYS;
 
 /** A band the player has not earned yet: the paper showing through. */
 const BLANK = '#ffd3df';
-/** A band for a day answered only in the short survey: colored in, not yet inked. */
+/** A band for a day of which only the short version is played: colored in, not yet inked. */
 const BEGUN = '#ff6b8a';
 
 /**
  * What the picture says about the other half. `unknown`: a dashed outline and a question mark, until
- * matches are out. `matched`: the second half, solid, closed against the first. `none`: no second half.
+ * matches are out. `none`: no second half. A match is shown as the two of you on the bus (valentine-room.tsx).
  */
-export type OtherHalf = 'unknown' | 'matched' | 'none';
+export type OtherHalf = 'unknown' | 'none';
 
 interface Heart {
   readonly done?: readonly number[];
@@ -37,8 +37,8 @@ interface Heart {
 
 /**
  * The heart itself, in its own 200 by 170 space. The caller places and scales it. `done` names the
- * game days (1 to 14) whose band is filled; left out, every band is, as on the cover. `begun` names
- * the days answered only in the short survey, which get a lighter band.
+ * days (1 to 14) whose band is filled; left out, every band is, as on the cover. `begun` names
+ * the days of which only the short version is played, which get a lighter band.
  *
  * Plain shapes and no hooks, so the link card can draw it too: `clip` is the id of its clip path, one of
  * its own for every heart on a page, and `lettered` is off where the question mark is set by the card
@@ -50,7 +50,6 @@ export function heartHalves(clip: string, { done, begun = [], other = 'unknown',
   return (
     <g>
       <path d={LEFT} fill={INK} transform="translate(6 6)" />
-      {other === 'matched' ? <path d={RIGHT} fill={INK} transform="translate(6 6)" /> : null}
       <clipPath id={clip}>
         <path d={LEFT} />
       </clipPath>
@@ -60,7 +59,6 @@ export function heartHalves(clip: string, { done, begun = [], other = 'unknown',
         ))}
       </g>
       <path d={LEFT} fill="none" stroke={INK} strokeWidth="6" strokeLinejoin="round" />
-      {other === 'matched' ? <path d={RIGHT} fill={RED_DEEP} stroke={INK} strokeWidth="6" strokeLinejoin="round" data-half="matched" /> : null}
       {other === 'unknown' ? (
         // On the arcade's shelf this half leans in to meet the other (platform.css).
         <g className="ac-v-half">
@@ -78,11 +76,11 @@ export function heartHalves(clip: string, { done, begun = [], other = 'unknown',
   );
 }
 
-/** The heart on the room's stage. The dashed half leans out to the right; a whole heart has the line it closed on in the middle. */
+/** The heart on the room's stage. The dashed half leans out to the right. */
 export function ValentineHeart(heart: Heart): ReactElement {
   const clip = useId();
   return (
-    <svg className="vl-heart" viewBox={heart.other === 'matched' ? '-18 0 252 192' : '0 0 252 192'} aria-hidden="true" focusable="false">
+    <svg className="vl-heart" viewBox="0 0 252 192" aria-hidden="true" focusable="false">
       <g transform="translate(8 8)">{heartHalves(clip, heart)}</g>
     </svg>
   );
