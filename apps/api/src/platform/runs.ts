@@ -215,8 +215,9 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
         ...(kitRun ? { kit: rules.readKit(shop, run.kit) } : {}), ...(played.daily ? { day: contracts.localDay(run.beganAt, campusZone(tenantId)) } : {}),
       }, body(request)['log'], now.getTime(), () => breathe());
       if ('refused' in judged) return fail(reply, request, 422, 'VALIDATION_ERROR', REFUSED[judged.refused], { reason: judged.refused });
-      // The campus's one run of the day stays on the board of the day it was dealt: after midnight everybody else has another.
-      const day = shop && !kitRun ? contracts.localDay(run.beganAt, campusZone(tenantId)) : today(tenantId);
+      // What the day itself decides, the campus's one run or the rule it is played by, stays on the day it was dealt: after
+      // midnight everybody else has another, and a cook beaten on the last night of a month is that month's.
+      const day = (shop && !kitRun) || played.daily ? contracts.localDay(run.beganAt, campusZone(tenantId)) : today(tenantId);
       const credit = kitRun ? { game, earned: shop.earned(judged.state), reach: shop.reach(judged.state) } : null;
       const cleared = played.cleared?.(judged.state) ?? null;
       if (!(await repo.runs.finish({ id: run.id, userId, score: judged.score, ticks: judged.ticks, log: judged.log, cleared, day, now, ...(credit ? { credit } : {}) }))) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');

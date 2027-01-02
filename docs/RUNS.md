@@ -104,6 +104,6 @@ A game can have rungs to climb (ADR-0063): its rules name how many (`rungs`), `s
 
 A game can play by one different rule each day (`daily: true` in its rules): `start(seed, { rung, day })` is told the campus day and sets the rule up from it, so there is nothing to schedule and nothing to store.
 
-- **The day is the one the run was dealt on.** `RunDeal.day` names it, and the server works it out again from `began_at` when it judges the run, so a run over midnight is scored by the rule it was played under.
+- **The day is the one the run was dealt on.** `RunDeal.day` names it, and the server works it out again from `began_at` when it judges the run, so a run over midnight is scored by the rule it was played under and stays on that day's board and in that month's ladder.
 - `RunHome.day` lets the lobby say the rule before a run. A visitor's practice uses the day on their own phone.
 - **The seed is never shared.** Every run is dealt its own: with one seed for a whole day, one player's log would score the same for anybody who sent it.

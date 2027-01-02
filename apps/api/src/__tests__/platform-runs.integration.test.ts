@@ -286,7 +286,8 @@ describe('solo runs', () => {
     const { log, state } = sandwich.botRun(late.seed, late.rung, 2, special);
     world.clock.now += 50_000;
     expect((await send(ana, late.id, log, 'sandwich')).body.score).toBe(sandwich.count(state.sides[0]));
-    expect((await home(ana, 'sandwich')).body.day).toBe('2026-11-05');
+    expect((await prisma.soloRun.findUniqueOrThrow({ where: { id: late.id } })).day, 'and stays on that day').toBe('2026-11-04');
+    expect((await home(ana, 'sandwich')).body).toMatchObject({ day: '2026-11-05', today: null, top: [] });
     world.clock.now = Date.parse('2026-12-01T17:00:00Z');
     expect(await at()).toBe(0);
     expect((await home(ana, 'sandwich')).body.best, 'the best stays').toBeGreaterThanOrEqual(first.score);
