@@ -119,6 +119,11 @@ final class ArcadeFloor: ObservableObject {
 
     private func readNote() async {
         guard let player, let page else { return }
+        #if DEBUG
+        // A note given on the launch line stands in for the server's, so every kind can be photographed on the stage
+        // (Rehearsal.swift). Nothing was decided, so nothing is told of it being followed.
+        if let given = Rehearsal.note { return (note, decision) = (given.card, nil) }
+        #endif
         let shown = Shown(quad: page.quad != nil, slot: page.top != nil)
         guard let answer: Note.Answer = try? await API.shared.send("POST", "/api/v1/next", body: shown), player == self.player else { return }
         (note, decision) = (answer.card, answer.decisionId)

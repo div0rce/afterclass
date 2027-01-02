@@ -519,8 +519,9 @@ export const FLOWS = [
     },
   },
   {
-    // Each "what next" card a player can get (ADR-0021). Which one is the server's choice, and a fresh
-    // database has nothing painted over and nothing on sale, so the flow answers for it.
+    // Each "what next" note a player can get (ADR-0021), said by their character on the stage (ADR-0066).
+    // Which one is the server's choice, and a fresh database has nothing painted over and nothing on sale,
+    // so the flow answers for it.
     path: '/arcade',
     as: 'active',
     async walk({ page, settle, shoot }) {
@@ -534,10 +535,18 @@ export const FLOWS = [
         ['Quad Pulse', { kind: 'territory', cells: 14, pulse: { regions: [place(104, 56, 8, 3), place(32, 192, 4, 2), place(224, 8, 1, 1)], more: 1 } }],
         ['the Afterclass+ offer', { kind: 'plus_offer' }],
         ['the store offer', { kind: 'store_offer' }],
+        ['a next step in another game', { kind: 'play_game', game: 'bus', name: 'Last Bus', line: "You haven't caught today's bus.", sub: 'The whole campus gets the same one.', key: "Play today's", href: '/bus?run=today' }],
       ]) {
         card = next;
         await page.reload();
-        if (card) await page.locator('.ac-whatnext').waitFor({ timeout: 10000 });
+        if (card) {
+          // The bubble on the stage, or the band over the games on the side of the check that still has one.
+          // One that shows: Quad Pulse's places stand twice in the page, and a phone hides the first of them.
+          const said = page.locator('.os-say:visible, .ac-whatnext:visible').first().waitFor({ timeout: 10000 });
+          // A commit from before a game's next step was a note says nothing for it, and has nobody on a stage.
+          if (card.kind === 'play_game' && (await page.locator('.os-host').count()) === 0) await said.catch(() => {});
+          else await said;
+        }
         await settle(page);
         await shoot(name);
       }

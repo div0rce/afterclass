@@ -19,9 +19,11 @@
 //
 // The arcade is held to more than fitting (docs/FRONTEND.md §3, the arcade row): the week's game, the
 // line under it and both rows of covers in one laptop view, its key above the tab bar on a phone, art
-// that the card never covers, and a shelf with no row left short. Those are checked at the end, as a
-// visitor, as a player, as a player with each other "what next" card over the games (Quad Pulse is the
-// widest one), and with another game on top than Quad (AFTERCLASS_GAMES_FILE, scripts/e2e-games-file.mjs).
+// that the card never covers, a shelf with no row left short, and somebody on the stage always: the
+// player's own character, or a visitor's stand-in (ADR-0066). Those are checked at the end, as a visitor,
+// as a player with nothing to be told, as a player with each note the character can say from the stage
+// (Quad Pulse adds its list of places), as a returning player whose account is still being read, and with
+// another game on top than Quad (AFTERCLASS_GAMES_FILE, scripts/e2e-games-file.mjs).
 //
 // It needs the same LOCAL, non-production stack as scripts/e2e-platform.mjs:
 //
@@ -97,14 +99,16 @@ export const ARCADE_SIZES = [
 ];
 
 /**
- * What the server answers for the "what next" card, where a pass is about one card: the most a player can
- * have lost, an offer, and Quad Pulse with three places, the most it lists, so the widest card there is.
- * A scratch database has nothing painted over and nothing on sale, so the suite answers for it. The card
- * a new player gets is left to the server (`play`).
+ * What the server answers for the player's note, where a pass is about one note: nothing to say, the most
+ * a player can have lost, an offer, a next step in another game with the longest line a game has, and Quad
+ * Pulse with three places, the most it lists. A scratch database has nothing painted over and nothing on
+ * sale, so the suite answers for it. The note a new player gets is left to the server (`play`).
  */
 const NOTES = {
+  none: null,
   lost: { kind: 'territory', cells: 12480 },
   offer: { kind: 'plus_offer' },
+  game: { kind: 'play_game', game: 'squirrels', name: 'Squirrels', line: 'Today: Hot hands. Every third tap in a row pays extra.', sub: 'Ranks start over on Jan 31.', key: 'Play Squirrels', href: '/squirrels' },
   pulse: {
     kind: 'territory',
     cells: 14,
@@ -121,10 +125,11 @@ const NOTES = {
 
 /**
  * Runs in the page: what the arcade promises and does not keep, as sentences. Empty when it keeps them
- * all. `note` names the "what next" card asked for, which must then be there; `top` is the game that has
- * to be on the stage.
+ * all. `note` names the note asked for, which the character on the stage must then say (`none`: they have
+ * nothing to say and idle); `top` is the game that has to be on the stage; `figure` is who has to stand on
+ * it, the player's own character (`you`) or a visitor's stand-in (`nobody`).
  */
-function arcadeProblems({ note = null, top = 'QUAD' } = {}) {
+function arcadeProblems({ note = null, top = 'QUAD', figure = 'nobody' } = {}) {
   const box = (el) => (el ? el.getBoundingClientRect() : null);
   const one = (q, root = document) => root.querySelector(q);
   const all = (q, root = document) => [...root.querySelectorAll(q)];
@@ -147,9 +152,8 @@ function arcadeProblems({ note = null, top = 'QUAD' } = {}) {
     if (hero.dataset.art !== 'mural' && art.bottom > card.top + 1) problems.push(`the game's card covers its art by ${Math.round(art.bottom - card.top)}px`);
     if (hero.dataset.art !== 'mural' && art.height < 40) problems.push(`the game's art is only ${Math.round(art.height)}px tall`);
     if (!key) problems.push("the game's card has no key and no countdown");
-    // (Below a laptop's width the Quad Pulse card, three places tall, stands above the game: it is the
-    // first screen's business then, and the game's key follows it.)
-    else if (key.bottom > floor && (wide || !one('.ac-whatnext--pulse'))) problems.push(`the game's key ends ${Math.round(key.bottom - floor)}px below the first screen`);
+    // Whatever the character says: it is said on the stage, and Quad Pulse's places stand under the game on a phone.
+    else if (key.bottom > floor) problems.push(`the game's key ends ${Math.round(key.bottom - floor)}px below the first screen`);
     if (one('.ac-hero-name', hero).getClientRects().length > 0 && card.right > box(hero).right + 1) problems.push("the game's card is wider than its stage");
   }
 
@@ -174,23 +178,85 @@ function arcadeProblems({ note = null, top = 'QUAD' } = {}) {
     else if (cross(parts[0], parts[1]) || cross(parts[1], parts[2]) || cross(parts[0], parts[2])) problems.push("the daily band's crowd, name and key run into each other");
   }
 
-  // The "what next" card, whichever one the server chose: everything in it stays inside it (but the
-  // character's drawing, whose empty margin the band's edge cuts off), and the player's character, what
-  // they say and the key stand side by side in a band no taller than two lines.
-  const next = one('.ac-whatnext');
-  const places = one('.ac-whatnext--pulse');
-  if (note && !next) problems.push('the "what next" card never arrived');
-  if (note === 'pulse' && !places) problems.push('the Quad Pulse card never arrived');
-  if (next && !next.matches('.ac-whatnext--slot')) {
+  // Somebody is on the stage, always: the player's own character, or a visitor's grey stand-in. They stand
+  // on the game's card, inside the stage, and never on its scene or on the line in the corner of Quad's mural.
+  const host = hero ? one('.os-host', hero) : null;
+  const you = host ? box(one('.os-you', host)) : null;
+  const war = hero ? box(one('.pixel-war-note', hero)) : null;
+  const scene = hero && hero.dataset.art !== 'mural' ? box(one('.ac-hero-art', hero)) : null;
+  if (hero) {
+    const stage = box(hero);
+    const card = box(one('.ac-hero-card', hero));
+    if (!you || !one('.os-you .os-whole path', host)) problems.push('nobody stands on the stage');
+    else {
+      if (host.dataset.figure !== figure) problems.push(figure === 'you' ? "a stand-in is on the stage and not the player's own character" : "a player's character is on the stage for a visitor");
+      if (you.left < stage.left - 1 || you.right > stage.right + 1 || you.top < stage.top - 1) problems.push('the character stands partly off the stage');
+      if (Math.abs(you.bottom - card.top) > 6) problems.push(`the character's feet are ${Math.round(Math.abs(you.bottom - card.top))}px off the top of the game's card`);
+      if (cross(you, war)) problems.push("the character stands on the line in the corner of Quad's mural");
+      if (cross(you, scene)) problems.push("the character stands on the game's scene");
+    }
+
+    // What they say, whichever note the server chose: a bubble beside them, inside the stage and over the
+    // card, its words and its key side by side on two lines at most. An offer says who it is for on a strip
+    // from one edge of the stage to the other. Quad Pulse's line has no key: each place is one.
+    const aside = one('.os-note', host ?? hero);
+    const bubble = aside ? one('.os-say', aside) : null;
+    const say = box(bubble);
+    if (note && note !== 'none' && !say) problems.push('the character never said the note');
+    if ((figure === 'nobody' || note === 'none') && say) problems.push(figure === 'nobody' ? "a visitor's stand-in says something" : 'the character says something with nothing to say');
+    if (say && you) {
+      const [text, go, fine] = ['.os-text', '.os-go', '.os-fine'].map((q) => box(one(q, aside)));
+      if (!text || text.width < 8 || one('.os-text', aside).textContent.trim() === '') problems.push("the character's bubble has no words");
+      if (cross(you, say)) problems.push('what the character says covers them');
+      if (say.left < stage.left - 1 || say.right > stage.right + 1 || say.top < stage.top - 1) problems.push('what the character says reaches past the stage');
+      if (say.bottom > card.top + 1) problems.push(`what the character says hangs ${Math.round(say.bottom - card.top)}px over the game's card`);
+      const out = Math.max(0, ...all('*', bubble).map(box).filter((b) => b.width > 1 && b.height > 1).map((b) => Math.max(b.right - say.right, say.left - b.left)));
+      if (out > 1) problems.push(`part of what the character says reaches ${Math.round(out)}px past its bubble`);
+      // The words as they are set, line by line: a game's key stands in a corner of the words' own box.
+      const lines = (el) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const set = [];
+        for (let words = walker.nextNode(); words; words = walker.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(words);
+          set.push(...range.getClientRects());
+        }
+        return set.filter((r) => r.width > 1 && r.height > 1);
+      };
+      if (text && go && lines(one('.os-text', aside)).some((line) => cross(line, go))) problems.push("the bubble's words and its key run into each other");
+      if (note === 'pulse' ? go : !go) problems.push(note === 'pulse' ? "the Quad Pulse line has a key of its own: its places are the keys" : 'the bubble has no key');
+      // A note of ours is three words. A game's line is a sentence of its own, under the game's name.
+      if (say.height > (note === 'game' ? 130 : 70)) problems.push(`the bubble is ${Math.round(say.height)}px tall: ${note === 'game' ? "a game's line should take four lines at most, under its name" : 'its line should take two lines at most'}`);
+      if (cross(say, war)) problems.push("what the character says covers the line in the corner of Quad's mural");
+      if (cross(say, scene)) problems.push("what the character says covers the game's scene");
+      if (note === 'offer' && !fine) problems.push('the offer does not say who it is for');
+      if (fine) {
+        if (Math.abs(fine.left - stage.left) > 1 || Math.abs(fine.right - stage.right) > 1) problems.push("the line under an offer stops short of the stage's edges");
+        if (Math.abs(fine.bottom - card.top) > 1) problems.push(`the line under an offer ends ${Math.round(Math.abs(fine.bottom - card.top))}px off the game's card`);
+        if (cross(say, fine)) problems.push("the offer's bubble and the line under it run into each other");
+        if (cross(fine, scene)) problems.push("the line under an offer covers the game's scene");
+      }
+    }
+    // With somebody on the stage to say it, no band of the character's own stands over the games.
+    if (one('.ac-whatnext-band')) problems.push('the "what next" band stands over the games though a character is on the stage');
+  }
+
+  // Quad Pulse's places stand off the stage, once: in a row across the page on a laptop, under the game
+  // below that width. Every place is a link, and nothing in the row reaches past it.
+  const lists = all('.ac-whatnext--pulse').filter(shown);
+  const places = lists[0] ?? null;
+  if (note === 'pulse') {
+    if (lists.length !== 1) problems.push(`Quad Pulse's places are on the page ${lists.length} times: it should be once`);
+    else {
+      if (places.dataset.where !== (wide ? 'page' : 'lead')) problems.push(wide ? "Quad Pulse's places stand in the stage's column on a laptop" : "Quad Pulse's places stand over the game below a laptop's width");
+      if (all('a', places).length < 3) problems.push(`Quad Pulse lists ${all('a', places).length} places to go to: it was sent three`);
+      if (!wide && hero && box(places).top < box(hero).bottom - 1) problems.push("Quad Pulse's places start above the foot of the game");
+    }
+  } else if (lists.length > 0) problems.push("a list of Quad Pulse's places is on the page and none was sent");
+  for (const next of all('.ac-whatnext:not(.ac-whatnext--slot)').filter(shown)) {
     const edge = box(next);
-    const out = Math.max(0, ...all('*:not(.ac-whatnext-face, .ac-whatnext-face *)', next).map(box).filter((b) => b.width > 1 && b.height > 1).map((b) => Math.max(b.right - edge.right, edge.left - b.left)));
+    const out = Math.max(0, ...all('*', next).map(box).filter((b) => b.width > 1 && b.height > 1).map((b) => Math.max(b.right - edge.right, edge.left - b.left)));
     if (out > 1) problems.push(`part of the "what next" card reaches ${Math.round(out)}px past its edge`);
-    const band = one('.ac-whatnext-band', next) ?? next;
-    const [you, say, key] = ['.ac-whatnext-you', '.ac-whatnext-say', '.ac-whatnext-go'].map((q) => box(one(q, band)));
-    if (!you || !say || !one('.ac-whatnext-face path', band)) problems.push('nobody says the "what next" card: it has no character or no words');
-    else if (cross(you, say) || cross(say, key) || cross(you, key)) problems.push('the "what next" card\'s character, words and key run into each other');
-    if (!key && !places) problems.push('the "what next" card has no key');
-    if (note === 'play' && box(band).height > 90) problems.push(`the "what next" card is ${Math.round(box(band).height)}px tall: its line should take two lines at most`);
   }
 
   // The shelf: full rows of covers that are all one size, and neither tiny nor huge.
@@ -222,14 +288,14 @@ function arcadeProblems({ note = null, top = 'QUAD' } = {}) {
   }
 
   // A phone: the words on top take one line, the stage is no taller than its scene, and on a phone of
-  // today's height the whole of today's game is on the first screen too, under Quad's own line as well.
-  // (A card with more to say than that, an offer or a list of places, comes first.)
+  // today's height the whole of today's game is on the first screen too, whatever the character says.
+  // (Only Quad Pulse's list of places, which stands under the game, comes first.)
   if (window.innerWidth <= 620) {
     const motto = one('.ac-motto');
     if (box(motto).height > parseFloat(window.getComputedStyle(motto).lineHeight) * 1.5) problems.push('the line on top takes two lines');
     const art = one('.ac-hero:not([data-art="mural"]) .ac-hero-art');
     if (art && box(art).height > box(art).width / 2 + 40) problems.push(`the stage is ${Math.round(box(art).height - box(art).width / 2)}px taller than its scene: empty bands`);
-    if (band && window.innerHeight >= 800 && (!next || note === 'play') && box(band).bottom > floor) problems.push(`today's game ends ${Math.round(box(band).bottom - floor)}px below the first screen`);
+    if (band && window.innerHeight >= 800 && !places && box(band).bottom > floor) problems.push(`today's game ends ${Math.round(box(band).bottom - floor)}px below the first screen`);
   }
 
   // Quad's mural can be any height, so the column it stands in is never shorter than the shelf beside it.
@@ -717,19 +783,22 @@ try {
   if (!ONLY || ONLY.includes('/') || ONLY.includes('/arcade')) {
     const keepsPromises = async (who, context, url, { note = null, top = 'QUAD' } = {}) => {
       const page = await context.newPage();
-      const card = NOTES[note];
-      if (card) await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ decisionId: 'e2e-layout', card }) }));
+      const figure = context === guest ? 'nobody' : 'you';
+      if (note && note in NOTES) await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ decisionId: 'e2e-layout', card: NOTES[note] }) }));
       for (const [width, height] of ARCADE_SIZES) {
         await page.setViewportSize({ width, height });
         await open(page, `${WEB}${url}`);
-        // The slot's line and (signed in) the "what next" card come from the API after the page does.
+        // The slot's line comes from the API after the page does; so do (signed in) the player's own
+        // character and what they say.
         await page.locator('.ar-slot .ac-slot').waitFor({ timeout: 5000 }).catch(() => {});
-        if (note) await page.locator('.ac-whatnext').waitFor({ timeout: 5000 }).catch(() => {});
-        // The card opens its own room and its character looks over the edge: measured once that is done.
+        await page.locator(`.os-host[data-figure="${figure}"] .os-whole`).first().waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
+        if (note && note !== 'none') await page.locator('.os-say').waitFor({ timeout: 5000 }).catch(() => {});
+        if (note === 'pulse') await page.locator('.ac-whatnext--pulse >> visible=true').first().waitFor({ timeout: 5000 }).catch(() => {});
+        // The bubble opens its own room and the character comes up from behind the card: measured once that is done.
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
         await sleep(300);
-        // With the card, the page is also read the way every page is: nothing spilled, cut off or overlapping.
-        const problems = [...(note ? await auditLayout(page) : []), ...(await page.evaluate(arcadeProblems, { note, top }))];
+        // With a note, the page is also read the way every page is: nothing spilled, cut off or overlapping.
+        const problems = [...(note ? await auditLayout(page) : []), ...(await page.evaluate(arcadeProblems, { note, top, figure }))];
         walked += 1;
         check(`the arcade keeps its promises: ${url} (${who}) @${width}x${height}`, problems.length === 0, problems.join('\n       '));
         if (SHOTS && problems.length > 0) await page.screenshot({ path: `${SHOTS}/arcade-${slug(who)}-${width}x${height}.png`, fullPage: true });
@@ -737,16 +806,48 @@ try {
       await page.close();
     };
     await keepsPromises('signed out', guest, '/');
+    await keepsPromises('signed in, with nothing to be told', player, '/arcade', { note: 'none' });
     await keepsPromises('signed in, with no pixel today', player, '/arcade', { note: 'play' });
     await keepsPromises('signed in, with pixels painted over', player, '/arcade', { note: 'lost' });
     await keepsPromises('signed in, with an offer', player, '/arcade', { note: 'offer' });
-    await keepsPromises('signed in, with the Quad Pulse card', player, '/arcade', { note: 'pulse' });
+    await keepsPromises("signed in, with a next step in another game", player, '/arcade', { note: 'game' });
+    await keepsPromises('signed in, with the Quad Pulse places', player, '/arcade', { note: 'pulse' });
     // Any other game stands a drawn scene above its card instead of Quad's mural behind it.
     const seen = await withGames({ quad: { enabled: false }, bracket: { enabled: true } }, async () => {
       await keepsPromises('signed out, another game on top', guest, '/', { top: 'THE BRACKET' });
+      await keepsPromises('signed in, another game on top and nothing to be told', player, '/arcade', { note: 'none', top: 'THE BRACKET' });
       await keepsPromises('signed in, another game on top and an offer', player, '/arcade', { note: 'offer', top: 'THE BRACKET' });
+      await keepsPromises('signed in, another game on top and a next step in a third', player, '/arcade', { note: 'game', top: 'THE BRACKET' });
     });
     check('the arcade was walked with another game on top', seen || !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to the file the API and the web app read, a copy of scripts/e2e-games.json');
+
+    // A returning player's account is read after the page is drawn. Their place on the stage is kept, empty,
+    // until it is: they are never shown a stranger first, and nothing moves when they take it. (The game's
+    // card grows by its live line when that arrives, so the stage is measured once it has.)
+    for (const [width, height] of [ARCADE_SIZES[1], ARCADE_SIZES[4]]) {
+      const page = await player.newPage();
+      await page.setViewportSize({ width, height });
+      let answer = () => {};
+      const held = new Promise((resolve) => { answer = resolve; });
+      await page.route('**/api/v1/account', async (route) => { await held; await route.continue().catch(() => {}); });
+      await page.route('**/api/v1/next', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ decisionId: 'e2e-layout', card: null }) }));
+      const live = page.waitForResponse((res) => res.url().includes('/api/v1/games/live'), { timeout: 10000 }).catch(() => null);
+      await page.goto(`${WEB}/arcade`);
+      await page.locator('.ac-hero .os-you').waitFor({ state: 'attached', timeout: 10000 }).catch(() => {});
+      await live;
+      await page.evaluate(() => new Promise((done) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(() => setTimeout(done, 150)))));
+      const boxes = () => page.evaluate(() => ['.ac-hero', '.ac-hero-card', '.os-you'].map((q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height].map(Math.round).join(',') : 'missing'; }).join(' | '));
+      const waiting = await page.evaluate(() => ({ figure: document.querySelector('.os-host')?.dataset.figure ?? null, drawn: document.querySelectorAll('.os-you .os-whole').length }));
+      const before = await boxes();
+      check(`a returning player's place on the stage is kept, with nobody in it yet @${width}x${height}`, waiting.figure === 'wait' && waiting.drawn === 0, `figure ${waiting.figure}, ${waiting.drawn} drawn`);
+      answer();
+      const came = await page.locator('.os-host[data-figure="you"] .os-whole path').first().waitFor({ state: 'attached', timeout: 10000 }).then(() => true, () => false);
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+      const after = await boxes();
+      check(`their own character takes it, and nothing on the stage moves @${width}x${height}`, came && before === after && !before.includes('missing'), `before ${before}\n       after  ${after}`);
+      walked += 1;
+      await page.close();
+    }
   }
 
   // ---- The how-to behind the streak card's "?" key: every card of it fits --------------------------------

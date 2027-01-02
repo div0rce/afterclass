@@ -1,22 +1,25 @@
 'use client';
 
-// apps/web — the homepage "what next" card (ADR-0021). The server decides (POST /api/v1/next) and the
-// page shows its one card: play Quad, what changed on your territory, or a labelled sponsor line.
-// NO_ACTION shows nothing at all: no card, no placeholder, no prompt. Following the card tells the
+// apps/web — the homepage "what next" note (ADR-0021). The server decides (POST /api/v1/next) and the
+// page shows its one note: play Quad, what changed on your territory, or a labelled sponsor line.
+// NO_ACTION says nothing at all: no note, no placeholder, no prompt. Following the note tells the
 // server once (POST /api/v1/next/:id/acted), so the decision gets its outcome. For a player in Quad
-// Pulse's arm (ADR-0022) the territory card lists where it changed, each with a link that opens the
+// Pulse's arm (ADR-0022) the territory note lists where it changed, each with a link that opens the
 // canvas on that region. An offer (ADR-0023) is Afterclass+ or the store: a plain line and a link to its
-// page, which shows the price and asks for 18+ itself. No price, count or deadline on the card.
+// page, which shows the price and asks for 18+ itself. No price, count or deadline on the note.
 //
-// It is drawn as one band, the daily game's neighbor: the player's own character says the line, with a
-// small picture of it in the bubble, and the whole band is the key. A sponsor's line is the exception:
-// it keeps its labelled ticket, so it never reads as the player's own words.
+// With a game on the arcade's stage the player's own character says it from there (stage-host.tsx,
+// ADR-0066), and only what cannot be said from a stage is drawn here: a sponsor's line on its labelled
+// ticket, so it never reads as the player's own words, and Quad Pulse's places. With no game on a stage
+// the whole note is one band, the daily game's neighbor: the character's face, the line in a bubble,
+// and the whole band is the key. on-stage.ts says which it is.
 import './next-card.css';
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import type { platform } from '@quad/core';
 import { api } from './api';
 import { Face, type Over } from './character';
 import { gameCover } from './game-cover';
+import { placesOf, stand, type Said, type Stand } from './on-stage';
 import { Sprite } from './pixels';
 import { usePlayer } from './player';
 import { ROOMS } from './rooms';
@@ -78,7 +81,7 @@ const RIVALS = ['#2450a4', '#ffd635', '#00a368', '#51e9f4', '#811e9f', '#ffa800'
 const TAKEN = [2, 1, 5, 4, 8, 0, 7, 3, 6];
 
 /** Nine squares of yours, `n` of them somebody else's color now: the true number while it is under nine. */
-function Patch({ n, label }: { readonly n: number; readonly label?: string }): ReactElement {
+export function Patch({ n, label }: { readonly n: number; readonly label?: string }): ReactElement {
   const taken = TAKEN.slice(0, Math.min(n, TAKEN.length - 1));
   return (
     <svg className="ac-whatnext-patch" viewBox="0 0 3 3" shapeRendering="crispEdges" focusable="false" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
@@ -91,7 +94,7 @@ function Patch({ n, label }: { readonly n: number; readonly label?: string }): R
 }
 
 /** Today's pixel: the empty square it belongs in, and the pixel that is still not there. */
-function Missing(): ReactElement {
+export function Missing(): ReactElement {
   return (
     <span className="ac-whatnext-hole" role="img" aria-label="An empty square on Quad.">
       <span className="ac-whatnext-pixel" />
@@ -102,6 +105,87 @@ function Missing(): ReactElement {
 /** Faces laid over the player's own: asking for a pixel, and robbed of some. */
 export const ASKING: Over = { eyes: 9, brows: 6, mouth: 3 };
 export const ROBBED: Over = { brows: 7, mouth: 10 };
+
+/** What a note says, in parts: one wording for the band and for the stage. */
+export interface Note {
+  /** The face laid over the character's own while they say it. */
+  readonly over?: Over;
+  /** A small picture of it, in the bubble. */
+  readonly picture: ReactNode;
+  readonly words: ReactNode;
+  /** The key's word and where it goes. Quad Pulse has neither: each of its places is a link of its own. */
+  readonly go?: string;
+  readonly href?: string;
+  /** An offer's small line: who it is for. */
+  readonly fine?: string;
+  /** An offer's room color, or a game's own. */
+  readonly color?: string;
+  /** A next step in a game: the band is in that game's color, and the line has its name over it. */
+  readonly game?: boolean;
+  readonly pulse: platform.PulseCard | null;
+}
+
+/** The note for a decision the server made. Null: one about Quad, with no Quad to send the player to. */
+export function noteOf(card: Said, { quadUrl, quadOnTop = false }: { readonly quadUrl: string | null; /** Quad is the game on the stage, so the line need not name it. */ readonly quadOnTop?: boolean }): Note | null {
+  if (card.kind === 'plus_offer' || card.kind === 'store_offer') {
+    const { label, color, icon, href } = card.kind === 'plus_offer' ? ROOMS.plus : { ...ROOMS.store, label: 'The store' };
+    return {
+      picture: <Sprite name={icon} size={27} />,
+      words: (
+        <>
+          <strong>{label}</strong> is open.
+        </>
+      ),
+      go: 'See it',
+      href,
+      fine: 'For 18 or older. Everything free stays free.',
+      color,
+      pulse: null,
+    };
+  }
+  if (card.kind === 'play_game') {
+    const cover = gameCover(card.game, card.name);
+    // The daily game has a room and no cover.
+    const room = card.game === 'daily' ? ROOMS.daily : ROOMS.games;
+    return {
+      picture: cover ? (
+        <span className="ac-whatnext-cover" aria-hidden="true">
+          {cover.art}
+        </span>
+      ) : (
+        <Sprite name={room.icon} size={27} />
+      ),
+      words: (
+        <>
+          <span className="ac-whatnext-name">{card.name}</span> {card.line}
+        </>
+      ),
+      go: 'Play',
+      href: card.href,
+      color: cover?.color ?? room.color,
+      game: true,
+      pulse: null,
+    };
+  }
+  if (!quadUrl) return null;
+  if (card.kind === 'play_quad') {
+    return { over: ASKING, picture: <Missing />, words: quadOnTop ? 'No pixel today?' : 'No Quad today?', go: 'Place', href: quadUrl, pulse: null };
+  }
+  if (card.kind !== 'territory') return null;
+  const pulse = placesOf(card);
+  return {
+    over: ROBBED,
+    picture: <Patch n={card.cells} label="Your Quad pixels, painted over." />,
+    words: (
+      <>
+        We lost <strong>{card.cells === 1 ? 'a pixel' : plural(card.cells, 'pixel')}.</strong>
+      </>
+    ),
+    // With places to go to, each place is a link of its own and the line is only a line.
+    ...(pulse ? {} : { go: 'Fix it', href: quadUrl }),
+    pulse,
+  };
+}
 
 /**
  * The band: the player's character at the near end, what they say, and the key. With `href` the band is
@@ -145,7 +229,7 @@ function Band({
 }
 
 /** Quad Pulse: each region where your cells changed, why it is listed, and a link straight to it. */
-function PulseList({ pulse, quadUrl, now }: { readonly pulse: platform.PulseCard; readonly quadUrl: string; readonly now: number }): ReactElement {
+export function PulseList({ pulse, quadUrl, now }: { readonly pulse: platform.PulseCard; readonly quadUrl: string; readonly now: number }): ReactElement {
   return (
     <div className="ac-whatnext-places">
       <ol className="ac-pulse" aria-label="Where it changed">
@@ -174,6 +258,14 @@ function PulseList({ pulse, quadUrl, now }: { readonly pulse: platform.PulseCard
   );
 }
 
+/** Any link inside counts as following the note, the sponsor's included. */
+function follows(onAct: (() => void) | undefined) {
+  const acted = (e: { type: string; button: number; target: EventTarget | null }): void => {
+    if (onAct && followsLink(e)) onAct();
+  };
+  return { onClickCapture: acted, onAuxClickCapture: acted } as const;
+}
+
 /** The card for a decision the server already made. Null (NO_ACTION, or no Quad link to send to) renders nothing. */
 export function NextCardView({
   card,
@@ -196,11 +288,7 @@ export function NextCardView({
   readonly onAct?: () => void;
 }): ReactElement | null {
   if (!card) return null;
-  // Any link inside the card counts as following it, the sponsor's included.
-  const acted = (e: { type: string; button: number; target: EventTarget | null }): void => {
-    if (onAct && followsLink(e)) onAct();
-  };
-  const shell = { 'data-arriving': arriving || undefined, onClickCapture: acted, onAuxClickCapture: acted } as const;
+  const shell = { 'data-arriving': arriving || undefined, ...follows(onAct) } as const;
   if (card.kind === 'sponsor_offer') {
     return (
       // Which sponsor it is changes from visit to visit, so the look check leaves it out.
@@ -209,59 +297,57 @@ export function NextCardView({
       </div>
     );
   }
-  if (card.kind === 'plus_offer' || card.kind === 'store_offer') {
-    const { label, color, icon, href } = card.kind === 'plus_offer' ? ROOMS.plus : { ...ROOMS.store, label: 'The store' };
-    return (
-      <aside className="ac-whatnext ac-whatnext--offer" style={{ '--note': color } as CSSProperties} aria-label="What next" {...shell}>
-        <div className="ac-whatnext-in">
-          <Band look={look} href={href} go="See it" picture={<Sprite name={icon} size={27} />}>
-            <strong>{label}</strong> is open.
-          </Band>
-          <p className="ac-whatnext-note">For 18 or older. Everything free stays free.</p>
-        </div>
-      </aside>
-    );
-  }
-  if (card.kind === 'play_game') {
-    const cover = gameCover(card.game, card.name);
-    // The daily game has a room and no cover.
-    const room = card.game === 'daily' ? ROOMS.daily : ROOMS.games;
-    return (
-      <aside className="ac-whatnext ac-whatnext--game" style={{ '--note': cover?.color ?? room.color } as CSSProperties} aria-label="What next" {...shell}>
-        <div className="ac-whatnext-in">
-          <Band look={look} href={card.href} go="Play" picture={cover ? <span className="ac-whatnext-cover" aria-hidden="true">{cover.art}</span> : <Sprite name={room.icon} size={27} />}>
-            <span className="ac-whatnext-name">{card.name}</span> {card.line}
-          </Band>
-        </div>
-      </aside>
-    );
-  }
-  if (!quadUrl) return null;
-  if (card.kind === 'play_quad') {
-    return (
-      <aside className="ac-whatnext" aria-label="What next" {...shell}>
-        <div className="ac-whatnext-in">
-          <Band look={look} over={ASKING} href={quadUrl} go="Place" picture={<Missing />}>
-            {quadOnTop ? 'No pixel today?' : 'No Quad today?'}
-          </Band>
-        </div>
-      </aside>
-    );
-  }
-  if (card.kind !== 'territory') return null;
-  const pulse = card.pulse && card.pulse.regions.length > 0 ? card.pulse : null;
+  const note = noteOf(card, { quadUrl, quadOnTop });
+  if (!note) return null;
+  const { over, picture, words, go, href, fine, color, game, pulse } = note;
   return (
-    <aside className={pulse ? 'ac-whatnext ac-whatnext--pulse' : 'ac-whatnext'} aria-label="What next" {...shell}>
+    <aside
+      className={fine ? 'ac-whatnext ac-whatnext--offer' : game ? 'ac-whatnext ac-whatnext--game' : pulse ? 'ac-whatnext ac-whatnext--pulse' : 'ac-whatnext'}
+      {...(color ? { style: { '--note': color } as CSSProperties } : {})}
+      aria-label="What next"
+      {...shell}
+    >
       <div className="ac-whatnext-in">
-        {/* With places to go to, each place is a link of its own and the line is only a line. */}
-        <Band look={look} over={ROBBED} picture={<Patch n={card.cells} label="Your Quad pixels, painted over." />} {...(pulse ? {} : { href: quadUrl, go: 'Fix it' })}>
-          We lost <strong>{card.cells === 1 ? 'a pixel' : plural(card.cells, 'pixel')}.</strong>
+        <Band look={look} picture={picture} {...(over ? { over } : {})} {...(href ? { href } : {})} {...(go ? { go } : {})}>
+          {words}
         </Band>
-        {pulse ? <PulseList pulse={pulse} quadUrl={quadUrl} now={now} /> : null}
+        {fine ? <p className="ac-whatnext-note">{fine}</p> : null}
+        {pulse && quadUrl ? <PulseList pulse={pulse} quadUrl={quadUrl} now={now} /> : null}
       </div>
     </aside>
   );
 }
+
+/**
+ * Quad Pulse's places with nobody saying the line over them: the character says it from the stage, and
+ * the places stand by it. `where` is which of its two spots this one is: in the stage's column, under the
+ * game (`lead`), or in a row of its own across a laptop's page (`page`). arcade.css shows one of them.
+ */
+export function PlacesBand({
+  pulse,
+  quadUrl,
+  now,
+  where,
+  arriving = false,
+  onAct,
+}: {
+  readonly pulse: platform.PulseCard;
+  readonly quadUrl: string;
+  readonly now: number;
+  readonly where: 'lead' | 'page';
+  readonly arriving?: boolean;
+  readonly onAct?: () => void;
+}): ReactElement {
+  return (
+    <div className="ac-whatnext ac-whatnext--pulse ac-whatnext--list" data-where={where} data-arriving={arriving || undefined} {...follows(onAct)}>
+      <div className="ac-whatnext-in">
+        <PulseList pulse={pulse} quadUrl={quadUrl} now={now} />
+      </div>
+    </div>
+  );
+}
+
+// ---- Asking the server, once, for the whole page ---------------------------------------------------------
 
 /** A card the server chose, and the player it chose it for. */
 interface Got {
@@ -274,12 +360,49 @@ interface Got {
 /** The last card, kept while the app is open: the page comes back with it standing instead of opening again. */
 let kept: Got | null = null;
 
+/** This visit's note and where it is shown, for every piece of the page that draws a part of it. */
+export interface Next {
+  readonly stand: Stand;
+  /** The server's note as it came, a sponsor's line included. */
+  readonly card: platform.NextCard | null;
+  /** The player's own character, once they are known. */
+  readonly look: string | null;
+  readonly quadUrl: string | null;
+  readonly quadOnTop: boolean;
+  /** When the note was answered: what "3 minutes ago" is counted from. */
+  readonly now: number;
+  /** It came after the page did. */
+  readonly arriving: boolean;
+  /** The player followed it. */
+  readonly act: () => void;
+}
+
+const NextContext = createContext<Next>({ stand: { figure: null, says: null, off: null }, card: null, look: null, quadUrl: null, quadOnTop: false, now: 0, arriving: false, act: () => undefined });
+
+export function useNext(): Next {
+  return useContext(NextContext);
+}
+
 /**
- * Asks the server for this visit's card once a player is signed in; shows nothing while it loads the
- * first time, when signed out, or for NO_ACTION. The answer belongs to the player it was asked for:
- * signing out, or in as someone else, drops it.
+ * Asks the server for this visit's note once a player is signed in, and hands it to the stage and to what
+ * stands off it. Nothing is said while it loads the first time, when signed out, or for NO_ACTION. The
+ * answer belongs to the player it was asked for: signing out, or in as someone else, drops it.
  */
-export function NextCard({ quadUrl, quadOnTop = false, slotShown = false }: { readonly quadUrl: string | null; readonly quadOnTop?: boolean; readonly slotShown?: boolean }): ReactElement | null {
+export function NextProvider({
+  quadUrl,
+  quadOnTop = false,
+  stage = false,
+  hint = false,
+  children,
+}: {
+  readonly quadUrl: string | null;
+  readonly quadOnTop?: boolean;
+  /** A game is on the stage, with the game slot's line under it. */
+  readonly stage?: boolean;
+  /** The request came with a session (on-stage.ts). */
+  readonly hint?: boolean;
+  readonly children: ReactNode;
+}): ReactElement {
   const player = usePlayer().player;
   const who = player ? `${player.university.slug}:${player.card.handle}` : null;
   const asked = useRef<Asked | null>(null);
@@ -293,7 +416,8 @@ export function NextCard({ quadUrl, quadOnTop = false, slotShown = false }: { re
     }
     let active = true;
     asked.current = askFor(asked.current, who, () =>
-      api<platform.NextResponse>('POST', '/api/v1/next', { quad: quadUrl !== null, slot: slotShown, games: true }).then((res) => (res.ok ? res.data : null)),
+      // The game slot's line stands under the stage, so the note never repeats it. `games`: this page can say a next step in a game.
+      api<platform.NextResponse>('POST', '/api/v1/next', { quad: quadUrl !== null, slot: stage, games: true }).then((res) => (res.ok ? res.data : null)),
     );
     void asked.current.answer.then((res) => {
       if (!active || !res) return;
@@ -304,8 +428,44 @@ export function NextCard({ quadUrl, quadOnTop = false, slotShown = false }: { re
     return () => {
       active = false;
     };
-  }, [who, quadUrl, slotShown]);
-  if (!player || !got || got.who !== who) return null;
-  const { decisionId, card } = got.res;
-  return <NextCardView card={card} quadUrl={quadUrl} quadOnTop={quadOnTop} look={player.card.look} now={got.at} arriving={got.arriving} onAct={() => reportActed(decisionId)} />;
+  }, [who, quadUrl, stage]);
+  const mine = player && got && got.who === who ? got : null;
+  const look = player?.card.look ?? null;
+  const next = useMemo((): Next => {
+    const card = mine?.res.card ?? null;
+    const decisionId = mine?.res.decisionId;
+    return {
+      stand: stand({ stage, who: player ? 'in' : player === null ? 'out' : 'loading', hint, card, quad: quadUrl !== null }),
+      card,
+      look,
+      quadUrl,
+      quadOnTop,
+      now: mine?.at ?? 0,
+      arriving: mine?.arriving ?? false,
+      act: () => (decisionId ? reportActed(decisionId) : undefined),
+    };
+  }, [mine, player, look, stage, hint, quadUrl, quadOnTop]);
+  return <NextContext.Provider value={next}>{children}</NextContext.Provider>;
+}
+
+/**
+ * What stands off the stage, over the games: a sponsor's ticket, the whole band where there is no stage,
+ * or Quad Pulse's places in their row across a laptop's page.
+ */
+export function NextCard(): ReactElement | null {
+  const { stand, card, look, quadUrl, quadOnTop, now, arriving, act } = useNext();
+  if (!look) return null;
+  if (stand.off === 'places') {
+    const pulse = placesOf(card);
+    return pulse && quadUrl ? <PlacesBand pulse={pulse} quadUrl={quadUrl} now={now} where="page" arriving={arriving} onAct={act} /> : null;
+  }
+  if (stand.off !== 'ticket' && stand.off !== 'band') return null;
+  return <NextCardView card={card} quadUrl={quadUrl} quadOnTop={quadOnTop} look={look} now={now} arriving={arriving} onAct={act} />;
+}
+
+/** Quad Pulse's places in the stage's own column, under the game: where a phone and a tablet show them. */
+export function StagePlaces(): ReactElement | null {
+  const { stand, card, quadUrl, now, arriving, act } = useNext();
+  const pulse = stand.off === 'places' ? placesOf(card) : null;
+  return pulse && quadUrl ? <PlacesBand pulse={pulse} quadUrl={quadUrl} now={now} where="lead" arriving={arriving} onAct={act} /> : null;
 }

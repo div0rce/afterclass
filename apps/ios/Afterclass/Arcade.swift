@@ -1,6 +1,7 @@
-// The arcade, in Swift: this week's game on a stage that runs up behind the clock and the island, today's
-// Daily, and every game of the season on one shelf. What is shown, in what order and in which words is the
-// server's (GET /api/v1/arcade), the same answer the site's /arcade is drawn from (docs/IOS.md §1j).
+// The arcade, in Swift: this week's game on a stage that runs up behind the clock and the island, with
+// somebody standing on it always, today's Daily, and every game of the season on one shelf. What is shown,
+// in what order and in which words is the server's (GET /api/v1/arcade), the same answer the site's /arcade
+// is drawn from (docs/IOS.md §1j).
 import SwiftUI
 
 struct ArcadeFront: View {
@@ -14,14 +15,46 @@ struct ArcadeFront: View {
     @State private var seen: Set<String> = []
     @State private var playing: String?
     @State private var played: (last: String?, at: Date) = (nil, .distantPast)
+    /// How much of the stage's foot what the character says takes (`StageHost` measures it).
+    @State private var said: CGFloat = 0
 
     private static let top = "top"
+
+    #if DEBUG
+    /// Who stands on the stage, and on which game's.
+    private struct Stood: Equatable {
+        let stand: StageStand
+        let cover: String?
+    }
+    #endif
 
     private var account: Account? {
         if case .player(let account) = session.who { return account }
         return nil
     }
     private var handle: String? { account?.card?.handle }
+
+    /// Who stands on the stage and what they say there (`StageStand`, the site's rule). The page on its way has a
+    /// stage too, so they are there before the games are. Somebody who has played on this phone is likely the one
+    /// coming in: their place is kept, and no stranger is shown in it meanwhile.
+    private var stand: StageStand {
+        let who: StageStand.Who = switch session.who {
+        case .player: .player
+        case .nobody: .visitor
+        case .unknown: .loading
+        }
+        let page = floor.page
+        return StageStand(stage: page.map { $0.top != nil } ?? (floor.refusal == nil), who: who, hint: session.finished, card: floor.note, quad: page?.quad != nil)
+    }
+
+    /// How tall the stage stands and where its art does, for what is said on it (`StageFit`). Quad's board runs
+    /// on behind it; any other game's picture stands on it, under the bar's keys.
+    private func room(_ stand: StageStand, art: CGFloat, clock: CGFloat, width: CGFloat) -> StageFit {
+        let said = stand.says == nil ? 0 : Double(said)
+        let top = Double(clock) + 56
+        guard let cover = floor.page?.top?.cover, cover != "quad" else { return StageFit(.board, tall: Double(art), top: top, said: said) }
+        return StageFit(.picture, tall: Double(art), top: top, art: Double(OnStage.stands(cover, art: art, width: width)), said: said)
+    }
 
     var body: some View {
         GeometryReader { glass in
@@ -30,7 +63,7 @@ struct ArcadeFront: View {
             let art = max(252, ((glass.size.height + clock + glass.safeAreaInsets.bottom) * 0.4).rounded())
             ScrollViewReader { reader in
                 ScrollView {
-                    sheet(art: art, clock: clock).id(Self.top)
+                    sheet(art: art, clock: clock, width: glass.size.width).id(Self.top)
                 }
                 .scrollIndicators(.hidden)
                 .ignoresSafeArea(edges: .top)
@@ -64,6 +97,10 @@ struct ArcadeFront: View {
         .onChange(of: phase) { _, now in
             if now == .active { Task { await floor.woke(handle) } }
         }
+        #if DEBUG
+        // The camera holds each picture of the stage to who the app says stands on it (Rehearsal.swift).
+        .onChange(of: Stood(stand: stand, cover: floor.page?.top?.cover), initial: true) { _, now in Rehearsal.stood(now.stand, on: now.cover) }
+        #endif
         .fullScreenCover(item: $deals.open) { deal in DealCover(deal: deal, handle: handle ?? "", deals: deals) }
         // A deal is one player's: the next one on this phone finds none open.
         .onChange(of: handle) { deals.clear() }
@@ -73,10 +110,12 @@ struct ArcadeFront: View {
 
     /// Everything that scrolls, with the keys at its top. The pull on it is its own: iOS's wheel would turn
     /// over the art.
-    private func sheet(art: CGFloat, clock: CGFloat) -> some View {
-        VStack(spacing: 0) {
+    private func sheet(art: CGFloat, clock: CGFloat, width: CGFloat) -> some View {
+        let stood = stand
+        let fit = room(stood, art: art, clock: clock, width: width)
+        return VStack(spacing: 0) {
             if let page = floor.page {
-                season(page, art: art, clock: clock)
+                season(page, stood, art: art, fit: fit, clock: clock)
             } else if let refusal = floor.refusal {
                 Bare(icon: "pad", title: refusal.message, key: "Again") { Task { await floor.load(handle) } }
                     .padding(.horizontal, 24)
@@ -87,6 +126,20 @@ struct ArcadeFront: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.bottom, 32)
+        // Over the sheet and not in the stage, so the one who stands there is the same one while the games are
+        // on their way and once they are here. Cut off at the panel's edge: they come up from behind it.
+        .overlay(alignment: .top) {
+            if stood.figure != nil {
+                StageHost(stand: stood, look: account?.card?.look, quadOnTop: floor.page?.top?.cover == "quad", under: floor.page?.top.map { $0.cover != "quad" } ?? false) {
+                    heard(stood)
+                } room: { takes in
+                    // The stage makes room for what is said, and gives it back.
+                    withAnimation(still ? nil : .snappy) { said = takes }
+                }
+                .frame(height: CGFloat(fit.height), alignment: .bottom)
+                .clipped()
+            }
+        }
         .overlay(alignment: .topTrailing) { BarEnd().padding(.top, clock + 2).padding(.trailing, 16) }
         .overlay(alignment: .topLeading) {
             if floor.pulled { Blocks().padding(.top, clock + 9).padding(.leading, 16) }
@@ -99,15 +152,14 @@ struct ArcadeFront: View {
     }
 
     @ViewBuilder
-    private func season(_ page: Arcade, art: CGFloat, clock: CGFloat) -> some View {
-        let note = noted(page)
+    private func season(_ page: Arcade, _ stand: StageStand, art: CGFloat, fit: StageFit, clock: CGFloat) -> some View {
         if let game = page.top {
-            // On Quad's own stage the character stands right there; anywhere else they have a band of their own.
-            let onStage: Note? = game.cover == "quad" ? note.flatMap { $0.kind == .play || $0.kind == .territory ? $0 : nil } : nil
-            OnStage(game: game, height: art, clock: clock, playing: playing == game.key, war: floor.war, note: onStage, look: account?.card?.look) { follow(page.quad) }
+            // Whatever game it is, the character says their note from its stage (`StageHost`, over the sheet).
+            // Only the places to go to stand off it, each a key of its own, and a sponsor's line.
+            OnStage(game: game, art: art, fit: fit, clock: clock, playing: playing == game.key, war: floor.war)
                 .onGeometryChange(for: Bool.self, of: Glimpsed.enough) { mark(game.key, $0) }
-            Panel(game: game, live: floor.live, skew: floor.skew, places: onStage, now: floor.now, play: go) { follow($0.address(on: page.quad ?? "")) }
-            if onStage == nil { band(note, page) }
+            Panel(game: game, live: floor.live, skew: floor.skew, places: stand.off == .places ? stand.says : nil, now: floor.now, play: go) { follow($0.address(on: page.quad ?? "")) }
+            if stand.off == .ticket, let note = floor.note { band(note, page) }
             Group {
                 if let line = floor.slot {
                     SlotTicket(line: line, deals: deals, visit: visit)
@@ -121,7 +173,8 @@ struct ArcadeFront: View {
             .id("slot")
         } else {
             Color.clear.frame(height: clock + 56)
-            band(note, page)
+            // No game is on a stage to say it from: the note is a band of its own.
+            if stand.off != nil, let note = floor.note { band(note, page) }
         }
         if page.daily { DailyBand(today: floor.today) { go("/daily") }.padding(.top, 26) }
         Text("New game every week.")
@@ -147,21 +200,19 @@ struct ArcadeFront: View {
         Asked { go("/schools") }.padding(.top, 40).id("foot")
     }
 
+    /// A note off the stage (`StageStand.off`): a sponsor's ticket, or the whole band where there is no stage.
     @ViewBuilder
-    private func band(_ note: Note?, _ page: Arcade) -> some View {
-        if let note {
-            if note.kind == .sponsor {
-                // Someone else's words are never the character's: a sponsor keeps its labeled ticket.
-                SlotTicket(line: SlotLine(kind: .sponsor, id: note.id ?? "", text: note.text ?? "", href: note.href ?? "", sponsor: note.sponsor), deals: deals) { floor.acted(); visit($0) }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 22)
-            } else {
-                NoteBand(note: note, look: account?.card?.look, now: floor.now) {
-                    follow(note.kind == .plus ? "/plus" : note.kind == .store ? "/store" : note.kind == .game ? note.href : page.quad)
-                } jump: {
-                    follow($0.address(on: page.quad ?? ""))
-                }
-                .padding(.top, page.top == nil ? 0 : 26)
+    private func band(_ note: Note, _ page: Arcade) -> some View {
+        if note.kind == .sponsor {
+            // Someone else's words are never the character's: a sponsor keeps its labeled ticket.
+            SlotTicket(line: SlotLine(kind: .sponsor, id: note.id ?? "", text: note.text ?? "", href: note.href ?? "", sponsor: note.sponsor), deals: deals) { floor.acted(); visit($0) }
+                .padding(.horizontal, 16)
+                .padding(.top, 22)
+        } else {
+            NoteBand(note: note, look: account?.card?.look, now: floor.now) {
+                follow(Self.place(of: note, quad: page.quad))
+            } jump: {
+                follow($0.address(on: page.quad ?? ""))
             }
         }
     }
@@ -184,12 +235,6 @@ struct ArcadeFront: View {
         .accessibilityLabel("This season's games")
     }
 
-    /// A note the page can act on: with no Quad to open there is nothing to place or fix.
-    private func noted(_ page: Arcade) -> Note? {
-        guard let note = floor.note, account != nil else { return nil }
-        return page.quad == nil && (note.kind == .play || note.kind == .territory) ? nil : note
-    }
-
     // MARK: Going
 
     private func go(_ address: String) {
@@ -202,6 +247,23 @@ struct ArcadeFront: View {
         guard let address else { return }
         floor.acted()
         go(address)
+    }
+
+    /// What they said from the stage was pressed, the bubble or the character.
+    private func heard(_ stand: StageStand) {
+        guard let note = stand.says else { return }
+        follow(Self.place(of: note, quad: floor.page?.quad))
+    }
+
+    /// Where a note sends them: an offer to its own page, which names the price and asks for 18 or over itself,
+    /// a next step in a game to where the server says it is played, and anything else to Quad.
+    private static func place(of note: Note, quad: String?) -> String? {
+        switch note.kind {
+        case .plus: "/plus"
+        case .store: "/store"
+        case .game: note.href
+        default: quad
+        }
     }
 
     /// A slot's key. Ours open here; a sponsor's goes through our counter and on to their site, in Safari.
@@ -262,16 +324,25 @@ enum Glimpsed {
 // MARK: - The stage
 
 /// This week's art, from the top of the glass down to the panel. Pulled down it grows; scrolled up it hangs back.
+/// Somebody stands at its near end (`StageHost`): Quad's board runs on behind them and behind what they say. A
+/// scene or a cover moves over, so they are never stood on top of it, and stands on what they say, so it is
+/// never talked over either (`StageFit`).
 private struct OnStage: View {
     let game: Arcade.Cover
-    let height: CGFloat
+    /// The stage with nothing said on it, and as it stands now.
+    let art: CGFloat
+    let fit: StageFit
     let clock: CGFloat
     let playing: Bool
     let war: War
-    let note: Note?
-    let look: String?
-    let follow: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
+
+    private var height: CGFloat { CGFloat(fit.height) }
+
+    /// How tall a game's picture stands: a drawn scene, beside whoever is on the stage, or its cover propped up.
+    static func stands(_ cover: String, art: CGFloat, width: CGFloat) -> CGFloat {
+        Drawing.has("stage.\(cover)") ? max(0, width - StageHost.column) / 2 : art * 0.68 + 18
+    }
 
     var body: some View {
         GeometryReader { frame in
@@ -301,9 +372,6 @@ private struct OnStage: View {
                     .padding(.trailing, 16)
             }
         }
-        .overlay(alignment: .bottomLeading) {
-            if let note { Asker(note: note, look: look, follow: follow).padding(.leading, 14).padding(.trailing, 12) }
-        }
     }
 
     @ViewBuilder
@@ -312,11 +380,13 @@ private struct OnStage: View {
         if game.cover == "quad" {
             MuralStage(live: live, war: war)
         } else if Drawing.has("stage.\(game.cover)") {
-            // The whole scene stands on the panel, clear of the clock: its frame hangs below the stage by as
-            // much as there is over it.
+            // The whole scene stands on the panel, or on what is said, clear of the clock and beside whoever
+            // stands there: its frame hangs below its foot by as much as there is over it.
+            let foot = height - CGFloat(fit.lift)
             Drawing("stage.\(game.cover)", playing: playing)
-                .frame(height: max(height, 2 * height - size.width / 2))
+                .frame(height: max(foot, 2 * foot - Self.stands(game.cover, art: art, width: size.width)))
                 .frame(height: height, alignment: .top)
+                .padding(.leading, StageHost.column)
                 .background(color)
         } else {
             // A game with no scene yet: its cover, propped up whole.
@@ -327,8 +397,9 @@ private struct OnStage: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                     .background(RoundedRectangle(cornerRadius: 14).fill(Look.ink).offset(x: 8, y: 8))
                     .rotationEffect(.degrees(3))
-                    .frame(height: height * 0.68)
-                    .padding(.bottom, 18)
+                    .frame(height: art * 0.68)
+                    .padding(.bottom, 18 + CGFloat(fit.lift))
+                    .padding(.leading, StageHost.column)
             }
         }
     }

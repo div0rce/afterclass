@@ -1,5 +1,6 @@
 // Afterclass — a player's own next step in each game, for the look check (docs/FEED.md §7.15): its card in the
-// feed, its band on the arcade page, and the line under a finished round. Which game and which step are the
+// feed, what their character says of it on the arcade's stage (ADR-0066; a band where no game is on a stage), and
+// the line under a finished round. Which game and which step are the
 // server's choice, so the server's answers are given here, in the words core would have written for them.
 // That the real server offers every game, and only open ones, is walked by platform-turns.integration.test.ts.
 import { pathToFileURL } from 'node:url';
@@ -198,7 +199,7 @@ export const NEXT_GAME = [
       for (const { game } of offers) {
         card = { kind: 'play_game', ...offer(game) };
         await page.reload();
-        await page.locator('.ac-whatnext').waitFor({ timeout: 10000 });
+        await page.locator('.os-say:visible, .ac-whatnext:visible').first().waitFor({ timeout: 10000 });
         await settle(page);
         await shoot(`what next: ${game}`);
       }

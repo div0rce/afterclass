@@ -98,6 +98,21 @@ export function Nobody({ className }: { readonly className?: string }): ReactEle
 /** Nobody, the whole of them: the same grey person, sitting or standing, for a scene that lights its people (first-people.tsx). */
 export const nobodyWhole = (pose: character.Pose): character.Picture => greyed(character.figure(picksOf(character.STARTERS[1]!), 'big', pose), 4);
 
+let nobodyStanding: Drawn | null = null;
+/** Drawn once, the first time somebody asks for it. */
+function standingNobody(): Drawn {
+  if (!nobodyStanding) {
+    const of = nobodyWhole('stand');
+    nobodyStanding = { w: of.w, h: of.h, paths: character.paths(of) };
+  }
+  return nobodyStanding;
+}
+
+/** Nobody, standing: the whole grey person, where a visitor's own character will stand (stage-host.tsx). */
+export function NobodyWhole({ className }: { readonly className?: string }): ReactElement {
+  return <Picture of={standingNobody()} className={className} />;
+}
+
 /** What to put behind it, in the place of a player's own color. */
 export const NOBODY_TILE: string = NOBODY.tile;
 

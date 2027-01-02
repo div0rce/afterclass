@@ -1,59 +1,176 @@
 // What the player's own character says on the arcade. The server picks it (POST /api/v1/next) and the player
-// follows it or does not: on Quad's stage the character stands there and asks, anywhere else they have a band
-// of their own. Its pictures are the site's (apps/web/src/platform/next-card.tsx).
+// follows it or does not. With a game on the stage somebody stands there always, and says it from there
+// (`StageHost`, ADR-0066); with none, the note is a band of its own. Who stands and where a note is said is
+// `StageStand` (Rules/Lineup.swift), the site's own rule. Its pictures are the site's (apps/web/src/platform/next-card.tsx).
 import SwiftUI
 
-/// The character on the edge of the panel, over the board, with what they say in a bubble. All of it is one
-/// key, unless it lists places: then each place is a key of its own (`Places`).
-struct Asker: View {
-    let note: Note
+/// Somebody on the edge of the panel, over this week's art: the player's own character, or the grey stand-in
+/// of a visitor. With nothing to say they idle, and blink. What they say is in a bubble beside them, and the
+/// bubble is the key, as they are; a note that lists places has none, each place being a key of its own
+/// (`Places`). An offer says who it is for on a counter across the stage's foot, and they stand behind it.
+/// Over Quad's board the bubble is level with their head. A scene or a cover stands on what is said instead
+/// (`StageFit`), so there the bubble is at the stage's foot, and the stage is told how much of it that takes.
+struct StageHost: View {
+    let stand: StageStand
     let look: String?
+    /// Quad is the game on the stage, so the line need not name it.
+    let quadOnTop: Bool
+    /// A picture stands on the stage, over what is said.
+    let under: Bool
     let follow: () -> Void
+    /// How much of the stage's foot what is said takes, and none when nothing is.
+    let room: (CGFloat) -> Void
     @Environment(\.accessibilityReduceMotion) private var still
-    /// They come up from behind the panel, then speak.
-    @State private var up = false
-    @State private var speaks = false
+    /// Down behind the panel: their place was kept while nobody knew who is playing.
+    @State private var down: Bool
+    @State private var speaks: Bool
+    /// The bubble is held down: they have their own face back.
+    @State private var held = false
+    /// Their eyes are shut, for a blink.
+    @State private var shut = false
+
+    /// The figure, three points to a cell of its drawing.
+    static let size = CGSize(width: 120, height: 162)
+    /// Where they stand from the stage's near edge, and the column a scene beside them leaves them.
+    static let edge: CGFloat = 14
+    static let column = edge + size.width
+
+    /// Their mouth, from the soles up: where a bubble's tail points.
+    static let mouth: CGFloat = 82
+
+    init(stand: StageStand, look: String?, quadOnTop: Bool, under: Bool, follow: @escaping () -> Void, room: @escaping (CGFloat) -> Void) {
+        self.stand = stand
+        self.look = look
+        self.quadOnTop = quadOnTop
+        self.under = under
+        self.follow = follow
+        self.room = room
+        // Whoever is here when the page comes up stands there, and has said what they say. Only who comes
+        // after it comes up from behind the panel, and only what is said after it is said out loud.
+        _down = State(initialValue: stand.figure == .wait)
+        _speaks = State(initialValue: stand.says != nil)
+    }
+
+    /// Nothing to say, and their own face on: they blink now and then.
+    private var idle: Bool { stand.figure == .you && stand.says == nil && !still }
 
     var body: some View {
-        Group {
-            if note.go == nil {
-                standing(false).accessibilityElement(children: .combine)
-            } else {
-                Button(action: follow) { Text(note.said(quadOnTop: true).whole) }
-                    .buttonStyle(Pressed { standing($0) })
-                    .accessibilityLabel("\(note.said(quadOnTop: true).whole) \(note.go ?? "")")
-            }
-        }
-        .onAppear {
-            guard !up else { return }
-            withAnimation(still ? nil : .spring(duration: 0.5, bounce: 0.25)) { up = true }
-            withAnimation(still ? nil : .spring(duration: 0.32, bounce: 0.4).delay(0.36)) { speaks = true }
-        }
-    }
-
-    private func standing(_ down: Bool) -> some View {
-        HStack(alignment: .bottom, spacing: 11) {
-            // Pressed, they have their own face back.
-            Sticker(look: look, over: down ? [:] : note.face)
-                .frame(width: 120, height: 162)
-                .offset(y: up ? 0 : 170)
-            Bubble(tail: note.go == nil ? .leading : .bottomLeading) {
-                ViewThatFits(in: .horizontal) {
-                    words(down).fixedSize(horizontal: true, vertical: false)
-                    words(down)
+        ZStack(alignment: .bottomLeading) {
+            you
+            if let note = stand.says {
+                VStack(alignment: .leading, spacing: 0) {
+                    said(note)
+                        .padding(.leading, Self.column + 11)
+                        .padding(.trailing, 12)
+                        .padding(.bottom, foot(note))
+                    if note.isOffer { counter(note).opacity(speaks ? 1 : 0) }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room($0) }
             }
-            .scaleEffect(speaks ? (down ? 0.97 : 1) : 0.01, anchor: .bottomLeading)
-            .padding(.bottom, note.go == nil ? 74 : 56)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .bottomLeading)
+        .onChange(of: stand.says == nil) { _, quiet in
+            if quiet { room(0) }
+        }
+        .onChange(of: stand.figure) { _, now in
+            if now == .wait || now == nil {
+                down = true
+            } else if down {
+                withAnimation(still ? nil : .spring(duration: 0.5, bounce: 0.25)) { down = false }
+            }
+        }
+        .onChange(of: stand.says) { before, now in
+            held = false
+            if now == nil {
+                speaks = false
+            } else if before == nil {
+                // They are up before they speak.
+                withAnimation(still ? nil : .spring(duration: 0.32, bounce: 0.4).delay(down ? 0.36 : 0)) { speaks = true }
+            }
+        }
+        .task(id: idle) {
+            shut = false
+            // The site's: every 4.6 seconds, shut for a blink at the end of each turn.
+            guard idle, await nap(5.72) else { return }
+            while true {
+                shut = true
+                let blinked = await nap(0.14)
+                shut = false
+                guard blinked, await nap(4.46) else { return }
+            }
+        }
     }
 
-    private func words(_ down: Bool) -> some View {
+    /// Whoever stands here. A character with something to go to is a key too, and never a second one for VoiceOver.
+    private var you: some View {
+        let note = stand.says
+        // What they say is on their face, until it is pressed. Idle, their eyes shut for a blink.
+        var face: [Field: Int] = [:]
+        if let note {
+            if !held { face = note.face }
+        } else if shut {
+            face = [.eyes: 6]
+        }
+        return Group {
+            if stand.figure == .you {
+                Sticker(image: Cast.image(Cast.person(look, face), .big, key: Cast.key(look, face)))
+            } else if stand.figure == .nobody {
+                // The grey person first run draws before somebody has a name (First.json).
+                Sticker(image: Cast.image(named: "stage nobody") {
+                    Firsts.rules.book.nobody.first { $0.name == "stand" }?.picture ?? Picture(w: 0, h: 0, cells: [])
+                })
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .offset(y: down ? Self.size.height + 8 : 0)
+        .padding(.leading, Self.edge)
+        .contentShape(Rectangle())
+        .onTapGesture { if note?.go != nil { follow() } }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func said(_ note: Note) -> some View {
+        let line = note.said(quadOnTop: quadOnTop)
+        if note.go == nil {
+            bubble(note, line, false).accessibilityElement(children: .combine)
+        } else {
+            Button(action: follow) { Text(line.whole) }
+                .buttonStyle(Pressed(held: $held) { bubble(note, line, $0) })
+                .accessibilityLabel("\(line.whole) \(note.go ?? "")")
+        }
+    }
+
+    /// From the bubble down to the stage's foot, or to an offer's counter. Over Quad's board a bubble with a key
+    /// is level with their head. Under a picture it is as low as it goes, so the picture keeps its room. One
+    /// with no key is a line or two, and stands with its middle at their mouth.
+    private func foot(_ note: Note) -> CGFloat {
+        if note.isOffer { return 20 }
+        if note.go == nil { return 52 }
+        return under ? 16 : 56
+    }
+
+    /// How far up its near side a bubble with a key has its tail, so the tail's point is at their mouth.
+    private func rise(_ note: Note) -> CGFloat {
+        // An offer's bubble stands on its counter, which has their mouth nearer the bubble's foot.
+        note.isOffer ? 20 : Self.mouth - 6 - foot(note)
+    }
+
+    private func bubble(_ note: Note, _ line: Note.Said, _ pressed: Bool) -> some View {
+        Bubble(tail: note.go == nil ? .leading : .bottomLeading, rise: rise(note)) {
+            ViewThatFits(in: .horizontal) {
+                words(note, line, pressed).fixedSize(horizontal: true, vertical: false)
+                words(note, line, pressed)
+            }
+        }
+        .scaleEffect(speaks ? (pressed ? 0.97 : 1) : 0.01, anchor: .bottomLeading)
+    }
+
+    private func words(_ note: Note, _ line: Note.Said, _ pressed: Bool) -> some View {
         Grid(verticalSpacing: 10) {
             HStack(spacing: 10) {
-                NotePicture(note: note, down: down)
-                NoteLine(said: note.said(quadOnTop: true))
+                NotePicture(note: note, down: pressed)
+                NoteLine(said: line)
             }
             if let go = note.go {
                 Text(go)
@@ -66,6 +183,22 @@ struct Asker: View {
             }
         }
     }
+
+    /// Who an offer is for (ADR-0023), on a counter in its room's color that runs the width of the stage.
+    private func counter(_ note: Note) -> some View {
+        Text(Note.grown)
+            .font(Look.text(.footnote, .semibold))
+            .foregroundStyle(Look.ink)
+            .multilineTextAlignment(.center)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity)
+            .background(Color(hex: Art.room(note.kind == .plus ? "plus" : "store").color))
+            .overlay(alignment: .top) { Look.ink.frame(height: 3) }
+    }
+
+    private func nap(_ seconds: Double) async -> Bool { (try? await Task.sleep(for: .seconds(seconds))) != nil }
 }
 
 /// The band: the character at its near end, what they say, and one key at the far end. Quad's own red, squared
@@ -185,8 +318,14 @@ struct Places: View {
 
 /// Draws a key from whether it is down, so more than its shade can answer the finger.
 private struct Pressed<Drawn: View>: ButtonStyle {
+    /// Told when it goes down and comes up, for what is drawn beside it.
+    var held: Binding<Bool>?
     @ViewBuilder let drawn: (Bool) -> Drawn
-    func makeBody(configuration: Configuration) -> some View { drawn(configuration.isPressed).contentShape(Rectangle()) }
+    func makeBody(configuration: Configuration) -> some View {
+        drawn(configuration.isPressed)
+            .contentShape(Rectangle())
+            .onChange(of: configuration.isPressed) { _, now in held?.wrappedValue = now }
+    }
 }
 
 /// A white plank on a hard shadow.
@@ -201,10 +340,10 @@ private struct Plank: ButtonStyle {
     }
 }
 
-/// A whole character cut out like a sticker, so they read over a board as busy as they are.
+/// Somebody whole, cut out like a sticker, so they read over a board as busy as they are.
 private struct Sticker: View {
-    let look: String?
-    let over: [Field: Int]
+    /// Forty cells by 54, one point to a cell.
+    let image: UIImage
     /// One cell of the drawing at this size.
     private static let edge: CGFloat = 3
     private static let around: [CGSize] = [-edge, 0, edge].flatMap { (x: CGFloat) -> [CGSize] in
@@ -212,7 +351,7 @@ private struct Sticker: View {
     }
 
     var body: some View {
-        let picture = Image(uiImage: Cast.image(Cast.person(look, over), .big, key: Cast.key(look, over))).interpolation(.none).resizable()
+        let picture = Image(uiImage: image).interpolation(.none).resizable()
         ZStack {
             ForEach(Self.around.indices, id: \.self) { n in picture.renderingMode(.template).foregroundStyle(.white).offset(Self.around[n]) }
             picture
@@ -223,8 +362,9 @@ private struct Sticker: View {
 
 /// What somebody says: white, edged in ink, on a hard shadow, its tail toward their mouth.
 private struct Bubble<Words: View>: View {
-    /// Which height of the near side the tail is at: its middle, or near its foot.
+    /// Which height of the near side the tail is at: its middle, or `rise` up from its foot.
     let tail: Alignment
+    var rise: CGFloat = 20
     @ViewBuilder let words: Words
 
     var body: some View {
@@ -240,8 +380,8 @@ private struct Bubble<Words: View>: View {
                 shape.fill(.white)
                 shape.strokeBorder(Look.ink, lineWidth: 3)
             }
-            .overlay(alignment: tail) { Tail().fill(Look.ink).frame(width: 13, height: 20).offset(x: -10, y: foot ? -33 : 0) }
-            .overlay(alignment: tail) { Tail().fill(.white).frame(width: 12, height: 11).offset(x: -5, y: foot ? -38 : 0) }
+            .overlay(alignment: tail) { Tail().fill(Look.ink).frame(width: 13, height: 20).offset(x: -10, y: foot ? -rise : 0) }
+            .overlay(alignment: tail) { Tail().fill(.white).frame(width: 12, height: 11).offset(x: -5, y: foot ? -rise - 5 : 0) }
     }
 
     private struct Tail: Shape {
@@ -277,10 +417,15 @@ private struct NotePicture: View {
         switch note.kind {
         case .play: Hole(filled: down)
         case .game:
-            Drawing("cover.\(note.game ?? "")")
-                .frame(width: 44, height: 44)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Look.ink, lineWidth: 2))
+            if let game = note.game, Drawing.has("cover.\(game)") {
+                Drawing("cover.\(game)")
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Look.ink, lineWidth: 2))
+            } else {
+                // The daily game has a room and no cover.
+                Pixels(Art.room(note.game == "daily" ? "daily" : "games").icon, size: 27)
+            }
         case .territory: Patch(lost: note.cells ?? 0)
         case .plus, .store: Pixels(Art.room(note.kind == .plus ? "plus" : "store").icon, size: 27)
         case .sponsor: EmptyView()

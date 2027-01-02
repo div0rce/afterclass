@@ -905,7 +905,7 @@ try {
     await context.close();
   }
 
-  // ---- The "what next" note: the player's own character, asking for today's pixel -----------------------
+  // ---- The "what next" note: the player's own character on the stage, asking for today's pixel ----------
   {
     const context = await browser.newContext({ storageState: await playerContext.storageState(), viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const phone = await context.newPage();
@@ -919,12 +919,16 @@ try {
       await route.continue();
     });
     await go(phone, `${WEB}/arcade`);
-    const note = phone.locator('.ac-whatnext');
+    const note = phone.locator('.ac-hero .os-note');
     await note.waitFor({ timeout: 8000 }).catch(() => {});
     check('Quad leads the arcade before launch', (await text(phone.locator('.ac-hero h2 .ac-sr'))) === 'QUAD' && (await text(phone.locator('.ac-hero-card'))).includes('Early access'), await text(phone.locator('.ac-hero-card')));
     check('a player with no pixel today is asked for one', (await text(note)).includes('No pixel today?'), await text(note));
-    const drawing = (at) => phone.locator(at).first().evaluate((svg) => svg.innerHTML);
-    check('by their own character, the one in the bar', (await drawing('.ac-whatnext-glad')) === (await drawing('.ac-bar .ac-me svg')));
+    // The bar shows their head and shoulders and the stage shows all of them: every color of the one is in the other.
+    const colors = (at) => phone.locator(at).first().evaluate((svg) => [...svg.querySelectorAll('path')].map((path) => path.getAttribute('fill'))).catch(() => []);
+    const [onStage, inBar] = [await colors('.ac-hero .os-you .os-glad'), await colors('.ac-bar .ac-me svg')];
+    const strange = inBar.filter((color) => !onStage.includes(color));
+    check('by their own character, the one in the bar', (await phone.locator('.ac-hero .os-host').getAttribute('data-figure').catch(() => null)) === 'you' && inBar.length > 0 && strange.length === 0, `${strange.length} of the bar's ${inBar.length} colors are not on the stage's ${onStage.length}`);
+    check('and no band of theirs stands over the games', (await phone.locator('.ac-whatnext-band').count()) === 0);
     await shots(phone, 'arcade-note');
     // Away and back, with the server slow to answer: the note is still there, and the games do not move.
     await phone.locator('.ac-tabs a[href="/feed"]').click();
@@ -942,7 +946,7 @@ try {
     // Its key goes to Quad, and the decision it came from is closed as followed.
     const followed = () => sql("SELECT count(*)::int AS n FROM decisions d JOIN \"User\" u ON u.id = d.user_id WHERE u.\"handleKey\" = lower($1) AND d.action = 'play_quad' AND d.outcome = 'acted'", [me]).then((r) => r[0].n);
     const none = await followed();
-    await phone.locator('.ac-whatnext-go').click();
+    await phone.locator('.ac-hero a.os-say').click();
     const onQuad = await phone.waitForURL((url) => url.origin === GAME, { timeout: 8000 }).then(() => true, () => false);
     check('its key opens Quad', onQuad, phone.url());
     check('and the server counts it as followed, once', (await until(followed, (n) => n > none)) === none + 1, `${none} then ${await followed()}`);
