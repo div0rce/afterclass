@@ -13,6 +13,8 @@ export const HOW_TOS = [
   { id: 'rps', version: 1, title: 'How RPS works', page: '/rps' },
   { id: 'squirrels', version: 1, title: 'How Squirrels works', page: '/squirrels' },
   { id: 'bus', version: 1, title: 'How Last Bus works', page: '/bus' },
+  // Eyes Down teaches itself in a played round (docs/EYES_DOWN.md §7), under the same mark.
+  { id: 'exam', version: 1, title: 'How to play', page: '/exam' },
   { id: 'blackout', version: 1, title: 'How Blackout works', page: '/blackout' },
   { id: 'hunt', version: 1, title: 'How the Hunt works', page: '/hunt' },
   { id: 'bracket', version: 1, title: 'How the bracket works', page: '/bracket' },

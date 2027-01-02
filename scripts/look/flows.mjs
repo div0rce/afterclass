@@ -11,7 +11,7 @@
 // the stack's own fresh database, for a state no player can walk to in a minute (scripts/look/valentine.mjs).
 //
 // A feature with such screens adds its flow here in the pull request that adds them.
-import { deal, drawHall, exam, holdClock } from '../e2e-exam.mjs';
+import { LESSON_MARK, beTaught, deal, drawHall, exam, holdClock } from '../e2e-exam.mjs';
 import { withGames } from '../e2e-games-file.mjs';
 import { HOW_TOS } from '../how-tos.mjs';
 import { paintedPhoto } from '../painted-photo.mjs';
@@ -137,6 +137,34 @@ const EXAM = [
       globalThis.document.querySelector('.ex-canvas').removeAttribute('data-look');
     });
     await page.clock.runFor(1000); // a word on its way up is gone
+    await page.clock.resume();
+    await settle(page);
+    await shoot(name);
+  },
+}));
+
+/** Eyes Down teaching itself: the first thing it says, the word after the first answer copied, and its last key. */
+const EXAM_TAUGHT = [['the first thing it teaches', 'peek'], ['letting go, taught', 'again'], ['the end of its first play', 'end']].map(([name, step]) => ({
+  path: '/exam',
+  as: 'out',
+  async walk({ page, settle, shoot }) {
+    const play = page.locator('.ex-doors').getByRole('button', { name: /^Play/ });
+    if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before the game had two ways in
+    await holdClock(page);
+    await page.addInitScript((mark) => globalThis.localStorage.removeItem(mark), LESSON_MARK);
+    await page.reload();
+    await play.waitFor({ timeout: 10000 });
+    await deal(page, play, { kit: {} });
+    if (!(await page.locator('.fp').count())) return; // and from before it taught itself
+    await drawHall(page, false);
+    if (!(await beTaught(page, step))) throw new Error(`Eyes Down's first play never got to ${step}`);
+    await drawHall(page, true);
+    await page.clock.fastForward(100);
+    await page.evaluate(() => {
+      globalThis.requestAnimationFrame = () => 0;
+      globalThis.document.querySelector('.ex-canvas').removeAttribute('data-look');
+    });
+    await page.clock.runFor(1000);
     await page.clock.resume();
     await settle(page);
     await shoot(name);
@@ -817,6 +845,7 @@ export const FLOWS = [
     },
   },
   ...EXAM,
+  ...EXAM_TAUGHT,
   // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
   {
     path: '/partners/deal',

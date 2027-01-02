@@ -5,6 +5,7 @@
 // the same run beside the page: it knows the seed, plays the game's own rules here in step with the page's
 // clock (which it moves by hand), and does on the page, by key or by thumb, what the rules' own player would
 // do. Whatever the page then says must be what the rules say.
+import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 
 const { exam, runs } = await import(new URL('../packages/core/dist/index.js', import.meta.url).href);
@@ -48,6 +49,35 @@ export async function deal(page, key, { counted = false, roll = 0.25, kit } = {}
   await page.locator('.ex-paper').waitFor();
   await page.evaluate(() => { Math.random = globalThis.realRandom; });
   return sitting(page, 1 + Math.floor(roll * (runs.SEED_MAX - 1)), kit);
+}
+
+/** The steps of the first play (apps/web/src/platform/exam-lesson.ts), in order. */
+export const TAUGHT = ['peek', 'go', 'again', 'seen', 'know'];
+export const LESSON_MARK = `ac.how.exam.${HOW_TOS.find((how) => how.id === 'exam').version}`;
+const answerTo = (ask) => exam.FACTS.find(([asked]) => asked === ask)[1];
+/**
+ * Do as the first play says until it says `until`, or to its end. Its clock stops when a move is due, so the page
+ * is run on for longer than any wait and the move comes then. Answers whether each step came in its turn.
+ */
+export async function beTaught(page, until = 'end') {
+  const says = (step) => page.locator(`.fp[data-step="${step}"]`).waitFor({ timeout: 10000 }).then(() => true, () => false);
+  const runOn = async (frames) => {
+    for (let i = 0; i < frames; i += 1) await page.clock.fastForward(FRAME_MS);
+  };
+  const box = await page.locator('[data-cheat="peek1"]').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (const step of [...TAUGHT, 'end']) {
+    if (!(await says(step))) return false;
+    if (step === until) return true;
+    if (step === 'peek' || step === 'again') await page.mouse.down();
+    else if (step === 'know') await page.getByRole('button', { name: answerTo(await page.locator('.ex-ask').textContent()), exact: true }).click();
+    else {
+      await runOn(150);
+      await page.mouse.up();
+    }
+    await runOn(2);
+  }
+  return false;
 }
 
 /** A run kept in step with the one on the page. */
@@ -191,8 +221,9 @@ const agrees = async (page, s) => {
 /** `t` is what the platform suite already has: its browser, its checks and a signed-in player's cookies. */
 export async function walkExam(t) {
   const { browser, WEB, TENANT, go, shots, check, text, sql, json, playerContext, sizes, errors } = t;
-  const open = async (storageState) => {
+  const open = async (storageState, { taught = true } = {}) => {
     const context = await browser.newContext({ viewport: sizes.phone, ...(storageState ? { storageState } : {}) });
+    if (taught) await howTosSeen(context);
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(`eyes down: ${e.message}`));
     await holdClock(page);
@@ -213,7 +244,40 @@ export async function walkExam(t) {
   const today = (page) => page.getByRole('button', { name: /^Today/ });
   const gpa = (page) => text(page.locator('.ex-gpa b'));
 
-  await Promise.all([visitor(), student()]);
+  await Promise.all([newcomer(), visitor(), student()]);
+
+  // ---- The first play: the game teaches itself, once, and leads into a real run ----
+  async function newcomer() {
+    const { context, page } = await open(undefined, { taught: false });
+    const asked = [];
+    page.on('request', (r) => r.url().includes('/api/v1/runs/') && asked.push(r.url()));
+    const line = () => text(page.locator('.fp'));
+    const marked = () => page.evaluate((key) => globalThis.localStorage.getItem(key), LESSON_MARK);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30000);
+    await play(page).click();
+    const began = await beTaught(page, 'peek');
+    for (let i = 0; i < 200; i += 1) await page.clock.fastForward(FRAME_MS);
+    check('the first Play opens a practice round that waits for the first move', began && (await line()).includes('Practice') && (await line()).includes('Hold Peek') && (await page.locator('.ex-quit').count()) === 0, await line());
+    await fits(page, 'the first thing it teaches');
+    await shots(page, 'exam-taught');
+    const through = await beTaught(page);
+    check('doing what each line says is enough to finish it', through && (await marked()) === null, await line());
+    await fits(page, 'the end of its first play');
+    await page.locator('.fp').getByRole('button', { name: 'Play' }).click();
+    await page.locator('.ex-quit').waitFor();
+    check('its last key starts a real quiz, and the server heard nothing of the practice', (await page.locator('.fp').count()) === 0 && (await text(page.locator('.ex-name'))).startsWith('Quiz') && (await marked()) === '1' && asked.length === 0, asked.join(' '));
+    await go(page, `${WEB}/exam`);
+    await play(page).click();
+    await page.locator('.ex-quit').waitFor();
+    check('it teaches once', (await page.locator('.fp').count()) === 0);
+    await go(page, `${WEB}/exam`);
+    const key = await cornerKey(page, 'How to play');
+    check('the "?" hangs clear in the corner of the hall', key.ok, JSON.stringify(key));
+    await page.getByRole('button', { name: 'How to play' }).click();
+    await page.locator('.fp').getByRole('button', { name: 'Skip' }).click();
+    check('the "?" plays it again, and Skip goes back to the lobby', await play(page).isVisible());
+    await context.close();
+  }
 
   // ---- Practice, by thumb, from Play to the GPA; caught in the next one; and a note thrown by thumb ----
   async function visitor() {

@@ -107,6 +107,13 @@
   line-height: 1;
 }
 
+/* The wall behind it is pale, and has a clock on it. */
+.ex-room > .ht-key--corner > span {
+  border-color: var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+
 /* ---- The lobby --------------------------------------------------------------------------------------- */
 
 .ex-lobby {
@@ -1055,6 +1062,11 @@ html:has(.ex[data-live]) {
   }
 }
 
+/* While the coach talks about the keys its note lies over the answers, which are put away until it gets to them. */
+.ex-stage:has(> .fp:not([data-step='know'])) .ex-choices {
+  visibility: hidden;
+}
+
 /* Room for both beside each other: the hall on the left, the desk on the right. */
 @media (min-width: 860px), (orientation: landscape) and (max-height: 500px) {
   .ex[data-live] .ex-stage {
@@ -1066,6 +1078,12 @@ html:has(.ex[data-live]) {
     align-content: center;
     border-top: 0;
     border-left: var(--ex-edge);
+  }
+
+  /* What it teaches is all on the desk, so the coach's line stays over that side. */
+  .ex[data-live] .fp {
+    box-sizing: border-box;
+    padding-left: calc(100% - max(40%, 300px));
   }
 }
 

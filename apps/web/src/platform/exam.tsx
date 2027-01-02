@@ -14,8 +14,11 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import Link from 'next/link';
 import { exam, runs } from '@quad/core';
 import { api, useApi } from './api';
+import { LESSON, PRACTICE } from './exam-lesson';
 import type { HallScene } from './exam-scene';
 import { feel, play } from './feed-juice';
+import { Practice } from './first-play';
+import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
 import { Solo } from './run-client';
@@ -89,7 +92,10 @@ interface View {
   readonly rush: boolean;
 }
 
-function look(solo: Solo<exam.State>): { readonly key: string; readonly view: View } {
+/** A first play is shown as the run it is a start of. */
+const taught = (state: exam.State) => ({ phase: 'playing', kind: 'plain', practice: true, done: null, problem: '', unsent: false, score: 0, state }) as const;
+
+function look(solo: Pick<Solo<exam.State>, keyof ReturnType<typeof taught>>): { readonly key: string; readonly view: View } {
   const s = solo.state;
   const view: View = {
     run: solo.phase, kind: solo.kind, practice: solo.practice, done: solo.done, problem: solo.problem, unsent: solo.unsent, score: solo.score, credits: s ? exam.creditsOf(s) : 0,
@@ -197,6 +203,10 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   const [v, setV] = useState<View | null>(null);
   const [drawn, setDrawn] = useState(true);
   const [quitting, setQuitting] = useState(false);
+  /** The practice round that teaches the game, while it is on. Its coach says when to draw again. */
+  const [lesson, setLesson] = useState<Practice<exam.State> | null>(null);
+  const [, redraw] = useState(0);
+  const first = useFirstPlay(LESSON, mode === 'practice' || mode === 'counted');
   /** What was bought since the page last heard from the server. */
   const [bought, setBought] = useState<runs.Gear | null>(null);
   const [buying, setBuying] = useState('');
@@ -223,6 +233,9 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   const friendRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const sceneRef = useRef<HallScene | null>(null);
   const soloRef = useRef<Solo<exam.State> | null>(null);
+  const lessonRef = useRef<Practice<exam.State> | null>(null);
+  /** The run a first play was opened on the way to. */
+  const asked = useRef<runs.RunKind | null>(null);
   const modeRef = useRef(mode);
   const reload = useRef(home.reload);
   /** The thumb that is down: where it is, where it landed, and how wide its stage is. */
@@ -236,7 +249,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
     reload.current = home.reload;
   });
 
-  const live = v !== null && v.run !== 'idle';
+  const live = lesson !== null || (v !== null && v.run !== 'idle');
   const gear = bought ?? home.data?.gear ?? null;
 
   useEffect(() => {
@@ -261,7 +274,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   }, [campus]);
 
   // ---- The hand ----
-  const act = useCallback((...nums: readonly number[]): boolean => soloRef.current?.act(nums) ?? false, []);
+  const act = useCallback((...nums: readonly number[]): boolean => (lessonRef.current ?? soloRef.current)?.act(nums) ?? false, []);
   const dive = useCallback(
     (cheat: exam.Cheat, side = 0): boolean => {
       target.current = { x: 400, y: 540 };
@@ -271,20 +284,37 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   );
   /** Eyes up. A note that was aimed anywhere goes there; one that was only picked up is put down again. */
   const up = useCallback((toss = true): void => {
-    const solo = soloRef.current;
-    const s = solo?.state;
+    const s = (lessonRef.current ?? soloRef.current)?.state;
     const moved = grip.current?.moved ?? target.current.y < 530;
     grip.current = null;
-    if (!solo || !s || s.act === 'none') return;
-    if (s.act === 'note' && toss && moved) solo.act([DO.toss, Math.round(target.current.x), Math.round(target.current.y)]);
-    else solo.act([DO.up]);
-  }, []);
+    if (!s || s.act === 'none') return;
+    if (s.act === 'note' && toss && moved) act(DO.toss, Math.round(target.current.x), Math.round(target.current.y));
+    else act(DO.up);
+  }, [act]);
   function go(kind: runs.RunKind): void {
     setQuitting(false);
     setTrouble('');
     grip.current = null;
     void soloRef.current?.play(kind, kind === 'kit' ? (gear?.kit ?? {}) : {});
   }
+  function teach(then: runs.RunKind | null): void {
+    asked.current = then;
+    grip.current = null;
+    const round = new Practice(PRACTICE, LESSON, () => redraw((n) => n + 1));
+    lessonRef.current = round;
+    setLesson(round);
+    setV(look(taught(round.state)).view);
+  }
+  /** The practice round is over or skipped: on to the run it was opened for, or back to the lobby. */
+  function taughtIt(then: runs.RunKind | null): void {
+    first.seen();
+    up(false);
+    lessonRef.current = null;
+    setLesson(null);
+    setV(null);
+    if (then) go(then);
+  }
+  const sit = (kind: runs.RunKind): void => (first.due ? teach(kind) : go(kind));
   async function buy(item: string): Promise<void> {
     setBuying(item);
     const { data, message } = await api<runs.GearResponse>('POST', '/api/v1/runs/exam/gear', { item });
@@ -300,7 +330,8 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
     let key = '';
     let was = '';
     const show = (): void => {
-      const now = look(solo);
+      const round = lessonRef.current;
+      const now = look(round ? taught(round.state) : solo);
       if (now.key === key) return;
       key = now.key;
       if (solo.phase === 'over' && was !== 'over') {
@@ -385,10 +416,10 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
       if (s.phase === 'face') {
         // The thumb leans from wherever it came down; with nothing held, the face is level.
         const to = g ? 50 + ((g.x - g.px) / (g.wide * 0.4)) * 50 : 50 + Math.sign(across) * 38;
-        solo.act([DO.lean, Math.round(fit(to, exam.PAGE))]);
+        act(DO.lean, Math.round(fit(to, exam.PAGE)));
       } else if (s.act === 'film') {
         const to = g ? 50 + ((g.x - g.px) / (g.wide * 0.7)) * 100 : s.aim + across * 3;
-        solo.act([DO.aim, Math.round(fit(to, exam.PAGE))]);
+        act(DO.aim, Math.round(fit(to, exam.PAGE)));
       } else if (s.act === 'note') {
         const k = sceneRef.current?.scale() ?? 0.5;
         // A short pull goes a long way: the back row is as far as a thumb moves without letting go.
@@ -400,10 +431,11 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
     const frame = (): void => {
       raf = requestAnimationFrame(frame);
       const now = performance.now();
-      const playing = solo.phase !== 'idle' ? solo.frame(now) : null;
+      const round = lessonRef.current;
+      const playing = round ? round.frame(now) : solo.phase !== 'idle' ? solo.frame(now) : null;
       const scene = sceneRef.current;
       const state = playing ?? held ?? demo(now);
-      if (playing && solo.phase === 'playing') steer(playing);
+      if (playing && (round || solo.phase === 'playing')) steer(playing);
       const size = `${canvasRef.current?.clientWidth}x${canvasRef.current?.clientHeight}`;
       if (playing || !held || size !== drawnFor) drawnTimes = 0;
       drawnFor = size;
@@ -453,7 +485,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
       solo.close();
       if (soloRef.current === solo) soloRef.current = null;
     };
-  }, []);
+  }, [act]);
 
   // A hand that is somewhere else holds nothing, and a page out of sight does not run on.
   useEffect(() => {
@@ -479,7 +511,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
     const stage = stageRef.current;
     if (!stage) return undefined;
     const hold = (e: TouchEvent): void => {
-      if (soloRef.current?.phase === 'playing' && !(e.target as Element).closest('[data-tap]')) e.preventDefault();
+      if ((lessonRef.current || soloRef.current?.phase === 'playing') && !(e.target as Element).closest('[data-tap], .fp')) e.preventDefault();
     };
     stage.addEventListener('touchstart', hold, { passive: false });
     return () => stage.removeEventListener('touchstart', hold);
@@ -489,8 +521,9 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
     const CHEATS: Readonly<Record<string, readonly [exam.Cheat, number]>> = { a: ['peek', 0], d: ['peek', 1], s: ['film', 0], w: ['note', 0] };
     let down = '';
     const onDown = (e: KeyboardEvent): void => {
-      const s = soloRef.current?.state;
-      if (!s || soloRef.current?.phase !== 'playing' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const round = lessonRef.current;
+      const s = (round ?? soloRef.current)?.state;
+      if (!s || (!round && soloRef.current?.phase !== 'playing') || e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
       const cheat = CHEATS[key];
       if (cheat) {
@@ -556,6 +589,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
         type="button"
         className="ex-key"
         data-cheat={id}
+        data-teach={id}
         ref={(el) => {
           keyRefs.current[id] = el;
         }}
@@ -602,7 +636,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                   </span>
                 </span>
                 <b className="ex-clock" role="timer" ref={clockRef} data-rush={v.rush ? '' : undefined} />
-                <button
+                {lesson ? null : <button
                   type="button"
                   className="ex-quit"
                   data-tap=""
@@ -615,7 +649,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                   onBlur={() => setQuitting(false)}
                 >
                   {quitting ? 'Sure?' : 'Quit'}
-                </button>
+                </button>}
                 <span className="ex-meter">
                   <svg viewBox="0 0 28 20" aria-hidden="true">
                     <path d="M2 10C7 2 21 2 26 10C21 18 7 18 2 10Z" fill="#fff" stroke={Ink} strokeWidth="2.6" strokeLinejoin="round" />
@@ -679,7 +713,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                   </span>
                 </div>
               ) : null}
-              {act_ !== 'none' && !knows.includes(act_) ? <p className="ex-tip">{TEACH[act_]}</p> : null}
+              {act_ !== 'none' && !lesson && !knows.includes(act_) ? <p className="ex-tip">{TEACH[act_]}</p> : null}
               {v.phase === 'ready' ? (
                 <div className="ex-card" key={v.exam}>
                   <p className="ex-big">{NAME[paper.id]}</p>
@@ -705,6 +739,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                 <h1>Eyes Down</h1>
                 <p>Cheat the exam. Don&apos;t get caught.</p>
               </div>
+              {mode === 'practice' || mode === 'counted' ? <ReplayKey title="How to play" onReplay={() => teach(null)} /> : null}
             </>
           )}
         </div>
@@ -714,7 +749,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
             <div className="ex-fx" ref={fxRef} aria-hidden="true" />
             <div className="ex-paper" data-blank={v.phase === 'ready' ? '' : undefined}>
               <p className="ex-ask">{v.phase === 'ready' ? 'Eyes on your own paper.' : v.question?.ask}</p>
-              <div className="ex-choices">
+              <div className="ex-choices" data-teach="choices">
                 {(v.question?.choices ?? []).map((c, i) => (
                   <button
                     key={`${v.question?.ask}-${c}`}
@@ -785,6 +820,8 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
             ) : null}
           </div>
         ) : null}
+
+        {lesson ? <CoachMark coach={lesson.coach} state={lesson.state} stage={stageRef} onPlay={() => taughtIt(asked.current ?? 'kit')} onSkip={() => taughtIt(asked.current)} /> : null}
 
         {live && v && grade && !over ? (
           <div className="ex-over">
@@ -876,11 +913,11 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
               {v?.problem ? <Notice tone="bad">{v.problem}</Notice> : null}
               {home.error || trouble ? <Notice tone="bad">{home.error || trouble}</Notice> : null}
               <div className="ex-doors">
-                <button type="button" className="ac-btn ex-play" disabled={mode === 'wait' || !drawn} onClick={() => go('kit')}>
+                <button type="button" className="ac-btn ex-play" disabled={mode === 'wait' || !drawn} onClick={() => sit('kit')}>
                   Play
                   <small>{YEAR[gear?.kit['year'] ?? 0]} year</small>
                 </button>
-                <button type="button" className="ac-btn ac-btn--quiet ex-play" disabled={mode === 'wait' || !drawn} onClick={() => go('plain')}>
+                <button type="button" className="ac-btn ac-btn--quiet ex-play" disabled={mode === 'wait' || !drawn} onClick={() => sit('plain')}>
                   Today&apos;s exam
                   <small>{home.data?.today != null ? `You have ${exam.gpaText(home.data.today)}` : 'The same one for everybody'}</small>
                 </button>

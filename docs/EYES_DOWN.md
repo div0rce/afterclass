@@ -81,6 +81,7 @@ What the player does is a cartoon of cheating. The game gives no method that wou
 ## 7. The page
 
 - **Lobby:** the hall with somebody else's exam in it, the two ways in, the bookbag and today's top five.
+- **The first play:** the first time somebody presses a key to play, they get a practice round before it (`exam-lesson.ts`, [FRONTEND.md](FRONTEND.md) §9b-4): hold Peek, let go when the arm moves, do it again, let go when the desk goes red, and tap an answer. It is the start of one freshman's quiz on the real rules, with the clock held at ten seconds gone and the suspicion held short of full, so it cannot be lost. Nothing of it is sent. Its last key, or Skip, starts the exam that was asked for. The "?" on the hall plays it again.
 - **An exam:** the hall on top with the paper, its grade so far, the clock and how sure they are of you; your paper under it, and the four keys at the bottom under the thumbs. On a wide screen the paper is beside the hall. Each way to cheat has one line that says what to do, until it has worked once.
 - **The end:** the GPA, the three grades, who saw what for a player who was caught, and either the place today or the credits.
 
@@ -93,7 +94,8 @@ With reduced motion on, the lobby is one held moment, and nothing pulses, shakes
 - `apps/api/src/platform/exam-rules.test.ts`: every number above, each year's professor, and a hundred seeds replayed to the same state with five different bookbags. It also holds the balance: cheating well beats honesty, never letting go is caught, and guessing fails.
 - `apps/api/src/__tests__/platform-runs.integration.test.ts`: the day's exam from deal to board to the feed, and a run with a bookbag that pays and is ranked nowhere.
 - `apps/web/src/platform/exam.test.tsx`: the lobby a visitor, a student and a closed game get, and what the page says.
-- `scripts/e2e-exam.mjs`, walked by `scripts/e2e-platform.mjs`: a visitor sits three exams by thumb and is caught in the next run; a student plays by keyboard, the server comes to the same GPA, and credits buy the next year. Every screen fits from 320 wide to a desktop. It plays the same run beside the page, so the page is checked against the rules and not against itself.
-- The look check photographs a peek, a mark, a film, a friend's answer, the straight face and being caught, on a phone and a desktop. The run is the same to the tick and the hall is stopped first, so the hall itself is compared too.
+- `apps/web/src/platform/first-play.test.ts`: the practice round, finished by somebody who does what each line says and never lost by somebody who only reads.
+- `scripts/e2e-exam.mjs`, walked by `scripts/e2e-platform.mjs`: somebody new is taught and goes on to a real quiz; a visitor sits three exams by thumb and is caught in the next run; a student plays by keyboard, the server comes to the same GPA, and credits buy the next year. Every screen fits from 320 wide to a desktop. It plays the same run beside the page, so the page is checked against the rules and not against itself.
+- The look check photographs the first play at its start, after the first answer and at its end, and a peek, a mark, a film, a friend's answer, the straight face and being caught, on a phone and a desktop. The run is the same to the tick and the hall is stopped first, so the hall itself is compared too.
 
 What these cannot say is whether it is fun. That takes people on phones.
