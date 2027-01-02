@@ -150,3 +150,10 @@ export function parseInvite(pathname: string): { ref: string; gameId: string | n
   const game = GAMES.find((g) => g.id === match[2] || g.slug === match[2]);
   return { ref: game ? `${code}.${game.id}` : code, gameId: game?.id ?? null };
 }
+
+/** Where an invite to a game lands: on the game's own page. What a party room plays has none, since a room is the only way in. */
+export function inviteLanding(site: ReturnType<typeof siteOrigins>, gameId: string): string {
+  const game = GAMES.find((g) => g.id === gameId);
+  if (game?.path) return `${site.platform}${game.path}`;
+  return game?.cadence === 'open' ? `${site.platform}/party` : `${site.game(game?.slug ?? gameId)}/`;
+}
