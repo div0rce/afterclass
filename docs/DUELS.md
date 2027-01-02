@@ -23,6 +23,7 @@ A game supplies: its loadout (what a player brings) and how to check one, `start
 2. Two waiting players meet when both ratings are within reach. Reach is 80 points and grows by 60 for each second waited, each player's by their own wait. The nearest rating wins; on a tie, whoever has waited longer.
 3. Only players of the same campus meet. A block in either direction keeps two players apart. Load-test accounts meet only each other.
 4. After 6 seconds with nobody to meet, the computer takes the other seat. A player can also ask for it straight away.
+5. A page that has said nothing for 5 seconds (`SILENT_MS`, §5) is given no match, against a student or the computer: a phone put away with the queue still open would come back to a match already lost. It keeps its place, and is seated the moment it is heard again.
 
 A second page for the same player takes over from the first. The first page then shows nothing of the match, and its "Play here" takes the seat back.
 
@@ -66,7 +67,11 @@ It plays under the player's rules: the same squirrels, the same acorns, one tap 
 - A command is filed at the time the page says, held to at most 400 ms behind the server's clock and never before the same seat's last one. So a slow connection does not turn a hit into a miss.
 - The server calls the result 550 ms after it happens, so a command still on its way counts.
 - Nothing is played during the count-in, the 3.5 seconds from "found" to the first frame: a command sent in it is refused. Giving up is the one thing taken then. It ends the match at its first moment, the result is called at once, and it is rated like any other loss, so the key that gives a match up is never a key that does nothing (`WALK_OFF_AT`).
-- A player whose page is gone for 10 seconds gives the match up. A page that comes back sooner gets the match and everything in it.
+- A player whose page is gone for 10 seconds gives the match up (`AWAY_MS`). A page that comes back sooner gets the match and everything in it.
+- Gone is a socket that closed, or one that has said nothing for 5 seconds (`SILENT_MS`). A page asks the time every 2 seconds (`PING_MS`), which is how the server knows it is there: a phone put away or a signal lost hangs up on nobody, and would otherwise keep its seat until the match ran out. The route times that silence on the wall clock, and the seat is then empty since the page's last word, so the ten seconds are the same ten however the page went. The server lets the quiet socket go; a page that was only slow comes back on a new one and finds its seat. A seat is never empty from before its match was made, so a page that fell silent a moment before it was seated has the same ten seconds from then. Only a match is lost this way: a page in the lobby or the queue may sleep, and one asleep in the queue is given no match (§2).
+- The page does the same for a server that stopped answering: a ping unanswered for `SILENT_MS` is a lost connection, hung up on and got back like one that closed. A timer that fired late, as in a tab in the background, is not, as long as its last ping was answered.
+- While a page is getting its connection back the match stays on the screen with the seconds the seat is still held (`awayLeft`). They are counted from the last thing the server is known to have heard, an answered ping or the socket opening, and not from the moment the loss was noticed: a phone that slept through a call wakes to the truth, and the count never shows a second the seat does not have.
+- A player back too late is told what became of the match, once: the server keeps the result for the player's next page (`missed`, for 30 minutes) and the lobby says it in a line, with the record already changed. A match that ends by itself while a player is away is told the same way, whoever won it.
 - A match is a round in play ([FRONTEND.md](FRONTEND.md) §9h), so a stray tap on a bar, the browser's Back or a link does not take the page away in the first place; giving up is the game's own key, which asks first. The ten seconds are for what the page cannot stop: a call, the home bar, a lost signal.
 - A page may send 40 messages a second, of 512 characters at most.
 
@@ -87,11 +92,14 @@ A finished match is deleted after 30 days, by an hourly pass that runs whether o
 
 1. Write its rules in `packages/core/src/<game>/` as a `duel.Rules`, with tests.
 2. Add it to `GAMES` with `cadence: 'duel'` and a `path`, and to `DUEL_RULES` in `apps/api/src/platform/duel.ts`.
-3. Build its page on `duel-client.ts`, and give it a cover in `covers.tsx`: the arcade's shelf shows it as "1v1" once it is on.
-4. Add the page to `docs/meta/surfaces.json` and `packages/core/src/platform/surfaces.ts` under the game's own id, which is how a match counts in a visit (`ANALYTICS.md` §13.9).
-5. Give a win its words and its judge, so it is there for others to beat (`MOMENTS.md` §5.5 and §6).
+3. Build its page on `duel-client.ts`, and give it a cover in `covers.tsx`: the arcade's shelf shows it as "1v1" once it is on. The page shows the count while its connection is being got back and the line for a player back too late (`Away` and `missedLine` in `duel-away.tsx`, §5), and its own status line says `AWAY_SAID` meanwhile, so a screen reader is told once and not every second; `duel-away.test.tsx` fails a page that leaves any of them out.
+4. Give it a file in `scripts/in-play/` with a way into a match and a `rejoin` that cuts the connection under the page (`FRONTEND.md` §9h). The browser suite fails a head-to-head game without one.
+5. Add the page to `docs/meta/surfaces.json` and `packages/core/src/platform/surfaces.ts` under the game's own id, which is how a match counts in a visit (`ANALYTICS.md` §13.9).
+6. Give a win its words and its judge, so it is there for others to beat (`MOMENTS.md` §5.5 and §6).
 
 ## 9. Limits to know about
 
 - One process holds the queue and the matches. A second API process needs both moved to Redis, or players split by game.
+- The silence rule reads the page's pings. A browser that keeps a hidden tab's timers running, even slowed to one a second, keeps the seat; one that stops them for 10 seconds gives the match up, as a phone in a pocket does. Which browser does which has not been measured, and nothing of this has been tried on a phone yet.
+- What became of a match nobody was at the page for is kept in that one process's memory, for 30 minutes and 2,000 players at most (`MISSED_KEPT_MS`, `MAX_MISSED`). A restart of the API, or a player back later than that, gets the lobby with the record changed and no line saying why.
 - A tampered page can claim up to 400 ms of reaction time (`MAX_LAG_MS`), and can tap without a thumb. Nothing looks for that yet. The stored log is what a check would read.

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { duel, squirrels as sq } from '@quad/core';
 import type { DuelFinished, DuelStanding } from '@quad/db';
 import type { Platform } from './platform.js';
-import { AWAY_MS, COUNTS_AFTER_MS, TICK_MS, createDuels, type DuelPlayer, type Duels } from './duel.js';
+import { AWAY_MS, COUNTS_AFTER_MS, MAX_LIVE, MAX_MISSED, MISSED_KEPT_MS, TICK_MS, createDuels, type DuelPlayer, type Duels } from './duel.js';
 
 /** Matches begun, as a visit is told of them. */
 const begun: string[] = [];
@@ -82,13 +82,15 @@ interface Page {
   dropped: boolean;
   readonly say: (message: unknown) => void;
   readonly close: () => void;
+  /** What the socket's own watch says of a page that stopped talking without hanging up: when it last spoke. */
+  readonly quiet: (since: number) => void;
   /** The last message of a kind. */
   readonly last: <T extends duel.ServerMsg['t']>(t: T) => Extract<duel.ServerMsg<sq.Cmd, sq.Deck>, { t: T }> | undefined;
 }
 
 function open(userId: string, tenantId = 'ten_a'): Page {
   const got: duel.ServerMsg<sq.Cmd, sq.Deck>[] = [];
-  const page = { userId, got, dropped: false } as { userId: string; got: typeof got; dropped: boolean };
+  const page = { userId, got, dropped: false, asleep: false } as { userId: string; got: typeof got; dropped: boolean; asleep: boolean };
   const player: DuelPlayer = {
     userId, tenantId, game: 'squirrels',
     mayPlay: async () => !out.has(userId),
@@ -96,11 +98,13 @@ function open(userId: string, tenantId = 'ten_a'): Page {
     drop: () => {
       page.dropped = true;
     },
+    there: () => !page.asleep,
   };
   const wire = hub.connect(player);
   return Object.assign(page, {
     say: (message: unknown) => wire.message(typeof message === 'string' ? message : JSON.stringify(message)),
     close: wire.closed,
+    quiet: wire.quiet,
     last: <T extends duel.ServerMsg['t']>(t: T) => got.findLast((m): m is Extract<duel.ServerMsg<sq.Cmd, sq.Deck>, { t: T }> => m.t === t),
   });
 }
@@ -408,6 +412,207 @@ describe('duels: a live match', () => {
     expect(finished).toHaveLength(1);
     expect(finished[0]?.lengthMs).toBeLessThan(COUNTS_AFTER_MS);
     expect(plays).toEqual([]);
+  });
+
+  it('tells a player who is back too late what became of the match, once, before the lobby', async () => {
+    const { ana, ben } = await versus();
+    await run(duel.COUNT_IN_MS + 2000);
+    ana.close();
+    await run(AWAY_MS + duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    const over = ben.last('over');
+    // Ben was there and heard it as a result; nothing is kept for him.
+    expect(ben.last('missed')).toBeUndefined();
+    const back = open('ana');
+    expect(back.got.map((m) => m.t)).toEqual(['missed', 'idle']);
+    // The seat she had, the result the other player was given, and her own rating before and after.
+    expect(back.last('missed')).toMatchObject({ seat: 0, away: true, outcome: over?.outcome });
+    expect(back.last('missed')?.outcome).toMatchObject({ winner: 1, reason: 'forfeit' });
+    const rating = back.last('missed')?.rating;
+    expect(rating?.before).toBe(duel.NEW_STANDING.rating);
+    expect(rating?.after).toBeLessThan(duel.NEW_STANDING.rating);
+    expect(rating?.after).toBe(standings.get('ana')?.rating);
+    // Said once: the page after that one gets the lobby and nothing else.
+    back.close();
+    expect(open('ana').got.map((m) => m.t)).toEqual(['idle']);
+    // And a player who was there for the result has nothing waiting for them either.
+    ben.close();
+    expect(open('ben').got.map((m) => m.t)).toEqual(['idle']);
+  });
+
+  it('a page that opens while the result is being stored hears it then, and no second time', async () => {
+    const { ana } = await versus();
+    await run(duel.COUNT_IN_MS + 2000);
+    ana.close();
+    // Up to the tick that calls the result, without letting the store answer.
+    for (let t = 0; t < AWAY_MS + duel.VERDICT_GRACE_MS + 2 * TICK_MS; t += TICK_MS) {
+      now += TICK_MS;
+      hub.tick();
+    }
+    expect(hub.live()).toBe(0);
+    const back = open('ana');
+    expect(back.got.map((m) => m.t)).toEqual(['idle']);
+    await settle();
+    expect(back.got.map((m) => m.t)).toEqual(['idle', 'missed']);
+    expect(back.last('missed')).toMatchObject({ seat: 0, away: true, outcome: { winner: 1, reason: 'forfeit' } });
+    back.close();
+    expect(open('ana').got.map((m) => m.t)).toEqual(['idle']);
+  });
+
+  it('takes a page that went quiet in a match as gone since its last word, and lets its socket go', async () => {
+    const { ana, ben } = await versus();
+    await run(duel.COUNT_IN_MS + 2000);
+    // Ana's phone is put away: nothing more is heard from it and nothing hangs up. The socket's own watch
+    // notices after `SILENT_MS`, and says when she last spoke.
+    const lastWord = now;
+    await run(duel.SILENT_MS);
+    ana.quiet(lastWord);
+    expect(ana.dropped).toBe(true);
+    // Whatever that socket still says is nobody's.
+    ana.say({ t: 'ping', c: 9 });
+    expect(ana.last('pong')).toBeUndefined();
+    // The ten seconds run from her last word, so half of them are spent: counted from the notice instead,
+    // this match would still be on.
+    await run(AWAY_MS - duel.SILENT_MS + duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    expect(hub.live()).toBe(0);
+    expect(ben.last('over')?.outcome).toMatchObject({ winner: 1, reason: 'forfeit' });
+    expect(finished[0]?.lengthMs).toBe(2000 + AWAY_MS);
+    expect(open('ana').last('missed')).toMatchObject({ seat: 0, away: true, outcome: { winner: 1, reason: 'forfeit' } });
+  });
+
+  it('puts a page that was only slow back in its seat', async () => {
+    const { ana, ben, seed } = await versus();
+    await run(duel.COUNT_IN_MS + 2000);
+    const lastWord = now;
+    await run(duel.SILENT_MS);
+    ana.quiet(lastWord);
+    // Eight seconds after her last word she is on a new socket: the match, whole, and her seat.
+    await run(3000);
+    const back = open('ana');
+    expect(back.last('match')).toMatchObject({ seat: 0, seed });
+    // Well past the ten seconds, the match is still on and nobody has been told otherwise.
+    await run(4000);
+    expect(hub.live()).toBe(1);
+    expect(ben.last('over')).toBeUndefined();
+    expect(back.last('over')).toBeUndefined();
+  });
+
+  it('never counts a quiet from the future: a watch whose clock ran ahead gives no time the seat does not have', async () => {
+    const { ana, ben } = await versus();
+    await run(duel.COUNT_IN_MS + 1000);
+    ana.quiet(now + 60_000);
+    await run(AWAY_MS + duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    expect(ben.last('over')?.outcome).toMatchObject({ winner: 1, reason: 'forfeit' });
+    expect(finished[0]?.lengthMs).toBe(1000 + AWAY_MS);
+  });
+
+  it('lets a page in the lobby or the queue sleep: only a match is lost by silence', async () => {
+    const cara = open('cara');
+    cara.quiet(now - 60_000);
+    expect(cara.dropped).toBe(false);
+    await queued(cara);
+    expect(hub.waiting()).toBe(1);
+    cara.quiet(now - 60_000);
+    expect([cara.dropped, hub.waiting()]).toEqual([false, 1]);
+    // Still there, and still heard: the computer takes the other seat when it is asked for.
+    cara.say({ t: 'leave' });
+    await queued(cara, { computer: true });
+    expect(cara.last('match')).toMatchObject({ seat: 0 });
+  });
+
+  it('gives no match to a page that went quiet in the queue, and seats it when it speaks again', async () => {
+    // Cara asks for a student and puts her phone away. Nobody hangs up, so she is still in the queue.
+    const cara = open('cara');
+    await queued(cara);
+    cara.asleep = true;
+    // Long past the moment the computer would have stepped in, she has been given no match to lose unseen.
+    await run(duel.COMPUTER_AFTER_MS + 30_000);
+    expect([cara.last('match'), hub.live(), hub.waiting()]).toEqual([undefined, 0, 1]);
+    // Nor is a student who asks meanwhile sat down against an empty chair: he gets the computer in his turn.
+    const dev = open('dev');
+    await queued(dev);
+    await run(duel.COMPUTER_AFTER_MS + TICK_MS);
+    expect(dev.last('match')?.sides[1]).toMatchObject({ computer: true });
+    expect([cara.last('match'), hub.waiting()]).toEqual([undefined, 1]);
+    // Back, she is heard again and seated at once: she has waited her turn many times over.
+    cara.asleep = false;
+    await run(TICK_MS);
+    expect(cara.last('match')).toMatchObject({ seat: 0 });
+    expect(cara.last('match')?.sides[1]).toMatchObject({ computer: true });
+    expect([cara.dropped, hub.waiting()]).toEqual([false, 0]);
+  });
+
+  it('never counts a seat empty from before its match was made', async () => {
+    // Ana asks for a student and says nothing more. Four seconds on, short of the silence that would keep her
+    // out of a match, Ben asks too and they are seated.
+    const ana = open('ana');
+    await queued(ana);
+    const lastWord = now;
+    await run(4000);
+    const ben = open('ben');
+    await queued(ben);
+    const made = now;
+    expect(ana.last('match')).toMatchObject({ seat: 0 });
+    // A second later her silence is noticed. Her seat is empty from the moment the match was made, not from a
+    // word said before there was one: she has the same ten seconds as a player who hung up right then.
+    await run(duel.SILENT_MS - 4000);
+    ana.quiet(lastWord);
+    expect(ana.dropped).toBe(true);
+    await run(made + AWAY_MS - now - 2 * TICK_MS);
+    expect([hub.live(), ben.last('over')]).toEqual([1, undefined]);
+    await run(2 * TICK_MS + duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    expect(ben.last('over')?.outcome).toMatchObject({ winner: 1, reason: 'forfeit' });
+    expect(finished[0]?.lengthMs).toBe(AWAY_MS - duel.COUNT_IN_MS);
+    expect(open('ana').last('missed')).toMatchObject({ seat: 0, away: true });
+  });
+
+  it('says whose time away it was: not the player who gave up by the key, and not the one who won by it', async () => {
+    // Ana gives the match up herself and her page is gone before the result is called.
+    const { ana, ben } = await versus();
+    await run(duel.COUNT_IN_MS + 2000);
+    ana.say({ t: 'cmd', n: 1, at: 2000, c: { t: 'forfeit' } });
+    expect(ana.last('ack')?.c).toMatchObject({ t: 'forfeit', seat: 0 });
+    ana.close();
+    await run(duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    expect(ben.last('over')?.outcome).toMatchObject({ winner: 1, reason: 'forfeit' });
+    expect(open('ana').last('missed')).toMatchObject({ seat: 0, away: false, outcome: { winner: 1, reason: 'forfeit' } });
+
+    // Both pages go. Ben's ten seconds run out first, so Cara wins it without having been there.
+    fresh();
+    const [cara, dev] = [open('cara'), open('dev')];
+    await queued(cara);
+    await queued(dev);
+    await run(duel.COUNT_IN_MS + 2000);
+    dev.close();
+    await run(3000);
+    cara.close();
+    await run(AWAY_MS + duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    expect(hub.live()).toBe(0);
+    expect(open('cara').last('missed')).toMatchObject({ seat: 0, away: false, outcome: { winner: 0, reason: 'forfeit' } });
+    expect(open('dev').last('missed')).toMatchObject({ seat: 1, away: true, outcome: { winner: 0, reason: 'forfeit' } });
+  });
+
+  it('keeps a result nobody came back for only so long, and only so many', async () => {
+    const { ana } = await versus();
+    await run(duel.COUNT_IN_MS + 2000);
+    ana.close();
+    await run(AWAY_MS + duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    now += MISSED_KEPT_MS - 2 * TICK_MS;
+    hub.tick();
+    expect(hub.missed()).toBe(1);
+    now += 2 * TICK_MS;
+    hub.tick();
+    expect(hub.missed()).toBe(0);
+    expect(open('ana').got.map((m) => m.t)).toEqual(['idle']);
+    expect(MAX_MISSED).toBeGreaterThanOrEqual(MAX_LIVE);
+  });
+
+  it('a result that could not be stored is still told, with no rating', async () => {
+    const { ana } = await versus();
+    await run(duel.COUNT_IN_MS + 2000);
+    failStore = true;
+    ana.close();
+    await run(AWAY_MS + duel.VERDICT_GRACE_MS + 2 * TICK_MS);
+    expect(open('ana').last('missed')).toMatchObject({ seat: 0, away: true, outcome: { winner: 1, reason: 'forfeit' }, rating: null });
   });
 });
 

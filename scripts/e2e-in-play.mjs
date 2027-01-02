@@ -11,6 +11,9 @@
 //   export const NO_ROUND = '...'       a sentence: why nothing here is lost by leaving
 //   export async function visit(t)      with NO_ROUND, a page of the game to show it holds nobody:
 //                                       { page, leave? }
+//   export async function rejoin(t)     a head-to-head game (cadence 'duel' in the registry) must have it: its
+//                                       match goes on without its player, so coming back is walked too, in
+//                                       time and too late (docs/DUELS.md §5). It makes its own checks.
 //
 // `way` is what the browser's Back does there: 'question' (the quit key's own, the default), 'menu' (a
 // room's menu, which holds the keys that ask) or 'own' (a moment with no quit key, where Back is the way
@@ -28,7 +31,9 @@
 //   a link is not followed, and closing the tab gets the browser's own question
 //   quitting for real lets the page go: the mark is off, the app is told, the tab closes without a word
 //
-// A game with no round that names a page is opened there, and must hold nobody.
+// A game with no round that names a page is opened there, and must hold nobody. A head-to-head game then has
+// its connection cut under the page: back inside the ten seconds the player is in the match again, with the
+// seconds left counted down meanwhile; back too late, the lobby says what became of the match.
 //
 // It exits non-zero on any failure. It needs the same LOCAL, non-production stack as scripts/e2e-platform.mjs
 // (the recipe is at the top of that file), and makes its own four players.
@@ -116,6 +121,8 @@ await db.connect();
 const errors = [];
 const people = new Map();
 const passing = [];
+/** Second pages of signed-in players, closed when their game has been walked. */
+const spare = [];
 // The repository's own games file is never written to: a stopped run would leave it changed.
 const OWN_GAMES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'e2e-games.json');
 const gamesWere = GAMES_FILE && path.resolve(GAMES_FILE) !== OWN_GAMES && existsSync(GAMES_FILE) ? readFileSync(GAMES_FILE, 'utf8') : null;
@@ -176,6 +183,14 @@ const t = {
     passing.push(context);
     return watched(await context.newPage(), 'a visitor');
   },
+  /** One more page of a signed-in player's, watched like their first. Closed when the game has been walked. */
+  another: async (who) => {
+    const page = watched(await who.context.newPage(), who.handle);
+    spare.push(page);
+    return page;
+  },
+  /** Whether a page says a round is on. */
+  marked: (page) => marked(page),
   /** Somebody on staff, for a game that staff start. */
   staff: async () => {
     const boss = await person('staff');
@@ -326,7 +341,7 @@ try {
   for (const name of readdirSync(FILES)) {
     if (name.endsWith('.mjs') && !name.startsWith('_') && !known.has(name.slice(0, -4))) check(`scripts/in-play/${name} belongs to a game in the registry`, false);
   }
-  for (const { id } of GAMES) {
+  for (const { id, cadence } of GAMES) {
     if (ONLY.length > 0 && !ONLY.includes(id)) continue;
     const file = path.join(FILES, `${id}.mjs`);
     if (!existsSync(file)) {
@@ -345,10 +360,16 @@ try {
         await walk(id, await mod.intoPlay(t));
         for (const more of mod.also ?? []) await walk(`${id}, ${more.name}`, await more.intoPlay(t));
       } else await none(id, mod);
+      // A head-to-head match goes on without its player, so the way back into it is walked as well.
+      if (cadence === 'duel') {
+        if (typeof mod.rejoin === 'function') await mod.rejoin(t);
+        else check(`${id}: walks coming back to a match`, false, 'a head-to-head game exports rejoin(t): its connection cut and got back in time, and too late');
+      }
     } catch (err) {
       check(`${id}: is walked to the end`, false, String(err?.message ?? err).split('\n')[0]);
     } finally {
       if (gamesWere !== null) writeFileSync(GAMES_FILE, gamesWere);
+      for (const page of spare.splice(0)) await page.close().catch(() => {});
       for (const context of passing.splice(0)) await context.close();
     }
   }

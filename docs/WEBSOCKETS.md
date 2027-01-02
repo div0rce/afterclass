@@ -395,7 +395,7 @@ flowchart LR
 
 | From the page | Means |
 | --- | --- |
-| `ping {c}` | What time is it? `c` comes back as sent |
+| `ping {c}` | What time is it? `c` comes back as sent. Sent every 2 seconds, which is also how the server knows the page is there: in a match, a socket that says nothing for 5 seconds is closed, and its seat is empty since its last message; in the queue, it is given no match until it is heard again (`DUELS.md` §2, §5) |
 | `queue {loadout?, computer?}` | Find a match; `computer: true` skips the wait. A loadout the game refuses becomes its default |
 | `leave` | Stop waiting. It takes back a `queue` still being read, and does nothing once a match has begun |
 | `cmd {n, at, c}` | The page's command number `n`, done at `at`; `c` is the game's own |
@@ -408,6 +408,7 @@ flowchart LR
 | `cmd {c}` | The other seat's command, filed |
 | `ack {n, c}` | The page's command `n` as it was filed, or null: refused |
 | `over {outcome, rating}` | The result; `rating` is null when it was not stored |
+| `missed {seat, away, outcome, rating}` | A match that ended with no page of this player's open: the seat they had and the result, said once to the next page that opens (just before its `idle`), or to one that opened while the result was being stored. `away` is true when the match was given up for this seat because its page stayed gone the ten seconds, and false for every other ending, their own Give up pressed just before the page went included. Kept 30 minutes |
 | `error {code}` | `closed`: not signed in (any more), banned, not from this site, or the game is off. `busy`: another page took over, or no room. `bad`: not a message. `slow`: too many a second |
 
 A visitor, a page from another site and a game that is off are told `closed` and hung up on. All but the page's site are checked again at every `queue`, so a page left open starts no match after a sign-out, a ban or the game being turned off; a match under way is played out. A page gets 30 connects a minute, 40 messages a second and 512 characters a message.

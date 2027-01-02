@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as
 import Link from 'next/link';
 import { duel, squirrels as sq } from '@quad/core';
 import { useApi } from './api';
+import { AWAY_SAID, Away, missedLine } from './duel-away';
 import { Duel, duelUrl } from './duel-client';
 import { feel, play } from './feed-juice';
 import { How } from './howto';
@@ -24,7 +25,7 @@ import { Notice, SignInLink, roomStyle } from './ui';
 
 type Match = Duel<sq.State, sq.Cmd, sq.Deck>;
 /** The match as the screen shows it: copied off the live one each time it says something changed. */
-type Shown = Pick<Match, 'phase' | 'match' | 'result' | 'away' | 'missed' | 'full'> & { readonly final: sq.Side | null };
+type Shown = Pick<Match, 'phase' | 'match' | 'result' | 'away' | 'missed' | 'gone' | 'full'> & { readonly final: sq.Side | null };
 
 const NAME: Readonly<Record<sq.Send, string>> = { sprinter: 'Sprinter', chonk: 'Chonk', hoodie: 'Hoodie', gang: 'Gang', mustard: 'Mustard', digger: 'Digger' };
 const LINE: Readonly<Record<sq.Send, string>> = {
@@ -162,6 +163,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
   const skill = useRef<number>(duel.FIRST_MATCH_SKILL);
   const seen = useRef(new Map<HTMLElement, string>());
   const was = useRef<{ phase: string; combo: number }>({ phase: '', combo: 0 });
+  const missedBefore = useRef(false);
   const reload = useRef(home.reload);
 
   const m = d?.match ?? null;
@@ -250,8 +252,11 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
           if (next.match?.practice && next.result?.outcome.winner !== null) skill.current = Math.max(duel.MIN_SKILL, Math.min(duel.MAX_SKILL, skill.current + (won ? 0.1 : -0.07)));
           reload.current();
         }
-        const { phase, match, result, away, missed, full } = next;
-        setD({ phase, match, result, away, missed, full, final: (phase === 'over' && match && next.frame()?.sides[match.seat]) || null });
+        const { phase, match, result, away, missed, gone, full } = next;
+        // A match that ended while the page was away changed the record as much as one seen to its end.
+        if (missed && !missedBefore.current) reload.current();
+        missedBefore.current = missed;
+        setD({ phase, match, result, away, missed, gone, full, final: (phase === 'over' && match && next.frame()?.sides[match.seat]) || null });
       },
     });
     matchRef.current = next;
@@ -447,7 +452,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
   const standing = lobby ?? null;
   const next = standing?.next ?? null;
   const said =
-    phase === 'queued' ? 'Looking for a student to play.' : phase === 'playing' && them ? `Match on, against ${them.computer ? 'the computer' : `@${them.card?.handle ?? 'a student'}`}.` : phase === 'over' ? (won === null ? 'Draw.' : won ? 'You won.' : 'You lost.') : '';
+    phase === 'queued' ? 'Looking for a student to play.' : phase === 'playing' && d?.away ? AWAY_SAID : phase === 'playing' && them ? `Match on, against ${them.computer ? 'the computer' : `@${them.card?.handle ?? 'a student'}`}.` : phase === 'over' ? (won === null ? 'Draw.' : won ? 'You won.' : 'You lost.') : '';
 
   return (
     <div className="sq" style={roomStyle('squirrels')} {...(live ? { 'data-live': '' } : {})}>
@@ -528,7 +533,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
               </div>
               <div className="sq-under">
                 <p className="sq-sudden">Next fry loses</p>
-                {d?.away && phase === 'playing' ? <p className="sq-away">Getting the connection back…</p> : null}
+                {d?.away && phase === 'playing' ? <Away className="sq-away" left={() => matchRef.current?.awayLeft() ?? null} /> : null}
               </div>
             </div>
 
@@ -711,7 +716,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
               <p className="sq-line">
                 <b>{NAME[shown]}.</b> {LINE[shown]}
               </p>
-              {d?.missed ? <Notice>That match ended while you were away.</Notice> : null}
+              {d?.missed ? <Notice>{d.gone ? missedLine(d.gone, REASON) : 'That match ended while you were away.'}</Notice> : null}
               {d?.full ? <Notice tone="bad">Every lawn is taken. Try again in a minute.</Notice> : null}
               {home.error ? <Notice tone="bad">{home.error}</Notice> : null}
               {phase === 'taken' ? (

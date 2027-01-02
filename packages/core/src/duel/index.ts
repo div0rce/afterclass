@@ -90,6 +90,18 @@ export const WALK_OFF_AT = 1;
 export const MAX_LAG_MS = 400;
 /** The server calls a result this long after it happened, so a command still on its way is counted. */
 export const VERDICT_GRACE_MS = MAX_LAG_MS + 150;
+/**
+ * A player whose page is gone this long gives the match up. It is for what a page cannot stop: a call, the
+ * home bar, a lost signal. The page counts it down while it gets its connection back, so both sides read it here.
+ */
+export const AWAY_MS = 10_000;
+/** A page asks the server the time this often while its socket is open, which is also how each side knows the other is there. */
+export const PING_MS = 2_000;
+/**
+ * Nothing said, or nothing answered, for this long: the other side is gone without having hung up (a phone
+ * put away, a signal lost), and is treated as gone since its last word. Two pings and a second over.
+ */
+export const SILENT_MS = 2 * PING_MS + 1_000;
 
 /** The time a command is filed at: its own, held inside what the server can vouch for. */
 export function fileAt(claimed: number, now: number, last: number): number {
@@ -279,6 +291,12 @@ export type ServerMsg<C = unknown, L = unknown> =
   /** Your command `n`: filed as `c`, or refused (null). */
   | { readonly t: 'ack'; readonly n: number; readonly c: C | null }
   | ({ readonly t: 'over' } & DuelResult)
+  /**
+   * A match that ended with no page of this player's there to hear it: what became of it, said once, to the
+   * next page that opens. `away`: it was given up for this seat because its page stayed gone `AWAY_MS`, which
+   * a page says in other words than a match the player gave up by their own key.
+   */
+  | ({ readonly t: 'missed'; readonly seat: Seat; readonly away: boolean } & DuelResult)
   | { readonly t: 'error'; readonly code: 'closed' | 'busy' | 'bad' | 'slow' };
 
 /** What `GET /api/v1/duels/:game` answers. */
