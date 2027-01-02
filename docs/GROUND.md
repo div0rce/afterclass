@@ -63,7 +63,7 @@ Two are offered each day, with what there is most of in each. A new place is alw
 | Wolves | every 4th night together | One has to keep watch, or they take 4 from each of you (2 with a dog). Alone costs 2 health, or none from a tower. Both watching gives 1 each |
 | A storm | every 7th day of a run | the night costs double |
 | Fog, wind, a cold snap, plenty | half of the plain days from day 2, never the same twice running | fog hides what lies there and there is a fifth more; wind pushes; a cold snap takes 2 more wood each; plenty is half as much again |
-| A trader, or a stray dog | three in ten of the plain days | one swap each, always worth more than it costs; or 2 food for the dog, which then stays |
+| A trader, or a stray dog | three in ten of the plain days | one swap each, always worth more than it costs, and never with what one of the evening's two choices needs once they are drawn; or 2 food for the dog, which then stays |
 
 **What you build stays.** Huts, and from the day given: a sled (4 wood, day 3; a full load slows you 30%, not 60%), a lit path (4, day 5; 4 more seconds of light), a smokehouse (6, day 10; 1 less food a night) and a watchtower (8, day 20). They belong to the camp, and go with whoever stays when the other one leaves.
 
