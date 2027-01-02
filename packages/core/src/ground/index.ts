@@ -306,6 +306,8 @@ export function deal(camp: Camp, seat: SeatNo, now: number): Result {
   const after = { wood: s.wood, food: s.food };
   after[v.wants.good] -= v.wants.n;
   if (v.who === 'trader') after[v.gives.good] += v.gives.n;
+  // What the evening offers was drawn from what is in hand, and is paid for when it is picked: a swap leaves enough for either.
+  if (stepOf(s.turn) === 'choose' && s.turn.options?.some((o) => priceOf(o).wood > after.wood || priceOf(o).food > after.food)) return no('short');
   const next = seated(camp, seat, { ...after, turn: { ...s.turn, dealt: true } }, now);
   return done(v.who === 'dog' ? { ...next, things: [...next.things, 'dog'] } : next);
 }

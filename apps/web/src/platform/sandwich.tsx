@@ -87,6 +87,12 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
   const soloRef = useRef<Solo<sw.State> | null>(null);
   const lessonRef = useRef<Practice<sw.State> | null>(null);
   const counts = useRef(false);
+  /** The quit question is up. Coming back to the tab must not start the clock behind it. */
+  const asking = useRef(false);
+  const ask = (open: boolean): void => {
+    asking.current = open;
+    soloRef.current?.hold(open || document.hidden);
+  };
   const reload = useRef(home.reload);
   const best = useRef<number | null>(null);
   /** How far a visitor has climbed on this visit. */
@@ -170,7 +176,7 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
       },
     });
     soloRef.current = solo;
-    const away = (): void => solo.hold(document.hidden);
+    const away = (): void => solo.hold(document.hidden || asking.current);
     document.addEventListener('visibilitychange', away);
     return () => {
       document.removeEventListener('visibilitychange', away);
@@ -394,7 +400,7 @@ export function SandwichRoom({ open }: { readonly open: boolean }): ReactElement
                   <i />
                 </span>
               </button>
-              {running && !lesson ? <QuitKey className="fat-quit" cost="This run is not scored." onQuit={() => soloRef.current?.leave()} onAsk={(asking) => soloRef.current?.hold(asking)} /> : null}
+              {running && !lesson ? <QuitKey className="fat-quit" cost="This run is not scored." onQuit={() => soloRef.current?.leave()} onAsk={ask} /> : null}
             </div>
             {lesson ? <CoachMark coach={lesson.coach} state={lesson.state} stage={stageRef} onPlay={start} onSkip={unteach} /> : null}
           </>

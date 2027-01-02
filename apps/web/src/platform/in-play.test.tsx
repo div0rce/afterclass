@@ -96,6 +96,15 @@ describe('every page with a round', () => {
     for (const page of holds) expect(page.text, page.name).toMatch(/onAsk=\{/);
   });
 
+  it('coming back to the tab never starts a clock behind the question', () => {
+    const pauses = locked.filter((page) => /solo(Ref\.current\?)?\.hold\([^)]*document\.hidden|document\.hidden\) solo/.test(page.text));
+    expect(pauses.map((page) => page.name).sort()).toEqual(['bus.tsx', 'exam.tsx', 'sandwich.tsx']);
+    for (const page of pauses) {
+      expect(page.text, page.name).toMatch(/hold\((document\.hidden \|\| )?asking\.current\)/);
+      expect(page.text, page.name).not.toMatch(/hold\(document\.hidden\)/);
+    }
+  });
+
   it('has no second way of asking: the old "Sure?" keys are gone', () => {
     for (const page of locked) expect(page.text, page.name).not.toMatch(/Sure\?|quitting/);
   });

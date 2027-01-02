@@ -191,7 +191,10 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
     m.seats[seat].player?.send({ t: 'match', id: m.id, seat, seed: m.seed, loadouts: m.loadouts, sides: [side(m, 0), side(m, 1)], wins: m.wins, startsAt: m.startsAt, now: clock(), log: m.log });
   }
 
-  function begin(a: Waiter, b: Waiter | null, wins: duel.SetWins = duel.NO_WINS): void {
+  /** A player as they stand in the season it is now: one who waited, or went again, over the end of a month starts the new one. */
+  const inThisSeason = (w: Waiter): Waiter => ({ ...w, standing: duel.inSeason(w.standing, duel.seasonOf(today(w.player.tenantId).date)) });
+  function begin(first: Waiter, second: Waiter | null, wins: duel.SetWins = duel.NO_WINS): void {
+    const [a, b] = [inThisSeason(first), second && inThisSeason(second)];
     const rules = DUEL_RULES[a.player.game] as Rules;
     const played = Math.min(a.standing.played, b?.standing.played ?? Infinity);
     const random = randomInt(0, 2 ** 31 - 16);

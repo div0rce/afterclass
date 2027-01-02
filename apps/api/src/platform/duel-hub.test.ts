@@ -807,6 +807,25 @@ describe('duels: going again', () => {
     expect(hub.live()).toBe(0);
   });
 
+  it('over the end of a month starts from the new season, as the lobby would', async () => {
+    now = Date.parse('2027-01-31T12:00:00Z');
+    for (const id of ['ana', 'ben']) standings.set(id, { ...duel.NEW_STANDING, rating: 1200, played: 9, season: '2027-01', peak: 1200 });
+    const [ana, ben] = [open('ana'), open('ben')];
+    await queued(ana);
+    await queued(ben);
+    await benWins(ana, ben);
+    expect(ben.last('over')?.rating?.before).toBe(1200);
+    // February begins before either has asked. No step of the hub in between, which would end the wait.
+    now = Date.parse('2027-02-01T00:00:00Z');
+    ana.say({ t: 'rematch' });
+    await settle();
+    ben.say({ t: 'rematch' });
+    await settle();
+    const fresh = [standings.get('ana'), standings.get('ben')].map((s) => duel.inSeason(s ?? duel.NEW_STANDING, '2027-02').rating);
+    expect([...(ana.last('match')?.sides ?? [])].map((s) => s.rating).sort()).toEqual([...fresh].sort());
+    expect(Math.max(...fresh)).toBeLessThan(1150);
+  });
+
   it('is off when one of them leaves, plays somebody else, closes the page or lets the time run out, and the other is told', async () => {
     for (const how of ['leave', 'queue', 'close', 'time', 'banned', 'blocked'] as const) {
       fresh();

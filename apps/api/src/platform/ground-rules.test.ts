@@ -537,6 +537,11 @@ describe('days that differ', () => {
     const swapped = ok(g.deal(shop, 0, NOW));
     expect(swapped.seats[0]).toMatchObject({ wood: 3, food: 11 });
     expect([why(g.deal(swapped, 0, NOW)), why(g.deal(swapped, 1, NOW)), why(g.deal(put(shop, 0, { wood: 2 }), 0, NOW)), why(g.deal(fresh(), 0, NOW))]).toEqual(['turn', 'ok', 'short', 'turn']);
+    // Once the evening's two things are drawn, a swap may not eat what one of them costs: it would be paid for with nothing.
+    const turn = swapped.seats[0].turn;
+    const choosing = put(shop, 0, { wood: g.HUT_WOOD, turn: { ...turn, dealt: false, haul: { wood: 0, food: 0 }, answer: g.ANSWERS[0], options: [{ do: 'hut' }, REST] } });
+    expect(why(g.deal(choosing, 0, NOW))).toBe('short');
+    expect(why(g.deal(put(choosing, 0, { wood: g.HUT_WOOD + 3 }), 0, NOW))).toBe('ok');
     const stray: g.Camp = { ...fresh(), visitor: { who: 'dog', wants: g.DOG_EATS } };
     const fed = ok(g.deal(stray, 1, NOW));
     expect([fed.things, fed.seats[1].food, why(g.deal(fed, 0, NOW))]).toEqual([['dog'], 4, 'turn']);
