@@ -71,9 +71,9 @@ export async function sweepRuns(platform: Platform): Promise<void> {
   await platform.repo.runs.sweep({ dealtBefore: new Date(now - 2 * rules.DEAL_MS), logsBefore: new Date(now - LOG_DAYS * DAY_MS) });
 }
 
-/** Today's best run of each player the campus's board may show, in order. */
+/** One day's best run of each player the campus's board may show, in order. */
 async function standing(platform: Platform, game: string, tenantId: string, day: string) {
-  const all = await platform.repo.runs.bests(tenantId, game, day);
+  const all = await platform.repo.runs.bests(tenantId, game, { version: (RUN_RULES[game] as Rules).version, from: day, to: day });
   const keys = await platform.repo.scores.eligible(tenantId, `${game}.best`, all.map((r) => r.id));
   return rank(all.flatMap((r) => {
     const key = keys.get(r.id);
@@ -187,7 +187,8 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       const kitRun = shop !== undefined && run.kind === 'kit';
       const judged = rules.judge(RUN_RULES[game] as Rules, { seed: run.seed, version: run.version, beganMs: run.beganAt.getTime(), ...(kitRun ? { kit: rules.readKit(shop, run.kit) } : {}) }, body(request)['log'], now.getTime());
       if ('refused' in judged) return fail(reply, request, 422, 'VALIDATION_ERROR', REFUSED[judged.refused], { reason: judged.refused });
-      const day = today(tenantId);
+      // The campus's one run of the day stays on the board of the day it was dealt: after midnight everybody else has another.
+      const day = shop && !kitRun ? contracts.localDay(run.beganAt, campusZone(tenantId)) : today(tenantId);
       const credit = kitRun ? { game, earned: shop.earned(judged.state), reach: shop.reach(judged.state) } : null;
       if (!(await repo.runs.finish({ id: run.id, userId, score: judged.score, ticks: judged.ticks, log: judged.log, day, now, ...(credit ? { credit } : {}) }))) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
 
