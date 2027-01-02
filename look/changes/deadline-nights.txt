@@ -1,4 +1,4 @@
-# Drunk Deadline: one thing is wrong at the desk each night, shown in the lobby, the round and the result (ADR-0062).
+# Drunk Deadline: something is wrong at the desk each night (ADR-0062), a "?" in the lobby plays the practice round, and Quit asks in a question of its own.
 /deadline
 # The privacy page names solo games for players 18 or over by what they are, so it reads the same in the iPhone app.
 /privacy

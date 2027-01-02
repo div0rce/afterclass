@@ -25,6 +25,7 @@ Separately, a round was the same every time: nothing brought a player back the n
 5. **The switch is turned on only with honest age answers.** "Alcohol, tobacco, or drug use or references" is declared, because Apple's own examples include drunken behavior; the game is named in the notes to the reviewer; and it is in no store picture or description.
 6. **One thing is wrong at the desk each night**, in turn: a cat on the keys, the power going out, a fan, tabs that trade places, a phone that rings. It is the same for the whole campus, read off the seed the server deals, so the server's replay needs nothing new and there is no migration.
 7. **Three reasons to come back, each in the hook registry** (`docs/HOOKS.md`): how far the next player of today is ahead, what is wrong tomorrow, and which of the five nights were handed in this month. All three are read from stored runs. Nothing is sold by any of them, and none changes how a round plays.
+8. **The first round is a practice one** that teaches by being played (`docs/DEADLINE.md` §4). It is never lost, sent or scored.
 
 ## 3. Consequences
 

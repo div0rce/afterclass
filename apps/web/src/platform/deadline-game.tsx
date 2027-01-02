@@ -13,6 +13,9 @@ import { deadline as dl, runs, type platform } from '@quad/core';
 import { api } from './api';
 import { createDesk, drawFace, type Desk, type DeskEvent } from './deadline-scene';
 import { feel, play, setPref, usePref } from './feed-juice';
+import { LESSON, lessonOn } from './deadline-lesson';
+import { Practice } from './first-play';
+import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
 import { QuitKey, useInPlay } from './in-play';
 import { usePlayer } from './player';
 import { Nights, nightWords } from './deadline-nights';
@@ -116,7 +119,7 @@ interface Aim {
 }
 
 /** Tell the round where each hand is wanted now. The rules take as many of these as a hand can follow. */
-function reach(solo: Solo<dl.State>, held: Iterable<Held>, keys: Iterable<string>, aim: readonly [Aim, Aim], passed: number): void {
+function reach(solo: Pick<Solo<dl.State>, 'act'>, held: Iterable<Held>, keys: Iterable<string>, aim: readonly [Aim, Aim], passed: number): void {
   for (const p of held) solo.act([0, p.hand, p.x, p.y]);
   for (const code of keys) {
     const key = KEYS[code];
@@ -137,6 +140,9 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
   const sound = usePref('sound');
   const [d, setD] = useState<Shown>({ phase: 'idle', done: null, problem: '', unsent: false, end: null });
   const [drawn, setDrawn] = useState(true);
+  // The first play: a practice round, and the round as the coach last looked at it.
+  const first = useFirstPlay(LESSON, true);
+  const [lesson, setLesson] = useState<{ readonly round: Practice<dl.State>; readonly seen: dl.State } | null>(null);
   const [said, setSaid] = useState('');
   const [next, setNext] = useState<{ readonly name: string; readonly url: string } | null>(null);
 
@@ -148,6 +154,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
   const topRef = useRef<HTMLDivElement>(null);
   const deskRef = useRef<Desk | null>(null);
   const soloRef = useRef<Solo<dl.State> | null>(null);
+  const lessonRef = useRef<Practice<dl.State> | null>(null);
   const pointers = useRef(new Map<number, Held>());
   const keys = useRef(new Set<string>());
   const aim = useRef<[Aim, Aim]>([{ x: 200, y: 1000, on: false }, { x: 600, y: 1000, on: false }]);
@@ -157,9 +164,10 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
   });
 
   const { phase, end } = d;
-  const live = phase !== 'idle';
-  // A round on the clock is not left by accident (docs/FRONTEND.md §9h).
-  useInPlay(phase === 'playing');
+  const live = phase !== 'idle' || lesson !== null;
+  const teaching = lesson !== null && lesson.round.coach.phase === 'teaching';
+  // A round on the clock is not left by accident (docs/FRONTEND.md §9h). The practice round's way out is its Skip, and the browser's Back is that.
+  useInPlay(phase === 'playing' || teaching, teaching ? unteach : undefined);
 
   const letGoAll = useCallback((): void => {
     pointers.current.clear();
@@ -191,7 +199,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const onEvent = (e: DeskEvent): void => {
       // The lobby's desk plays itself, and makes no noise.
-      if (!soloRef.current?.state) return;
+      if (!soloRef.current?.state && !lessonRef.current) return;
       if (e.t === 'key' || e.t === 'grab' || e.t === 'catch' || e.t === 'lift') feel('tap');
       else if (e.t === 'slap') play('turn');
       else if (e.t === 'step' || e.t === 'wake') feel('right');
@@ -212,14 +220,17 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
     let last = 0;
     let stillFor = 0;
     let shape = '';
+    /** Where the coach last pointed, in the stage's pixels. */
+    let pointed = { x: 0, y: 0 };
     const frame = (): void => {
       raf = requestAnimationFrame(frame);
       const now = performance.now();
       const solo = soloRef.current;
-      const playing = solo?.phase === 'playing';
-      if (playing) reach(solo, pointers.current.values(), keys.current, aim.current, Math.min(0.1, (now - last) / 1000));
+      const taught = lessonRef.current;
+      const playing = taught ?? (solo?.phase === 'playing' ? solo : null);
+      if (playing) reach(playing, pointers.current.values(), keys.current, aim.current, Math.min(0.1, (now - last) / 1000));
       last = now;
-      const state = solo?.state ? solo.frame(now) : null;
+      const state = taught ? taught.frame(now) : solo?.state ? solo.frame(now) : null;
       // A desk nobody is at, for a player who asked for less motion, is drawn while it settles and then once a second.
       const size = `${canvas.clientWidth}x${canvas.clientHeight}`;
       if (state || !reduced || size !== shape) stillFor = 0;
@@ -238,6 +249,15 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
         else delete stage.dataset['dark'];
         if (state.phase === 'play' && state.limit - state.t < 20 * runs.TPS) stage.dataset['soon'] = '';
         else delete stage.dataset['soon'];
+      }
+      if (taught) {
+        // The line follows what it is about, a few pixels at a time and not sixty times a second.
+        const point = taught.coach.step?.point;
+        const at = typeof point === 'function' ? point(state) : null;
+        if (!at || Math.hypot(at.x - pointed.x, at.y - pointed.y) < 6) return;
+        pointed = at;
+        setLesson((was) => was && { ...was, seen: { ...state } });
+        return;
       }
       place(state, desk);
       setSaid(saidOf(state, solo?.phase ?? 'idle'));
@@ -271,9 +291,9 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
     return [Math.round(Math.max(0, Math.min(dl.WIDE, x))), Math.round(Math.max(0, Math.min(dl.DEEP, y)))];
   };
   const down = (e: ReactPointerEvent<HTMLCanvasElement>): void => {
-    const solo = soloRef.current;
+    const solo = onDesk();
     const s = solo?.state;
-    if (solo?.phase !== 'playing' || !s) return;
+    if (!solo || !s) return;
     e.preventDefault();
     const [x, y] = spot(e);
     const dx = x - dl.headX(s);
@@ -300,7 +320,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
     const p = pointers.current.get(e.pointerId);
     if (!p) return;
     pointers.current.delete(e.pointerId);
-    soloRef.current?.act([1, p.hand]);
+    onDesk()?.act([1, p.hand]);
   };
 
   // On a phone a drag in from the screen's edge goes back a page. Not from the desk, mid-round.
@@ -308,7 +328,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const hold = (e: TouchEvent): void => {
-      if (soloRef.current?.phase === 'playing') e.preventDefault();
+      if (lessonRef.current || soloRef.current?.phase === 'playing') e.preventDefault();
     };
     canvas.addEventListener('touchstart', hold, { passive: false });
     return () => canvas.removeEventListener('touchstart', hold);
@@ -316,8 +336,8 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      const solo = soloRef.current;
-      if (solo?.phase !== 'playing' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const solo = lessonRef.current ?? (soloRef.current?.phase === 'playing' ? soloRef.current : null);
+      if (!solo || e.metaKey || e.ctrlKey || e.altKey) return;
       const onButton = e.target instanceof HTMLButtonElement;
       if (e.type === 'keyup') {
         keys.current.delete(e.code);
@@ -363,12 +383,39 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
     });
   }, [phase, next]);
 
-  const start = (): void => {
+  /** The round the hands are in: the practice one while there is one. */
+  function onDesk(): Pick<Solo<dl.State>, 'act' | 'state'> | null {
+    return lessonRef.current ?? (soloRef.current?.phase === 'playing' ? soloRef.current : null);
+  }
+  const ready = (): void => {
     // The thumb that pressed Play is on the desk a moment later: the button must not keep the keyboard.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    letGoAll();
     aim.current = [{ x: 200, y: 1000, on: false }, { x: 600, y: 1000, on: false }];
+  };
+  const start = (): void => {
+    unteach();
+    ready();
     void soloRef.current?.play();
   };
+  const teach = (): void => {
+    ready();
+    const place = (x: number, y: number): { x: number; y: number } => {
+      const [px, py] = deskRef.current?.toPage(x, y) ?? [0, 0];
+      return { x: px, y: py };
+    };
+    const round = new Practice<dl.State>(dl.PRACTICE, lessonOn(place), () => setLesson((was) => was && { ...was, seen: { ...round.state } }));
+    lessonRef.current = round;
+    setLesson({ round, seen: { ...round.state } });
+  };
+  /** The practice round is over, or was left. Either way it was offered, and is not offered again. */
+  function unteach(): void {
+    if (!lessonRef.current) return;
+    lessonRef.current = null;
+    setLesson(null);
+    letGoAll();
+    first.seen();
+  }
 
   const points = end ? dl.points(end) : null;
   const sent = end !== null && end.left !== null;
@@ -393,16 +440,19 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
         )}
 
         <div className="dl-top" ref={topRef} hidden={phase !== 'playing' && phase !== 'dealing'}>
-          <QuitKey
-            className="dl-plate"
-            cost="This round is not scored."
-            onQuit={() => soloRef.current?.leave()}
-            onAsk={(open) => {
-              // Both hands come off the desk, and the clock stands still while the question is up.
-              if (open) letGoAll();
-              soloRef.current?.hold(open);
-            }}
-          />
+          {/* Not in the practice round: the browser's Back is its Skip key's then. */}
+          {lesson ? null : (
+            <QuitKey
+              className="dl-plate"
+              cost="This round is not scored."
+              onQuit={() => soloRef.current?.leave()}
+              onAsk={(open) => {
+                // Both hands come off the desk, and the clock stands still while the question is up.
+                if (open) letGoAll();
+                soloRef.current?.hold(open);
+              }}
+            />
+          )}
           <div className="dl-clock">
             <canvas ref={faceRef} width={96} height={96} aria-hidden="true" />
             <b role="timer" ref={clockRef}>
@@ -413,6 +463,8 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
             {sound ? 'Sound' : 'Muted'}
           </button>
         </div>
+        {lesson ? <CoachMark coach={lesson.round.coach} state={lesson.seen} stage={stageRef} onPlay={start} onSkip={unteach} /> : null}
+        {live ? null : <ReplayKey title="How to play" onReplay={teach} />}
         <p className="dl-cue" ref={cueRef} aria-hidden="true" hidden={phase !== 'playing'} />
 
         {end ? (
@@ -461,7 +513,7 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
       {live ? null : (
         <div className="dl-lobby">
           {d.problem ? <Notice tone="bad">{d.problem}</Notice> : null}
-          <button type="button" className="ac-btn dl-play" disabled={!drawn} onClick={start}>
+          <button type="button" className="ac-btn dl-play" disabled={!drawn} onClick={first.due ? teach : start}>
             Play
           </button>
           {home.nights ? <Nights nights={home.nights} /> : null}

@@ -7,7 +7,7 @@
 // it one tick and nothing in it reads a clock or a random number of its own. Arithmetic is + - * / and
 // Math.sqrt, which every engine rounds the same way, and never Math.sin, pow or hypot, which they do not.
 
-/** Ticks in a second, for every solo game. */
+/** Ticks in a second, for a solo game that names no other. */
 export const TPS = 30;
 export const TICK_MS = 1000 / TPS;
 
@@ -21,6 +21,8 @@ export interface RunRules<S> {
   readonly version: number;
   /** How many kinds of night there are, for a game that is different each day: `start` reads which off `seed % nights`. */
   readonly nights?: number;
+  /** Ticks in a second, for a game that needs finer ones than `TPS`. */
+  readonly tps?: number;
   /** No run lasts longer than this. */
   readonly maxTicks: number;
   /** More touches than a person makes in the longest run. */
@@ -35,6 +37,8 @@ export interface RunRules<S> {
   over(state: S): boolean;
   score(state: S): number;
 }
+
+export const tpsOf = (rules: Pick<RunRules<unknown>, 'tps'>): number => rules.tps ?? TPS;
 
 /** Seeds are 32-bit, never zero. */
 export const SEED_MAX = 0xffffffff;

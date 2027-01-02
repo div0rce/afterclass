@@ -126,6 +126,25 @@ export const DEADLINE = [
     await shoot('the answer');
     await pass(5_000);
   }),
+  {
+    path: '/deadline',
+    as: 'active',
+    walk: opened(async ({ page, shoot }) => {
+      const { beTaught } = await import('../e2e-deadline.mjs');
+      await answer(page, {});
+      const pass = await held(page);
+      await page.goto(page.url());
+      const play = page.getByRole('button', { name: 'Play', exact: true });
+      for (let i = 0; i < 60 && !(await play.isVisible()); i += 1) await pass(100);
+      // A commit from before there was a practice round has no key for one.
+      const key = page.getByRole('button', { name: 'How to play' });
+      if (!(await key.count())) return;
+      await key.click();
+      await pass(1000);
+      const lines = await beTaught(page, { sleep: pass, seen: async (line) => shoot(`the practice round, ${line}`) });
+      if (lines.at(-1) !== 'end') throw new Error(`the practice round never ended: ${lines.join(', ')}`);
+    }),
+  },
   // What is wrong on each of the five nights, at the step where it matters.
   ...NIGHTS.map((trouble, i) => round(`the night of the ${trouble}`, async ({ page, pass, shoot, playWithMouse }) => {
     const seed = 10 + i;

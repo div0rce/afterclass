@@ -5,7 +5,7 @@ It's 11:57. Submit it. A homework assignment, two arms that don't listen and a h
 It ships behind its registry entry (`deadline`, `cadence: 'arcade'`, `adults: true`) and is off until an operator turns it on: `{ "deadline": { "enabled": true } }` in `AFTERCLASS_GAMES_FILE` for the site, and `"app": true` beside it for the iPhone app as well. In the app it is called **Deadline** (ADR-0062).
 
 **Related:** ADR-0050, ADR-0062, ADR-0048, `RUNS.md`, `MOMENTS.md` §5.6, `PRIVACY.md`, `IOS.md`
-**Code:** `packages/core/src/deadline/index.ts` (every rule and number), `apps/web/src/platform/deadline.tsx` (the door), `deadline-game.tsx` (the page), `deadline-scene.ts` (the desk, drawn on a 2D canvas), `deadline-nights.tsx` (the five nights in the lobby), `deadline-cover.tsx` and `adult-covers.tsx` (the arcade cover, which `arcade-shelf.tsx` finds a place for), `apps/api/src/platform/adults.ts` (who may see it).
+**Code:** `packages/core/src/deadline/index.ts` (every rule and number), `apps/web/src/platform/deadline.tsx` (the door), `deadline-game.tsx` (the page), `deadline-scene.ts` (the desk, drawn on a 2D canvas), `deadline-nights.tsx` (the five nights in the lobby), `deadline-lesson.ts` (the practice round), `deadline-cover.tsx` and `adult-covers.tsx` (the arcade cover, which `arcade-shelf.tsx` finds a place for), `apps/api/src/platform/adults.ts` (who may see it).
 
 ## 1. What it never shows
 
@@ -58,6 +58,10 @@ A round that was never submitted scores nothing. The numbers are `PTS`, and one 
 
 The lobby is the desk with somebody passable at it, the key, what is wrong tonight, today's top five and the player's best. The five nights stand in a row: tonight's is lifted, and one handed in this month has its color and a check (`RunHome.nights`, from stored runs). A round is the whole screen: the desk, the student's face beside the clock, and one short line by the thing to touch. The line changes as the player does it, so there is no page of rules.
 
+The first Play is a practice round (`FRONTEND.md` §9b-4), and the "?" in the corner of the lobby plays it again. It is the real desk with nothing wrong at it: the coach says six things, one at a time, each done before the next is said. Hold the corner, pull the lid up, slap a key, lift the head, open the class page, hand it in. The sentence takes four keys, the head sinks once and stops short of the keys, and the clock waits at every step, so it can't be lost (`deadline.PRACTICE`). It is sent nowhere. Its last key starts a real round. The coach's card never lies on the thing it asks for. Raise the version in `deadline-lesson.ts`, and the row in `scripts/how-tos.mjs`, when it teaches something new.
+
+A round can't be left by accident (`FRONTEND.md` §9h). Quit asks first, says the round is not scored, and the round stands still while it asks. In the practice round Skip is the way out, and so is the browser's Back.
+
 The last twenty seconds turn the clock's plate gold. Nothing flashes, nothing turns red and the screen never counts down at anybody. Falling asleep darkens the edges of the room.
 
 The result says when it went in or what got you ("You were 2 keys short."), what the score is made of, where it stands today, how far the next player on today's board is ahead, and what is wrong tomorrow. Again is one press, and so is the next game. It links to nothing that sells (ADR-0047).
@@ -89,5 +93,6 @@ None of the first four is shown the game's name or sent its picture, a score or 
 - `apps/api/src/platform/deadline-rules.test.ts`: every number above, each night's trouble, that every night can be handed in, and a hundred seeds replayed to the same state.
 - `apps/api/src/__tests__/platform-deadline.integration.test.ts`: **an account that hasn't said 18 or over never gets the page or a round**, and is not told of the game by any other route; faked, early, repeated and borrowed rounds are refused; a campus is dealt one night, the next day the next, and a night is marked only by a round that went in; the app has the game only with its switch, as Deadline.
 - `apps/web/src/platform/deadline.test.tsx`: the door each of them meets, what every line says, and the cover.
-- `scripts/e2e-deadline.mjs` (in `pnpm test:e2e:platform`): the whole visit in a browser, a round by mouse, one by keyboard and one lost, then the same account in the iPhone app with the switch off and on.
-- The look check photographs the door, the lobby, every step, both results and each of the five nights, on a phone and a desktop (`scripts/look/deadline.mjs`).
+- `apps/web/src/platform/deadline-lesson.test.ts` and `first-play.test.ts`: the practice round start to finish by a player who does what it says, two minutes of one who does nothing, and that the coach points beside what it asks for and never at it.
+- `scripts/e2e-deadline.mjs` (in `pnpm test:e2e:platform`): the whole visit in a browser, the practice round through to a real one, a round by mouse, one by keyboard and one lost, then the same account in the iPhone app with the switch off and on.
+- The look check photographs the door, the lobby, each line of the practice round, every step, both results and each of the five nights, on a phone and a desktop (`scripts/look/deadline.mjs`).
