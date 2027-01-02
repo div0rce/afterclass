@@ -1,5 +1,6 @@
-// You, in Swift: your face, your streak and every room the tab bar has no space for. The same things in the
-// same order as the site's /you, without captions. A visitor gets the same doors and a way in.
+// You, in Swift: your profile as everybody sees it, with your keys on it, then your streak and the deals you hold,
+// as on the site's /you. The rooms that used to be a wall of keys here stand in the dorm now. A visitor has no
+// room yet, so they get the same doors as a list, with a way in.
 import SwiftUI
 
 struct You: View {
@@ -9,41 +10,36 @@ struct You: View {
     @State private var streak: Streak?
     @StateObject private var deals = Deals()
     @State private var refusal: Refusal?
-    @State private var leaving = false
-    @State private var error: String?
 
-    private static let pair = Array(repeating: GridItem(.flexible(), spacing: 8), count: 2)
-    private static let three = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
+    private static let pair = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
 
     var body: some View {
-        Screen(reload: load) {
-            Group {
-                switch session.who {
-                case .player(let account): if let card = account.card { Me(card: card, made: account.characterMade ?? true) }
-                case .nobody: visitor
-                case .unknown: waiting(72)
+        Group {
+            switch session.who {
+            case .player(let account):
+                Profile(handle: account.card?.handle ?? "", also: load) {
+                    if let streak {
+                        StreakCard(streak: streak, reload: load)
+                            // It counts its own showing, as on the site.
+                            .onAppear { Views.count("card.streak") }
+                    } else if let refusal {
+                        Notice(text: refusal.message, tone: .bad)
+                    } else {
+                        waiting(168)
+                    }
+                    if !deals.list.isEmpty { DealList(deals: deals) }
+                    legal
+                }
+            case .nobody:
+                Screen(reload: load) { visitor.padding(.horizontal, 16).padding(.top, 12) } content: {
+                    doors
+                    legal
+                }
+            case .unknown:
+                Screen(reload: load) { EmptyView() } content: {
+                    if let refusal { Notice(text: refusal.message, tone: .bad).padding(.top, 12) } else { waiting(440).padding(.top, 8) }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-        } content: {
-            if case .player = session.who {
-                if let streak {
-                    StreakCard(streak: streak, reload: load)
-                        // It counts its own showing, as on the site.
-                        .onAppear { Views.count("card.streak") }
-                } else if let refusal {
-                    Notice(text: refusal.message, tone: .bad)
-                } else {
-                    waiting(168)
-                }
-                if !deals.list.isEmpty { DealList(deals: deals) }
-            } else if session.who == .unknown, let refusal {
-                Notice(text: refusal.message, tone: .bad)
-            }
-            doors
-            if case .player(let account) = session.who { rows(account) }
-            legal
         }
         .task(id: session.who == .nobody) { await load() }
         .fullScreenCover(item: $deals.open) { deal in DealCover(deal: deal, handle: handle, deals: deals) }
@@ -81,82 +77,24 @@ struct You: View {
     // MARK: Every other room
 
     private var doors: some View {
-        VStack(spacing: 12) {
-            LazyVGrid(columns: Self.pair, spacing: 12) {
-                ForEach(Door.main) { door in
-                    Button { router.open(door.path) } label: { wide(door, tile: Color(hex: Art.room(door.room).color), icon: Color(hex: Art.room(door.room).ink)) }
-                        .buttonStyle(Slab(edge: Color(hex: Art.room(door.room).color)))
-                }
-            }
-            LazyVGrid(columns: Self.three, spacing: 12) {
-                ForEach(Door.more) { door in
-                    let room = Art.room(door.room)
-                    Button { router.open(door.path) } label: {
-                        VStack(spacing: 8) {
-                            tile(room.icon, side: 40, icon: 21, face: Color(hex: room.color), ink: Color(hex: room.ink))
-                            Text(door.label).font(Look.text(.footnote, .heavy)).foregroundStyle(Look.paper).lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, minHeight: 88)
-                    }
-                    .buttonStyle(Slab())
-                }
-            }
-            let last = Art.room(Door.wide.room)
-            Button { router.open(Door.wide.path) } label: {
-                wide(Door.wide, tile: Color(hex: last.ink), icon: Color(hex: last.color), words: Color(hex: last.ink))
-            }
-            .buttonStyle(Slab(face: Color(hex: last.color)))
-        }
-    }
-
-    private func wide(_ door: Door, tile face: Color, icon: Color, words: Color = Look.paper) -> some View {
-        HStack(spacing: 12) {
-            tile(Art.room(door.room).icon, side: 48, icon: 24, face: face, ink: icon)
-            Text(door.label).font(Look.text(.headline, .heavy)).foregroundStyle(words).lineLimit(1).minimumScaleFactor(0.7)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 72)
-    }
-
-    private func tile(_ name: String, side: CGFloat, icon: CGFloat, face: Color, ink: Color) -> some View {
-        Pixels(name, size: icon)
-            .foregroundStyle(ink)
-            .frame(width: side, height: side)
-            .background(face, in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    // MARK: The account
-
-    private func rows(_ account: Account) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let role = account.role, role != "participant" {
-                Button { router.open("/admin") } label: {
+        LazyVGrid(columns: Self.pair, spacing: 12) {
+            ForEach(Door.list([])) { door in
+                let room = Art.room(door.room)
+                Button { router.open(door.path) } label: {
                     HStack(spacing: 12) {
-                        Pixels("shield", size: 18)
-                        Text(Art.room("admin").label)
+                        Pixels(room.icon, size: 20)
+                            .foregroundStyle(Color(hex: room.ink))
+                            .frame(width: 44, height: 44)
+                            .background(Color(hex: room.color), in: RoundedRectangle(cornerRadius: 12))
+                        Text(door.label).font(Look.text(.body, .heavy)).foregroundStyle(Look.paper).lineLimit(1).minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .padding(12)
                 }
+                .buttonStyle(Slab())
             }
-            Button { Task { await signOut() } } label: {
-                Text("Sign out")
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .disabled(leaving)
-            if let error { Notice(text: error, tone: .bad) }
         }
-        .font(Look.text())
-        .foregroundStyle(Look.paper)
-        .buttonStyle(.plain)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
-        .background(Look.deck, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityLabel("What's here")
     }
 
     private var legal: some View {
@@ -198,93 +136,14 @@ struct You: View {
             if streak == nil, said.status != 401 { refusal = said }
         } catch {}
     }
-
-    private func signOut() async {
-        leaving = true
-        defer { leaving = false }
-        do {
-            let _: Nothing = try await API.shared.send("POST", "/api/v1/auth/signout")
-            error = nil
-            // Nobody is playing now, so first run comes up, on signing in.
-            await session.refresh()
-        } catch let said as Refusal {
-            error = said.message
-        } catch {}
-    }
 }
 
-/// Your face opens the character maker, your name your profile, and the gear sits beside them.
-private struct Me: View {
-    let card: Card
-    let made: Bool
-    @EnvironmentObject private var router: Router
-
-    var body: some View {
-        HStack(spacing: 16) {
-            Button { router.open("/character") } label: {
-                Avatar(card: card, size: 72)
-                    .overlay(alignment: made ? .bottomTrailing : .bottom) {
-                        // Nobody made this face yet: say so on the key. After that, a pencil is enough.
-                        Group {
-                            if made {
-                                Pixels("pencil", size: 15).padding(6)
-                            } else {
-                                Text("Make it you").font(Look.text(.caption, .heavy)).fixedSize().padding(.horizontal, 8).padding(.vertical, 4)
-                            }
-                        }
-                        .foregroundStyle(Look.ink)
-                        .background(Look.ticket, in: RoundedRectangle(cornerRadius: 14))
-                        .padding(3)
-                        .background(Look.night, in: RoundedRectangle(cornerRadius: 17))
-                        .offset(x: made ? 11 : 0, y: made ? 11 : 15)
-                    }
-            }
-            .accessibilityLabel("Style your character")
-            Button { router.open("/u/\(card.handle.escaped)") } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(card.name).font(Look.display(26)).foregroundStyle(Look.paper).lineLimit(1).minimumScaleFactor(0.6)
-                    // A player with no display name is already called by their handle: it is not said twice.
-                    if card.displayName != nil || card.title != nil {
-                        HStack(spacing: 6) {
-                            if card.displayName != nil { Text("@\(card.handle)").foregroundStyle(Look.dim) }
-                            if let title = card.title { Text(title).foregroundStyle(Look.ticket) }
-                        }
-                        .font(Look.text(.subheadline, .heavy))
-                        .lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Your profile, @\(card.handle)")
-            .accessibilityAddTraits(.isHeader)
-            Button { router.open("/settings") } label: {
-                Pixels("gear", size: 21)
-                    .foregroundStyle(Look.paper)
-                    .frame(width: 48, height: 48)
-                    .background(Look.deck, in: Circle())
-                    .background(Circle().fill(Look.ink).offset(y: 4))
-            }
-            .accessibilityLabel("Settings")
-        }
-        .buttonStyle(.plain)
-        // The badge hangs under the face.
-        .padding(.bottom, 12)
-    }
-}
-
-/// A door: a slab on a hard shadow that goes down when pressed, with its room's color along the foot.
+/// A door: a slab on a hard shadow that goes down when pressed.
 private struct Slab: ButtonStyle {
-    var face = Look.deck
-    var edge: Color?
-
     func makeBody(configuration: Configuration) -> some View {
-        let down = configuration.isPressed
         configuration.label
-            .background(face)
-            .overlay(alignment: .bottom) { if let edge { edge.frame(height: 4) } }
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .offset(y: down ? 4 : 0)
+            .background(Look.deck, in: RoundedRectangle(cornerRadius: 16))
+            .offset(y: configuration.isPressed ? 4 : 0)
             .background { RoundedRectangle(cornerRadius: 16).fill(Look.ink).offset(y: 4) }
             .contentShape(Rectangle())
     }

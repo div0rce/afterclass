@@ -23,7 +23,7 @@ export function accentOf(profile: platform.PlayerProfile): string {
 }
 
 /** The medal a badge wears, by the part of Afterclass it was won in. */
-const MEDALS: Readonly<Record<string, SpriteName>> = { quad: 'pad', guild: 'banner', friend: 'heart', social: 'heart', invite: 'mail', event: 'flag', shop: 'ticket', room: 'bed', streak: 'flame', drop: 'flag' };
+export const MEDALS: Readonly<Record<string, SpriteName>> = { quad: 'pad', guild: 'banner', friend: 'heart', social: 'heart', invite: 'mail', event: 'flag', shop: 'ticket', room: 'bed', streak: 'flame', drop: 'flag' };
 export const medalOf = (id: string): SpriteName => MEDALS[id.split('.')[0]!.replace(/s$/, '')] ?? 'star';
 
 const count = (n: number): string => n.toLocaleString('en-US');

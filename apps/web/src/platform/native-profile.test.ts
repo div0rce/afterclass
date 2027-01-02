@@ -7,12 +7,13 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { platform } from '@quad/core';
 import { COVERS } from './covers';
+import { MEDALS } from './profile-card';
 import { CARD_NAME, COLOR_NAME } from './profile-look';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-const app = read('../../../ios/Afterclass/Profile.swift');
-const page = read('../app/(platform)/u/[handle]/page.tsx');
-const site = page + read('./social.tsx') + read('./profile-look.tsx') + read('../app/(platform)/friends/page.tsx');
+const card = read('../../../ios/Afterclass/ProfileCard.swift');
+const app = read('../../../ios/Afterclass/Profile.swift') + card;
+const site = (read('./profile-page.tsx') + read('./profile-card.tsx') + read('./social.tsx') + read('./profile-look.tsx')).replace(/\s+/g, ' ');
 const hex = (color: string): string => `0x${(color.length === 4 ? [...color.slice(1)].map((c) => c + c).join('') : color.slice(1)).toUpperCase()}`;
 
 describe('a player\'s page in the iPhone app', () => {
@@ -37,6 +38,14 @@ describe('a player\'s page in the iPhone app', () => {
       '    static let games: [String: UInt32] = [',
       ...games,
       '    ]',
+      '',
+      '    /// The medal a badge wears, by the part of Afterclass it was won in.',
+      `    private static let medals = [${Object.entries(MEDALS).map(([part, icon]) => `"${part}": "${icon}"`).join(', ')}]`,
+      '',
+      '    static func medal(_ badge: String) -> String {',
+      '        let part = badge.prefix { $0 != "." }',
+      '        return medals[String(part.hasSuffix("s") ? part.dropLast() : part)] ?? "star"',
+      '    }',
       '}',
       '',
     ].join('\n');
@@ -49,20 +58,34 @@ describe('a player\'s page in the iPhone app', () => {
 
   it('says the site\'s words', () => {
     for (const words of [
-      'The rest is private', 'Nobody here goes by @', 'Find players', 'Has not played yet', 'No games played yet', 'Pick a game', 'Here since ',
-      'You both leave each other’s friends list. They are not told.', 'Neither of you can find, add or invite the other', 'Only you see this.',
-      'Report sent', 'They are not told who reported them.', 'Anything a moderator should know', 'Keep it with Afterclass+', 'Your own color', 'RPS calls',
+      'The rest is for friends.', 'Nobody here goes by @', 'Find players', 'No games yet.', 'Play something and it lands here', 'Here since ', 'Last played ', 'Days played',
+      'You both leave each other’s friends list. They are not told.', 'Neither of you can find, add or invite the other', 'Only you see this.', 'Instagram @', 'You: ',
+      'Report sent', 'They are not told who reported them.', 'Anything a moderator should know', 'RPS calls', 'Tickets spent', 'Make it you', 'Style your character', 'Campus ambassador, ', ', earned by spending tickets',
+      'Edit profile', 'Name', 'About you', 'Your own color', 'Plain', 'Keep this look with Afterclass+', 'Cancel', 'Challenge', 'You already challenged @', 'Room', 'Your account', 'Settings', 'Sign out', 'Remove friend', 'Report', 'Block',
     ]) {
       expect(site, words).toContain(words);
       expect(app, words).toContain(words);
     }
   });
 
-  it('leaves no figure alone on a row, and gives every figure one line', () => {
-    const page = read('../../../ios/Afterclass/Profile.swift');
-    expect(page).toContain('page.prestige?.spent != nil && calls == nil ? 2 : 3');
-    expect(page).toContain('GridItem(.flexible(), spacing: 8), count: across)');
-    expect(page).toMatch(/HStack\(alignment: \.firstTextBaseline[^\n]*\n\s*Text\(value\)[^\n]*\n\s*if let of \{ Text\(of\)/);
+  it('has the room across the top, and a banner over it', () => {
+    for (const source of [card, read('./profile-card.tsx')]) {
+      expect(source).toMatch(/\/api\/v1\/rooms\/[^\s]*\/picture/);
+      expect(source).toContain('limited');
+    }
+    // As close as on the site, and cut as tall.
+    expect(card).toContain(`close: CGFloat = ${/close=\{([\d.]+)\}/.exec(read('./profile-card.tsx'))![1]}`);
+    expect(card).toContain(`seam: CGFloat { ${/--pc-seam: clamp\((\d+)px/.exec(read('./profile-card.css'))![1]} }`);
+  });
+
+  it('lets a name and a line be as long as the site does', () => {
+    const look = read('./profile-look.tsx');
+    expect(card).toContain(`most = ${/const BIO = (\d+)/.exec(look)![1]}`);
+    expect(card).toContain(`field("Name", $draft.name, limit: ${/maxLength=\{(\d+)\}/.exec(look)![1]})`);
+  });
+
+  it('gives every figure one line', () => {
+    expect(card).toMatch(/HStack\(alignment: \.firstTextBaseline[^\n]*\n\s*Text\(value\)[^\n]*\n\s*if let of \{ Text\(of\)/);
   });
 
   it('a link to a player on a page of the site opens the screen in Swift', () => {

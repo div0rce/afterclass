@@ -546,7 +546,7 @@ private actor RoomPainter {
     private static let nothing: Picture = picture(Room.Sheet(from: Room.Dot(x: 0, y: 0), w: 1, h: 1, scale: 1))!
 }
 
-private extension CGImage {
+extension CGImage {
     /// Dots as `Room.Sheet` keeps them: 0xAARRGGBB, multiplied already.
     static func dots(_ dots: [UInt32], w: Int, h: Int) -> CGImage? {
         guard w > 0, h > 0, dots.count == w * h, let data = CGDataProvider(data: dots.withUnsafeBytes { Data($0) } as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
