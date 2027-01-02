@@ -1,10 +1,10 @@
-// apps/web — the three friends a new player meets on the couch in first run (lounge.tsx) and again in the
+// apps/web — the three friends a new player meets on the bus in first run (first-scene.tsx) and again in the
 // first cards of every game (game-scenes.tsx), and the faces everybody makes there. Characters like any
 // player's (docs/CHARACTER.md), so there is one drawing of a person in Afterclass.
 import { character } from '@quad/core';
 import { picksOf, type Over } from './character';
 
-/** A starting person in other colors, so nobody who sits down finds themselves already on the couch. */
+/** A starting person in other colors, so nobody who sits down finds themselves already on the bus. */
 const dressed = (starter: number, colors: Over): string => character.encode({ ...picksOf(character.STARTERS[starter]!), ...colors });
 
 /** The three who are always here. */

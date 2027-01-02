@@ -267,6 +267,7 @@ export function erasure(db: Db) {
           signupMedium: null,
           signupCampaign: null,
           adultAttestedAt: null,
+          ageLineAt: null,
           minorSaidAt: null,
           graduationYear: null,
           instagramHandle: null,

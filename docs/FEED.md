@@ -226,12 +226,12 @@ Two answers of one settled prompt stand side by side under the prompt, and the r
 
 ### 7.13 The calm reel
 
-A player who answered at first run that they are under 18 (`age: 'minor'` on the account, `PROFILES.md`) reads the same feed with two defaults turned down:
+A player who once answered that they are under 18 (`age: 'minor'` on the account, `PROFILES.md`) reads the same feed with two defaults turned down:
 
 - **"Next card by itself" starts off.** A played card shows its "Next" key. The switch is still theirs: turned on, it stays on for that device.
 - **No run is counted or shown.** A call still says Right, Close or Miss.
 
-Everything else is the same reel: the same cards, sound, and the same end when the day's cards run out. An account that was never asked (every account from before the question) is not treated as under 18; only the answer is. The page reads the answer from the signed-in account (`GET /api/v1/account`); nothing about it is stored by the feed.
+Everything else is the same reel: the same cards, sound, and the same end when the day's cards run out. Only that answer turns them down; going past the 18 and over line (ADR-0059) does not undo it. The page reads the answer from the signed-in account (`GET /api/v1/account`); nothing about it is stored by the feed.
 
 ### 7.14 A moment
 

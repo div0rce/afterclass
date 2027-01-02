@@ -42,12 +42,12 @@ describe('the door', () => {
     expect(html).not.toMatch(GAME);
     expect(state.asked).not.toContain('/api/v1/runs/deadline');
   });
-  it('asks an account that never said, with both answers', () => {
+  it('sends an account that is not past the 18 and over line to it, and asks no age', () => {
     state.home = home({ open: false, standing: 'age' });
     const html = draw();
-    expect(html).toContain('Are you 18 or older?');
-    expect(html).toMatch(/<button[^>]*>18 or older<\/button>/);
-    expect(html).toMatch(/<button[^>]*>Under 18<\/button>/);
+    expect(html).toContain('18 and over');
+    expect(html).toContain('href="/start?next=%2Fdeadline"');
+    expect(html).not.toMatch(/<button|Under 18|older\?/);
     expect(html).not.toMatch(GAME);
   });
   it('turns away a player under 18, with a way on', () => {

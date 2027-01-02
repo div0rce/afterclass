@@ -132,6 +132,10 @@ model User {
   // Null: never, or they have since said 18 or older. While set, the feed counts them and never
   // names them, and they cannot add an Instagram handle.
   minorSaidAt           DateTime?
+  // When the account went past the line that Afterclass is for people 18 or older (ADR-0059). It lets
+  // them into what is for adults, unless they said they are under 18; it is never read for an offer or a
+  // payment, which still need `adultAttestedAt`. Null: not shown yet.
+  ageLineAt             DateTime?
   // The year the player expects to graduate, asked at first run. Null: not asked yet.
   graduationYear        Int?
   // An Instagram handle the player chose to show (lowercase, no @). Null: none, the default. Only an

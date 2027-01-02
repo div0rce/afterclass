@@ -9,6 +9,8 @@ export type AgeAnswer = 'adult' | 'minor';
 export interface AccountDetails {
   readonly graduationYear: number | null;
   readonly age: AgeAnswer | null;
+  /** Whether they have gone past the line that Afterclass is for people 18 or older (ADR-0059). Until then every page sends them to it. */
+  readonly ageLine: boolean;
   /** Their Instagram handle, without the @. Null: none, the default. */
   readonly instagram: string | null;
 }

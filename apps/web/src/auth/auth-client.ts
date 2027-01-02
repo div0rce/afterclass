@@ -98,6 +98,8 @@ export interface SessionInfo {
   readonly role?: string;
   /** Whether first run is finished. Absent when the API does not say. */
   readonly onboarded?: boolean;
+  /** Whether it has gone past the line that Afterclass is 18 and over. Absent when the API does not say. */
+  readonly ageLine?: boolean;
 }
 
 /**
@@ -107,7 +109,7 @@ export interface SessionInfo {
  */
 export function setupFor(session: SessionInfo, here: string): string | null {
   if (!session.authenticated || session.onboarded === undefined) return null;
-  if (!unfinished({ onboarded: session.onboarded, handle: session.handle ?? '' })) return null;
+  if (!unfinished({ onboarded: session.onboarded, handle: session.handle ?? '', ageLine: session.ageLine ?? true })) return null;
   return openBeforeSetup(here.split('?')[0] ?? '') ? null : setupAddress(here);
 }
 
@@ -133,6 +135,7 @@ export async function fetchSession(): Promise<SessionInfo> {
       ...(body.user?.handle ? { handle: body.user.handle } : {}),
       ...(body.role ? { role: body.role } : {}),
       ...(typeof body.onboarded === 'boolean' ? { onboarded: body.onboarded } : {}),
+      ...(typeof body.ageLine === 'boolean' ? { ageLine: body.ageLine } : {}),
     };
     resumeSetup(session);
     return session;

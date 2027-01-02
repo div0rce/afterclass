@@ -107,7 +107,7 @@ Only the iPhone app can listen, so passing is asked for there and nowhere else. 
 | State | Line | Key |
 | --- | --- | --- |
 | Under 18 | Passing is for players 18 and over. | |
-| Age not said | Are you 18 or older? | Say in Settings |
+| Not past the 18 and over line (an app that has not caught up) | Passing is for players 18 and over. | Go on (the line, `FRONTEND.md` §9b) |
 | Off, or on but new to this phone | Walk past a player and you both get a pass. | Turn it on (iOS asks about Bluetooth here, on the tap) |
 | Bluetooth refused to Afterclass | Bluetooth is off for Afterclass. | Open iPhone Settings |
 | Bluetooth off on the phone | Bluetooth is off on this phone. | |

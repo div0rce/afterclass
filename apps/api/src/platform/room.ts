@@ -271,7 +271,7 @@ export function makeRoomRoutes(platform: Platform): FastifyPluginAsync {
       return card && !hidden.has(s.visitorUserId) ? [{ stamp: s.stamp as rules.StampId, day: contracts.localDay(s.at, zone), by: toCard(card) }] : [];
     });
     const myStamp = mine ? null : await repo.rooms.stampBy(room.id, viewer.userId);
-    // The owner's Instagram, when they gave one and said they are 18 or over (PROFILES "Details").
+    // The owner's Instagram, when they gave one and count as 18 or over (PROFILES "Details").
     const details = await repo.accounts.get(room.userId);
     // The building is drawn as a hall only from inside it: not for staff looking into a room they were not let into.
     const relation = mine ? 'self' : (await repo.social.relations(room.tenantId, viewer.userId, [room.userId])).get(room.userId) === 'friend' ? 'friend' : 'other';

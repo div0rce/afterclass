@@ -10,9 +10,12 @@ import { platform } from '@quad/core';
  */
 const OPEN = ['/start', '/signin', '/settings', '/privacy', '/terms', '/unsubscribe', '/partners', '/schools', '/policy'] as const;
 
-/** Whether an account has first run ahead of it: not finished, or still under the name it was created with. */
-export function unfinished(account: { readonly onboarded: boolean; readonly handle: string }): boolean {
-  return !account.onboarded || platform.isPlaceholderHandle(account.handle);
+/**
+ * Whether an account has first run ahead of it: not finished, still under the name it was created with, or not
+ * yet past the line that Afterclass is 18 and over (docs/adr/0059-eighteen-and-over.md).
+ */
+export function unfinished(account: { readonly onboarded: boolean; readonly handle: string; readonly ageLine: boolean }): boolean {
+  return !account.onboarded || !account.ageLine || platform.isPlaceholderHandle(account.handle);
 }
 
 /** Whether a path is one an unfinished account may stay on. */
@@ -31,19 +34,20 @@ export function setupAddress(here: string): string {
 /**
  * A new account's steps, in order, after the opening and the sign-in that every first run begins with.
  * `name` and `class` are required, and so is `phone` where texts can be sent (the server will not finish
- * first run without them). `look` and `room` can be skipped.
+ * first run without them). `look` and `room` can be skipped. `line` is for an account from before the 18 and
+ * over line: a new one went past it at the email, and says so with its class.
  */
-export const STEPS = ['name', 'class', 'look', 'phone', 'room'] as const;
+export const STEPS = ['line', 'name', 'class', 'look', 'phone', 'room'] as const;
 export type Step = (typeof STEPS)[number];
 
 /**
  * The steps this account is asked. A new account gets them all, less the phone when no code can be
  * texted (or a number is verified already). An account that finished first run before a name was asked for comes back for what it is missing and nothing
- * else: its name, and its phone where one is owed. None left means it has no business in first run.
+ * else: the line it was never shown, its name, and its phone where one is owed. None left means it has no business in first run.
  */
-export function stepsFor(account: { readonly onboarded: boolean; readonly named: boolean }, offer: { readonly phone: boolean }): readonly Step[] {
-  if (account.onboarded) return STEPS.filter((s) => (s === 'name' && !account.named) || (s === 'phone' && offer.phone));
-  return STEPS.filter((s) => s !== 'phone' || offer.phone);
+export function stepsFor(account: { readonly onboarded: boolean; readonly named: boolean; readonly ageLine: boolean }, offer: { readonly phone: boolean }): readonly Step[] {
+  if (account.onboarded) return STEPS.filter((s) => (s === 'line' && !account.ageLine) || (s === 'name' && !account.named) || (s === 'phone' && offer.phone));
+  return STEPS.filter((s) => s !== 'line' && (s !== 'phone' || offer.phone));
 }
 
 /**
@@ -56,9 +60,10 @@ export function stepsFor(account: { readonly onboarded: boolean; readonly named:
 export function stepAt(
   steps: readonly Step[],
   at: string | null,
-  has: { readonly named: boolean; readonly phoneVerified: boolean; readonly answered: boolean },
+  has: { readonly ageLine: boolean; readonly named: boolean; readonly phoneVerified: boolean; readonly answered: boolean },
 ): Step {
   const first = steps[0] ?? 'name';
+  if (!has.ageLine && steps.includes('line')) return 'line';
   if (!has.named && steps.includes('name')) return 'name';
   const afterName = steps[steps.indexOf('name') + 1] ?? first;
   // A tab left on the phone step comes back with the number verified and that step gone: go on from it.

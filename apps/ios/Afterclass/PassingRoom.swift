@@ -91,7 +91,7 @@ struct PassingRoom: View {
     private func words(_ step: PassingStep) -> some View {
         switch step {
         case .minor: Say(line: "Passing is for players 18 and over.")
-        case .age: Say(line: "Are you 18 or older?", small: "Passing is only for players who are.")
+        case .age: Say(line: "Passing is for players 18 and over.")
         case .ask: Say(line: "Walk past a player and you both get a pass.", small: "It uses Bluetooth, even in your pocket. They see your name and character a few hours later, never where.")
         case .denied: Say(line: "Bluetooth is off for Afterclass.")
         case .off: Say(line: "Bluetooth is off on this phone.", small: "Turn it on to pass players.")
@@ -107,7 +107,7 @@ struct PassingRoom: View {
                 .buttonStyle(Pill(wide: true)).besideBack()
                 .disabled(busy)
         case .age:
-            Button("Say in Settings") { router.open("/settings") }.buttonStyle(Pill(wide: true)).besideBack()
+            Button("Go on") { router.open("/start") }.buttonStyle(Pill(wide: true)).besideBack()
         case .denied:
             Button("Open iPhone Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }

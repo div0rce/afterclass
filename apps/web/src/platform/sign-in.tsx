@@ -98,7 +98,7 @@ export function EmailStep({ email, placeholder, next, onEmail, onSent }: {
         </button>
       </Keys>
       <p className="st-fine">
-        By going on you agree to the <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.
+        By going on you confirm you’re 18 or older and agree to the <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy Policy</Link>.
       </p>
     </form>
   );
@@ -220,7 +220,7 @@ export function CodeStep({ sentTo, next, onIn }: {
   );
 }
 
-/** The mailed link, opened: the same lounge while it is checked, and the way to a new code when it is spent. */
+/** The mailed link, opened: the same bus while it is checked, and the way to a new code when it is spent. */
 export function ConfirmSignIn({ fallback }: { readonly fallback: string }): ReactElement {
   const [problem, setProblem] = useState('');
   const token = useRef<string | null | undefined>(undefined);
@@ -251,7 +251,7 @@ export function ConfirmSignIn({ fallback }: { readonly fallback: string }): Reac
       view={{
         screen: 'link',
         title: problem ? 'That link is spent.' : 'Signing you in.',
-        lounge: { channel: { on: 'sign' }, seat: problem ? 'open' : 'nobody' },
+        scene: { place: 'bus', seat: problem ? 'open' : 'nobody' },
         body: problem ? (
           <div className="st-step">
             <Notice tone="bad">{problem}</Notice>

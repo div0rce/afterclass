@@ -108,15 +108,17 @@ struct Notice: View {
     enum Tone { case info, good, bad }
     let text: String
     var tone: Tone = .info
+    /// On first run's cream, where the words are ink.
+    var cream = false
 
     var body: some View {
         Text(text)
             .font(Look.text())
-            .foregroundStyle(Look.paper)
+            .foregroundStyle(cream ? Look.ink : Look.paper)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(Look.deck2)
+            .background(cream ? Start.Hue.deck2 : Look.deck2)
             .overlay(alignment: .leading) { edge.frame(width: 4) }
             .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 10, topTrailingRadius: 10))
             .onAppear { AccessibilityNotification.Announcement(text).post() }
@@ -126,7 +128,7 @@ struct Notice: View {
         switch tone {
         case .info: Look.dim
         case .good: Look.good
-        case .bad: Look.bad
+        case .bad: cream ? Start.Hue.bad : Look.bad
         }
     }
 }

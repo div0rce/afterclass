@@ -50,7 +50,7 @@ afterAll(async () => {
 });
 
 describe('turning it on', () => {
-  it('is off for a new account, and refused until the player has said they are 18 or older', async () => {
+  it('is off for a new account, and refused until the player counts as 18 or older', async () => {
     const cat = await signIn(world, 'cat');
     expect((await call(world, cat, 'GET', '/api/v1/passing')).body).toEqual({ on: false, needs: 'age' });
     const refused = await turnOn(cat);

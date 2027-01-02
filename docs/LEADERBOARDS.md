@@ -15,7 +15,7 @@ A board is one entry in `BOARDS` (`apps/api/src/platform/scores.ts`): what it co
 | `exam.best` | Each player's best GPA in Eyes Down, in hundredths, shown as `3.70` (`EYES_DOWN.md` §3) | week, all | players | `solo_runs` | yes |
 | `bus.best` | Each player's best run of Last Bus; every solo game has one like it (`RUNS.md` §5) | week, all | players | `solo_runs` | yes |
 | `sandwich.best` | Each player's tallest sandwich in Fat Sandwich, in layers (`SANDWICH.md`) | week, all | players | `solo_runs` | yes |
-| `deadline.best` | Each player's best round of Drunk Deadline. Listed for, and answered to, only an account that has said 18 or over (ADR-0050) | week, all | players | `solo_runs` | yes |
+| `deadline.best` | Each player's best round of Drunk Deadline. Listed for, and answered to, only an account that counts as 18 or over (ADR-0050) | week, all | players | `solo_runs` | yes |
 | `points` | Achievement points | all | players | `user_achievements` joined to each achievement's worth | no |
 | `invites` | Qualified invites | all | players | `platform_referrals` with status `qualified` | no |
 | `guilds` | This week's guild score in the current game | week | guilds | `game_days` through `guild_members` | no |

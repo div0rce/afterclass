@@ -7,6 +7,8 @@ struct Shell: View {
     @StateObject private var router = Router()
     @Environment(\.scenePhase) private var phase
     @State private var views = Views()
+    /// First run's places are in the daytime, with dark numbers on the phone's own clock. Everything else is at night.
+    @State private var day = false
 
     var body: some View {
         Group {
@@ -17,6 +19,8 @@ struct Shell: View {
             case .app: Tabs(router: router)
             }
         }
+        .onPreferenceChange(Daylight.self) { day = $0 }
+        .preferredColorScheme(day ? .light : .dark)
         .background(Counted(views: views, router: router, session: router.session, awake: phase == .active))
         .environmentObject(router)
         .environmentObject(router.session)

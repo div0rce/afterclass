@@ -70,12 +70,12 @@ Keys: W A S D move the left hand and E lets it go; the arrows and Enter are the 
 
 ## 5. Who may see it
 
-Only a player who has said they are 18 or over (`adultAttestedAt`, `PRIVACY.md`), and the server decides on every request (ADR-0050).
+Only a player who counts as 18 or over (past the line, and never said under 18; `PROFILES.md` §5a), and the server decides on every request (ADR-0050).
 
 | Who asks | What they get |
 |---|---|
 | Signed out | A door that says "18 and over" and how to sign in |
-| Never said | The same door, asking. The answer is the one on the account, used everywhere |
+| Not past the 18 and over line yet | The line, before any page opens (`FRONTEND.md` §9b). Asked here directly, the door, with a key to the line |
 | Under 18 | The same door, and the rest of the arcade |
 | The iPhone app, whoever asks, without its own switch | Nothing is open |
 | 18 or over | The game |
@@ -91,7 +91,7 @@ None of the first four is shown the game's name or sent its picture, a score or 
 ## 7. Tests
 
 - `apps/api/src/platform/deadline-rules.test.ts`: every number above, each night's trouble, that every night can be handed in, and a hundred seeds replayed to the same state.
-- `apps/api/src/__tests__/platform-deadline.integration.test.ts`: **an account that hasn't said 18 or over never gets the page or a round**, and is not told of the game by any other route; faked, early, repeated and borrowed rounds are refused; a campus is dealt one night, the next day the next, and a night is marked only by a round that went in; the app has the game only with its switch, as Deadline.
+- `apps/api/src/__tests__/platform-deadline.integration.test.ts`: **an account that doesn't count as 18 or over never gets the page or a round**, and is not told of the game by any other route; faked, early, repeated and borrowed rounds are refused; a campus is dealt one night, the next day the next, and a night is marked only by a round that went in; the app has the game only with its switch, as Deadline.
 - `apps/web/src/platform/deadline.test.tsx`: the door each of them meets, what every line says, and the cover.
 - `apps/web/src/platform/deadline-lesson.test.ts` and `first-play.test.ts`: the practice round start to finish by a player who does what it says, two minutes of one who does nothing, and that the coach points beside what it asks for and never at it.
 - `scripts/e2e-deadline.mjs` (in `pnpm test:e2e:platform`): the whole visit in a browser, the practice round through to a real one, a round by mouse, one by keyboard and one lost, then the same account in the iPhone app with the switch off and on.

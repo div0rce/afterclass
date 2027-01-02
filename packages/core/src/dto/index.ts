@@ -150,6 +150,8 @@ export interface SessionResponse {
   readonly role?: Role;
   /** Whether this account has finished first-run setup. Absent where the platform is not wired. */
   readonly onboarded?: boolean;
+  /** Whether it has gone past the line that Afterclass is 18 and over (ADR-0059). Absent with `onboarded`. */
+  readonly ageLine?: boolean;
 }
 
 /** Moderation/admin action command (moderator+). `targetRef` identifies the target (e.g. a user id). */

@@ -184,6 +184,7 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0055-the-household.md](adr/0055-the-household.md): ADR-0055: The Household: Roommates Who Said Yes, No Blame, No Money Moved
 - [0056-houses-clubs-and-the-hall-race.md](adr/0056-houses-clubs-and-the-hall-race.md): ADR-0056: Houses, Clubs and the Hall Race: Nobody Listed, and a House That Never Sees Your Pick
 - [0057-seven-pregame-games.md](adr/0057-seven-pregame-games.md): ADR-0057: Seven Pregame Games: Secrets Stay on the Phone They Belong To, and a Game That Lasts All Night
+- [0059-eighteen-and-over.md](adr/0059-eighteen-and-over.md): ADR-0059: Afterclass Is for People 18 or Older: One Line, Not a Question
 - [0060-upgrades-earned-by-playing.md](adr/0060-upgrades-earned-by-playing.md): ADR-0060: Upgrades Are Earned by Playing, and Ranked Runs Bring None
 - [0062-deadline-in-the-iphone-app.md](adr/0062-deadline-in-the-iphone-app.md): ADR-0062: Drunk Deadline Is "Deadline" in the iPhone App, Behind a Switch of Its Own, and Has a New Trouble Each Night
 - [0063-a-ladder-of-cooks.md](adr/0063-a-ladder-of-cooks.md): ADR-0063: A Ladder of Cooks: What Fat Sandwich Keeps From One Run to the Next

@@ -60,7 +60,7 @@ export interface GameSeed {
    */
   readonly cadence?: 'weekly' | 'daily' | 'staged' | 'seasonal' | 'duel' | 'arcade' | 'open' | 'pair';
   /**
-   * Only for players who have said they are 18 or over (ADR-0050). Nobody else is shown it: it is left
+   * Only for players who count as 18 or over (ADR-0050). Nobody else is shown it: it is left
    * out of the public arcade, and its page, rounds, scores and cards ask the account first.
    */
   readonly adults?: true;
@@ -120,7 +120,7 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'noise', slug: 'noise', name: 'NOISE COMPLAINT', tagline: 'One of you has no beat.', week: 0, cadence: 'open' },
   // Common Ground (docs/GROUND.md): two strangers, one camp, for as long as they last. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'ground', slug: 'ground', name: 'COMMON GROUND', tagline: 'Promise first. Find out after.', week: 0, cadence: 'pair', path: '/ground' },
-  // Drunk Deadline (docs/DEADLINE.md): a solo game for players who said they are 18 or over. Off until an operator enables it.
+  // Drunk Deadline (docs/DEADLINE.md): a solo game for players who count as 18 or over. Off until an operator enables it.
   { id: 'deadline', slug: 'deadline', name: 'DRUNK DEADLINE', tagline: 'It’s 11:57. Submit it.', week: 0, cadence: 'arcade', path: '/deadline', adults: true, appName: 'DEADLINE' },
 ];
 
@@ -159,7 +159,7 @@ export function getGame(id: string): GameSeed | undefined {
   return GAMES.find((g) => g.id === id);
 }
 
-/** Whether a game is only for players who have said they are 18 or over (ADR-0050). */
+/** Whether a game is only for players who count as 18 or over (ADR-0050). */
 export const forAdults = (id: string): boolean => getGame(id)?.adults === true;
 
 /** What a game is called where the reader is: in the iPhone app, or on the site (ADR-0062). */

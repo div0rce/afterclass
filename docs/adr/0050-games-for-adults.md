@@ -1,6 +1,6 @@
 # ADR-0050: Games for Adults: Shown to Nobody Who Hasn't Said 18 or Over
 
-- **Status:** **Accepted** · **Date:** 2027-01 · **Deciders:** Product owner (the campus games, 2027-01-01) · **Linked docs:** ADR-0015, ADR-0047, ADR-0048, `docs/DEADLINE.md`, `docs/PRIVACY.md`, `docs/IOS.md`
+- **Status:** **Accepted**, amended by ADR-0059 (an account past the 18 and over line counts as having said so, unless it said "under 18") · **Date:** 2027-01 · **Deciders:** Product owner (the campus games, 2027-01-01) · **Linked docs:** ADR-0015, ADR-0047, ADR-0048, `docs/DEADLINE.md`, `docs/PRIVACY.md`, `docs/IOS.md`
 
 ## 1. Context
 

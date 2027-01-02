@@ -15,6 +15,7 @@ import { api } from './api';
 import { Whole, type Over } from './character';
 import { How } from './howto';
 import { usePlayer } from './player';
+import { setupAddress } from './setup';
 import { useConfirm, useReport } from './social';
 import { SignInLink } from './ui';
 import { ValentineHeart, type OtherHalf } from './valentine-art';
@@ -154,12 +155,11 @@ export interface Handlers {
   readonly next: (last: boolean) => void;
   readonly join: (entry: Record<string, unknown>) => void;
   readonly leave: () => void;
-  readonly age: (adult: boolean) => void;
   readonly block: (handle: string) => void;
   readonly reload: () => void;
 }
 
-const IDLE: Handlers = { go: () => undefined, pick: () => undefined, ride: () => undefined, next: () => undefined, join: () => undefined, leave: () => undefined, age: () => undefined, block: () => undefined, reload: () => undefined };
+const IDLE: Handlers = { go: () => undefined, pick: () => undefined, ride: () => undefined, next: () => undefined, join: () => undefined, leave: () => undefined, block: () => undefined, reload: () => undefined };
 
 /** How a matched pair looks at it: happy, whatever face their player usually wears. */
 const GLAD: Over = { eyes: 5, mouth: 4 };
@@ -384,14 +384,11 @@ export function ValentineScreen({ tagline, state, view, error = '', screen = { a
   }
   if (view.standing === 'age') {
     return (
-      <Stage line="Valentine is 18 and over." small={note || 'Are you 18 or older?'}>
+      <Stage line="Valentine is 18 and over." small="Say so once, then you’re in.">
         <div className="vl-keys">
-          <button type="button" className="vl-key" disabled={busy} onClick={() => on.age(true)}>
-            18 or older
-          </button>
-          <button type="button" className="vl-key vl-key--quiet" disabled={busy} onClick={() => on.age(false)}>
-            Under 18
-          </button>
+          <a className="vl-key" href={setupAddress('/valentine')}>
+            Go on
+          </a>
         </div>
       </Stage>
     );
@@ -609,7 +606,7 @@ export function ValentinePlay({ tagline }: { readonly tagline: string }): ReactE
 
 /** One reader's room with its data: asks the server who is looking, and sends each press back to it. */
 function Room({ tagline }: { readonly tagline: string }): ReactElement {
-  const { player, refresh } = usePlayer();
+  const { player } = usePlayer();
   const [view, setView] = useState<View | null>(null);
   const [state, setState] = useState<RoomProps['state']>('loading');
   const [error, setError] = useState('');
@@ -715,12 +712,6 @@ function Room({ tagline }: { readonly tagline: string }): ReactElement {
         if (left === false) return;
         setHeld(null);
         setScreen({ at: 'home' });
-        reload();
-      }),
-    age: (adult) =>
-      void send('PATCH', '/api/v1/account', { adult }).then(async (said) => {
-        if (said === false) return;
-        await refresh();
         reload();
       }),
     block: (handle) => void send('PUT', `/api/v1/blocks/${encodeURIComponent(handle)}`).then(reload),

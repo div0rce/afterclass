@@ -1,20 +1,19 @@
-// The iPhone app has first run of its own (docs/IOS.md §1l). The lounge it happens in, who sits in it and what
-// they do is written here from the site's (lounge.tsx, lounge-art.tsx), as pictures made of cells, and so is a
-// list of answers its rules are held to: CI works each one out in Swift and compares
-// (apps/ios/Checks/StartChecks.swift). After changing the lounge, a step or its words, run
-// `npx vitest run src/platform/native-start.test.tsx -u` in apps/web.
+// The iPhone app has first run of its own (docs/IOS.md §1l). The places it happens in, who is in them and what they do
+// are written here from the site's (first-beat.ts, first-scene.tsx, first-people.tsx), and so is a list of answers its
+// rules are held to: CI works each one out in Swift and compares (apps/ios/Checks/StartChecks.swift). After changing a
+// place, a step or its words, run `npx vitest run src/platform/native-start.test.tsx -u` in apps/web.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { ReactElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { character, platform } from '@quad/core';
 import { describe, expect, it } from 'vitest';
 import { cleanCode, codeMessage, isLikelyEmail, requestMessage } from '@/auth/auth-client';
-import { NobodySitting } from './character';
+import { nobodyWhole, picksOf } from './character';
 import { SCREENS } from './first';
-import { LABEL, PARTY, SCRIPT, placedBy, piecesBy, showAt, showsFor, yoursAt, type Act } from './lounge';
+import { PARTY, PIECE_KEYS, PLACES, SCRIPT, piecesBy, placeAt, yoursAt, type Act } from './first-beat';
+import { LIGHTS } from './first-people';
+import { BENCH, CUSHIONS, HEADSIGN, PIECE_AT, PIECE_NAME, YOUR_RUG, YOUR_SEAT } from './first-scene';
 import { FRIENDS } from './regulars';
-import { Arrow, BOARD, Board, Confetti, DailyScreen, DormScreen, FACE_Y, ORDER, PICTURES, PIECE_KEYS, PieceArt, SEATS, SignScreen, Snow, Stage, pieceAt, pieceName, pixelsOf } from './lounge-art';
 import { STEPS, stepAt, stepsFor, unfinished, type Step } from './setup';
 import { LINES } from './start';
 
@@ -23,156 +22,50 @@ const site = (file: string): string => readFileSync(fileURLToPath(new URL(file, 
 /** One line to a thing in a list, so a change reads as a change. */
 const lines = (value: object): string => `{\n${Object.entries(value).map(([key, part]) => `${JSON.stringify(key)}:${Array.isArray(part) && typeof part[0] === 'object' ? `[\n${part.map((p) => JSON.stringify(p)).join(',\n')}\n]` : JSON.stringify(part)}`).join(',\n')}\n}\n`;
 
-/* ---- From markup to cells ---------------------------------------------------------------------------------- */
-
-/** What is looked at: the corner, and how many cells across and down. */
-type Frame = readonly [left: number, top: number, w: number, h: number];
-type Cells = (string | null)[];
-const SCREEN: Frame = [0, 0, 96, 54];
-
-const attr = (tag: string, name: string): string | null => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
-const rgb = (hex: string): number[] => (hex.length === 4 ? [...hex.slice(1)].map((c) => parseInt(c + c, 16)) : [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
-const over = (top: string, under: string, opacity: number): string => `#${rgb(top).map((c, i) => Math.round(rgb(under)[i]! + (c - rgb(under)[i]!) * opacity).toString(16).padStart(2, '0')).join('')}`;
-
-/** The corners of a path made of level and upright lines, which is every path in the lounge. */
-function outline(d: string): readonly (readonly [number, number])[][] {
-  const shapes: [number, number][][] = [];
-  let [x, y] = [0, 0];
-  for (const [, op, args] of d.matchAll(/([Mhvz])([^Mhvz]*)/g)) {
-    const [a = 0, b = 0] = (args ?? '').trim().split(/[\s,]+/).map(Number);
-    if (op === 'M') [x, y] = [a, b];
-    else if (op === 'h') x += a;
-    else if (op === 'v') y += a;
-    if (op === 'M') shapes.push([[x, y]]);
-    else if (op !== 'z') shapes.at(-1)!.push([x, y]);
-  }
-  return shapes;
-}
-
-/**
- * Paints a drawing the way a browser does, one cell at a time: what the middle of a cell falls in is its color.
- * Words are left out, since the app sets them in its own copy of the font. `skip` leaves out a class.
- */
-function painted(drawing: ReactElement, [left, top, w, h]: Frame, skip?: string): Cells {
-  const cells: Cells = Array.from({ length: w * h }, () => null);
-  const stack: { readonly x: number; readonly y: number; readonly k: number; readonly out: boolean }[] = [{ x: 0, y: 0, k: 1, out: false }];
-  for (const [tag, close, name] of renderToStaticMarkup(<svg>{drawing}</svg>).matchAll(/<(\/?)([a-z]+)[^>]*>/g)) {
-    if (close) {
-      if (name === 'g' || name === 'svg') stack.pop();
-      continue;
-    }
-    const at = stack.at(-1)!;
-    const out = at.out || (skip !== undefined && (attr(tag, 'class') ?? '').split(' ').includes(skip));
-    if (name === 'g' || name === 'svg') {
-      const move = /^translate\((\S+) (\S+)\)(?: scale\((\S+)\))?$/.exec(attr(tag, 'transform') ?? 'translate(0 0)')!;
-      const [dx, dy] = name === 'svg' ? [Number(attr(tag, 'x') ?? 0), Number(attr(tag, 'y') ?? 0)] : [Number(move[1]), Number(move[2])];
-      stack.push({ x: at.x + dx * at.k, y: at.y + dy * at.k, k: at.k * Number(move[3] ?? 1), out });
-      continue;
-    }
-    if (name !== 'path' || out) continue;
-    const fill = attr(tag, 'fill')!;
-    const opacity = Number(attr(tag, 'opacity') ?? 1);
-    const sides = outline(attr(tag, 'd')!).flatMap((shape) =>
-      shape.flatMap(([x, y0], i) => {
-        const [x1, y1] = shape[(i + 1) % shape.length]!;
-        return x === x1 && y0 !== y1 ? [{ x: at.x + x * at.k, from: at.y + y0 * at.k, to: at.y + y1 * at.k }] : [];
-      }),
-    );
-    for (let row = 0; row < h; row++) {
-      const y = top + row + 0.5;
-      const crossed = sides.filter(({ from, to }) => (from < y && to > y) || (to < y && from > y)).sort((a, b) => a.x - b.x);
-      if (!crossed.length) continue;
-      let [winding, i] = [0, 0];
-      for (let col = 0; col < w; col++) {
-        for (; i < crossed.length && crossed[i]!.x < left + col + 0.5; i++) winding += crossed[i]!.from < crossed[i]!.to ? 1 : -1;
-        if (winding === 0) continue;
-        const cell = row * w + col;
-        cells[cell] = opacity === 1 ? over(fill, fill, 1) : over(fill, cells[cell] ?? fill, opacity);
-      }
-    }
-  }
-  return cells;
-}
+/* ---- The places --------------------------------------------------------------------------------------------- */
 
 const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-interface Picture {
-  readonly x: number;
-  readonly y: number;
-  readonly palette: readonly string[];
-  readonly rows: string;
-}
 
-/** As it is kept in Lounge.json: cut to what is drawn, a digit to a cell, "." for nothing, and "=" for the row above again. */
-function kept(cells: Cells, [left, top, w]: Frame): Picture {
-  const drawn = cells.flatMap((c, i) => (c ? [[i % w, Math.floor(i / w)] as const] : []));
-  const [x0, x1, y0, y1] = [Math.min(...drawn.map((d) => d[0])), Math.max(...drawn.map((d) => d[0])), drawn[0]![1], drawn.at(-1)![1]];
+/** A picture as it is kept in First.json: a digit to a cell, "." for nothing, and "=" for the row above again. */
+function kept({ w, h, cells }: character.Picture): { readonly palette: readonly string[]; readonly rows: string } {
   const palette = [...new Set(cells.filter((c) => c !== null))];
   expect(palette.length).toBeLessThanOrEqual(DIGITS.length);
-  const rows = Array.from({ length: y1 - y0 + 1 }, (_, r) => cells.slice((y0 + r) * w + x0, (y0 + r) * w + x1 + 1).map((c) => (c ? DIGITS[palette.indexOf(c)]! : '.')).join(''));
-  return { x: left + x0, y: top + y0, palette, rows: rows.map((row, i) => (i > 0 && row === rows[i - 1] ? '=' : row)).join('/') };
+  const rows = Array.from({ length: h }, (_, y) => cells.slice(y * w, (y + 1) * w).map((c) => (c ? DIGITS[palette.indexOf(c)]! : '.')).join(''));
+  return { palette, rows: rows.map((row, i) => (i > 0 && row === rows[i - 1] ? '=' : row)).join('/') };
 }
-
-/** One number for a whole picture (FNV-1a over its size and its cells), worked out the same way in Swift. */
-function print(cells: Cells, w: number): number {
-  let h = 0x811c9dc5;
-  const take = (byte: number): void => void (h = Math.imul(h ^ byte, 0x01000193) >>> 0);
-  take(w);
-  take(cells.length / w);
-  for (const cell of cells) for (const byte of [cell === null ? 0 : 1, ...(cell === null ? [0, 0, 0] : rgb(cell))]) take(byte);
-  return h;
-}
-
-/* ---- The lounge ----------------------------------------------------------------------------------------------- */
-
-/** As much of the lounge as any phone shows: under 200 cells with the camera all the way back, and the floor's last rows are under the panel. */
-const ROOM: Frame = [-100, -130, 200, 284];
-const stage = (odd: boolean): ReactElement => <Stage label="" screen={null} odd={odd}>{null}</Stage>;
-
-/** The string of lights by itself: what is another color with it than without it. */
-function lights(odd: boolean): Cells {
-  const without = painted(stage(odd), ROOM, 'lg-string');
-  return painted(stage(odd), ROOM).map((c, i) => (c === without[i] ? null : c));
-}
-
-const FIELD: Frame = [-60, -60, 120, 120];
-
-const pictures = (): Record<string, Picture> =>
-  Object.fromEntries(
-    (
-      [
-        ['room', painted(stage(false), ROOM, 'lg-string'), ROOM],
-        ['lights.even', lights(false), ROOM],
-        ['lights.odd', lights(true), ROOM],
-        ['arrow', painted(<Arrow up={false} />, ROOM), ROOM],
-        ['nobody', painted(<NobodySitting x={0} y={0} />, FIELD), FIELD],
-        ['sign.even', painted(<SignScreen beat={0} />, SCREEN), SCREEN],
-        ['sign.odd', painted(<SignScreen beat={1} />, SCREEN), SCREEN],
-        ['daily', painted(<DailyScreen score={null} />, SCREEN), SCREEN],
-        ['score', painted(<DailyScreen score={100} />, SCREEN), SCREEN],
-        ['dorm', painted(<DormScreen look={null} pieces={[]} />, SCREEN), SCREEN],
-        ...PIECE_KEYS.map((kind) => [kind, painted(<PieceArt kind={kind} />, SCREEN), SCREEN] as const),
-      ] as const
-    ).map(([name, cells, frame]) => [name, kept(cells, frame)]),
-  );
 
 const act = ({ pose, over: face, ha }: Act): object => ({ pose, ...(face ? { over: face } : {}), ...(ha ? { ha } : {}) });
 
-const LOUNGE = (): object => ({
+const BOOK = (): object => ({
   friends: FRIENDS,
-  seats: SEATS,
-  faceY: FACE_Y,
-  paints: BOARD,
-  shows: showsFor(true).map((show) => ({ key: show, label: LABEL[show], line: LINES[show] })),
-  pieces: PIECE_KEYS.map((kind) => ({ key: kind, name: pieceName(kind), at: pieceAt(kind) })),
-  boards: PICTURES.map((rows, i) => ({ rows, order: ORDER[i] })),
+  places: PLACES.map((key) => ({ key, line: LINES[key] })),
+  bench: BENCH,
+  cushions: CUSHIONS,
+  seat: YOUR_SEAT,
+  rug: YOUR_RUG,
+  sign: HEADSIGN,
+  pieces: PIECE_KEYS.map((key) => ({ key, name: PIECE_NAME[key], at: PIECE_AT[key] })),
+  lights: Object.entries(LIGHTS).map(([key, { lit, body, shade, rim }]) => ({ key, lit, body, shade, rim })),
   script: SCRIPT.map((beat) => ({ acts: beat.map(act) })),
   party: PARTY.map((beat) => ({ acts: beat.map(act) })),
-  pictures: Object.entries(pictures()).map(([name, picture]) => ({ name, ...picture })),
+  nobody: (['sit', 'stand'] as const).map((name) => ({ name, ...kept(nobodyWhole(name)) })),
 });
 
 /* ---- What the Swift rules are held to ------------------------------------------------------------------------- */
 
-const screenPrint = (drawing: ReactElement): number => print(painted(drawing, SCREEN), SCREEN[2]);
+/** One number for a lit picture (FNV-1a over its size and its colors), worked out the same way in Swift. */
+function print({ w, h, rgba }: ReturnType<typeof character.relief>): number {
+  let sum = 0x811c9dc5;
+  const take = (byte: number): void => void (sum = Math.imul(sum ^ byte, 0x01000193) >>> 0);
+  take(w);
+  take(h);
+  for (let p = 0; p < rgba.length; p += 4) {
+    const on = rgba[p + 3] === 255;
+    for (const byte of on ? [1, rgba[p]!, rgba[p + 1]!, rgba[p + 2]!] : [0, 0, 0, 0]) take(byte);
+  }
+  return sum;
+}
+
 const bools = [false, true] as const;
 
 const NAMES = ['m', 'mo', 'mou', 'mous', 'mousy', 'a', 'ab', 'abc', 'x-ray_9', 'Zed', 'zed', 'pixel_pusher', 'quad-fan-2030', '7', '_', 'nightowl'] as const;
@@ -185,33 +78,67 @@ const ANSWERS = (): object => ({
   codes: ['123456', '123 456', '12-34-56', '12345', '1234567', 'abcdef', ''].map((text) => ({ text, digits: cleanCode(text) })),
   requests: [0, 202, 403, 422, 429, 500, 503].map((status) => ({ status, says: requestMessage(status) })),
   entries: [0, 409, 422, 429, 500].map((status) => ({ status, says: codeMessage(status) })),
-  unfinished: bools.flatMap((onboarded) => ['mous', 'user_0a1b2c'].map((handle) => ({ onboarded, handle, is: unfinished({ onboarded, handle }) }))),
-  steps: bools.flatMap((onboarded) => bools.flatMap((named) => bools.map((phone) => ({ onboarded, named, phone, steps: stepsFor({ onboarded, named }, { phone }) })))),
-  places: bools.flatMap((phone) =>
-    [null, ...STEPS, 'friends', 'daily', 'nonsense'].flatMap((at) =>
-      bools.flatMap((named) =>
-        bools.flatMap((phoneVerified) =>
-          bools.map((answered) => ({ phone, at, named, phoneVerified, answered, step: stepAt(stepsFor({ onboarded: false, named }, { phone }), at, { named, phoneVerified, answered }) as Step })),
+  unfinished: bools.flatMap((onboarded) => bools.flatMap((ageLine) => ['mous', 'user_0a1b2c'].map((handle) => ({ onboarded, ageLine, handle, is: unfinished({ onboarded, handle, ageLine }) })))),
+  steps: bools.flatMap((onboarded) => bools.flatMap((named) => bools.flatMap((ageLine) => bools.map((phone) => ({ onboarded, named, ageLine, phone, steps: stepsFor({ onboarded, named, ageLine }, { phone }) }))))),
+  // Somebody new, and somebody back for everything there is to be back for.
+  places: bools.flatMap((onboarded) =>
+    bools.flatMap((phone) =>
+      [null, ...STEPS, 'friends', 'daily', 'nonsense'].flatMap((at) =>
+        bools.flatMap((ageLine) =>
+          bools.flatMap((named) =>
+            bools.flatMap((phoneVerified) =>
+              bools.map((answered) => ({ onboarded, phone, at, ageLine, named, phoneVerified, answered, step: stepAt(stepsFor({ onboarded, named: false, ageLine: false }, { phone }), at, { ageLine, named, phoneVerified, answered }) as Step })),
+            ),
+          ),
         ),
       ),
     ),
   ),
-  shows: bools.flatMap((daily) =>
-    Array.from({ length: 140 }, (_, beat) => {
-      const { show, into, round } = showAt(beat, showsFor(daily));
-      const picture = round % PICTURES.length;
-      return { daily, beat, show, into, round, placed: placedBy(picture, into), pieces: piecesBy(into) };
-    }),
-  ),
+  opening: Array.from({ length: 80 }, (_, beat) => ({ beat, ...placeAt(beat), pieces: piecesBy(placeAt(beat).into) })),
   you: Array.from({ length: 24 }, (_, beat) => ({ beat, sat: act(yoursAt(beat, false, false)), happy: act(yoursAt(beat, true, false)), party: act(yoursAt(beat, true, true)) })),
-  boards: PICTURES.flatMap((_, picture) => [0, 7, 40, pixelsOf(picture)].map((placed) => ({ picture, placed, print: screenPrint(<Board picture={picture} placed={placed} />) }))),
-  snow: [19, 29, 52].map((beat) => ({ beat, print: screenPrint(<Snow beat={beat} />) })),
-  confetti: [0, 5, 16].map((beat) => ({ beat, print: print(painted(<Confetti beat={beat} />, ROOM), ROOM[2]) })),
+  // Every friend in both lights, as they play; nobody; and a few who are named above.
+  lit: (['bus', 'room'] as const).flatMap((light) => [
+    ...FRIENDS.map((look) => ({ light, look, pose: 'play', print: print(character.relief(character.figure(picksOf(look), 'big', 'play'), LIGHTS[light])) })),
+    ...(['sit', 'stand'] as const).flatMap((pose) => [
+      { light, look: null, pose, print: print(character.relief(nobodyWhole(pose), LIGHTS[light])) },
+      ...NAMES.slice(0, 4).map((name) => ({ light, look: character.called(name), pose, print: print(character.relief(character.figure(picksOf(character.called(name)), 'big', pose), LIGHTS[light])) })),
+    ]),
+  ]),
 });
 
 describe('first run in the iPhone app', () => {
-  it('happens in the site\'s own lounge', async () => {
-    await expect(lines(LOUNGE())).toMatchFileSnapshot('../../../ios/Afterclass/Lounge.json');
+  it('happens in the site\'s own places', async () => {
+    await expect(lines(BOOK())).toMatchFileSnapshot('../../../ios/Afterclass/First.json');
+  });
+
+  it('is drawn with the site\'s own pictures', () => {
+    const sum = (file: string): string => createHash('sha256').update(readFileSync(fileURLToPath(new URL(file, import.meta.url)))).digest('hex');
+    for (const name of ['stop-phone', 'cabin-phone', 'room-phone', ...PIECE_KEYS.map((piece) => `room-phone-${piece}`), 'town']) {
+      expect(sum(`../../../ios/Afterclass/First/first-${name}.png`), name).toBe(sum(`./first/${name}.png`));
+    }
+  });
+
+  it('is laid out and timed as the site has it', () => {
+    const [rules, css] = [swift('Rules/FirstRules.swift'), site('first-scene.css')];
+    const floors = [...css.matchAll(/--fs-floor: (\d+);/g)].map((m) => Number(m[1]));
+    // A wide window's, then a phone's, the room's, and with a keyboard up.
+    expect(floors).toEqual([205, 185, 215, 125]);
+    expect(rules).toContain('typing ? 125.0 : place == .room ? 215 : 185');
+    expect(css).toContain('calc(54cqh - 28 * var(--u) * var(--fs-z))');
+    expect(rules).toContain('y: seen * 0.54 - 28 * u * 1.6667, zoom: 1.6667');
+    expect(css).toMatch(/max-width: 374px\) \{\s*\.fs \{\s*--u: calc\(100vw \/ 380\)/);
+    expect(rules).toContain('width <= 374 ? width / 380 : 1');
+    const beat = site('first-beat.ts');
+    for (const [was, now] of [[/BEAT_MS = (\d+)/, /static let beat = ([\d.]+)/], [/PLACE_BEATS = (\d+)/, /static let stay = (\d+)/], [/STILL = (\d+)/, /static let still = (\d+)/], [/PARTY_BEATS = (\d+)/, /static let cheer = (\d+)/]] as const) {
+      const [a, b] = [Number(was.exec(beat)![1]), Number(now.exec(rules)![1])];
+      expect(b, String(now)).toBe(was.source.includes('_MS') ? a / 1000 : a);
+    }
+    // And it is painted the same: the panel's cream, its ink, and the bus's red.
+    const look = site('start.css');
+    for (const [name, color] of [['night', '#f4f1e8'], ['deck-2', '#e6dfcd'], ['dim', '#565a75'], ['good', '#0f7a44'], ['bad', '#b3122b'], ['st-red', '#d8203a'], ['st-edge', '#8c1024']]) {
+      expect(look).toContain(`--${name}: ${color};`);
+      expect(swift('Start.swift')).toContain(`0x${color!.slice(1).toUpperCase()}`);
+    }
   });
 
   it('is held to the site\'s own answers', async () => {
@@ -231,14 +158,16 @@ describe('first run in the iPhone app', () => {
     expect(swift('Start.swift').match(/KeyRoom\.clear\(of: \w+, made: room\(glass: glass, foot: foot\)\)/g)).toHaveLength(2);
   });
 
-  it('keeps the clock readable on every step, whatever is on the TV behind it', () => {
-    // Up close, while a name is picked, a white show stood under a white clock: the fade was only there with a keyboard.
-    expect(swift('Start.swift')).toMatch(/\.overlay\(alignment: \.top\) \{ Dusk\(clock: safe\.top\) \}/);
+  it('keeps the clock readable on every step: dark numbers over the day, light ones over the night', () => {
+    expect(swift('FirstScene.swift')).toContain('.preference(key: Daylight.self, value: here != .room)');
+    expect(swift('Shell.swift')).toContain('.preferredColorScheme(day ? .light : .dark)');
+    // Set outside of it again, the app's own scheme would win.
+    expect(swift('AfterclassApp.swift')).not.toContain('preferredColorScheme');
   });
 
   it('says it in the site\'s own words', () => {
     // What each side wrote between quotes or tags, with what is filled in later left open.
-    const said = ['start.tsx', 'sign-in.tsx', 'first.tsx', 'texts.tsx', 'lounge.tsx', 'lounge-art.tsx'].map(site).join('\n').replace(/&rsquo;|&apos;/g, "'").replace(/<\/?(?:Link|a)\b[^>]*>/g, '').replace(/\s+/g, ' ');
+    const said = ['start.tsx', 'sign-in.tsx', 'first.tsx', 'texts.tsx', 'first-scene.tsx'].map(site).join('\n').replace(/&rsquo;|&apos;/g, "'").replace(/<\/?(?:Link|a)\b[^>]*>/g, '').replace(/\s+/g, ' ');
     const words = ['Start.swift', 'StartFlow.swift', 'StartSteps.swift']
       .map(swift)
       .join('\n')

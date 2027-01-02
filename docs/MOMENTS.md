@@ -86,7 +86,7 @@ A win because the other side left is not a win to beat, and decides nothing. Lea
 
 A finished run that scored leaves its score for seven days. A run as good as the player's best that day replaces the one before it; a worse one does not, so a poor run never takes a good score off the feed (`RUNS.md` §4). A try is decided by the first run the reader was dealt after they took it: more points beats it, the same is level, fewer misses. Every solo game gets this from `soloBeat` in `moments-games.ts`; it brings only its words.
 
-A card of a game for adults (Drunk Deadline) is dealt to, and can be tried by, only a reader who has said 18 or over (ADR-0050). Its words carry the clock the assignment went in at, which the server takes from its own replay.
+A card of a game for adults (Drunk Deadline) is dealt to, and can be tried by, only a reader who counts as 18 or over (ADR-0050). Its words carry the clock the assignment went in at, which the server takes from its own replay.
 
 Fat Sandwich's words name the cook when one was beaten, which is also read off the server's replay (`SANDWICH.md` §4).
 

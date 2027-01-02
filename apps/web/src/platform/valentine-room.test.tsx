@@ -187,13 +187,16 @@ describe("Valentine's room: before anyone plays", () => {
     expect(html).not.toMatch(/<button|<a |<input/);
   });
 
-  it('asks a visitor to sign in, and asks an account its age before anything else', () => {
+  it('asks a visitor to sign in, and sends an account that is not past the line to it before anything else', () => {
     const visitor = draw({ phase: 'open', season, round: 3, standing: 'visitor' });
     expect(line(visitor)).toBe('Sign in to play.');
     expect(visitor).toContain('<a class="vl-key" href="/signin">Sign in</a>');
     const age = draw({ phase: 'open', season, round: 3, standing: 'age' });
     expect(line(age)).toBe('Valentine is 18 and over.');
-    expect(keys(age)).toEqual(['18 or older', 'Under 18']);
+    // One way on, to the line first run ends with: nobody is asked to pick an age (ADR-0059).
+    expect(age).toContain('<a class="vl-key" href="/start?next=%2Fvalentine">');
+    expect(keys(age)).toEqual(['Go on']);
+    expect(age).not.toMatch(/Under 18|older\?/);
     // No card, no question about who they are into, nothing of the game before the answer.
     expect(age).not.toMatch(/vl-card|Get matched|Play</);
     const minor = draw({ phase: 'open', season, round: 3, standing: 'minor' });

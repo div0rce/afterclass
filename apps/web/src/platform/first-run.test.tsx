@@ -23,13 +23,13 @@ vi.mock('./api', async (original) => ({
 }));
 vi.mock('./player', () => ({ usePlayer: () => ({ player, refresh: () => Promise.resolve() }) }));
 
-const { Start, InStep, LINES, NameStep, PhoneStep, RoomStep } = await import('./start');
+const { Start, InStep, LINES, LineStep, NameStep, PhoneStep, RoomStep } = await import('./start');
 const { SCREENS } = await import('./first');
 const { STEPS } = await import('./setup');
 const { CodeStep } = await import('./sign-in');
-const { NobodySitting, Whole } = await import('./character');
-const { PARTY, SCRIPT, showAt, showsFor, SHOW_BEATS } = await import('./lounge');
-const { HA_AT } = await import('./lounge-art');
+const { Whole } = await import('./character');
+const { PARTY, PIECE_KEYS, PLACES, PLACE_BEATS, SCRIPT, STILL, piecesBy, placeAt, yoursAt } = await import('./first-beat');
+const { ALL_ART, BENCH, CUSHIONS, YOUR_SEAT } = await import('./first-scene');
 const { landed } = await import('./first-back');
 
 const LOOK = character.STARTERS[4]!;
@@ -41,7 +41,7 @@ const account = (over: Partial<Player> & { readonly handle?: string }): Player =
     characterMade: false,
     onboarded: false,
     phoneVerified: false,
-    details: { graduationYear: 2029, age: 'adult' },
+    details: { graduationYear: 2029, age: 'adult', ageLine: true },
     consents: { releaseEmail: true },
     ...rest,
   } as unknown as Player;
@@ -62,8 +62,6 @@ const links = (html: string): string[] => [...html.matchAll(/<a [^>]*href="([^"]
 /** The words somebody has to read: not those only a screen reader says, nor what is printed in the scene. */
 const words = (html: string): string[] =>
   (html.split('<section')[1] ?? '')
-    // The opening's lines come one at a time; the one with all of them is for whoever is not shown it move.
-    .replace(/<span class="st-whole">[^<]*<\/span>|<span class="st-line" aria-hidden="true">.*?<\/span><\/span>/g, ' ')
     .replace(/<(span|p|legend)[^>]*class="ac-sr"[^>]*>[^<]*<\/\1>/g, ' ')
     .replace(/<svg[\s\S]*?<\/svg>/g, ' ')
     .replace(/<[^>]+>/g, ' ')
@@ -82,34 +80,31 @@ describe('the first open', () => {
   it('is about Afterclass, with one key and nothing to choose between', () => {
     player = null;
     const html = draw();
-    expect(html).toContain('>Afterclass</text>');
     expect(html).toContain('<span>Class</span><span>is out.</span>');
-    expect([...html.matchAll(/class="st-key[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual(['Take your seat']);
+    expect([...html.matchAll(/class="st-key[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1])).toEqual(['Hop on']);
     // Somebody who has been here before goes the same way: it is said, not asked.
     expect(html).toContain('Same way in.');
     expect(html).not.toMatch(/have an account|look around|pixel/i);
   });
 
-  it('has a line for everything the screen on the wall shows, and shows nothing that cannot be opened', () => {
-    expect(showsFor(true)).toEqual(['sign', 'quad', 'daily', 'room']);
-    expect(showsFor(false)).toEqual(['sign', 'quad', 'room']);
-    for (const daily of [true, false]) {
-      const shows = showsFor(daily);
-      // All of them, in order, and round again from Afterclass itself.
-      const seen = Array.from({ length: SHOW_BEATS * (shows.length + 1) }, (_, beat) => showAt(beat, shows).show);
-      expect(seen.filter((show, i) => show !== seen[i - 1])).toEqual([...shows, 'sign']);
-      player = null;
-      const html = draw({ daily });
-      expect(html).toContain(shows.map((s) => LINES[s].join(' ')).join(' '));
-      expect(html.includes('every day.')).toBe(daily);
-    }
+  it('goes through every place on the way home, each with its line, and round again', () => {
+    const seen = Array.from({ length: PLACE_BEATS * (PLACES.length + 1) }, (_, i) => placeAt(STILL + i).place);
+    expect(seen.filter((place, i) => place !== seen[i - 1])).toEqual([...PLACES, PLACES[0]]);
+    // The first picture, before anything has moved, is the first place.
+    expect(placeAt(0)).toEqual({ place: 'stop', into: 0 });
+    // All three pieces are in the room before it goes round again.
+    expect(piecesBy(0)).toEqual([]);
+    expect(piecesBy(PLACE_BEATS - 1)).toEqual([...PIECE_KEYS]);
+    player = null;
+    // Whoever hears it is told all of it at once.
+    expect(title(draw())).toBe(PLACES.map((place) => LINES[place].join(' ')).join(' '));
   });
 
   it('is drawn before anybody knows who is here, unless an account may be on its way', () => {
     player = undefined;
-    expect(draw()).toContain('Take your seat');
+    expect(draw()).toContain('Hop on');
     // A signed-in player is not shown the way in for a moment on every reload.
-    expect(draw({ known: true })).not.toContain('Take your seat');
+    expect(draw({ known: true })).not.toContain('Hop on');
     expect(draw({ known: true })).toContain('aria-label="Loading"');
   });
 
@@ -121,22 +116,21 @@ describe('the first open', () => {
     expect(html).toContain('>Email me a code<');
     expect(html).toContain('href="/terms"');
     expect(html).toContain('href="/privacy"');
+    // Nobody signs in without going past the line.
+    expect(html).toContain('18 or older');
     // The seat that is kept for you is drawn in the same scene as everything after it.
-    expect(html).toContain('class="lg');
+    expect(html).toContain('data-place="bus"');
+    expect(html).toContain('fs-arrow');
   });
 });
 
-describe('the friends on the couch', () => {
+describe('the friends on the bus', () => {
   const acts = [...SCRIPT, ...PARTY].flat();
 
   it('sit and play on their phones: nobody throws their hands up, and nobody jumps', () => {
-    expect(new Set(acts.map((a) => a.pose))).toEqual(new Set(['sit', 'play']));
-    expect(new Set(acts.flatMap((a) => Object.keys(a)))).not.toContain('up');
-    const drawn = readFileSync(new URL('./lounge.tsx', import.meta.url), 'utf8');
-    expect(drawn).not.toMatch(/'(laugh|cheer|wave)'/);
-    // Sitting down in your own seat goes down into it, not up out of it.
-    const css = readFileSync(new URL('./lounge.css', import.meta.url), 'utf8');
-    for (const [, frames] of css.matchAll(/@keyframes [\w-]*(?:land|hop|jump|cheer)[\w-]* \{([\s\S]*?)\n\s*\}\n/g)) expect(frames).not.toMatch(/translateY\(-/);
+    const yours = Array.from({ length: 24 }, (_, beat) => [yoursAt(beat, false, false), yoursAt(beat, true, false), yoursAt(beat, true, true)]).flat();
+    expect(new Set([...acts, ...yours].map((a) => a.pose))).toEqual(new Set(['sit', 'play']));
+    for (const file of ['./first-scene.tsx', './first-beat.ts']) expect(readFileSync(new URL(file, import.meta.url), 'utf8')).not.toMatch(/'(laugh|cheer|wave)'/);
   });
 
   it('laugh: most of the time somebody is', () => {
@@ -145,72 +139,33 @@ describe('the friends on the couch', () => {
     for (const beat of PARTY) expect(beat.every((a) => a.pose === 'play')).toBe(true);
   });
 
-  it('spell a laugh out whole: no screen is too narrow for it', () => {
-    // How many cells wide the scene is, on the narrowest screen each size of cell is used on.
-    const css = readFileSync(new URL('./lounge.css', import.meta.url), 'utf8');
-    const small = Number(/max-width: (\d+)px\) \{\n\s*\.lg \{/.exec(css)?.[1]);
-    const cells = [...css.matchAll(/--lg-c: ([\d.]+)px/g)].slice(0, 2).map((m) => Number(m[1]));
-    const narrowest = Math.min((small + 1) / cells[0]!, 320 / cells[1]!);
-    // "HA" is 17 cells wide with its edge and its tilt.
-    expect(HA_AT + 17 / 2).toBeLessThan(narrowest / 2 - 1);
-    expect(readFileSync(new URL('../../../ios/Afterclass/Lounge.swift', import.meta.url), 'utf8')).toContain(`i == 2 ? ${HA_AT} : -${HA_AT}`);
-  });
-
-  it('have nothing half shown over them: the name and the lights are clear of the line of steps, or not there', () => {
-    // By size of cell: how high a scene has to be, under the phone's clock, for each to be up. Cells over the bottom
-    // of the scene are 330 less the wall's 130, less how far the floor is sunk, which is 15 cells further when room
-    // is short.
-    const css = readFileSync(new URL('./lounge.css', import.meta.url), 'utf8');
-    const from = (cell: number, floor: number, cells: number): number => (330 - 130 - floor + cells) * cell + 28;
-    const [NAME, LIGHTS] = [24, 3];
-    const down = 61 - 46;
-    const shown = [...css.matchAll(/@container \((max|min)-height: (\d+)px\) \{\s*\.lg-(sign|string) \{\s*opacity: ([01])/g)].map(([, end, px, what, on]) => {
-      expect(on).toBe(end === 'min' ? '1' : '0');
-      return [what, Number(px) + (end === 'max' ? 1 : 0)] as const;
-    });
-    const wanted = [[3, 46], [2.5, 46], [8 / 3, 46], [4, 24], [5, 24]].map(([cell, floor]) => [Math.ceil(from(cell!, floor! + down, NAME)), Math.ceil(from(cell!, floor! + down, LIGHTS))]);
-    expect(shown.filter(([what]) => what === 'sign').map(([, px]) => px)).toEqual(wanted.map(([name]) => name));
-    expect(shown.filter(([what]) => what === 'string').map(([, px]) => px)).toEqual(wanted.map(([, lights]) => lights));
-    // It goes down by just what the name is short of, and never while it is down for a keyboard or close up.
-    expect(css).toContain(`--lg-low: clamp(0px, (${330 - 130 + NAME} - var(--lg-floor)) * var(--lg-c) + 28px - 100cqh, ${down} * var(--lg-c));`);
-    expect(css).toMatch(/\.lg-world \{[^}]*bottom: calc\(var\(--lg-floor\) \* -1 \* var\(--lg-c\) - var\(--lg-low\)\);/);
-    expect(css).toMatch(/\.st\[data-keyboard\] \.lg \{\s*--lg-floor: 61;/);
-    expect(css).toMatch(/\.st\[data-keyboard\] \.lg-world,\s*\.lg\[data-near\] \.lg-world \{\s*--lg-low: 0px;/);
-    // Asked of what is left under the clock, not of the whole scene.
-    expect(css).toMatch(/\.lg \{[^}]*box-sizing: border-box;[^}]*padding-top: env\(safe-area-inset-top\);[^}]*container-type: size;/);
-    expect(readFileSync(new URL('../../../ios/Afterclass/Rules/LoungeRules.swift', import.meta.url), 'utf8')).toContain(`case name = ${330 - 130 - 46 + NAME}, lights = ${330 - 130 - 46 + LIGHTS}`);
-    expect(readFileSync(new URL('../../../ios/Afterclass/Rules/LoungeRules.swift', import.meta.url), 'utf8')).toContain(`static let sunk = ${down}\n`);
-  });
-
-  it('keep the TV out of the way of the line of steps: the camera goes back over a tall panel', () => {
-    const css = readFileSync(new URL('./lounge.css', import.meta.url), 'utf8');
-    const swift = readFileSync(new URL('../../../ios/Afterclass/Rules/LoungeRules.swift', import.meta.url), 'utf8');
-    // The frame's edge is one cell over the 14th; the floor is down as far as it goes.
-    const TV = 330 - 130 - 61 - 13;
-    expect(swift).toContain(`static let tv = ${TV}\n`);
-    expect(swift).toContain('static let line = 26.0\n');
-    const levels = [...css.matchAll(/@media ([^{]+) \{\n((?:\s*@container \(max-height: \d+px\) \{\n\s*\.lg-world \{\n\s*--lg-far: calc\([\d. /]+\);\n\s*\}\n\s*\}\n+)+)\}/g)].map(([, on, rules]) => {
-      const small = on!.includes('(max-width: 380px)');
-      const fine = on!.includes('min-resolution');
-      return { small, fine, steps: [...rules!.matchAll(/max-height: (\d+)px[\s\S]*?calc\(([\d.]+) \/ ([\d.]+)\)/g)].map((m) => ({ under: Number(m[1]), far: Number(m[2]) / Number(m[3]) })) };
-    });
-    expect(levels).toHaveLength(4);
-    for (const { small, fine, steps } of levels) {
-      const pixels = fine ? 3 : 2;
-      const cell = small ? (fine ? 8 / 3 : 2.5) : 3;
-      // One pixel of the screen to a cell less at a time, down to two points, each as soon as the one before is in the way.
-      const cells = Array.from({ length: Math.round(cell * pixels) - 2 * pixels + 1 }, (_, i) => cell - i / pixels);
-      expect(steps.map((s) => Math.round(s.far * cell * pixels))).toEqual(cells.slice(1).map((c) => Math.round(c * pixels)));
-      expect(steps.map((s) => s.under + 1)).toEqual(cells.slice(0, -1).map((c) => Math.ceil(TV * c + 26)));
-    }
-    // The middle of the couch's edge stays put: 37 cells under the face it turns about, 16 to the left of it.
-    expect(css).toContain('transform: translate(calc(-16px * (1 - var(--lg-far))), calc(37px * (1 - var(--lg-far)))) scale(var(--lg-far));');
-    expect(css).toMatch(/\.lg\[data-near\] \.lg-world \{[^}]*--lg-far: 1;/);
+  it('are all on the narrowest phone, your seat with them', () => {
+    // A phone under 375 points shows 380 of the drawing's pixels; anything wider shows one to a point.
+    for (const [x] of [...BENCH, ...CUSHIONS, YOUR_SEAT]) expect(Math.abs(x) + 30).toBeLessThanOrEqual(375 / 2);
+    expect(readFileSync(new URL('./first-scene.css', import.meta.url), 'utf8')).toMatch(/max-width: 374px\) \{\s*\.fs \{\s*--u: calc\(100vw \/ 380\)/);
   });
 
   it('hold a phone that is drawn as one', () => {
     const [sitting, playing] = (['sit', 'play'] as const).map((pose) => renderToStaticMarkup(<Whole look={LOOK} pose={pose} />));
     expect(playing).not.toBe(sitting);
+  });
+});
+
+describe('the drawings', () => {
+  const size = (src: string): { readonly w: number; readonly h: number } => {
+    const file = readFileSync(new URL(`../..${src.replace(/^\/?(?=src)/, '/')}`, import.meta.url));
+    expect(file.subarray(1, 4).toString(), src).toBe('PNG');
+    return { w: file.readUInt32BE(16), h: file.readUInt32BE(20) };
+  };
+
+  it('are all there, each the size the scene lays it out in', () => {
+    for (const { phone: tall, wide } of ALL_ART) {
+      const [a, b] = [tall, wide].map((art) => size(typeof art === 'string' ? art : art.src));
+      expect(a).toEqual({ w: 440, h: 956 });
+      expect(b!.w).toBe(960);
+      // The street and the bus are the ride's own, which are 600 high.
+      expect([600, 720]).toContain(b!.h);
+    }
   });
 });
 
@@ -238,14 +193,12 @@ describe('the code', () => {
 });
 
 describe('the name', () => {
-  const nobody = renderToStaticMarkup(<svg><NobodySitting x={0} y={0} /></svg>).replace(/<\/?svg>|<g[^>]*>|<\/g>/g, '');
-
   it('has the grey question mark in the seat until something is typed', () => {
     player = account({ handle: 'user_0123456789' });
     left(null);
     const html = draw();
     expect(title(html)).toBe('Pick your name');
-    expect(html).toContain(nobody.slice(0, 200));
+    expect(html).toContain('data-who="nobody"');
     expect(html).not.toContain('class="st-tag"');
     // The placeholder name an account is created with is never shown to anybody.
     expect(html).not.toContain('user_0123456789');
@@ -255,14 +208,9 @@ describe('the name', () => {
     player = account({ handle: 'nightbus' });
     left('name');
     const html = draw();
-    expect(html).not.toContain(nobody.slice(0, 200));
+    expect(html).not.toContain('data-who="nobody"');
     expect(html).toContain('@nightbus');
-    const drawn = (look: string): boolean => {
-      const paths = [...renderToStaticMarkup(<Whole look={look} pose="sit" />).matchAll(/ d="([^"]{40,})"/g)].map((m) => m[1]!);
-      return paths.length > 0 && paths.every((d) => html.includes(d));
-    };
-    expect(drawn(character.called('nightbus'))).toBe(true);
-    expect(drawn(character.called('nightbu'))).toBe(false);
+    expect(html).toContain(`data-who="${character.called('nightbus')}"`);
   });
 });
 
@@ -332,8 +280,51 @@ describe('the steps after it', () => {
     }
     for (const [screen, html] of Object.entries(screens)) {
       expect(words(html).length, `${screen}: ${words(html).join(' ')}`).toBeGreaterThan(2);
-      expect(words(html).length, `${screen}: ${words(html).join(' ')}`).toBeLessThanOrEqual(21);
+      // The small print under a key is what is agreed to, and is as long as that takes.
+      const said = words(html.replace(/<p class="st-fine">By going on.*?<\/p>/, ''));
+      expect(said.length, `${screen}: ${said.join(' ')}`).toBeLessThanOrEqual(21);
     }
+  });
+});
+
+describe('the line that Afterclass is 18 and over', () => {
+  const old = { graduationYear: 2029, ageLine: false } as const;
+
+  it('is never a question of how old somebody is', () => {
+    player = account({});
+    left('class');
+    expect(draw()).not.toMatch(/under 18|18 or older/i);
+  });
+
+  it('is on the class step for an account that got that far before there was one', () => {
+    player = account({ details: { ...old, age: null } });
+    left('class');
+    expect(draw()).toContain('By going on you confirm you’re 18 or older');
+  });
+
+  it('is all that an account which finished first run before it is asked', () => {
+    player = account({ onboarded: true, details: { ...old, age: 'adult' } });
+    left(null);
+    const html = draw();
+    expect(html).toContain('>I’m 18 or older<');
+    expect(links(html)).toEqual(['/terms']);
+    expect(backs(html)).toEqual([]);
+    expect(html).toContain('Sign out');
+  });
+
+  it('asks an account that said it is under 18 to confirm nothing', () => {
+    player = account({ onboarded: true, details: { ...old, age: 'minor' } });
+    left(null);
+    const html = draw();
+    expect(html).toContain('Your account stays just as it is.');
+    expect(html).not.toMatch(/confirm|I’m 18/);
+    expect(html).toContain('>OK<');
+  });
+
+  it('can be tried again when it was not saved, or when first run would not end after it', () => {
+    const html = renderToStaticMarkup(<LineStep minor={false} leaving={false} failed="The connection dropped. Try again." onDone={() => undefined} />);
+    expect(html).toContain('The connection dropped.');
+    expect(html).not.toContain('disabled');
   });
 });
 
