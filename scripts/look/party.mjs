@@ -120,8 +120,8 @@ export const PARTY = [
       await settle(page);
       await allWhole(page, 'the menu in a game');
       await shoot('the menu in a game');
-      // The host's "End game" asks first, and says what it costs everybody in the room (docs/FRONTEND.md §9h).
-      await askedFirst({ page, settle, shoot }, page.getByRole('button', { name: 'End game' }), 'ending the game, asked first');
+      // "Leave" asks first, over the menu it is on, and says what it costs (docs/FRONTEND.md §9h).
+      await askedFirst({ page, settle, shoot }, page.locator('dialog.pty-ask[open]').getByRole('button', { name: 'Leave', exact: true }), 'leaving a game, asked first');
     },
   },
 ];
