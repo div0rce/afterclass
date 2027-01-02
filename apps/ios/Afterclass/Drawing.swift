@@ -12,19 +12,22 @@ struct Drawing: View {
     /// Moves that go on by themselves (a scene's) go on only while this holds: the card is the one up.
     var live = true
     var fill = Fill()
+    /// Held by its top, whatever the frame cuts.
+    var top = false
     @Environment(\.accessibilityReduceMotion) private var still
 
-    init(_ name: String, playing: Bool = false, live: Bool = true, fill: Fill = Fill()) {
+    init(_ name: String, playing: Bool = false, live: Bool = true, fill: Fill = Fill(), top: Bool = false) {
         self.name = name
         self.playing = playing
         self.live = live
         self.fill = fill
+        self.top = top
     }
 
     var body: some View {
         GeometryReader { frame in
             if let sketch = Sketches.all[name] {
-                let laid = sketch.laid(on: frame.size)
+                let laid = sketch.laid(on: frame.size, top: top)
                 ZStack {
                     ForEach(Array(Layer.of(sketch, fill).enumerated()), id: \.offset) { at, layer in
                         Moving(name: name, at: at, layer: layer, fill: fill, laid: laid, asked: playing && !still, live: live && !still, still: still)

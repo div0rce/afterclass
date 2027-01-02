@@ -64,6 +64,9 @@ func drawingChecks() {
     check("the pixel about to be placed is not there yet", sketches["cover.quad"]!.parts.contains { $0.rest.alpha == 0 && $0.at(.infinity).alpha == 1 })
     let wide = sketches["cover.quad"]!.laid(on: CGSize(width: 300, height: 200))
     check("a cover fills its frame and is cut evenly", wide.a == 1 && wide.tx == 0 && wide.ty == -100)
+    let named = sketches["cover.exam"]!.laid(on: CGSize(width: 300, height: 331), top: true)
+    check("a cover held by its top keeps the game's name whole", named.a == 1 && named.ty == 0)
+    check("every cover says its colors in full", sketches.values.allSatisfy { [$0.color, $0.ink].allSatisfy { $0 == nil || $0!.count == 7 } })
     let band = sketches["daily.band"]!.laid(on: CGSize(width: 260, height: 214))
     check("the daily band is held by its right end", band.a == 1 && band.tx == -260)
 }

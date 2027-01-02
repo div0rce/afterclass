@@ -172,6 +172,20 @@ export const NEXT_GAME = [
         await card.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
         await settle(page);
         await shoot(`your next step in ${game}`);
+        // A cover has the game's name across its top, and a short phone once cut it off there: EYES read as half a word.
+        const size = page.viewportSize();
+        if (size.width > 600) continue;
+        await page.setViewportSize({ width: 375, height: 667 });
+        const cut = await card.evaluate((el) => {
+          const art = el.querySelector('.fd-cover > svg');
+          const scene = el.querySelector('.fd-cover');
+          if (!art) return 0;
+          const [a, s] = [art.getBoundingClientRect(), scene.getBoundingClientRect()];
+          // How far the top of the drawing stands over the top of the scene, by its box or inside it.
+          return Math.round(Math.max(s.top - a.top, s.top - art.getScreenCTM().f));
+        });
+        if (cut > 1) throw new Error(`the card of ${game} cuts ${cut} px off the top of its cover on a short phone`);
+        await page.setViewportSize(size);
       }
     },
   },

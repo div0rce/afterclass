@@ -270,6 +270,7 @@ Every game on the platform that is open is offered to every player who may be to
 | `rest` | They are between two camps | "12 days and still standing." |
 | `plain` | Nothing new to say, and it is open | The tagline |
 
+- **The card shows the game's cover held by its top**, where its name is: a short screen cuts the foot of the drawing and never the name. The look check's walk of these cards measures it at 375 by 667, and the app's own check does for the iPhone.
 - **Words come from the stored number or are not said.** They are written once, in `packages/core/src/turns`, and the site and the iPhone app show the same ones. An upgrade nobody can afford is not called theirs, a computer is never called a partner who waits, and a day that is over has no line.
 - **Nothing left, no card.** Tonight's trouble beaten, or a turn already taken in a camp: that game is off the list until there is something to do.
 - **Order.** Somebody waiting first, then what can be done now, then the rest. Equal turns are mixed by the player and the day, so no game stands first for everybody.

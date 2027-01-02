@@ -179,6 +179,13 @@ html:has(.fd) body {
   height: 100%;
 }
 
+/* It is held by its top, where the game's name is: a short screen cuts the foot of it. */
+.fd-card[data-kind='game'] .fd-cover .ac-art {
+  height: auto;
+  min-height: 100%;
+  aspect-ratio: 3 / 4;
+}
+
 /* A cover has its name across its top, so on a game's card the keys go to the foot of the drawing. */
 .fd-card[data-kind='game'] .fd-rail {
   align-self: end;

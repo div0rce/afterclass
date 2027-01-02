@@ -46,7 +46,7 @@ struct ReelStage: View {
                 if let word = face.word ?? card.sponsor?.name {
                     PosterWord(word: word, shop: card.sponsor != nil, color: paint.far)
                 }
-                ReelBoard(scene: face.scene, paint: paint, me: me, live: live, size: size)
+                ReelBoard(scene: face.scene, paint: paint, me: me, live: live, size: size, named: card.kind == "game")
                 if let call = card.call {
                     CallBlocks(call: call, picked: play.picked, paint: paint, size: size, pick: self.call)
                 }
@@ -74,6 +74,8 @@ private struct ReelBoard: View {
     let me: String?
     let live: Bool
     let size: CGSize
+    /// The drawing is a game's cover with its name across its top, which a short screen must not cut.
+    let named: Bool
 
     /// One unit of the drawing board, on this scene.
     private var u: CGFloat { max(size.width / 400, size.height / 440) }
@@ -83,7 +85,7 @@ private struct ReelBoard: View {
             if scene.art == "cover.quad" {
                 MuralStage(live: live)
             } else if !scene.art.isEmpty {
-                Drawing(Drawing.has(scene.art) ? scene.art : "quiet", playing: live, live: live, fill: fill)
+                Drawing(Drawing.has(scene.art) ? scene.art : "quiet", playing: live, live: live, fill: fill, top: named)
             }
             if let hall = scene.hall { HallNight(hall: hall) }
             if let score = scene.score { ScoreTray(score: score, paint: paint, size: size) }
