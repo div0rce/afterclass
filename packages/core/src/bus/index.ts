@@ -791,7 +791,7 @@ export const RULES: RunRules<State> = {
   maxTicks: LONGEST,
   // A shove every time one is allowed for the whole run, and twenty taps a second at every door and in every charge.
   maxTouches: Math.ceil(LONGEST / (SHOVE_EVERY - 5)) + LINE.length * 260,
-  start, isTouch, touch, step,
+  start: (seed, terms) => start(seed, terms?.kit), isTouch, touch, step,
   over: (s) => s.phase === 'over',
   score: (s) => s.banked,
   shop: { items: SHOP, earned, reach: (s) => s.caught },

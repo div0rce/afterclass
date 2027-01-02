@@ -51,11 +51,13 @@ drawn.push('/start');
 // Quad's board stands on a game's host, so it is not among the root's paths; the root hands /canvas on to it. A pixel is placed there, so it is last.
 drawn.push('/canvas');
 const inSwift = (screen) => drawn.includes(screen) || named.includes(path.posix.dirname(screen));
-/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets and each step of its photo, the shop's aisles and what its tray holds, first run's screens (those with a field also as they are with the keyboard up), and Quad's board on its way, in play and cheering. */
+/** Places inside a Swift screen that no address leads to (`-rehearse-part`): the character maker's sheets and each step of its photo, the shop's aisles and what its tray holds, first run's screens (those with a field also as they are with the keyboard up), Fat Sandwich's three, and Quad's board on its way, in play and cheering. */
 const INSIDE = {
   '/character': ['start', 'skin', 'mouth', 'hat', 'bottom', 'tile', 'photo', 'fit', 'pick'],
   '/shop': ['room', 'frames', 'banners', 'titles', 'tray', 'sure', 'wear', 'freeze'],
   '/start': [.../enum Screen: Int, CaseIterable \{\s*case ([^\n]+)/.exec(readFileSync(new URL('../../apps/ios/Afterclass/Start.swift', import.meta.url), 'utf8'))[1].split(', ')].filter((part) => part !== 'wait').flatMap((part) => (['email', 'code', 'name'].includes(part) ? [part, `${part}.typing`] : [part])),
+  // Fat Sandwich's first play, a run half way and a won one, each played by the game's own rules from one seed.
+  '/sandwich': ['teach', 'run', 'over'],
   '/canvas': ['load', 'practice', 'cheer', 'pick', 'mix', 'place'],
 };
 /** Everything drawn in Swift, and the tabs whichever way they are drawn. */

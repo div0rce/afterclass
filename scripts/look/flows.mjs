@@ -22,6 +22,7 @@ import { LOOK, PEOPLE, SHOP_TOKEN } from './seed.mjs';
 import { GROUND } from './ground.mjs';
 import { VALENTINE } from './valentine.mjs';
 import { DEADLINE } from './deadline.mjs';
+import { SANDWICH } from './sandwich.mjs';
 import { IN_PLAY, askedFirst } from './in-play.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
@@ -448,7 +449,7 @@ export const FLOWS = [
       await shoot('the last screen');
     },
   },
-  // Each how-to: the picture cards behind the "?" key of its page.
+  // Each how-to: the picture cards behind the "?" key of its page. A game taught in a practice round has none, and a flow of its own.
   ...HOW_TOS.filter((how) => !how.played).map(({ title, page: path }) => ({
     path,
     as: 'active',
@@ -850,6 +851,7 @@ export const FLOWS = [
   },
   ...EXAM,
   ...EXAM_TAUGHT,
+  ...SANDWICH,
   // The deal calculator when the percent is too much for the shop's numbers (docs/SPONSORS.md §8.3).
   {
     path: '/partners/deal',

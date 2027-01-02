@@ -1,5 +1,5 @@
 // apps/web — a page's side of a solo run (docs/RUNS.md). The server deals a seed, this plays it at a
-// fixed thirty ticks a second and writes down what the player did, and when the run is over it sends
+// fixed number of ticks a second (the game's own, or thirty) and writes down what the player did, and when the run is over it sends
 // that and gets the score back. Every solo game's page uses it: the page draws `state` every frame and
 // calls `act` when the player does something.
 //
@@ -22,6 +22,17 @@ export interface RunOptions {
   /** For tests. */
   readonly send?: <T>(path: string, body: unknown) => Promise<ApiResult<T>>;
   readonly seed?: () => number;
+  /** In a game with a ladder: the rung a practice run is on. The server names it for a run that counts. */
+  readonly rung?: () => number;
+  /** In a game with a rule of the day: the day a practice run is played on. This phone's own when it is not given. */
+  readonly day?: () => string;
+  /** What to say when the server plays by newer rules than this copy of the game. */
+  readonly old?: string;
+}
+
+/** The day it is where the player is, as the server writes one. */
+export function dayHere(now = new Date()): string {
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
 
 export class Solo<S> {
@@ -32,6 +43,8 @@ export class Solo<S> {
   kit: runs.Kit = {};
   /** The run on screen counts for nothing. */
   practice = false;
+  /** The rung of the ladder this run is on, in a game that has one. */
+  rung = 0;
   /** What the server said of the finished run. Null in practice, and until it answers. */
   done: runs.RunDone | null = null;
   /** Why there is no run, or no answer, in words for the player. */
@@ -48,7 +61,14 @@ export class Solo<S> {
   /** Goes up with every run asked for, so an answer to an old one is dropped. */
   private turn = 0;
 
-  constructor(private readonly rules: runs.RunRules<S>, private readonly opts: RunOptions) {}
+  private readonly tick: number;
+  /** A game that ticks as often as a screen draws gets one tick a frame: a frame a hair early still counts as one. */
+  private readonly early: number;
+
+  constructor(private readonly rules: runs.RunRules<S>, private readonly opts: RunOptions) {
+    this.tick = 1000 / runs.tpsOf(rules);
+    this.early = rules.tps ? this.tick / 4 : 0;
+  }
 
   private post<T>(path: string, body: unknown): Promise<ApiResult<T>> {
     return this.opts.send ? this.opts.send<T>(path, body) : api<T>('POST', path, body);
@@ -67,6 +87,8 @@ export class Solo<S> {
     this.done = null;
     this.problem = '';
     this.unsent = false;
+    let rung = this.opts.rung?.() ?? 0;
+    let day = this.opts.day?.() ?? dayHere();
     let seed = this.opts.seed?.() ?? 1 + Math.floor(Math.random() * (runs.SEED_MAX - 1));
     if (!this.practice) {
       this.phase = 'dealing';
@@ -75,15 +97,18 @@ export class Solo<S> {
       if (turn !== this.turn) return false;
       if (!data || data.version !== this.rules.version) {
         this.phase = 'idle';
-        this.problem = data ? 'The game was updated. Reload the page to play.' : message;
+        this.problem = data ? (this.opts.old ?? 'The game was updated. Reload the page to play.') : message;
         this.opts.onChange();
         return false;
       }
       this.id = data.id;
       seed = data.seed;
       this.kit = data.kit;
+      rung = data.rung ?? 0;
+      day = data.day ?? day;
     }
-    this.state = this.rules.start(seed, kind === 'kit' ? this.kit : undefined);
+    this.rung = rung;
+    this.state = this.rules.start(seed, { ...(kind === 'kit' ? { kit: this.kit } : {}), rung, ...(this.rules.daily ? { day } : {}) });
     this.log = [];
     this.ticks = 0;
     this.owed = 0;
@@ -108,8 +133,8 @@ export class Solo<S> {
     this.last = now;
     if (passed < 0 || passed > AWAY_MS) return state;
     this.owed += passed;
-    while (this.owed >= runs.TICK_MS && !this.rules.over(state)) {
-      this.owed -= runs.TICK_MS;
+    while (this.owed >= this.tick - this.early && !this.rules.over(state)) {
+      this.owed -= this.tick;
       this.rules.step(state);
       this.ticks += 1;
     }

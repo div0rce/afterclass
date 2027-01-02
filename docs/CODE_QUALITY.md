@@ -25,6 +25,7 @@ Code quality is how the codebase **resists entropy** under engineering, mileston
 | `@quad/db` | persistence/repositories (only DB I/O) | `core` |
 | `@quad/realtime` | WS + pub/sub (only socket/pub-sub I/O) | `core` |
 | `@quad/render` | canvas engine | `core` |
+| `@quad/sandwich` | Fat Sandwich's rules, with the physics engine they need | `core` |
 | `@quad/config` | tenant/palette/env config | `core` |
 | `@quad/ui` | shared React components | `core` |
 | `apps/api` | command handling/transport/jobs | `core`, `db`, `realtime`, `config` |
@@ -73,6 +74,7 @@ flowchart TB
   DB["@quad/db"] --> CORE
   RT["@quad/realtime"] --> CORE
   RENDER["@quad/render"] --> CORE
+  SANDWICH["@quad/sandwich"] --> CORE
   CFG["@quad/config"] --> CORE
   UI["@quad/ui"] --> CORE
   API --> DB

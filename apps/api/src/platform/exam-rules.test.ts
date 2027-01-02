@@ -476,7 +476,7 @@ describe('a whole run', () => {
     for (let seed = 1; seed <= 100; seed += 1) {
       const kit = kits[seed % kits.length];
       const { log, state } = exam.botRun(seed * 7919, kit, { every: 2 + (seed % 6), slow: 2 + (seed % 12), greed: 3 + (seed % 20) });
-      const again = runs.replay(exam.RULES, seed * 7919, JSON.parse(JSON.stringify(log)) as runs.Log, exam.RULES.maxTicks, kit);
+      const again = runs.replay(exam.RULES, seed * 7919, JSON.parse(JSON.stringify(log)) as runs.Log, exam.RULES.maxTicks, { kit });
       expect(again.finished).toBe(true);
       expect(again.state, `seed ${seed}`).toEqual(state);
       expect(runs.readLog(exam.RULES, log)).not.toBeNull();

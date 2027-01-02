@@ -97,6 +97,8 @@ export const GAMES: readonly GameSeed[] = [
   { id: 'bus', slug: 'bus', name: 'LAST BUS', tagline: 'Shove your way on.', week: 0, cadence: 'arcade', path: '/bus' },
   // Eyes Down (docs/EYES_DOWN.md): cheat three exams without getting caught. Off until an operator enables it.
   { id: 'exam', slug: 'exam', name: 'EYES DOWN', tagline: "Cheat the exam. Don't get caught.", week: 0, cadence: 'arcade', path: '/exam' },
+  // Fat Sandwich (docs/SANDWICH.md): out-stack a cook in 45 seconds. Off until an operator enables it.
+  { id: 'sandwich', slug: 'sandwich', name: 'FAT SANDWICH', tagline: 'Stack it higher than the cook.', week: 0, cadence: 'arcade', path: '/sandwich' },
   // Party rooms (docs/PARTY.md): phones in one place join one room. Off until an operator enables it in AFTERCLASS_GAMES_FILE.
   { id: 'party', slug: 'party', name: 'PREGAME', tagline: 'Every phone in the room. One game.', week: 0, cadence: 'open', path: '/party' },
   // What a party room plays. Each is switched on by its own id; it has no path, since a room is the only way in.

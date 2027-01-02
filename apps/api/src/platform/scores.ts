@@ -82,6 +82,7 @@ export const BOARDS: readonly Board[] = [
   },
   runBoard('bus', 'Last Bus'),
   runBoard('exam', 'Eyes Down', contracts.GPA_UNIT),
+  runBoard('sandwich', 'Fat Sandwich', 'layers'),
   runBoard('deadline', 'Drunk Deadline'),
   {
     id: 'points', name: 'Achievement points', unit: 'points', kind: 'players', periods: ['all'], scopes: PLAYER_SCOPES, public: false,

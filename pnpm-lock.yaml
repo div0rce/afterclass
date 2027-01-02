@@ -11,10 +11,18 @@ overrides:
   mysql2: ^3.25.0
   js-yaml: ^4.3.3
 
+patchedDependencies:
+  planck@1.4.2:
+    hash: 2bb7a4d76435ae08db6d58e8e8c9455c3d2ca7f474c5f6c50a4bb9b05b889bc6
+    path: patches/planck@1.4.2.patch
+
 importers:
 
   .:
     devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       eslint:
         specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)
@@ -48,6 +56,9 @@ importers:
       '@quad/realtime':
         specifier: workspace:*
         version: link:../../packages/realtime
+      '@quad/sandwich':
+        specifier: workspace:*
+        version: link:../../packages/sandwich
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
@@ -107,6 +118,9 @@ importers:
       '@quad/render':
         specifier: workspace:*
         version: link:../../packages/render
+      '@quad/sandwich':
+        specifier: workspace:*
+        version: link:../../packages/sandwich
       next:
         specifier: ^16.4.6
         version: 16.4.6(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -231,6 +245,15 @@ importers:
       vitest:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.7)(jiti@2.7.0)
+
+  packages/sandwich:
+    dependencies:
+      '@quad/core':
+        specifier: workspace:*
+        version: link:../core
+      planck:
+        specifier: 1.4.2
+        version: 1.4.2(patch_hash=2bb7a4d76435ae08db6d58e8e8c9455c3d2ca7f474c5f6c50a4bb9b05b889bc6)(stage-js@1.0.2)
 
   packages/testing:
     dependencies:
@@ -2760,6 +2783,12 @@ packages:
   pkg-types@2.4.0:
     resolution: {integrity: sha512-07Fys7iVx0X6TcviMOgogM1Lk33ZyqOezMnU79S+kffWqwolG/5W9V8EgQSeYCIfFTYVgssRbnH630Oa2+soBA==}
 
+  planck@1.4.2:
+    resolution: {integrity: sha512-mNbhnV3g8X2rwGxzcesjmN8BDA6qfXgQxXVMkWau9MCRlQY0RLNEkyHlVp6yFy/X6qrzAXyNONCnZ1cGDLrNew==}
+    engines: {node: '>=14.0'}
+    peerDependencies:
+      stage-js: ^1.0.0-alpha.12
+
   playwright-core@1.65.2:
     resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
     engines: {node: '>=20'}
@@ -3082,6 +3111,10 @@ packages:
 
   stackback@0.0.2:
     resolution: {integrity: sha512-1XMJE5fQo1jGH6Y/7ebnwPOBEkIEnT4QF32d5R1+VXdXveM0IBMJt8zfaxX1P3QhVwrYe+576+jkANtSS2mBbw==}
+
+  stage-js@1.0.2:
+    resolution: {integrity: sha512-EWTRBYlg7Qv9wGUao99/PfRe3KaiQqWmgSvTOXvaWnu1Jk/q/vV8yJVu6bi/3EqDZeMVnCPAjheba6OFc5k1GQ==}
+    engines: {node: '>=24.0'}
 
   standard-as-callback@2.1.0:
     resolution: {integrity: sha512-qoRRSyROncaz1z0mvYqIE4lCd9p2R90i6GxW3uZv5ucSu8tU7B5HXUP1gG8pVZsYNVaXjk8ClXHPttLyxAL48A==}
@@ -6050,6 +6083,10 @@ snapshots:
       exsolve: 1.2.0
       pathe: 2.0.3
 
+  planck@1.4.2(patch_hash=2bb7a4d76435ae08db6d58e8e8c9455c3d2ca7f474c5f6c50a4bb9b05b889bc6)(stage-js@1.0.2):
+    dependencies:
+      stage-js: 1.0.2
+
   playwright-core@1.65.2: {}
 
   playwright@1.65.2:
@@ -6407,6 +6444,8 @@ snapshots:
   stable-hash@0.0.5: {}
 
   stackback@0.0.2: {}
+
+  stage-js@1.0.2: {}
 
   standard-as-callback@2.1.0: {}
 

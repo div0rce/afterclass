@@ -1,6 +1,6 @@
 # Solo Runs
 
-A solo run is a game one player plays alone, in about a minute, for a score others can believe: play, see the score and today's place, go again. This doc covers what every such game shares; each game's own rules have a doc of their own. The first is Last Bus (`LAST_BUS.md`). Drunk Deadline (`DEADLINE.md`) is the second, and is dealt only to an account that has said 18 or over (ADR-0050).
+A solo run is a game one player plays alone, in about a minute, for a score others can believe: play, see the score and today's place, go again. This doc covers what every such game shares; each game's own rules have a doc of their own. The first is Last Bus (`LAST_BUS.md`). Drunk Deadline (`DEADLINE.md`) is the second, and is dealt only to an account that has said 18 or over (ADR-0050). Eyes Down (`EYES_DOWN.md`) and Fat Sandwich (`SANDWICH.md`) are the others.
 
 Each game stays behind its registry entry (`cadence: 'arcade'` in `packages/config/src/platform.ts`). The entry has no `enabled`, so a game is off until an operator turns it on in `AFTERCLASS_GAMES_FILE` (`{ "bus": { "enabled": true } }`). Off, its page says so and its routes refuse.
 
@@ -16,7 +16,7 @@ Each game stays behind its registry entry (`cadence: 'arcade'` in `packages/conf
 
 The server deals a seed. The phone plays it and sends back what the player did and when, never a score. The server plays the same seed with the same touches and reads the score off its own copy.
 
-So the rules are a fixed-step machine: `step` moves it one tick, thirty to the second, and nothing in it reads a clock or a random number of its own. Every engine has to round every sum alike, so arithmetic is `+ - * /` and `Math.sqrt`. `Math.sin`, `Math.pow` and `Math.hypot` are left to each engine and are never used.
+So the rules are a fixed-step machine: `step` moves it one tick, thirty to the second (a game that needs finer ones names its own `tps`), and nothing in it reads a clock or a random number of its own. Every engine has to round every sum alike, so arithmetic is `+ - * /` and `Math.sqrt`. `Math.sin`, `Math.pow` and `Math.hypot` are left to each engine and are never used. A game that brings a library brings one that keeps to this, patched if it has to be (`SANDWICH.md` §5).
 
 What this does not stop: a program that plays well. It has to play the seed it was dealt in the time the run takes, so the most it gets is a good score, never an impossible one.
 
@@ -31,6 +31,8 @@ What this does not stop: a program that plays well. It has to play the seed it w
 | `log` | it is not whole numbers in order, or has more touches than the game allows |
 | `unfinished` | the game was not over when the log ended |
 | `early` | it came back sooner than it takes to play (less 1.5 seconds for clocks that disagree) |
+
+The server plays a run again in slices and answers other requests in between (`judgeGently`), so a game that is heavy to replay holds nobody up.
 
 A refused run is not stored as a score, and can be sent again. A run counts once: the row is finished only if it was not finished already, so two sends at the same moment are one score.
 
@@ -55,7 +57,7 @@ No tickets are paid for a score, and a result never leads to a shop.
 
 ## 6. Storage
 
-`solo_runs`: one row for each run: the player, the game, the seed, the rules' version, when it was dealt and ended, the campus day, the score and the log. A player has one run of a game out at a time, and dealing another deletes the last.
+`solo_runs`: one row for each run: the player, the game, the seed, the rules' version, when it was dealt and ended, the campus day, the score and the log, and in a game with a ladder (§8) its rung and whether it was beaten. A player has one run of a game out at a time, and dealing another deletes the last.
 
 - A run nobody finished is deleted after an hour.
 - The log is dropped after seven days. The score stays while the account does, because the boards are read from these rows.
@@ -87,3 +89,19 @@ A game can have a **shop**: upgrades a player earns by playing it (ADR-0060). It
 - **Nothing here is ever sold.** Tickets, money, an ad or a friend buy no upgrade, no coin and no extra run, and no reward is random.
 - A day's seed is signed with the site's secret, so nobody can work out tomorrow's from this code.
 - A visitor can play both kinds as practice. Nothing is kept.
+
+## 9. A ladder
+
+A game can have rungs to climb (ADR-0063): its rules name how many (`rungs`), `start(seed, { rung })` sets one up, and `cleared(state)` says whether a finished run beat it. Fat Sandwich has one.
+
+- **The server deals the rung** with the seed: one past the highest this player has beaten in the game this campus month. With all of them beaten, the last one is dealt again (Fat Sandwich has more than a month has room for, so nobody gets there). No route takes a rung from a page.
+- **The server decides the win**, from the same replay that gives the score, and keeps both on the run (`rung`, `cleared`).
+- `RunHome.rung` is how many are beaten this month and `RunDeal.rung` the one this run is on. A game without a ladder has neither.
+
+## 10. A rule of the day
+
+A game can play by one different rule each day (`daily: true` in its rules): `start(seed, { rung, day })` is told the campus day and sets the rule up from it, so there is nothing to schedule and nothing to store.
+
+- **The day is the one the run was dealt on.** `RunDeal.day` names it, and the server works it out again from `began_at` when it judges the run, so a run over midnight is scored by the rule it was played under.
+- `RunHome.day` lets the lobby say the rule before a run. A visitor's practice uses the day on their own phone.
+- **The seed is never shared.** Every run is dealt its own: with one seed for a whole day, one player's log would score the same for anybody who sent it.

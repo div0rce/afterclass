@@ -9,8 +9,10 @@
 // (`runs.judge` in @quad/core). A run is finished once, by the player it was dealt to, and never
 // sooner than it takes to play. A run that failed the check is not stored and its deal stays out.
 import { createHmac, randomInt } from 'node:crypto';
+import { setImmediate as breathe } from 'node:timers/promises';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { bus, exam, deadline, moments, platform as contracts, runs as rules } from '@quad/core';
+import * as sandwich from '@quad/sandwich';
 import { campusOffers, forAdults, getTenantById } from '@quad/config';
 import { arcadeGameEnabled } from '@quad/config/games';
 import { ageStanding, fromApp } from './adults.js';
@@ -30,11 +32,13 @@ export const RUN_RULES: Readonly<Record<string, Rules>> = {
   bus: bus.RULES as unknown as Rules,
   exam: exam.RULES as unknown as Rules,
   deadline: deadline.RULES as unknown as Rules,
+  sandwich: sandwich.RULES as unknown as Rules,
 };
 
 /** What a game's feed card says besides the score, read off the server's own copy of the finished run. */
 const STORY: Readonly<Record<string, (state: unknown) => moments.Play>> = {
   deadline: (state) => ({ clock: deadline.clockText(state as deadline.State) }),
+  sandwich: (state) => ({ cook: (state as sandwich.State).rung, beaten: sandwich.beaten(state as sandwich.State) }),
 };
 
 /** Players on today's short board. */
@@ -63,6 +67,13 @@ export function daySeed(secret: string, game: string, tenantId: string, day: str
 function gearOf(shop: rules.Shop<unknown>, { earned, kit: raw, reach }: SoloGear): rules.Gear {
   const kit = rules.readKit(shop, raw);
   return { coins: Math.max(0, earned - rules.kitCost(shop, kit)), kit, reach };
+}
+
+/** How many rungs of a game's ladder a player has beaten this campus month. Null in a game with no ladder. */
+async function rungOf(platform: Platform, game: string, userId: string, day: string): Promise<number | null> {
+  if (!(RUN_RULES[game] as Rules).rungs) return null;
+  const top = await platform.repo.runs.climbed(userId, game, `${day.slice(0, 7)}-01`);
+  return top === null ? 0 : top + 1;
 }
 
 /** The timed pass: runs left open, and the touches of old ones. */
@@ -114,8 +125,8 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       }
       const day = today(tenantId);
       const campus = getTenantById(tenantId);
-      const { shop, version } = RUN_RULES[game] as Rules;
-      const [best, ranked, hidden, gear] = await Promise.all([repo.runs.best(userId, game, version, day), standing(platform, game, tenantId, day), repo.social.blockedWith(userId), shop ? repo.runs.gear(userId, game) : null]);
+      const { shop, version, daily } = RUN_RULES[game] as Rules;
+      const [best, ranked, hidden, gear, rung] = await Promise.all([repo.runs.best(userId, game, version, day), standing(platform, game, tenantId, day), repo.social.blockedWith(userId), shop ? repo.runs.gear(userId, game) : null, rungOf(platform, game, userId, day)]);
       // A block hides two players from each other. Places stay as they are.
       const shown = ranked.filter((r) => !hidden.has(r.id)).slice(0, TOP);
       const cards = await repo.accounts.cards(shown.map((r) => r.id));
@@ -123,6 +134,7 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       return reply.send({
         open: openFor(request, game, tenantId), best: best.ever, today: best.today, color: campus?.theme.primary ?? null, words: campus?.words ?? null,
         ...(shop && gear ? { gear: gearOf(shop, gear) } : {}),
+        ...(rung === null ? {} : { rung }), ...(daily ? { day } : {}),
         top: shown.flatMap((r) => {
           const card = cards.get(r.id);
           return card ? [{ place: r.rank, player: toCard({ ...card, displayName: null }), score: r.score, you: r.id === userId }] : [];
@@ -137,17 +149,23 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       if (!openFor(request, game, account.tenantId)) return fail(reply, request, 404, 'NOT_FOUND', "That game isn't open.");
       const shut = await refusedFor(game, account.userId);
       if (shut) return fail(reply, request, 403, 'FORBIDDEN', ADULTS_ONLY, { reason: shut });
-      const { version, shop } = RUN_RULES[game] as Rules;
+      const { version, shop, daily, rungs } = RUN_RULES[game] as Rules;
       const { tenantId, userId } = account;
       const asked = body(request)['kind'] ?? 'plain';
       if (asked !== 'plain' && !(asked === 'kit' && shop)) return fail(reply, request, 400, 'VALIDATION_ERROR', 'No such run.');
+      // One reading of the clock: the day the page is told is the one the run is judged by.
+      const now = platform.now();
+      const day = contracts.localDay(now, campusZone(tenantId));
       // What they bring is read here and kept on the run: an upgrade bought halfway changes the next one.
       const kit = shop && asked === 'kit' ? rules.readKit(shop, (await repo.runs.gear(userId, game)).kit) : null;
       // With a shop, a ranked run is the campus's one run of the day. Without, every run is its own.
-      const seed = shop && !kit ? daySeed(platform.hashSecret ?? '', game, tenantId, today(tenantId)) : randomInt(1, rules.SEED_MAX);
-      const id = await repo.runs.deal({ tenantId, userId, game, seed, version, kit, now: platform.now() });
+      const seed = shop && !kit ? daySeed(platform.hashSecret ?? '', game, tenantId, day) : randomInt(1, rules.SEED_MAX);
+      // The next rung up, or the last one again.
+      const up = await rungOf(platform, game, userId, day);
+      const rung = up === null ? null : Math.min((rungs ?? 1) - 1, up);
+      const id = await repo.runs.deal({ tenantId, userId, game, seed, version, kit, rung, now });
       noStore(reply);
-      return reply.status(201).send({ id, seed, version, kind: kit ? 'kit' : 'plain', kit: kit ?? {} } satisfies rules.RunDeal);
+      return reply.status(201).send({ id, seed, version, kind: kit ? 'kit' : 'plain', kit: kit ?? {}, ...(rung === null ? {} : { rung }), ...(daily ? { day } : {}) } satisfies rules.RunDeal);
     });
 
     app.post('/api/v1/runs/:game/gear', buys, async (request, reply) => {
@@ -183,13 +201,18 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
       if (shut) return fail(reply, request, 403, 'FORBIDDEN', ADULTS_ONLY, { reason: shut });
       if (run.finished) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
       const now = platform.now();
-      const { shop } = RUN_RULES[game] as Rules;
+      const played = RUN_RULES[game] as Rules;
+      const { shop } = played;
       const kitRun = shop !== undefined && run.kind === 'kit';
-      const judged = rules.judge(RUN_RULES[game] as Rules, { seed: run.seed, version: run.version, beganMs: run.beganAt.getTime(), ...(kitRun ? { kit: rules.readKit(shop, run.kit) } : {}) }, body(request)['log'], now.getTime());
+      const judged = await rules.judgeGently(played, {
+        seed: run.seed, version: run.version, beganMs: run.beganAt.getTime(), rung: run.rung,
+        ...(kitRun ? { kit: rules.readKit(shop, run.kit) } : {}), ...(played.daily ? { day: contracts.localDay(run.beganAt, campusZone(tenantId)) } : {}),
+      }, body(request)['log'], now.getTime(), () => breathe());
       if ('refused' in judged) return fail(reply, request, 422, 'VALIDATION_ERROR', REFUSED[judged.refused], { reason: judged.refused });
       const day = today(tenantId);
       const credit = kitRun ? { game, earned: shop.earned(judged.state), reach: shop.reach(judged.state) } : null;
-      if (!(await repo.runs.finish({ id: run.id, userId, score: judged.score, ticks: judged.ticks, log: judged.log, day, now, ...(credit ? { credit } : {}) }))) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
+      const cleared = played.cleared?.(judged.state) ?? null;
+      if (!(await repo.runs.finish({ id: run.id, userId, score: judged.score, ticks: judged.ticks, log: judged.log, cleared, day, now, ...(credit ? { credit } : {}) }))) return fail(reply, request, 409, 'CONFLICT', 'That run has been counted.');
 
       await recordPlay(platform, { tenantId, userId, gameId: game, instanceId: game, key: `run:${run.id}`, score: 1, at: now });
       if (credit && shop) {
@@ -205,7 +228,7 @@ export function makeRunRoutes(platform: Platform, onPlay: (who: { tenantId: stri
 
       const ranked = await standing(platform, game, tenantId, day);
       noStore(reply);
-      return reply.send({ score: judged.score, before: before.ever, place: ranked.find((r) => r.id === userId)?.rank ?? null, of: ranked.length } satisfies rules.RunDone);
+      return reply.send({ score: judged.score, before: before.ever, place: ranked.find((r) => r.id === userId)?.rank ?? null, of: ranked.length, ...(cleared === null ? {} : { cleared }) } satisfies rules.RunDone);
     });
   };
 }

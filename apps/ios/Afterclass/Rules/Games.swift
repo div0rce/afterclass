@@ -15,6 +15,7 @@ enum Games {
         "list": "NOT ON THE LIST",
         "bus": "LAST BUS",
         "exam": "EYES DOWN",
+        "sandwich": "FAT SANDWICH",
         "party": "PREGAME",
         "kitchen": "ORDER UP",
         "passback": "PASS IT BACK",

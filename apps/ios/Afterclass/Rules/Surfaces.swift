@@ -54,6 +54,7 @@ enum Surfaces {
         ("squirrels", ["squirrels"]),
         ("bus", ["bus"]),
         ("exam", ["exam"]),
+        ("sandwich", ["sandwich"]),
         ("ground", ["ground"]),
         ("deadline", ["deadline"]),
         ("valentine", ["valentine"]),

@@ -88,6 +88,8 @@ A finished run that scored leaves its score for seven days. A run as good as the
 
 A card of a game for adults (Drunk Deadline) is dealt to, and can be tried by, only a reader who has said 18 or over (ADR-0050). Its words carry the clock the assignment went in at, which the server takes from its own replay.
 
+Fat Sandwich's words name the cook when one was beaten, which is also read off the server's replay (`SANDWICH.md` §4).
+
 The rest of the head-to-head games (`DUELS.md`) need only their words and their judge: what a player has left is part of every game's rules (`duel.Rules.left`), and the match server hands it over for all of them.
 
 ### 5.6 Common Ground: `beat`

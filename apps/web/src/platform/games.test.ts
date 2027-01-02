@@ -617,6 +617,8 @@ describe('quick arcade games', () => {
   it('hold Eyes Down, off until its own switch is on', () => {
     expect(openArcade(on({ exam: { enabled: true } }))).toEqual([{ id: 'exam', name: 'EYES DOWN', tagline: "Cheat the exam. Don't get caught.", path: '/exam' }]);
     expect(coverOf('exam')?.Art).toBeDefined();
+    expect(openArcade(on({ sandwich: { enabled: true } }))).toEqual([{ id: 'sandwich', name: 'FAT SANDWICH', tagline: 'Stack it higher than the cook.', path: '/sandwich' }]);
+    expect(coverOf('sandwich')?.Art).toBeDefined();
   });
 
   it('only for players who said 18 or over are on no public shelf, and are their own list', () => {

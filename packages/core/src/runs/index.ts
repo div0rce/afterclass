@@ -22,6 +22,15 @@ export type Kit = Readonly<Record<string, number>>;
  * that day. Only these are ranked. kit: with what the player has earned. It earns more, and is ranked nowhere.
  */
 export type RunKind = 'plain' | 'kit';
+/** What a run is played with beside its seed. Each game reads the ones it has. */
+export interface Terms {
+  /** What the player brought to a kit run, an empty one included. Left out, it is a plain run. */
+  readonly kit?: Kit;
+  /** In a game with a ladder: the rung, from 0. */
+  readonly rung?: number;
+  /** In a game with a rule of the day: the campus day. */
+  readonly day?: string;
+}
 
 export interface Shop<S> {
   /** Each upgrade and what its levels cost, first to last, in what this game's own runs earn. */
@@ -38,12 +47,15 @@ export interface RunRules<S> {
   readonly version: number;
   /** Ticks in a second, for a game that needs finer ones than `TPS`. */
   readonly tps?: number;
+  /** A game with a ladder (docs/RUNS.md §9): how many rungs it has. The server says which one a run is played on. */
+  readonly rungs?: number;
+  /** One rule changes each day (docs/RUNS.md §10): `start` is told the campus day. */
+  readonly daily?: true;
   /** No run lasts longer than this. */
   readonly maxTicks: number;
   /** More touches than a person makes in the longest run. */
   readonly maxTouches: number;
-  /** `kit`: what the player brought to a kit run, an empty one included. Left out, it is a plain run. */
-  start(seed: number, kit?: Kit): S;
+  start(seed: number, terms?: Terms): S;
   /** What can be earned in this game and worn in it (ADR-0060). Left out, a run is only ever plain. */
   readonly shop?: Shop<S>;
   /** Whether these numbers (the tick left off) are a touch of this game at all. */
@@ -54,6 +66,8 @@ export interface RunRules<S> {
   step(state: S): void;
   over(state: S): boolean;
   score(state: S): number;
+  /** In a game with a ladder: whether this finished run beat its rung, which opens the next. */
+  cleared?(state: S): boolean;
 }
 
 export const tpsOf = (rules: Pick<RunRules<unknown>, 'tps'>): number => rules.tps ?? TPS;
@@ -119,16 +133,32 @@ export function upgrade<S>(shop: Shop<S>, earned: number, kit: Kit, id: string):
   return earned - kitCost(shop, kit) < cost ? 'short' : { ...kit, [id]: (kit[id] ?? 0) + 1 };
 }
 
-/** Play a log from its seed. `until`: stop after this many ticks, for a run that was left. */
-export function replay<S>(rules: RunRules<S>, seed: number, log: Log, until = rules.maxTicks, kit?: Kit): Replayed<S> {
-  const state = rules.start(seed, kit);
+/** Ticks played in one go before a server that is playing a run again sees to anything else. */
+const SLICE = 150;
+
+/** Play a log from its seed, a slice at a time. */
+function* replaying<S>(rules: RunRules<S>, seed: number, log: Log, until: number, terms?: Terms): Generator<undefined, Replayed<S>> {
+  const state = rules.start(seed, terms);
   let i = 0;
   let tick = 0;
   for (; tick < until && !rules.over(state); tick += 1) {
     for (; i < log.length && (log[i] as Touch)[0] === tick; i += 1) rules.touch(state, (log[i] as Touch).slice(1));
     rules.step(state);
+    if (tick % SLICE === SLICE - 1) yield undefined;
   }
   return { state, score: rules.score(state), ticks: tick, finished: rules.over(state) };
+}
+
+function atOnce<R>(work: Generator<undefined, R>): R {
+  for (;;) {
+    const at = work.next();
+    if (at.done) return at.value;
+  }
+}
+
+/** Play a log from its seed. `until`: stop after this many ticks, for a run that was left. */
+export function replay<S>(rules: RunRules<S>, seed: number, log: Log, until = rules.maxTicks, terms?: Terms): Replayed<S> {
+  return atOnce(replaying(rules, seed, log, until, terms));
 }
 
 /** A phone's clock and the server's disagree a little, and a page can open a run a moment before the answer lands. */
@@ -138,18 +168,34 @@ export const DEAL_MS = 30 * 60_000;
 
 export type Refusal = 'early' | 'late' | 'log' | 'version' | 'unfinished';
 
-/** What a submitted run comes to: a score the server worked out itself, or why there is none. */
-export function judge<S>(rules: RunRules<S>, run: { readonly seed: number; readonly version: number; readonly beganMs: number; readonly kit?: Kit }, raw: unknown, nowMs: number): { readonly score: number; readonly ticks: number; readonly log: Log; readonly state: S } | { readonly refused: Refusal } {
+interface Dealt extends Omit<Terms, 'rung'> { readonly seed: number; readonly version: number; readonly beganMs: number; readonly rung?: number | null }
+export type Judged<S> = { readonly score: number; readonly ticks: number; readonly log: Log; readonly state: S } | { readonly refused: Refusal };
+
+function* judging<S>(rules: RunRules<S>, run: Dealt, raw: unknown, nowMs: number): Generator<undefined, Judged<S>> {
   if (run.version !== rules.version) return { refused: 'version' };
   const took = nowMs - run.beganMs;
   if (took > DEAL_MS) return { refused: 'late' };
   const log = readLog(rules, raw);
   if (!log) return { refused: 'log' };
-  const out = replay(rules, run.seed, log, rules.maxTicks, run.kit);
+  const { kit, rung, day } = run;
+  const out = yield* replaying(rules, run.seed, log, rules.maxTicks, { ...(kit ? { kit } : {}), rung: rung ?? 0, ...(day ? { day } : {}) });
   if (!out.finished) return { refused: 'unfinished' };
   // Nobody plays a run faster than it runs.
-  if (took + EARLY_MS < (out.ticks * 1000) / TPS) return { refused: 'early' };
+  if (took + EARLY_MS < (out.ticks * 1000) / tpsOf(rules)) return { refused: 'early' };
   return { score: out.score, ticks: out.ticks, log, state: out.state };
+}
+
+/** What a submitted run comes to: a score the server worked out itself, or why there is none. */
+export const judge = <S>(rules: RunRules<S>, run: Dealt, raw: unknown, nowMs: number): Judged<S> => atOnce(judging(rules, run, raw, nowMs));
+
+/** The same, letting go between slices: a game with real weight takes the server a tenth of a second to play again. */
+export async function judgeGently<S>(rules: RunRules<S>, run: Dealt, raw: unknown, nowMs: number, breathe: () => Promise<unknown>): Promise<Judged<S>> {
+  const work = judging(rules, run, raw, nowMs);
+  for (;;) {
+    const at = work.next();
+    if (at.done) return at.value;
+    await breathe();
+  }
 }
 
 // ---- What the routes say (docs/API.md) ----
@@ -183,6 +229,10 @@ export interface RunHome {
   readonly today: number | null;
   /** The campus's best of today, each player once. */
   readonly top: readonly RunRow[];
+  /** In a game with a ladder: how many of its rungs the reader has beaten this month. Their next run is on the one after, or on the last. */
+  readonly rung?: number;
+  /** In a game with a rule of the day: the campus day it is, which names the rule. */
+  readonly day?: string;
   /** The campus's color and its own words (bus letters), for the drawing. */
   readonly color: string | null;
   readonly words: CampusWords | null;
@@ -195,6 +245,10 @@ export interface RunDeal {
   readonly version: number;
   readonly kind: RunKind;
   readonly kit: Kit;
+  /** In a game with a ladder: the rung this run is played on, from 0. */
+  readonly rung?: number;
+  /** In a game with a rule of the day: the campus day the run was dealt on. */
+  readonly day?: string;
 }
 export interface GearResponse {
   readonly gear: Gear;
@@ -209,4 +263,6 @@ export interface RunDone {
   /** What the run brought in, and what the player has now. Only for a kit run. */
   readonly earned?: number;
   readonly gear?: Gear;
+  /** In a game with a ladder: whether the run beat its rung. */
+  readonly cleared?: boolean;
 }

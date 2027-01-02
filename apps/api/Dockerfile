@@ -16,6 +16,8 @@ WORKDIR /app
 # every workspace manifest here to resolve workspace links; copy the implementation afterward.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY --parents apps/*/package.json packages/*/package.json ./
+# Fixes to dependencies, applied as they are installed.
+COPY patches ./patches
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY . .
 # Turbo builds only the API dependency graph and runs @quad/db's Prisma generation task once. Then

@@ -52,6 +52,7 @@ The games and the player-facing systems around them.
 - [DUELS.md](DUELS.md): Head-to-Head Games (matching, ratings, the computer, the live match)
 - [SQUIRRELS.md](SQUIRRELS.md): Squirrels (guard your fries, send squirrels: the first head-to-head game)
 - [RUNS.md](RUNS.md): Solo Runs (the seed, the log, the server's own replay, boards)
+- [SANDWICH.md](SANDWICH.md): Fat Sandwich (stack higher than the cook in 45 seconds: a solo game with real weight and a monthly ladder)
 - [EYES_DOWN.md](EYES_DOWN.md): Eyes Down (cheat three exams without getting caught: a solo game scored as a GPA)
 - [LAST_BUS.md](LAST_BUS.md): Last Bus (shove through the crowd before the doors shut: the first solo game)
 - [PARTY.md](PARTY.md): Party Rooms (several phones join one room by its code)
@@ -184,6 +185,7 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0056-houses-clubs-and-the-hall-race.md](adr/0056-houses-clubs-and-the-hall-race.md): ADR-0056: Houses, Clubs and the Hall Race: Nobody Listed, and a House That Never Sees Your Pick
 - [0057-seven-pregame-games.md](adr/0057-seven-pregame-games.md): ADR-0057: Seven Pregame Games: Secrets Stay on the Phone They Belong To, and a Game That Lasts All Night
 - [0060-upgrades-earned-by-playing.md](adr/0060-upgrades-earned-by-playing.md): ADR-0060: Upgrades Are Earned by Playing, and Ranked Runs Bring None
+- [0063-a-ladder-of-cooks.md](adr/0063-a-ladder-of-cooks.md): ADR-0063: A Ladder of Cooks: What Fat Sandwich Keeps From One Run to the Next
 - [0064-a-round-in-play.md](adr/0064-a-round-in-play.md): ADR-0064: A Round in Play: Never Left by Accident, Always Left on Purpose
 - [0050-games-for-adults.md](adr/0050-games-for-adults.md): ADR-0050: Games for Adults: Shown to Nobody Who Hasn't Said 18 or Over
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves

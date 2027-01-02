@@ -309,7 +309,7 @@ describe('a whole run', () => {
     for (let seed = 1; seed <= 100; seed += 1) {
       const kit = seed % 2 ? undefined : { arms: seed % 6, bag: seed % 5, shoes: seed % 4, nerve: seed % 3 };
       const { log, state } = bus.botRun(seed * 7919, 14 + (seed % 20), kit);
-      const again = runs.replay(bus.RULES, seed * 7919, JSON.parse(JSON.stringify(log)) as runs.Log, undefined, kit);
+      const again = runs.replay(bus.RULES, seed * 7919, JSON.parse(JSON.stringify(log)) as runs.Log, undefined, { kit });
       expect(again.finished).toBe(true);
       expect(again.state, `seed ${seed}`).toEqual(state);
       expect(runs.readLog(bus.RULES, log)).not.toBeNull();

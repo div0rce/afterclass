@@ -3340,6 +3340,9 @@ model SoloRun {
   // plain: nothing brought, and ranked. kit: with what the player had earned when it was dealt (ADR-0060).
   kind     String    @default("plain")
   kit      Json?
+  // In a game with a ladder (docs/RUNS.md §9): the rung it was played on, and whether it was beaten.
+  rung     Int?
+  cleared  Boolean?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)

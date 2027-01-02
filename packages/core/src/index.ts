@@ -35,6 +35,7 @@ export * as squirrels from './squirrels/index.js';
 export * as runs from './runs/index.js';
 export * as bus from './bus/index.js';
 export * as exam from './exam/index.js';
+export * as cooks from './sandwich/cooks.js';
 export * as party from './party/index.js';
 export * as ground from './ground/index.js';
 export * as house from './house/index.js';

@@ -14,6 +14,7 @@ export interface SoloDeal {
   readonly kind: 'plain' | 'kit';
   /** What the player brought, as it was when the run was dealt. */
   readonly kit: unknown;
+  readonly rung: number | null;
 }
 
 /** What a player has earned in a game with a shop, and holds. */
@@ -25,26 +26,26 @@ export interface SoloGear {
 
 export function runs(db: Db) {
   /** Deal a run. A player has one run of a game out at a time: dealing another ends the last one unscored. */
-  async function deal(input: { tenantId: string; userId: string; game: string; seed: number; version: number; now: Date; kit?: Readonly<Record<string, number>> | null }): Promise<string> {
-    const { tenantId, userId, game, seed, version, now, kit = null } = input;
+  async function deal(input: { tenantId: string; userId: string; game: string; seed: number; version: number; rung: number | null; now: Date; kit?: Readonly<Record<string, number>> | null }): Promise<string> {
+    const { tenantId, userId, game, seed, version, rung, now, kit = null } = input;
     return db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`solo:${userId}`}))`;
       await tx.soloRun.deleteMany({ where: { userId, game, endedAt: null } });
-      return (await tx.soloRun.create({ data: { tenantId, userId, game, seed: BigInt(seed), version, beganAt: now, ...(kit ? { kind: 'kit', kit } : {}) }, select: { id: true } })).id;
+      return (await tx.soloRun.create({ data: { tenantId, userId, game, seed: BigInt(seed), version, rung, beganAt: now, ...(kit ? { kind: 'kit', kit } : {}) }, select: { id: true } })).id;
     });
   }
 
   /** A player's own run, or null. */
   async function get(id: string, userId: string): Promise<SoloDeal | null> {
-    const r = await db.soloRun.findFirst({ where: { id, userId }, select: { id: true, tenantId: true, game: true, seed: true, version: true, beganAt: true, endedAt: true, kind: true, kit: true } });
-    return r ? { id: r.id, tenantId: r.tenantId, game: r.game, seed: Number(r.seed), version: r.version, beganAt: r.beganAt, finished: r.endedAt !== null, kind: r.kind === 'kit' ? 'kit' : 'plain', kit: r.kit } : null;
+    const r = await db.soloRun.findFirst({ where: { id, userId }, select: { id: true, tenantId: true, game: true, seed: true, version: true, beganAt: true, endedAt: true, kind: true, kit: true, rung: true } });
+    return r ? { id: r.id, tenantId: r.tenantId, game: r.game, seed: Number(r.seed), version: r.version, beganAt: r.beganAt, finished: r.endedAt !== null, kind: r.kind === 'kit' ? 'kit' : 'plain', kit: r.kit, rung: r.rung } : null;
   }
 
   /** Keep a run's score, and what a kit run brought in with it. False when it was already finished: two sends of one run are one run. */
-  async function finish(input: { id: string; userId: string; score: number; ticks: number; log: unknown; day: string; now: Date; credit?: { game: string; earned: number; reach: number } }): Promise<boolean> {
-    const { id, userId, score, ticks, log, day, now, credit } = input;
+  async function finish(input: { id: string; userId: string; score: number; ticks: number; log: unknown; cleared: boolean | null; day: string; now: Date; credit?: { game: string; earned: number; reach: number } }): Promise<boolean> {
+    const { id, userId, score, ticks, log, cleared, day, now, credit } = input;
     return db.$transaction(async (tx) => {
-      if ((await tx.soloRun.updateMany({ where: { id, userId, endedAt: null }, data: { score, ticks, log: log as Prisma.InputJsonValue, day, endedAt: now } })).count !== 1) return false;
+      if ((await tx.soloRun.updateMany({ where: { id, userId, endedAt: null }, data: { score, ticks, log: log as Prisma.InputJsonValue, cleared, day, endedAt: now } })).count !== 1) return false;
       if (credit) {
         const { game, earned, reach } = credit;
         await tx.$executeRaw`
@@ -77,6 +78,11 @@ export function runs(db: Db) {
     return { ever, today };
   }
 
+  /** The highest rung of a ladder a player has beaten since a day, or null for none. */
+  async function climbed(userId: string, game: string, since: string): Promise<number | null> {
+    return (await db.soloRun.aggregate({ where: { userId, game, cleared: true, day: { gte: since } }, _max: { rung: true } }))._max.rung;
+  }
+
   /** Every player's best plain run of a campus, from a day on. `since` null: all time. A score of nothing is on no board. */
   function bests(tenantId: string, game: string, since: string | null): Promise<ScoreRow[]> {
     return db.$queryRaw<ScoreRow[]>`
@@ -92,7 +98,7 @@ export function runs(db: Db) {
     return left.count + old;
   }
 
-  return { deal, get, finish, gear, setKit, best, bests, sweep };
+  return { deal, get, finish, gear, setKit, best, climbed, bests, sweep };
 }
 
 export type RunsRepository = ReturnType<typeof runs>;

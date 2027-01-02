@@ -14,7 +14,7 @@ import type { ClubCard,
 import type { SponsoredCard } from './sponsor.js';
 
 /** The rooms of the platform a card can borrow its color from (`RoomKey` in apps/web/src/platform/rooms.ts). */
-export type CardRoom = 'games' | 'daily' | 'drop' | 'rps' | 'squirrels' | 'bus' | 'exam' | 'ground' | 'list' | 'deadline' | 'room' | 'hunt' | 'bracket' | 'blackout' | 'wrapped' | 'guilds' | 'events' | 'feed' | 'scores' | 'account';
+export type CardRoom = 'games' | 'daily' | 'drop' | 'rps' | 'squirrels' | 'bus' | 'exam' | 'sandwich' | 'ground' | 'list' | 'deadline' | 'room' | 'hunt' | 'bracket' | 'blackout' | 'wrapped' | 'guilds' | 'events' | 'feed' | 'scores' | 'account';
 
 const n = (v: number): string => v.toLocaleString('en-US');
 const some = (v: number, one: string, many: string): string => `${n(v)} ${v === 1 ? one : many}`;
@@ -358,7 +358,7 @@ export function todaySub(card: Extract<FeedCard, { kind: 'today' }>): string {
 // ---- A playable moment ----
 
 /** The room each game's moments borrow their color from. A game not listed is one of the arcade's. */
-const ROOM: Readonly<Record<string, CardRoom>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games', squirrels: 'squirrels', bus: 'bus', exam: 'exam', ground: 'ground', list: 'list', deadline: 'deadline' };
+const ROOM: Readonly<Record<string, CardRoom>> = { daily: 'daily', quick: 'rps', rps: 'rps', quad: 'games', squirrels: 'squirrels', bus: 'bus', exam: 'exam', sandwich: 'sandwich', ground: 'ground', list: 'list', deadline: 'deadline' };
 
 export const momentRoom = (game: string): CardRoom => ROOM[game] ?? 'games';
 
@@ -367,7 +367,7 @@ export function momentHref(game: string, quadUrl: string | null): string | null 
   if (game === 'daily') return '/daily';
   // A score to beat was made on the plain run everybody gets, so the page offers that one first (docs/LAST_BUS.md §4).
   if (game === 'bus') return '/bus?run=today';
-  if (game === 'squirrels' || game === 'exam' || game === 'deadline') return `/${game}`;
+  if (game === 'squirrels' || game === 'exam' || game === 'sandwich' || game === 'deadline') return `/${game}`;
   if (game === 'ground') return '/ground';
   if (game === 'list') return '/list';
   if (game === 'quad') return quadUrl ? onGame(quadUrl, '/canvas') : null;

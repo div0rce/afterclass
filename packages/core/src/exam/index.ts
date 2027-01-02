@@ -870,7 +870,7 @@ export const RULES: RunRules<State> = {
   maxTicks: LONGEST,
   // A thumb moves at most once a tick, and everything else is a tap.
   maxTouches: LONGEST + 1500,
-  start, isTouch, touch, step,
+  start: (seed, terms) => start(seed, terms?.kit), isTouch, touch, step,
   shop: { items: GEAR, earned: creditsOf, reach: (s) => s.bag.year + 1 },
   over: (s) => s.phase === 'over',
   score: (s) => gpaOf(s.grades),

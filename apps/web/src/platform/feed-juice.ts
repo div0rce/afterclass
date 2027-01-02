@@ -68,7 +68,7 @@ export function usePref(name: Pref): boolean {
 /** What the reel can say: a card turned, a key pressed, a call that was right or wrong, a mark reached. */
 export type Sound = 'turn' | 'tap' | 'right' | 'wrong' | 'mark';
 
-interface Note {
+export interface Note {
   /** Hz at the start and at the end of the note. */
   readonly from: number;
   readonly to?: number;
@@ -132,13 +132,18 @@ function context(): AudioContext | null {
 
 /** Plays one sound when the reader's switch is on and the page has been touched. Never throws. */
 export function play(sound: Sound): void {
+  playNotes(SOUNDS[sound]);
+}
+
+/** A sound of a game's own, under the same switch and the same rule. */
+export function playNotes(notes: readonly Note[]): void {
   if (typeof window === 'undefined') return;
   arm();
   if (!pref('sound')) return;
   const ctx = context();
   if (!ctx) return;
   const t0 = ctx.currentTime + 0.01;
-  for (const note of SOUNDS[sound]) {
+  for (const note of notes) {
     const osc = ctx.createOscillator();
     const amp = ctx.createGain();
     osc.type = note.wave;
