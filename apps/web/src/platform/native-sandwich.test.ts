@@ -150,7 +150,7 @@ describe('the counter on its own', () => {
     });
     c.know(true, 12, 2, '2027-01-08');
     c.play();
-    expect(asked).toEqual([['/api/v1/runs/sandwich', {}]]);
+    expect(asked).toEqual([['/api/v1/runs/sandwich', { kind: 'plain' }]]);
     answers[0]?.(200, JSON.stringify({ id: 'r1', seed: 99, version: sw.RULES.version, rung: 2, day: '2027-01-08' }), '');
     await new Promise((done) => setTimeout(done, 0));
     const beside = sw.RULES.start(99, { rung: 2, day: '2027-01-08' });
