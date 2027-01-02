@@ -1,0 +1,7 @@
+# A round in play has no way out by accident (docs/adr/0064-a-round-in-play.md): the site's bars are put away
+# and the game shows its own cross.
+/list: hands full at the way in
+/list: the first spot
+/list: you heard something
+/valentine: the bus, already there, moment *
+/valentine: the bus, getting on, moment *

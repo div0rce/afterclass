@@ -11,6 +11,8 @@ class Tab implements PlayHost {
   attrs = new Set<string>();
   listeners = new Map<string, Set<Listener>>();
   pending: (() => void)[] = [];
+  /** How many entries the page itself has added. */
+  pushes = 0;
 
   document = { documentElement: { toggleAttribute: (name: string, force?: boolean) => ((force ? this.attrs.add(name) : this.attrs.delete(name)), force === true) } };
   location = { href: '' };
@@ -24,10 +26,14 @@ class Tab implements PlayHost {
     pushState(data: unknown): void {
       tab.entries = [...tab.entries.slice(0, tab.index + 1), { url: tab.here, state: data }];
       tab.index += 1;
+      tab.pushes += 1;
     },
     back(): void {
       // A traversal lands after the code that asked for it has finished.
       tab.pending.push(() => tab.step(-1));
+    },
+    forward(): void {
+      tab.pending.push(() => tab.step(1));
     },
   }))(this);
 
@@ -58,8 +64,14 @@ class Tab implements PlayHost {
     this.fire('popstate', { state: this.history.state });
   }
 
-  /** The player presses the browser's Back. */
+  /** The player presses the browser's Back, and whatever the page then asks of history lands. */
   back(): void {
+    this.step(-1);
+    this.settle();
+  }
+
+  /** The player presses Back, and nothing the page asked for has landed yet. */
+  backOnly(): void {
     this.step(-1);
   }
 
@@ -201,6 +213,45 @@ describe("the browser's back", () => {
     expect(tab.here).toBe('https://afterclass.example/squirrels');
     expect(tab.entries).toHaveLength(3);
     expect(asked).toHaveLength(3);
+  });
+
+  it('keeps Back without adding to the history, since a browser skips a page that adds entries by itself', () => {
+    const { tab, guard, asked } = make();
+    guard.enter();
+    expect(tab.pushes).toBe(1);
+    // The press lands on the page underneath, and the page steps forward onto its entry again. Only then
+    // is the question asked, so whatever the game does about it starts from the entry it expects.
+    tab.backOnly();
+    expect(tab.index).toBe(1);
+    expect(asked).toHaveLength(0);
+    tab.settle();
+    expect(tab.index).toBe(2);
+    expect(asked).toEqual([2]);
+    expect(tab.history.state).toEqual({ __NA: true, [MARK]: true });
+    for (let press = 0; press < 5; press += 1) tab.back();
+    expect(asked).toHaveLength(6);
+    expect(tab.pushes).toBe(1);
+    expect(tab.entries).toHaveLength(3);
+    // The round over, the entry is stepped off like any other time.
+    guard.leave();
+    tab.settle();
+    expect(tab.index).toBe(1);
+    tab.back();
+    expect(tab.here).toBe('https://afterclass.example/arcade');
+    expect(asked).toHaveLength(6);
+  });
+
+  it('comes back to the round when a second press lands before the first has been answered', () => {
+    const { tab, guard } = make();
+    guard.enter();
+    tab.backOnly();
+    tab.backOnly();
+    expect(tab.here).toBe('https://afterclass.example/arcade');
+    tab.settle();
+    expect(tab.here).toBe('https://afterclass.example/squirrels');
+    expect(tab.index).toBe(2);
+    expect(guard.on).toBe(true);
+    expect(tab.pushes).toBe(1);
   });
 
   it('works as it did before once the round is over: our entry is taken back and nothing is asked', () => {
