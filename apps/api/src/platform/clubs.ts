@@ -7,7 +7,7 @@
 // A hall is somebody's home. Nothing here lists who lives in one, a hall with fewer than ten people counting
 // is never named, and a player's own place in their hall is sent to that player alone.
 import type { FastifyPluginAsync } from 'fastify';
-import { clubs as rules, platform as contracts, type domain } from '@quad/core';
+import { hall as places, clubs as rules, platform as contracts, type domain } from '@quad/core';
 import { GAMES, campusOffers, forAdults, getTenantBySlug, rejectName } from '@quad/config';
 import { arcadeGameEnabled, campusPartEnabled, type CampusPart } from '@quad/config/games';
 import { currentAcademicTerm } from '@quad/config';
@@ -111,14 +111,18 @@ export function createClubs(platform: Platform) {
     const zone = campusZone(tenantId);
     const input = { tenantId, firstDay: at.firstDay, from: contracts.dayStarts(at.firstDay, zone), to: contracts.dayStarts(contracts.addDays(at.lastDay, 1), zone), kinds: rules.RACE_KINDS };
     const [totals, me, counting, details] = await Promise.all([repo.clubs.hallTotals(input), repo.clubs.racer(input, userId), repo.clubs.counts(userId, at.firstDay), repo.accounts.get(userId)]);
+    const placeAt = (id: string | null): { readonly id: string; readonly name: string } | null => {
+      const at = hallOf(tenantId, id);
+      return at && { id: places.placeOf(at.id), name: places.placeOf(at.id) === places.HOUSE ? 'Houses' : at.name };
+    };
     const halls = rules.hallBoard(totals.flatMap((t) => {
-      const hall = hallOf(tenantId, t.hall);
-      return hall ? [{ id: hall.id, name: hall.name, total: t.total, players: t.players }] : [];
+      const at = placeAt(t.hall);
+      return at ? [{ ...at, total: t.total, players: t.players }] : [];
     }));
-    const hall = hallOf(tenantId, details?.hall ?? null);
+    const hall = placeAt(details?.hall ?? null);
     // Before the hall is on the board, a place in it would say how few people there count.
     const shown = hall !== null && halls.some((h) => h.id === hall.id);
-    return { ...at, halls, mine: { counting, hall: hall ? { id: hall.id, name: hall.name } : null, place: shown && me ? me.ahead + 1 : null, tickets: me?.tickets ?? 0 } };
+    return { ...at, halls, mine: { counting, hall, place: shown && me ? me.ahead + 1 : null, tickets: me?.tickets ?? 0 } };
   }
 
   async function whatsOn(account: domain.Account): Promise<rules.WhatsOnResponse> {

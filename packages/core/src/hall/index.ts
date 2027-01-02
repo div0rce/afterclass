@@ -181,6 +181,11 @@ export interface Hall {
 export const NO_HALL = 'none';
 /** The hall for a player whose building is not on the campus's list: a made-up house, offered under every part of campus. */
 export const OTHER_HALL = 'somewhere-else';
+
+/** A house off campus. It comes in a few looks, `house-…`, and only the look is kept. */
+export const HOUSE = 'house';
+/** What counts as one place in the hall race: the looks of a house are one, since nobody lives in "the brick one". */
+export const placeOf = (id: string): string => (id.startsWith(`${HOUSE}-`) ? HOUSE : id);
 /** The halls a picker shows for one part of campus, the one for everybody else last. */
 export const hallsIn = (all: readonly Hall[], zone: string | null): Hall[] => [...all.filter((h) => h.zone === zone && h.id !== OTHER_HALL), ...all.filter((h) => h.id === OTHER_HALL)];
 
