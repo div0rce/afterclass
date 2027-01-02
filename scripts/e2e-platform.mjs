@@ -1062,9 +1062,9 @@ try {
       const el = document.getElementById(key);
       const things = [...el.querySelectorAll('button[data-item]')];
       const wide = things.filter((b) => [...b.children].some((c) => { const r = c.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1; }));
-      return { ids: things.map((b) => b.dataset.item), nameless: things.filter((b) => !b.getAttribute('aria-label')).length, wide: wide.map((b) => b.dataset.item), money: /\$\s?\d|USD|checkout|credit card|buy tickets/i.test(el.innerText) };
+      return { ids: things.map((b) => b.dataset.item), nameless: things.filter((b) => !b.getAttribute('aria-label')).length, wide: wide.map((b) => b.dataset.item), money: /\$\s?\d|USD|checkout|credit card|buy tickets/i.test(el.innerText), slab: [...el.querySelectorAll('.sp-more')].map((k) => Math.round(k.getBoundingClientRect().height)).filter((h) => h > 60) };
     }, id);
-    if (!lands || aisle.nameless || aisle.wide.length || aisle.money) check(`the aisle ${id} is whole`, false, JSON.stringify({ lands, ...aisle }));
+    if (!lands || aisle.nameless || aisle.wide.length || aisle.money || aisle.slab.length) check(`the aisle ${id} is whole`, false, JSON.stringify({ lands, ...aisle }));
     if (id === 'sp-yours') check('the last aisle has what is already owned', String([...aisle.ids].sort()) === String(shelf.filter((i) => i.owned).map((i) => i.id).sort()), aisle.ids.join(' '));
     else if (id !== 'sp-window') found.push(...aisle.ids);
   }
