@@ -344,6 +344,17 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
     steer(0, 0);
   }
 
+  /**
+   * The thumb and the keys are let go. A release that lands in a question laid over the clearing is never
+   * heard here, and a thumb still counted as down would leave the next touch steering nothing.
+   */
+  const letGo = (): void => {
+    thumb.current = null;
+    if (stickRef.current) delete stickRef.current.dataset['on'];
+    held.current.clear();
+    steer(0, 0);
+  };
+
   const walking = out !== null;
   useEffect(() => {
     if (!walking) return undefined;
@@ -601,6 +612,10 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
                 onQuit={() => {
                   evening.current = null;
                   setAway(false);
+                }}
+                // The evening's clock is the server's and runs on under the question; the walker stands still.
+                onAsk={(open) => {
+                  if (open) letGo();
                 }}
               >
                 {BACK_MARK}

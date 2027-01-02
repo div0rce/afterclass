@@ -67,11 +67,19 @@ export function PlayHere({ campus = null, onClosed, children, ...link }: {
   useEffect(() => {
     if (!open) return undefined;
     guard.under(true);
+    let returning = false;
     const back = (): void => {
-      // In the middle of a game Back asks first, and the game stays where it is: its entry is put back.
+      // Our own step forward, below, has landed: the game stands on its entry again, and asks.
+      if (returning) {
+        returning = false;
+        if (guard.on) guard.ask();
+        return;
+      }
+      // In the middle of a game Back asks first, and the game stays where it is: one step forward, onto the
+      // entry it was opened with. None is added, or the browser would stop letting the page keep Back.
       if (guard.on) {
-        window.history.pushState(null, '', window.location.href);
-        guard.ask();
+        returning = true;
+        window.history.forward();
         return;
       }
       setOpen(false);

@@ -223,7 +223,8 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
     try {
       await repo.duels.finish({
         tenantId: m.tenantId, game: m.game, seats: [m.seats[0].userId, m.seats[1].userId], computerSkill: m.skill, seed: m.seed, loadouts: m.loadouts, log: m.log,
-        winnerSeat: outcome.winner, reason: outcome.reason, lengthMs: outcome.at, startedAt: new Date(m.startsAt), finishedAt,
+        // A match given up during its count-in is over before its clock starts: it is kept as begun when it ended.
+        winnerSeat: outcome.winner, reason: outcome.reason, lengthMs: outcome.at, startedAt: new Date(Math.min(m.startsAt, finishedAt.getTime())), finishedAt,
         standings: standings.map((s) => ({ userId: s.userId, ...s.after })),
       });
     } catch (err) {
@@ -310,7 +311,19 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
     const m = playing.get(key(player.game, player.userId));
     const seat = m ? (m.seats[0].userId === player.userId ? 0 : 1) : null;
     const now = m ? clock() - m.startsAt : 0;
-    if (!m || seat === null || m.over || now <= 0) return player.send({ t: 'ack', n, c: null });
+    if (!m || seat === null || m.over) return player.send({ t: 'ack', n, c: null });
+    if (now <= 0) {
+      // Nothing is played before the count-in ends. Giving up is not play: it ends the match at its first
+      // moment, and the result is called at once, since nothing can have come before it (docs/DUELS.md §5).
+      const walk = m.rules.forfeit(seat, duel.WALK_OFF_AT);
+      const asked = m.rules.command(raw, seat, duel.WALK_OFF_AT);
+      if (!asked || JSON.stringify(asked) !== JSON.stringify(walk) || !file(m, walk, duel.WALK_OFF_AT)) return player.send({ t: 'ack', n, c: null });
+      player.send({ t: 'ack', n, c: walk });
+      m.seats[duel.other(seat)].player?.send({ t: 'cmd', c: walk });
+      const outcome = m.rules.outcome(m.state);
+      if (outcome) void finish(m, outcome);
+      return;
+    }
     const cmd = m.rules.command(raw, seat, duel.fileAt(claimed, now, m.last[seat]));
     if (!cmd || !file(m, cmd, now)) return player.send({ t: 'ack', n, c: null });
     player.send({ t: 'ack', n, c: cmd });

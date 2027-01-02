@@ -65,6 +65,7 @@ It plays under the player's rules: the same squirrels, the same acorns, one tap 
 - A tap shows the moment it lands: the page applies it, sends it with its time, and the server files it or refuses it. If the server's answer differs, the page folds the match again from the log.
 - A command is filed at the time the page says, held to at most 400 ms behind the server's clock and never before the same seat's last one. So a slow connection does not turn a hit into a miss.
 - The server calls the result 550 ms after it happens, so a command still on its way counts.
+- Nothing is played during the count-in, the 3.5 seconds from "found" to the first frame: a command sent in it is refused. Giving up is the one thing taken then. It ends the match at its first moment, the result is called at once, and it is rated like any other loss, so the key that gives a match up is never a key that does nothing (`WALK_OFF_AT`).
 - A player whose page is gone for 10 seconds gives the match up. A page that comes back sooner gets the match and everything in it.
 - A match is a round in play ([FRONTEND.md](FRONTEND.md) §9h), so a stray tap on a bar, the browser's Back or a link does not take the page away in the first place; giving up is the game's own key, which asks first. The ten seconds are for what the page cannot stop: a call, the home bar, a lost signal.
 - A page may send 40 messages a second, of 512 characters at most.
