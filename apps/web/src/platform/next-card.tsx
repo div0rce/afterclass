@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement, typ
 import type { platform } from '@quad/core';
 import { api } from './api';
 import { Face, type Over } from './character';
+import { gameCover } from './game-cover';
 import { Sprite } from './pixels';
 import { usePlayer } from './player';
 import { ROOMS } from './rooms';
@@ -221,6 +222,20 @@ export function NextCardView({
       </aside>
     );
   }
+  if (card.kind === 'play_game') {
+    const cover = gameCover(card.game, card.name);
+    // The daily game has a room and no cover.
+    const room = card.game === 'daily' ? ROOMS.daily : ROOMS.games;
+    return (
+      <aside className="ac-whatnext ac-whatnext--game" style={{ '--note': cover?.color ?? room.color } as CSSProperties} aria-label="What next" {...shell}>
+        <div className="ac-whatnext-in">
+          <Band look={look} href={card.href} go="Play" picture={cover ? <span className="ac-whatnext-cover" aria-hidden="true">{cover.art}</span> : <Sprite name={room.icon} size={27} />}>
+            <span className="ac-whatnext-name">{card.name}</span> {card.line}
+          </Band>
+        </div>
+      </aside>
+    );
+  }
   if (!quadUrl) return null;
   if (card.kind === 'play_quad') {
     return (
@@ -278,7 +293,7 @@ export function NextCard({ quadUrl, quadOnTop = false, slotShown = false }: { re
     }
     let active = true;
     asked.current = askFor(asked.current, who, () =>
-      api<platform.NextResponse>('POST', '/api/v1/next', { quad: quadUrl !== null, slot: slotShown }).then((res) => (res.ok ? res.data : null)),
+      api<platform.NextResponse>('POST', '/api/v1/next', { quad: quadUrl !== null, slot: slotShown, games: true }).then((res) => (res.ok ? res.data : null)),
     );
     void asked.current.answer.then((res) => {
       if (!active || !res) return;

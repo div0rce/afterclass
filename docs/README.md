@@ -191,6 +191,7 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0062-deadline-in-the-iphone-app.md](adr/0062-deadline-in-the-iphone-app.md): ADR-0062: Drunk Deadline Is "Deadline" in the iPhone App, Behind a Switch of Its Own, and Has a New Trouble Each Night
 - [0063-a-ladder-of-cooks.md](adr/0063-a-ladder-of-cooks.md): ADR-0063: A Ladder of Cooks: What Fat Sandwich Keeps From One Run to the Next
 - [0064-a-round-in-play.md](adr/0064-a-round-in-play.md): ADR-0064: A Round in Play: Never Left by Accident, Always Left on Purpose
+- [0065-every-game-in-the-algorithm.md](adr/0065-every-game-in-the-algorithm.md): ADR-0065: Every Game in the Algorithm
 - [0050-games-for-adults.md](adr/0050-games-for-adults.md): ADR-0050: Games for Adults: Shown to Nobody Who Hasn't Said 18 or Over
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves
 - [0054-the-date-on-the-bus.md](adr/0054-the-date-on-the-bus.md): ADR-0054: The Date on the Bus: One Story, Two Seats, and Only the First Ride Counts

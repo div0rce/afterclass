@@ -9,17 +9,24 @@
 // Pure: no I/O, no clock, no randomness. The same context always gives the same candidates and choice
 // (an offer chosen by the bandit is chosen from the seed observe() passes in, ADR-0023).
 import { PULSE_SHOWN, type PulseRegion } from './pulse.js';
+import { wordsOf, type GameTurn, type TurnWords } from '../turns/index.js';
 import { chooseOffer, isOfferAction, offerPolicyName, type OfferAction, type OfferPolicy } from './offers.js';
 
 /** The action that recommends nothing. It is always a candidate and always eligible; it renders as nothing. */
 export const NO_ACTION = 'none' as const;
 
 /** Every action the homepage "what next" card can recommend, in the order that breaks a tie. */
-export const NEXT_ACTIONS = ['territory', 'play_quad', 'sponsor_offer', 'plus_offer', 'store_offer', NO_ACTION] as const;
+export const NEXT_ACTIONS = ['territory', 'play_quad', 'play_game', 'sponsor_offer', 'plus_offer', 'store_offer', NO_ACTION] as const;
 export type NextAction = (typeof NEXT_ACTIONS)[number];
 
 /** The deterministic baseline every later policy is compared with. Stored on each decision. */
 export const BASELINE_POLICY = 'baseline-1';
+/**
+ * What a decision that sent the player to a game other than Quad is stored under. It stands below every
+ * offer, so it only fills what was NO_ACTION before: nothing O-01 or P-01 measures has changed
+ * (docs/EXPERIMENTS.md), and the rows from before and after it can be told apart.
+ */
+export const GAMES_POLICY = `${BASELINE_POLICY}+games-1`;
 
 /** An outcome counts only inside this window from delivery; after it the sweep writes `none`. */
 export const ATTRIBUTION_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -56,6 +63,8 @@ export interface DecisionContext {
   readonly plus?: boolean;
   /** The store can be offered: its money gate is open and /store has something this player can buy or resume right now. */
   readonly store?: boolean;
+  /** The player's first next step in a game that is open to them (docs/FEED.md §7.15). Absent: none, or the page cannot show one. */
+  readonly game?: GameTurn | null;
   /** How to pick among eligible offers (ADR-0023): rotation, or O-01's bandit. Absent: the first in rotation order. */
   readonly offers?: OfferPolicy;
 }
@@ -92,6 +101,11 @@ export function generateCandidates(ctx: DecisionContext): Candidate[] {
       action: 'play_quad', score: 2,
       eligible: ctx.quadPlayable && !ctx.playedToday,
       why: !ctx.quadPlayable ? 'Quad is not playable' : ctx.playedToday ? 'already played today' : 'not played today',
+    },
+    {
+      action: 'play_game', score: 0.5,
+      eligible: ctx.game != null,
+      why: ctx.game ? `${ctx.game.game}: ${ctx.game.turn.kind}` : 'no game has a next step for them, or the page cannot show one',
     },
     {
       action: 'sponsor_offer', score: 1,
@@ -136,7 +150,7 @@ export function decide(ctx: DecisionContext): Omit<Decision, 'id'> {
   const candidates = generated.some((c) => c.action === NO_ACTION) ? generated : [...generated, NO_ACTION_CANDIDATE];
   const action = evaluate(ctx, candidates);
   // A decision that shows an offer also names the offer policy that picked it; O-01 reads arms by it.
-  const policy = isOfferAction(action) ? `${BASELINE_POLICY}+${offerPolicyName(ctx.offers?.arm ?? null)}` : BASELINE_POLICY;
+  const policy = isOfferAction(action) ? `${BASELINE_POLICY}+${offerPolicyName(ctx.offers?.arm ?? null)}` : action === 'play_game' ? GAMES_POLICY : BASELINE_POLICY;
   return { policy, action, candidates };
 }
 
@@ -144,6 +158,7 @@ export function decide(ctx: DecisionContext): Omit<Decision, 'id'> {
 export type NextCard =
   | { readonly kind: 'play_quad' }
   | { readonly kind: 'territory'; readonly cells: number; readonly pulse?: PulseCard }
+  | ({ readonly kind: 'play_game'; readonly game: string; readonly name: string } & TurnWords)
   | ({ readonly kind: 'sponsor_offer' } & SponsorOffer)
   /** Links to the Afterclass+ page or the store, which show the price and ask for 18+ themselves. */
   | { readonly kind: Exclude<OfferAction, 'sponsor_offer'> };
@@ -184,8 +199,9 @@ export interface NextResponse {
   readonly card: NextCard | null;
 }
 
-/** The card for a chosen action, from the context it was chosen in. */
-export function cardFor(action: NextAction, ctx: DecisionContext): NextCard | null {
+/** The card for a chosen action, from the context it was chosen in. `zone`: the campus's clock, for a date it names. */
+export function cardFor(action: NextAction, ctx: DecisionContext, zone = 'UTC'): NextCard | null {
+  if (action === 'play_game' && ctx.game) return { kind: 'play_game', game: ctx.game.game, name: ctx.game.name, ...wordsOf(ctx.game, zone) };
   if (action === 'play_quad') return { kind: 'play_quad' };
   if (action === 'territory') return { kind: 'territory', cells: ctx.territoryChanged, ...(ctx.pulse ? { pulse: pulseCard(ctx.pulse) } : {}) };
   if (action === 'sponsor_offer' && ctx.sponsor) return { kind: 'sponsor_offer', ...ctx.sponsor };

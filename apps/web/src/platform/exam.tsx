@@ -21,6 +21,7 @@ import { Practice } from './first-play';
 import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
 import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
+import { NextGame } from './next-game';
 import { usePlayer } from './player';
 import { Solo } from './run-client';
 import { ordinal } from './social';
@@ -33,7 +34,7 @@ const ANY_CAMPUS = '#2743ff';
 const HELD_TICKS = 330;
 
 const NAME: Readonly<Record<exam.ExamId, string>> = { quiz: 'Quiz', midterm: 'Midterm', final: 'Final' };
-const YEAR: readonly string[] = ['Freshman', 'Sophomore', 'Junior', 'Senior'];
+const { YEAR_NAMES: YEAR } = exam;
 /** What to watch for in each year's room. */
 const ROOM: readonly string[] = ['The professor looks away a lot.', 'This one turns straight back round.', "The one with the ears can hear your camera.", "Nobody reads a newspaper that long."];
 /** The newest way to cheat on a freshman's paper, said before it starts. */
@@ -44,15 +45,8 @@ const WHO: Readonly<Record<exam.WatcherKind, string>> = { prof: 'The professor',
 const SAW: Readonly<Record<exam.Cheat, string>> = { peek: 'saw you copying', film: 'saw your phone', note: 'saw the note' };
 export const caughtLine = (s: Pick<exam.State, 'by' | 'saw'>): string => (s.by === 'ear' ? `${WHO.ear} heard you.` : `${WHO[s.by ?? 'prof']} ${SAW[s.saw]}.`);
 
-const GEAR: Readonly<Record<exam.GearId, { readonly name: string; readonly does: string }>> = {
-  year: { name: 'Next year', does: 'A harder room that pays more' },
-  lens: { name: 'Better camera', does: 'Films an answer faster' },
-  cover: { name: 'Good friends', does: 'Tap one to block the view' },
-  cough: { name: 'Fake cough', does: 'Everybody looks the wrong way' },
-  poker: { name: 'Poker face', does: 'A straight face is easier to keep' },
-};
-/** What a level of something is called. Each year has its own name. */
-export const gearName = (id: string, kit: runs.Kit): string => (id === 'year' ? `${YEAR[Math.min(3, (kit['year'] ?? 0) + 1)]} year` : GEAR[id as exam.GearId].name);
+const GEAR = exam.GEAR_WORDS;
+export const { gearName } = exam;
 /** The upgrade a player is nearest to: the cheapest next level there is. */
 export function nextUp(kit: runs.Kit): { readonly id: string; readonly cost: number } | null {
   const left = exam.GEAR.flatMap(({ id }) => {
@@ -911,6 +905,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                 Done
               </button>
             </div>
+            <NextGame after="exam" />
           </div>
         ) : null}
       </div>

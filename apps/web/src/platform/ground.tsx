@@ -24,6 +24,7 @@ import {
 import { QuitKey, useInPlay } from './in-play';
 import { bleed } from './native';
 import { Avatar } from './pixels';
+import { NextGame } from './next-game';
 import { usePlayer } from './player';
 import { Menu, MenuItem, seg, useConfirm, useReport } from './social';
 import { Notice, SignInLink, roomStyle } from './ui';
@@ -908,6 +909,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
                     Not now
                   </button>
                 </div>
+                <NextGame after="ground" />
               </div>
             ) : null}
           </div>

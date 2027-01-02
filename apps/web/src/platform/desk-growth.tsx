@@ -110,6 +110,7 @@ const money = (cents: Readonly<Record<string, number>>): string => {
 const NEXT_LABEL: Readonly<Record<platform.NextAction, string>> = {
   territory: 'Your territory changed',
   play_quad: 'Play Quad',
+  play_game: 'Your next step in a game',
   sponsor_offer: 'Sponsor line',
   plus_offer: 'Afterclass+ offer',
   store_offer: 'Store offer',

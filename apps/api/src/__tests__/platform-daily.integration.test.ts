@@ -284,11 +284,10 @@ describe('upvoting what the campus said', () => {
     await playDay(ben, ['alpha', 'alpha', 'alpha', 'alpha', 'golf']);
     await settle();
 
-    // The starter run: a player who has never been sent a mix gets a Quad pixel, then the vote.
+    // The starter run: a player who has never been sent a mix gets a Quad pixel, what there is to play, then the vote.
     const cards = await mix(cat);
-    expect(cards[0]?.kind).toBe('pixel');
-    const card = cards[1];
-    expect(card?.kind).toBe('said');
+    expect(cards.slice(0, 3).map((c) => c.kind)).toEqual(['pixel', 'match', 'said']);
+    const card = cards[2];
     if (card?.kind !== 'said') return;
     expect(card.said).toMatchObject({ day: DAY, prompt: 'Day 0 prompt 4: name one', mine: null });
     expect(card.said.split.length).toBe(2);

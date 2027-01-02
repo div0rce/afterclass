@@ -69,7 +69,7 @@ struct Asker: View {
 }
 
 /// The band: the character at its near end, what they say, and one key at the far end. Quad's own red, squared
-/// like its board; an offer brings its room's color.
+/// like its board; an offer brings its room's color, and a game its cover's.
 struct NoteBand: View {
     let note: Note
     let look: String?
@@ -77,7 +77,8 @@ struct NoteBand: View {
     let follow: () -> Void
     let jump: (Note.Place) -> Void
 
-    private var room: Art.Room? { note.isOffer ? Art.room(note.kind == .plus ? "plus" : "store") : nil }
+    /// The daily game has a room and no cover.
+    private var room: Art.Room? { note.kind == .game && note.game == "daily" ? Art.room("daily") : note.isOffer ? Art.room(note.kind == .plus ? "plus" : "store") : nil }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -100,7 +101,9 @@ struct NoteBand: View {
             }
             if !note.places.isEmpty { Places(note: note, now: now, jump: jump).foregroundStyle(.white).padding(16) }
         }
-        .background { if let room { Color(hex: room.color) } else { Squares() } }
+        .background {
+            if let room { Color(hex: room.color) } else if note.kind == .game { Drawing.color("cover.\(note.game ?? "")") } else { Squares() }
+        }
     }
 
     private func band(_ down: Bool) -> some View {
@@ -115,7 +118,8 @@ struct NoteBand: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
             Bubble(tail: .leading) {
                 HStack(spacing: 10) {
-                    NotePicture(note: note, down: down)
+                    // The words or the small picture: a game's band is in its own color and says its name.
+                    if note.kind != .game { NotePicture(note: note, down: down) }
                     NoteLine(said: note.said(quadOnTop: false))
                 }
             }
@@ -255,10 +259,12 @@ private struct Bubble<Words: View>: View {
 private struct NoteLine: View {
     let said: Note.Said
     var body: some View {
-        (Text(said.before) + Text(said.strong).monospacedDigit() + Text(said.after))
-            .font(Look.text(.body, .heavy))
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 1) {
+            if !said.above.isEmpty { Text(said.above).font(Look.text(.footnote, .heavy)) }
+            (Text(said.before) + Text(said.strong).monospacedDigit() + Text(said.after)).font(Look.text(.body, .heavy))
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -270,6 +276,11 @@ private struct NotePicture: View {
     var body: some View {
         switch note.kind {
         case .play: Hole(filled: down)
+        case .game:
+            Drawing("cover.\(note.game ?? "")")
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Look.ink, lineWidth: 2))
         case .territory: Patch(lost: note.cells ?? 0)
         case .plus, .store: Pixels(Art.room(note.kind == .plus ? "plus" : "store").icon, size: 27)
         case .sponsor: EmptyView()

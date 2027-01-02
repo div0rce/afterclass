@@ -47,7 +47,7 @@ const card = async (userId: string, days: number, action: string, over: { acted?
     tenantId: TENANT_ID, userId, surface: 'home', policy: 'baseline-1', policyVersions: [await policyId('next-baseline')], action, candidates: [], createdAt: at(days), outcome: over.acted ? 'acted' : 'none', outcomeAt: at(days), ...(over.thought ? { thought: over.thought } : {}),
   } });
 const move = (action: string, today: number, later: number, dropped: string | null = null) => ({ action, dropped, today, later, spread: 0, score: today + later });
-const thought = (action: string, over: object = {}) => ({ policy: 'brain-1', action, situation: 'quiet', explored: false, choices: 2, moves: [move('plus_offer', 2, 6), move('none', 0, 7), move('store_offer', 50, 50, 'paid in the last week')], arm: 'brain', live: false, ...over });
+const thought = (action: string, over: object = {}) => ({ policy: 'brain-2', action, situation: 'quiet', explored: false, choices: 2, moves: [move('plus_offer', 2, 6), move('none', 0, 7), move('store_offer', 50, 50, 'paid in the last week')], arm: 'brain', live: false, ...over });
 
 const board = (p: Player | null = boss, q = '') => call<platform.StaffBoardResponse>(world, p, 'GET', `/api/v1/staff/board${q}`);
 const facts = async (q = ''): Promise<Map<string, platform.BoardFact>> => {

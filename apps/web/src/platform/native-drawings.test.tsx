@@ -15,7 +15,7 @@ import { COVERS, ENCORE, LATER } from './covers';
 import { WhatsOnArt } from './club-art';
 import { DailyBandScene, DailyScene } from './daily-art';
 import DeadlineCover from './deadline-cover';
-import { BEAT, MOVES, TAG, drawing, type Drawn, type Key, type Letters, type Options } from './drawing';
+import { BEAT, MOVES, TAG, color, drawing, type Drawn, type Key, type Letters, type Options } from './drawing';
 import * as art from './feed-art';
 import { CabinetScene } from './first-art';
 import { MidnightScene, PromptsScene, RareScene } from './game-scenes';
@@ -110,7 +110,7 @@ const SOURCES: Readonly<Record<string, Source>> = {
 };
 
 const markup = (name: string): string => renderToStaticMarkup((SOURCES[name] as Source).art);
-const made = Object.fromEntries(Object.entries(SOURCES).map(([name, source]) => [name, { ...(source.color ? { color: source.color, ink: source.ink } : {}), ...drawing(markup(name), source) }]));
+const made = Object.fromEntries(Object.entries(SOURCES).map(([name, source]) => [name, { ...(source.color ? { color: color(source.color), ...(source.ink ? { ink: color(source.ink) } : {}) } : {}), ...drawing(markup(name), source) }]));
 
 /** What the card fills in, for a picture of a drawing on its own. */
 const PAINT: Readonly<Record<string, string>> = { room: '#ff7a1a', far: '#b75a1b', $tile: '#19c2a0', $shop: '#3f7fd6', $ink: '#0b0d1c', $tile0: '#7cf29a', $tile1: '#3ddc84', $tile2: '#1f9d57', $tile3: '#2a3070', $tile4: '#7cf29a' };
@@ -169,6 +169,13 @@ describe('the site\'s drawings in the iPhone app', () => {
   it('are all there', async () => {
     const text = `{\n${Object.entries(made).map(([name, d]) => `${JSON.stringify(name)}:${JSON.stringify(d)}`).join(',\n')}\n}\n`;
     await expect(text).toMatchFileSnapshot('../../../ios/Afterclass/Drawings.json');
+  });
+
+  // The app reads six figures and nothing else: a cover's `#fff` came out blue on the key under it.
+  it('say their colors in full', () => {
+    const own = Object.entries(made).flatMap(([name, d]) => ['color', 'ink'].map((k) => [name, k, (d as Record<string, unknown>)[k]] as const)).filter(([, , value]) => value !== undefined);
+    expect(own.length).toBeGreaterThan(20);
+    expect(own.filter(([, , value]) => !/^#[0-9a-f]{6}$/.test(String(value)))).toEqual([]);
   });
 
   // The words are left out of both: a page sets them in type, the app has them as shapes or sets them itself.

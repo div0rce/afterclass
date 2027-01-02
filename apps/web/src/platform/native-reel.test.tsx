@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { feed, moments, type art, type platform, type quick } from '@quad/core';
+import { feed, moments, squirrels, turns, type art, type platform, type quick } from '@quad/core';
 import { drawnHall, litPanes, type Drawn } from './blackout-hall';
 import halls from './blackout-halls.json';
-import { COVERS } from './covers';
+import { GAMES, titleOf } from '@quad/config';
+import { gameCover } from './game-cover';
 import { IN_APP, SOUNDS } from './feed-juice';
 import { AUTO_MS, MARKS, isMark, lastMark, nextMark } from './feed-run';
 import { News, Said, Settled, Today, Week } from './feed';
@@ -81,10 +82,16 @@ const NEWS: feed.NewsCard[] = [
 const ad: feed.SponsoredCard = { id: 'ad:1', kind: 'sponsor', spot: 0, sponsor: 'Corner Slice', look: { kind: 'pizza', color: '#e5484d', logo: '/sponsors/corner.png' }, text: 'Two slices and a drink', image: null, href: '/api/v1/slots/go/p1', coupon: { placementId: 'p1', offer: '20% off a pie' }, drop: { name: 'Golden Slice', place: 'the counter', item: { name: 'Golden Slice', art: cup } } };
 const plain: feed.SponsoredCard = { ...ad, id: 'ad:2', look: { kind: 'shop', color: '#4d8dff', logo: null }, image: '/sponsors/one.png', coupon: null, drop: null };
 const moment = (id: string, over: Partial<feed.MomentMixCard>): feed.MomentMixCard => ({ id, slot: 1, kind: 'moment', moment: `${id}-moment`, game: 'daily', type: 'beat', owner: ben, facts: { score: 312 }, tally: { tried: 0, beat: 0 }, relation: null, hook: { kind: 'plain' }, play: {}, ...over });
+const STEPS: ReadonlyArray<readonly [string, turns.Turn]> = [
+  ['bus', { kind: 'today' }], ['bus', { kind: 'save', item: 'shoes', level: 1, more: 12 }], ['exam', { kind: 'buy', item: 'year', level: 0 }], ['sandwich', { kind: 'cook', rung: 2, special: 'No cheese' }],
+  ['deadline', { kind: 'night', night: 1, done: 2, of: 5 }], ['squirrels', { kind: 'twist', twist: squirrels.twistOn(20_000), ends: '2027-03-01T05:00:00.000Z' }],
+  ['ground', { kind: 'camp', day: 4, waited: true }], ['ground', { kind: 'rest', days: 9 }], ['list', { kind: 'new' }], ['party', { kind: 'plain' }],
+];
 const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
   { id: 'm1', slot: 0, kind: 'pixel' },
   { id: 'm2', slot: 1, kind: 'board', board: { id: 'quad.placed', name: 'Quad this week', unit: 'pixels' }, rank: 14, score: 90, gap: 3, ahead: false, other: ben },
   { id: 'm3', slot: 2, kind: 'board', board: { id: 'quad.placed', name: 'Quad this week', unit: 'pixels' }, rank: 1, score: 90, gap: 1, ahead: true, other: ben },
+  { id: 'm3a', slot: 2, kind: 'board', board: { id: 'exam.best', name: 'Eyes Down this week', unit: 'answers' }, rank: 5, score: 40, gap: 2, ahead: false, other: ben },
   { id: 'm4', slot: 3, kind: 'earlier', news: NEWS[0] as feed.NewsCard },
   { id: 'm5', slot: 4, kind: 'crew', guild },
   { id: 'm6', slot: 5, kind: 'event', event: { id: 'event:1', kind: 'event', slug: 'finals-cup', title: 'Finals Cup', startsAt: '2027-01-22T23:00:00.000Z', open: true } },
@@ -100,10 +107,16 @@ const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
   moment('m18', { game: 'squirrels', facts: { score: 14 }, play: { computer: true } }), moment('m19', { game: 'squirrels', facts: { score: 1 }, relation: null }),
   moment('m19a', { game: 'list', facts: { score: 1000, tries: 1 }, play: { house: 'theta-nu-couch', name: 'Theta Nu Couch', in: true, spot: 4, tries: 1, item: 'pizza' } }),
   moment('m19b', { game: 'list', facts: { score: 300 }, play: { house: 'theta-nu-couch', name: 'Theta Nu Couch', in: false, spot: 3, tries: 11 } }),
+  // Every game's own card, each with a next step of its own.
+  ...STEPS.map(([game, turn], i): feed.GameMixCard => {
+    const g = GAMES.find((x) => x.id === game) as (typeof GAMES)[number];
+    const step: turns.GameTurn = { game, name: titleOf(game, true), tagline: g.tagline, path: g.path as string, turn };
+    return { id: `g${i}`, slot: 20 + i, kind: 'game', ...step, words: turns.wordsOf(step, 'America/New_York') };
+  }),
 ];
 
 /** What a card on the page says, read off its markup. */
-function page(el: ReactElement | null): { word?: string; line?: string; sub?: string; key?: { label: string; href?: string }; tag?: string; people: string[]; to?: string; room: string } {
+function page(el: ReactElement | null): { word?: string; line?: string; sub?: string; key?: { label: string; href?: string; said?: string }; tag?: string; people: string[]; to?: string; room: string } {
   const html = renderToStaticMarkup(el as ReactElement).replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
   const text = (s: string): string => s.replace(/<span class="ac-sr">.*?<\/span>/gs, '').replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]*>/g, '').trim();
   const one = (cls: string): string | undefined => {
@@ -115,7 +128,7 @@ function page(el: ReactElement | null): { word?: string; line?: string; sub?: st
   const word = one('fd-word') ?? one('fsp-word');
   const out = {
     word, line: one('fd-line'), sub: one('fd-sub'), tag: one('fd-tag'), to: link,
-    key: key ? { label: one('fd-key') as string, href: /href="([^"]+)"/.exec(key)?.[1] } : undefined,
+    key: key ? { label: one('fd-key') as string, href: /href="([^"]+)"/.exec(key)?.[1], said: /aria-label="([^"]+)"/.exec(key)?.[1] } : undefined,
     people: [...html.matchAll(/class="fd-who" [^>]*aria-label="@([^"]+)"|aria-label="@([^"]+)"[^>]*class="fd-who"/g)].map((m) => (m[1] ?? m[2]) as string),
     room: /--room:([^;"]+)/.exec(html)?.[1] ?? '',
   };
@@ -123,7 +136,7 @@ function page(el: ReactElement | null): { word?: string; line?: string; sub?: st
 }
 const told = (face: feed.Face): ReturnType<typeof page> => JSON.parse(JSON.stringify({
   word: face.word, line: face.line, sub: face.sub, tag: face.tag?.text, to: face.to, key: face.key, people: face.people.map((p) => p.handle),
-  room: face.color ?? (face.scene.art.startsWith('cover.') ? COVERS[face.scene.art.slice(6)]?.color : ROOMS[face.room].color),
+  room: face.color ?? (face.scene.art.startsWith('cover.') ? gameCover(face.scene.art.slice(6), '')?.color : ROOMS[face.room].color),
 })) as ReturnType<typeof page>;
 
 const drawings = JSON.parse(readFileSync(fileURLToPath(new URL('../../../ios/Afterclass/Drawings.json', import.meta.url)), 'utf8')) as Record<string, unknown>;
@@ -195,6 +208,17 @@ describe('a card the app is sent says what the site says', () => {
     expect(html).toContain(sent?.face.scene.logo);
     expect(sent?.mix).toBeUndefined();
     fits((sent as feed.ReelCard).face);
+  });
+
+  // The cover that names the game is a drawing, which a screen reader is not told of.
+  it.each(MIX.filter((c) => c.kind === 'game').map((c) => [c.game, c] as const))('the card of %s says the game to somebody who cannot see its cover', (_, card) => {
+    const key = page(mixCard(card, { quadUrl: null, onLess: () => undefined } as unknown as Parameters<typeof mixCard>[1])).key;
+    expect(key?.said ?? key?.label).toContain(card.name);
+  });
+
+  it('a board card opens the board it is about, on its week', () => {
+    const asked = MIX.filter((c) => c.kind === 'board').map((c) => [c.board.id, feed.boardHref(c.board)]);
+    expect(Object.fromEntries(asked)).toEqual({ 'quad.placed': '/scores?board=quad.placed&period=week', 'exam.best': '/scores?board=exam.best&period=week' });
   });
 
   it.each(MIX.map((c) => [`${c.id} ${c.kind}`, c] as const))('the mix: %s', (_, card) => {

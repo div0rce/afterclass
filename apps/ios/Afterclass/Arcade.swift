@@ -157,7 +157,7 @@ struct ArcadeFront: View {
                     .padding(.top, 22)
             } else {
                 NoteBand(note: note, look: account?.card?.look, now: floor.now) {
-                    follow(note.kind == .plus ? "/plus" : note.kind == .store ? "/store" : page.quad)
+                    follow(note.kind == .plus ? "/plus" : note.kind == .store ? "/store" : note.kind == .game ? note.href : page.quad)
                 } jump: {
                     follow($0.address(on: page.quad ?? ""))
                 }

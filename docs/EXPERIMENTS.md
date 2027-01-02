@@ -166,3 +166,12 @@ W-01 is registered with the save and win back PR (ADR-0039), before any message 
 ### 2026-12-26: a read counts up to its own date
 
 Two faults in how the judge took its numbers, found in review before any read was made and fixed for all five. A read taken late counted up to the hour it ran; it now stops at its registered date. M-01's second read, on 2027-03-29, would have looked for next-day visits back to 2027-02-01 when visits are deleted after 30 days, so days on which a player did come back would have read as days they did not; its "back the next day" guard is now over the 28 days before the read, as C-01's visit days already were. The first read, on 2027-02-15, is not changed by it. No threshold, arm, date or minimum moved, and M-01 has not started.
+
+### 2027-01-02: the algorithm learns every game, and what that does to M-01, O-01, P-01 and C-01
+
+The feed and the "what next" card now know every game (ADR-0065). Each running or waiting test was looked at before the change, and none changes what it measures part-way.
+
+- **M-01** has not started: every player is on the starting table until 2027-02-01. From then the learned arm also learns which game to show inside a kind, and the starting arm takes them in the order they come. Both arms get the same cards to choose from, the same starter run, the same floor for a new game and the same limit on one game, so the difference between them is still learning against not learning. The card table has one more kind (`game`). Dates, metric, thresholds and minimums stay as registered.
+- **M-01's split is mixed before it is halved.** It was the lowest bit of a hash, and the lowest bit of that hash follows the account id alone, whatever the test is called: two tests split that way put the same players together in both. Nobody has been in an arm yet, so nobody moves. `arms.test.ts` now checks that each test halves the players and that no two halve them the same way.
+- **P-01 and O-01** are running. The new action (`play_game`) stands below every action they had and above nothing but NO_ACTION, so it is only chosen where nothing would have been shown. Who sees a territory card, and who sees which offer, is what it was. Such a decision is stored under its own policy name, `baseline-1+games-1`.
+- **C-01** waits for O-01. The brain has one more thing it may choose, so it has a new name, `brain-2`, and only its thoughts count from here. It had chosen nothing.
