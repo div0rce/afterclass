@@ -1,7 +1,7 @@
 // What a page asks the iPhone app for, against a stand-in for the shell's bridge.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { push } from '@quad/core';
-import { answerPresses, backInApp, bleed, feel, inShell, notifyState, pressAnswers, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, syncRemind, turnRemindOff, turnRemindOn } from './native';
+import { PLAY_BEAT_MS, answerPresses, backInApp, bleed, feel, inPlay, inShell, notifyState, pressAnswers, REMIND_AT_KEY, REMIND_KEY, REMINDER, remindAfter, remindOn, remindTime, syncRemind, turnRemindOff, turnRemindOn } from './native';
 
 type Message = Record<string, unknown>;
 const stored = new Map<string, string>();
@@ -214,5 +214,45 @@ describe('when the reminder is due', () => {
     expect(remindTime(finished, opens, 'soon', CAMPUS)).toEqual(due);
     // Yesterday's reminder, still to come this evening, would call a game open that is already played.
     expect(remindTime(finished, opens, '2027-01-21T02:30:00.000Z', CAMPUS)).toEqual(due);
+  });
+});
+
+describe('a round in play (docs/IOS.md §1a)', () => {
+  afterEach(() => {
+    inPlay(false);
+    vi.useRealTimers();
+  });
+
+  it('is said at once, then again every two seconds until it is over, and never after', async () => {
+    vi.useFakeTimers();
+    const seen = shell(() => null);
+    inPlay(true);
+    await vi.advanceTimersByTimeAsync(PLAY_BEAT_MS * 2 + 10);
+    expect(seen).toEqual([
+      { do: 'play', on: true },
+      { do: 'play', on: true },
+      { do: 'play', on: true },
+    ]);
+    inPlay(false);
+    await vi.advanceTimersByTimeAsync(PLAY_BEAT_MS * 5);
+    expect(seen).toHaveLength(4);
+    expect(seen[3]).toEqual({ do: 'play', on: false });
+  });
+
+  it('said twice it still beats once, so the app is not told twice as often', async () => {
+    vi.useFakeTimers();
+    const seen = shell(() => null);
+    inPlay(true);
+    inPlay(true);
+    await vi.advanceTimersByTimeAsync(PLAY_BEAT_MS + 10);
+    expect(seen.filter((m) => m['on'] === true)).toHaveLength(3);
+  });
+
+  it('outside the app nothing is said and no clock is left running', async () => {
+    vi.useFakeTimers();
+    inPlay(true);
+    expect(vi.getTimerCount()).toBe(0);
+    inPlay(false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { daily, push } from '@quad/core';
-import { answerNote, secondsLeft, shareUrl } from './daily';
+import { answerNote, quitCost, secondsLeft, shareUrl } from './daily';
 import { REMINDER, REMIND_BLOCKED, REMIND_LINE, remindTime } from './native';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
@@ -63,6 +63,43 @@ describe('today\'s game in the iPhone app', () => {
     expect(play).toContain('.task(id: attempt.sending)');
     expect(play).toContain('Daily.left(until: deadline, now: Date(), of: prompt.seconds)');
     expect(play).toContain('lock(automatic: true)');
+  });
+
+  it('asks before a game in play is left, in the site\'s two lines, and keeps the question up from prompt to prompt', () => {
+    const prompt: daily.DailyPromptView = { position: 2, of: 5, kind: 'fact', text: 'Name a bus stop.', deadline: DEADLINE, seconds: 10 };
+    // Not in play before the first prompt and after the last.
+    expect(quitCost(null)).toBeNull();
+    for (const status of ['ready', 'done', 'closed'] as const) expect(quitCost({ status }), status).toBeNull();
+    const onClock = quitCost({ status: 'playing', prompt }) ?? '';
+    const between = quitCost({ status: 'playing' }) ?? '';
+    // A prompt that timed out holds the next one (docs/DAILY.md §1): the two moments cost different things.
+    expect(onClock).toBe('The prompt on the clock gets no answer.');
+    expect(between).toBe('The rest wait for you until midnight.');
+    for (const line of [onClock, between]) expect(line.split(' ').length, line).toBeLessThanOrEqual(8);
+    expect(swift).toContain(`static let onClock = "${onClock}"`);
+    expect(swift).toContain(`static let between = "${between}"`);
+
+    // The app: the room is in play for the whole game, and the question is the game's, not the prompt's,
+    // whose view is drawn anew for each one (`.id(prompt.position)`).
+    expect(swift).toContain('.inPlay(game.playing, as: "/daily")');
+    const play = swift.split('private struct DailyPlay: View')[1]?.split('private struct DailyAsk: View')[0] ?? '';
+    expect(play).toContain('.quitAsk($asking, cost: state.prompt == nil ? Self.between : Self.onClock) { dismiss() }');
+    expect(play).toContain('DailyAsk(prompt: prompt, game: game) { asking = true }.id(prompt.position)');
+    expect(play).toContain('QuitMark { asking = true }');
+    const ask = swift.split('private struct DailyAsk: View')[1]?.split('private struct DailyBubble')[0] ?? '';
+    expect(ask).toContain('QuitMark(press: quit)');
+    expect(swift).not.toContain('QuitKey(');
+
+    // The site: one key for the whole game, outside the prompt's card, and none when the game is played
+    // over another screen, whose cross is the key there.
+    const room = page.split('export function DailyRoom')[1] ?? '';
+    expect(room).toContain('useInPlay(cost !== null)');
+    expect(room).toMatch(/\{inPlace \? null : \(\s*<QuitKey className="daily-quit" cost=\{cost\}/);
+    expect(page.split('function PromptCard')[1]?.split('export function answerNote')[0]).not.toContain('QuitKey');
+    const here = read('./daily-here.tsx');
+    expect(here).toContain('<QuitKey className="daily-close" cost={cost} onQuit={close}>');
+    expect(here).toMatch(/if \(guard\.on\) \{\s*window\.history\.pushState\(null, '', window\.location\.href\);\s*guard\.ask\(\);\s*return;/);
+    expect(here).toMatch(/onCancel=\{\(event\) => \{\s*event\.preventDefault\(\);\s*if \(guard\.on\) guard\.ask\(\);\s*else close\(\);/);
   });
 
   it('takes an answer no longer than the server does', () => {

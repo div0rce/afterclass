@@ -3,12 +3,15 @@
 // apps/web — today's game played where its key is pressed (docs/DAILY.md, The page). The key is a
 // link to /daily, so it still opens in a new tab and works before the page's scripts do. A plain tap
 // opens the game over the screen the player is on and starts it: no page change, no second Start.
-// Closing it, by the cross, Escape or the back gesture, leaves the player exactly where they were.
+// Closing it, by the cross, Escape or the back gesture, leaves the player exactly where they were. In the
+// middle of a game all three ask first (in-play.tsx): the prompt on the clock is lost by leaving.
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import Link from 'next/link';
 import type { daily } from '@quad/core';
-import { DailyRoom, firstTime } from './daily';
+import { DailyRoom, firstTime, quitCost } from './daily';
+import { QuitKey, quitTo } from './in-play';
+import { guard } from './in-play-guard';
 import { Sprite } from './pixels';
 import { usePlayer } from './player';
 
@@ -31,12 +34,15 @@ export function PlayHere({ campus = null, onClosed, children, ...link }: {
 }): ReactElement {
   const { player, refresh } = usePlayer();
   const [open, setOpen] = useState(false);
+  // What leaving costs while the game is in play: the cross then asks before it closes.
+  const [cost, setCost] = useState<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const last = useRef<daily.DailyState | null>(null);
 
   const onState = useCallback((state: daily.DailyState): void => {
     const finished = state.status === 'done' && last.current?.status === 'playing';
     last.current = state;
+    setCost(quitCost(state));
     // Tickets, the streak and anything it unlocked show at once, not on the next visit.
     if (finished) void refresh();
   }, [refresh]);
@@ -46,7 +52,10 @@ export function PlayHere({ campus = null, onClosed, children, ...link }: {
     if (!isPlainTap(event) || (!player && !campus)) return;
     event.preventDefault();
     last.current = null;
-    // The back gesture closes the game and not the page under it.
+    setCost(null);
+    // The back gesture closes the game and not the page under it. That entry is the only one the game
+    // needs: the guard pushes none of its own while this is open, and Back is heard below.
+    guard.under(true);
     window.history.pushState(null, '', window.location.href);
     // All of this inside the tap: a phone only brings its keyboard up for a focus made by a touch.
     flushSync(() => setOpen(true));
@@ -57,16 +66,27 @@ export function PlayHere({ campus = null, onClosed, children, ...link }: {
 
   useEffect(() => {
     if (!open) return undefined;
+    guard.under(true);
     const back = (): void => {
+      // In the middle of a game Back asks first, and the game stays where it is: its entry is put back.
+      if (guard.on) {
+        window.history.pushState(null, '', window.location.href);
+        guard.ask();
+        return;
+      }
       setOpen(false);
       onClosed?.(last.current);
       window.dispatchEvent(new Event(DAILY_CLOSED));
     };
     window.addEventListener('popstate', back);
-    return () => window.removeEventListener('popstate', back);
+    return () => {
+      window.removeEventListener('popstate', back);
+      guard.under(false);
+    };
   }, [open, onClosed]);
 
-  const close = (): void => window.history.back();
+  /** Leave: one step back, heard above. A game in play is let go first, so that step is not asked about. */
+  const close = (): void => quitTo(() => window.history.back());
 
   return (
     <>
@@ -81,12 +101,19 @@ export function PlayHere({ campus = null, onClosed, children, ...link }: {
           aria-label="Today's five"
           onCancel={(event) => {
             event.preventDefault();
-            close();
+            if (guard.on) guard.ask();
+            else close();
           }}
         >
-          <button type="button" className="daily-close" aria-label="Close" onClick={close}>
-            <Sprite name="cross" size={20} />
-          </button>
+          {cost === null ? (
+            <button type="button" className="daily-close" aria-label="Close" onClick={close}>
+              <Sprite name="cross" size={20} />
+            </button>
+          ) : (
+            <QuitKey className="daily-close" cost={cost} onQuit={close}>
+              <Sprite name="cross" size={20} />
+            </QuitKey>
+          )}
           <DailyRoom here={{ campus: player ? null : campus, onState }} />
         </dialog>,
         document.querySelector('.ac-root') ?? document.body,

@@ -15,6 +15,7 @@ import { exam, runs } from '@quad/core';
 import { useApi } from './api';
 import type { HallScene } from './exam-scene';
 import { feel, play } from './feed-juice';
+import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
 import { Solo } from './run-client';
@@ -148,7 +149,8 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
 
   const [v, setV] = useState<View | null>(null);
   const [drawn, setDrawn] = useState(true);
-  const [quitting, setQuitting] = useState(false);
+  /** The quit question is up: the exam stands still under it, whatever the tab does. */
+  const asking = useRef(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -176,6 +178,8 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   });
 
   const live = v !== null && v.run !== 'idle';
+  // An exam on the clock is not left by accident (docs/FRONTEND.md §9h).
+  useInPlay(v?.run === 'playing');
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -218,7 +222,6 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
     if (soloRef.current?.act([DO.ask, i])) play('tap');
   }
   function go(): void {
-    setQuitting(false);
     grip.current = null;
     void soloRef.current?.play();
   }
@@ -371,7 +374,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
       if (document.hidden) soloRef.current?.hold(true);
     };
     const back = (): void => {
-      if (!document.hidden) soloRef.current?.hold(false);
+      if (!document.hidden) soloRef.current?.hold(asking.current);
       else away();
     };
     window.addEventListener('blur', away);
@@ -387,7 +390,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
     const stage = stageRef.current;
     if (!stage) return undefined;
     const hold = (e: TouchEvent): void => {
-      if (soloRef.current?.phase === 'playing' && !(e.target as Element).closest('[data-tap]')) e.preventDefault();
+      if (soloRef.current?.phase === 'playing' && !(e.target as Element).closest('[data-tap], [data-quit]')) e.preventDefault();
     };
     stage.addEventListener('touchstart', hold, { passive: false });
     return () => stage.removeEventListener('touchstart', hold);
@@ -488,20 +491,22 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                   </span>
                 </span>
                 <b className="ex-clock" role="timer" ref={clockRef} />
-                <button
-                  type="button"
+                <QuitKey
                   className="ex-quit"
-                  data-tap=""
-                  onClick={() => {
-                    if (!quitting) return setQuitting(true);
+                  // Once the run is over its sheet has the ways on: this key is for an exam on the clock.
+                  disabled={v.run !== 'playing'}
+                  cost={v.practice ? 'Practice. It counts nowhere.' : 'This run is not scored.'}
+                  onQuit={() => {
                     hideAll();
-                    setQuitting(false);
                     soloRef.current?.leave();
                   }}
-                  onBlur={() => setQuitting(false)}
-                >
-                  {quitting ? 'Sure?' : 'Quit'}
-                </button>
+                  onAsk={(open) => {
+                    // Nothing is left out on the desk while the question is up, and the hall stands still.
+                    if (open) hideAll();
+                    asking.current = open;
+                    soloRef.current?.hold(open || document.hidden);
+                  }}
+                />
                 <span className="ex-meter">
                   <svg viewBox="0 0 28 20" aria-hidden="true">
                     <path d="M2 10C7 2 21 2 26 10C21 18 7 18 2 10Z" fill="#fff" stroke={Ink} strokeWidth="2.6" strokeLinejoin="round" />

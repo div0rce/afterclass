@@ -148,6 +148,10 @@ extension Browser {
         case "tabs":
             tabs = ask["on"] as? Bool ?? true
             replyHandler(true, nil)
+        case "play":
+            // A round is in play on the page, or over (Rules/InPlay.swift). It says "on" again every two seconds.
+            play(ask["on"] as? Bool ?? false)
+            replyHandler(true, nil)
         case "open":
             // Only ever another tab or a Swift screen; anything else stays the page's own business.
             let url = (ask["url"] as? String).flatMap(URL.init(string:))

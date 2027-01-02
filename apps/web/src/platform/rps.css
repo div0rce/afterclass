@@ -25,6 +25,11 @@
   padding: 14px 16px;
 }
 
+/* Giving the match up is a small key under its rules. */
+.rps-quit {
+  margin-top: 10px;
+}
+
 /* The match and its "?" key, which stands in the match's own corner. */
 .rps-door {
   position: relative;
