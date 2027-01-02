@@ -6,6 +6,7 @@ import type { ItemArt } from '../art/index.js';
 import * as moments from '../moments/index.js';
 import type { GuildEmblem, PlayerCard } from '../platform/index.js';
 import type { QuickResponse } from '../quick/index.js';
+import { keySaid } from '../turns/index.js';
 import { cardNumber } from '../wrapped/index.js';
 import { CAMPUS_KINDS, NAMED_MAX, STAMPS_DRAWN, YOURS_KINDS, type FeedCard, type FeedResponse, type MixCard, type MixResponse, type NewsCard, type SaidCard, type SaidRow, type StandingCard, type StoredCard } from './index.js';
 import { catchUpPlace, type SponsoredCard } from './sponsor.js';
@@ -57,7 +58,8 @@ export interface Face {
   readonly to?: string;
   readonly sub?: string;
   /** A path on the platform, or a whole address on a game's own host. */
-  readonly key?: { readonly label: string; readonly href: string };
+  /** `said`: the key read aloud, when its words alone do not say what it opens. */
+  readonly key?: { readonly label: string; readonly href: string; readonly said?: string };
   /** A sticker on the scene. `flame`: with the streak's mark. */
   readonly tag?: { readonly text: string; readonly flame?: true };
   /** News about the reader: the counter's edge is lit. */
@@ -132,6 +134,9 @@ export function matchTold(result: QuickResponse): Told {
 export function momentTold(card: Pick<moments.MomentCard, 'game' | 'type' | 'owner'>, outcome: Exclude<moments.Outcome, 'open'>, tally: moments.TryResponse['tally']): Told {
   return { line: moments.outcomeLine(card, outcome), ...sub(moments.tallyLine(tally) ?? '') };
 }
+
+/** The week's board a card is about, on the scores page: that page opens on its first board when none is asked for. */
+export const boardHref = (board: { readonly id: string }): string => `/scores?board=${encodeURIComponent(board.id)}&period=week`;
 
 const n = (v: number): string => v.toLocaleString('en-US');
 /** Quad's own red, for the cards about its canvas. */
@@ -345,11 +350,13 @@ function mixCard(card: MixCard, ctx: FaceContext): ReelCard | null {
         moment: { id: card.moment, throws: throwsOf(card), key: words.key, href },
       });
     }
-    case 'game':
-      return of({ room: momentRoom(card.game), line: card.words.line, ...sub(card.words.sub ?? ''), key: { label: card.words.key, href: card.words.href }, scene: { art: `cover.${card.game}` } });
+    case 'game': {
+      const said = keySaid(card.words, card.name);
+      return of({ room: momentRoom(card.game), line: card.words.line, ...sub(card.words.sub ?? ''), key: { label: card.words.key, href: card.words.href, ...(said ? { said } : {}) }, scene: { art: `cover.${card.game}` } });
+    }
     case 'pixel': return ctx.quadUrl ? of({ room, ...QUAD, word: 'Quad', line: 'Your pixel is ready.', key: { label: 'Place it', href: onGame(ctx.quadUrl, '/canvas') }, scene: { art: 'pixel' } }) : null;
     case 'board':
-      return of({ room, word: `#${n(card.rank)}`, line: boardLine(card), sub: `#${n(card.rank)} on ${card.board.name}`, key: { label: 'See the board', href: '/scores' }, people: [card.other], scene: { art: card.ahead ? 'board.ahead' : 'board.behind', people: [card.other] } });
+      return of({ room, word: `#${n(card.rank)}`, line: boardLine(card), sub: `#${n(card.rank)} on ${card.board.name}`, key: { label: 'See the board', href: boardHref(card.board) }, people: [card.other], scene: { art: card.ahead ? 'board.ahead' : 'board.behind', people: [card.other] } });
     case 'room':
       return of({
         room, word: 'Room', line: card.lit ? `@${card.owner.handle} is in` : `@${card.owner.handle}'s door is open`, sub: card.lit ? 'They played today. Go leave a stamp.' : 'Go see the place.',

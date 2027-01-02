@@ -271,6 +271,8 @@ Every game on the platform that is open is offered to every player who may be to
 | `plain` | Nothing new to say, and it is open | The tagline |
 
 - **The card shows the game's cover held by its top**, where its name is: a short screen cuts the foot of the drawing and never the name. The look check's walk of these cards measures it at 375 by 667, and the app's own check does for the iPhone.
+- **The card is whole without its drawing.** A screen reader is not told of the cover, so a key that does not name the game ("Take yours") is read with the name after it (`turns.keySaid`), on the site and in the app. A board card opens the board it is about, on its week (`feed.boardHref`).
+- **The line under a result is one player's.** When the account changes while it is on screen it starts over.
 - **Words come from the stored number or are not said.** They are written once, in `packages/core/src/turns`, and the site and the iPhone app show the same ones. An upgrade nobody can afford is not called theirs, a computer is never called a partner who waits, and a day that is over has no line.
 - **Nothing left, no card.** Tonight's trouble beaten, or a turn already taken in a camp: that game is off the list until there is something to do.
 - **Order.** Somebody waiting first, then what can be done now, then the rest. Equal turns are mixed by the player and the day, so no game stands first for everybody.

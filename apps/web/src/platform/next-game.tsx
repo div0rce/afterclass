@@ -25,12 +25,10 @@ export function NextGameView({ next }: { readonly next: turns.NextGameResponse['
   );
 }
 
-/** `after` is the game whose round just ended. A visitor's results are kept nowhere, so they are offered nothing. */
-export function NextGame({ after }: { readonly after: string }): ReactElement | null {
-  const signedIn = usePlayer().player !== null;
+/** One player's line. */
+function Offer({ after }: { readonly after: string }): ReactElement {
   const [next, setNext] = useState<turns.NextGameResponse['next']>(null);
   useEffect(() => {
-    if (!signedIn) return;
     let here = true;
     void api<turns.NextGameResponse>('GET', `/api/v1/next/game?after=${encodeURIComponent(after)}`).then((res) => {
       if (here && res.ok) setNext(res.data?.next ?? null);
@@ -38,6 +36,16 @@ export function NextGame({ after }: { readonly after: string }): ReactElement | 
     return () => {
       here = false;
     };
-  }, [after, signedIn]);
-  return signedIn ? <NextGameView next={next} /> : null;
+  }, [after]);
+  return <NextGameView next={next} />;
+}
+
+/**
+ * `after` is the game whose round just ended. A visitor's results are kept nowhere, so they are offered
+ * nothing. Keyed by who is playing: a result left open while the account changes in another tab starts over,
+ * and never shows one player's upgrades, camp or adults' game to the next.
+ */
+export function NextGame({ after }: { readonly after: string }): ReactElement | null {
+  const player = usePlayer().player;
+  return player ? <Offer key={player.card.handle} after={after} /> : null;
 }

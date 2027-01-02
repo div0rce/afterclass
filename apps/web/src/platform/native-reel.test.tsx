@@ -91,6 +91,7 @@ const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
   { id: 'm1', slot: 0, kind: 'pixel' },
   { id: 'm2', slot: 1, kind: 'board', board: { id: 'quad.placed', name: 'Quad this week', unit: 'pixels' }, rank: 14, score: 90, gap: 3, ahead: false, other: ben },
   { id: 'm3', slot: 2, kind: 'board', board: { id: 'quad.placed', name: 'Quad this week', unit: 'pixels' }, rank: 1, score: 90, gap: 1, ahead: true, other: ben },
+  { id: 'm3a', slot: 2, kind: 'board', board: { id: 'exam.best', name: 'Eyes Down this week', unit: 'answers' }, rank: 5, score: 40, gap: 2, ahead: false, other: ben },
   { id: 'm4', slot: 3, kind: 'earlier', news: NEWS[0] as feed.NewsCard },
   { id: 'm5', slot: 4, kind: 'crew', guild },
   { id: 'm6', slot: 5, kind: 'event', event: { id: 'event:1', kind: 'event', slug: 'finals-cup', title: 'Finals Cup', startsAt: '2027-01-22T23:00:00.000Z', open: true } },
@@ -115,7 +116,7 @@ const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
 ];
 
 /** What a card on the page says, read off its markup. */
-function page(el: ReactElement | null): { word?: string; line?: string; sub?: string; key?: { label: string; href?: string }; tag?: string; people: string[]; to?: string; room: string } {
+function page(el: ReactElement | null): { word?: string; line?: string; sub?: string; key?: { label: string; href?: string; said?: string }; tag?: string; people: string[]; to?: string; room: string } {
   const html = renderToStaticMarkup(el as ReactElement).replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
   const text = (s: string): string => s.replace(/<span class="ac-sr">.*?<\/span>/gs, '').replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]*>/g, '').trim();
   const one = (cls: string): string | undefined => {
@@ -127,7 +128,7 @@ function page(el: ReactElement | null): { word?: string; line?: string; sub?: st
   const word = one('fd-word') ?? one('fsp-word');
   const out = {
     word, line: one('fd-line'), sub: one('fd-sub'), tag: one('fd-tag'), to: link,
-    key: key ? { label: one('fd-key') as string, href: /href="([^"]+)"/.exec(key)?.[1] } : undefined,
+    key: key ? { label: one('fd-key') as string, href: /href="([^"]+)"/.exec(key)?.[1], said: /aria-label="([^"]+)"/.exec(key)?.[1] } : undefined,
     people: [...html.matchAll(/class="fd-who" [^>]*aria-label="@([^"]+)"|aria-label="@([^"]+)"[^>]*class="fd-who"/g)].map((m) => (m[1] ?? m[2]) as string),
     room: /--room:([^;"]+)/.exec(html)?.[1] ?? '',
   };
@@ -207,6 +208,17 @@ describe('a card the app is sent says what the site says', () => {
     expect(html).toContain(sent?.face.scene.logo);
     expect(sent?.mix).toBeUndefined();
     fits((sent as feed.ReelCard).face);
+  });
+
+  // The cover that names the game is a drawing, which a screen reader is not told of.
+  it.each(MIX.filter((c) => c.kind === 'game').map((c) => [c.game, c] as const))('the card of %s says the game to somebody who cannot see its cover', (_, card) => {
+    const key = page(mixCard(card, { quadUrl: null, onLess: () => undefined } as unknown as Parameters<typeof mixCard>[1])).key;
+    expect(key?.said ?? key?.label).toContain(card.name);
+  });
+
+  it('a board card opens the board it is about, on its week', () => {
+    const asked = MIX.filter((c) => c.kind === 'board').map((c) => [c.board.id, feed.boardHref(c.board)]);
+    expect(Object.fromEntries(asked)).toEqual({ 'quad.placed': '/scores?board=quad.placed&period=week', 'exam.best': '/scores?board=exam.best&period=week' });
   });
 
   it.each(MIX.map((c) => [`${c.id} ${c.kind}`, c] as const))('the mix: %s', (_, card) => {

@@ -3,7 +3,10 @@ import { GAMES } from '@quad/config';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { gameCover } from './game-cover';
-import { NextGameView } from './next-game';
+import { NextGame, NextGameView } from './next-game';
+
+const seat = vi.hoisted(() => ({ player: null as { card: { handle: string } } | null }));
+vi.mock('./player', () => ({ usePlayer: () => seat }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }), usePathname: () => '/bus' }));
 
@@ -22,6 +25,14 @@ describe('after a round', () => {
     const html = renderToStaticMarkup(<NextGameView next={null} />);
     expect(html).toBe('<p class="ng-next" data-wait="" aria-hidden="true"></p>');
     expect(readFileSync(new URL('next-game.css', HERE), 'utf8')).toMatch(/\.ng-next \{[^}]*min-height: 52px/);
+  });
+
+  it('is one player\'s own: another account on the same page starts over, and a visitor is offered nothing', () => {
+    const keyOf = (handle: string | null) => {
+      seat.player = handle ? { card: { handle } } : null;
+      return NextGame({ after: 'bus' })?.key ?? null;
+    };
+    expect([keyOf('ana'), keyOf('ana'), keyOf('ben'), keyOf(null)]).toEqual(['ana', 'ana', 'ben', null]);
   });
 
   // The pregame room is left out: its players are still together, and the room picks its next game itself.
