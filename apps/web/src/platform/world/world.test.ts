@@ -93,7 +93,7 @@ describe('the drawing of a hall and its block', () => {
 describe('a friend’s window', () => {
   const every = [...HALLS, { id: 'plain', look: PLAIN_HALL }];
   const differ = (look: hall.HallLook, light: Scene['light'], down: number): { readonly all: number; readonly own: number } => {
-    const frame = { w: 320, h: 420, ox: 160, oy: 40, horizon: 0 };
+    const frame = { w: 260, h: 180, ox: 100, oy: 10, horizon: 0 }; // the friend's storey and what is round it: every hall is drawn four times
     const under = look.floors - 1;
     const [bare, lived] = [new Set<number>(), new Set([down])].map((homes) => draw(scene({ look, under, light, homes }), frame));
     const pane = homeWindow(look, under, down);
@@ -125,8 +125,8 @@ describe('a friend’s window', () => {
   });
 
   // Jan 1, 2027: a friend's floor had large white-framed windows of its own, unlike every other on the building.
-  it('differs from the floor without a friend in nothing but the light behind its glass', () => {
-    for (const { id, look: l } of every) for (const light of ['day', 'night'] as const) {
+  it.each(['day', 'night'] as const)('differs from the floor without a friend in nothing but the light behind its glass, by %s', (light) => {
+    for (const { id, look: l } of every) {
       const { all, own } = differ(l, light, 1);
       expect(all, `${id} by ${light}`).toBe(own);
       // By day glass is never warm, so all of it changes; by night it may have been lit already.
