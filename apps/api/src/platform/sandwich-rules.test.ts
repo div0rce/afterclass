@@ -10,6 +10,8 @@ import * as sw from '@quad/sandwich';
 const ROOT = new URL('../../../../', import.meta.url);
 const read = (file: string): string => readFileSync(new URL(file, ROOT), 'utf8');
 const abs = Math.abs;
+/** Whole runs take seconds here. A worker that answers nobody for a minute fails the suite with every test in it green. */
+const breathe = (): Promise<void> => new Promise((done) => setImmediate(done));
 
 /** A run whose cook keeps their hands to themselves. */
 function quiet(seed = 5, rung = 0): sw.State {
@@ -199,20 +201,21 @@ describe('a prize', () => {
 });
 
 describe('the cooks', () => {
-  it('stack higher from the first, whom most people beat, to the last', () => {
-    const average = (rung: number): number => {
+  it('stack higher from the first, whom most people beat, to the last', async () => {
+    const average = async (rung: number): Promise<number> => {
       let sum = 0;
       for (let seed = 1; seed <= 12; seed += 1) {
+        await breathe();
         const s = sw.start((seed * 2654435761) >>> 0, rung); // as spread out as the seeds the server deals
         while (!sw.over(s)) sw.step(s);
         sum += sw.count(s.sides[1]);
       }
       return sum / 12;
     };
-    const [first, last] = [average(0), average(sw.COOKS.length - 1)];
+    const [first, last] = [await average(0), await average(sw.COOKS.length - 1)];
     expect(first).toBeLessThan(15);
     expect(last).toBeGreaterThan(first + 5);
-  });
+  }, 60_000);
   it('never run out: past the last one, the same cook comes back a little better', () => {
     expect([0, 6, 7, 8].map(sw.cookName)).toEqual(['First Shift', 'The Owner', 'The Owner 2', 'The Owner 3']);
     const waits = [6, 7, 8, 20, sw.RUNGS - 1].map((rung) => sw.start(9, rung).sides[1].cur).map((c) => [c.wait, abs(c.err)]);
@@ -298,21 +301,17 @@ describe('the special of the day', () => {
     const grip = (s: sw.State): number => me(s).stack[0]?.body?.getFixtureList()?.getFriction() ?? 0;
     expect(grip(special('slick'))).toBeLessThan(grip(plain) * 0.6);
   });
-  it('leaves a run worth about what it is on any other day, so the best still means something', () => {
-    const cooks = (what: sw.Special | null): number => {
-      let sum = 0;
-      for (let seed = 1; seed <= 12; seed += 1) {
-        const s = sw.start((seed * 2654435761) >>> 0, 3, true, what);
-        while (!sw.over(s)) sw.step(s);
-        sum += sw.count(s.sides[0]) + sw.count(s.sides[1]);
-      }
-      return sum / 24;
-    };
-    for (const what of [null, ...NAMES]) {
-      const layers = cooks(what);
-      expect(layers, `${what ?? 'a plain day'}: ${layers} layers`).toBeGreaterThan(10);
-      expect(layers, `${what ?? 'a plain day'}: ${layers} layers`).toBeLessThan(21);
+  it.each([null, ...NAMES])('leaves a run worth about what it is on any other day, so the best still means something: %s', async (what) => {
+    let sum = 0;
+    for (let seed = 1; seed <= 12; seed += 1) {
+      await breathe();
+      const s = sw.start((seed * 2654435761) >>> 0, 3, true, what);
+      while (!sw.over(s)) sw.step(s);
+      sum += sw.count(s.sides[0]) + sw.count(s.sides[1]);
     }
+    const layers = sum / 24;
+    expect(layers, `${layers} layers`).toBeGreaterThan(10);
+    expect(layers, `${layers} layers`).toBeLessThan(21);
   }, 60_000);
   it('says itself in a few words', () => {
     for (const { name, line } of Object.values(sw.SPECIALS)) {

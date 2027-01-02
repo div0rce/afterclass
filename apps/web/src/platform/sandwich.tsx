@@ -47,8 +47,11 @@ function Built({ beaten }: { readonly beaten: number }): ReactElement {
     let gone = false;
     loadFood()
       .then((food) => {
-        const g = ref.current?.getContext('2d');
-        if (!gone && g) drawBuilt(g, food, beaten);
+        const canvas = ref.current;
+        const g = canvas?.getContext('2d');
+        if (gone || !canvas || !g) return;
+        drawBuilt(g, food, beaten);
+        canvas.dataset['drawn'] = '';
       })
       .catch(() => undefined);
     return () => {
