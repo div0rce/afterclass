@@ -14,6 +14,7 @@ import { quick } from './quick.js';
 import { moments } from './moments.js';
 import { sittings } from './sittings.js';
 import { brain } from './brain.js';
+import { buses } from './buses.js';
 import { judge } from './judge.js';
 import { leaks } from './leaks.js';
 import { board } from './board.js';
@@ -84,6 +85,7 @@ export function createPlatformRepository(db: Db) {
     slots: slots(db),
     money: money(db),
     brain: brain(db),
+    buses: buses(db),
     judge: judge(db),
     wrapped: wrapped(db),
     rooms: rooms(db),
@@ -149,6 +151,7 @@ export type { BuyResult, ListResult, MarketItemRow, MarketLimits, MarketListingR
 export type { MoneyEvidenceInput, MoneyGateRow } from './money-gates.js';
 export type { DuoRow, PlaySignals } from './pairing.js';
 export type { HouseholdPieceRow, HouseholdRepository, HouseholdRows, HouseholdTurnRow } from './household.js';
+export type { BusesRepository, BusScoreRow, EtaRow, EtaTrip, MapRow } from './buses.js';
 export type { PassedRow, PassingCodeRow, PassingRepository } from './passing.js';
 export { entitled } from './plus.js';
 export { SPEND_KINDS } from './catalogue.js';

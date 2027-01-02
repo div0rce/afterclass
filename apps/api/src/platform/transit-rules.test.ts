@@ -120,6 +120,62 @@ describe('a break', () => {
   });
 });
 
+describe('a break nobody can see but the person who says so', () => {
+  // After seven the REXB comes every 18 minutes.
+  const EVE = t.instant('2027-02-02', 19 * 60 + 30, Z);
+  const over = { from: [{ stop: 'lipman', secs: 60 }], to: [{ stop: 'hill-n', secs: 60 }, { stop: 'hill-s', secs: 60 }], at: EVE };
+  const empty = (): t.World => t.makeWorld(net, Z);
+  it('sends people another way with no feed at all, and runs out by itself', () => {
+    const w = empty();
+    const answer = (now: number): string => t.sayWay(w, t.plan(t.outlook(w, now), { ...over, at: now })[0]!);
+    expect(answer(EVE)).toBe('Take the REXB');
+    expect(t.sayBreak(w, 'rexb', 'lipman', EVE)).toBe(true);
+    // With no break ever timed it is about even, and both ways are there to pick from.
+    expect(t.plan(t.outlook(w, EVE), over).map((x) => t.sayWay(w, x)).slice(0, 2)).toEqual(expect.arrayContaining(['Take the REXB', expect.stringMatching(/^Take the F, then the /)]));
+    w.paces.set('rest', { n: 10, mean: 20 * 60, dev: 120 });
+    const o = t.outlook(w, EVE);
+    const all = t.plan(o, over);
+    expect(t.sayWay(w, all[0]!)).toMatch(/^Take the F, then the /);
+    expect(t.sayWhy(o, all)).toMatch(/^The REXB is on break/);
+    expect(t.saidNow(w, EVE + t.SAID_MS)).toHaveLength(1);
+    expect(t.saidNow(w, EVE + t.SAID_MS + 1)).toHaveLength(0);
+    expect(answer(EVE + t.SAID_MS + MIN)).toBe('Take the REXB');
+  });
+  it('is kept up by people who still see it, but not for ever, and only where the line goes', () => {
+    const w = empty();
+    for (let m = 0; m <= 50; m += 5) t.sayBreak(w, 'rexb', 'redoak', EVE + m * MIN);
+    expect(t.saidNow(w, EVE + 50 * MIN)).toHaveLength(0);
+    expect(t.sayBreak(w, 'rexb', 'casc', EVE)).toBe(false);
+  });
+  it('ends when a rider on that bus drives off', () => {
+    const w = empty();
+    const track = w.tracks.get('rexb')!;
+    const see = (along: number, seen: number): void => void t.observe(w, { id: 'r', lines: ['rexb'], at: t.pointAt(track, along), seen, source: 'rider' });
+    t.sayBreak(w, 'rexb', 'redoak', EVE);
+    see(0, EVE);
+    see(5, EVE + 90_000);
+    expect(w.said.size).toBe(1);
+    see(200, EVE + 110_000);
+    expect(w.said.size).toBe(0);
+  });
+});
+
+describe('rain and snow', () => {
+  const timed = (at: number, secs: number): t.Seen => ({ kind: 'timed', what: 'casc>yard', secs, base: 100, at });
+  it('are learned once for every road, and not held against the road when it is dry', () => {
+    const w = t.makeWorld(net, Z);
+    for (let i = 0; i < 40; i++) t.absorb(w, [timed(NOON + i * MIN, 100)]);
+    w.sky = 'snow';
+    for (let i = 0; i < 80; i++) t.absorb(w, [timed(NOON + i * MIN, 150)]);
+    expect(t.skyPace(w.paces, 'snow')).toBeGreaterThan(1.2);
+    expect(t.skyPace(w.paces, 'rain')).toBe(1);
+    expect(t.usual(w.paces, 'casc>yard', t.slotAt(w, NOON)).mean).toBeLessThan(1.25);
+    // And a road nobody has driven in the snow is slower in it all the same.
+    const lx = (sky: string): number => { const v = t.makeWorld(net, Z); v.paces = new Map([[t.skyKey('snow'), w.paces.get(t.skyKey('snow'))!]]); v.sky = sky; const r = t.about(t.outlook(v, NOON), 'casc', NOON).find((x) => x.ride.line === 'lx')!.ride; return r.calls[3]!.at - r.calls[0]!.at; };
+    expect(lx('snow') / lx('')).toBeGreaterThan(1.2);
+  });
+});
+
 describe('what it learns', () => {
   const slot = { term: 'class', weekday: 2, hour: 17 };
   const teach = (paces: Map<string, t.Stat>, what: string, ratio: number, n: number, s = slot): void => {

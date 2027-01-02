@@ -75,7 +75,17 @@ export interface DueView {
   readonly rest: boolean;
 }
 
+/** A break somebody at the stop told us about, on a bus nothing tracks. */
+export interface SaidView {
+  readonly sign: Sign;
+  readonly stop: string;
+  readonly name: string;
+  readonly since: string;
+}
+
 export interface NowView {
+  /** The network these answers are about: when it is not the one the app holds, the map is asked for again. */
+  readonly net: string;
   readonly at: string;
   /** go: there is a way. class: it is to the next class. quiet: nowhere to go was said. none: nothing runs there now. */
   readonly state: 'go' | 'class' | 'quiet' | 'none';
@@ -87,6 +97,7 @@ export interface NowView {
   readonly lateMin: number;
   readonly due: readonly DueView[];
   readonly buses: readonly BusView[];
+  readonly breaks: readonly SaidView[];
   readonly alerts: readonly string[];
   /** Too old to trust after this. */
   readonly staleAt: string;
@@ -126,4 +137,21 @@ export interface EtaView {
   readonly signs: readonly Sign[];
   readonly arriveAt: string;
   readonly state: 'going' | 'there' | 'over';
+}
+
+/** A new arrival link, to hand to the share sheet. */
+export interface EtaMade {
+  readonly code: string;
+  readonly url: string;
+  readonly arriveAt: string;
+}
+
+/** What a phone sharing its ride is told back. */
+export interface RideView {
+  readonly id: string;
+  readonly line: string;
+  /** The bus it is on, once it has moved along its line. */
+  readonly bus: string | null;
+  /** off: it left the road, so the sharing ended by itself. */
+  readonly state: 'on' | 'off';
 }

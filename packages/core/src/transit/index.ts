@@ -4,6 +4,7 @@ export * from './geo.js';
 export * from './clock.js';
 export * from './pace.js';
 export * from './world.js';
+export * from './absorb.js';
 export * from './plan.js';
 export * from './feed.js';
 export * from './full.js';

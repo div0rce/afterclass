@@ -56,6 +56,10 @@ model Tenant {
   sittings     Sitting[]
   moneyEvents  MoneyEvent[]
   passes Pass[]
+  busPaces          BusPace[]
+  busScores         BusScore[]
+  mapSpots          MapSpot[]
+  etaLinks          EtaLink[]
   winbacks     Winback[]
   rooms        Room[]
   households   Household[]
@@ -193,6 +197,9 @@ model User {
   passingCodes      PassingCode[]
   passesLow         Pass[]               @relation("passLow")
   passesHigh        Pass[]               @relation("passHigh")
+  classSchedule     ClassSchedule?
+  mapSpot           MapSpot?
+  etaLink           EtaLink?
   household          HouseholdMember?
   householdInvites   HouseholdInvite[]   @relation("householdInvited")
   householdInvited   HouseholdInvite[]   @relation("householdInviter")
@@ -3834,4 +3841,82 @@ model HallCount {
   @@id([userId, firstDay])
   @@index([tenantId, firstDay])
   @@map("hall_counts")
+}
+
+// The Rides tab's buses (docs/BUSES.md). How much slower or faster than its timetable a stretch of road runs, overall
+// and by hour and weekday (§4).
+model BusPace {
+  tenantId String @map("tenant_id")
+  key      String
+  n        Int
+  mean     Float
+  dev      Float
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, key])
+  @@map("bus_paces")
+}
+
+// How good the guesses were on a campus day, for a bus said to be `ahead` minutes away: how many, how many within two
+// minutes, and the seconds they were off and late by, added up.
+model BusScore {
+  tenantId String @map("tenant_id")
+  day      String
+  ahead    Int
+  n        Int    @default(0)
+  close    Int    @default(0)
+  offSecs  Int    @default(0) @map("off_secs")
+  lateSecs Int    @default(0) @map("late_secs")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, day, ahead])
+  @@map("bus_scores")
+}
+
+// A student's own classes (§7). Only they are ever sent it, and it is deleted the day after `until`, when the term ends.
+model ClassSchedule {
+  userId  String @id @map("user_id")
+  classes Json
+  until   String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([until])
+  @@map("class_schedules")
+}
+
+// Who is on the friends map until when (§8), and the one place they were last at: a public spot or only the part of
+// campus, overwritten each time. `only` empty: every friend. No point, no trail.
+model MapSpot {
+  userId   String    @id @map("user_id")
+  tenantId String    @map("tenant_id")
+  until    DateTime
+  only     String[]  @default([])
+  spot     String?
+  zone     String?
+  at       DateTime?
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, until])
+  @@map("map_spots")
+}
+
+// A link that says when somebody gets there (§9): one a player, no position in it, deleted an hour after they arrive.
+model EtaLink {
+  code     String   @id
+  userId   String   @unique @map("user_id")
+  tenantId String   @map("tenant_id")
+  trip     Json
+  arriveAt DateTime @map("arrive_at")
+  ended    Boolean  @default(false)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([arriveAt])
+  @@map("eta_links")
 }

@@ -30,6 +30,8 @@ declare module 'fastify' {
     runDuels?: () => Promise<void>;
     /** Settle party-room game deadlines that are due (docs/PARTY.md §4). */
     runParty?: () => Promise<void>;
+    /** One look at every campus's buses (docs/BUSES.md §2). */
+    runBuses?: () => Promise<void>;
     /** Close party rooms nobody has touched for two hours (docs/PARTY.md §3). */
     runPartyTidy?: () => Promise<void>;
     /** Delete Common Ground runs past their keep time (docs/GROUND.md §7). */

@@ -201,7 +201,7 @@ export function plan(o: Outlook, q: Question, most = 4): readonly Way[] {
     if (way.legs.length > 1 && out.some((w) => w.legs[0]?.line === way.legs[0]!.line && w.arrive <= way.arrive)) continue;
     // Nor does changing to the very line already on the list, or a way that comes in far behind.
     const last = way.legs[1];
-    if (last && out.some((w) => w.legs.length === 1 && (w.legs[0]!.bus === last.bus || last.or.includes(w.legs[0]!.line)) && w.arrive <= way.arrive)) continue;
+    if (last && out.some((w) => w.legs.length === 1 && ((last.bus !== null && w.legs[0]!.bus === last.bus) || last.or.includes(w.legs[0]!.line)) && w.arrive <= way.arrive)) continue;
     if (out[0] && arrive > out[0].arrive + FAR_BEHIND_MS) continue;
     out.push(way);
     if (out.length === most) break;

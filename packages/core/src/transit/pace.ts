@@ -74,3 +74,13 @@ export function traffic(live: Live | undefined, now: number, when: number): numb
 
 /** The newest timing counts half, so one odd bus does not swing it. */
 export const felt = (was: Live | undefined, ratio: number, at: number): Live => ({ ratio: was && at - was.at < AGES * 2 ? (was.ratio + ratio) / 2 : ratio, at });
+
+/** Rain and snow slow every road about alike, so each is one average: how the roads run in it against how they usually do. */
+export const skyKey = (sky: string): string => `sky|${sky}`;
+const SKY_TRUST = 15;
+
+/** What to multiply every stretch by in this weather: 1 until enough of it has been driven in. */
+export function skyPace(paces: Paces, sky: string): number {
+  const s = sky ? paces.get(skyKey(sky)) : undefined;
+  return s ? 1 + ((s.mean - 1) * s.n) / (s.n + SKY_TRUST) : 1;
+}

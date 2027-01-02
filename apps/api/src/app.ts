@@ -15,6 +15,8 @@ import accessLogPlugin from './plugins/access-log.js';
 import { makeMetricsPlugin } from './plugins/metrics.js';
 import { MetricsRegistry } from './metrics/registry.js';
 import type { UCompute } from './services/ucompute.js';
+import type { BusSource } from '@quad/config/transit';
+import type { Fetch as BusFetch } from './platform/buses/source.js';
 import { fixedWeather, type WeatherSource } from './platform/weather.js';
 import tenantPlugin from './plugins/tenant.js';
 import tenantCorsPlugin from './plugins/tenant-cors.js';
@@ -114,6 +116,7 @@ import { makeWarRoutes } from './platform/war.js';
 import { DEFAULT_TEXTS_CONFIG } from './platform/texts/rules.js';
 import { makeTextRoutes, makeTextWebhookRoutes } from './platform/texts/routes.js';
 import { createTexts, type Texts } from './platform/texts/service.js';
+import { createBuses, makeBusRoutes } from './platform/buses/routes.js';
 import { createPassingSweep, makePassingRoutes } from './platform/passing.js';
 import { createHouseholdSweep, makeHouseholdRoutes } from './platform/household.js';
 import { makePushRoutes } from './platform/push/routes.js';
@@ -174,6 +177,8 @@ export interface BuildAppOptions {
     readonly ucompute?: UCompute;
     /** Absent: always clear. */
     readonly weather?: WeatherSource;
+    /** Where the buses come from and how they are asked. Left out, CAMPUS_BUSES and the real feed. */
+    readonly buses?: { readonly source: (tenantId: string) => BusSource | null; readonly fetch?: BusFetch };
     /** The games party rooms can play. Left out, the shipped ones (@quad/core `party.GAMES`); a test passes its own. */
     readonly partyGames?: party.GameTable;
   };
@@ -442,6 +447,11 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     await app.register(makeQuickRoutes(platform));
     await app.register(makePassingRoutes(platform));
     const sweepPassing = createPassingSweep(platform);
+    // The Rides tab's buses (docs/BUSES.md): off unless CAMPUS_BUSES says where they come from. The listener looks at them every ten seconds.
+    const buses = createBuses(platform, opts.platform?.buses?.source, opts.platform?.buses?.fetch);
+    app.decorate('runBuses', buses.tick);
+    app.addHook('onClose', () => buses.store());
+    await app.register(makeBusRoutes(platform, buses));
     // The household (docs/HOUSEHOLD.md): off until an operator enables it; photos are deleted after a week either way.
     await app.register(makeHouseholdRoutes(platform));
     const sweepHousehold = createHouseholdSweep(platform);
@@ -469,6 +479,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
       await sweepRooms(events);
       await sweepDeletedAccounts(events);
       await sweepPassing();
+      await buses.sweep();
       await sweepHousehold();
       await houses.sweep();
       await clubs.sweep();

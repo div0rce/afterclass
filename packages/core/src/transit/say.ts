@@ -1,7 +1,7 @@
 // @quad/core — transit: the one answer, in words. It is written here once, so the site, the iPhone app, the lock
 // screen and the widget all say the same thing. Minutes are never in the words: whoever shows them counts down.
 import type { Way } from './plan.js';
-import { restingSince, type Outlook, type World } from './world.js';
+import { restingSince, saidNow, type Outlook, type World } from './world.js';
 
 const nameOf = (w: World, line: string): string => w.tracks.get(line)?.line.name ?? '';
 const either = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
@@ -27,7 +27,7 @@ export function sayWhy(o: Outlook, ways: readonly Way[]): string {
   if (saves < 2) return '';
   const bus = other.legs[0]!.bus ? w.buses.get(other.legs[0]!.bus) : undefined;
   const name = nameOf(w, other.legs[0]!.line);
-  if (bus && restingSince(w, bus, o.now) !== null) return `The ${name} is on break. This is ${saves} min sooner.`;
+  if (bus ? restingSince(w, bus, o.now) !== null : saidNow(w, o.now, other.legs[0]!.line).length > 0) return `The ${name} is on break. This is ${saves} min sooner.`;
   const waits = other.legs[0]!.leaves > (best.legs[0]?.leaves ?? o.now) ? `waiting for the ${name}` : other.legs.length > 1 ? 'changing buses' : `the ${name}`;
   return `${saves} min sooner than ${waits}.`;
 }

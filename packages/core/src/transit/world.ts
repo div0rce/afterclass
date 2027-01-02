@@ -3,7 +3,7 @@
 // `outlook` follows every bus forward through its stops once, so each answer after that is a lookup.
 import { dayBefore, everyAt, instant, localOf, runningOn } from './clock.js';
 import { bearing, headingAt, lay, locate, walkSecs, type Track } from './geo.js';
-import { stretch, traffic, usual, type Live, type Paces, type Slot } from './pace.js';
+import { skyPace, stretch, traffic, usual, type Live, type Paces, type Slot, type Stat } from './pace.js';
 import type { LatLon, Network, Sighting, Stop } from './types.js';
 
 export interface Bus {
@@ -29,6 +29,15 @@ export interface Break {
   readonly reportedAt: number;
 }
 
+/** Somebody at a stop said the bus there is on break, and nothing tracks it. It is believed for a while, not until it moves. */
+export interface Said {
+  readonly line: string;
+  readonly stop: string;
+  readonly since: number;
+  /** The last time anybody said so. */
+  readonly again: number;
+}
+
 export interface World {
   readonly net: Network;
   readonly zone: string;
@@ -38,11 +47,15 @@ export interface World {
   readonly near: ReadonlyMap<string, readonly (readonly [string, number])[]>;
   readonly buses: Map<string, Bus>;
   readonly breaks: Map<string, Break>;
+  /** By line and stop. */
+  readonly said: Map<string, Said>;
   readonly live: Map<string, Live>;
-  paces: Paces;
+  paces: Map<string, Stat>;
   /** The source sees every bus, so a line with none on the road is not running. */
   whole: boolean;
   term: string;
+  /** 'rain' or 'snow' while it falls, '' otherwise. */
+  sky: string;
 }
 
 const NEAR_SECS = 240;
@@ -50,7 +63,7 @@ const NEAR_SECS = 240;
 export function makeWorld(net: Network, zone: string): World {
   const stops = new Map(net.stops.map((s) => [s.id, s]));
   const near = new Map(net.stops.map((s) => [s.id, net.stops.filter((o) => o.id !== s.id).map((o) => [o.id, walkSecs(s.at, o.at)] as const).filter(([, w]) => w <= NEAR_SECS)]));
-  return { net, zone, stops, near, tracks: new Map(net.lines.map((l) => [l.id, lay(l, stops)])), buses: new Map(), breaks: new Map(), live: new Map(), paces: new Map(), whole: false, term: 'class' };
+  return { net, zone, stops, near, tracks: new Map(net.lines.map((l) => [l.id, lay(l, stops)])), buses: new Map(), breaks: new Map(), said: new Map(), live: new Map(), paces: new Map(), whole: false, term: 'class', sky: '' };
 }
 
 export const slotAt = (w: Pick<World, 'zone' | 'term'>, ms: number): Slot => {
@@ -123,6 +136,8 @@ export function observe(w: World, s: Sighting): readonly Seen[] | null {
     const resting = restingSince(w, was, s.seen) !== null;
     if (resting) out.push({ kind: 'rested', secs: Math.round((was.seen - was.rest.since) / 1000), at: s.seen });
     w.breaks.delete(s.id);
+    // A bus nobody could see until a rider got on: standing where one was said to be resting, and off it goes.
+    if (was.seen - was.rest.since >= REPORT_STILL_MS) for (const [k, b] of w.said) if (b.line === was.line && walkedFrom(w.stops.get(b.stop)!.at, was.rest.at) <= AT_STOP_M + STILL_M) w.said.delete(k);
     rest = { at: s.at, since: s.seen };
   }
   const broke = out.length > 0;
@@ -156,6 +171,25 @@ export function restingSince(w: Pick<World, 'breaks'>, bus: Bus, now: number): n
   if (w.breaks.has(bus.id) && stood >= REPORT_STILL_MS) return bus.rest.since;
   return stood >= ASSUME_MS ? bus.rest.since : null;
 }
+
+/** How long a break nothing tracks is believed after the last person who saw it, and at the most. */
+export const SAID_MS = 12 * 60_000;
+const SAID_MOST_MS = 40 * 60_000;
+
+/** Somebody at a stop says this line's bus is resting there. False when the line does not go from there. */
+export function sayBreak(w: World, line: string, stop: string, now: number): boolean {
+  const l = w.tracks.get(line)?.line;
+  const i = l ? l.stops.indexOf(stop) : -1;
+  if (!l || i === -1 || (!l.loop && i === l.stops.length - 1)) return false;
+  const key = `${line}|${stop}`;
+  const was = w.said.get(key);
+  w.said.set(key, { line, stop, since: was && now - was.again <= SAID_MS ? was.since : now, again: now });
+  return true;
+}
+
+/** The breaks still believed, for one line or all. */
+export const saidNow = (w: Pick<World, 'said'>, now: number, line?: string): readonly Said[] =>
+  [...w.said.values()].filter((b) => (line === undefined || b.line === line) && now - b.again <= SAID_MS && now - b.since <= SAID_MOST_MS);
 
 /** How long a break lasts when none has been timed yet. */
 const BREAK_SECS = 12 * 60;
@@ -193,7 +227,7 @@ function takes(w: World, line: string, i: number, now: number, when: number): { 
   const { line: l } = w.tracks.get(line)!;
   const what = stretch(l.stops[i]!, l.stops[(i + 1) % l.stops.length]!);
   const u = usual(w.paces, what, slotAt(w, when));
-  const ms = l.secs[i]! * 1000 * u.mean * traffic(w.live.get(what), now, when);
+  const ms = l.secs[i]! * 1000 * u.mean * skyPace(w.paces, w.sky) * traffic(w.live.get(what), now, when);
   return { ms, dev: l.secs[i]! * 1000 * u.dev };
 }
 
@@ -266,6 +300,10 @@ export function outlook(w: World, now: number): Outlook {
     if (bus.sure) rides.push(ahead(w, bus, now));
     running.add(bus.line);
   }
+  for (const b of saidNow(w, now)) {
+    const left = restLeft(w.paces, (now - b.since) / 1000);
+    rides.push({ line: b.line, bus: null, kind: 'about', calls: follow(w, b.line, w.tracks.get(b.line)!.line.stops.indexOf(b.stop), now, now + left.secs * 1000, left.dev * 1000, now, now + HORIZON_MS) });
+  }
   // Printed times fill in for lines nobody can see a bus on.
   const today = localOf(now, w.zone).day;
   const nets = w.net.trips ?? [];
@@ -316,7 +354,8 @@ export function about(o: Outlook, stop: string, ready: number): readonly { reado
     if (w.whole && ready < o.now + HORIZON_MS / 2) continue;
     const every = everyAt(l.service, ready, w.zone);
     if (every === null) continue;
-    const leave = ready + every * 30_000;
+    // With the bus that is due standing still, the wait is for the one after it.
+    const leave = ready + every * (saidNow(w, o.now, l.id).length > 0 ? 60_000 : 30_000);
     out.push({ k: 0, ride: { line: l.id, bus: null, kind: 'about', calls: follow(w, l.id, i, leave, leave, every * 60_000 * 0.29, o.now, leave + HORIZON_MS) } });
   }
   return out;

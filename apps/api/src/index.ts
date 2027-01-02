@@ -81,6 +81,8 @@ async function main(): Promise<void> {
   // minute. One early return each while rooms are not enabled.
   const runParty = app.runParty;
   if (runParty) every(1_000, 'party', runParty);
+  const runBuses = app.runBuses;
+  if (runBuses) every(10_000, 'buses', runBuses);
   const runPartyTidy = app.runPartyTidy;
   if (runPartyTidy) every(60_000, 'party-tidy', runPartyTidy);
   // Common Ground keeps a finished run for a month (docs/GROUND.md §7), on or off.

@@ -73,6 +73,9 @@ export const ERASE_PLAN: Readonly<Record<string, 'delete' | 'keep' | 'special'>>
   'Sitting.userId': 'delete', // their visits; one still open when they delete is stored after, and the timed pass takes it
   'PassingPref.userId': 'delete',
   'PassingCode.userId': 'delete', // nothing another phone heard can name them after this
+  'ClassSchedule.userId': 'delete',
+  'MapSpot.userId': 'delete',
+  'EtaLink.userId': 'delete', // a link that is out says nothing from then on
   'HouseholdInvite.userId': 'delete',
   'HouseholdInvite.byUserId': 'delete',
   'HouseholdHelper.userId': 'delete',
