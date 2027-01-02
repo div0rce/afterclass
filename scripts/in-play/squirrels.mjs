@@ -66,15 +66,73 @@ export async function rejoin(t) {
   const TOO_LONG_MS = duel.AWAY_MS + duel.VERDICT_GRACE_MS + 900;
 
   // Every socket of the game goes through here. `held`: a new one is refused. `mute`: nothing passes either
-  // way and nothing closes, which is all a server or a page sees of a phone in a pocket.
-  const wire = { held: false, mute: false, open: [] };
+  // way and nothing closes, which is all a server or a page sees of a phone in a pocket. `proven`: this
+  // machine's clock when the page last said something the server answered (a socket taken, or a ping whose
+  // answer went back to it), which is what the page counts its ten seconds from (docs/DUELS.md §5).
+  const wire = { held: false, mute: false, open: [], proven: 0 };
+  const said = (message) => {
+    try {
+      return typeof message === 'string' ? JSON.parse(message) : null;
+    } catch {
+      return null;
+    }
+  };
   await page.routeWebSocket(/\/api\/v1\/duels\//, (ws) => {
     if (wire.held) return void ws.close();
     const server = ws.connectToServer();
-    ws.onMessage((message) => void (wire.mute || server.send(message)));
-    server.onMessage((message) => void (wire.mute || ws.send(message)));
+    // A page counts its pings from one again on every socket.
+    const pings = new Map();
+    wire.proven = Math.max(wire.proven, Date.now());
+    ws.onMessage((message) => {
+      if (wire.mute) return;
+      const ping = said(message);
+      if (ping?.t === 'ping') pings.set(ping.c, Date.now());
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      if (wire.mute) return;
+      const pong = said(message);
+      if (pong?.t === 'pong' && pings.has(pong.c)) wire.proven = Math.max(wire.proven, pings.get(pong.c));
+      ws.send(message);
+    });
     wire.open.push({ ws, server });
   });
+  /** What the wire's own record leaves of the ten seconds at `at`. */
+  const due = (at) => Math.max(0, duel.AWAY_MS - (at - wire.proven));
+  /** A ping is seen here a moment after the page stamped it, so the page's count runs behind this record by that moment. */
+  const SENT_MS = 1000;
+  /** A count is worked out a moment before it is on the page, so it can be ahead of the clock it is read with by that. */
+  const DRAWN_MS = 500;
+  /** The least the count may show at `at`: what the wire leaves then, in whole seconds as the page rounds them. */
+  const least = (at) => Math.ceil(Math.max(0, due(at) - SENT_MS) / 1000);
+  /**
+   * The count shown at `at` is what the wire says was left then: not a second more than the seat has, and not
+   * less. How much is left is the machine's business. One that runs the page late notices a quiet connection
+   * late, and the count it then shows is small or nothing, which is the truth; a check that wanted a second
+   * left there failed on a slow runner with the page right.
+   */
+  const fits = (count, at) => count >= least(at) && count <= Math.ceil((due(at) + DRAWN_MS) / 1000);
+  /**
+   * The first count the line shows, and the clock when it did, read in the page itself: asked for before the
+   * connection is taken away, so no second passes between the count being drawn and being read.
+   */
+  const firstCount = (within) =>
+    page.evaluate(
+      (ms) =>
+        new Promise((resolve) => {
+          const doc = globalThis.document;
+          const look = () => {
+            const shown = doc.querySelector('.sq-away[data-away]');
+            if (shown) resolve({ count: Number(shown.getAttribute('data-away')), at: Date.now() });
+            return shown !== null;
+          };
+          if (look()) return;
+          const watch = new globalThis.MutationObserver(() => look() && watch.disconnect());
+          watch.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-away'] });
+          globalThis.setTimeout(() => (watch.disconnect(), resolve(null)), ms);
+        }),
+      within,
+    );
   const cut = async () => {
     wire.held = true;
     for (const { ws, server } of wire.open.splice(0)) await Promise.allSettled([ws.close(), server.close()]);
@@ -98,15 +156,21 @@ export async function rejoin(t) {
   await versus();
   // The seconds below are only the player's when nothing else is taking the machine's time.
   say('no other page is still drawing while the seconds are counted', t.drawing() === 1, `${t.drawing()} open`);
+  const shown = firstCount(3000);
+  const cutAt = Date.now();
   await cut();
   const up = await line.waitFor({ timeout: 3000 }).then(() => true, () => false);
-  const first = await left();
+  const first = await shown;
   const words = up ? (await t.text(line)).replace(/\s+/g, ' ') : '';
   say('with the connection gone the match stays up and says it is getting it back', up && /^Getting the connection back…\d{1,2}$/.test(words), words);
-  say('with the seconds its seat is still held, and no more than it has', first >= SECONDS - 3 && first <= SECONDS, String(first));
+  say('the connection was answering until then', cutAt - wire.proven < duel.SILENT_MS, `its last answered ping passed ${cutAt - wire.proven} ms before`);
+  say('with the seconds its seat is still held, and no more than it has', first !== null && fits(first.count, first.at) && first.count <= SECONDS, first ? `${first.count}, with ${due(first.at)} ms left by the wire` : 'no count');
+  // A lower number is on the page by then, or a moment later on a page that is behind, and it is still not
+  // under what the wire leaves.
   await t.sleep(1700);
-  const later = await left();
-  say('which count down', later < first && later >= first - 3, `${first} then ${later}`);
+  const later = await t.until(left, (now) => first !== null && now < first.count, 2500);
+  const laterAt = Date.now();
+  say('which count down', first !== null && later < first.count && later >= least(laterAt), `${first?.count} then ${later}, with ${due(laterAt)} ms left by the wire`);
   say('the round is still in play while it waits', await t.marked(page));
   wire.held = false;
   const back = await line.waitFor({ state: 'detached', timeout: 6000 }).then(() => true, () => false);
@@ -118,13 +182,14 @@ export async function rejoin(t) {
 
   // ---- The connection goes quiet without closing: a phone put away ----------------------------------------
   await versus();
+  const quiet = firstCount(duel.AWAY_MS - 500);
   wire.mute = true;
   const quietAt = Date.now();
-  const noticed = await line.waitFor({ timeout: duel.AWAY_MS - 500 }).then(() => true, () => false);
-  const took = Date.now() - quietAt;
-  const seen = await left();
-  say('a connection that stops answering without closing is noticed inside the ten seconds', noticed, `${took} ms`);
-  say('and the count shows what is left of them, not a fresh ten', seen >= 1 && seen <= SECONDS - 4, String(seen));
+  const seen = await quiet;
+  say('a connection that stops answering without closing is noticed inside the ten seconds', seen !== null, seen ? `${seen.at - quietAt} ms` : 'never');
+  // Counted from the last ping that was answered and not from the moment the quiet was noticed: five
+  // seconds of silence had passed by then, so a count near ten would be a promise the seat cannot keep.
+  say('and the count shows what is left of them, not a fresh ten', seen !== null && fits(seen.count, seen.at) && seen.count <= SECONDS - 4, seen ? `${seen.count}, with ${due(seen.at)} ms left by the wire` : 'no count');
   wire.mute = false;
   const found = await line.waitFor({ state: 'detached', timeout: 6000 }).then(() => true, () => false);
   say('the page gets a new connection by itself and the player is in the match again', found && (await inTheMatch()));
