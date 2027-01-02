@@ -1900,9 +1900,6 @@ try {
   check('a hall is picked, and it is kept', housed.own?.hall === 'tinsley' && housed.hall?.name === 'Tinsley Hall', JSON.stringify(housed.own?.hall));
   await until(async () => (await page.locator('.hs-ground[data-drawn]').count()) === 1 && (await block()), (sum) => sum !== false && sum !== madeUp);
   check('and the building round the room is drawn as that hall', (await block()) !== madeUp);
-  // The hall has a block, and its street has the two doors of the street (§13).
-  const street = (place) => page.locator(`a.rp-street[data-place="${place}"]`).getAttribute('href');
-  check('the bus stop on the street leads to the arcade, and the campus board to what is on', (await street('stop')) === '/arcade' && (await street('post')) === '/whats-on');
   await go(page, `${WEB}/room`);
   await page.locator('.hs-ground[data-drawn]').waitFor({ state: 'attached' });
   check('it is not asked for again', (await page.getByRole('button', { name: 'Where do you live?' }).count()) === 0);
@@ -1915,6 +1912,9 @@ try {
   check('the words under the keys have an ink edge, so they read over a sunlit block', (await dock(page, 'Paint').evaluate((el) => getComputedStyle(el).textShadow)) !== 'none');
   check('and the count on a key has none, which would blot it out', (await page.locator('.rm-count').count()) === 0 || (await page.locator('.rm-count').first().evaluate((el) => getComputedStyle(el).textShadow)) === 'none');
   await shots(page, 'room-hall-whole');
+  // Out here its street has two doors of its own (§13).
+  const street = (place) => page.locator(`a.rp-street[data-place="${place}"]`).getAttribute('href');
+  check('the bus stop on the street leads to the arcade, and the campus board to what is on', (await street('stop')) === '/arcade' && (await street('post')) === '/whats-on');
   await whole.click();
   check('and goes back in on a second tap', Math.abs((await until(wide, (w) => Math.abs(w - near) < 2)) - near) < 2);
   // The sky goes on over an open room, and the building is drawn once: an answer with the same hall in it redraws nothing.
@@ -1993,10 +1993,10 @@ try {
   await until(async () => (await room()).own?.entry, (entry) => entry === 'nobody');
   await until(async () => slowed, (n) => n > 0);
   await sleep(200);
-  check('a room asked for too often stays on screen, its open strip too', (await page.locator('.rm-view').count()) === 1 && (await page.getByRole('button', { name: 'Friends' }).count()) === 1);
+  check('a room asked for too often stays on screen, its open strip too', (await page.locator('.rm-view').count()) === 1 && (await page.getByRole('button', { name: 'Friends', exact: true }).count()) === 1);
   check('a door shut to everyone keeps the room out of it', (await room()).own?.weekly === false && (await until(() => page.getByText('If yours is room of the week').count(), (n) => n === 0)) === 0);
   await page.unroute('**/api/v1/room', slowDown);
-  await page.getByRole('button', { name: 'Friends' }).click();
+  await page.getByRole('button', { name: 'Friends', exact: true }).click();
   check('and opened again it is back in', (await until(async () => (await room()).own?.weekly, (on) => on === true)) === true);
   await page.getByRole('button', { name: 'Close' }).click();
   await dock(page, 'Grow').click();
