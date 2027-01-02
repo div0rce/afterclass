@@ -15,3 +15,12 @@
 # The Blackout halls are drawn by the same code as the block, so their grounds changed with it
 /blackout
 /blackout/*
+# What's on, the hunt and drops each have a picture of their own: all three wore the flag of Events (found by eye on the corkboard)
+/whats-on
+/hunt
+/hunt/*
+/drops
+/drops/*
+/d/*
+# Badges wear a shield: the star is the week's and Wrapped's
+/achievements

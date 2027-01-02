@@ -20,6 +20,8 @@ export const SQUARE = 256;
 const LAP = 4;
 /** How long drawing may hold the page at a time. */
 const SLICE_MS = 7;
+/** The rest between two goes at what does not show yet. */
+const IDLE_MS = 16;
 
 /** What the screen shows, in art cells from the room's back corner. */
 export interface Seen {
@@ -67,10 +69,12 @@ function draws(d: Drawing, square: readonly [number, number]): Generator<void, v
 interface GroundProps {
   readonly scene: Scene;
   readonly seen: Seen;
+  /** What a step back would show. It is drawn once what shows is, so the whole hall is there when it is asked for. */
+  readonly next: Seen | null;
 }
 
 /** The hall and its block. A new scene is drawn on a sheet of its own and takes the old one's place when what is seen of it is done. */
-const Ground = memo(function Ground({ scene, seen }: GroundProps): ReactElement {
+const Ground = memo(function Ground({ scene, seen, next: later }: GroundProps): ReactElement {
   const box = useRef<HTMLDivElement | null>(null);
   const now = useRef<{ scene: Scene; drawing: Drawing } | null>(null);
 
@@ -81,6 +85,7 @@ const Ground = memo(function Ground({ scene, seen }: GroundProps): ReactElement 
     let work: Generator<void, void, void> | null = null;
     let key = '';
     const wanted = squaresFor(seen);
+    const after = later ? squaresFor(later) : [];
     const step = (): void => {
       if (now.current?.scene !== scene) {
         const layer = document.createElement('div');
@@ -92,11 +97,16 @@ const Ground = memo(function Ground({ scene, seen }: GroundProps): ReactElement 
       const until = performance.now() + SLICE_MS;
       while (performance.now() < until) {
         if (!work) {
-          const next = wanted.find(([x, y]) => !d.done.has(`${x}:${y}`));
-          if (!next) {
+          const waits = ([x, y]: readonly [number, number]): boolean => !d.done.has(`${x}:${y}`);
+          const showing = wanted.find(waits);
+          if (!showing && el.dataset['drawn'] === undefined) {
             // All that shows is drawn: the sheet before this one can go.
             for (const old of [...el.children]) if (old !== d.layer) old.remove();
             el.dataset['drawn'] = '';
+          }
+          const next = showing ?? after.find(waits);
+          if (!next) {
+            if (after.length > 0) el.dataset['ahead'] = '';
             return;
           }
           key = `${next[0]}:${next[1]}`;
@@ -107,14 +117,18 @@ const Ground = memo(function Ground({ scene, seen }: GroundProps): ReactElement 
           work = null;
         }
       }
-      timer = window.setTimeout(step, 0);
+      // What nobody sees yet can wait its turn: most of the time is left to the page.
+      timer = window.setTimeout(step, el.dataset['drawn'] === undefined ? 0 : IDLE_MS);
     };
-    if (now.current?.scene !== scene || wanted.some(([x, y]) => !now.current?.drawing.done.has(`${x}:${y}`))) {
-      delete el.dataset['drawn'];
+    const lacks = ([x, y]: readonly [number, number]): boolean => now.current?.scene !== scene || !now.current.drawing.done.has(`${x}:${y}`);
+    const short = wanted.some(lacks);
+    if (short) delete el.dataset['drawn'];
+    if (short || after.some(lacks)) {
+      delete el.dataset['ahead'];
       timer = window.setTimeout(step, 0);
     }
     return () => window.clearTimeout(timer);
-  }, [scene, seen]);
+  }, [scene, seen, later]);
 
   return <div className="hs-ground" ref={box} />;
 });
@@ -278,12 +292,24 @@ export interface WorldProps {
   readonly homes: ReadonlySet<number>;
   readonly sky: rules.Sky;
   readonly seen: Seen | null;
+  /** What a step back to the whole building would show. */
+  readonly next?: Seen | null;
   /** The campus board stands by the bus stop. */
   readonly board?: boolean;
 }
 
+/** What is seen, out to whole squares: the same answer for as long as it is the same squares. */
+function useSquared(seen: Seen | null): Seen | null {
+  const reach = seen ? [Math.floor((seen.x0 - 40) / SQUARE), Math.floor((seen.y0 - 40) / SQUARE), Math.ceil((seen.x1 + 40) / SQUARE), Math.ceil((seen.y1 + 40) / SQUARE)].join() : '';
+  return useMemo<Seen | null>(() => {
+    if (!reach) return null;
+    const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = reach.split(',').map((n) => Number(n) * SQUARE);
+    return { x0, y0, x1, y1 };
+  }, [reach]);
+}
+
 /** Everything behind and under the room. It goes at the room's back corner, before anything in the building. */
-export function World({ look, depth, under, homes, sky, seen, board = false }: WorldProps): ReactElement {
+export function World({ look, depth, under, homes, sky, seen, next = null, board = false }: WorldProps): ReactElement {
   const lived = [...homes].sort((a, b) => a - b).join();
   const { season, light, weather = 'clear', white = false } = sky;
   // Every answer from the server carries the hall again. The same hall is the same drawing: it is told by what it says.
@@ -293,12 +319,8 @@ export function World({ look, depth, under, homes, sky, seen, board = false }: W
     [plan, depth, under, lived, season, light, weather, white],
   );
   // The squares change when the view crosses into new ones, not with every finger movement.
-  const reach = seen ? [Math.floor((seen.x0 - 40) / SQUARE), Math.floor((seen.y0 - 40) / SQUARE), Math.ceil((seen.x1 + 40) / SQUARE), Math.ceil((seen.y1 + 40) / SQUARE)].join() : '';
-  const area = useMemo<Seen | null>(() => {
-    if (!reach) return null;
-    const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = reach.split(',').map((n) => Number(n) * SQUARE);
-    return { x0, y0, x1, y1 };
-  }, [reach]);
+  const area = useSquared(seen);
+  const later = useSquared(next);
   const far = skyOver(seen);
   return (
     <div className="hs-world" aria-hidden="true">
@@ -306,7 +328,7 @@ export function World({ look, depth, under, homes, sky, seen, board = false }: W
         <SkyBack sky={sky} span={far.span} />
       </div>
       <div className="hs-base" style={{ top: -HORIZON, background: groundColor({ season, light, weather, white }) }} />
-      {area ? <Ground scene={scene} seen={area} /> : null}
+      {area ? <Ground scene={scene} seen={area} next={later} /> : null}
       <Life lot={scene.look.lot} depth={depth} under={under} light={light} weather={weather} board={board} />
     </div>
   );

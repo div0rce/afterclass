@@ -18,7 +18,7 @@ import { Flyers, PlaceCount, Street, placeKey, type PlacesProps } from './room-p
 import { Above, Outside, STORY, storeysBelow } from './room-outside';
 import { PLAIN_HALL } from './world/plain';
 import { boundsOf } from './world/draw';
-import { Falling, HORIZON } from './world/world';
+import { Falling, HORIZON, type Seen } from './world/world';
 
 /** A tile on screen: a diamond 32 art cells wide and 16 high. */
 const HALF_W = 16;
@@ -1092,7 +1092,9 @@ export function Scene({ view, picked = null, target = null, aside, onMove, onNud
   const see = under || looksUnder(room, picked, target);
   const depth = world.depth;
   const { camera, screen } = board;
-  const seen = camera && screen.w > 0 ? { x0: -camera.x / camera.k - world.ox, y0: -camera.y / camera.k - world.oy, x1: (screen.w - camera.x) / camera.k - world.ox, y1: (screen.h - camera.y) / camera.k - world.oy } : null;
+  const shows = ({ x, y, k }: Camera): Seen => ({ x0: -x / k - world.ox, y0: -y / k - world.oy, x1: (screen.w - x) / k - world.ox, y1: (screen.h - y) / k - world.oy });
+  const seen = camera && screen.w > 0 ? shows(camera) : null;
+  const next = seen ? shows(wholeCamera(screen, whole)) : null;
 
   return (
     <div className="rm-view" ref={frame} {...board.handlers} data-light={view.sky.light} data-floor={building ? floor : undefined} data-layout="free">
@@ -1105,7 +1107,7 @@ export function Scene({ view, picked = null, target = null, aside, onMove, onNud
         }}
       >
         <div className="rm-origin" style={{ left: world.ox, top: world.oy }}>
-          <Outside depth={depth} sky={view.sky} floor={floor} neighbors={neighbors} hall={view.hall} seen={seen} board={places?.on.whatsOn === true} />
+          <Outside depth={depth} sky={view.sky} floor={floor} neighbors={neighbors} hall={view.hall} seen={seen} next={next} board={places?.on.whatsOn === true} />
           <RoomArt room={room} picked={picked} target={target} grip={slide.grip} see={see} onLoft={() => setUnder((was) => !was)} {...taps} />
           {places && board.away ? <Street lot={look.lot} depth={depth * rules.TILE} under={count} on={places.on} scale={camera?.k ?? 1} /> : null}
           {building ? (

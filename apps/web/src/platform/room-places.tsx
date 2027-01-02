@@ -114,7 +114,7 @@ const countOf = (door: RoomDoor, waiting: Waiting): number => (door.id === 'frie
 /** What is behind a thing in the room. `children` is what else it holds: its pins, or the key that moves it. */
 export function PlaceStrip({ place, on, waiting, onClose, children }: { readonly place: PlaceId; readonly on: Switches; readonly waiting: Waiting; readonly onClose: () => void; readonly children?: ReactNode }): ReactElement {
   return (
-    <Strip name={PLACES[place]} onClose={onClose}>
+    <Strip name={PLACES[place]} onClose={onClose} wraps>
       {doorsAt(place, on).map((door) => (
         <li key={door.id}>
           <Key door={door} n={countOf(door, waiting)} />

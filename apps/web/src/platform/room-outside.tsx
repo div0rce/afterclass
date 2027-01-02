@@ -96,12 +96,14 @@ export interface OutsideProps {
   readonly hall?: hall.Hall | undefined;
   /** What the screen shows, once it is known: only that much is drawn. */
   readonly seen?: Seen | null;
+  /** What a step back would show, drawn ahead of it. */
+  readonly next?: Seen | null;
   /** The campus board stands by the bus stop (§13). */
   readonly board?: boolean;
 }
 
 /** The building from the room in view down, and the campus round it. Drawn at the room's back corner, under everything in the room. */
-export function Outside({ depth, sky, floor = 0, neighbors = [], hall: lived, seen = null, board = false }: OutsideProps): ReactElement {
+export function Outside({ depth, sky, floor = 0, neighbors = [], hall: lived, seen = null, next = null, board = false }: OutsideProps): ReactElement {
   const look = lived?.look ?? PLAIN_HALL;
   const long = rules.COLS * T;
   const short = depth * T;
@@ -113,7 +115,7 @@ export function Outside({ depth, sky, floor = 0, neighbors = [], hall: lived, se
   const [dx, dy] = at(rules.COLS, 0, 0);
   return (
     <div className="rm-out" data-hall={lived?.id ?? ''} data-storeys={count + floor + 1}>
-      <World look={look} depth={short} under={count} homes={new Set(homes.keys())} sky={sky} seen={seen} board={board} />
+      <World look={look} depth={short} under={count} homes={new Set(homes.keys())} sky={sky} seen={seen} next={next} board={board} />
       <div className="rm-out-face" style={{ ...sheet(0, 0, long, tall), transform: lean(1, 0.5, 0, 1, lx, ly) }}>
         {doors(long, true)}
       </div>

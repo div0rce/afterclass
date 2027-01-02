@@ -1846,6 +1846,13 @@ try {
       await row.waitFor();
       const has = await linksOf(row);
       check(`the ${place} opens a row of its doors`, hrefs.every((h) => has.includes(h)) && (await thing(place).getAttribute('aria-expanded')) === 'true', has.join(' '));
+      await page.setViewportSize(SIZES.phone);
+      const cut = await row.evaluate((el) => {
+        const out = el.querySelector('[aria-label="Close"]').getBoundingClientRect();
+        const tray = el.querySelector('.rm-tray').getBoundingClientRect();
+        return [...el.querySelectorAll('.rp-key')].map((key) => [key, key.getBoundingClientRect()]).filter(([key, box]) => box.right > out.left || box.left < tray.left || box.bottom > tray.bottom + 1 || key.scrollWidth > key.clientWidth + 1).map(([key]) => key.textContent);
+      });
+      check(`every key of the ${place} is whole on a phone`, cut.length === 0, cut.join(', '));
       await shots(page, `room-${place}`);
       await page.getByRole('button', { name: 'Close' }).click();
     }
@@ -1906,11 +1913,16 @@ try {
   const whole = page.getByRole('button', { name: 'See the whole building' });
   const wide = () => page.locator('.rm-floor').first().evaluate((el) => el.getBoundingClientRect().width);
   const near = await wide();
+  // The rest of the block is drawn while nobody looks, so a step back is never on to squares still to be filled in.
+  const ground = page.locator('.hs-ground');
+  await page.locator('.hs-ground[data-drawn][data-ahead]').waitFor({ state: 'attached', timeout: 30000 });
+  const squares = await ground.locator('canvas').count();
   await whole.click();
   const far = await until(wide, (w) => w < near / 2);
   check('the house key steps back until the whole hall is on the screen', far < near / 2 && (await whole.getAttribute('aria-pressed')) === 'true', `${near} to ${far}`);
   check('the words under the keys have an ink edge, so they read over a sunlit block', (await dock(page, 'Paint').evaluate((el) => getComputedStyle(el).textShadow)) !== 'none');
   check('and the count on a key has none, which would blot it out', (await page.locator('.rm-count').count()) === 0 || (await page.locator('.rm-count').first().evaluate((el) => getComputedStyle(el).textShadow)) === 'none');
+  check('and the whole block is there at once', (await page.locator('.hs-ground[data-drawn]').count()) === 1 && (await ground.locator('canvas').count()) === squares, `${squares} squares`);
   await shots(page, 'room-hall-whole');
   // Out here its street has two doors of its own (§13).
   const street = (place) => page.locator(`a.rp-street[data-place="${place}"]`).getAttribute('href');

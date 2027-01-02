@@ -167,7 +167,7 @@ struct RoomKeys: View {
         case .here:
             Here(doors: Door.list(play.on), waiting: play.waits, open: open, close: play.reset)
         case .place(let place):
-            Strip(name: Door.names[place] ?? "", close: play.reset) {
+            Strip(name: Door.names[place] ?? "", close: play.reset, wraps: true) {
                 ForEach(Door.at(place, play.on)) { door in DoorKey(door: door, waits: play.waits.behind(door), open: open) }
                 // What else the thing holds: its pins, or the key that moves it.
                 if place == .board { pins }
@@ -597,7 +597,7 @@ extension RoomKeys {
         let press: () -> Void
 
         var body: some View {
-            Button { Native.feel("tap"); press() } label: { Text(label).font(Look.text(.footnote)).lineLimit(1).fixedSize() }
+            Button { Native.feel("tap"); press() } label: { Text(label).font(Look.text(.footnote)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true) }
                 .buttonStyle(Sunk(icon: icon, face: face, ink: ink, waits: waits))
                 .accessibilityLabel(waits > 0 ? "\(label), \(waits) waiting" : label)
         }
@@ -623,8 +623,8 @@ extension RoomKeys {
                     .animation(.easeOut(duration: 0.08), value: down)
                 configuration.label
             }
-            .padding(.horizontal, 4)
-            .frame(minWidth: 72, minHeight: 76)
+            .frame(width: 68)
+            .frame(minHeight: 76, alignment: .top)
             .contentShape(Rectangle())
         }
     }
@@ -697,13 +697,15 @@ extension RoomKeys {
         let content: Content?
         /// The one thing in its row, as wide as the row.
         let wide: Wide?
+        /// More than fits goes on a second row: nothing in it is out of sight.
+        var wraps = false
 
         var body: some View {
             let cut = RoundedRectangle(cornerRadius: 20)
             VStack(spacing: 0) {
                 over
                 HStack(spacing: 8) {
-                    if let content { slid(content) } else if let wide { wide.frame(maxWidth: .infinity, minHeight: 72).padding(.leading, 12) }
+                    if let content { if wraps { wrapped(content) } else { slid(content) } } else if let wide { wide.frame(maxWidth: .infinity, minHeight: 72).padding(.leading, 12) }
                     Button { Native.feel("tap"); close() } label: { Pixels("cross", size: 18).frame(width: 44, height: 44) }
                         .buttonStyle(Press(cut: Circle(), face: Look.deck2, shade: .black))
                         .accessibilityLabel("Close")
@@ -716,6 +718,15 @@ extension RoomKeys {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(name)
             .accessibilityAction(.escape) { close() }
+        }
+
+        private func wrapped(_ content: Content) -> some View {
+            let rows = LazyVGrid(columns: [GridItem(.adaptive(minimum: 68, maximum: 76), spacing: 0, alignment: .top)], alignment: .leading, spacing: 4) { content }.padding(.leading, 8)
+            return ViewThatFits(in: .vertical) {
+                rows
+                ScrollView { rows }
+            }
+            .frame(maxHeight: 184)
         }
 
         private func slid(_ content: Content) -> some View {
@@ -892,8 +903,9 @@ extension RoomKeys.Strip where Wide == EmptyView {
 }
 
 extension RoomKeys.Strip where Wide == EmptyView, Over == EmptyView {
-    init(name: String, close: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+    init(name: String, close: @escaping () -> Void, wraps: Bool = false, @ViewBuilder content: () -> Content) {
         self.init(name: name, close: close, over: { EmptyView() }, content: content)
+        self.wraps = wraps
     }
 }
 

@@ -8,6 +8,7 @@ import { ROOM_DOORS, LAPTOP_ON, PLACES, doorsAt, doorsOpen, type PlaceId } from 
 import { DoorList, Flyers, PlaceStrip, SLOTS, saysOf, type PlacesProps } from './room-places';
 import { handFull } from './room';
 import { Scene } from './room-scene';
+import { ROOMS } from './rooms';
 import { homeWindow } from './world/draw';
 import { PLAIN_HALL } from './world/plain';
 
@@ -91,6 +92,16 @@ describe('the doors', () => {
     expect([...hrefs].sort()).toEqual([...new Set(ROOM_DOORS.map((d) => d.href))].sort());
   });
 
+  it('each wear a picture no other door of the same thing wears', () => {
+    for (const place of Object.keys(PLACES) as PlaceId[]) {
+      const icons = doorsAt(place, { whatsOn: true, home: true }).map((d) => ROOMS[d.room].icon);
+      expect(new Set(icons).size, place).toBe(icons.length);
+    }
+  });
+  it('go on a second row when they do not fit, never in under the closing key', () => {
+    expect(renderToStaticMarkup(<PlaceStrip place="laptop" on={{}} waiting={{ mail: 0, requests: 0 }} onClose={nothing} />)).toContain('data-wraps=""');
+    expect(readFileSync(new URL('./room-places.css', import.meta.url), 'utf8')).toMatch(/\.rm-strip\[data-wraps\] > \.rm-tray \{[^}]*flex-wrap: wrap/);
+  });
   it('come back to the room without the bus', () => {
     expect(rides('shop', 'room')).toBe(false);
     expect(rides('feed', 'room')).toBe(true);
