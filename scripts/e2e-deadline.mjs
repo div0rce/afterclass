@@ -223,7 +223,7 @@ export async function walkDeadline(t) {
     }
     await page.setViewportSize(size);
     await sleep(150);
-    await shots(page, `deadline-${name}`);
+    await shots(page, `deadline-${name.replaceAll(/\W+/g, '-')}`);
   };
   const cover = (page) => page.getByRole('link', { name: 'Play DRUNK DEADLINE' });
 
@@ -269,6 +269,12 @@ export async function walkDeadline(t) {
     await ben.page.locator('.fp').waitFor();
     check('the first Play is a practice round that says so, and says one thing to do', /^Practice ?Hold the corner down/.test(await text(ben.page.locator('.fp-card'))) && (await ben.page.locator('.dl-cue').isHidden()) && (await ben.page.locator('button[data-quit]').isHidden()), await text(ben.page.locator('.fp-card')));
     await look(ben.page, 'first');
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+      await ben.page.setViewportSize(viewport);
+      await sleep(300);
+      const [card, tail] = await Promise.all(['.fp-card', '.fp-tail'].map((q) => ben.page.locator(q).boundingBox()));
+      check(`the coach's card hangs on its tail @${viewport.width}`, tail.x >= card.x && tail.x + tail.width <= card.x + card.width && card.x >= 0 && card.x + card.width <= viewport.width, JSON.stringify([card, tail]));
+    }
     await sleep(8000);
     check('it waits as long as the player needs', (await taughtOf(ben.page)) === 'corner');
     const lines = await beTaught(ben.page, { seen: async (line) => shots(ben.page, `deadline-first-${line}`) });
@@ -337,6 +343,12 @@ export async function walkDeadline(t) {
     check('and the page says where it stands today', /^\d+(st|nd|rd|th) of \d+ today(\. (\d[\d,]* behind|Level with) @\w+)?$/.test(await text(page.locator('.dl-place'))), await text(page.locator('.dl-place')));
     check('and what is wrong tomorrow', /^Tomorrow: ./.test(await text(page.locator('.dl-next'))), await text(page.locator('.dl-next')));
     await look(page, 'sent');
+    // The longest line this can come to, on the smallest phone: it takes two rows, and had none to take (2027-01-02).
+    const stands = await text(page.locator('.dl-place'));
+    const say = (line) => page.locator('.dl-place').evaluate((el, words) => void (el.textContent = words), line);
+    await say('112th of 1,204 today. 1,148 behind @averylonghandle12');
+    await look(page, 'sent, far behind');
+    await say(stands);
 
     // ---- Again, by keyboard ----
     await only(page, sql, 'dark');
