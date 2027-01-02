@@ -277,7 +277,9 @@ export async function walkExam(t) {
     for (let i = 0; i < 60; i += 1) await page.clock.fastForward(FRAME_MS);
     check('Quit asks first, and the exam stands still under the question', (await text(page.locator('dialog[data-quit-ask] p'))) === 'Practice. It counts nowhere.' && (await clock()) === before, `${before} ${await clock()}`);
     await page.locator('dialog[data-quit-ask] [data-quit-no]').click();
-    check('and Keep playing goes on with it', (await page.locator('.ex-paper').isVisible()) && (await page.locator('dialog[data-quit-ask]').count()) === 0);
+    const shut = await page.locator('dialog[data-quit-ask]').waitFor({ state: 'detached', timeout: 10000 }).then(() => true, () => false);
+    for (let i = 0; i < 60; i += 1) await page.clock.fastForward(FRAME_MS);
+    check('and Keep playing goes on with it', shut && (await clock()) !== before, `${shut} ${before} ${await clock()}`);
     await page.locator('.ex-quit').click();
     await page.locator('dialog[data-quit-ask] [data-quit-yes]').click();
     check('leaving on purpose is the lobby again', await play(page).waitFor().then(() => true, () => false));
