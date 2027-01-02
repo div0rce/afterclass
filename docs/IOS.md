@@ -53,17 +53,17 @@ The app is portrait, iPhone only, dark, iOS 17 or later. The session is the site
 | Drawn in Swift | File |
 | --- | --- |
 | `/notifications` | `Inbox.swift` |
-| `/shop` | `Shop.swift`, and the tray a thing comes up on in `ShopTray.swift`; what stands on which shelf is `Rules/Store.swift`, the steps of buying `Rules/Till.swift`, and the aisles (`Rules/Aisles.swift`) are written from the site's. "Try it in your room" opens `/room?try=<item>`. The page's streak how-to (the "?" on the freeze) is not in the app yet |
+| `/shop` | `Shop.swift`, and the tray a thing comes up on in `ShopTray.swift`; what stands on which shelf is `Rules/Store.swift`, the steps of buying `Rules/Till.swift`, and the aisles (`Rules/Aisles.swift`) and the row of counters (`Rules/Counters.swift`, drawn by `ShopRow.swift`) are written from the site's. A link to an aisle or a thing (`/shop#frames`) opens there. "Try it in your room" opens `/room?try=<item>`. The page's streak how-to (the "?" on the freeze) is not in the app yet |
 | `/locker` | `Locker.swift` |
 | `/room` (the tab's front), `/room/<name>` | `RoomScreen.swift` (§1g) |
 | `/daily` | `Daily.swift`, the crowd in `DailyArt.swift`, and what the phone works out for itself in `Rules/DailyRules.swift`. A game in play is the whole screen, with no tab bar and no back key, and a cross at the top left that asks first: "The prompt on the clock gets no answer." while one is up and "The rest wait for you until midnight." between two, the site's own lines ([DAILY.md](DAILY.md), the page). A visitor gets the way in; a guest game stays on the site. The first time, it opens on its three cards (`DailyIntro.swift`, §1m). If sending an answer fails and the same prompt comes back, the player keeps the answer and the original deadline. The clock sends once at zero. After that the player can press "Again" to retry. |
 | `/friends` | `Friends.swift`; a player on a row, the keys of a friendship and the word on what happened are in `People.swift` |
 | `/scores` | `Scores.swift`; `board`, `scope` and `period` in the address pick the view, as on the site |
 | `/achievements`, `/invite` | `Achievements.swift`, `Invite.swift`, both on `ForPlayer.swift`: one answer from the server to a signed-in player, with the way in, the wait and the refusal done once. A screen that only reads starts from it |
-| `/u/<name>` | `Profile.swift`, with the report sheet. A page with a name at the end of its address goes in `Drawn.named` instead of `Drawn.paths` |
+| `/u/<name>` | `Profile.swift`, with the report sheet. The card itself, its room on top and the tray it is edited in are `ProfileCard.swift`, the same for `/you`. A page with a name at the end of its address goes in `Drawn.named` instead of `Drawn.paths` |
 | `/guilds`, `/guilds/<name>` | `Crews.swift`, with the sheet a crew is started and changed in, and `CrewPage.swift`. The emblem parts are `Rules/CrewLooks.swift`, written from core; the rules and the log's words are `Rules/CrewRules.swift` |
 | `/settings` | `Settings.swift`, with its phone part in `Texts.swift`. The words agreed to before a text are `Rules/TextWords.swift`, written from core |
-| `/you` | `You.swift`; its doors and the streak's fire are written from the site's (`Doors.swift`, `Fire.swift`), and what the streak card works out is `Streak.swift`. A shop's deal ([SPONSORS.md](SPONSORS.md) §9.1) is `Deals.swift`, its words and waits `Deal.swift`, and the shop itself `ShopFront.swift` from `ShopScene.json` |
+| `/you` | `You.swift`: the player's own card, then the streak. The streak's fire is written from the site's (`Fire.swift`), and what the streak card works out is `Streak.swift`. A shop's deal ([SPONSORS.md](SPONSORS.md) §9.1) is `Deals.swift`, its words and waits `Deal.swift`, and the shop itself `ShopFront.swift` from `ShopScene.json` |
 | `/sandwich` | `Sandwich.swift`, the lobby, the keys and the words; the game itself is the site's own code, packed in `Sandwich.json` and run by `Rules/SandwichScript.swift` (§1n) |
 | `/character` | `Maker.swift`, `Selfie.swift` for the photo; their rules in `Rules/MakerRules.swift`, `Rules/SelfieRead.swift` and `Rules/PhotoPixels.swift` (§1c) |
 | `/canvas` on a game's host | `QuadScreen.swift` (§1e) |
@@ -136,6 +136,7 @@ The hall a player lives in, its block and the campus's sky ([ROOM.md](ROOM.md) �
 | `Sky.swift` | The sky the server worked out, where the sun, moon and squares go, and the shape of the moon |
 | `World.json` | The made-up hall, and what the clouds, stars, sun, moon and falling weather are made of, written from `world/plain.ts` and `world/sky.ts` |
 | `Backdrop.swift` | `Backdrop`, behind a room: the sky, the ground and the hall, wherever the room is dragged or pinched to (`BackdropView` for a room that moves its own layers). `Falling`, in front of it: rain, snow, petals or leaves. Neither can be tapped, and less motion holds both still |
+| `Rules/Life.swift`, `BlockLife.swift`, `Life.json` | What moves on the block (ROOM.md §2d): the bus, its stop, the campus board and the people on the walks, drawn from the site's cells and timed like its page |
 | `Halls.swift` | `HallPicker`: every hall by part of campus, and "Rather not say" |
 
 The two drawings are held together by finished pictures: `native-world.test.ts` writes `World.json` and `apps/ios/Checks/world.json` from the site's own code (every hall round a room and as its small picture, and every season, hour and weather), and the checks (§4) draw each one in Swift and compare every cell. After changing a hall, the sky or a color, `npx vitest run src/platform/native-world.test.ts -u` in `apps/web`; after changing how anything is drawn, `World.swift` too. A kind of wall, ground or weather newer than the installed app is drawn as the plainest one.
@@ -151,6 +152,7 @@ The room ([ROOM.md](ROOM.md)) in Swift: the player's own on the Room tab, anybod
 | `Rules/RoomAnswer.swift` | What the server says about a room, and the lines and rows made of it |
 | `Rules/RoomCamera.swift`, `RoomHand.swift` | The view and the fingers: a finger on the piece in hand moves the piece, any other moves the view |
 | `Rules/RoomPlay.swift`, `RoomStay.swift` | What each key does and asks the server, and whose room is up |
+| `Rules/RoomThings.swift`, `Rules/Doors.swift` | What opens from the room (ROOM.md §13): where each thing is, what it says and its count; and the doors themselves, written from the site's `room-doors.ts` by `native-you.test.ts` |
 | `RoomBoard.swift` | The room on the glass: the world (§1e), the floors, the room, what a slid piece shows, and every piece named for VoiceOver |
 | `RoomKeys.swift` | What floats over it: the bar, the rows, the arrow keys, tickets |
 | `RoomScreen.swift` | The whole screen, its shut doors, the wait and the way out |

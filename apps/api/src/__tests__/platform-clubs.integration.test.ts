@@ -275,6 +275,17 @@ describe('the hall race', () => {
     expect((await race(ana)).halls).toMatchObject([{ name: 'Somewhere else', players: 10, total: 36 }]);
   });
 
+  it('counts every house off campus as one place, whichever look was picked', async () => {
+    await live(ana, 'house-brick');
+    await live(ben, 'house');
+    await earn(ana.userId, 20);
+    expect((await count(ana, true)).body.mine).toMatchObject({ counting: true, hall: { id: 'house', name: 'Houses' }, place: null });
+    await count(ben, true);
+    await crowd(8, 'house-tall', 10);
+    expect((await race(ana)).halls).toEqual([{ id: 'house', name: 'Houses', total: 100, players: 10, rank: 1 }]);
+    expect((await race(ben)).mine).toMatchObject({ place: 10, hall: { name: 'Houses' } });
+  });
+
   it('never says who: no name, no id, and a place only to the player it is about', async () => {
     await live(ana, 'tinsley');
     await live(ben, 'tinsley');

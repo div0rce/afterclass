@@ -349,6 +349,7 @@ html:has(.sp) body {
 .sp-more {
   position: sticky;
   bottom: 16px;
+  flex: none;
   align-self: center;
 }
 

@@ -1,10 +1,12 @@
 // apps/web — the way back from every Afterclass screen.
 //
-// Three tabs and You stand at the top: the feed, the arcade, your room, and the page behind your avatar
-// that every other room opens from. Any other screen shows one round key, bottom left, and that key always
-// goes somewhere: to the screen you came from when you came from inside Afterclass, and otherwise to the
-// screen it hangs from here (You for its rooms, the arcade for its games, the list for one of its rows).
+// Three tabs and You stand at the top: the feed, the arcade, your room, and the page behind your avatar.
+// What opens from a thing in your room hangs from the room, and the rest from You. Any other screen shows
+// one round key, bottom left, and that key always goes somewhere: to the screen you came from when you came from inside Afterclass, and otherwise to the
+// screen it hangs from here (the room for its doors, the arcade for its games, the list for one of its rows).
 // A new screen needs no entry: it hangs from You until it is given another place.
+
+import { ROOM_DOORS } from './room-doors';
 
 /** Screens with nothing above them: the tabs and You. */
 const TOP = ['/', '/arcade', '/feed', '/you'];
@@ -46,6 +48,13 @@ const UNDER: readonly (readonly [prefix: string, parent: string])[] = [
   // Pages a visitor reaches from outside (a shop's pitch, a link in a mail): the front door is behind them.
   ['/partners', '/arcade'],
   ['/unsubscribe', '/arcade'],
+  // The other counters of the shop.
+  ['/store', '/shop'],
+  ['/market', '/shop'],
+  ['/workshop', '/shop'],
+  ['/plus', '/shop'],
+  // Everything else with a door in your room, and a drawing of yourself for the locker.
+  ...ROOM_DOORS.filter((d) => d.place !== 'stop' && d.place !== 'post').map((d) => [d.href, '/room'] as const),
 ];
 
 const under = (pathname: string, prefix: string): boolean => (prefix.endsWith('/') ? pathname.startsWith(prefix) : pathname === prefix || pathname.startsWith(`${prefix}/`));

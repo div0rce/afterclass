@@ -6,7 +6,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { platform } from '@quad/core';
 import { describe, expect, it } from 'vitest';
-import { MAIN_DOORS, MORE_DOORS, WIDE_DOOR, type HubDoor } from './hub';
+import { LAPTOP_ON, PLACES, ROOM_DOORS, type RoomDoor } from './room-doors';
+import { LAPTOP } from './room-laptop';
 import { ROOMS, roomOfPath } from './rooms';
 import { dueOf, iceLine, iceOf, stopsOf } from './streak-card';
 import { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W, fireStage } from './streak-fire';
@@ -75,30 +76,50 @@ describe('the You page in the iPhone app (docs/IOS.md §1a)', () => {
   });
 
   it('has the site\'s doors, in its order', async () => {
-    const line = (d: HubDoor): string => `Door(room: "${d.room}", label: "${d.label}", path: "${d.href}")`;
+    const line = (d: RoomDoor): string => `Door(id: "${d.id}", place: .${d.place}, room: "${d.room}", label: "${d.label}", path: "${d.href}"${d.needs ? `, needs: .${d.needs}` : ''})`;
     const swift = [
-      '// Written from the site\'s own doors (hub.ts) by apps/web/src/platform/native-you.test.ts. Do not edit: change',
-      '// them there, then run that test with `-u`.',
+      '// Written from the site\'s own doors (room-doors.ts, docs/ROOM.md §13) by apps/web/src/platform/native-you.test.ts.',
+      '// Do not edit: change them there, then run that test with `-u`.',
       '',
-      'struct Door: Identifiable {',
+      '/// A part of Afterclass that opens from a thing in the dorm.',
+      'struct Door: Identifiable, Equatable {',
+      '    /// A thing in the dorm to press.',
+      `    enum Place: String, CaseIterable { case ${Object.keys(PLACES).join(', ')} }`,
+      '    /// A door only some campuses have: it stands when the server says so.',
+      `    enum Switch { case ${[...new Set(ROOM_DOORS.flatMap((d) => (d.needs ? [d.needs] : [])))].join(', ')} }`,
+      '',
+      '    let id: String',
+      '    let place: Place',
       '    let room: String',
       '    let label: String',
       '    let path: String',
-      '    var id: String { path }',
+      '    var needs: Switch?',
       '',
-      '    static let main: [Door] = [',
-      ...MAIN_DOORS.map((d) => `        ${line(d)},`),
+      '    /// What a thing is called when it is read out.',
+      `    static let names: [Place: String] = [${Object.entries(PLACES).map(([id, name]) => `.${id}: "${name}"`).join(', ')}]`,
+      '    /// The piece the laptop comes on.',
+      `    static let laptop = "${LAPTOP_ON}"`,
+      '    /// The laptop by itself, for the floor of a room whose desk is put away (room-laptop.ts).',
+      `    static let screen: (palette: [UInt32], rows: [String]) = ([${LAPTOP.palette.map((c) => `0x${c.slice(1).toUpperCase()}`).join(', ')}], [`,
+      ...LAPTOP.rows.map((row) => `        "${row}",`),
+      '    ])',
+      '',
+      '    static let all: [Door] = [',
+      ...ROOM_DOORS.map((d) => `        ${line(d)},`),
       '    ]',
       '',
-      '    static let more: [Door] = [',
-      ...MORE_DOORS.map((d) => `        ${line(d)},`),
-      '    ]',
+      '    /// The doors of one place that stand, in order.',
+      '    static func at(_ place: Place, _ on: Set<Switch>) -> [Door] { all.filter { $0.place == place && ($0.needs.map(on.contains) ?? true) } }',
       '',
-      `    static let wide = ${line(WIDE_DOOR)}`,
+      '    /// Every door that stands, each address once.',
+      '    static func list(_ on: Set<Switch>) -> [Door] {',
+      '        var seen = Set<String>()',
+      '        return all.filter { ($0.needs.map(on.contains) ?? true) && seen.insert($0.path).inserted }',
+      '    }',
       '}',
       '',
     ].join('\n');
-    await expect(swift).toMatchFileSnapshot('../../../ios/Afterclass/Doors.swift');
+    await expect(swift).toMatchFileSnapshot('../../../ios/Afterclass/Rules/Doors.swift');
   });
 
   it('gives CI the site\'s answers for every kind of streak', async () => {
@@ -120,8 +141,8 @@ describe('the You page in the iPhone app (docs/IOS.md §1a)', () => {
 
   it('opens pages the site has, and every one the site\'s page opens', () => {
     const paths = [...you.matchAll(/"(\/[a-z][a-z/-]*)[^"]*"/g)].map((m) => m[1] ?? '').filter((path) => !path.startsWith('/api/'));
-    for (const path of ['/character', '/settings', '/signin', '/admin', '/ambassadors', '/schools', '/shop']) expect(paths).toContain(path);
-    for (const path of [...paths, ...[...MAIN_DOORS, ...MORE_DOORS, WIDE_DOOR].map((d) => d.href)]) {
+    for (const path of ['/signin', '/ambassadors', '/schools', '/shop']) expect(paths).toContain(path);
+    for (const path of [...paths, ...ROOM_DOORS.map((d) => d.href)]) {
       const at = path.split('/')[1] ?? '';
       expect(existsSync(fileURLToPath(new URL(`../app/(platform)/${at}`, import.meta.url))), path).toBe(true);
       if (path !== '/u/') expect(roomOfPath(path) ?? (path === '/drops' ? 'drop' : null), path).not.toBeNull();
@@ -129,11 +150,14 @@ describe('the You page in the iPhone app (docs/IOS.md §1a)', () => {
   });
 
   it('says the site\'s words', () => {
-    for (const words of ['Make it you', 'Style your character', 'Settings', 'Staff desk', 'Sign out', 'Ambassadors', 'Add your campus', 'One account, every game.']) {
+    for (const words of ['Ambassadors', 'Add your campus', 'One account, every game.', "What's here"]) {
       expect(page, words).toContain(words);
-      expect(you, words).toContain(words === 'Staff desk' ? 'Art.room("admin").label' : words);
+      expect(you, words).toContain(words);
     }
     expect(ROOMS.admin.label).toBe('Staff desk');
+    expect(read('../../../ios/Afterclass/Profile.swift')).toContain('Art.room("admin").label');
+    expect(page).toContain('<ProfilePage');
+    expect(you).toContain('Profile(handle:');
     const card = read('./streak.tsx').replace(/\s+/g, ' ');
     for (const words of ['Welcome back. Your first play today pays', 'day streak. ', 'Best streak ', 'Today ends in ']) {
       expect(card, words).toContain(words);

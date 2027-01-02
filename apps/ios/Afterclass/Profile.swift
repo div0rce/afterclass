@@ -1,68 +1,18 @@
-// A player's page, in Swift: who they are in every game, as on the site's /u/<name> (docs/PROFILES.md). What
-// others see is the owner's choice, and the server sends no more than that. On their own page the owner also
-// tries on a color and a cut of the card; keeping one is Afterclass+'s, and the server decides.
+// A player's page, in Swift, as on the site (apps/web/src/platform/profile-page.tsx): their card, what can be done
+// here, and what stands under it. You and /u/<name> both draw this, so your own page is the one everybody else
+// sees, with your keys on it. What others see is the owner's choice, and the server sends no more than that.
 import SwiftUI
 
-private struct PlayerPage: Decodable {
-    struct Crew: Decodable { let slug: String; let name: String; let role: String }
-    struct Term: Decodable { let term: String }
-    struct Prestige: Decodable {
-        struct Next: Decodable { let name: String; let spent: Int }
-        let rank: String?
-        let spent: Int?
-        let next: Next?
-    }
-    struct Badges: Decodable {
-        struct One: Decodable, Identifiable { let id: String; let name: String }
-        let unlocked: Int
-        let total: Int
-        let points: Int
-        let recent: [One]
-    }
-    struct Calls: Decodable { let correct: Int; let settled: Int }
-    struct Game: Decodable {
-        struct Stat: Decodable { let label: String; let value: String; let color: String? }
-        let gameId: String
-        let name: String
-        let firstPlayed: String
-        let lastPlayed: String?
-        let seasons: Int
-        let daysPlayed: Int
-        let stats: [Stat]
-    }
-    let card: Card
-    let relation: Relation
-    let limited: Bool
-    let banner: ItemArt?
-    let university: String?
-    let joinedAt: String?
-    let bio: String?
-    let guild: Crew?
-    let friends: Int?
-    let ambassador: Term?
-    let plus: Bool?
-    let prestige: Prestige?
-    let games: [Game]?
-    let achievements: Badges?
-    let predictions: Calls?
-    let instagram: String?
-    let look: ProfileLook?
-}
-
-/// The color and the cut an owner picked for their page. Nothing picked is the plain look.
-struct ProfileLook: Codable, Equatable {
-    var color: String?
-    var card: String?
-}
-
-struct Profile: View {
+struct Profile<Under: View>: View {
     private enum Ask { case remove, block }
     private struct Invited: Decodable { let status: String? }
 
     private let handle: String
+    /// Asked again with the page, for what stands under the card.
+    private let also: () async -> Void
+    private let under: Under
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var session: Session
-    @Environment(\.openURL) private var openURL
     @StateObject private var doing = Doing()
     @State private var page: PlayerPage?
     /// The player's own numbers, to stand beside another's.
@@ -70,39 +20,42 @@ struct Profile: View {
     @State private var refusal: Refusal?
     @State private var asking: Ask?
     @State private var reporting = false
-    /// A look being tried on: it paints the page until it is kept or dropped.
-    @State private var trying: ProfileLook?
+    /// What is being edited, on your own page only: it stands on the card until it is saved or dropped.
+    @State private var draft: ProfileDraft?
 
     /// The name as it stands in the address: "@Name" and "name" are one player.
-    init(handle: String) {
+    init(handle: String, also: @escaping () async -> Void = {}, @ViewBuilder under: () -> Under) {
         self.handle = (handle.hasPrefix("@") ? String(handle.dropFirst()) : handle).lowercased()
+        self.also = also
+        self.under = under()
     }
 
-    private var me: String? { if case .player(let account) = session.who { account.card?.handle ?? "" } else { nil } }
+    private var account: Account? { if case .player(let account) = session.who { account } else { nil } }
+    private var me: String? { account.map { $0.card?.handle ?? "" } }
 
     var body: some View {
-        Screen(reload: load) { EmptyView() } content: {
+        Screen(reload: { await load(); await also() }) { EmptyView() } content: {
             if session.who == .nobody {
                 Bare(icon: "person", title: "Sign in to see this.", key: "Sign in") { router.open("/signin?next=/u/\(handle.escaped)") }
             } else if let page {
-                let look = trying ?? page.look
-                let paint = Hue(page, look)
-                VStack(alignment: .leading, spacing: 18) {
-                    Crest(page: page, cut: look?.card, paint: paint)
-                    if page.relation == .self { own(page, paint) } else { theirs(page) }
-                    if !page.limited { about(page) }
-                }
-                if page.limited {
-                    VStack(spacing: 14) {
-                        Pixels("lock", size: 56).foregroundStyle(Look.dim)
-                        Text("The rest is private").font(Look.display(22)).foregroundStyle(Look.paper)
+                let shown = draft?.on(page) ?? page
+                let paint = Hue(shown)
+                ProfileCard(page: shown, paint: paint, mine: mine, unmade: account?.characterMade == false) {
+                    if page.relation == .self { Gear(doing: doing) } else { more(page) }
+                } keys: {
+                    if page.relation == .self { own(page, paint) } else { theirs(page, paint) }
+                } tray: {
+                    if let now = draft {
+                        EditTray(draft: Binding(get: { draft ?? now }, set: { draft = $0 }), own: Hue(page).own, plus: page.plus == true, doing: doing) {
+                            await load()
+                            draft = nil
+                            await session.refresh()
+                        } close: {
+                            draft = nil
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 28)
-                } else {
-                    numbers(page, paint)
-                    games(page)
                 }
+                if page.relation == .self { under }
             } else if let refusal {
                 if refusal.status == 404 {
                     Bare(icon: "person", title: "Nobody here goes by @\(handle)", key: "Find players") { router.open("/friends") }
@@ -110,7 +63,7 @@ struct Profile: View {
                     Bare(icon: "person", title: refusal.message, key: "Again") { Task { await load() } }
                 }
             } else {
-                RoundedRectangle(cornerRadius: 24).fill(Look.deck).frame(height: 260).accessibilityHidden(true)
+                RoundedRectangle(cornerRadius: 24).fill(Look.deck).frame(height: 440).accessibilityHidden(true).padding(.top, 8)
             }
         }
         .overlay(alignment: .bottom) { Toast(doing: doing) }
@@ -121,177 +74,59 @@ struct Profile: View {
         }
         .sheet(isPresented: $reporting) { ReportSheet(type: "player", target: handle, label: "@\(handle)") }
         .task(id: me) {
-            (page, mine, refusal, trying) = (nil, nil, nil, nil)
+            (page, mine, refusal, draft) = (nil, nil, nil, nil)
             if me != nil { await load() }
         }
     }
 
     // MARK: What can be done
 
+    private func room(_ page: PlayerPage) -> some View {
+        Button { router.open(page.relation == .self ? "/room" : "/room/\(page.card.handle.escaped)") } label: { HStack(spacing: 8) { Pixels("bed", size: 16); Text("Room") } }
+            .buttonStyle(CardKey())
+    }
+
     @ViewBuilder
     private func own(_ page: PlayerPage, _ paint: Hue) -> some View {
-        if let look = trying {
-            LookTray(look: Binding(get: { look }, set: { trying = $0 }), own: paint.own, plus: page.plus == true, doing: doing) {
-                await load()
-                trying = nil
-            } close: {
-                trying = nil
-            }
-        } else {
-            HStack(spacing: 10) {
-                Button("Style") { trying = page.look ?? ProfileLook() }.buttonStyle(Pill(face: paint.face, ink: paint.ink, wide: true))
-                Button("Locker") { router.open("/locker") }.buttonStyle(Pill.quiet(wide: true))
-                Button { router.open("/settings") } label: { Pixels("pencil", size: 16) }.buttonStyle(Pill.quiet()).accessibilityLabel("Edit profile")
-            }
-        }
+        Button { draft = draft == nil ? ProfileDraft(page) : nil } label: { HStack(spacing: 8) { Pixels("pencil", size: 16); Text("Edit profile") } }
+            .buttonStyle(CardKey(face: paint.face, ink: paint.ink, wide: true))
+            .accessibilityAddTraits(draft == nil ? [] : .isSelected)
+        room(page)
     }
 
-    private func theirs(_ page: PlayerPage) -> some View {
-        HStack(spacing: 10) {
-            if page.relation == .friend {
-                Button("Invite to \(Games.names[Games.current] ?? "")") { nudge() }.buttonStyle(Pill()).disabled(doing.busy != nil)
-            } else {
-                FriendKeys(handle: page.card.handle, relation: page.relation, doing: doing, after: load)
-            }
-            Button { router.open("/room/\(page.card.handle.escaped)") } label: {
-                HStack(spacing: 8) { Pixels("bed", size: 16); Text("Room") }
-            }
-            .buttonStyle(Pill.quiet(small: page.relation != .friend))
+    @ViewBuilder
+    private func theirs(_ page: PlayerPage, _ paint: Hue) -> some View {
+        if page.relation == .friend {
+            let game = shared(page)
+            Button { challenge(game) } label: { HStack(spacing: 8) { Pixels("pad", size: 16); Text("Challenge") } }
+                .buttonStyle(CardKey(face: paint.face, ink: paint.ink, wide: true))
+                .disabled(doing.busy != nil)
+                .accessibilityLabel("Challenge @\(page.card.handle) to \(game.name)")
+        } else {
+            FriendKeys(handle: page.card.handle, relation: page.relation, doing: doing, after: load)
             Spacer(minLength: 0)
-            Menu {
-                if page.relation == .friend { Button("Remove friend") { asking = .remove } }
-                Button("Report") { reporting = true }
-                Button("Block", role: .destructive) { asking = .block }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(.body, weight: .heavy))
-                    .foregroundStyle(Look.paper)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("More for @\(page.card.handle)")
         }
+        room(page)
     }
 
-    // MARK: Who they are
-
-    private func about(_ page: PlayerPage) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let bio = page.bio { Text(bio).font(Look.text(.body, .semibold)).foregroundStyle(Look.paper) }
-            Group {
-                if let campus = page.university { Text(campus) }
-                if let joined = page.joinedAt { Text("Here since \(Days.month(joined))") }
-                if let crew = page.guild {
-                    Button("\(crew.role.prefix(1).uppercased() + crew.role.dropFirst()) of \(crew.name)") { router.open("/guilds/\(crew.slug.escaped)") }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Look.paper)
-                }
-                if let name = page.instagram, let url = URL(string: "https://www.instagram.com/\(name.escaped)/") {
-                    Button("Instagram @\(name)") { openURL(url) }.buttonStyle(.plain).foregroundStyle(Look.paper)
-                }
-            }
-            .font(Look.text(.subheadline))
-            .foregroundStyle(Look.dim)
+    private func more(_ page: PlayerPage) -> some View {
+        Menu {
+            if page.relation == .friend { Button("Remove friend") { asking = .remove } }
+            Button("Report") { reporting = true }
+            Button("Block", role: .destructive) { asking = .block }
+        } label: {
+            CornerKey { Image(systemName: "ellipsis").font(.system(.body, weight: .heavy)) }
         }
-    }
-
-    // MARK: What they have
-
-    @ViewBuilder
-    private func numbers(_ page: PlayerPage, _ paint: Hue) -> some View {
-        let own = page.relation == .self
-        let calls = own ? page.predictions : nil
-        // Four stand two and two: three and one left the last alone on its row.
-        let across = own && page.prestige?.spent != nil && calls == nil ? 2 : 3
-        VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: across), spacing: 8) {
-                if let friends = page.friends { figure(friends == 1 ? "Friend" : "Friends", friends.said, nil, paint, to: own ? "/friends" : nil) }
-                if let held = page.achievements {
-                    figure("Badges", held.unlocked.said, "of \(held.total)", paint, to: own ? "/achievements" : nil)
-                    figure("Points", held.points.said, nil, paint)
-                }
-                if let prestige = page.prestige, let spent = prestige.spent {
-                    figure(prestige.next.map { "To \($0.name)" } ?? "Tickets spent", spent.said, prestige.next.map { "of \($0.spent.said)" }, paint, locked: true)
-                }
-                if let calls { figure("RPS calls", calls.correct.said, "of \(calls.settled)", paint, locked: true) }
-            }
-            if let recent = page.achievements?.recent, !recent.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(recent) { badge in
-                            HStack(spacing: 6) {
-                                Pixels("star", size: 14).foregroundStyle(Look.ticket)
-                                Text(badge.name)
-                            }
-                            .font(Look.text(.footnote, .heavy))
-                            .foregroundStyle(Look.paper)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(Look.deck, in: Capsule())
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                }
-                .padding(.horizontal, -16)
-                .accessibilityLabel("Newest badges")
-            }
-        }
-    }
-
-    /// One figure and its name. A locked one is sent to its owner only, and says so.
-    @ViewBuilder
-    private func figure(_ name: String, _ value: String, _ of: String?, _ paint: Hue, to path: String? = nil, locked: Bool = false) -> some View {
-        let tile = VStack(alignment: .leading, spacing: 4) {
-            // On one line, so every figure in a row is as tall as the next.
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(value).font(Look.display(24)).foregroundStyle(Look.paper)
-                if let of { Text(of).font(Look.text(.caption, .heavy)).foregroundStyle(Look.dim) }
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-            HStack(spacing: 4) {
-                if locked { Pixels("lock", size: 11) }
-                Text(name).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .font(Look.text(.caption, .heavy))
-            .foregroundStyle(Look.dim)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
-        .background(Look.deck)
-        .overlay(alignment: .bottom) { if !locked { paint.face.frame(height: 4) } }
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay { if locked { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.line, lineWidth: 2) } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name): \(value) \(of ?? "")\(locked ? ". Only you see this." : "")")
-        if let path { Button { router.open(path) } label: { tile }.buttonStyle(.plain) } else { tile }
-    }
-
-    @ViewBuilder
-    private func games(_ page: PlayerPage) -> some View {
-        let own = page.relation == .self
-        let played = page.games ?? []
-        if !played.isEmpty {
-            Part(title: "Games") {
-                VStack(spacing: 12) {
-                    ForEach(played, id: \.gameId) { game in
-                        GameCard(game: game, mine: own ? nil : mine?.games?.first { $0.gameId == game.gameId })
-                    }
-                }
-            }
-        } else if own {
-            Bare(icon: "pad", title: "No games played yet", key: "Pick a game") { router.open("/arcade") }
-        } else {
-            VStack(spacing: 14) {
-                Pixels("pad", size: 56).foregroundStyle(Look.dim)
-                Text("Has not played yet").font(Look.display(22)).foregroundStyle(Look.paper)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 28)
-        }
+        .accessibilityLabel("More for @\(page.card.handle)")
     }
 
     // MARK: Asking
+
+    /// The game two friends are most likely to meet in: the first both have played, otherwise the one that is on.
+    private func shared(_ page: PlayerPage) -> (id: String, name: String) {
+        let both = page.games?.first { game in mine?.games?.contains { $0.gameId == game.gameId } == true }
+        return both.map { ($0.gameId, $0.name) } ?? (Games.current, Games.names[Games.current] ?? "")
+    }
 
     private func go(_ ask: Ask) {
         Task {
@@ -304,11 +139,10 @@ struct Profile: View {
         }
     }
 
-    private func nudge() {
-        let game = Games.names[Games.current] ?? ""
+    private func challenge(_ game: (id: String, name: String)) {
         Task {
-            await doing.act("nudge", "POST", "/api/v1/friends/\(handle.escaped)/invite", body: ["gameId": Games.current]) { (answer: Invited) in
-                answer.status == "already" ? "You already invited @\(handle) to \(game) today." : "Invited @\(handle) to \(game)."
+            await doing.act("nudge", "POST", "/api/v1/friends/\(handle.escaped)/invite", body: ["gameId": game.id]) { (answer: Invited) in
+                answer.status == "already" ? "You already challenged @\(handle) to \(game.name) today." : "Challenged @\(handle) to \(game.name)."
             }
         }
     }
@@ -330,284 +164,42 @@ struct Profile: View {
     }
 }
 
-/// The page's colors: the look's when one is picked, else the banner's or the character's own.
-private struct Hue {
-    let own: UInt32
-    let color: UInt32
-
-    @MainActor
-    init(_ page: PlayerPage, _ look: ProfileLook?) {
-        if case .pattern(_, let colors)? = page.banner, let first = colors.first { own = first } else { own = Cast.person(page.card.look).tile }
-        color = look?.color.flatMap { key in Looks.colors.first { $0.key == key }?.color } ?? own
-    }
-
-    var face: Color { Color(hex: color) }
-    var ink: Color { Paint.light(color) > 150.0 / 255 ? Look.ink : Look.paper }
+extension Profile where Under == EmptyView {
+    init(handle: String) { self.init(handle: handle) { EmptyView() } }
 }
 
-/// The card at the top of the page, in the cut its owner picked.
-private struct Crest: View {
-    private static let seam: CGFloat = 120
-
-    let page: PlayerPage
-    let cut: String?
-    let paint: Hue
-    @EnvironmentObject private var router: Router
-
-    private var round: CGFloat { cut == "photo" ? 8 : 24 }
+/// A round key on the picture's corner.
+private struct CornerKey<Icon: View>: View {
+    @ViewBuilder let icon: Icon
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            banner.frame(maxWidth: .infinity).frame(height: Self.seam).clipped()
-            VStack(alignment: .leading, spacing: 10) {
-                face.padding(.top, -48)
-                HStack(spacing: 8) {
-                    Text(page.card.name).font(Look.display(26)).foregroundStyle(Look.paper).lineLimit(2).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
-                    if let tag = page.card.guildTag { Tag(text: tag).accessibilityLabel("Crew tag: \(tag)") }
-                }
-                if page.card.displayName != nil { Text("@\(page.card.handle)").font(Look.text(.subheadline, .semibold)).foregroundStyle(Look.dim) }
-                if let title = page.card.title { Text(title).font(Look.display(16)).foregroundStyle(Look.ticket) }
-                marks
-            }
-            .padding(16)
-        }
-        .background(Look.deck)
-        .clipShape(Stub(bite: cut == "ticket" ? Self.seam : nil, round: round), style: FillStyle(eoFill: true))
-        .overlay { trim.allowsHitTesting(false).accessibilityHidden(true) }
-        .padding(.top, 8)
-    }
-
-    @ViewBuilder
-    private var banner: some View {
-        if let art = page.banner {
-            Color.clear.overlay { ItemView(art: art, cover: true) }
-        } else {
-            // No banner yet: their own color with their face writ large, so the page still belongs to them.
-            paint.face.overlay(alignment: .trailing) { Face(look: page.card.look, size: 220).opacity(0.35).offset(x: 24, y: 40) }
-        }
-    }
-
-    @ViewBuilder
-    private var face: some View {
-        let picture = Avatar(card: page.card, size: 96)
-            .background(RoundedRectangle(cornerRadius: 96 * Face.round + 5).fill(Look.deck).padding(-5))
-        if page.relation == .self {
-            Button { router.open("/character") } label: {
-                picture.overlay(alignment: .bottomTrailing) {
-                    Pixels("pencil", size: 16).foregroundStyle(paint.ink).padding(7).background(paint.face, in: Circle()).overlay(Circle().strokeBorder(Look.deck, lineWidth: 3)).offset(x: 8, y: 8)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Style your character")
-        } else {
-            picture
-        }
-    }
-
-    private var marks: some View {
-        HStack(spacing: 8) {
-            if page.relation == .friend { mark("check", "Friends") }
-            if page.ambassador != nil { Button { router.open("/ambassadors") } label: { mark("crown", "Ambassador") }.buttonStyle(.plain) }
-            if page.plus == true { Button { router.open("/plus") } label: { mark("plus", "Plus") }.buttonStyle(.plain) }
-            if let rank = page.prestige?.rank { mark("trophy", rank) }
-        }
-    }
-
-    private func mark(_ icon: String, _ word: String) -> some View {
-        HStack(spacing: 6) { Pixels(icon, size: 13); Text(word).lineLimit(1) }
-            .font(Look.text(.footnote, .heavy))
-            .foregroundStyle(Look.paper)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Look.deck2, in: Capsule())
-    }
-
-    /// What a cut draws over the card: a perforation, four photo corners, or a row of bulbs.
-    @ViewBuilder
-    private var trim: some View {
-        switch cut {
-        case "ticket":
-            Canvas { canvas, size in
-                for x in stride(from: CGFloat(24), to: size.width - 20, by: 10) {
-                    canvas.fill(Path(ellipseIn: CGRect(x: x, y: Self.seam - 2, width: 4, height: 4)), with: .color(Look.night))
-                }
-            }
-        case "photo":
-            ZStack {
-                Canvas { canvas, size in
-                    let side: CGFloat = 26
-                    for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] as [(CGFloat, CGFloat)] {
-                        let at = CGPoint(x: x * size.width, y: y * size.height)
-                        var corner = Path()
-                        corner.addLines([at, CGPoint(x: at.x + (x == 0 ? side : -side), y: at.y), CGPoint(x: at.x, y: at.y + (y == 0 ? side : -side))])
-                        corner.closeSubpath()
-                        canvas.fill(corner, with: .color(Look.ink))
-                    }
-                }
-                .padding(8)
-                RoundedRectangle(cornerRadius: round).strokeBorder(Look.paper, lineWidth: 8)
-            }
-        case "marquee":
-            ZStack {
-                RoundedRectangle(cornerRadius: round).strokeBorder(paint.face, lineWidth: 4)
-                Canvas { canvas, size in
-                    for y in [CGFloat(14), Self.seam - 10] {
-                        for x in stride(from: CGFloat(20), to: size.width - 12, by: 22) {
-                            canvas.fill(Path(ellipseIn: CGRect(x: x - 2, y: y - 2, width: 8, height: 8)), with: .color(Look.ink))
-                            canvas.fill(Path(ellipseIn: CGRect(x: x - 4, y: y - 4, width: 8, height: 8)), with: .color(Look.paper))
-                        }
-                    }
-                }
-            }
-        default:
-            EmptyView()
-        }
-    }
-
-    /// The card's edge, with a bite out of each side when it is a ticket.
-    private struct Stub: Shape {
-        let bite: CGFloat?
-        let round: CGFloat
-
-        func path(in box: CGRect) -> Path {
-            var path = Path(roundedRect: box, cornerRadius: round)
-            if let bite {
-                for x in [box.minX, box.maxX] { path.addEllipse(in: CGRect(x: x - 12, y: box.minY + bite - 12, width: 24, height: 24)) }
-            }
-            return path
-        }
+        icon.foregroundStyle(Look.paper).frame(width: 44, height: 44).background(Look.ink, in: Circle()).contentShape(Circle())
     }
 }
 
-/// One game somebody has played: its color, its icon, its numbers, and the reader's own under them.
-private struct GameCard: View {
-    let game: PlayerPage.Game
-    let mine: PlayerPage.Game?
-
-    private var facts: String {
-        let now = Date()
-        return [
-            "Since \(Days.label(game.firstPlayed, now: now))",
-            "\(game.daysPlayed.said) \(game.daysPlayed == 1 ? "day" : "days") played",
-            game.seasons > 1 ? "\(game.seasons) seasons" : nil,
-            game.lastPlayed.map { "Last played \(Days.label($0, now: now))" },
-        ].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    var body: some View {
-        let color = Looks.games[game.gameId] ?? 0xF7F4EA
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Pixels(Art.rooms[game.gameId]?.icon ?? "pad", size: 26)
-                    .foregroundStyle(Paint.light(color) > 150.0 / 255 ? Look.ink : Look.paper)
-                    .frame(width: 52, height: 52)
-                    .background(Color(hex: color), in: RoundedRectangle(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(game.name).font(Look.display(19)).foregroundStyle(Look.paper)
-                    Text(facts).font(Look.text(.footnote, .semibold)).foregroundStyle(Look.dim)
-                }
-            }
-            if !game.stats.isEmpty {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)], alignment: .leading, spacing: 14) {
-                    ForEach(game.stats, id: \.label) { stat in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(stat.label).font(Look.text(.footnote, .heavy)).foregroundStyle(Look.dim)
-                            value(stat, side: 16).font(Look.display(19)).foregroundStyle(Look.paper)
-                            if let yours = mine?.stats.first(where: { $0.label == stat.label }) {
-                                HStack(spacing: 4) { Text("You:"); value(yours, side: 10) }.font(Look.text(.caption, .heavy)).foregroundStyle(Look.dim)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
-        }
-        .modifier(Deck())
-        .overlay(alignment: .leading) { Color(hex: color).frame(width: 4).padding(.vertical, 18) }
-    }
-
-    private func value(_ stat: PlayerPage.Game.Stat, side: CGFloat) -> some View {
-        HStack(spacing: 6) {
-            if let color = stat.color { RoundedRectangle(cornerRadius: 3).fill(Color(hex: Paint.hex(color))).frame(width: side, height: side) }
-            Text(stat.value).lineLimit(1).minimumScaleFactor(0.6)
-        }
-    }
-}
-
-/// The colors and cuts, picked on the real page. A subscriber keeps one; anyone else is shown the way to
-/// Afterclass+, whose page has the price.
-private struct LookTray: View {
-    @Binding var look: ProfileLook
-    let own: UInt32
-    let plus: Bool
+/// Everything about the account, behind one gear: nothing here is seen by anybody else.
+private struct Gear: View {
     @ObservedObject var doing: Doing
-    let kept: () async -> Void
-    let close: () -> Void
     @EnvironmentObject private var router: Router
+    @EnvironmentObject private var session: Session
+
+    private var staff: Bool { if case .player(let account) = session.who, let role = account.role { role != "participant" } else { false } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    swatch(nil, own, "Your own color")
-                    ForEach(Looks.colors, id: \.key) { swatch($0.key, $0.color, $0.name) }
-                }
-                .padding(4)
-            }
-            HStack(spacing: 8) {
-                cut(nil, "Plain")
-                ForEach(Looks.cards, id: \.key) { cut($0.key, $0.name) }
-            }
-            HStack(spacing: 10) {
-                if plus {
-                    Button(doing.busy == "look" ? "Saving…" : "Save") { save() }.buttonStyle(Pill(wide: true))
-                } else {
-                    Button("Keep it with Afterclass+") { router.open("/plus") }.buttonStyle(Pill(wide: true))
-                }
-                Button(plus ? "Cancel" : "Close", action: close).buttonStyle(Pill.quiet())
-            }
+        Menu {
+            Button("Settings") { router.open("/settings") }
+            if staff { Button(Art.room("admin").label) { router.open("/admin") } }
+            Button("Sign out") { leave() }
+        } label: {
+            CornerKey { Pixels("gear", size: 20) }
         }
-        .modifier(Deck())
-        // What is kept is what is on screen: nothing moves while a save is on its way.
         .disabled(doing.busy != nil)
-        .sensoryFeedback(.selection, trigger: look)
+        .accessibilityLabel("Your account")
     }
 
-    private func swatch(_ key: String?, _ color: UInt32, _ name: String) -> some View {
-        let on = look.color == key
-        return Button { look.color = key } label: {
-            Circle()
-                .fill(Color(hex: color))
-                .overlay { if key == nil { Pixels("person", size: 18).foregroundStyle(Paint.light(color) > 150.0 / 255 ? Look.ink : Look.paper) } }
-                .frame(width: 44, height: 44)
-                .overlay(Circle().strokeBorder(on ? Look.paper : Look.deck2, lineWidth: 4))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func cut(_ key: String?, _ name: String) -> some View {
-        let on = look.card == key
-        return Button { look.card = key } label: {
-            Text(name)
-                .font(Look.text(.footnote, .heavy))
-                .foregroundStyle(on ? Look.ink : Look.paper)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, 6)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(on ? Look.paper : Look.deck2, in: RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func save() {
-        Task {
-            // What is not picked is taken off.
-            if await doing.act("look", "PATCH", "/api/v1/account", body: Json.box(["look": ["color": Json(look.color), "card": Json(look.card)]])) { await kept() }
-        }
+    private func leave() {
+        // Nobody is playing then, so first run comes up, on signing in.
+        Task { if await doing.act("leave", "POST", "/api/v1/auth/signout") { await session.refresh() } }
     }
 }
 

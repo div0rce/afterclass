@@ -14,6 +14,8 @@ struct RoomBoard: UIViewRepresentable {
     /// The view stands across the street, with the whole hall in it.
     @Binding var away: Bool
     let visit: (String) -> Void
+    /// A page of the app: a door on the street.
+    let open: (String) -> Void
     /// The first picture is on the screen.
     let ready: () -> Void
 
@@ -21,9 +23,10 @@ struct RoomBoard: UIViewRepresentable {
 
     func updateUIView(_ view: RoomBoardView, context: Context) {
         view.visit = visit
+        view.open = open
         view.ready = ready
         view.stepped = { away = $0 }
-        view.show(play, scene, home, away: away)
+        view.show(play, scene, home, waiting: play.waits, away: away)
     }
 
     static func dismantleUIView(_ view: RoomBoardView, coordinator: ()) { view.stop() }
@@ -31,6 +34,7 @@ struct RoomBoard: UIViewRepresentable {
 
 final class RoomBoardView: UIView {
     var visit: (String) -> Void = { _ in }
+    var open: (String) -> Void = { _ in }
     var ready: () -> Void = {}
     /// The view stepped back, or came home by itself.
     var stepped: (Bool) -> Void = { _ in }
@@ -42,6 +46,9 @@ final class RoomBoardView: UIView {
     private let room = CALayer()
     private let falling = CALayer()
     private let above = CALayer()
+    /// Each thing that opens something, catching the light in its turn.
+    private let glints = CALayer()
+    private let counts = CALayer()
 
     private var play: Room.Play?
     private var home: Room.Home?
@@ -49,6 +56,9 @@ final class RoomBoardView: UIView {
     private var wanted: Room.Shot?
     private var shown: Room.Shot?
     private var painting = false
+    private var waiting = Room.Waiting()
+    /// The room the glints were painted for.
+    private var glinting: Room.Scene?
     private let painter = RoomPainter()
 
     private var board: Room.Board?
@@ -74,8 +84,8 @@ final class RoomBoardView: UIView {
         clipsToBounds = true
         addSubview(backdrop)
         world.anchorPoint = .zero
-        for part in [world, floors, room, falling, above] { part.actions = Self.sudden }
-        [floors, room, falling, above].forEach(world.addSublayer)
+        for part in [world, floors, room, falling, above, glints, counts] { part.actions = Self.sudden }
+        [floors, room, falling, glints, counts, above].forEach(world.addSublayer)
         layer.addSublayer(world)
     }
 
@@ -93,19 +103,23 @@ final class RoomBoardView: UIView {
 
     // MARK: What is shown
 
-    func show(_ play: Room.Play, _ scene: Room.Scene, _ home: Room.Home, away: Bool) {
+    func show(_ play: Room.Play, _ scene: Room.Scene, _ home: Room.Home, waiting: Room.Waiting, away: Bool) {
         if play !== self.play { letGo() }
         self.play = play
         self.home = home
         // Locked, turned, stepped or put away with a finger still on it: that finger has let go of it.
         if let sliding, play.slider != sliding.from { letGo() }
         ask(sliding == nil ? scene : slid(play) ?? scene, home)
+        if waiting != self.waiting {
+            self.waiting = waiting
+            count()
+        }
         if away != self.away { step(back: away) }
     }
 
     private func slid(_ play: Room.Play) -> Room.Scene? {
         guard let home else { return nil }
-        return play.scene(person: RoomCast.whole(home.owner.look), icons: Art.sprites, sliding: sliding.map { ($0.at, $0.fits) })
+        return play.scene(person: RoomCast.whole(home.owner.look), icons: Art.sprites, flyer: RoomCast.flyer, sliding: sliding.map { ($0.at, $0.fits) })
     }
 
     private func ask(_ scene: Room.Scene, _ home: Room.Home) {
@@ -125,17 +139,21 @@ final class RoomBoardView: UIView {
         if painting { return }
         painting = true
         defer { painting = false }
-        while let shot = wanted, shot != shown {
-            // The sun and the moon are not in the picture, so nothing is painted for them.
-            if shown?.painted(as: shot) == true {
-                shown = shot
-                outside(shot)
-                continue
+        // What is asked for while the glints are painted starts nothing of its own, so it is looked for again after them.
+        repeat {
+            while let shot = wanted, shot != shown {
+                // The sun and the moon are not in the picture, so nothing is painted for them.
+                if shown?.painted(as: shot) == true {
+                    shown = shot
+                    outside(shot)
+                    continue
+                }
+                let grain = grain(shot)
+                let made = await painter.paint(shot.scene, shot.around, grain: grain, heads: RoomCast.heads(shot.around))
+                put(shot, made)
             }
-            let grain = grain(shot)
-            let made = await painter.paint(shot.scene, shot.around, grain: grain, heads: RoomCast.heads(shot.around))
-            put(shot, made)
-        }
+            await glint()
+        } while wanted != shown
     }
 
     /// Pixels to a cell: as many as the screen has for one when the room is at rest, in pairs, since a piece is drawn twice as fine as the room.
@@ -168,14 +186,92 @@ final class RoomBoardView: UIView {
             fill(above, made.above)
         }
         outside(shot)
+        // A glint is of the room it was painted over.
+        var bare = shot.scene
+        bare.things?.lit = nil
+        if bare != glinting {
+            glints.sublayers?.forEach { $0.removeFromSuperlayer() }
+            glinting = nil
+        }
+        calm()
+        count()
         CATransaction.commit()
         settle(was)
         if was == nil { ready() }
         if was?.scene.standing.map(\.itemId) != shot.scene.standing.map(\.itemId) { UIAccessibility.post(notification: .layoutChanged, argument: nil) }
     }
 
+    // MARK: The things that open something
+
+    /// Painted once the room is up and nothing newer is asked for: the picture of each with a line round it, shown
+    /// over the room for a moment in its turn.
+    private func glint() async {
+        guard var scene = shown?.scene, let shot = shown, shot == wanted else { return }
+        scene.things?.lit = nil
+        guard scene != glinting else { return }
+        let made: [(Door.Place, RoomPainter.Picture)] = still ? [] : await painter.glints(scene, grain: grain(shot))
+        // The room went on meanwhile: the loop that called this paints it, and comes back here.
+        guard shot == wanted else { return }
+        glinting = scene
+        glints.sublayers?.forEach { $0.removeFromSuperlayer() }
+        for (place, picture) in made {
+            let part = CALayer()
+            part.actions = Self.sudden
+            part.name = place.rawValue
+            part.opacity = 0
+            lay(picture, on: part)
+            let turn = CAKeyframeAnimation(keyPath: "opacity")
+            (turn.values, turn.keyTimes) = ([0, 1, 0], [0, 0.01, 0.04, 1])
+            turn.calculationMode = .discrete
+            turn.duration = 10
+            turn.timeOffset = 10 - Double(Room.things.firstIndex(of: place) ?? 0)
+            turn.repeatCount = .infinity
+            turn.isRemovedOnCompletion = false
+            part.add(turn, forKey: "turn")
+            glints.addSublayer(part)
+        }
+        calm()
+    }
+
+    /// The one whose row is open keeps its line, and waits for no turn. None has one while a piece is in hand.
+    private func calm() {
+        let things = shown?.scene.things
+        glints.isHidden = things == nil || things?.busy == true
+        glints.sublayers?.forEach { $0.isHidden = $0.name == things?.lit?.rawValue }
+    }
+
+    /// What waits at the laptop and the window, over the hour's light: the same color all day.
+    private func count() {
+        counts.sublayers?.forEach { $0.removeFromSuperlayer() }
+        guard let scene = shown?.scene, let things = scene.things, !things.busy else { return }
+        for place in Room.things {
+            let n = waiting.at(place)
+            guard n > 0, let at = Room.count(place, scene) else { continue }
+            let picture = Self.pill(Room.Waiting.many(n)), part = CALayer()
+            part.actions = Self.sudden
+            part.contents = picture.cgImage
+            part.frame = CGRect(x: at.x - picture.size.width / 2, y: at.y - picture.size.height / 2, width: picture.size.width, height: picture.size.height)
+            counts.addSublayer(part)
+        }
+    }
+
+    /// A count in a pill, in cells of the room, fine enough for the nearest view.
+    private static func pill(_ text: String) -> UIImage {
+        let words = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 7, weight: .heavy), .foregroundColor: UIColor(Look.ink)])
+        let size = words.size(), whole = CGSize(width: max(11, size.width.rounded(.up) + 6), height: 11)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 12
+        return UIGraphicsImageRenderer(size: whole, format: format).image { _ in
+            UIColor(Look.ink).setFill()
+            UIBezierPath(roundedRect: CGRect(origin: .zero, size: whole), cornerRadius: 5.5).fill()
+            UIColor(Look.paper).setFill()
+            UIBezierPath(roundedRect: CGRect(x: 1, y: 1, width: whole.width - 2, height: 9), cornerRadius: 4.5).fill()
+            words.draw(at: CGPoint(x: (whole.width - size.width) / 2, y: (whole.height - size.height) / 2))
+        }
+    }
+
     private func outside(_ shot: Room.Shot) {
-        backdrop.show(look: shot.around.hall, depth: Int(shot.around.depth * Room.tile), under: shot.around.under, homes: Set(shot.around.below.keys), sky: shot.sky, still: still)
+        backdrop.show(look: shot.around.hall, depth: Int(shot.around.depth * Room.tile), under: shot.around.under, homes: Set(shot.around.below.keys), post: shot.post, sky: shot.sky, still: still)
     }
 
     private func lay(_ sheet: RoomPainter.Picture, on layer: CALayer) {
@@ -416,6 +512,10 @@ final class RoomBoardView: UIView {
     private func tap(_ point: Room.Dot) {
         let on = under(point)
         if away {
+            if let door = street(point) {
+                Native.feel("tap")
+                return open(door.path)
+            }
             // From across the street a friend's windows are a door, and anything else is the way back in.
             if let on, case .floor = on, let friend = play?.tap(on) { return visit(friend) }
             stepped(false)
@@ -423,6 +523,12 @@ final class RoomBoardView: UIView {
         }
         guard let on, let play else { return }
         if let friend = play.tap(on) { visit(friend) }
+    }
+
+    /// The bus stop or the campus board, from the player's own room.
+    private func street(_ point: Room.Dot) -> Door? {
+        guard let board, let shown, let play, play.opens else { return nil }
+        return Room.street(at: camera.under(point, board.world), shown.around.hall.lot, depth: shown.around.depth, under: shown.around.under, play.on, scale: camera.k)
     }
 
     private func slide(_ gone: Room.Dot) {
@@ -459,19 +565,27 @@ final class RoomBoardView: UIView {
     private func parts() -> [Any] {
         guard let board, let shown, let play, let view = play.view else { return [] }
         let scene = shown.scene
-        func part(_ says: String, _ at: Room.Dot, _ w: Double, _ h: Double, _ touch: Room.Touch, on: Bool = false) -> UIAccessibilityElement {
+        func part(_ says: String, _ at: Room.Dot, _ w: Double, _ h: Double, _ touch: Room.Touch, on: Bool = false, door: Door? = nil) -> UIAccessibilityElement {
             let part = RoomPart(accessibilityContainer: self)
             part.accessibilityLabel = says
             part.accessibilityTraits = on ? [.button, .selected] : .button
             part.accessibilityFrameInContainerSpace = CGRect(x: camera.x + (board.world.ox + at.x) * camera.k, y: camera.y + (board.world.oy + at.y) * camera.k, width: w * camera.k, height: h * camera.k)
             part.press = { [weak self] in
                 guard let self else { return }
+                if let door { return self.open(door.path) }
                 if let friend = play.tap(touch) { self.visit(friend) }
             }
             return part
         }
         let wall = Room.Plane.long(Room.Dot(x: 0, y: -Room.wallH))
-        var parts = scene.standing.compactMap { one -> UIAccessibilityElement? in
+        // From across the street: its two doors, and the friends' floors. Everything in the room is too small to press.
+        let street = away && play.opens ? Room.street(shown.around.hall.lot, depth: shown.around.depth, under: shown.around.under, play.on, scale: camera.k) : []
+        let doors = street.map { door, box in part("\(Door.names[door.place] ?? ""): \(door.label)", Room.Dot(x: box.left, y: box.top), box.w, box.h, .thing(door.place), door: door) }
+        let things = scene.things.map { !$0.busy } ?? false
+        func thing(_ place: Door.Place, _ at: Room.Dot, _ w: Double, _ h: Double) -> UIAccessibilityElement {
+            part(Room.says(place, play.on, play.waits), at, w, h, .thing(place), on: play.openPlace == place)
+        }
+        var parts = doors + scene.standing.compactMap { one -> UIAccessibilityElement? in
             guard one.surface != .board, let item = view.item(one.itemId), let art = scene.art[one.itemId] else { return nil }
             let on = scene.picked == one.itemId
             if one.surface == .wall {
@@ -479,9 +593,19 @@ final class RoomBoardView: UIView {
                 return part(item.name, at, one.w * Room.tile, one.h * Room.tile + one.w * Room.halfH, .piece(one.itemId), on: on)
             }
             let box = Room.box(one, art)
+            if things, one.itemId == Door.laptop { return thing(.laptop, Room.Dot(x: box.left, y: box.top), box.w, box.h) }
             return part(item.name, Room.Dot(x: box.left, y: box.top), box.w, box.h, .piece(one.itemId), on: on)
         }
-        parts.append(part("Corkboard", wall.on(Room.board.x * Room.tile, Room.board.y * Room.tile), Room.board.w * Room.tile, 40, .corkboard))
+        let cork = wall.on(Room.board.x * Room.tile, Room.board.y * Room.tile)
+        if things {
+            let spots = Room.stands(scene)
+            parts.append(thing(.board, cork, Room.board.w * Room.tile, 40))
+            parts.append(thing(.window, wall.on(Room.window.x * Room.tile, Room.window.y * Room.tile), Room.window.w * Room.tile, 48))
+            if let at = spots.laptop.map(Room.laptopBox) { parts.append(thing(.laptop, Room.Dot(x: at.left, y: at.top), at.w, at.h)) }
+            if scene.person != nil, let at = spots.person.map(Room.personBox) { parts.append(thing(.you, Room.Dot(x: at.left, y: at.top), at.w, at.h)) }
+        } else {
+            parts.append(part("Corkboard", cork, Room.board.w * Room.tile, 40, .corkboard))
+        }
         let short = Room.Plane.short(Room.Dot(x: 0, y: -Room.wallH))
         for (n, stamp) in view.stamps.prefix(scene.stamps.count).enumerated() {
             let box = Room.stampBox(n, scene.layout), at = short.on(box.x + box.w, box.y)
@@ -537,6 +661,13 @@ private actor RoomPainter {
         return Made(room: Self.picture(made.sheet) ?? Self.nothing, falling: made.falling.compactMap(Self.picture), floors: building?.floors ?? [], above: building?.above ?? [])
     }
 
+    /// Each thing that opens something, as it looks while it catches the light.
+    func glints(_ scene: Room.Scene, grain: Int) -> [(Door.Place, Picture)] {
+        if walls?.of != scene.bare || walls?.grain != grain { walls = (scene.bare, grain, Room.shell(scene, scale: grain)) }
+        let under = Room.paint(scene, scale: grain, shell: walls?.sheet).sheet
+        return Room.glints(scene, over: under, scale: grain, shell: walls?.sheet).compactMap { place, sheet in Self.picture(sheet).map { (place, $0) } }
+    }
+
     private static func picture(_ sheet: Room.Sheet) -> Picture? {
         guard let image = CGImage.dots(sheet.dots, w: sheet.w, h: sheet.h) else { return nil }
         let scale = Double(sheet.scale)
@@ -546,7 +677,7 @@ private actor RoomPainter {
     private static let nothing: Picture = picture(Room.Sheet(from: Room.Dot(x: 0, y: 0), w: 1, h: 1, scale: 1))!
 }
 
-private extension CGImage {
+extension CGImage {
     /// Dots as `Room.Sheet` keeps them: 0xAARRGGBB, multiplied already.
     static func dots(_ dots: [UInt32], w: Int, h: Int) -> CGImage? {
         guard w > 0, h > 0, dots.count == w * h, let data = CGDataProvider(data: dots.withUnsafeBytes { Data($0) } as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
@@ -574,6 +705,12 @@ enum RoomCast {
         let made = CGImage.dots(dots, w: cells.w, h: cells.h).map { UIImage(cgImage: $0) } ?? UIImage()
         shelf[id] = made
         return made
+    }
+
+    /// Something on campus, as its flyer on the corkboard has it.
+    static func flyer(_ door: Door) -> Room.Things.Flyer? {
+        let wears = Art.room(door.room)
+        return Room.Things.Flyer(icon: Art.sprites[wears.icon] ?? [], color: wears.color, ink: wears.ink)
     }
 
     static func whole(_ look: String?) -> Room.Cells? {

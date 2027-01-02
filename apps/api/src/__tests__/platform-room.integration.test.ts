@@ -763,7 +763,9 @@ describe('visiting', () => {
     expect(first.own).toMatchObject({ hall: null, hallSeenBy: 'me' });
     expect(first.hall).toBeUndefined();
     const { halls } = (await call<room.HallsResponse>(world, ana, 'GET', '/api/v1/room/halls')).body;
-    expect(halls.map((h) => h.id)).toContain('tinsley');
+    expect(halls.map((h) => h.id)).toEqual(expect.arrayContaining(['tinsley', 'house', 'house-brick']));
+    // The list is pictures of halls by themselves: the block round one comes with the room in it.
+    expect(halls.every((h) => !('around' in h.look))).toBe(true);
     expect((await call(world, null, 'GET', '/api/v1/room/halls')).status).toBe(401);
     expect((await call(world, null, 'PUT', '/api/v1/room/hall', { hall: 'tinsley' })).status).toBe(401);
     for (const junk of ['Tinsley Hall', 'nowhere', '', null, 4, ['tinsley'], '__proto__']) expect((await pick(ana, junk)).status, String(junk)).toBe(422);
@@ -772,7 +774,9 @@ describe('visiting', () => {
     expect((await pick(ana, 'tinsley')).body).toEqual({ hall: 'tinsley' });
     const lived = (await mine(ana)).body;
     expect(lived.own?.hall).toBe('tinsley');
-    expect(lived.hall).toEqual(halls.find((h) => h.id === 'tinsley'));
+    const { around, ...alone } = lived.hall!.look;
+    expect(around!.wings.length).toBeGreaterThan(3);
+    expect({ ...lived.hall, look: alone }).toEqual(halls.find((h) => h.id === 'tinsley'));
     // Rather not say: remembered, so it is not asked again, and drawn as the made-up building.
     expect((await pick(ana, 'none')).status).toBe(200);
     const quiet = (await mine(ana)).body;
@@ -823,6 +827,38 @@ describe('visiting', () => {
     await entry(ana, 'nobody');
     await promote(dana, 'moderator');
     expect(await seenBy(dana)).toBeUndefined();
+  });
+
+  it('says which doors stand in the owner\'s room, and how many wait at the window, to the owner alone', async () => {
+    await call(world, ben, 'POST', '/api/v1/friends/requests', { handle: 'ana' });
+    await call(world, cara, 'POST', '/api/v1/friends/requests', { handle: 'ana' });
+    expect((await mine(ana)).body.own?.doors).toEqual({ whatsOn: false, home: false, requests: 2 });
+    expect((await call(world, ana, 'POST', '/api/v1/friends/requests/ben/accept')).status).toBe(200);
+    expect((await mine(ana)).body.own?.doors.requests).toBe(1);
+    await mine(ben);
+    expect((await mine(ben)).body.own?.doors.requests).toBe(0);
+    expect((await visit(ben, 'ana')).raw).not.toContain('requests');
+  });
+
+  it('is a picture on a profile for whoever may come in, and looking is no visit', async () => {
+    const picture = (p: Player | null) => call<room.RoomShot>(world, p, 'GET', '/api/v1/rooms/ana/picture');
+    expect((await picture(null)).status).toBe(401);
+    expect((await picture(ben)).status).toBe(404); // not moved in
+    await mine(ana);
+    expect((await picture(ana)).status).toBe(200);
+    expect((await picture(ben)).status).toBe(404); // friends only, as a room starts
+    await befriend(world, ana, ben);
+    const seen = await picture(ben);
+    expect(seen.status).toBe(200);
+    expect(Object.keys(seen.body).sort()).toEqual(['room', 'sky']);
+    expect(seen.raw).not.toMatch(/"(own|stamps|visitors|got|how)"/);
+    expect((await picture(cara)).status).toBe(404);
+    await entry(ana, 'campus');
+    expect((await picture(cara)).status).toBe(200);
+    await entry(ana, 'nobody');
+    expect((await picture(ben)).status).toBe(404);
+    expect((await mine(ana)).body.own?.visitors).toEqual([]);
+    expect(await counter('visit')).toBe(0);
   });
 
   it('has the campus sky over it: the real light, and the weather the server holds', async () => {

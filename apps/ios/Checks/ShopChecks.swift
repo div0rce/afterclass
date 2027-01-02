@@ -44,6 +44,16 @@ private struct Answers: Decodable {
         let low: Double
         let tray: Double
     }
+    struct Asked: Decodable {
+        let spot: String
+        let aisle: String?
+        let item: String?
+    }
+    struct Standing: Decodable {
+        let market: Bool
+        let here: String
+        let ids: [String]
+    }
     struct Status: Decodable {
         let status: Int
         let ends: Bool
@@ -51,6 +61,8 @@ private struct Answers: Decodable {
     let now: String
     let tickets: Int
     let things: [One]
+    let asked: [Asked]
+    let counters: [Standing]
     let aisles: [Row]
     let leaving: [String]
     let closing: [Closing]
@@ -68,6 +80,11 @@ func shopChecks() {
 
     let aisles = Store.stock(items)
     check("every aisle holds what it holds on the site, in its order", aisles.map(\.aisle.key) == site.aisles.map(\.key) && zip(aisles, site.aisles).allSatisfy { $0.items.map(\.id) == $1.items })
+    for one in site.asked {
+        check("\"/shop#\(one.spot)\" opens on what it opens on the site", Store.asked(one.spot, items) == one.aisle.map { Store.Asked(aisle: $0, item: one.item) })
+    }
+    check("no address asks for nothing", Store.asked(nil, items) == nil)
+    check("the counters that stand are the site's", site.counters.allSatisfy { ShopCounter.open(market: $0.market, here: $0.here).map(\.id) == $0.ids })
     check("what is leaving stands under the window", Store.leaving(items).map(\.id) == site.leaving)
     for one in site.things {
         func hung(_ tag: PriceTag, _ asked: Answers.Hung) -> Bool { tag.text == asked.text && tag.tone.rawValue == asked.tone }

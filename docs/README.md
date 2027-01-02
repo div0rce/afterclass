@@ -184,6 +184,7 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0055-the-household.md](adr/0055-the-household.md): ADR-0055: The Household: Roommates Who Said Yes, No Blame, No Money Moved
 - [0056-houses-clubs-and-the-hall-race.md](adr/0056-houses-clubs-and-the-hall-race.md): ADR-0056: Houses, Clubs and the Hall Race: Nobody Listed, and a House That Never Sees Your Pick
 - [0057-seven-pregame-games.md](adr/0057-seven-pregame-games.md): ADR-0057: Seven Pregame Games: Secrets Stay on the Phone They Belong To, and a Game That Lasts All Night
+- [0058-the-dorm-is-the-way-in.md](adr/0058-the-dorm-is-the-way-in.md): ADR-0058: The Dorm Is the Way In: Things in the Room Open the Rest, and a Block Stands Round the Hall
 - [0059-eighteen-and-over.md](adr/0059-eighteen-and-over.md): ADR-0059: Afterclass Is for People 18 or Older: One Line, Not a Question
 - [0060-upgrades-earned-by-playing.md](adr/0060-upgrades-earned-by-playing.md): ADR-0060: Upgrades Are Earned by Playing, and Ranked Runs Bring None
 - [0061-a-real-war-on-quads-stage.md](adr/0061-a-real-war-on-quads-stage.md): ADR-0061: A Real War on Quad's Stage: Painters Who Wait Their Turn, or the Campus's Own Placements

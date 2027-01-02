@@ -37,4 +37,12 @@ enum Looks {
         "party": 0xB9FF3D,
         "ground": 0x1C3350,
     ]
+
+    /// The medal a badge wears, by the part of Afterclass it was won in.
+    private static let medals = ["quad": "pad", "guild": "banner", "friend": "heart", "social": "heart", "invite": "mail", "event": "flag", "shop": "ticket", "room": "bed", "streak": "flame", "drop": "flag"]
+
+    static func medal(_ badge: String) -> String {
+        let part = badge.prefix { $0 != "." }
+        return medals[String(part.hasSuffix("s") ? part.dropLast() : part)] ?? "star"
+    }
 }

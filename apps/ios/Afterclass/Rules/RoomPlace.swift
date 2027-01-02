@@ -103,6 +103,8 @@ extension Room {
         /// The deck and all that stands on it, seen through as one.
         case loft
         case person
+        /// The laptop, on the floor while its desk is put away.
+        case laptop
     }
 
     /// Where the loft's three posts stand: by the long wall, by the short wall, and the front one.
@@ -110,14 +112,15 @@ extension Room {
 
     /// What stands on the floor from the back to the front, and what stands on the deck. The flat pieces come
     /// first in both. `person` is the tile someone stands on.
-    static func order(_ layout: Layout, _ standing: [Standing], flat: Set<String>, person: Dot?) -> (floor: [Part], loft: [String]) {
+    static func order(_ layout: Layout, _ standing: [Standing], flat: Set<String>, person: Dot?, laptop: Dot? = nil) -> (floor: [Part], loft: [String]) {
         let deck = Plot(" loft", loft.x, loft.y, loft.w, loft.h)
         func under(_ a: Plot) -> Bool { a.x0 < deck.x1 && deck.x0 < a.x1 && a.y0 < deck.y1 && deck.y0 < a.y1 }
         func plots(_ surface: Surface) -> [Plot] {
             standing.filter { $0.surface == surface && !flat.contains($0.itemId) }.map { Plot($0.itemId, $0.x, $0.y, $0.w, $0.h) }
         }
         var ground = plots(.floor)
-        if let person { ground.append(Plot(" me", person.x, person.y, 1, 1)) }
+        if let person { ground.append(Plot(" more0", person.x, person.y, 1, 1)) }
+        if let laptop { ground.append(Plot(" more1", laptop.x, laptop.y, 1, 1)) }
         if layout.loft {
             ground.append(deck)
             for (i, post) in posts.enumerated() { ground.append(Plot(" post\(i)", post.x, post.y, 0, 0)) }
@@ -128,7 +131,8 @@ extension Room {
         let floor: [Part] = lying(.floor).map(Part.piece) + sorted.map { id in
             switch id {
             case " loft": .loft
-            case " me": .person
+            case " more0": .person
+            case " more1": .laptop
             case " post0": .post(0)
             case " post1": .post(1)
             case " post2": .post(2)

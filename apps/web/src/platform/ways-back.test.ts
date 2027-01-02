@@ -23,8 +23,16 @@ describe('parentOf', () => {
     for (const top of ['/', '/arcade', '/feed', '/you', '/room', '/room/mira7', '/home/room', '/signin', '/signin/confirm', '/start']) expect(parentOf(top)).toBeNull();
   });
 
-  it('hangs a room off You', () => {
-    for (const room of ['/shop', '/locker', '/scores', '/friends', '/settings', '/notifications', '/wrapped', '/home', '/u/mira7']) expect(parentOf(room)).toBe('/you');
+  it('hangs what the dorm opens off the room', () => {
+    for (const door of ['/shop', '/locker', '/scores', '/friends', '/passing', '/guilds', '/events', '/drops', '/achievements', '/invite', '/notifications', '/wrapped', '/home', '/character']) expect(parentOf(door), door).toBe('/room');
+  });
+
+  it('hangs the account and a player off You', () => {
+    for (const room of ['/settings', '/u/mira7', '/admin', '/ambassadors', '/schools', '/terms']) expect(parentOf(room), room).toBe('/you');
+  });
+
+  it('hangs every counter of the shop off the shop', () => {
+    for (const aisle of ['/store', '/market', '/workshop', '/plus']) expect(parentOf(aisle), aisle).toBe('/shop');
   });
 
   it('hangs a game off the arcade', () => {
@@ -51,7 +59,7 @@ describe('parentOf', () => {
   });
 
   it('ignores a trailing slash', () => {
-    expect(parentOf('/shop/')).toBe('/you');
+    expect(parentOf('/shop/')).toBe('/room');
     expect(parentOf('/you/')).toBeNull();
   });
 
@@ -143,7 +151,7 @@ describe('wayBack', () => {
   };
 
   it('climbs from a screen opened cold, and never comes back down to it', () => {
-    expect(pressed(['/guilds/night-owls'])).toEqual(['/guilds', '/you']);
+    expect(pressed(['/guilds/night-owls'])).toEqual(['/guilds', '/room']);
     expect(pressed(['/rps/abc123'])).toEqual(['/rps', '/arcade']);
     expect(pressed(['/admin/events/spring-fair'])).toEqual(['/admin/events', '/admin', '/you']);
   });

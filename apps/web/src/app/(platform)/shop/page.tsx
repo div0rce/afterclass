@@ -7,7 +7,8 @@ import type { platform } from '@quad/core';
 import { useApi } from '@/platform/api';
 import { usePlayer } from '@/platform/player';
 import { ShopTray } from '@/platform/shop-tray';
-import { Bare, FREEZE, Store } from '@/platform/shopfront';
+import { ShopRow } from '@/platform/shop-row';
+import { Bare, Store, askedFor } from '@/platform/shopfront';
 import { useReport } from '@/platform/social';
 import { roomStyle } from '@/platform/ui';
 
@@ -21,10 +22,17 @@ export default function ShopPage(): ReactElement {
   // Read the clock once: "2 days left" stays put while the page is open.
   const [now] = useState(() => Date.now());
 
-  // The ice on the streak card leads to the freeze itself.
+  // Anything locked elsewhere leads to its own shelf here (`/shop#<item>`), and the ice on the streak card
+  // to the freeze. Read once the shelves are in: what is not sold opens the shop and nothing more.
+  const [asked, setAsked] = useState<ReturnType<typeof askedFor>>(null);
+  const stocked = shop.data?.items;
   useEffect(() => {
+    if (!stocked) return undefined;
     const look = (): void => {
-      if (window.location.hash === `#${FREEZE}`) setOpen(FREEZE);
+      const found = askedFor(window.location.hash, stocked);
+      if (!found) return;
+      setAsked(found);
+      if (found.item) setOpen(found.item);
     };
     const frame = requestAnimationFrame(look);
     window.addEventListener('hashchange', look);
@@ -32,7 +40,9 @@ export default function ShopPage(): ReactElement {
       cancelAnimationFrame(frame);
       window.removeEventListener('hashchange', look);
     };
-  }, []);
+    // Once: a purchase reloads the shelves, and must not open the same thing again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stocked === undefined || stocked === null]);
 
   const changed = (): void => {
     shop.reload();
@@ -47,6 +57,7 @@ export default function ShopPage(): ReactElement {
     <div className="sp" style={roomStyle('shop')}>
       <title>Shop · Afterclass</title>
       <h1 className="ac-sr">Shop</h1>
+      <ShopRow here="shop" />
       {shop.data === undefined ? (
         <Bare />
       ) : shop.data === null ? (
@@ -54,7 +65,7 @@ export default function ShopPage(): ReactElement {
       ) : items.length === 0 && !freeze ? (
         <Bare line="Being stocked. Come back soon." />
       ) : (
-        <Store items={items} freeze={freeze} player={player ?? null} tickets={player ? (wallet.data?.balance ?? player.tickets) : null} now={now} onOpen={setOpen} />
+        <Store items={items} freeze={freeze} player={player ?? null} tickets={player ? (wallet.data?.balance ?? player.tickets) : null} now={now} show={asked?.aisle ?? null} onOpen={setOpen} />
       )}
       {open ? (
         <ShopTray

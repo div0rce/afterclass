@@ -154,18 +154,26 @@
 }
 
 .bn-profile {
-  height: 270px;
+  /* The same edge as the card's (profile-card.css), and its width. */
+  --bn-seam: clamp(168px, 30vw, 260px);
+
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 640px;
+  height: 610px;
+  margin: 0 auto;
   overflow: hidden;
   border-radius: 24px;
-  background: linear-gradient(var(--bn-2) 0 0) 0 0 / 100% 88px no-repeat, var(--bn);
+  background: linear-gradient(var(--bn-2) 0 0) 0 0 / 100% var(--bn-seam) no-repeat, var(--bn);
 }
 
 .bn-profile > i {
   width: 96px;
   height: 96px;
-  margin: 44px 0 14px 16px;
+  margin: calc(var(--bn-seam) - 56px) 0 14px 16px;
   border-radius: 24px;
   background: var(--bn-2);
+  box-shadow: 0 0 0 5px var(--bn);
 }
 
 .bn-profile > b {

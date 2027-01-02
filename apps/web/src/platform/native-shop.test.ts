@@ -6,8 +6,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { art, platform } from '@quad/core';
 import { describe, expect, it } from 'vitest';
+import { ROOMS } from './rooms';
+import { COUNTERS, countersOpen } from './shop-counters';
 import { placeOf, settled } from './shop-tray';
-import { AISLES, FREEZE, PIECE_CELL, aisleOf, cellSize, closing, leaving, rankOf, snug, spoken, stock, tagOf } from './shopfront';
+import { AISLES, FREEZE, PIECE_CELL, aisleOf, askedFor, cellSize, closing, leaving, rankOf, snug, spoken, stock, tagOf } from './shopfront';
 import { KIND_LABEL, RARITY } from './wardrobe';
 
 const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
@@ -84,6 +86,50 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
     await expect(swift).toMatchFileSnapshot('../../../ios/Afterclass/Rules/Aisles.swift');
   });
 
+  it('has the site\'s counters, in its order', async () => {
+    const swift = [
+      '// Written from the site\'s own list (shop-counters.ts) by apps/web/src/platform/native-shop.test.ts. Do not edit:',
+      '// change it there, then run that test with `-u`.',
+      '',
+      '/// A counter of the shop: each has its own address, and all stand in one row (ShopRow.swift).',
+      'struct ShopCounter: Identifiable, Equatable {',
+      '    enum Switch { case market }',
+      '',
+      '    let id: String',
+      '    let room: String',
+      '    let label: String',
+      '    let path: String',
+      '    /// Stands only when the server says it is open.',
+      '    var needs: Switch?',
+      '',
+      '    /// From left to right.',
+      '    static let all: [ShopCounter] = [',
+      ...COUNTERS.map((c) => `        ShopCounter(id: "${c.id}", room: "${c.room}", label: "${c.label}", path: "${ROOMS[c.room].href}"${c.needs ? `, needs: .${c.needs}` : ''}),`),
+      '    ]',
+      '',
+      '    /// The counters that stand. The one the player is at always does, so a closed one can still say it is closed.',
+      '    static func open(market: Bool, here: String) -> [ShopCounter] { all.filter { $0.needs == nil || market || $0.room == here } }',
+      '',
+      '    /// Whether a page is one of the counters.',
+      '    static func stands(at path: String) -> Bool { all.contains { $0.path == path } }',
+      '}',
+      '',
+    ].join('\n');
+    await expect(swift).toMatchFileSnapshot('../../../ios/Afterclass/Rules/Counters.swift');
+  });
+
+  it('puts the row on every counter drawn in Swift, and steps along it without a way back through each', () => {
+    const screens = read('../../../ios/Afterclass/Screens.swift');
+    const row = read('../../../ios/Afterclass/ShopRow.swift');
+    const drawn = COUNTERS.filter((c) => screens.includes(`case "${ROOMS[c.room].href}":`));
+    expect(drawn.map((c) => c.id)).toEqual(['shelves', 'yours']);
+    for (const c of drawn) expect(shop + read('../../../ios/Afterclass/Locker.swift')).toContain(`ShopRow(here: "${c.room}")`);
+    expect(row).toContain('"The shop\'s counters"');
+    expect(read('./shop-row.tsx')).toContain("The shop's counters");
+    expect(row).toContain('router.along(to: counter.path)');
+    expect(read('../../../ios/Afterclass/Session.swift')).toContain('var market: Bool?');
+  });
+
   it('gives CI the site\'s answers for a stocked shop', async () => {
     const now = Date.parse(NOW);
     const tickets = 500;
@@ -102,6 +148,8 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
           ...('wear' in home ? {} : { path: home.href, key: home.label }),
         };
       }),
+      asked: ['', 'gone', 'dear', 'by%20a%20student', 'mine', 'crews', 'yours', 'window', 'titles', FREEZE, '%E0%A4%A'].map((spot) => ({ spot, ...(askedFor(`#${spot}`, ITEMS) ?? {}) })),
+      counters: [true, false].flatMap((market) => (['shop', 'market', 'locker'] as const).map((here) => ({ market, here, ids: countersOpen({ market }, here).map((c) => c.id) }))),
       aisles: stock(ITEMS).map((a) => ({ key: a.key, items: a.items.map((i) => i.id) })),
       leaving: leaving(ITEMS).map((i) => i.id),
       closing: ['2027-01-20T12:00:01.000Z', '2027-01-20T13:00:00.000Z', '2027-01-20T13:00:00.001Z', '2027-01-21T11:59:59.000Z', '2027-01-21T12:00:00.000Z', '2027-01-23T11:00:00.000Z', '2027-01-20T11:00:00.000Z'].map((until) => ({ until, says: closing(until, now) })),
@@ -115,7 +163,7 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
     const page = `${read('./shopfront.tsx')}${read('./shop-tray.tsx')}${read('../app/(platform)/shop/page.tsx')}`.replace(/\s+/g, ' ');
     const app = shop + tray;
     for (const words of [
-      'Player market', 'Try again', "The shop didn't open.", 'Being stocked. Come back soon.', 'Streak freeze', 'Try it in your room', 'Covers one missed day, by itself.',
+      'Draw your own', 'Open your locker', 'Try again', "The shop didn't open.", 'Being stocked. Come back soon.', 'Streak freeze', 'Try it in your room', 'Covers one missed day, by itself.',
       'You are wearing it.', 'Wear it', 'Putting it on…', 'Buying…', 'Get it', 'Buy', 'Back', 'Done', 'Sold out.', 'Earned, not sold.', 'Report this item', 'Find a game',
       'Tickets come from playing. Tickets are not sold on their own.', "It's yours.", 'You need ', 'You have ', '. After, ', 'Spend ', 'Yours.', ', the most',
     ]) {
@@ -136,7 +184,7 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
 
   it('opens pages the site has, and the freeze from the streak card', () => {
     const paths = [...(shop + tray).matchAll(/"(\/[a-z][a-z/-]*)[^"]*"/g)].map((m) => m[1] ?? '').filter((path) => !path.startsWith('/api/'));
-    expect(paths).toEqual(expect.arrayContaining(['/market', '/arcade', '/signin', '/room', '/u/']));
+    expect(paths).toEqual(expect.arrayContaining(['/workshop', '/locker', '/arcade', '/signin', '/room', '/u/']));
     for (const path of paths) expect(existsSync(fileURLToPath(new URL(`../app/(platform)/${path.split('/')[1]}`, import.meta.url))), path).toBe(true);
     expect(read('../../../ios/Afterclass/You.swift')).toContain(`router.open("/shop#${FREEZE}")`);
     expect(read('../../../ios/Afterclass/Router.swift')).toContain('spot: url.fragment');

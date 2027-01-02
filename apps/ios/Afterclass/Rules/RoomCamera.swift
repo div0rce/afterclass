@@ -129,6 +129,8 @@ extension Room {
         case stamp(Int)
         case moreStamps
         case corkboard
+        /// One of the things in the player's own room that open the rest of Afterclass.
+        case thing(Door.Place)
         /// The loft's deck, looked under and back.
         case deck
         case tile(Dot)
@@ -139,12 +141,12 @@ extension Room {
     /// What a tap on the room means. `slack` is a thumb's, in cells: a small piece is reached a little beside it,
     /// but never through what is really under the thumb.
     static func touch(_ point: Dot, _ scene: Scene, homes: Set<Int>, slack: Double) -> Touch? {
-        if let id = piece(at: point, scene) { return .piece(id) }
-        let near = slack > 0 ? piece(at: point, scene, slack: slack) : nil
+        if let hit = standing(at: point, scene) { return hit }
+        let near = slack > 0 ? standing(at: point, scene, slack: slack) : nil, things = scene.things.map { !$0.busy } ?? false
         let layout = scene.layout, long = cols * tile, short = layout.floorRows * tile
         if layout.loft, !scene.see {
             let on = Plane.floor(project(loft.x, loft.y, deckZ)).under(point)
-            if on.x >= 0, on.y >= 0, on.x < loft.w * tile, on.y < loft.h * tile { return near.map(Touch.piece) ?? .deck }
+            if on.x >= 0, on.y >= 0, on.x < loft.w * tile, on.y < loft.h * tile { return near ?? .deck }
         }
         let up = Dot(x: 0, y: -wallH)
         let side = Plane.short(up).under(point)
@@ -156,14 +158,15 @@ extension Room {
                 return side.x >= box.x - 1.5 && side.x < box.x + box.w + 1.5 && side.y >= box.y - 1.5 && side.y < box.y + box.h + 1.5
             }
             if let hit { return hit == scene.stamps.count ? .moreStamps : .stamp(hit) }
-            return near.map(Touch.piece)
+            return near
         }
         let wall = Plane.long(up).under(point)
         if wall.x >= 0, wall.x < long, wall.y >= 0, wall.y < wallH {
-            if near == nil, wall.x >= board.x * tile, wall.x < (board.x + board.w) * tile, wall.y < (board.y + board.h) * tile { return .corkboard }
-            return near.map(Touch.piece)
+            if near == nil, wall.x >= board.x * tile, wall.x < (board.x + board.w) * tile, wall.y < (board.y + board.h) * tile { return things ? .thing(.board) : .corkboard }
+            if near == nil, things, wall.x >= window.x * tile, wall.x < (window.x + window.w) * tile, wall.y >= window.y * tile, wall.y < (window.y + window.h) * tile { return .thing(.window) }
+            return near
         }
-        if let near { return .piece(near) }
+        if let near { return near }
         if let tile = tile(at: point, layout) { return isFree(layout, scene.standing, tile.x, tile.y) ? .tile(tile) : nil }
         for (plane, width) in [(Plane.long(project(0, layout.floorRows)), long), (Plane.short(project(cols, 0)), short)] {
             let on = plane.under(point)

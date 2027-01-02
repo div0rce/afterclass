@@ -247,9 +247,9 @@ export function StepKeys({ on, onStep }: { readonly on: rules.Surface; readonly 
  * One row where the dock was, scrolled sideways, so the room stays in view over it. `over` is a line of
  * keys on top of the row. It closes on the right: on the left, a second tap would land on Leave.
  */
-export function Strip({ name, onClose, over, children }: { readonly name: string; readonly onClose: () => void; readonly over?: ReactNode; readonly children: ReactNode }): ReactElement {
+export function Strip({ name, onClose, over, wraps = false, children }: { /** More than fits goes on a second row: nothing in it is out of sight. */ readonly wraps?: boolean; readonly name: string; readonly onClose: () => void; readonly over?: ReactNode; readonly children: ReactNode }): ReactElement {
   return (
-    <section className="rm-strip" aria-label={name}>
+    <section className="rm-strip" aria-label={name} data-wraps={wraps ? '' : undefined}>
       {over ? <div className="rm-over">{over}</div> : null}
       <ul className="rm-tray">{children}</ul>
       <button type="button" className="rm-round rm-round--small" onClick={onClose} aria-label="Close">
@@ -535,9 +535,9 @@ export function StampsStrip({ stamps, onOpen, onClose }: { readonly stamps: read
 }
 
 /** The corkboard up close. */
-export function PinsStrip({ pins, mine, onOpen, onClose }: { readonly pins: readonly rules.RoomItem[]; readonly mine: boolean; readonly onOpen: (itemId: string) => void; readonly onClose: () => void }): ReactElement {
+export function Pins({ pins, onOpen }: { readonly pins: readonly rules.RoomItem[]; readonly onOpen: (itemId: string) => void }): ReactElement {
   return (
-    <Strip name="Corkboard" onClose={onClose}>
+    <>
       {pins.map((pin) => (
         <li key={pin.id}>
           <button type="button" className="rm-slot" onClick={() => onOpen(pin.id)} aria-label={pin.name}>
@@ -545,7 +545,16 @@ export function PinsStrip({ pins, mine, onOpen, onClose }: { readonly pins: read
           </button>
         </li>
       ))}
-      {pins.length === 0 ? <li className="rm-wide">{mine ? 'Scan a drop on campus to pin it here.' : 'No pins yet.'}</li> : null}
+    </>
+  );
+}
+
+/** Somebody else's corkboard: what they have pinned to it. */
+export function PinsStrip({ pins, onOpen, onClose }: { readonly pins: readonly rules.RoomItem[]; readonly onOpen: (itemId: string) => void; readonly onClose: () => void }): ReactElement {
+  return (
+    <Strip name="Corkboard" onClose={onClose}>
+      <Pins pins={pins} onOpen={onOpen} />
+      {pins.length === 0 ? <li className="rm-wide">No pins yet.</li> : null}
     </Strip>
   );
 }

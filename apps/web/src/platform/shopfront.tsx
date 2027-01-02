@@ -17,9 +17,9 @@ import { KIND_LABEL, rarityOf, wearing } from './wardrobe';
 
 // ---- What stands where --------------------------------------------------------------------------------
 
-export type AisleKey = 'window' | 'room' | 'paint' | 'frames' | 'banners' | 'titles' | 'quad' | 'crews' | 'finds' | 'students';
+export type AisleKey = 'window' | 'room' | 'paint' | 'frames' | 'banners' | 'titles' | 'quad' | 'crews' | 'finds' | 'students' | 'yours';
 
-/** The aisles from left to right. The window has a bit of everything and what is leaving soon. */
+/** The aisles from left to right. The window has a bit of everything and what is leaving soon; the last has what they own already. */
 export const AISLES: ReadonlyArray<{ readonly key: AisleKey; readonly label: string; readonly icon: SpriteName }> = [
   { key: 'window', label: 'Window', icon: 'star' },
   { key: 'room', label: 'Furniture', icon: 'chair' },
@@ -31,6 +31,7 @@ export const AISLES: ReadonlyArray<{ readonly key: AisleKey; readonly label: str
   { key: 'crews', label: 'Crews', icon: 'flag' },
   { key: 'finds', label: 'Finds', icon: 'trophy' },
   { key: 'students', label: 'Students', icon: 'pencil' },
+  { key: 'yours', label: 'Owned', icon: 'check' },
 ];
 
 const AISLE_OF: Readonly<Record<art.ItemKind, AisleKey>> = {
@@ -61,8 +62,23 @@ export function stock(items: readonly platform.ShopItem[]): { readonly key: Aisl
   return AISLES.map((aisle) => ({
     ...aisle,
     // The window keeps the order the shop dressed it in.
-    items: aisle.key === 'window' ? items.filter((i) => i.shelves.includes('featured')) : shelved(items.filter((i) => aisleOf(i) === aisle.key)),
+    items: aisle.key === 'window' ? items.filter((i) => i.shelves.includes('featured')) : aisle.key === 'yours' ? items.filter((i) => i.owned) : shelved(items.filter((i) => aisleOf(i) === aisle.key)),
   })).filter((aisle) => aisle.key === 'window' || aisle.items.length > 0);
+}
+
+/** What a link into the shop asks for (`/shop#<this>`): a thing by its id, with the aisle it stands in, or an aisle by its key. */
+export function askedFor(hash: string, items: readonly platform.ShopItem[]): { readonly aisle: AisleKey; readonly item?: string } | null {
+  let name: string;
+  try {
+    name = decodeURIComponent(hash.replace(/^#/, ''));
+  } catch {
+    return null;
+  }
+  if (name === FREEZE) return { aisle: 'window', item: FREEZE };
+  const item = items.find((i) => i.id === name);
+  if (item) return { aisle: aisleOf(item), item: item.id };
+  const aisle = stock(items).find((a) => a.key === name);
+  return aisle ? { aisle: aisle.key } : null;
 }
 
 /** On the counter under the window: what runs out or leaves, and can still be had. The window's own are not said twice. */
@@ -201,6 +217,7 @@ export function Store({
   player,
   tickets,
   now,
+  show = null,
   onOpen,
 }: {
   readonly items: readonly platform.ShopItem[];
@@ -208,6 +225,8 @@ export function Store({
   readonly player: Player | null;
   readonly tickets: number | null;
   readonly now: number;
+  /** The aisle a link asked for: the shop opens on it. */
+  readonly show?: AisleKey | null;
   readonly onOpen: (id: string) => void;
 }): ReactElement {
   const floor = useRef<HTMLDivElement>(null);
@@ -250,6 +269,12 @@ export function Store({
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollTo({ left: index * el.clientWidth, behavior: near && !calm ? 'smooth' : 'auto' });
   };
+  // A link to a shelf opens the shop there.
+  useEffect(() => {
+    if (show && show !== lit.current) goTo(show);
+    // Only a new ask moves the floor: the aisles are drawn again with every answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show]);
   // The lit key is kept in sight, with its neighbour showing beside it.
   useEffect(() => {
     const strip = row.current;
@@ -326,9 +351,14 @@ export function Store({
                 ))}
               </ul>
             ) : null}
-            {a.key === 'students' && player ? (
-              <Link className="sp-key sp-more" href="/market">
-                Player market
+            {a.key === 'students' ? (
+              <Link className="sp-key sp-more" href="/workshop">
+                Draw your own
+              </Link>
+            ) : null}
+            {a.key === 'yours' ? (
+              <Link className="sp-key sp-more" href="/locker">
+                Open your locker
               </Link>
             ) : null}
           </section>

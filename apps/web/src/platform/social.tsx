@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { platform } from '@quad/core';
 import { api, type ApiResult } from './api';
-import { Pixels, Sprite, patternStyle } from './pixels';
+import { Pixels, Sprite, patternStyle, type SpriteName } from './pixels';
 import { Notice } from './ui';
 
 const RELATIVE = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -168,15 +168,19 @@ export function FriendButton({
  * The "more" menu on a row or a profile: a native popover, so Escape and a tap outside close it.
  * On a phone it rises from the bottom; on a wider screen it opens under its button.
  */
-export function Menu({ label, children }: { readonly label: string; readonly children: ReactNode }): ReactElement {
+export function Menu({ label, icon, children }: { readonly label: string; /** Drawn on the button in place of the three dots. */ readonly icon?: SpriteName; readonly children: ReactNode }): ReactElement {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   return (
     <>
       <button ref={button} type="button" className="ac-more" popoverTarget={id} aria-label={label}>
-        <svg width="18" height="18" viewBox="0 0 9 9" shapeRendering="crispEdges" aria-hidden="true">
-          <path d="M0 3h2v2H0zM3.5 3h2v2h-2zM7 3h2v2H7z" fill="currentColor" />
-        </svg>
+        {icon ? (
+          <Sprite name={icon} size={20} />
+        ) : (
+          <svg width="18" height="18" viewBox="0 0 9 9" shapeRendering="crispEdges" aria-hidden="true">
+            <path d="M0 3h2v2H0zM3.5 3h2v2h-2zM7 3h2v2H7z" fill="currentColor" />
+          </svg>
+        )}
       </button>
       <div
         id={id}

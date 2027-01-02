@@ -7,6 +7,7 @@ import { fileFlag, prescreen, type Checked } from './prescreen.js';
 import { isValidHandle, listTenants, rejectName, universityName } from '@quad/config';
 import type { Platform } from './platform.js';
 import { body, cleanText, fail, noStore, requireAccount, toCard } from './http.js';
+import { moneyOpen } from './money-gates.js';
 import { cancelPlusNow, endCheckouts } from './plus.js';
 import { IDENTITY_KEEP_DAYS } from '@quad/db';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -17,11 +18,12 @@ const ACTIVITY_VISIBILITY = ['friends', 'nobody'];
 
 export async function accountResponse(platform: Platform, account: domain.Account): Promise<contracts.AccountResponse> {
   const { repo } = platform;
-  const [row, cards, wallet, unread] = await Promise.all([
+  const [row, cards, wallet, unread, market] = await Promise.all([
     repo.accounts.get(account.userId),
     repo.accounts.cards([account.userId]),
     repo.economy.wallet(account.userId),
     repo.progress.unreadCount(account.userId),
+    platform.rewards.market.open === 1 ? moneyOpen(platform, 'market') : false,
   ]);
   const card = cards.get(account.userId);
   if (!row || !card) return { authenticated: false };
@@ -50,6 +52,7 @@ export async function accountResponse(platform: Platform, account: domain.Accoun
     ...(card.guild ? { guild: { slug: card.guild.slug, name: card.guild.name, role: card.guild.role, ...(card.guild.tag ? { tag: card.guild.tag } : {}) } } : {}),
     details: { graduationYear: row.graduationYear, age: row.age, ageLine: row.ageLine, instagram: row.instagram },
     characterMade: row.characterMade,
+    ...(market ? { market: true as const } : {}),
     ...(platform.testSite ? { canStartOver: true as const } : {}),
   };
 }

@@ -43,7 +43,14 @@ struct Locker: View {
 
     var body: some View {
         Screen(reload: load) {
-            Marquee(room: room) { EmptyView() }
+            VStack(spacing: 0) {
+                // The marquee runs up to the top of the glass: the row stands on the night in front of it.
+                ShopRow(here: "locker")
+                    .padding(.bottom, 12)
+                    .background(alignment: .bottom) { Look.night.frame(height: 1200) }
+                    .zIndex(1)
+                Marquee(room: room) { EmptyView() }
+            }
         } content: {
             if session.who == .nobody || refusal?.status == 401 {
                 Bare(icon: "chest", title: "Sign in to see yours.", key: "Sign in") { router.open("/signin?next=/locker") }
@@ -127,7 +134,7 @@ struct Locker: View {
             Choices(options: Art.kindOrder, room: room, value: $kind)
             if let error { Notice(text: error, tone: .bad) }
             if items.isEmpty {
-                Bare(icon: "chest", title: "No \(Art.kindOrder.first { $0.key == kind }?.label.lowercased() ?? "items") yet", key: "Go to the shop") { router.open("/shop") }
+                Bare(icon: "chest", title: "No \(Art.kindOrder.first { $0.key == kind }?.label.lowercased() ?? "items") yet", key: "Go to the shop") { router.along(to: "/shop#\(Aisle.of[kind] ?? "window")") }
                     .padding(.top, -40)
             } else {
                 if let words = Art.notWorn[kind] { Text(words).font(Look.text(.subheadline, .semibold)).foregroundStyle(Look.dim) }

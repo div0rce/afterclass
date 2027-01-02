@@ -19,6 +19,7 @@ struct Aisle: Identifiable, Equatable {
         Aisle(key: "crews", label: "Crews", icon: "flag"),
         Aisle(key: "finds", label: "Finds", icon: "trophy"),
         Aisle(key: "students", label: "Students", icon: "pencil"),
+        Aisle(key: "yours", label: "Owned", icon: "check"),
     ]
 
     /// Where a kind of thing stands.

@@ -1,9 +1,9 @@
 'use client';
 
-// apps/web — the look of a profile page (docs/PROFILES.md §5b): its color and the cut of its card.
-// Anyone can try one on their own page; keeping it is Afterclass+'s, and the server decides that
-// (PATCH /api/v1/account answers 403 plus_required). The tray opens in the page, under the card it
-// paints, so every pick is seen on the real thing before it is kept.
+// apps/web — editing your profile in place (docs/PROFILES.md §5): your name, the line about you, and its
+// look (§5b): a color and the cut of the card. The tray opens in the card it edits, so every word and every
+// pick is seen the way others will see it before it is kept. The name and the line are anyone's; keeping a
+// look is Afterclass+'s, and the server decides that (PATCH /api/v1/account answers 403 plus_required).
 import './profile-look.css';
 import { useState, type CSSProperties, type ReactElement } from 'react';
 import Link from 'next/link';
@@ -28,23 +28,47 @@ export function lookAccent(look: platform.ProfileLook | undefined, own: string):
 /** The same look, or none, as the body of a save: what is not picked is taken off. */
 export const lookBody = (look: platform.ProfileLook): { look: platform.ProfileLookPatch } => ({ look: { color: look.color ?? null, card: look.card ?? null } });
 
+/** What is being tried on in the tray: the words as typed, and the look. */
+export interface ProfileDraft {
+  readonly displayName: string;
+  readonly bio: string;
+  readonly look: platform.ProfileLook;
+}
+
+export const draftOf = (profile: platform.PlayerProfile): ProfileDraft => ({ displayName: profile.card.displayName ?? '', bio: profile.bio ?? '', look: profile.look ?? {} });
+
+/** The card as it will stand with the draft kept. An emptied name goes back to the username, an emptied line away. */
+export function withDraft(profile: platform.PlayerProfile, draft: ProfileDraft | null): platform.PlayerProfile {
+  if (!draft) return profile;
+  const { displayName: _name, ...card } = profile.card;
+  const { bio: _bio, look: _look, ...rest } = profile;
+  const name = draft.displayName.trim();
+  const bio = draft.bio.trim();
+  return { ...rest, card: { ...card, ...(name ? { displayName: name } : {}) }, ...(bio ? { bio } : {}), look: draft.look };
+}
+
+/** What a save sends: the words always, the look only from someone who may keep one. */
+export const draftBody = (draft: ProfileDraft, member: boolean): platform.UpdateAccountCommand => ({ displayName: draft.displayName.trim(), bio: draft.bio.trim(), ...(member ? lookBody(draft.look) : {}) });
+
+const BIO = 160;
+
 /**
- * The tray of colors and cuts under your own card. `look` is what the page shows now; every pick goes
- * to `onTry`. A subscriber saves; anyone else is shown the way to Afterclass+, whose page has the price.
+ * The tray under your own name. `draft` is what the card shows now; every change goes to `onTry`. Anyone
+ * saves their words; a color or a cut someone without Afterclass+ tries on shows the way there.
  */
-export function LookTray({
-  look,
+export function EditTray({
+  draft,
   own,
   plus,
   onTry,
   onSaved,
   onClose,
 }: {
-  readonly look: platform.ProfileLook;
+  readonly draft: ProfileDraft;
   /** The color the page has with no look. */
   readonly own: string;
   readonly plus: boolean;
-  readonly onTry: (look: platform.ProfileLook) => void;
+  readonly onTry: (draft: ProfileDraft) => void;
   readonly onSaved: () => void;
   readonly onClose: () => void;
 }): ReactElement {
@@ -52,22 +76,41 @@ export function LookTray({
   const [error, setError] = useState<string | null>(null);
   // The server's word that this account is not a subscriber, should the page's copy of it be stale.
   const [refused, setRefused] = useState(false);
-  const pick = (next: platform.ProfileLook): void => {
+  const { look } = draft;
+  const change = (next: Partial<ProfileDraft>): void => {
     setError(null);
-    onTry(next);
+    onTry({ ...draft, ...next });
   };
+  const pick = (next: platform.ProfileLook): void => change({ look: next });
+  const member = plus && !refused;
   async function save(): Promise<void> {
     setBusy(true);
-    const res = await api('PATCH', '/api/v1/account', lookBody(look));
+    const res = await api('PATCH', '/api/v1/account', draftBody(draft, member));
     setBusy(false);
     if (res.ok) return onSaved();
-    if (res.status === 403) return setRefused(true);
+    if (res.status === 403 && member) return setRefused(true);
     setError(res.message);
   }
 
-  const member = plus && !refused;
   return (
-    <section className="ac-card pf-tray" aria-label="Style your profile">
+    <form
+      className="pc-edit"
+      aria-label="Edit your profile"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <label className="pc-edit-field">
+        <span>Name</span>
+        <input className="ac-input" value={draft.displayName} maxLength={40} autoComplete="off" disabled={busy} onChange={(e) => change({ displayName: e.target.value })} />
+      </label>
+      <label className="pc-edit-field">
+        <span>
+          About you <span aria-hidden="true">{BIO - draft.bio.length}</span>
+        </span>
+        <textarea className="ac-input" rows={3} value={draft.bio} maxLength={BIO} disabled={busy} onChange={(e) => change({ bio: e.target.value })} />
+      </label>
       {/* Real radio buttons: the arrow keys move the pick. They rest while a save is on its way, so what is
           kept is what is on screen. */}
       <fieldset className="pf-swatches" aria-label="Color" disabled={busy}>
@@ -98,20 +141,19 @@ export function LookTray({
         ))}
       </fieldset>
       {error ? <Notice tone="bad">{error}</Notice> : null}
+      {!member && (look.color || look.card) ? (
+        <Link className="ac-btn pf-plus-key" href="/plus">
+          <Sprite name="plus" size={16} /> Keep this look with Afterclass+
+        </Link>
+      ) : null}
       <div className="pf-tray-keys">
-        {member ? (
-          <button type="button" className="ac-btn" disabled={busy} onClick={() => void save()}>
-            {busy ? 'Saving…' : 'Save'}
-          </button>
-        ) : (
-          <Link className="ac-btn pf-plus-key" href="/plus">
-            <Sprite name="plus" size={16} /> Keep it with Afterclass+
-          </Link>
-        )}
+        <button type="submit" className="ac-btn" disabled={busy}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
         <button type="button" className="ac-btn ac-btn--quiet" disabled={busy} onClick={onClose}>
-          {member ? 'Cancel' : 'Close'}
+          Cancel
         </button>
       </div>
-    </section>
+    </form>
   );
 }

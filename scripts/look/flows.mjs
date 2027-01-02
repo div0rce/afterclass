@@ -789,6 +789,36 @@ export const FLOWS = [
       await page.locator('.hl-hall .hl-name').first().waitFor({ timeout: 10000 });
       await settle(page);
       await shoot('Where do you live?');
+      await page.getByRole('button', { name: 'Close' }).click();
+      // What opens the rest of Afterclass (docs/ROOM.md §13), each with its row.
+      const thing = (place) => page.locator(`.rm-view button[data-place="${place}"]`);
+      if ((await thing('laptop').count()) === 0) return; // a commit from before the room opened anything
+      for (const place of ['laptop', 'board', 'window', 'you']) {
+        await thing(place).click();
+        await settle(page);
+        await shoot(`behind the ${place}`);
+        await page.getByRole('button', { name: 'Close' }).click();
+      }
+      await page.getByRole('button', { name: "What's here" }).click();
+      await settle(page);
+      await shoot("What's here");
+    },
+  },
+  {
+    // Your own profile (docs/PROFILES.md §5b): edited on the card, with the account behind a gear. Nothing is saved.
+    path: '/you',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const edit = page.getByRole('button', { name: 'Edit profile' });
+      if (!(await edit.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before the card was edited here
+      await edit.click();
+      await page.getByRole('radio', { name: 'Marquee' }).click();
+      await settle(page);
+      await shoot('editing, with a look tried');
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await page.getByRole('button', { name: 'Your account' }).click();
+      await settle(page);
+      await shoot('the gear');
     },
   },
   // Home, where roommates keep up a place (docs/HOUSEHOLD.md §7). The seed left them in the middle of their week.

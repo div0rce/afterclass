@@ -5,7 +5,7 @@ import { hallsOf } from '@quad/config/halls';
 import { hall, type room } from '@quad/core';
 import { THUMB, byZone, thumbScene } from '../room-hall';
 import { STORY } from '../room-outside';
-import { MARGIN, boundsOf, draw, groundColor, homeWindows, nearWing, type Scene } from './draw';
+import { MARGIN, boundsOf, draw, groundColor, homeWindow, nearWing, type Scene } from './draw';
 import { PLAIN_HALL } from './plain';
 import { HORIZON, SQUARE, fallingIn, moonRows, skyOver, skySpot, squaresFor } from './world';
 
@@ -90,21 +90,49 @@ describe('the drawing of a hall and its block', () => {
   });
 });
 
-describe('a friend’s windows', () => {
-  it('are there on every storey of every hall, whole, and large enough to look out of', () => {
-    for (const { id, look: l } of [...HALLS, { id: 'plain', look: PLAIN_HALL }]) {
-      expect(nearWing(l), id).toBeGreaterThanOrEqual(0);
-      for (const floors of [l.floors, 24]) for (let storey = 0; storey < floors - 1; storey++) for (const [face, width] of [[0, 128], [1, 80], [1, 112]] as const) {
-        const w = homeWindows(l, storey, floors, face, width);
-        // A narrow end wall may have none on some storeys, as at Tinsley; the long wall, where the friend is seen, always has one.
-        if (face === 0) expect(w.at.length, `${id} storey ${storey}`).toBeGreaterThanOrEqual(1);
-        for (const a of w.at) expect(a >= 0 && a + w.w <= width, `${id} storey ${storey}`).toBe(true);
-        // Room for the head that looks out of it: 18 by 17.
-        expect(w.w, id).toBeGreaterThanOrEqual(18);
-        expect(w.h, id).toBeGreaterThanOrEqual(20);
-        expect(w.top + w.h, id).toBeLessThanOrEqual(STORY);
+describe('a friend’s window', () => {
+  const every = [...HALLS, { id: 'plain', look: PLAIN_HALL }];
+  const differ = (look: hall.HallLook, light: Scene['light'], down: number): { readonly all: number; readonly own: number } => {
+    const frame = { w: 260, h: 180, ox: 100, oy: 10, horizon: 0 }; // the friend's storey and what is round it: every hall is drawn four times
+    const under = look.floors - 1;
+    const [bare, lived] = [new Set<number>(), new Set([down])].map((homes) => draw(scene({ look, under, light, homes }), frame));
+    const pane = homeWindow(look, under, down);
+    let all = 0;
+    let own = 0;
+    for (let i = 0; i < frame.w * frame.h; i++) {
+      if ([0, 1, 2].every((c) => bare!.data[i * 4 + c] === lived!.data[i * 4 + c])) continue;
+      all++;
+      // Back from the screen to the long wall: along it from its far end, and down from this storey's ceiling.
+      const u = (i % frame.w) - frame.ox + 80;
+      const v = Math.floor(i / frame.w) - frame.oy - 40 - u / 2 - (down - 1) * STORY;
+      if (u >= 128 - pane.at - pane.w && u < 128 - pane.at && v >= pane.top - 1 && v <= pane.top + pane.h + 1) own++;
+    }
+    return { all, own };
+  };
+
+  it('is one of the hall’s own: the same size, whole, on every storey but a street floor of shop glass', () => {
+    for (const { id, look: l } of every) {
+      const wing = l.wings[nearWing(l)]!;
+      for (const under of [l.floors - 1, 23]) for (let down = 1; down <= under; down++) {
+        const pane = homeWindow(l, under, down);
+        const own = hall.skinOf(l, wing, under - down, wing.floors ?? under + 1 + (wing.rise ?? 0))?.windows;
+        expect(pane.at >= 0 && pane.at + pane.w <= 128, `${id} ${down} down`).toBe(true);
+        expect(pane.top >= 0 && pane.top + pane.h <= STORY, `${id} ${down} down`).toBe(true);
+        if (!own) expect(under - down, id).toBe(0);
+        else expect([pane.w, pane.h, hall.windowsAlong(own, under - down, 128).includes(pane.at)], `${id} ${down} down`).toEqual([own.w, own.h, true]);
       }
     }
+  });
+
+  // Jan 1, 2027: a friend's floor had large white-framed windows of its own, unlike every other on the building.
+  // A hall at a time: all of them in one test ran past its time on GitHub's machine.
+  describe.each(['day', 'night'] as const)('by %s', (light) => {
+    it.each(every)('differs from the floor without a friend in nothing but the light behind its glass: $id', ({ look: l }) => {
+      const { all, own } = differ(l, light, 1);
+      expect(all).toBe(own);
+      // By day glass is never warm, so all of it changes; by night it may have been lit already.
+      if (light === 'day') expect(own).toBeGreaterThan(80);
+    });
   });
 });
 

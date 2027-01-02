@@ -523,9 +523,18 @@ export interface RoomView {
     readonly week?: { readonly card: PlayerCard; readonly mine: boolean };
     /** The rooms kept at the end of earlier terms, newest first (§9c). */
     readonly kept: ReadonlyArray<{ readonly term: string; readonly name: string; readonly day: string }>;
+    /** Which of the room's doors stand on this campus (§13), and the friend requests waiting at the window. */
+    readonly doors: { readonly whatsOn: boolean; readonly home: boolean; readonly requests: number };
     /** The party on today, its last day, and its favor: `given` when this very answer handed it over. */
     readonly party?: { readonly name: string; readonly until: string; readonly favor: { readonly id: string; readonly name: string; readonly given: boolean } };
   };
+}
+
+/** GET /api/v1/rooms/:handle/picture: a room to look at on a profile, in the hall it is drawn as. */
+export interface RoomShot {
+  readonly room: RoomPicture;
+  readonly sky: Sky;
+  readonly hall?: Hall;
 }
 
 /**
