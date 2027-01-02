@@ -88,6 +88,7 @@ Architecture, contracts and engineering process.
 - [PLATFORM.md](PLATFORM.md): the platform interface for games
 - [BACKEND.md](BACKEND.md): Backend Architecture (`apps/api`)
 - [FRONTEND.md](FRONTEND.md): Frontend Architecture (`apps/web`)
+- [WAYS_IN.md](WAYS_IN.md): how a player gets to every page, in how many presses, and where the back key leads (written from `scripts/ways-in.mjs`)
 - [IOS.md](IOS.md): The iPhone app (`apps/ios`)
 - [API.md](API.md): REST API Contract
 - [WEBSOCKETS.md](WEBSOCKETS.md): WebSocket Protocol & Realtime Contract

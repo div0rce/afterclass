@@ -277,6 +277,8 @@ interface Door {
 
 const DOORS: readonly Door[] = [
   { key: 'reports', href: '/admin/reports', label: 'Reports', what: 'Players, crews and shop items someone flagged.', icon: 'eye', room: 'friends' },
+  // Quad's own queue is a page of the game (MODERATION.md): a moderator had no door to it, only an admin by way of Quad rules.
+  { key: 'quad-reports', href: '/moderation', label: 'Quad reports', what: 'Pixels someone flagged on the canvas.', icon: 'eye', room: 'games', game: true },
   { key: 'guilds', href: '/admin/guilds', label: 'Crews', what: 'Look up any crew to suspend, restore or disband it.', icon: 'banner', room: 'guilds' },
   { key: 'clubs', href: '/admin/clubs', label: 'Clubs', what: 'Crews that say they are a real club or house. Check, then mark.', icon: 'flag', room: 'whats-on' },
   { key: 'workshop', href: '/admin/workshop', label: 'Workshop', what: 'Drawings waiting to go on sale, and what is on the shelf.', icon: 'pencil', room: 'workshop' },

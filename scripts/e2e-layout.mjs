@@ -8,6 +8,8 @@
 // Each page goes by its own name in the browser's tab, never by the homepage's.
 // On a phone it also checks that no page is a dead end: each one is a lit tab or carries a back key in the
 // bottom left corner, and signed in that key is pressed and has to leave the page.
+// And no page is an island: every way in that scripts/ways-in.mjs writes down is looked for on the page it
+// stands on, after pressing what the list says is pressed, and one that always stands has to be there.
 //
 // The list of pages is read from apps/web/src/app, so a new page is walked the day it is added. A page
 // with a `[part]` in its path needs an entry in PARTS below; without one this script fails and says so.
@@ -38,6 +40,7 @@ import { pictures } from './pictures.mjs';
 import { auditIcons, auditUnfurl } from './unfurl-audit.mjs';
 import { withGames } from './e2e-games-file.mjs';
 import { postSignIn } from './e2e-sign-in.mjs';
+import { WAYS_IN, isPage } from './ways-in.mjs';
 
 const WEB = (process.env.E2E_URL ?? 'http://afterclass.localhost:3163').replace(/\/+$/, '');
 const API_LOG = process.env.E2E_API_LOG;
@@ -553,6 +556,63 @@ async function loads(context, url) {
   }
 }
 
+/**
+ * Every way in is there to press (docs/FRONTEND.md §9c "The way in", scripts/ways-in.mjs). Each page a way
+ * stands on is opened as whoever is shown it, what the list says is pressed first is pressed, and the link
+ * has to be on the page. A way that stands only at times (a game that is on, a list with a row in it) is
+ * looked for and counted, and is not held against a stack where its time has not come.
+ */
+async function waysIn(guest, player) {
+  const asked = WAYS_IN.filter((row) => row.site.from !== undefined && !(row.site.from.includes('[')));
+  const stands = new Map();
+  for (const row of asked) {
+    const { from, press = '', who = 'player' } = row.site;
+    const key = JSON.stringify([who === 'visitor' ? 'visitor' : 'player', from === '*' ? '/you' : from, press]);
+    stands.set(key, [...(stands.get(key) ?? []), row]);
+  }
+  let found = 0;
+  const away = [];
+  // Quad lives on a host of its own and the arcade links that host alone: where its front door leads is the page meant.
+  const game = new URL((await guest.request.get(`${WEB}/canvas`)).url()).origin;
+  const front = game === new URL(WEB).origin ? '/' : new URL((await guest.request.get(game)).url()).pathname;
+  const lands = (href) => {
+    const url = new URL(href);
+    return url.origin === game && game !== new URL(WEB).origin && url.pathname === '/' ? front : url.pathname;
+  };
+  for (const [key, rows] of stands) {
+    const [who, from, press] = JSON.parse(key);
+    const page = await (who === 'visitor' ? guest : player).newPage();
+    await open(page, `${WEB}${from}`);
+    let pressed = true;
+    if (press) {
+      pressed = await page.locator(press).first().click({ timeout: 5000 }).then(() => true, () => false);
+      await sleep(250);
+    }
+    const hrefs = await page.evaluate(() => [...document.querySelectorAll('a[href]')].flatMap((a) => {
+      try {
+        return [new URL(a.href, location.href).href];
+      } catch {
+        return [];
+      }
+    }));
+    const links = hrefs.filter((href) => /^https?:/.test(href)).map(lands);
+    for (const row of rows) {
+      const there = pressed && links.some((pathname) => isPage(row.page, pathname));
+      const name = `${row.page} opens from ${from === '/you' && row.site.from === '*' ? 'every screen' : from}: ${row.site.by}`;
+      if (there) found += 1;
+      if (row.site.when) {
+        if (!there) away.push(`${row.page} (${row.site.when})`);
+      } else {
+        check(name, there, pressed ? `no link to it among the ${links.length} on ${page.url()}` : `"${press}" could not be pressed on ${page.url()}`);
+      }
+    }
+    if (SHOTS && rows.some((row) => !row.site.when && !links.some((pathname) => isPage(row.page, pathname)))) await page.screenshot({ path: `${SHOTS}/ways-in-${slug(from)}.png`, fullPage: true });
+    await page.close();
+  }
+  console.log(`layout e2e: ${found} ways in found on the pages they stand on${away.length > 0 ? `; not standing in this stack: ${away.join(', ')}` : ''}`);
+  check('the ways in that always stand were pressed for', found >= 40, `${found} found`);
+}
+
 async function open(page, url) {
   await page.goto(url);
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); // a game keeps a socket open
@@ -617,6 +677,9 @@ try {
     }
     await page.close();
   }
+  // ---- Every page has a way in, there to press ----------------------------------------------------------
+  if (!ONLY) await waysIn(guest, player);
+
   // ---- Every page while its answers are on the way ----------------------------------------------------
   for (const url of urls) if (url !== '/start') await loads(player, url);
   loaded.delete('');

@@ -73,7 +73,7 @@ const inside = (pathname: string, href: string): boolean => pathname === href ||
 /** Whether a page is one of the arcade's own games: its tab stays lit in them, and their way back is the
  *  arcade (ways-back.ts). */
 export function arcadeHolds(pathname: string): boolean {
-  return ['/daily', '/rps', '/hunt', '/bracket', '/blackout', '/valentine', '/squirrels', '/bus', '/exam', '/sandwich', '/ground', '/list', '/whats-on', '/deadline'].some((href) => inside(pathname, href));
+  return ['/daily', '/rps', '/hunt', '/bracket', '/blackout', '/valentine', '/squirrels', '/bus', '/exam', '/sandwich', '/ground', '/list', '/whats-on', '/deadline', '/party'].some((href) => inside(pathname, href));
 }
 
 /** Rooms reached from the You hub: every room the tab bar does not hold. */
