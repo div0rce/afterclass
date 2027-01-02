@@ -1,23 +1,25 @@
 /**
- * The Rutgers board's artwork, drawn in code: every piece is its own silhouette (no square tiles), and each
- * reads as the thing it is — Greek letters in their org colours, real bus route signs, street signs, food.
+ * What the sides of Quad's war are trying to draw (campus-territories.ts). Every drawing is a plan, never a
+ * picture that lands: painters put it up one pixel at a time. All of it is drawn in code, in the 32 colors of
+ * Quad's own palette, and at the board's own grain: one pixel of a drawing is one pixel of the board, so a
+ * drawing made larger is redrawn finer (`finer`) and never blown up into blocks.
  */
-export type Sprite = { w: number; h: number; px: Uint32Array };
-type Rand = () => number;
-/** `top` pieces are undisputed (never raided or painted over); `fixed` ones are never raided but can be overlapped. */
-export type Art = { name: string; group: string; top?: boolean; fixed?: boolean; make: (random: Rand) => Sprite };
+import { DEFAULT_PALETTE } from '@quad/config';
 
-export const rgb = (hex: string) => {
+/** A color is its index in Quad's palette. */
+export const CLEAR = 255;
+export type Sprite = { w: number; h: number; px: Uint8Array };
+type Rand = () => number;
+export type Art = { name: string; group: string; make: (random: Rand) => Sprite };
+
+/** Quad's palette as the picture's memory holds it: red in the lowest byte, always opaque. */
+export const PALETTE = Uint32Array.from(DEFAULT_PALETTE.colors, ({ hex }) => {
   const n = parseInt(hex.slice(1), 16);
   return (0xff000000 | (n & 0xff) << 16 | (n & 0xff00) | n >> 16) >>> 0;
-};
+});
+/** The next color down for each, for the shaded side of a drawing. */
+const DARK = [6, 1, 11, 23, 18, 13, 7, 8, 9, 1, 2, 12, 1, 14, 30, 13, 31, 4, 9, 20, 3, 3, 23, 1, 25, 26, 27, 1, 29, 27, 12, 13];
 export const pick = <T>(items: readonly T[], random: Rand) => items[Math.floor(random() * items.length)]!;
-const dark = (c: number) => (0xff000000 | ((c >> 16 & 0xff) * .55) << 16 | ((c >> 8 & 0xff) * .55) << 8 | (c & 0xff) * .55) >>> 0;
-
-export const PLACE = ['#6d001a','#be0039','#ff4500','#ffa800','#ffd635','#fff8b8','#00a368','#00cc78','#7eed56','#00756f',
-  '#009eaa','#00ccc0','#2450a4','#3690ea','#51e9f4','#493ac1','#6a5cff','#94b3ff','#811e9f','#b44ac0','#e4abff',
-  '#de107f','#ff3881','#ff99aa','#6d482f','#9c6926','#ffb470','#000000','#515252','#898d90','#d4d7d9','#ffffff'].map(rgb);
-const [BLACK, WHITE, SCARLET, GRAY] = ['#000000', '#ffffff', '#be0039', '#898d90'].map(rgb) as [number, number, number, number];
 
 // 5x7 glyphs, one hex byte per row.
 const GLYPHS: Record<string, string> = {
@@ -30,59 +32,80 @@ const GLYPHS: Record<string, string> = {
   ...Object.fromEntries([...'0123456789'].map((c, i) => [c, ['0e11131519110e','040c040404040e','0e11010204081f',
     '1f02040201110e','02060a121f0202','1f101e0101110e','0608101e11110e','1f010204080808','0e11110e11110e',
     '0e11110f01020c'][i]!])),
-  Γ: '1f101010101010', Δ: '040a0a1111111f', Θ: '0e11111f11110e', Λ: '040a0a11111111', Π: '1f111111111111',
+  Γ: '1f101010101010', Δ: '04040a0a11111f', Θ: '0e11111f11110e', Λ: '040a0a11111111', Π: '1f111111111111',
   Σ: '1f10080408101f', Φ: '040e1515150e04', Ψ: '1515150e040404', Ω: '0e1111110a0a1b',
   ' ': '00000000000000', '>': '08040201020408', '_': '0000000000001f', '-': '0000001f000000', '!': '04040404040004',
 };
-const textWidth = (s: string, k: number) => (s.length * 6 - 1) * k;
+const textWidth = (s: string) => s.length * 6 - 1;
 
 class Pad implements Sprite {
-  w: number; h: number; px: Uint32Array;
-  constructor(w: number, h: number) { this.w = w; this.h = h; this.px = new Uint32Array(w * h); }
-  get(x: number, y: number) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.px[y * this.w + x]! : 0; }
-  set(x: number, y: number, c: number) { if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.px[y * this.w + x] = c; }
+  w: number; h: number; px: Uint8Array;
+  constructor(w: number, h: number) { this.w = w; this.h = h; this.px = new Uint8Array(w * h).fill(CLEAR); }
+  get(x: number, y: number) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.px[y * this.w + x]! : CLEAR; }
+  set(x: number, y: number, c: number) { if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.px[y * this.w + x] = c; return this; }
   rect(x: number, y: number, w: number, h: number, c: number) {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, c);
+    return this;
   }
   ring(x: number, y: number, w: number, h: number, c: number) {
-    this.rect(x, y, w, 1, c); this.rect(x, y + h - 1, w, 1, c); this.rect(x, y, 1, h, c); this.rect(x + w - 1, y, 1, h, c);
+    return this.rect(x, y, w, 1, c).rect(x, y + h - 1, w, 1, c).rect(x, y, 1, h, c).rect(x + w - 1, y, 1, h, c);
   }
-  disc(cx: number, cy: number, r: number, c: number) {
-    for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
-      if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) this.set(x, y, c);
-    }
+  /** A filled circle about the middle of a pixel; `d` is twice its radius, so everything stays whole numbers. */
+  disc(cx: number, cy: number, d: number, c: number) {
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (4 * ((x - cx) ** 2 + (y - cy) ** 2) <= d * d) this.set(x, y, c);
+    return this;
   }
-  text(s: string, x: number, y: number, k: number, c: number) {
+  text(s: string, x: number, y: number, c: number) {
     [...s].forEach((ch, n) => {
       const g = GLYPHS[ch] ?? GLYPHS[' ']!;
       for (let row = 0; row < 7; row++) {
         const bits = parseInt(g.slice(row * 2, row * 2 + 2), 16);
-        for (let col = 0; col < 5; col++) if (bits & (16 >> col)) this.rect(x + (n * 6 + col) * k, y + row * k, k, k, c);
+        for (let col = 0; col < 5; col++) if (bits & (16 >> col)) this.set(x + n * 6 + col, y + row, c);
       }
     });
+    return this;
   }
-  /** Ink the silhouette's rim, the way r/place crews outline their art against the neighbours. */
+  /** Ink the silhouette's rim, the way crews outline their art against the neighbors. */
   outline(c: number) {
     const was = new Pad(this.w, this.h);
     was.px.set(this.px);
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
-      if (was.get(x, y) && (!was.get(x - 1, y) || !was.get(x + 1, y) || !was.get(x, y - 1) || !was.get(x, y + 1))) this.set(x, y, c);
+      if (was.get(x, y) !== CLEAR && (was.get(x - 1, y) === CLEAR || was.get(x + 1, y) === CLEAR || was.get(x, y - 1) === CLEAR || was.get(x, y + 1) === CLEAR)) this.set(x, y, c);
+    }
+    return this;
+  }
+  /** One color gives way to its darker one towards the bottom, in a checker and then whole. */
+  shade(c: number) {
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
+      if (this.get(x, y) === c && (y * 6 > this.h * 5 || (y * 3 > this.h * 2 && (x + y) % 2 === 0))) this.set(x, y, DARK[c]!);
     }
     return this;
   }
   blit(s: Sprite, x: number, y: number) {
-    for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) { const c = s.px[j * s.w + i]!; if (c) this.set(x + i, y + j, c); }
+    for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) { const c = s.px[j * s.w + i]!; if (c !== CLEAR) this.set(x + i, y + j, c); }
     return this;
   }
 }
 
-const scale = (s: Sprite, k: number): Sprite => {
-  if (k === 1) return s;
-  const p = new Pad(s.w * k, s.h * k);
-  for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) p.px[y * p.w + x] = s.px[Math.floor(y / k) * s.w + Math.floor(x / k)]!;
+/** Twice the size with its slants and curves drawn in at the new grain (the Scale2x rule), not in blocks of four. */
+function finer(s: Sprite): Pad {
+  const p = new Pad(s.w * 2, s.h * 2), at = (x: number, y: number) => (x >= 0 && y >= 0 && x < s.w && y < s.h ? s.px[y * s.w + x]! : CLEAR);
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+    const c = at(x, y), up = at(x, y - 1), down = at(x, y + 1), left = at(x - 1, y), right = at(x + 1, y);
+    const turn = up !== down && left !== right;
+    p.px[y * 2 * p.w + x * 2] = turn && left === up ? left : c;
+    p.px[y * 2 * p.w + x * 2 + 1] = turn && up === right ? right : c;
+    p.px[(y * 2 + 1) * p.w + x * 2] = turn && left === down ? left : c;
+    p.px[(y * 2 + 1) * p.w + x * 2 + 1] = turn && down === right ? right : c;
+  }
+  return p;
+}
+const words = (s: string, c: number, times: number): Sprite => {
+  let p: Sprite = new Pad(textWidth(s), 7).text(s, 0, 0, c);
+  for (let n = 0; n < times; n++) p = finer(p);
   return p;
 };
-const stack = (sprites: Sprite[], across: boolean, gap = 1): Sprite => {
+const stack = (sprites: Sprite[], across: boolean, gap = 1): Pad => {
   const long = sprites.reduce((n, s) => n + (across ? s.w : s.h), gap * (sprites.length - 1));
   const wide = Math.max(...sprites.map(s => across ? s.h : s.w));
   const p = across ? new Pad(long, wide) : new Pad(wide, long);
@@ -94,250 +117,228 @@ const stack = (sprites: Sprite[], across: boolean, gap = 1): Sprite => {
   return p;
 };
 
-const INK: Record<string, number> = Object.fromEntries(Object.entries({
-  k: '#000000', w: '#ffffff', r: '#be0039', R: '#6d001a', o: '#ff4500', a: '#ffa800', y: '#ffd635', Y: '#fff8b8',
-  g: '#00a368', G: '#00756f', l: '#7eed56', b: '#3690ea', B: '#2450a4', c: '#51e9f4', p: '#811e9f', v: '#b44ac0',
-  P: '#ff99aa', n: '#6d482f', N: '#9c6926', t: '#ffb470', s: '#898d90', S: '#d4d7d9', d: '#515252',
-}).map(([k, v]) => [k, rgb(v)]));
-const grid = (rows: string[]): Sprite => {
+const INK: Record<string, number> = {
+  k: 1, w: 0, r: 2, R: 11, m: 12, o: 14, a: 13, y: 15, Y: 16, g: 4, G: 18, l: 17, b: 21, B: 22, N: 23, c: 19, C: 20,
+  p: 27, v: 25, V: 24, P: 28, M: 29, n: 30, t: 31, s: 7, S: 6, d: 8, D: 9, q: 10,
+};
+const grid = (rows: string[]): Pad => {
   const p = new Pad(Math.max(...rows.map(r => r.length)), rows.length);
-  rows.forEach((row, y) => [...row].forEach((ch, x) => p.set(x, y, INK[ch] ?? 0)));
+  rows.forEach((row, y) => [...row].forEach((ch, x) => p.set(x, y, INK[ch] ?? CLEAR)));
   return p;
 };
-const sprite = (rows: string[], ks = [2, 2, 3]) => (random: Rand) => scale(grid(rows), pick(ks, random));
+/** At the size it was drawn, or redrawn at twice that. */
+const sprite = (rows: string[]) => (random: Rand): Sprite => random() < .5 ? grid(rows) : finer(grid(rows));
+const either = (make: () => Sprite) => (random: Rand): Sprite => random() < .35 ? finer(make()) : make();
 
-/** Greek letters on their org's field: a flag, shield, pennant or badge, at one of a few sizes. */
-const crest = (letters: string, field: string, ink: string, trim: string) => (random: Rand): Sprite => {
-  const k = pick(letters.length > 3 ? [1, 2, 2] : [1, 2, 2, 3], random), style = Math.floor(random() * 4);
-  const F = rgb(field), pad = k + 2, bw = textWidth(letters, k) + pad * 2, bh = 7 * k + pad * 2;
-  const point = style === 1 ? Math.ceil(bw / 3) : 0, tail = style === 2 ? Math.ceil(bh * .9) : 0;
+/** Greek letters on their org's field: a flag, shield, pennant or badge, small or large. */
+const crest = (letters: string, field: number, ink: number, trim: number) => (random: Rand): Sprite => {
+  const big = letters.length < 4 && random() < .4 ? 1 : 0, style = Math.floor(random() * 4);
+  const face = words(letters, ink, big), pad = 3 + big, bw = face.w + pad * 2, bh = face.h + pad * 2;
+  const point = style === 1 ? Math.floor(bw / 3) : 0, tail = style === 2 ? bh >> 1 : 0;
   const p = new Pad(bw + tail, bh + point);
-  p.rect(0, 0, bw, bh, F);
-  for (let r = 0; r < point; r++) { const inset = Math.round((r + 1) * bw / 2 / (point + 1)); p.rect(inset, bh + r, bw - 2 * inset, 1, F); }
-  for (let c = 0; c < tail; c++) {
-    const half = bh / 2 * (1 - (c + 1) / (tail + 1));
-    p.rect(bw + c, Math.round(bh / 2 - half), 1, Math.max(1, Math.round(half * 2)), F);
-  }
-  if (style === 3) for (const [x, y] of [[0, 0], [1, 0], [0, 1], [bw - 1, 0], [bw - 2, 0], [bw - 1, 1], [0, bh - 1], [1, bh - 1], [0, bh - 2], [bw - 1, bh - 1], [bw - 2, bh - 1], [bw - 1, bh - 2]] as const) p.set(x, y, 0);
-  p.outline(rgb(trim));
-  if (k > 1) p.text(letters, pad + 1, pad + 1, k, dark(F));
-  p.text(letters, pad, pad, k, rgb(ink));
+  p.rect(0, 0, bw, bh, field);
+  for (let r = 0; r < point; r++) { const inset = Math.floor((r + 1) * bw / (2 * (point + 1))); p.rect(inset, bh + r, bw - 2 * inset, 1, field); }
+  for (let c = 0; c < tail; c++) p.rect(bw + c, c + 1, 1, Math.max(1, bh - 2 * (c + 1)), field);
+  if (style === 3) for (const [x, y] of [[0, 0], [bw - 1, 0], [0, bh - 1], [bw - 1, bh - 1]] as const) p.set(x, y, CLEAR);
+  p.shade(field).outline(trim);
+  if (big) p.blit(words(letters, DARK[field]!, 1), pad + 1, pad + 1);
+  return p.blit(face, pad, pad);
+};
+
+const plate = (text: string, field: number, ink: number, frame: number, pole = false): Pad => {
+  const lines = text.split('\n'), inner = Math.max(...lines.map(textWidth)), bw = inner + 6, bh = lines.length * 8 + 5;
+  const p = new Pad(bw, bh + (pole ? 7 : 0));
+  if (pole) p.rect((bw >> 1) - 1, bh, 2, 7, 7);
+  p.rect(0, 0, bw, bh, field).shade(field).ring(0, 0, bw, bh, 1);
+  if (frame !== CLEAR) p.ring(1, 1, bw - 2, bh - 2, frame);
+  lines.forEach((l, n) => p.text(l, 3 + ((inner - textWidth(l)) >> 1), 3 + n * 8, ink));
+  return p;
+};
+const sign = (text: string, field: number, ink: number, frame: number, pole = false) => () => plate(text, field, ink, frame, pole);
+
+/** A campus bus in profile, its route lit up on the destination sign. */
+const bus = (route: string) => (): Sprite => {
+  const sw = textWidth(route) + 4, w = Math.max(38, sw + 26), p = new Pad(w, 18);
+  p.rect(2, 0, w - 4, 1, 6).rect(1, 1, w - 2, 1, 0).rect(0, 2, w, 12, 0);
+  p.rect(0, 10, w, 3, 2).rect(0, 13, w, 1, 11);
+  p.rect(2, 2, sw, 9, 1).text(route, 4, 3, 13);
+  for (let x = sw + 4; x + 5 <= w - 8; x += 6) p.rect(x, 3, 5, 5, 23).rect(x, 3, 2, 2, 21);
+  p.rect(w - 7, 3, 5, 9, 23).rect(w - 7, 3, 2, 4, 21).rect(w - 5, 3, 1, 9, 6);
+  p.outline(1);
+  for (const cx of [8, w - 11]) p.disc(cx, 14, 7, 1).disc(cx, 14, 3, 7);
+  p.set(w - 1, 11, 15);
   return p;
 };
 
-type SignStyle = { frame?: string; pole?: boolean; ks?: number[] };
-const plate = (text: string, field: string, ink: string, o: SignStyle, random: Rand): Sprite => {
-  const lines = text.split('\n'), k = pick(o.ks ?? [1, 1, 2], random), I = rgb(ink);
-  const inner = Math.max(...lines.map(l => textWidth(l, k))), pad = 2 + k + (o.frame ? 1 : 0);
-  const bw = inner + pad * 2, bh = lines.length * 8 * k - k + pad * 2, pole = o.pole ? 6 * k : 0;
-  const p = new Pad(bw, bh + pole);
-  if (pole) p.rect((bw >> 1) - k, bh, 2 * k, pole, GRAY);
-  p.rect(0, 0, bw, bh, rgb(field));
-  if (o.frame) { p.ring(0, 0, bw, bh, rgb(o.frame)); p.ring(1, 1, bw - 2, bh - 2, rgb(o.frame)); } else p.ring(1, 1, bw - 2, bh - 2, I);
-  p.outline(BLACK);
-  lines.forEach((l, n) => p.text(l, pad + ((inner - textWidth(l, k)) >> 1), pad + n * 8 * k, k, I));
-  return p;
-};
-const sign = (text: string, field: string, ink: string, o: SignStyle = {}) => (random: Rand) => plate(text, field, ink, o, random);
-
-/** A Rutgers campus bus in profile, its route lit up on the destination sign. */
-const bus = (route: string) => (random: Rand): Sprite => {
-  const sw = textWidth(route, 1) + 4, w = Math.max(34, sw + 24), p = new Pad(w, 16), glass = rgb('#1d3557');
-  p.rect(1, 0, w - 2, 1, rgb('#d4d7d9'));
-  p.rect(0, 1, w, 11, WHITE);
-  for (const x of [0, w - 1]) { p.set(x, 1, 0); p.set(x, 11, 0); }
-  p.rect(1, 9, w - 2, 2, SCARLET);
-  p.rect(2, 2, sw, 9, BLACK);
-  p.text(route, 4, 3, 1, rgb('#ffa800'));
-  for (let x = sw + 4; x + 4 <= w - 8; x += 5) p.rect(x, 2, 4, 5, glass);
-  p.rect(w - 6, 2, 4, 7, glass);
-  p.outline(BLACK);
-  for (const cx of [7, w - 8]) { p.disc(cx, 12.5, 2.6, BLACK); p.set(cx, 12, GRAY); }
-  return scale(p, random() < .45 ? 2 : 1);
-};
-
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const ramp = (colors: number[], t: number, x: number, y: number) => {
-  const v = Math.max(0, Math.min(.999, t)) * (colors.length - 1), i = Math.floor(v);
-  return colors[v - i > (BAYER[(y & 3) * 4 + (x & 3)]! + .5) / 16 ? i + 1 : i]!;
-};
-const SKIES = [['#ffd635', '#ffa800', '#ff4500', '#be0039', '#811e9f'], ['#493ac1', '#2450a4', '#000000'],
-  ['#51e9f4', '#3690ea', '#2450a4'], ['#ffb470', '#ff99aa', '#e4abff', '#94b3ff']].map(s => s.map(rgb));
+/** `n` of `of` down a run of colors, in flat bands: a sky the way a crowd paints one, a row at a time. */
+const ramp = (colors: readonly number[], n: number, of: number) => colors[Math.max(0, Math.min(colors.length - 1, Math.floor(n * colors.length / of)))]!;
+const DUSK = [27, 29, 10, 13, 15], NIGHT = [1, 23, 22], WATER = [21, 3, 22];
 
 function raritan(random: Rand): Sprite {
-  const w = 44 + Math.floor(random() * 20), h = 26 + Math.floor(random() * 8), p = new Pad(w, h), sky = SKIES[0]!.slice().reverse();
-  const shore = Math.floor(h * .62), sun = w * (.25 + random() * .5);
-  for (let y = 0; y < shore; y++) for (let x = 0; x < w; x++) p.set(x, y, ramp(sky, 1 - y / shore, x, y));
-  p.disc(sun, shore - 2, 5, rgb('#fff8b8'));
-  for (let x = 0; x < w; x++) p.rect(x, shore - 1 - (Math.sin(x / 4) > .6 ? 1 : 0), 1, 2, rgb('#00756f'));
-  for (let y = shore + 1; y < h; y++) for (let x = 0; x < w; x++) {
-    p.set(x, y, Math.abs(x - sun) < 4 - (y - shore) / 4 && (x + y) % 2 ? rgb('#ffd635') : ramp(SKIES[2]!, (y - shore) / (h - shore), x, y));
+  const w = 46, h = 30, p = new Pad(w, h), shore = 18, sun = 12 + Math.floor(random() * 22);
+  for (let y = 0; y < shore; y++) for (let x = 0; x < w; x++) p.set(x, y, ramp(DUSK, y, shore));
+  p.disc(sun, shore - 3, 11, 16);
+  for (let x = 0; x < w; x++) { const up = [2, 3, 3, 2, 1, 1, 2, 4, 3, 1, 1][x % 11]!; p.rect(x, shore - up, 1, up, 18); }
+  for (let y = shore; y < h; y++) for (let x = 0; x < w; x++) {
+    p.set(x, y, Math.abs(x - sun) * 3 < 15 - (y - shore) && (x + y) % 2 ? 15 : ramp(WATER, y - shore, h - shore));
   }
-  return p.outline(BLACK);
+  return p.outline(1);
 }
 function pines(random: Rand): Sprite {
-  const w = 40 + Math.floor(random() * 18), h = 26 + Math.floor(random() * 6), p = new Pad(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p.set(x, y, ramp(SKIES[1]!.slice().reverse(), y / h, x, y));
-  for (let n = 0; n < w / 3; n++) p.set(Math.floor(random() * w), Math.floor(random() * h * .5), WHITE);
-  p.disc(w * .75, 6, 3.5, rgb('#fff8b8'));
-  for (let x = 0; x < w; x++) {
-    const tip = h - 6 - Math.floor(Math.abs(((x + 3) % 7) - 3) * 2.5) - (x % 14 < 7 ? 3 : 0);
-    p.rect(x, tip, 1, h - tip, rgb('#00756f'));
+  const w = 42, h = 30, p = new Pad(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p.set(x, y, ramp(NIGHT, y, h));
+  for (let n = 0; n < 14; n++) p.set(Math.floor(random() * w), Math.floor(random() * 14), 0);
+  p.disc(32, 7, 8, 16).disc(34, 6, 6, 1);
+  for (const [cx, top, c] of [[4, 12, 4], [13, 8, 18], [22, 13, 4], [30, 10, 18], [39, 12, 4]] as const) {
+    for (let y = top; y < h; y++) { const half = (y - top) % 6 + ((y - top) >> 2); p.rect(cx - half, y, half * 2 + 1, 1, c); }
   }
-  return p.outline(BLACK);
+  return p.outline(1);
 }
-
+/** The home side on a Saturday: the stands in scarlet, tier on tier, a block of visitors in white, the field mown in stripes. */
 function stadium(random: Rand): Sprite {
-  const w = 104, h = 56, p = new Pad(w, h), crowd = [SCARLET, SCARLET, SCARLET, WHITE, BLACK, rgb('#6d001a'), rgb('#d4d7d9')];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p.set(x, y, pick(crowd, random));
-  for (let x = 6; x < w - 6; x++) p.rect(x, 6, 1, h - 12, rgb(((x - 6) >> 3) & 1 ? '#00a368' : '#00cc78'));
-  p.rect(6, 6, 11, h - 12, SCARLET); p.rect(w - 17, 6, 11, h - 12, SCARLET);
-  for (let x = 17; x <= w - 17; x += 7) p.rect(x, 7, 1, h - 14, WHITE);
-  p.ring(6, 6, w - 12, h - 12, WHITE);
-  for (const x of [9, w - 14]) { p.text('R', x, h / 2 - 8, 1, WHITE); p.text('U', x, h / 2 + 1, 1, WHITE); }
-  const rx = (w - 15) >> 1, ry = (h - 21) >> 1;
-  p.text('R', rx + 1, ry + 1, 3, BLACK); p.text('R', rx, ry, 3, SCARLET);
-  return p.outline(BLACK);
+  const w = 72, h = 40, p = new Pad(w, h);
+  p.rect(0, 0, w, h, 2).ring(2, 2, w - 4, h - 4, 11).ring(5, 5, w - 10, h - 10, 11).rect(10 + Math.floor(random() * 40), 0, 9, 5, 0);
+  for (let x = 7; x < w - 7; x++) p.rect(x, 7, 1, h - 14, ((x - 7) >> 2) & 1 ? 4 : 17);
+  p.rect(7, 7, 7, h - 14, 2).rect(w - 14, 7, 7, h - 14, 2);
+  for (let x = 14; x <= w - 14; x += 6) p.rect(x, 7, 1, h - 14, 0);
+  p.ring(7, 7, w - 14, h - 14, 0);
+  const r = words('R', 2, 1);
+  p.blit(words('R', 1, 1), 32, 14).blit(r, 31, 13);
+  return p.outline(1);
+}
+function lettering(text: string, times: number, field: number, ink: number, shade: number, rim: number): Sprite {
+  const face = words(text, ink, times), deep = 1 << (times - 1), pad = 3 + deep;
+  const p = new Pad(face.w + pad * 2, face.h + pad * 2).rect(0, 0, face.w + pad * 2, face.h + pad * 2, field).shade(field).outline(rim);
+  for (let n = deep; n > 0; n--) p.blit(words(text, shade, times), pad + n, pad + n);
+  return p.blit(face, pad, pad);
 }
 
-function lettering(text: string, k: number, field: number, ink: number, shade: number) {
-  const pad = k + 2, p = new Pad(textWidth(text, k) + pad * 2, 7 * k + pad * 2);
-  p.rect(0, 0, p.w, p.h, field);
-  p.outline(BLACK);
-  p.text(text, pad + Math.max(1, k >> 1), pad + Math.max(1, k >> 1), k, shade);
-  p.text(text, pad, pad, k, ink);
-  return p;
-}
+const HEART = ['.kk...kk.', 'krrk.krrk', 'krwrkrrrk', 'krrrrrrRk', '.krrrrRk.', '..krrRk..', '...kRk...', '....k....'];
+const CUP = ['wwwww', 'rrrrR', 'rqrrR', '.rrR.', '.rrR.', '.RRR.'];
+const DUMBBELL = ['dk.....kd', 'ddk...kdd', 'ddkssskdd', 'ddk...kdd', 'dk.....kd'];
+const SQUIRREL = [
+  '...........nnnn...', '..k..k....nannnn..', '..nk.nk..naannnnn.', '.knnnnnk.nannnnnnk', '.nnnnnnn.nanannnnk', 'nnkwnnnnknannnnnnk', 'nnkknnnnknanannnnk',
+  'mnnnnnnnkknnannnnk', '.kttnnnk.knnnannnk', '..ktnnnnk.knnnnnk.', '..knnnnnnk.knnnk..', '.knnttnnnnkknnk...', 'ynnktttnnnnknnk...', 'aank.ttnnnnnnk....', '.kk..ttnnnnnk.....', '....kktnnnnk......', '...knnnknnnk......', '...kkkkkkkk.......',
+];
+const SLICE = ['nnnnnnnnnnnnn', 'aaaaaaaaaaaan', '.yyyrryyyyyn.', '.yyrrrryyyan.', '..yyrryyyan..', '..yyyyyrran..', '...yyyrrrn...', '...yyyyrn....', '....yryan....', '....yyan.....', '.....yn......', '.....an......'];
+const FLAME = ['.....r......', '.....rr.....', '..r..rrr....', '..rr.rorr...', '..rrrroor.r.', '.rroroaorrr.', '.roooaaoorr.', 'rrooayaaoorr', 'rooayyyaaoor', 'rooayYYyaoor', '.rooyYYyaor.', '..rooyyaor..', '...rrrrrr...'];
+const SNAIL = ['k.k.........', 'w.w..kkkk...', 'kkk.kPMMPk..', 'kYk.kMPPMPk.', 'kYYkPMPkMMk.', '.kYYkMPMPMk.', '.kYYYkMMMkk.', '..kYYYYYYYYk', '...kkkkkkkk.'];
+const CAT = ['.kk......kk.', '.kakk..kkak.', '.kaaakkaaak.', '.kaoaaaaoak.', 'kaaaaaaaaaak', 'kakwaaaakwak', 'kakkaaaakkak', 'kaaaaPPaaaak', 'kYYakaakaYYk', '.kYYakkaYYk.', '..kkaaaakk..', '....kkkk....'];
+const BOBA = ['......kk..', '.....kM...', '....kMk...', '.kkkkkkkk.', 'kwwwwwwwwk', '.kttttttk.', '.ktwttttk.', '.ktwttttk.', '.ktttnttk.', '.ktnttntk.', '.ktntnttk.', '..kntntk..', '..kkkkkk..'];
+const FROG = ['.kkk...kkk..', 'kgwgk.kgwgk.', 'kgkggkggkgk.', 'kggggggggggk', 'kglggggggglk', 'kgkllllllkgk', '.kgkkkkkkgk.', '.kllgggglGk.', 'kgGkllllkGgk', 'kkk.kkkk.kkk'];
+const GHOST = ['...kkkkk...', '..kwwwwwk..', '.kwwwwwwSk.', '.kwkwwwkSk.', '.kwkwwwkSk.', '.kwwwwwwSk.', '.kwPwwwPSk.', '.kwwwkwwSk.', '.kwwwwwwSk.', '.kwwkwwkSk.', '..kk.kk.k..'];
+const MUSHROOM = ['....kkkkk...', '..kkrrrwwk..', '.kwwrrrwwRk.', 'krwwrrrrrrRk', 'krrrrwwrrrRk', 'krrrrwwrrwRk', 'kwrrrrrrrwRk', '.kkkkkkkkkk.', '..kYkYYkYk..', '..kYkYYkYk..', '..ktYYYYtk..', '...kkkkkk...'];
+const SWORD = ['..........kkk', '.........kcwk', '........kcwck', '.......kcwck.', '......kcwck..', '.kk..kcwck...', '.kakkcwck....', '..kakwck.....', '...kakk......', '..knkak......', '.knk.kkk.....', 'kak..........', 'kk...........'];
+const TICKET = ['kkkkkkkkkkkkkkkkkkkk', 'kyyyyyayyyyyyyyyyyyk', 'kyyyyyyyyyykkyyyyyyk', 'kkyyyyayyyykkyyyyykk', '.kyyyyyyykkkkkkyyyk.', '.kyyyyayyykkkkyyyyk.', 'kkyyyyyyyykkkkyyyykk', 'kyyyyyayykkyykkyyyyk', 'kaaaaaaaaaaaaaaaaaak', 'kkkkkkkkkkkkkkkkkkkk'];
+const PENGUIN = ['...kkkkk...', '..kkkkkkk..', '..kwkkkwk..', '..kkaaakk..', '.kkwwwwwkk.', '.kwwwwwwwk.', 'kkwwwwwwwkk', 'kkwwwwwwwkk', '.kwwwwwwwk.', '.kkwwwwwkk.', '..aaa.aaa..'];
 
-const HEART = ['.kk...kk.', 'krrk.krrk', 'krwrkrrrk', 'krrrrrrrk', '.krrrrrk.', '..krrrk..', '...krk...', '....k....'];
-const CUP = ['SSSSS', 'rrrrr', 'rwrrr', '.rrr.', '.rrr.', '.RRR.'];
-const DUMBBELL = ['kk.....kk', 'kkk...kkk', 'kkkkkkkkk', 'kkk...kkk', 'kk.....kk'];
+/** The home side's own name: the two drawings with the most hands behind them. */
+export const HOME = ['RU', 'RUTGERS'];
 
 export const ARTS: Art[] = [
-  { name: 'RU', group: 'rutgers', top: true, make: () => lettering('RU', 6, SCARLET, WHITE, rgb('#6d001a')) },
-  { name: 'RUTGERS', group: 'rutgers', top: true, make: () => lettering('RUTGERS', 3, BLACK, WHITE, SCARLET) },
-  { name: 'SHI Stadium', group: 'rutgers', fixed: true, make: stadium },
+  { name: 'RU', group: 'rutgers', make: () => lettering('RU', 2, 2, 0, 12, 1) },
+  { name: 'RUTGERS', group: 'rutgers', make: () => lettering('RUTGERS', 1, 1, 0, 2, 2) },
+  { name: 'SHI Stadium', group: 'rutgers', make: stadium },
 
-  // Greek life, in each org's own colours. They all fight each other.
+  // Greek life, in the palette color nearest each org's own. They all fight each other.
   ...([
-    ['ZTA', '#3fc1c9', '#ffffff', '#6b7680'], ['ZBT', '#2f5fb3', '#ffffff', '#e0b030'], ['XΦ', '#be0039', '#ffffff', '#2450a4'],
-    ['ΔΦ', '#ffffff', '#2450a4', '#2450a4'], ['ΓΦB', '#c8a27a', '#5a3a22', '#5a3a22'], ['AKΔΦ', '#5b2a86', '#ffd635', '#ffd635'],
-    ['ΔX', '#c8102e', '#f0dcb0', '#f0dcb0'], ['ΔKE', '#3a8fd8', '#ffd635', '#9b1b30'], ['KΔ', '#6b7a2a', '#f4f1e8', '#f4f1e8'],
-    ['ΣX', '#1f4e9c', '#d4a017', '#d4a017'], ['ΠKA', '#7a1f2b', '#d4a017', '#d4a017'], ['AΦ', '#6d1a36', '#d4d7d9', '#d4d7d9'],
-    ['TKE', '#a4122a', '#d4d7d9', '#898d90'], ['ΣAE', '#4b2a7b', '#d4a017', '#d4a017'], ['ΣΦE', '#5b2a86', '#ffffff', '#be0039'],
-    ['ΘX', '#b22234', '#ffffff', '#ffffff'], ['KKΓ', '#9fc3e8', '#1d3b70', '#1d3b70'], ['AΔΠ', '#3c8ee0', '#ffffff', '#ffffff'],
-    ['ΣK', '#b9a3d6', '#6d1a36', '#6d1a36'], ['AXΩ', '#be0039', '#ffffff', '#6b7a2a'],
+    ['ZTA', 20, 0, 8], ['ZBT', 3, 0, 15], ['XΦ', 2, 0, 22], ['ΔΦ', 0, 22, 22], ['ΓΦB', 31, 12, 12], ['AKΔΦ', 27, 15, 15],
+    ['ΔX', 2, 16, 16], ['ΔKE', 21, 15, 11], ['KΔ', 4, 0, 0], ['ΣX', 22, 5, 5], ['ΠKA', 12, 5, 5], ['AΦ', 12, 6, 6],
+    ['TKE', 11, 6, 7], ['ΣAE', 27, 5, 5], ['ΣΦE', 27, 0, 2], ['ΘX', 2, 0, 0], ['KKΓ', 6, 23, 23], ['AΔΠ', 21, 0, 0],
+    ['ΣK', 24, 12, 12], ['AXΩ', 2, 0, 4],
     // The Divine Nine.
-    ['AΦA', '#000000', '#d4a017', '#d4a017'], ['AKA', '#ff8fa8', '#2e9a3e', '#2e9a3e'], ['KAΨ', '#a6192e', '#f3e9d2', '#f3e9d2'],
-    ['ΩΨΦ', '#5b2a86', '#d4a017', '#d4a017'], ['ΔΣΘ', '#c8102e', '#f3e9d2', '#f3e9d2'], ['ΦBΣ', '#1f4ea8', '#ffffff', '#ffffff'],
-    ['ZΦB', '#ffffff', '#1f4ea8', '#1f4ea8'], ['ΣΓP', '#1f4ea8', '#d4a017', '#d4a017'], ['IΦΘ', '#4a3426', '#d4a017', '#d4a017'],
+    ['AΦA', 1, 5, 5], ['AKA', 28, 4, 4], ['KAΨ', 11, 16, 16], ['ΩΨΦ', 27, 5, 5], ['ΔΣΘ', 2, 16, 16], ['ΦBΣ', 22, 0, 0],
+    ['ZΦB', 0, 22, 22], ['ΣΓP', 22, 5, 5], ['IΦΘ', 30, 5, 5],
   ] as const).map(([name, field, ink, trim]) => ({ name, group: 'greek', make: crest(name, field, ink, trim) })),
 
   ...['LX', 'A', 'H', 'EE', 'F', 'REXB', 'B', 'C'].map(route => ({ name: `${route} bus`, group: 'bus', make: bus(route) })),
-  ...['EASTON AVE', 'COLLEGE AVE', 'GEORGE ST', 'HAMILTON ST'].map(name => ({ name, group: 'street', make: sign(name, '#00754a', '#ffffff', { pole: true }) })),
-  { name: 'Exit 9', group: 'street', make: sign('EXIT 9\nNJ TPKE', '#00754a', '#ffffff', { ks: [1, 2] }) },
-  ...['LIVI\nDINING', 'BUSCH\nDINING', 'NEILSON\nDINING', 'THE\nATRIUM'].map(name => ({ name, group: 'dining', make: sign(name, '#1d1d1d', '#ffffff', { frame: '#9c6926' }) })),
-  { name: 'Taylor ham', group: 'nj', make: sign('TAYLOR\nHAM', '#ff99aa', '#6d001a', { ks: [1, 2] }) },
-  { name: 'Pork roll', group: 'nj', make: sign('PORK\nROLL', '#ffb470', '#6d001a', { ks: [1, 2] }) },
-  { name: 'RU screw', group: 'culture', make: sign('RU\nSCREW', '#000000', '#be0039', { ks: [1, 2] }) },
-  { name: 'Grease trucks', group: 'culture', make: random => stack([plate('GREASE TRUCK', '#ffd635', '#be0039', { ks: [1] }, random), fatSandwich()], false) },
-  { name: 'Touse', group: 'party', make: random => scale(stack([cups(), plate('TOUSE', '#000000', '#ffffff', { ks: [1] }, random)], false), pick([1, 2], random)) },
-  { name: 'Bouse', group: 'party', make: random => scale(stack([house(), plate('BOUSE', '#be0039', '#ffffff', { ks: [1] }, random)], false), pick([1, 2], random)) },
-  { name: 'Werblin', group: 'culture', make: random => stack([grid(DUMBBELL), plate('WERBLIN', '#be0039', '#ffffff', { ks: [1] }, random), grid(DUMBBELL)], true, 2) },
-  { name: 'Alexander Library', group: 'culture', make: sign('ALEX\nLIBRARY', '#6d482f', '#fff8b8', { frame: '#000000' }) },
-  { name: 'USACS', group: 'clubs', make: random => scale(terminal('>USACS'), pick([1, 2], random)) },
-  { name: 'RUSLUG', group: 'clubs', make: random => scale(stack([grid(['...kkkkk...', '..kkkkkkk..', '..kwkkkwk..', '..kkaaakk..', '.kkwwwwwkk.', '.kwwwwwwwk.', 'kkwwwwwwwkk', 'kkwwwwwwwkk', '.kwwwwwwwk.', '.kkwwwwwkk.', '..aaa.aaa..']), plate('RUSLUG', '#ffd635', '#000000', { ks: [1] }, random)], false), pick([1, 2], random)) },
-  { name: 'RUOC', group: 'clubs', make: random => scale(stack([mountain(), plate('RUOC', '#00756f', '#ffffff', { ks: [1] }, random)], false), pick([1, 2], random)) },
-  { name: 'Finals week', group: 'culture', make: sign('FINALS\nWEEK', '#ffffff', '#be0039', { ks: [1, 2] }) },
+  ...['EASTON AVE', 'COLLEGE AVE', 'GEORGE ST', 'HAMILTON ST'].map(name => ({ name, group: 'street', make: sign(name, 18, 0, 0, true) })),
+  { name: 'Exit 9', group: 'street', make: sign('EXIT 9\nNJ TPKE', 18, 0, 0) },
+  ...['LIVI\nDINING', 'BUSCH\nDINING', 'NEILSON\nDINING', 'THE\nATRIUM'].map(name => ({ name, group: 'dining', make: sign(name, 9, 16, 30) })),
+  { name: 'Taylor ham', group: 'nj', make: sign('TAYLOR\nHAM', 28, 12, 12) },
+  { name: 'Pork roll', group: 'nj', make: sign('PORK\nROLL', 31, 12, 12) },
+  { name: 'RU screw', group: 'culture', make: sign('RU\nSCREW', 1, 2, 2) },
+  { name: 'Grease trucks', group: 'culture', make: () => stack([plate('GREASE TRUCK', 15, 2, 2), fatSandwich()], false) },
+  { name: 'Touse', group: 'party', make: () => stack([cups(), plate('TOUSE', 1, 0, CLEAR)], false) },
+  { name: 'Bouse', group: 'party', make: () => stack([house(), plate('BOUSE', 2, 0, CLEAR)], false) },
+  { name: 'Werblin', group: 'culture', make: () => stack([grid(DUMBBELL), plate('WERBLIN', 2, 0, 0), grid(DUMBBELL)], true) },
+  { name: 'Alexander Library', group: 'culture', make: sign('ALEX\nLIBRARY', 30, 16, 12) },
+  { name: 'USACS', group: 'clubs', make: () => terminal('>USACS') },
+  { name: 'RUSLUG', group: 'clubs', make: () => stack([grid(PENGUIN), plate('RUSLUG', 15, 1, 1)], true) },
+  { name: 'RUOC', group: 'clubs', make: () => stack([mountain(), plate('RUOC', 18, 0, 0)], false) },
+  { name: 'Finals week', group: 'culture', make: sign('FINALS\nWEEK', 0, 2, 2) },
+
+  // Afterclass's own: the ticket, the squirrel, the slice, the streak.
+  { name: 'Ticket', group: 'afterclass', make: either(() => grid(TICKET)) },
+  { name: 'Squirrel', group: 'afterclass', make: either(() => grid(SQUIRREL)) },
+  { name: 'Slice', group: 'afterclass', make: sprite(SLICE) },
+  { name: 'Streak', group: 'afterclass', make: sprite(FLAME) },
 
   // Gaming and random pretty things.
-  { name: 'Last hearts', group: 'gaming', make: random => scale(stack([grid(HEART), grid(HEART), grid(HEART.map(r => r.replace(/[rw]/g, 'S')))], true), pick([1, 2], random)) },
-  { name: 'Sword', group: 'gaming', make: sprite(['..........kk', '.........kwk', '........kwsk', '.......kwsk.', '......kwsk..', '..k..kwsk...', '..kkkwsk....', '...kask.....', '..kankk.....', '.knk.kk.....', 'knk.........', '.k..........']) },
-  { name: 'Nat 20', group: 'gaming', make: random => scale(d20(), pick([1, 2], random)) },
-  { name: 'Ghost', group: 'gaming', make: sprite(['...kkkkk...', '..kwwwwwk..', '.kwwwwwwwk.', '.kwkwwwkwk.', '.kwkwwwkwk.', '.kwwwwwwwk.', '.kwwwwwwwk.', '.kwwkwwkwk.', '.kk.kk.kk..']) },
-  { name: 'Mushroom', group: 'gaming', make: sprite(['...rrrrr...', '.rrwwrrrrr.', 'rrrwwrrwwrr', 'rrrrrrrwwrr', 'rwwrrrrrrrr', 'rwwrrrrrwwr', '.rrrrrrrrr.', '...YYYYY...', '...YkYkY...', '...YYYYY...', '....YYY....']) },
-  { name: 'Cat', group: 'cute', make: sprite(['.k.......k.', 'kak.....kak', 'kaakkkkkaak', 'kaaaaaaaaak', 'kawkaaawkak', 'kaaaaPaaaak', 'kaaaakaaaak', '.kaaaaaaak.', '..kkkkkkk..']) },
-  { name: 'Boba', group: 'cute', make: sprite(['.....k...', '....k....', '.kkkkkkk.', '.kwwwwwk.', '.ktttttk.', '.ktttttk.', '.ktttttk.', '.ktntntk.', '.knttntk.', '.ktnnttk.', '..kkkkk..']) },
-  { name: 'Frog', group: 'cute', make: sprite(['.ggg...ggg.', 'gwkg...gwkg', 'ggggggggggg', 'ggggggggggg', 'gkgggggggkg', 'ggkkkkkkkgg', '.ggggggggg.', 'gg.g...g.gg']) },
-  { name: 'Sunflower', group: 'cute', make: random => scale(sunflower(), pick([1, 2], random)) },
+  { name: 'Last hearts', group: 'gaming', make: () => stack([grid(HEART), grid(HEART), grid(HEART.map(r => r.replace(/[rRw]/g, 'S')))], true) },
+  { name: 'Sword', group: 'gaming', make: sprite(SWORD) },
+  { name: 'Nat 20', group: 'gaming', make: either(d20) },
+  { name: 'Ghost', group: 'gaming', make: sprite(GHOST) },
+  { name: 'Mushroom', group: 'gaming', make: sprite(MUSHROOM) },
+  { name: 'Heart', group: 'cute', make: sprite(HEART) },
+  { name: 'Cat', group: 'cute', make: sprite(CAT) },
+  { name: 'Boba', group: 'cute', make: sprite(BOBA) },
+  { name: 'Frog', group: 'cute', make: sprite(FROG) },
+  { name: 'Snail', group: 'cute', make: sprite(SNAIL) },
+  { name: 'Sunflower', group: 'cute', make: () => sunflower() },
   { name: 'Raritan sunset', group: 'scene', make: raritan },
   { name: 'Pine barrens night', group: 'scene', make: pines },
 ];
 
 function fatSandwich(): Sprite {
-  const p = new Pad(26, 13);
-  p.rect(2, 0, 22, 1, rgb('#ffb470')); p.rect(1, 1, 24, 3, rgb('#ffb470'));
-  for (const x of [4, 9, 14, 19]) p.set(x, 1, WHITE);
-  p.rect(0, 4, 26, 2, rgb('#9c6926')); p.rect(0, 6, 26, 1, rgb('#fff8b8'));
-  for (let x = 0; x < 26; x++) if (x % 3) p.rect(x, 7, 1, 2, rgb('#ffd635'));
-  for (let x = 0; x < 26; x++) p.set(x, 9 + (x & 1), rgb('#7eed56'));
-  p.rect(0, 10, 26, 1, SCARLET); p.rect(1, 11, 24, 2, rgb('#ffb470'));
-  return p.outline(BLACK);
+  const p = new Pad(28, 14);
+  p.rect(2, 0, 24, 1, 13).rect(1, 1, 26, 3, 13).rect(2, 3, 24, 1, 14);
+  for (const x of [4, 9, 14, 19, 23]) p.set(x, 1 + (x & 1), 16);
+  p.rect(0, 4, 28, 2, 30).rect(0, 6, 28, 1, 16);
+  for (let x = 0; x < 28; x++) if (x % 3) p.rect(x, 7, 1, 2, 15);
+  for (let x = 0; x < 28; x++) p.set(x, 9 + (x & 1), 17).set(x, 10 - (x & 1), 4);
+  p.rect(0, 11, 28, 1, 2).rect(1, 12, 26, 2, 13);
+  return p.outline(1);
 }
 function cups(): Sprite {
   const cup = grid(CUP);
   return stack([1, 2, 3, 4].map(n => stack(Array.from({ length: n }, () => cup), true)), false, 0);
 }
 function house(): Sprite {
-  const p = new Pad(21, 18);
-  for (let y = 0; y < 8; y++) p.rect(10 - y - 2, y, (y + 2) * 2 + 1, 1, SCARLET);
-  p.rect(2, 8, 17, 10, rgb('#ffb470'));
-  for (const x of [4, 13]) p.rect(x, 10, 4, 3, rgb('#ffd635'));
-  p.rect(9, 12, 3, 6, rgb('#6d482f'));
-  return p.outline(BLACK);
+  const p = new Pad(23, 19);
+  for (let y = 0; y < 9; y++) p.rect(11 - y - 2, y, (y + 2) * 2 + 1, 1, y % 3 === 2 ? 11 : 2);
+  p.rect(2, 9, 19, 10, 31);
+  for (let y = 11; y < 19; y += 2) p.rect(2, y, 19, 1, 13);
+  for (const x of [4, 14]) p.rect(x, 11, 5, 4, 12).rect(x + 1, 12, 3, 2, 15);
+  p.rect(10, 13, 3, 6, 30).set(12, 16, 15);
+  return p.outline(1);
 }
 function terminal(text: string): Sprite {
-  const p = new Pad(textWidth(text, 1) + 8, 17);
-  p.rect(0, 0, p.w, p.h, BLACK); p.rect(0, 0, p.w, 4, rgb('#d4d7d9'));
-  ['#ff4500', '#ffd635', '#00cc78'].forEach((c, i) => p.set(2 + i * 2, 1, rgb(c)));
-  p.text(text, 4, 6, 1, rgb('#7eed56'));
-  return p.outline(GRAY);
+  const p = new Pad(textWidth(text) + 14, 18);
+  p.rect(0, 0, p.w, p.h, 9).rect(0, 0, p.w, 4, 6);
+  [10, 15, 4].forEach((c, i) => p.set(2 + i * 2, 2, c));
+  return p.text(text, 4, 7, 17).rect(textWidth(text) + 6, 7, 4, 7, 17).outline(1);
 }
 function mountain(): Sprite {
-  const p = new Pad(25, 13);
-  p.disc(19, 3, 2.5, rgb('#ffd635'));
-  for (let y = 0; y < 13; y++) p.rect(12 - y, y, y * 2 + 1, 1, y < 4 ? WHITE : rgb('#00756f'));
-  for (let y = 6; y < 13; y++) p.rect(20 - (y - 6), y, (y - 6) * 2 + 1, 1, rgb('#00a368'));
-  return p.outline(BLACK);
+  const p = new Pad(27, 14);
+  p.disc(21, 3, 6, 15);
+  for (let y = 0; y < 14; y++) for (let x = 12 - y; x <= 12 + y; x++) p.set(x, y, y < 4 || (y < 6 && (x + y) % 3 === 0) ? (x > 12 ? 6 : 0) : x > 12 + (y % 3) ? 18 : 4);
+  for (let y = 7; y < 14; y++) p.rect(21 - (y - 7), y, (y - 7) * 2 + 1, 1, 17);
+  return p.outline(1);
 }
 function d20(): Sprite {
-  const p = new Pad(17, 17);
-  for (let y = 0; y < 17; y++) { const inset = Math.max(0, 4 - y, y - 12); p.rect(inset, y, 17 - inset * 2, 1, rgb('#811e9f')); }
-  for (let i = 0; i < 8; i++) { p.set(8 - i, 1 + i, rgb('#b44ac0')); p.set(8 + i, 1 + i, rgb('#b44ac0')); }
-  p.outline(BLACK);
-  p.text('20', 3, 6, 1, WHITE);
-  return p;
+  const p = new Pad(19, 19);
+  for (let y = 0; y < 19; y++) { const inset = Math.max(0, 5 - y, y - 13); p.rect(inset, y, 19 - inset * 2, 1, y > 13 ? 27 : 26); }
+  for (let i = 0; i < 9; i++) p.rect(9 - i, 1 + i, 1 + i * 2, 1, 25);
+  for (let i = 0; i < 9; i++) { p.set(9 - i, 1 + i, 24); p.set(9 + i, 1 + i, 24); }
+  return p.outline(1).text('20', 4, 7, 0);
 }
 function sunflower(): Sprite {
-  const p = new Pad(15, 22);
-  p.rect(7, 12, 1, 10, rgb('#00a368'));
-  p.rect(3, 16, 4, 2, rgb('#00cc78')); p.rect(8, 18, 4, 2, rgb('#00cc78'));
-  p.disc(7, 7, 6.8, rgb('#ffd635'));
-  for (let i = 0; i < 12; i++) p.set(Math.round(7 + Math.cos(i / 1.9) * 6.5), Math.round(7 + Math.sin(i / 1.9) * 6.5), rgb('#ffa800'));
-  p.disc(7, 7, 3.2, rgb('#6d482f'));
-  return p.outline(BLACK);
-}
-
-/** Background flags: stripes, checks, dithered skies and patterns, so no gap between pieces is ever blank. */
-export function flag(w: number, h: number, random: Rand): Uint32Array {
-  const px = new Uint32Array(w * h), any = () => pick(PLACE, random), kind = Math.floor(random() * 10);
-  const cols = Array.from({ length: 2 + Math.floor(random() * 3) }, any), s = 2 + Math.floor(random() * 4);
-  const sky = pick(SKIES, random), pride = ['#e40303', '#ff8c00', '#ffed00', '#008026', '#004dff', '#750787'].map(rgb);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let c: number;
-    switch (kind) {
-      case 0: c = cols[Math.floor(y * cols.length / h)]!; break;
-      case 1: c = cols[Math.floor(x * cols.length / w)]!; break;
-      case 2: c = cols[((x / s | 0) + (y / s | 0)) & 1]!; break;
-      case 3: c = cols[((x + y) / s | 0) % 2]!; break;
-      case 4: c = random() < .004 && sky === SKIES[1] ? WHITE : ramp(sky, y / h, x, y); break;
-      case 5: c = pride[Math.floor(y * 6 / h)]!; break;
-      case 6: c = (y % s === 0 && (x + (y / s & 1) * 2) % 4 === 0) ? cols[1]! : cols[0]!; break;
-      case 7: c = (y + Math.round(Math.sin(x / 3) * 1.5)) % 5 === 0 ? rgb('#51e9f4') : ramp(SKIES[2]!, y / h, x, y); break;
-      case 8: c = Math.abs(y - h / 2) < h / 8 || Math.abs(x - w / 3) < h / 8 ? cols[1]! : cols[0]!; break;
-      default: c = x < (h / 2 - Math.abs(y - h / 2)) * 1.2 ? cols[2] ?? cols[0]! : cols[Math.floor(y * 2 / h)]!;
-    }
-    px[y * w + x] = c;
-  }
-  return px;
+  const p = new Pad(17, 25);
+  p.disc(8, 8, 15, 15);
+  for (const [x, y] of [[8, 1], [3, 3], [13, 3], [1, 8], [15, 8], [3, 13], [13, 13], [8, 15]] as const) p.set(x, y, 13);
+  p.disc(8, 8, 8, 12);
+  for (let y = 5; y < 12; y++) for (let x = 5; x < 12; x++) if (p.get(x, y) === 12 && (x + y) % 2) p.set(x, y, 30);
+  p.outline(1);
+  return p.rect(8, 17, 1, 8, 18).rect(4, 19, 4, 2, 4).rect(9, 21, 4, 2, 4).rect(3, 18, 2, 1, 17).rect(12, 20, 2, 1, 17);
 }

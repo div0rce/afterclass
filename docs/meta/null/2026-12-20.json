@@ -2094,6 +2094,30 @@
       "deployed": null
     },
     {
+      "id": "quads-stage",
+      "kind": "feature",
+      "decision": "test",
+      "because": "The owner asked for the art on Quad's stage to be a real pixel war. It replaces a drawing that was there, so it adds no page and asks nothing of anybody. A campus whose own board has enough on it sees its last placements, labeled; any other sees a made-up war that claims nothing. The read is one small query for each campus every five minutes.",
+      "evidence": [
+        {
+          "file": "docs/adr/0061-a-real-war-on-quads-stage.md",
+          "has": "It says so, and only then."
+        },
+        {
+          "file": "apps/web/src/components/pixel-timelapse.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/quad-war.integration.test.ts"
+        }
+      ],
+      "covers": {
+        "modules": [
+          "makeWarRoutes"
+        ]
+      },
+      "deployed": null
+    },
+    {
       "id": "houses-and-clubs",
       "kind": "feature",
       "decision": "test",

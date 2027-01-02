@@ -1,4 +1,4 @@
-// Quad's mural comes out as the site paints it, pixel for pixel, raids and all (docs/IOS.md §1i).
+// Quad's war comes out as the site fights it, pixel for pixel, raids and all (docs/IOS.md §1i).
 import Foundation
 
 private struct Boards: Decodable {
@@ -6,14 +6,27 @@ private struct Boards: Decodable {
         let name: String
         let print: UInt32
     }
-    struct Board: Decodable {
-        let seed: UInt32
-        let ms, raids: Int?
+    struct War: Decodable {
+        let seed, opens, print: UInt32
+        let turn, raids: Int
+        let sides: [String]
+    }
+    let width, height, cooldownMs, painters, history: Int
+    let speed: Double
+    let palette: [UInt32]
+    let arts: [Art]
+    let wars: [War]
+    let campus: Campus
+}
+private struct Campus: Decodable {
+    struct Moment: Decodable {
+        let ms: Double
         let print: UInt32
     }
-    let width, height: Int
-    let arts: [Art]
-    let flags, finished, moving: [Board]
+    let war: CampusWar.Replay
+    let note: String
+    let moments: [Moment]
+    let finished: UInt32
 }
 /// FNV-1a over rows of pixels, lowest byte first, as native-mural.test.ts works it out.
 private func mark(_ rows: [[UInt32]]) -> UInt32 {
@@ -26,20 +39,33 @@ private func mark(_ rows: [[UInt32]]) -> UInt32 {
 
 func muralChecks() {
     let boards: Boards = read("apps/ios/Checks/mural.json")
-    check("the mural is as large as the site's", boards.width == Mural.width && boards.height == Mural.height)
-    check("it has the site's art, in the site's order", boards.arts.map(\.name) == MuralArt.all.map(\.name))
-    let seeds = boards.flags.map(\.seed)
+    check("the war is on as large a board as the site's", boards.width == Mural.width && boards.height == Mural.height)
+    check("with as many painters, held to the same cooldown", boards.painters == Mural.painters && boards.cooldownMs == Mural.cooldownMs && boards.speed == Mural.speed && boards.history == Mural.history)
+    check("in Quad's own colors", boards.palette == MuralArt.palette)
+    check("it has the site's drawings, in the site's order", boards.arts.map(\.name) == MuralArt.all.map(\.name))
+    let seeds = (0 ..< 24).map { UInt32($0 * 7919 + 3) }
     let unlike = zip(boards.arts, MuralArt.all).filter { art, work in
         let pads = seeds.map { work.make(Mural.seeded($0)) }
-        return mark(pads.flatMap { [[UInt32($0.w), UInt32($0.h)], $0.px] }) != art.print
+        return mark(pads.flatMap { [[UInt32($0.w), UInt32($0.h)], $0.px.map(UInt32.init)] }) != art.print
     }
     check("each of its \(boards.arts.count) drawings is the site's", boards.arts.count > 60 && unlike.isEmpty)
     for (art, _) in unlike { print("      \(art.name)") }
-    check("the flags under them too", boards.flags.allSatisfy { mark([MuralArt.flag(64, 41, Mural.seeded($0.seed))]) == $0.print })
-    check("a finished board is the site's", boards.finished.allSatisfy { mark([Mural(Mural.seeded($0.seed), settled: true).pixels]) == $0.print })
-    for board in boards.moving {
-        let mural = Mural(Mural.seeded(board.seed)), ms = board.ms ?? 0
-        for _ in 0 ..< ms / 100 { mural.step(100) }
-        check("board \(board.seed) after \(ms / 1000) s, \(board.raids ?? 0) raids in", mural.raids == board.raids && mark([mural.pixels]) == board.print)
+    for war in boards.wars {
+        let mural = Mural(Mural.seeded(war.seed))
+        mural.play(Mural.history)
+        check("war \(war.seed) opens as the site's", mark([mural.pixels]) == war.opens)
+        for _ in 0 ..< 1800 { mural.step(33) }
+        check("and a minute on, \(war.raids) raids in", mural.turn == war.turn && mural.raids == war.raids && mural.onBoard == war.sides && mark([mural.pixels]) == war.print)
     }
+    let replay = boards.campus.war
+    guard var war = CampusWar(replay) else { return check("the campus's own war can be read", false) }
+    check("the campus's own war plays as on the site, and starts over", boards.campus.moments.allSatisfy { moment in
+        war.show(moment.ms)
+        return mark([war.pixels]) == moment.print
+    })
+    check("under the same words", war.note == boards.campus.note)
+    war.finish()
+    check("with less motion it is the board as it stands", mark([war.pixels]) == boards.campus.finished)
+    let odd = CampusWar.Replay(width: replay.width, height: replay.height, colors: replay.colors, board: replay.board, placements: [replay.board.count, 0])
+    check("an answer that points off the board is not played", CampusWar(odd) == nil)
 }

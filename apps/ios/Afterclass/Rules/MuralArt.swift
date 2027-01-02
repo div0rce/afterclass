@@ -1,4 +1,4 @@
-// The artwork on Quad's living mural: every piece in its own outline, drawn in code. A port of
+// What the sides of Quad's war are trying to draw, in code: plans, never pictures that land. A port of
 // apps/web/src/components/campus-art.ts; apps/ios/Checks holds the two together, pixel for pixel. Only
 // Foundation in here, so the checks can run it without a phone.
 import Foundation
@@ -7,34 +7,31 @@ enum MuralArt {
     /// The next lot, from 0 up to 1.
     typealias Lots = () -> Double
 
-    /// `top` pieces are undisputed (never raided or painted over); `fixed` ones are never raided but can be overlapped.
     struct Work {
         let name: String
         let group: String
-        var top = false
-        var fixed = false
         let make: (Lots) -> Pad
     }
 
-    /// A color as the picture's memory holds it: red in the lowest byte, always opaque. Zero is nothing.
+    /// A color is its index in Quad's palette. This one is no color.
+    static let clear: UInt8 = 255
+
+    /// A color as the picture's memory holds it: red in the lowest byte, always opaque.
     static func rgb(_ hex: UInt32) -> UInt32 { 0xFF00_0000 | (hex & 0xFF) << 16 | (hex & 0xFF00) | hex >> 16 & 0xFF }
 
     static func pick<T>(_ items: [T], _ lots: Lots) -> T { items[Int(lots() * Double(items.count))] }
 
-    private static func dark(_ c: UInt32) -> UInt32 {
-        func dim(_ part: UInt32) -> UInt32 { UInt32(Double(part & 0xFF) * 0.55) }
-        return 0xFF00_0000 | dim(c >> 16) << 16 | dim(c >> 8) << 8 | dim(c)
-    }
-
-    /// Half goes up, as `Math.round` has it, below zero too.
-    private static func round(_ n: Double) -> Int { Int((n + 0.5).rounded(.down)) }
-
-    static let place: [UInt32] = [
-        0x6D001A, 0xBE0039, 0xFF4500, 0xFFA800, 0xFFD635, 0xFFF8B8, 0x00A368, 0x00CC78, 0x7EED56, 0x00756F,
-        0x009EAA, 0x00CCC0, 0x2450A4, 0x3690EA, 0x51E9F4, 0x493AC1, 0x6A5CFF, 0x94B3FF, 0x811E9F, 0xB44AC0, 0xE4ABFF,
-        0xDE107F, 0xFF3881, 0xFF99AA, 0x6D482F, 0x9C6926, 0xFFB470, 0x000000, 0x515252, 0x898D90, 0xD4D7D9, 0xFFFFFF,
+    /// Quad's palette (packages/config/src/palette.ts), in its order.
+    static let palette: [UInt32] = [
+        0xFFFFFF, 0x000000, 0xCC0033, 0x1D70B8, 0x2E8B57, 0xF4C20D, 0xC9CDD4, 0x8B939E,
+        0x4C515A, 0x23262B, 0xFF6B6B, 0xA11212, 0x5A1A1A, 0xFF9F45, 0xE0670A, 0xFFD43B,
+        0xFFF1A8, 0xBFE05A, 0x0E6B45, 0x5BE0C8, 0x19B3C9, 0x2E9BE6, 0x1A3FA0, 0x122A66,
+        0xB79BFF, 0x8A5CF5, 0x6B3FD4, 0x46217A, 0xFF8FC8, 0xE0459E, 0x9C5A2A, 0xF4C7A1,
     ].map(rgb)
-    private static let black = rgb(0x000000), white = rgb(0xFFFFFF), scarlet = rgb(0xBE0039), gray = rgb(0x898D90)
+    /// The next color down for each, for the shaded side of a drawing.
+    private static let dark: [UInt8] = [
+        6, 1, 11, 23, 18, 13, 7, 8, 9, 1, 2, 12, 1, 14, 30, 13, 31, 4, 9, 20, 3, 3, 23, 1, 25, 26, 27, 1, 29, 27, 12, 13,
+    ]
 
     // MARK: Letters: 5 by 7, one byte per row.
 
@@ -51,7 +48,7 @@ enum MuralArt {
             "0608101e11110e", "1f010204080808", "0e11110e11110e", "0e11110f01020c",
         ]
         let other: [Character: String] = [
-            "Γ": "1f101010101010", "Δ": "040a0a1111111f", "Θ": "0e11111f11110e", "Λ": "040a0a11111111", "Π": "1f111111111111",
+            "Γ": "1f101010101010", "Δ": "04040a0a11111f", "Θ": "0e11111f11110e", "Λ": "040a0a11111111", "Π": "1f111111111111",
             "Σ": "1f10080408101f", "Φ": "040e1515150e04", "Ψ": "1515150e040404", "Ω": "0e1111110a0a1b",
             " ": "00000000000000", ">": "08040201020408", "_": "0000000000001f", "-": "0000001f000000", "!": "04040404040004",
         ]
@@ -64,80 +61,98 @@ enum MuralArt {
         }
     }()
 
-    private static func width(_ text: String, _ k: Int) -> Int { (text.count * 6 - 1) * k }
+    private static func width(_ text: String) -> Int { text.count * 6 - 1 }
 
     // MARK: A drawing.
 
     struct Pad {
         let w: Int
         let h: Int
-        private(set) var px: [UInt32]
+        private(set) var px: [UInt8]
 
         init(_ w: Int, _ h: Int) {
             self.w = w
             self.h = h
-            px = Array(repeating: 0, count: w * h)
+            px = Array(repeating: clear, count: w * h)
         }
 
-        func get(_ x: Int, _ y: Int) -> UInt32 { x >= 0 && y >= 0 && x < w && y < h ? px[y * w + x] : 0 }
+        func get(_ x: Int, _ y: Int) -> UInt8 { x >= 0 && y >= 0 && x < w && y < h ? px[y * w + x] : clear }
 
-        mutating func set(_ x: Int, _ y: Int, _ c: UInt32) {
+        mutating func set(_ x: Int, _ y: Int, _ c: UInt8) {
             if x >= 0, y >= 0, x < w, y < h { px[y * w + x] = c }
         }
 
-        mutating func rect(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ c: UInt32) {
+        mutating func rect(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ c: UInt8) {
             for j in 0 ..< max(h, 0) { for i in 0 ..< max(w, 0) { set(x + i, y + j, c) } }
         }
 
-        mutating func ring(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ c: UInt32) {
+        mutating func ring(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ c: UInt8) {
             rect(x, y, w, 1, c)
             rect(x, y + h - 1, w, 1, c)
             rect(x, y, 1, h, c)
             rect(x + w - 1, y, 1, h, c)
         }
 
-        mutating func disc(_ cx: Double, _ cy: Double, _ r: Double, _ c: UInt32) {
-            for y in Int((cy - r).rounded(.down)) ... Int((cy + r).rounded(.down)) {
-                for x in Int((cx - r).rounded(.down)) ... Int((cx + r).rounded(.down)) {
-                    let dx = Double(x) - cx, dy = Double(y) - cy
-                    if dx * dx + dy * dy <= r * r { set(x, y, c) }
-                }
-            }
+        /// A filled circle about the middle of a pixel; `d` is twice its radius, so everything stays whole numbers.
+        mutating func disc(_ cx: Int, _ cy: Int, _ d: Int, _ c: UInt8) {
+            for y in 0 ..< h { for x in 0 ..< w where 4 * ((x - cx) * (x - cx) + (y - cy) * (y - cy)) <= d * d { set(x, y, c) } }
         }
 
-        mutating func text(_ words: String, _ x: Int, _ y: Int, _ k: Int, _ c: UInt32) {
+        mutating func text(_ words: String, _ x: Int, _ y: Int, _ c: UInt8) {
             for (n, letter) in words.enumerated() {
                 for (row, bits) in (glyphs[letter] ?? glyphs[" "]!).enumerated() {
-                    for col in 0 ..< 5 where bits & (16 >> UInt8(col)) != 0 { rect(x + (n * 6 + col) * k, y + row * k, k, k, c) }
+                    for col in 0 ..< 5 where bits & (16 >> UInt8(col)) != 0 { set(x + n * 6 + col, y + row, c) }
                 }
             }
         }
 
-        /// Ink the silhouette's rim, the way crews outline their art against the neighbours.
-        func outlined(_ c: UInt32) -> Pad {
-            var made = self
+        /// Ink the silhouette's rim, the way crews outline their art against the neighbors.
+        mutating func outline(_ c: UInt8) {
+            let was = self
             for y in 0 ..< h {
-                for x in 0 ..< w where get(x, y) != 0 {
-                    if get(x - 1, y) == 0 || get(x + 1, y) == 0 || get(x, y - 1) == 0 || get(x, y + 1) == 0 { made.set(x, y, c) }
+                for x in 0 ..< w where was.get(x, y) != clear {
+                    if was.get(x - 1, y) == clear || was.get(x + 1, y) == clear || was.get(x, y - 1) == clear || was.get(x, y + 1) == clear { set(x, y, c) }
                 }
             }
-            return made
+        }
+
+        /// One color gives way to its darker one towards the bottom, in a checker and then whole.
+        mutating func shade(_ c: UInt8) {
+            for y in 0 ..< h {
+                for x in 0 ..< w where get(x, y) == c && (y * 6 > h * 5 || (y * 3 > h * 2 && (x + y) % 2 == 0)) { set(x, y, dark[Int(c)]) }
+            }
         }
 
         mutating func blit(_ s: Pad, _ x: Int, _ y: Int) {
             for j in 0 ..< s.h {
                 for i in 0 ..< s.w {
                     let c = s.px[j * s.w + i]
-                    if c != 0 { set(x + i, y + j, c) }
+                    if c != clear { set(x + i, y + j, c) }
                 }
             }
         }
     }
 
-    private static func scale(_ s: Pad, _ k: Int) -> Pad {
-        if k == 1 { return s }
-        var p = Pad(s.w * k, s.h * k)
-        for y in 0 ..< p.h { for x in 0 ..< p.w { p.set(x, y, s.px[(y / k) * s.w + x / k]) } }
+    /// Twice the size with its slants and curves drawn in at the new grain (the Scale2x rule), not in blocks of four.
+    private static func finer(_ s: Pad) -> Pad {
+        var p = Pad(s.w * 2, s.h * 2)
+        for y in 0 ..< s.h {
+            for x in 0 ..< s.w {
+                let c = s.get(x, y), up = s.get(x, y - 1), down = s.get(x, y + 1), left = s.get(x - 1, y), right = s.get(x + 1, y)
+                let turn = up != down && left != right
+                p.set(x * 2, y * 2, turn && left == up ? left : c)
+                p.set(x * 2 + 1, y * 2, turn && up == right ? right : c)
+                p.set(x * 2, y * 2 + 1, turn && left == down ? left : c)
+                p.set(x * 2 + 1, y * 2 + 1, turn && down == right ? right : c)
+            }
+        }
+        return p
+    }
+
+    private static func words(_ text: String, _ c: UInt8, _ times: Int) -> Pad {
+        var p = Pad(width(text), 7)
+        p.text(text, 0, 0, c)
+        for _ in 0 ..< times { p = finer(p) }
         return p
     }
 
@@ -153,335 +168,386 @@ enum MuralArt {
         return p
     }
 
-    private static let ink: [Character: UInt32] = [
-        "k": 0x000000, "w": 0xFFFFFF, "r": 0xBE0039, "R": 0x6D001A, "o": 0xFF4500, "a": 0xFFA800, "y": 0xFFD635, "Y": 0xFFF8B8,
-        "g": 0x00A368, "G": 0x00756F, "l": 0x7EED56, "b": 0x3690EA, "B": 0x2450A4, "c": 0x51E9F4, "p": 0x811E9F, "v": 0xB44AC0,
-        "P": 0xFF99AA, "n": 0x6D482F, "N": 0x9C6926, "t": 0xFFB470, "s": 0x898D90, "S": 0xD4D7D9, "d": 0x515252,
-    ].mapValues(rgb)
+    private static let ink: [Character: UInt8] = [
+        "k": 1, "w": 0, "r": 2, "R": 11, "m": 12, "o": 14, "a": 13, "y": 15, "Y": 16, "g": 4, "G": 18, "l": 17, "b": 21, "B": 22, "N": 23, "c": 19, "C": 20,
+        "p": 27, "v": 25, "V": 24, "P": 28, "M": 29, "n": 30, "t": 31, "s": 7, "S": 6, "d": 8, "D": 9, "q": 10,
+    ]
 
     private static func grid(_ rows: [String]) -> Pad {
         var p = Pad(rows.map(\.count).max()!, rows.count)
-        for (y, row) in rows.enumerated() { for (x, mark) in row.enumerated() { p.set(x, y, ink[mark] ?? 0) } }
+        for (y, row) in rows.enumerated() { for (x, mark) in row.enumerated() { p.set(x, y, ink[mark] ?? clear) } }
         return p
     }
 
     // MARK: Crests, signs and buses.
 
-    /// Greek letters on their org's field: a flag, shield, pennant or badge, at one of a few sizes.
-    private static func crest(_ letters: String, _ field: UInt32, _ inkOf: UInt32, _ trim: UInt32, _ lots: Lots) -> Pad {
-        let k = pick(letters.count > 3 ? [1, 2, 2] : [1, 2, 2, 3], lots), style = Int(lots() * 4)
-        let f = rgb(field), pad = k + 2, bw = width(letters, k) + pad * 2, bh = 7 * k + pad * 2
-        let point = style == 1 ? Int((Double(bw) / 3).rounded(.up)) : 0
-        let tail = style == 2 ? Int((Double(bh) * 0.9).rounded(.up)) : 0
+    /// Greek letters on their org's field: a flag, shield, pennant or badge, small or large.
+    private static func crest(_ letters: String, _ field: UInt8, _ inkOf: UInt8, _ trim: UInt8, _ lots: Lots) -> Pad {
+        let big = letters.count < 4 && lots() < 0.4 ? 1 : 0, style = Int(lots() * 4)
+        let face = words(letters, inkOf, big), pad = 3 + big, bw = face.w + pad * 2, bh = face.h + pad * 2
+        let point = style == 1 ? bw / 3 : 0, tail = style == 2 ? bh >> 1 : 0
         var p = Pad(bw + tail, bh + point)
-        p.rect(0, 0, bw, bh, f)
+        p.rect(0, 0, bw, bh, field)
         for r in 0 ..< point {
-            let inset = round(Double((r + 1) * bw) / 2 / Double(point + 1))
-            p.rect(inset, bh + r, bw - 2 * inset, 1, f)
+            let inset = (r + 1) * bw / (2 * (point + 1))
+            p.rect(inset, bh + r, bw - 2 * inset, 1, field)
         }
-        for c in 0 ..< tail {
-            let half = Double(bh) / 2 * (1 - Double(c + 1) / Double(tail + 1))
-            p.rect(bw + c, round(Double(bh) / 2 - half), 1, max(1, round(half * 2)), f)
-        }
-        if style == 3 {
-            for (x, y) in [(0, 0), (1, 0), (0, 1), (bw - 1, 0), (bw - 2, 0), (bw - 1, 1), (0, bh - 1), (1, bh - 1), (0, bh - 2), (bw - 1, bh - 1), (bw - 2, bh - 1), (bw - 1, bh - 2)] { p.set(x, y, 0) }
-        }
-        p = p.outlined(rgb(trim))
-        if k > 1 { p.text(letters, pad + 1, pad + 1, k, dark(f)) }
-        p.text(letters, pad, pad, k, rgb(inkOf))
+        for c in 0 ..< tail { p.rect(bw + c, c + 1, 1, max(1, bh - 2 * (c + 1)), field) }
+        if style == 3 { for (x, y) in [(0, 0), (bw - 1, 0), (0, bh - 1), (bw - 1, bh - 1)] { p.set(x, y, clear) } }
+        p.shade(field)
+        p.outline(trim)
+        if big > 0 { p.blit(words(letters, dark[Int(field)], 1), pad + 1, pad + 1) }
+        p.blit(face, pad, pad)
         return p
     }
 
-    private static func plate(_ words: String, _ field: UInt32, _ inkOf: UInt32, frame: UInt32? = nil, pole: Bool = false, ks: [Int] = [1, 1, 2], _ lots: Lots) -> Pad {
-        let lines = words.split(separator: "\n").map(String.init), k = pick(ks, lots), i = rgb(inkOf)
-        let inner = lines.map { width($0, k) }.max()!, pad = 2 + k + (frame == nil ? 0 : 1)
-        let bw = inner + pad * 2, bh = lines.count * 8 * k - k + pad * 2, post = pole ? 6 * k : 0
-        var p = Pad(bw, bh + post)
-        if post > 0 { p.rect((bw >> 1) - k, bh, 2 * k, post, gray) }
-        p.rect(0, 0, bw, bh, rgb(field))
-        if let frame {
-            p.ring(0, 0, bw, bh, rgb(frame))
-            p.ring(1, 1, bw - 2, bh - 2, rgb(frame))
-        } else {
-            p.ring(1, 1, bw - 2, bh - 2, i)
-        }
-        p = p.outlined(black)
-        for (n, line) in lines.enumerated() { p.text(line, pad + ((inner - width(line, k)) >> 1), pad + n * 8 * k, k, i) }
+    private static func plate(_ text: String, _ field: UInt8, _ inkOf: UInt8, _ frame: UInt8, pole: Bool = false) -> Pad {
+        let lines = text.split(separator: "\n").map(String.init), inner = lines.map(width).max()!, bw = inner + 6, bh = lines.count * 8 + 5
+        var p = Pad(bw, bh + (pole ? 7 : 0))
+        if pole { p.rect((bw >> 1) - 1, bh, 2, 7, 7) }
+        p.rect(0, 0, bw, bh, field)
+        p.shade(field)
+        p.ring(0, 0, bw, bh, 1)
+        if frame != clear { p.ring(1, 1, bw - 2, bh - 2, frame) }
+        for (n, line) in lines.enumerated() { p.text(line, 3 + ((inner - width(line)) >> 1), 3 + n * 8, inkOf) }
         return p
     }
 
     /// A campus bus in profile, its route lit up on the destination sign.
-    private static func bus(_ route: String, _ lots: Lots) -> Pad {
-        let sw = width(route, 1) + 4, w = max(34, sw + 24), glass = rgb(0x1D3557)
-        var p = Pad(w, 16)
-        p.rect(1, 0, w - 2, 1, rgb(0xD4D7D9))
-        p.rect(0, 1, w, 11, white)
-        for x in [0, w - 1] {
-            p.set(x, 1, 0)
-            p.set(x, 11, 0)
+    private static func bus(_ route: String) -> Pad {
+        let sw = width(route) + 4, w = max(38, sw + 26)
+        var p = Pad(w, 18)
+        p.rect(2, 0, w - 4, 1, 6)
+        p.rect(1, 1, w - 2, 1, 0)
+        p.rect(0, 2, w, 12, 0)
+        p.rect(0, 10, w, 3, 2)
+        p.rect(0, 13, w, 1, 11)
+        p.rect(2, 2, sw, 9, 1)
+        p.text(route, 4, 3, 13)
+        for x in stride(from: sw + 4, through: w - 13, by: 6) {
+            p.rect(x, 3, 5, 5, 23)
+            p.rect(x, 3, 2, 2, 21)
         }
-        p.rect(1, 9, w - 2, 2, scarlet)
-        p.rect(2, 2, sw, 9, black)
-        p.text(route, 4, 3, 1, rgb(0xFFA800))
-        for x in stride(from: sw + 4, through: w - 12, by: 5) { p.rect(x, 2, 4, 5, glass) }
-        p.rect(w - 6, 2, 4, 7, glass)
-        p = p.outlined(black)
-        for cx in [7, w - 8] {
-            p.disc(Double(cx), 12.5, 2.6, black)
-            p.set(cx, 12, gray)
+        p.rect(w - 7, 3, 5, 9, 23)
+        p.rect(w - 7, 3, 2, 4, 21)
+        p.rect(w - 5, 3, 1, 9, 6)
+        p.outline(1)
+        for cx in [8, w - 11] {
+            p.disc(cx, 14, 7, 1)
+            p.disc(cx, 14, 3, 7)
         }
-        return scale(p, lots() < 0.45 ? 2 : 1)
+        p.set(w - 1, 11, 15)
+        return p
     }
 
     // MARK: Skies and scenes.
 
-    private static let bayer: [Double] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-    private static func ramp(_ colors: [UInt32], _ t: Double, _ x: Int, _ y: Int) -> UInt32 {
-        let v = max(0, min(0.999, t)) * Double(colors.count - 1), i = Int(v)
-        return colors[v - Double(i) > (bayer[(y & 3) * 4 + (x & 3)] + 0.5) / 16 ? i + 1 : i]
+    /// `n` of `of` down a run of colors, in flat bands: a sky the way a crowd paints one, a row at a time.
+    private static func ramp(_ colors: [UInt8], _ n: Int, _ of: Int) -> UInt8 {
+        colors[max(0, min(colors.count - 1, n * colors.count / of))]
     }
 
-    private static let skies: [[UInt32]] = [
-        [0xFFD635, 0xFFA800, 0xFF4500, 0xBE0039, 0x811E9F], [0x493AC1, 0x2450A4, 0x000000],
-        [0x51E9F4, 0x3690EA, 0x2450A4], [0xFFB470, 0xFF99AA, 0xE4ABFF, 0x94B3FF],
-    ].map { $0.map(rgb) }
+    private static let dusk: [UInt8] = [27, 29, 10, 13, 15], night: [UInt8] = [1, 23, 22], water: [UInt8] = [21, 3, 22]
 
     private static func raritan(_ lots: Lots) -> Pad {
-        let w = 44 + Int(lots() * 20), h = 26 + Int(lots() * 8), sky = Array(skies[0].reversed())
-        let shore = Int(Double(h) * 0.62), sun = Double(w) * (0.25 + lots() * 0.5)
+        let w = 46, h = 30, shore = 18, sun = 12 + Int(lots() * 22)
         var p = Pad(w, h)
-        for y in 0 ..< shore { for x in 0 ..< w { p.set(x, y, ramp(sky, 1 - Double(y) / Double(shore), x, y)) } }
-        p.disc(sun, Double(shore - 2), 5, rgb(0xFFF8B8))
-        for x in 0 ..< w { p.rect(x, shore - 1 - (sin(Double(x) / 4) > 0.6 ? 1 : 0), 1, 2, rgb(0x00756F)) }
-        for y in shore + 1 ..< h {
+        for y in 0 ..< shore { for x in 0 ..< w { p.set(x, y, ramp(dusk, y, shore)) } }
+        p.disc(sun, shore - 3, 11, 16)
+        for x in 0 ..< w {
+            let up = [2, 3, 3, 2, 1, 1, 2, 4, 3, 1, 1][x % 11]
+            p.rect(x, shore - up, 1, up, 18)
+        }
+        for y in shore ..< h {
             for x in 0 ..< w {
-                let glint = abs(Double(x) - sun) < 4 - Double(y - shore) / 4 && (x + y) % 2 != 0
-                p.set(x, y, glint ? rgb(0xFFD635) : ramp(skies[2], Double(y - shore) / Double(h - shore), x, y))
+                let glint = abs(x - sun) * 3 < 15 - (y - shore) && (x + y) % 2 != 0
+                p.set(x, y, glint ? 15 : ramp(water, y - shore, h - shore))
             }
         }
-        return p.outlined(black)
-    }
-
-    private static func pines(_ lots: Lots) -> Pad {
-        let w = 40 + Int(lots() * 18), h = 26 + Int(lots() * 6), sky = Array(skies[1].reversed())
-        var p = Pad(w, h)
-        for y in 0 ..< h { for x in 0 ..< w { p.set(x, y, ramp(sky, Double(y) / Double(h), x, y)) } }
-        for _ in 0 ..< Int((Double(w) / 3).rounded(.up)) {
-            let x = Int(lots() * Double(w)), y = Int(lots() * Double(h) * 0.5)
-            p.set(x, y, white)
-        }
-        p.disc(Double(w) * 0.75, 6, 3.5, rgb(0xFFF8B8))
-        for x in 0 ..< w {
-            let tip = h - 6 - Int((Double(abs(((x + 3) % 7) - 3)) * 2.5).rounded(.down)) - (x % 14 < 7 ? 3 : 0)
-            p.rect(x, tip, 1, h - tip, rgb(0x00756F))
-        }
-        return p.outlined(black)
-    }
-
-    private static func stadium(_ lots: Lots) -> Pad {
-        let w = 104, h = 56, crowd = [scarlet, scarlet, scarlet, white, black, rgb(0x6D001A), rgb(0xD4D7D9)]
-        var p = Pad(w, h)
-        for y in 0 ..< h { for x in 0 ..< w { p.set(x, y, pick(crowd, lots)) } }
-        for x in 6 ..< w - 6 { p.rect(x, 6, 1, h - 12, rgb(((x - 6) >> 3) & 1 == 1 ? 0x00A368 : 0x00CC78)) }
-        p.rect(6, 6, 11, h - 12, scarlet)
-        p.rect(w - 17, 6, 11, h - 12, scarlet)
-        for x in stride(from: 17, through: w - 17, by: 7) { p.rect(x, 7, 1, h - 14, white) }
-        p.ring(6, 6, w - 12, h - 12, white)
-        for x in [9, w - 14] {
-            p.text("R", x, h / 2 - 8, 1, white)
-            p.text("U", x, h / 2 + 1, 1, white)
-        }
-        let rx = (w - 15) >> 1, ry = (h - 21) >> 1
-        p.text("R", rx + 1, ry + 1, 3, black)
-        p.text("R", rx, ry, 3, scarlet)
-        return p.outlined(black)
-    }
-
-    private static func lettering(_ words: String, _ k: Int, _ field: UInt32, _ inkOf: UInt32, _ shade: UInt32) -> Pad {
-        let pad = k + 2
-        var p = Pad(width(words, k) + pad * 2, 7 * k + pad * 2)
-        p.rect(0, 0, p.w, p.h, field)
-        p = p.outlined(black)
-        p.text(words, pad + max(1, k >> 1), pad + max(1, k >> 1), k, shade)
-        p.text(words, pad, pad, k, inkOf)
+        p.outline(1)
         return p
     }
 
-    // MARK: Small things.
+    private static func pines(_ lots: Lots) -> Pad {
+        let w = 42, h = 30
+        var p = Pad(w, h)
+        for y in 0 ..< h { for x in 0 ..< w { p.set(x, y, ramp(night, y, h)) } }
+        for _ in 0 ..< 14 {
+            let x = Int(lots() * Double(w)), y = Int(lots() * 14)
+            p.set(x, y, 0)
+        }
+        p.disc(32, 7, 8, 16)
+        p.disc(34, 6, 6, 1)
+        for (cx, top, c) in [(4, 12, 4), (13, 8, 18), (22, 13, 4), (30, 10, 18), (39, 12, 4)] as [(Int, Int, UInt8)] {
+            for y in top ..< h {
+                let half = (y - top) % 6 + ((y - top) >> 2)
+                p.rect(cx - half, y, half * 2 + 1, 1, c)
+            }
+        }
+        p.outline(1)
+        return p
+    }
+
+    /// The home side on a Saturday: the stands in scarlet, tier on tier, a block of visitors in white, the field mown in stripes.
+    private static func stadium(_ lots: Lots) -> Pad {
+        let w = 72, h = 40
+        var p = Pad(w, h)
+        p.rect(0, 0, w, h, 2)
+        p.ring(2, 2, w - 4, h - 4, 11)
+        p.ring(5, 5, w - 10, h - 10, 11)
+        p.rect(10 + Int(lots() * 40), 0, 9, 5, 0)
+        for x in 7 ..< w - 7 { p.rect(x, 7, 1, h - 14, ((x - 7) >> 2) & 1 == 1 ? 4 : 17) }
+        p.rect(7, 7, 7, h - 14, 2)
+        p.rect(w - 14, 7, 7, h - 14, 2)
+        for x in stride(from: 14, through: w - 14, by: 6) { p.rect(x, 7, 1, h - 14, 0) }
+        p.ring(7, 7, w - 14, h - 14, 0)
+        p.blit(words("R", 1, 1), 32, 14)
+        p.blit(words("R", 2, 1), 31, 13)
+        p.outline(1)
+        return p
+    }
+
+    private static func lettering(_ text: String, _ times: Int, _ field: UInt8, _ inkOf: UInt8, _ shade: UInt8, _ rim: UInt8) -> Pad {
+        let face = words(text, inkOf, times), deep = 1 << (times - 1), pad = 3 + deep
+        var p = Pad(face.w + pad * 2, face.h + pad * 2)
+        p.rect(0, 0, p.w, p.h, field)
+        p.shade(field)
+        p.outline(rim)
+        for n in stride(from: deep, to: 0, by: -1) { p.blit(words(text, shade, times), pad + n, pad + n) }
+        p.blit(face, pad, pad)
+        return p
+    }
 
     private static func fatSandwich() -> Pad {
-        var p = Pad(26, 13)
-        let bun = rgb(0xFFB470)
-        p.rect(2, 0, 22, 1, bun)
-        p.rect(1, 1, 24, 3, bun)
-        for x in [4, 9, 14, 19] { p.set(x, 1, white) }
-        p.rect(0, 4, 26, 2, rgb(0x9C6926))
-        p.rect(0, 6, 26, 1, rgb(0xFFF8B8))
-        for x in 0 ..< 26 where x % 3 != 0 { p.rect(x, 7, 1, 2, rgb(0xFFD635)) }
-        for x in 0 ..< 26 { p.set(x, 9 + (x & 1), rgb(0x7EED56)) }
-        p.rect(0, 10, 26, 1, scarlet)
-        p.rect(1, 11, 24, 2, bun)
-        return p.outlined(black)
+        var p = Pad(28, 14)
+        p.rect(2, 0, 24, 1, 13)
+        p.rect(1, 1, 26, 3, 13)
+        p.rect(2, 3, 24, 1, 14)
+        for x in [4, 9, 14, 19, 23] { p.set(x, 1 + (x & 1), 16) }
+        p.rect(0, 4, 28, 2, 30)
+        p.rect(0, 6, 28, 1, 16)
+        for x in 0 ..< 28 where x % 3 != 0 { p.rect(x, 7, 1, 2, 15) }
+        for x in 0 ..< 28 {
+            p.set(x, 9 + (x & 1), 17)
+            p.set(x, 10 - (x & 1), 4)
+        }
+        p.rect(0, 11, 28, 1, 2)
+        p.rect(1, 12, 26, 2, 13)
+        p.outline(1)
+        return p
     }
 
     private static func cups() -> Pad {
-        let cup = grid(["SSSSS", "rrrrr", "rwrrr", ".rrr.", ".rrr.", ".RRR."])
-        return stack([1, 2, 3, 4].map { stack(Array(repeating: cup, count: $0), across: true) }, across: false, gap: 0)
+        let cup = grid(cupRows)
+        return stack((1 ... 4).map { stack(Array(repeating: cup, count: $0), across: true) }, across: false, gap: 0)
     }
 
     private static func house() -> Pad {
-        var p = Pad(21, 18)
-        for y in 0 ..< 8 { p.rect(10 - y - 2, y, (y + 2) * 2 + 1, 1, scarlet) }
-        p.rect(2, 8, 17, 10, rgb(0xFFB470))
-        for x in [4, 13] { p.rect(x, 10, 4, 3, rgb(0xFFD635)) }
-        p.rect(9, 12, 3, 6, rgb(0x6D482F))
-        return p.outlined(black)
+        var p = Pad(23, 19)
+        for y in 0 ..< 9 { p.rect(11 - y - 2, y, (y + 2) * 2 + 1, 1, y % 3 == 2 ? 11 : 2) }
+        p.rect(2, 9, 19, 10, 31)
+        for y in stride(from: 11, to: 19, by: 2) { p.rect(2, y, 19, 1, 13) }
+        for x in [4, 14] {
+            p.rect(x, 11, 5, 4, 12)
+            p.rect(x + 1, 12, 3, 2, 15)
+        }
+        p.rect(10, 13, 3, 6, 30)
+        p.set(12, 16, 15)
+        p.outline(1)
+        return p
     }
 
-    private static func terminal(_ words: String) -> Pad {
-        var p = Pad(width(words, 1) + 8, 17)
-        p.rect(0, 0, p.w, p.h, black)
-        p.rect(0, 0, p.w, 4, rgb(0xD4D7D9))
-        for (i, c) in [0xFF4500, 0xFFD635, 0x00CC78].enumerated() { p.set(2 + i * 2, 1, rgb(UInt32(c))) }
-        p.text(words, 4, 6, 1, rgb(0x7EED56))
-        return p.outlined(gray)
+    private static func terminal(_ text: String) -> Pad {
+        var p = Pad(width(text) + 14, 18)
+        p.rect(0, 0, p.w, p.h, 9)
+        p.rect(0, 0, p.w, 4, 6)
+        for (i, c) in ([10, 15, 4] as [UInt8]).enumerated() { p.set(2 + i * 2, 2, c) }
+        p.text(text, 4, 7, 17)
+        p.rect(width(text) + 6, 7, 4, 7, 17)
+        p.outline(1)
+        return p
     }
 
     private static func mountain() -> Pad {
-        var p = Pad(25, 13)
-        p.disc(19, 3, 2.5, rgb(0xFFD635))
-        for y in 0 ..< 13 { p.rect(12 - y, y, y * 2 + 1, 1, y < 4 ? white : rgb(0x00756F)) }
-        for y in 6 ..< 13 { p.rect(20 - (y - 6), y, (y - 6) * 2 + 1, 1, rgb(0x00A368)) }
-        return p.outlined(black)
+        var p = Pad(27, 14)
+        p.disc(21, 3, 6, 15)
+        for y in 0 ..< 14 {
+            for x in 12 - y ... 12 + y {
+                let snow = y < 4 || (y < 6 && (x + y) % 3 == 0)
+                p.set(x, y, snow ? (x > 12 ? 6 : 0) : x > 12 + y % 3 ? 18 : 4)
+            }
+        }
+        for y in 7 ..< 14 { p.rect(21 - (y - 7), y, (y - 7) * 2 + 1, 1, 17) }
+        p.outline(1)
+        return p
     }
 
     private static func d20() -> Pad {
-        var p = Pad(17, 17)
-        for y in 0 ..< 17 {
-            let inset = max(0, 4 - y, y - 12)
-            p.rect(inset, y, 17 - inset * 2, 1, rgb(0x811E9F))
+        var p = Pad(19, 19)
+        for y in 0 ..< 19 {
+            let inset = max(0, 5 - y, y - 13)
+            p.rect(inset, y, 19 - inset * 2, 1, y > 13 ? 27 : 26)
         }
-        for i in 0 ..< 8 {
-            p.set(8 - i, 1 + i, rgb(0xB44AC0))
-            p.set(8 + i, 1 + i, rgb(0xB44AC0))
+        for i in 0 ..< 9 { p.rect(9 - i, 1 + i, 1 + i * 2, 1, 25) }
+        for i in 0 ..< 9 {
+            p.set(9 - i, 1 + i, 24)
+            p.set(9 + i, 1 + i, 24)
         }
-        p = p.outlined(black)
-        p.text("20", 3, 6, 1, white)
+        p.outline(1)
+        p.text("20", 4, 7, 0)
         return p
     }
 
     private static func sunflower() -> Pad {
-        var p = Pad(15, 22)
-        p.rect(7, 12, 1, 10, rgb(0x00A368))
-        p.rect(3, 16, 4, 2, rgb(0x00CC78))
-        p.rect(8, 18, 4, 2, rgb(0x00CC78))
-        p.disc(7, 7, 6.8, rgb(0xFFD635))
-        for i in 0 ..< 12 { p.set(round(7 + cos(Double(i) / 1.9) * 6.5), round(7 + sin(Double(i) / 1.9) * 6.5), rgb(0xFFA800)) }
-        p.disc(7, 7, 3.2, rgb(0x6D482F))
-        return p.outlined(black)
+        var p = Pad(17, 25)
+        p.disc(8, 8, 15, 15)
+        for (x, y) in [(8, 1), (3, 3), (13, 3), (1, 8), (15, 8), (3, 13), (13, 13), (8, 15)] { p.set(x, y, 13) }
+        p.disc(8, 8, 8, 12)
+        for y in 5 ..< 12 { for x in 5 ..< 12 where p.get(x, y) == 12 && (x + y) % 2 != 0 { p.set(x, y, 30) } }
+        p.outline(1)
+        p.rect(8, 17, 1, 8, 18)
+        p.rect(4, 19, 4, 2, 4)
+        p.rect(9, 21, 4, 2, 4)
+        p.rect(3, 18, 2, 1, 17)
+        p.rect(12, 20, 2, 1, 17)
+        return p
     }
 
-    // MARK: Everything on the board, in the web's order.
+    // MARK: Everything a side may draw, in the site's order.
+
+    private static let heartRows = [
+        ".kk...kk.", "krrk.krrk", "krwrkrrrk", "krrrrrrRk", ".krrrrRk.", "..krrRk..", "...kRk...", "....k....",
+    ]
+    private static let cupRows = [
+        "wwwww", "rrrrR", "rqrrR", ".rrR.", ".rrR.", ".RRR.",
+    ]
+    private static let dumbbellRows = [
+        "dk.....kd", "ddk...kdd", "ddkssskdd", "ddk...kdd", "dk.....kd",
+    ]
+    private static let squirrelRows = [
+        "...........nnnn...", "..k..k....nannnn..", "..nk.nk..naannnnn.", ".knnnnnk.nannnnnnk", ".nnnnnnn.nanannnnk", "nnkwnnnnknannnnnnk",
+        "nnkknnnnknanannnnk", "mnnnnnnnkknnannnnk", ".kttnnnk.knnnannnk", "..ktnnnnk.knnnnnk.", "..knnnnnnk.knnnk..", ".knnttnnnnkknnk...",
+        "ynnktttnnnnknnk...", "aank.ttnnnnnnk....", ".kk..ttnnnnnk.....", "....kktnnnnk......", "...knnnknnnk......", "...kkkkkkkk.......",
+    ]
+    private static let sliceRows = [
+        "nnnnnnnnnnnnn", "aaaaaaaaaaaan", ".yyyrryyyyyn.", ".yyrrrryyyan.", "..yyrryyyan..", "..yyyyyrran..", "...yyyrrrn...",
+        "...yyyyrn....", "....yryan....", "....yyan.....", ".....yn......", ".....an......",
+    ]
+    private static let flameRows = [
+        ".....r......", ".....rr.....", "..r..rrr....", "..rr.rorr...", "..rrrroor.r.", ".rroroaorrr.", ".roooaaoorr.", "rrooayaaoorr",
+        "rooayyyaaoor", "rooayYYyaoor", ".rooyYYyaor.", "..rooyyaor..", "...rrrrrr...",
+    ]
+    private static let snailRows = [
+        "k.k.........", "w.w..kkkk...", "kkk.kPMMPk..", "kYk.kMPPMPk.", "kYYkPMPkMMk.", ".kYYkMPMPMk.", ".kYYYkMMMkk.", "..kYYYYYYYYk",
+        "...kkkkkkkk.",
+    ]
+    private static let catRows = [
+        ".kk......kk.", ".kakk..kkak.", ".kaaakkaaak.", ".kaoaaaaoak.", "kaaaaaaaaaak", "kakwaaaakwak", "kakkaaaakkak", "kaaaaPPaaaak",
+        "kYYakaakaYYk", ".kYYakkaYYk.", "..kkaaaakk..", "....kkkk....",
+    ]
+    private static let bobaRows = [
+        "......kk..", ".....kM...", "....kMk...", ".kkkkkkkk.", "kwwwwwwwwk", ".kttttttk.", ".ktwttttk.", ".ktwttttk.", ".ktttnttk.",
+        ".ktnttntk.", ".ktntnttk.", "..kntntk..", "..kkkkkk..",
+    ]
+    private static let frogRows = [
+        ".kkk...kkk..", "kgwgk.kgwgk.", "kgkggkggkgk.", "kggggggggggk", "kglggggggglk", "kgkllllllkgk", ".kgkkkkkkgk.", ".kllgggglGk.",
+        "kgGkllllkGgk", "kkk.kkkk.kkk",
+    ]
+    private static let ghostRows = [
+        "...kkkkk...", "..kwwwwwk..", ".kwwwwwwSk.", ".kwkwwwkSk.", ".kwkwwwkSk.", ".kwwwwwwSk.", ".kwPwwwPSk.", ".kwwwkwwSk.",
+        ".kwwwwwwSk.", ".kwwkwwkSk.", "..kk.kk.k..",
+    ]
+    private static let mushroomRows = [
+        "....kkkkk...", "..kkrrrwwk..", ".kwwrrrwwRk.", "krwwrrrrrrRk", "krrrrwwrrrRk", "krrrrwwrrwRk", "kwrrrrrrrwRk", ".kkkkkkkkkk.",
+        "..kYkYYkYk..", "..kYkYYkYk..", "..ktYYYYtk..", "...kkkkkk...",
+    ]
+    private static let swordRows = [
+        "..........kkk", ".........kcwk", "........kcwck", ".......kcwck.", "......kcwck..", ".kk..kcwck...", ".kakkcwck....",
+        "..kakwck.....", "...kakk......", "..knkak......", ".knk.kkk.....", "kak..........", "kk...........",
+    ]
+    private static let ticketRows = [
+        "kkkkkkkkkkkkkkkkkkkk", "kyyyyyayyyyyyyyyyyyk", "kyyyyyyyyyykkyyyyyyk", "kkyyyyayyyykkyyyyykk", ".kyyyyyyykkkkkkyyyk.",
+        ".kyyyyayyykkkkyyyyk.", "kkyyyyyyyykkkkyyyykk", "kyyyyyayykkyykkyyyyk", "kaaaaaaaaaaaaaaaaaak", "kkkkkkkkkkkkkkkkkkkk",
+    ]
+    private static let penguinRows = [
+        "...kkkkk...", "..kkkkkkk..", "..kwkkkwk..", "..kkaaakk..", ".kkwwwwwkk.", ".kwwwwwwwk.", "kkwwwwwwwkk", "kkwwwwwwwkk",
+        ".kwwwwwwwk.", ".kkwwwwwkk.", "..aaa.aaa..",
+    ]
+
+    /// The home side's own name: the two drawings with the most hands behind them.
+    static let home = ["RU", "RUTGERS"]
+
+    /// At the size it was drawn, or redrawn at twice that.
+    private static func sprite(_ name: String, _ group: String, _ rows: [String]) -> Work {
+        Work(name: name, group: group) { lots in lots() < 0.5 ? grid(rows) : finer(grid(rows)) }
+    }
+
+    private static func either(_ name: String, _ group: String, _ make: @escaping () -> Pad) -> Work {
+        Work(name: name, group: group) { lots in lots() < 0.35 ? finer(make()) : make() }
+    }
+
+    private static func sign(_ name: String, _ group: String, _ text: String, _ field: UInt8, _ inkOf: UInt8, _ frame: UInt8, pole: Bool = false) -> Work {
+        Work(name: name, group: group) { _ in plate(text, field, inkOf, frame, pole: pole) }
+    }
 
     static let all: [Work] = {
-        var all: [Work] = []
-        func add(_ name: String, _ group: String, top: Bool = false, fixed: Bool = false, _ make: @escaping (Lots) -> Pad) {
-            all.append(Work(name: name, group: group, top: top, fixed: fixed, make: make))
-        }
-        /// Rows of a small drawing, at one of a few sizes.
-        func small(_ name: String, _ group: String, _ rows: [String]) {
-            add(name, group) { lots in scale(grid(rows), pick([2, 2, 3], lots)) }
-        }
-        /// A small drawing over its name, once or twice as large.
-        func named(_ name: String, _ group: String, _ word: String, _ field: UInt32, _ inkOf: UInt32, _ picture: @escaping () -> Pad) {
-            add(name, group) { lots in
-                let both = stack([picture(), plate(word, field, inkOf, ks: [1], lots)], across: false)
-                return scale(both, pick([1, 2], lots))
-            }
-        }
-
-        add("RU", "rutgers", top: true) { _ in lettering("RU", 6, scarlet, white, rgb(0x6D001A)) }
-        add("RUTGERS", "rutgers", top: true) { _ in lettering("RUTGERS", 3, black, white, scarlet) }
-        add("SHI Stadium", "rutgers", fixed: true, stadium)
-
-        let greek: [(String, UInt32, UInt32, UInt32)] = [
-            ("ZTA", 0x3FC1C9, 0xFFFFFF, 0x6B7680), ("ZBT", 0x2F5FB3, 0xFFFFFF, 0xE0B030), ("XΦ", 0xBE0039, 0xFFFFFF, 0x2450A4),
-            ("ΔΦ", 0xFFFFFF, 0x2450A4, 0x2450A4), ("ΓΦB", 0xC8A27A, 0x5A3A22, 0x5A3A22), ("AKΔΦ", 0x5B2A86, 0xFFD635, 0xFFD635),
-            ("ΔX", 0xC8102E, 0xF0DCB0, 0xF0DCB0), ("ΔKE", 0x3A8FD8, 0xFFD635, 0x9B1B30), ("KΔ", 0x6B7A2A, 0xF4F1E8, 0xF4F1E8),
-            ("ΣX", 0x1F4E9C, 0xD4A017, 0xD4A017), ("ΠKA", 0x7A1F2B, 0xD4A017, 0xD4A017), ("AΦ", 0x6D1A36, 0xD4D7D9, 0xD4D7D9),
-            ("TKE", 0xA4122A, 0xD4D7D9, 0x898D90), ("ΣAE", 0x4B2A7B, 0xD4A017, 0xD4A017), ("ΣΦE", 0x5B2A86, 0xFFFFFF, 0xBE0039),
-            ("ΘX", 0xB22234, 0xFFFFFF, 0xFFFFFF), ("KKΓ", 0x9FC3E8, 0x1D3B70, 0x1D3B70), ("AΔΠ", 0x3C8EE0, 0xFFFFFF, 0xFFFFFF),
-            ("ΣK", 0xB9A3D6, 0x6D1A36, 0x6D1A36), ("AXΩ", 0xBE0039, 0xFFFFFF, 0x6B7A2A),
-            // The Divine Nine.
-            ("AΦA", 0x000000, 0xD4A017, 0xD4A017), ("AKA", 0xFF8FA8, 0x2E9A3E, 0x2E9A3E), ("KAΨ", 0xA6192E, 0xF3E9D2, 0xF3E9D2),
-            ("ΩΨΦ", 0x5B2A86, 0xD4A017, 0xD4A017), ("ΔΣΘ", 0xC8102E, 0xF3E9D2, 0xF3E9D2), ("ΦBΣ", 0x1F4EA8, 0xFFFFFF, 0xFFFFFF),
-            ("ZΦB", 0xFFFFFF, 0x1F4EA8, 0x1F4EA8), ("ΣΓP", 0x1F4EA8, 0xD4A017, 0xD4A017), ("IΦΘ", 0x4A3426, 0xD4A017, 0xD4A017),
+        var all = [
+            Work(name: "RU", group: "rutgers") { _ in lettering("RU", 2, 2, 0, 12, 1) },
+            Work(name: "RUTGERS", group: "rutgers") { _ in lettering("RUTGERS", 1, 1, 0, 2, 2) },
+            Work(name: "SHI Stadium", group: "rutgers", make: stadium),
         ]
-        for (letters, field, inkOf, trim) in greek { add(letters, "greek") { crest(letters, field, inkOf, trim, $0) } }
-
-        for route in ["LX", "A", "H", "EE", "F", "REXB", "B", "C"] { add("\(route) bus", "bus") { bus(route, $0) } }
-        for street in ["EASTON AVE", "COLLEGE AVE", "GEORGE ST", "HAMILTON ST"] { add(street, "street") { plate(street, 0x00754A, 0xFFFFFF, pole: true, $0) } }
-        add("Exit 9", "street") { plate("EXIT 9\nNJ TPKE", 0x00754A, 0xFFFFFF, ks: [1, 2], $0) }
-        for hall in ["LIVI\nDINING", "BUSCH\nDINING", "NEILSON\nDINING", "THE\nATRIUM"] { add(hall, "dining") { plate(hall, 0x1D1D1D, 0xFFFFFF, frame: 0x9C6926, $0) } }
-        add("Taylor ham", "nj") { plate("TAYLOR\nHAM", 0xFF99AA, 0x6D001A, ks: [1, 2], $0) }
-        add("Pork roll", "nj") { plate("PORK\nROLL", 0xFFB470, 0x6D001A, ks: [1, 2], $0) }
-        add("RU screw", "culture") { plate("RU\nSCREW", 0x000000, 0xBE0039, ks: [1, 2], $0) }
-        add("Grease trucks", "culture") { stack([plate("GREASE TRUCK", 0xFFD635, 0xBE0039, ks: [1], $0), fatSandwich()], across: false) }
-        named("Touse", "party", "TOUSE", 0x000000, 0xFFFFFF, cups)
-        named("Bouse", "party", "BOUSE", 0xBE0039, 0xFFFFFF, house)
-        let dumbbell = ["kk.....kk", "kkk...kkk", "kkkkkkkkk", "kkk...kkk", "kk.....kk"]
-        add("Werblin", "culture") { stack([grid(dumbbell), plate("WERBLIN", 0xBE0039, 0xFFFFFF, ks: [1], $0), grid(dumbbell)], across: true, gap: 2) }
-        add("Alexander Library", "culture") { plate("ALEX\nLIBRARY", 0x6D482F, 0xFFF8B8, frame: 0x000000, $0) }
-        add("USACS", "clubs") { scale(terminal(">USACS"), pick([1, 2], $0)) }
-        let penguin = ["...kkkkk...", "..kkkkkkk..", "..kwkkkwk..", "..kkaaakk..", ".kkwwwwwkk.", ".kwwwwwwwk.", "kkwwwwwwwkk", "kkwwwwwwwkk", ".kwwwwwwwk.", ".kkwwwwwkk.", "..aaa.aaa.."]
-        named("RUSLUG", "clubs", "RUSLUG", 0xFFD635, 0x000000) { grid(penguin) }
-        named("RUOC", "clubs", "RUOC", 0x00756F, 0xFFFFFF, mountain)
-        add("Finals week", "culture") { plate("FINALS\nWEEK", 0xFFFFFF, 0xBE0039, ks: [1, 2], $0) }
-
-        // Gaming and random pretty things.
-        let heart = [".kk...kk.", "krrk.krrk", "krwrkrrrk", "krrrrrrrk", ".krrrrrk.", "..krrrk..", "...krk...", "....k...."]
-        let spent = heart.map { String($0.map { "rw".contains($0) ? "S" : $0 }) }
-        add("Last hearts", "gaming") { scale(stack([grid(heart), grid(heart), grid(spent)], across: true), pick([1, 2], $0)) }
-        small("Sword", "gaming", ["..........kk", ".........kwk", "........kwsk", ".......kwsk.", "......kwsk..", "..k..kwsk...", "..kkkwsk....", "...kask.....", "..kankk.....", ".knk.kk.....", "knk.........", ".k.........."])
-        add("Nat 20", "gaming") { scale(d20(), pick([1, 2], $0)) }
-        small("Ghost", "gaming", ["...kkkkk...", "..kwwwwwk..", ".kwwwwwwwk.", ".kwkwwwkwk.", ".kwkwwwkwk.", ".kwwwwwwwk.", ".kwwwwwwwk.", ".kwwkwwkwk.", ".kk.kk.kk.."])
-        small("Mushroom", "gaming", ["...rrrrr...", ".rrwwrrrrr.", "rrrwwrrwwrr", "rrrrrrrwwrr", "rwwrrrrrrrr", "rwwrrrrrwwr", ".rrrrrrrrr.", "...YYYYY...", "...YkYkY...", "...YYYYY...", "....YYY...."])
-        small("Cat", "cute", [".k.......k.", "kak.....kak", "kaakkkkkaak", "kaaaaaaaaak", "kawkaaawkak", "kaaaaPaaaak", "kaaaakaaaak", ".kaaaaaaak.", "..kkkkkkk.."])
-        small("Boba", "cute", [".....k...", "....k....", ".kkkkkkk.", ".kwwwwwk.", ".ktttttk.", ".ktttttk.", ".ktttttk.", ".ktntntk.", ".knttntk.", ".ktnnttk.", "..kkkkk.."])
-        small("Frog", "cute", [".ggg...ggg.", "gwkg...gwkg", "ggggggggggg", "ggggggggggg", "gkgggggggkg", "ggkkkkkkkgg", ".ggggggggg.", "gg.g...g.gg"])
-        add("Sunflower", "cute") { scale(sunflower(), pick([1, 2], $0)) }
-        add("Raritan sunset", "scene", raritan)
-        add("Pine barrens night", "scene", pines)
+        // Greek life, in the palette color nearest each org's own. They all fight each other. The Divine Nine come last.
+        let greek: [(String, UInt8, UInt8, UInt8)] = [
+            ("ZTA", 20, 0, 8), ("ZBT", 3, 0, 15), ("XΦ", 2, 0, 22), ("ΔΦ", 0, 22, 22), ("ΓΦB", 31, 12, 12), ("AKΔΦ", 27, 15, 15),
+            ("ΔX", 2, 16, 16), ("ΔKE", 21, 15, 11), ("KΔ", 4, 0, 0), ("ΣX", 22, 5, 5), ("ΠKA", 12, 5, 5), ("AΦ", 12, 6, 6),
+            ("TKE", 11, 6, 7), ("ΣAE", 27, 5, 5), ("ΣΦE", 27, 0, 2), ("ΘX", 2, 0, 0), ("KKΓ", 6, 23, 23), ("AΔΠ", 21, 0, 0),
+            ("ΣK", 24, 12, 12), ("AXΩ", 2, 0, 4), ("AΦA", 1, 5, 5), ("AKA", 28, 4, 4), ("KAΨ", 11, 16, 16), ("ΩΨΦ", 27, 5, 5),
+            ("ΔΣΘ", 2, 16, 16), ("ΦBΣ", 22, 0, 0), ("ZΦB", 0, 22, 22), ("ΣΓP", 22, 5, 5), ("IΦΘ", 30, 5, 5),
+        ]
+        all += greek.map { name, field, inkOf, trim in Work(name: name, group: "greek") { crest(name, field, inkOf, trim, $0) } }
+        all += ["LX", "A", "H", "EE", "F", "REXB", "B", "C"].map { route in Work(name: "\(route) bus", group: "bus") { _ in bus(route) } }
+        all += ["EASTON AVE", "COLLEGE AVE", "GEORGE ST", "HAMILTON ST"].map { sign($0, "street", $0, 18, 0, 0, pole: true) }
+        all.append(sign("Exit 9", "street", "EXIT 9\nNJ TPKE", 18, 0, 0))
+        all += ["LIVI\nDINING", "BUSCH\nDINING", "NEILSON\nDINING", "THE\nATRIUM"].map { sign($0, "dining", $0, 9, 16, 30) }
+        all += [
+            sign("Taylor ham", "nj", "TAYLOR\nHAM", 28, 12, 12),
+            sign("Pork roll", "nj", "PORK\nROLL", 31, 12, 12),
+            sign("RU screw", "culture", "RU\nSCREW", 1, 2, 2),
+            Work(name: "Grease trucks", group: "culture") { _ in stack([plate("GREASE TRUCK", 15, 2, 2), fatSandwich()], across: false) },
+            Work(name: "Touse", group: "party") { _ in stack([cups(), plate("TOUSE", 1, 0, clear)], across: false) },
+            Work(name: "Bouse", group: "party") { _ in stack([house(), plate("BOUSE", 2, 0, clear)], across: false) },
+            Work(name: "Werblin", group: "culture") { _ in stack([grid(dumbbellRows), plate("WERBLIN", 2, 0, 0), grid(dumbbellRows)], across: true) },
+            sign("Alexander Library", "culture", "ALEX\nLIBRARY", 30, 16, 12),
+            Work(name: "USACS", group: "clubs") { _ in terminal(">USACS") },
+            Work(name: "RUSLUG", group: "clubs") { _ in stack([grid(penguinRows), plate("RUSLUG", 15, 1, 1)], across: true) },
+            Work(name: "RUOC", group: "clubs") { _ in stack([mountain(), plate("RUOC", 18, 0, 0)], across: false) },
+            sign("Finals week", "culture", "FINALS\nWEEK", 0, 2, 2),
+        ]
+        // Afterclass's own: the ticket, the squirrel, the slice, the streak.
+        all += [
+            either("Ticket", "afterclass") { grid(ticketRows) },
+            either("Squirrel", "afterclass") { grid(squirrelRows) },
+            sprite("Slice", "afterclass", sliceRows),
+            sprite("Streak", "afterclass", flameRows),
+        ]
+        all += [
+            Work(name: "Last hearts", group: "gaming") { _ in
+                let spent = heartRows.map { String($0.map { "rRw".contains($0) ? "S" : $0 }) }
+                return stack([grid(heartRows), grid(heartRows), grid(spent)], across: true)
+            },
+            sprite("Sword", "gaming", swordRows),
+            either("Nat 20", "gaming", d20),
+            sprite("Ghost", "gaming", ghostRows),
+            sprite("Mushroom", "gaming", mushroomRows),
+            sprite("Heart", "cute", heartRows),
+            sprite("Cat", "cute", catRows),
+            sprite("Boba", "cute", bobaRows),
+            sprite("Frog", "cute", frogRows),
+            sprite("Snail", "cute", snailRows),
+            Work(name: "Sunflower", group: "cute") { _ in sunflower() },
+            Work(name: "Raritan sunset", group: "scene", make: raritan),
+            Work(name: "Pine barrens night", group: "scene", make: pines),
+        ]
         return all
     }()
-
-    /// Background flags: stripes, checks, dithered skies and patterns, so no gap between pieces is ever blank.
-    static func flag(_ w: Int, _ h: Int, _ lots: Lots) -> [UInt32] {
-        let kind = Int(lots() * 10)
-        let cols = (0 ..< 2 + Int(lots() * 3)).map { _ in pick(place, lots) }
-        let s = 2 + Int(lots() * 4), night = Int(lots() * Double(skies.count)), sky = skies[night]
-        let pride = [0xE40303, 0xFF8C00, 0xFFED00, 0x008026, 0x004DFF, 0x750787].map { rgb(UInt32($0)) }
-        let wide = Double(w), high = Double(h)
-        var px = Array(repeating: UInt32(0), count: w * h)
-        for y in 0 ..< h {
-            for x in 0 ..< w {
-                let across = Double(x), down = Double(y)
-                let c: UInt32
-                switch kind {
-                case 0: c = cols[y * cols.count / h]
-                case 1: c = cols[x * cols.count / w]
-                case 2: c = cols[(x / s + y / s) & 1]
-                case 3: c = cols[((x + y) / s) % 2]
-                case 4: c = lots() < 0.004 && night == 1 ? white : ramp(sky, down / high, x, y)
-                case 5: c = pride[y * 6 / h]
-                case 6: c = y % s == 0 && (x + (y / s & 1) * 2) % 4 == 0 ? cols[1] : cols[0]
-                case 7: c = (y + round(sin(across / 3) * 1.5)) % 5 == 0 ? rgb(0x51E9F4) : ramp(skies[2], down / high, x, y)
-                case 8: c = abs(down - high / 2) < high / 8 || abs(across - wide / 3) < high / 8 ? cols[1] : cols[0]
-                default: c = across < (high / 2 - abs(down - high / 2)) * 1.2 ? (cols.count > 2 ? cols[2] : cols[0]) : cols[y * 2 / h]
-                }
-                px[y * w + x] = c
-            }
-        }
-        return px
-    }
 }

@@ -186,6 +186,7 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0057-seven-pregame-games.md](adr/0057-seven-pregame-games.md): ADR-0057: Seven Pregame Games: Secrets Stay on the Phone They Belong To, and a Game That Lasts All Night
 - [0059-eighteen-and-over.md](adr/0059-eighteen-and-over.md): ADR-0059: Afterclass Is for People 18 or Older: One Line, Not a Question
 - [0060-upgrades-earned-by-playing.md](adr/0060-upgrades-earned-by-playing.md): ADR-0060: Upgrades Are Earned by Playing, and Ranked Runs Bring None
+- [0061-a-real-war-on-quads-stage.md](adr/0061-a-real-war-on-quads-stage.md): ADR-0061: A Real War on Quad's Stage: Painters Who Wait Their Turn, or the Campus's Own Placements
 - [0062-deadline-in-the-iphone-app.md](adr/0062-deadline-in-the-iphone-app.md): ADR-0062: Drunk Deadline Is "Deadline" in the iPhone App, Behind a Switch of Its Own, and Has a New Trouble Each Night
 - [0063-a-ladder-of-cooks.md](adr/0063-a-ladder-of-cooks.md): ADR-0063: A Ladder of Cooks: What Fat Sandwich Keeps From One Run to the Next
 - [0064-a-round-in-play.md](adr/0064-a-round-in-play.md): ADR-0064: A Round in Play: Never Left by Accident, Always Left on Purpose

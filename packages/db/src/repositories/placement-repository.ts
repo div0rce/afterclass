@@ -33,6 +33,12 @@ export interface Snapshot {
   readonly seq: number;
 }
 
+/** What the arcade's replay of a board is made from. Nobody's name is read. */
+export interface WarLog {
+  readonly cells: readonly SnapshotCellRow[];
+  readonly placements: ReadonlyArray<{ readonly x: number; readonly y: number; readonly from: number | null; readonly to: number }>;
+}
+
 /** One per-cell history entry (DC2: `ownerHandle`, never the email). */
 export interface HistoryEntryRow {
   readonly color: number;
@@ -458,6 +464,13 @@ export interface PlacementRepository {
   getPixel(canvasId: string, x: number, y: number): Promise<PixelRow | null>;
   /** All placed cells for the canvas plus the sequence high-water (the projection snapshot). */
   getSnapshot(canvasId: string): Promise<Snapshot>;
+  /**
+   * The board now and its newest placements, newest first, for the arcade's replay (ADR-0061). A cell a moderator
+   * has ever rolled back is left out of the placements, so what was removed is never shown again.
+   */
+  getWarLog(canvasId: string, limit: number): Promise<WarLog>;
+  /** How many rollbacks a canvas has had: a replay made before the last one is out of date. */
+  countRollbacks(canvasId: string): Promise<number>;
   /** Reconstruct the projection as of a per-canvas `seq` by folding the event log (point-in-time replay). */
   reconstructAt(canvasId: string, seq: number): Promise<Snapshot>;
   /** Cursor-paginated placement history for one cell (oldest→newest), DC2 attribution. */
@@ -1108,6 +1121,28 @@ export function createPlacementRepository(prisma: PrismaClient): PlacementReposi
         },
         { isolationLevel: 'RepeatableRead' },
       );
+    },
+
+    async getWarLog(canvasId, limit) {
+      // One consistent snapshot, as in getSnapshot: the placements must end on exactly these cells.
+      return prisma.$transaction(
+        async (tx) => {
+          const cells = await tx.pixel.findMany({ where: { canvasId }, select: { x: true, y: true, color: true } });
+          const placements = await tx.$queryRaw<Array<{ x: number; y: number; from: number | null; to: number }>>`
+            SELECT e.x, e.y, e.prev_color AS "from", e.new_color AS "to"
+            FROM pixel_events e
+            WHERE e.canvas_id = ${canvasId} AND e.type = 'PixelPlaced'
+              AND (e.x, e.y) NOT IN (SELECT r.x, r.y FROM pixel_events r WHERE r.canvas_id = ${canvasId} AND r.type = 'PixelRolledBack')
+            ORDER BY e.seq DESC
+            LIMIT ${limit}`;
+          return { cells, placements };
+        },
+        { isolationLevel: 'RepeatableRead' },
+      );
+    },
+
+    async countRollbacks(canvasId) {
+      return prisma.pixelEvent.count({ where: { canvasId, type: 'PixelRolledBack' } });
     },
 
     async reconstructAt(canvasId, seq) {

@@ -541,6 +541,22 @@ export const FLOWS = [
     },
   },
   {
+    // Quad's stage where the campus's own board has enough on it (ADR-0061): its last placements, and the line
+    // that says so. Nobody has painted that much of a fresh database, so the flow answers for it.
+    path: '/arcade',
+    as: 'active',
+    async walk({ page, settle, shoot }) {
+      const width = 64, height = 64, blocks = 8;
+      const board = Array.from({ length: width * height }, (_, i) => 1 + ((Math.floor((i % width) / blocks) * 3 + Math.floor(i / width / blocks) * 5) % 7));
+      const placements = Array.from({ length: 1200 }, (_, n) => [(n * 2741) % board.length, 1 + (n % 7)]).flat();
+      const war = { width, height, colors: ['#F4F4F4', '#e4003b', '#ffb800', '#2456ff', '#12a150', '#111111', '#ffffff', '#8a3ffc'], board, placements };
+      await page.route('**/api/v1/quad/war', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ war }) }));
+      await page.reload();
+      await settle(page);
+      await shoot("the campus's own war");
+    },
+  },
+  {
     // The Style tray on your own profile, and each cut of the card tried on (docs/PROFILES.md §5b).
     path: `/u/${PEOPLE.active}`,
     as: 'active',
