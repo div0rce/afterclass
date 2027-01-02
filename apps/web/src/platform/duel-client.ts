@@ -174,7 +174,7 @@ export class Duel<S, C extends duel.Timed, L> {
    * What became of that match, once the server has said: the seat this player had in it, its result, and
    * (`away`) whether it was their own ten seconds away that gave it up.
    */
-  gone: ({ readonly seat: duel.Seat; readonly away: boolean } & duel.DuelResult) | null = null;
+  gone: ({ readonly seat: duel.Seat; readonly away: boolean } & duel.DuelEnd) | null = null;
   /** After a result, going again with the same player: open, asked for by this player or by the other, or not on offer. */
   rematch: 'open' | 'asked' | 'wanted' | 'gone' = 'gone';
 

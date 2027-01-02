@@ -170,7 +170,7 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
   const playing = new Map<string, Match>();
   const matches = new Set<Match>();
   /** What became of a match that ended with no page of the player's open, until a page of theirs is told (docs/DUELS.md §5). */
-  const missed = new Map<string, { readonly seat: duel.Seat; readonly away: boolean; readonly result: duel.DuelResult; readonly at: number }>();
+  const missed = new Map<string, { readonly seat: duel.Seat; readonly away: boolean; readonly result: duel.DuelEnd; readonly at: number }>();
   /** Who can go again, under each player's own key. */
   const again = new Map<string, Again>();
   /** Today on a campus's calendar, as a date and counted in whole days. */
@@ -295,7 +295,7 @@ export function createDuels(platform: Platform, onPlay?: (who: { readonly userId
       for (const seat of humans) again.set(key(m.game, m.seats[seat].userId as string), set);
     }
     for (const s of standings) {
-      const result: duel.DuelResult = { outcome, rating: stored ? { before: s.before, after: s.after.rating } : null };
+      const result: duel.DuelEnd = { outcome, rating: stored ? { before: s.before, after: s.after.rating } : null };
       const there = m.seats[s.seat].player;
       if (there) {
         there.send({ t: 'over', ...result, wins, rematchUntil: until });

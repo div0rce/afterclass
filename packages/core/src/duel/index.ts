@@ -301,10 +301,13 @@ export interface DuelSide {
   readonly casual: boolean;
 }
 
-export interface DuelResult {
+/** How a match ended, for one player. */
+export interface DuelEnd {
   readonly outcome: Outcome;
   /** The player's rating before and after, when the match was rated. */
   readonly rating: { readonly before: number; readonly after: number } | null;
+}
+export interface DuelResult extends DuelEnd {
   /** The set with this match in it. */
   readonly wins: SetWins;
   /** Until when the same two can go again, on the server's clock. Null: the set is over, or somebody left. */
@@ -350,7 +353,7 @@ export type ServerMsg<C = unknown, L = unknown> =
    * next page that opens. `away`: it was given up for this seat because its page stayed gone `AWAY_MS`, which
    * a page says in other words than a match the player gave up by their own key.
    */
-  | ({ readonly t: 'missed'; readonly seat: Seat; readonly away: boolean } & DuelResult)
+  | ({ readonly t: 'missed'; readonly seat: Seat; readonly away: boolean } & DuelEnd)
   /** About going again: the other player asked for it, or there is nobody to go again with. */
   | { readonly t: 'rematch'; readonly is: 'asked' | 'gone' }
   | { readonly t: 'error'; readonly code: 'closed' | 'busy' | 'bad' | 'slow' };
