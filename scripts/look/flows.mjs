@@ -417,8 +417,8 @@ export const FLOWS = [
       await shoot('the last screen');
     },
   },
-  // Each how-to: the picture cards behind the "?" key of its page.
-  ...HOW_TOS.map(({ title, page: path }) => ({
+  // Each how-to: the picture cards behind the "?" key of its page. A game taught in a practice round has none, and a flow of its own.
+  ...HOW_TOS.filter((how) => !how.played).map(({ title, page: path }) => ({
     path,
     as: 'active',
     async walk({ page, settle, shoot }) {
