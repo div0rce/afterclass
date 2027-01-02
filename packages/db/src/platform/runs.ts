@@ -83,11 +83,11 @@ export function runs(db: Db) {
     return (await db.soloRun.aggregate({ where: { userId, game, cleared: true, day: { gte: since } }, _max: { rung: true } }))._max.rung;
   }
 
-  /** Every player's best plain run of a campus, from a day on. `since` null: all time. A score of nothing is on no board. */
-  function bests(tenantId: string, game: string, since: string | null): Promise<ScoreRow[]> {
+  /** Every player's best plain run of a campus: on some days, by today's rules, or null for all time and any rules. A score of nothing is on no board. */
+  function bests(tenantId: string, game: string, on: { readonly version: number; readonly from: string; readonly to?: string } | null): Promise<ScoreRow[]> {
     return db.$queryRaw<ScoreRow[]>`
       SELECT user_id AS id, max(score)::int AS score FROM solo_runs
-      WHERE tenant_id = ${tenantId} AND game = ${game} AND kind = 'plain' AND score > 0 ${since === null ? Prisma.empty : Prisma.sql`AND day >= ${since}`}
+      WHERE tenant_id = ${tenantId} AND game = ${game} AND kind = 'plain' AND score > 0 ${on === null ? Prisma.empty : Prisma.sql`AND version = ${on.version} AND day >= ${on.from}`} ${on?.to === undefined ? Prisma.empty : Prisma.sql`AND day <= ${on.to}`}
       GROUP BY user_id`;
   }
 

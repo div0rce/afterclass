@@ -22,6 +22,7 @@ import { ACHIEVEMENT_POINTS } from './achievements.js';
 import { nextCursor, readCursor } from './economy.js';
 import { guildSummaries } from './guilds.js';
 import { decodeCursor, page, rank } from './ranking.js';
+import { RUN_RULES } from './runs.js';
 
 const PLAYER_SCOPES: readonly contracts.ScoreScope[] = ['university', 'friends', 'guild'];
 
@@ -67,7 +68,7 @@ function playsBoard(gameId: string, id: string, name: string, unit: string, seas
 function runBoard(gameId: string, name: string, unit = 'points'): Board {
   return {
     id: `${gameId}.best`, name, unit, kind: 'players', gameId: () => gameId, on: () => arcadeGameEnabled(gameId), periods: ['week', 'all'], scopes: PLAYER_SCOPES, public: !forAdults(gameId),
-    scores: (platform, tenantId, period) => platform.repo.runs.bests(tenantId, gameId, period === 'week' ? weekStart(platform.now(), campusZone(tenantId)).toISOString().slice(0, 10) : null),
+    scores: (platform, tenantId, period) => platform.repo.runs.bests(tenantId, gameId, period === 'week' ? { version: RUN_RULES[gameId]?.version ?? 1, from: weekStart(platform.now(), campusZone(tenantId)).toISOString().slice(0, 10) } : null),
   };
 }
 
