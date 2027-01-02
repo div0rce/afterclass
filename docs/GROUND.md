@@ -126,7 +126,7 @@ A run is kept while it goes on and for 30 days after; then the hourly sweep dele
 
 ## 8. The page
 
-The lobby is a camp at night and one key. Playing takes the whole screen, with one way out at the top left. An evening that counts is not left by one touch: the way out asks first and says what it costs, and so does the browser's back (`useInPlay` and `QuitKey` in `src/platform/in-play.tsx`). While a partner is looked for the way out is Cancel. A camp waits for as long as it takes, so leaving one costs nothing and asks nothing.
+The lobby is a camp at night and one key. Playing takes the whole screen, with one way out at the top left. An evening that counts is not left by one touch: the way out asks first and says what it costs, and so does the browser's back ([FRONTEND.md](FRONTEND.md) §9h). While a partner is looked for the way out is Cancel. A camp waits for as long as it takes, so leaving one costs nothing and asks nothing.
 
 Everything is drawn on one canvas of square cells, the same cells the characters are made of, always a whole number of device pixels wide. The dark is a layer over the picture with a hole in it round each fire. The camp keeps its place while the plate under it changes from step to step.
 
