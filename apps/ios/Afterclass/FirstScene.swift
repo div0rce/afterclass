@@ -2,7 +2,7 @@
 // with three friends on it and a seat kept for the player, and a dorm room of their own at night. The same places as the
 // site's (apps/web/src/platform/first-scene.tsx), from the same drawings. The friends step on one slow beat, like a
 // sprite sheet; with less motion asked for, the beat stops on a frame that already says it all. Who is where and does
-// what is FirstRules.swift, and the light on them Relief.swift.
+// what is FirstRules.swift.
 import SwiftUI
 import UIKit
 
@@ -38,13 +38,11 @@ enum Firsts {
         }
     }
 
-    /// Somebody in a light: three drawn pixels to a cell.
-    fileprivate static func person(_ look: String?, _ over: [Field: Int], _ pose: Figure.Pose, in light: String) -> UIImage {
-        Cast.image(named: "first \(light) \(pose.rawValue) \(look.map { Cast.key($0, over) } ?? "nobody")") {
-            let flat = look.map { Cast.person($0, over).picture(.big, pose) } ?? rules.book.nobody.first { $0.name == (pose == .stand ? "stand" : "sit") }?.picture
-            guard let flat, let lamp = rules.book.lights.first(where: { $0.key == light }) else { return Picture(w: 0, h: 0, cells: []) }
-            return Relief(flat, Relief.Light(lit: Paint.hex(lamp.lit), body: Paint.hex(lamp.body), shade: Paint.hex(lamp.shade), rim: Paint.hex(lamp.rim))).picture
-        }
+    /// Somebody, in the flat picture they have on every other screen. Nobody yet is a grey one.
+    fileprivate static func person(_ look: String?, _ over: [Field: Int], _ pose: Figure.Pose) -> UIImage {
+        if let look { return Cast.image(Cast.person(look, over), .big, pose, key: Cast.key(look, over)) }
+        let name = pose == .stand ? "stand" : "sit"
+        return Cast.image(named: "first nobody \(name)") { rules.book.nobody.first { $0.name == name }?.picture ?? Picture(w: 0, h: 0, cells: []) }
     }
 }
 
@@ -186,7 +184,7 @@ struct FirstScene: View {
             ZStack(alignment: .topLeading) {
                 Outside(u: spot.u, calm: calm)
                 Drawn(name: "first-cabin-phone", u: spot.u)
-                people(at: rules.book.bench, yours: rules.book.seat, light: "bus", happy: happy, spot)
+                people(at: rules.book.bench, yours: rules.book.seat, place: .bus, happy: happy, spot)
             }
         case .room:
             ZStack(alignment: .topLeading) {
@@ -195,7 +193,7 @@ struct FirstScene: View {
                 ForEach(rules.book.pieces.filter { inside.contains($0.key) }) { piece in
                     Drawn(name: "first-room-phone-\(piece.key)", u: spot.u).modifier(Drop(from: -60 * spot.u, seconds: 0.26, calm: calm))
                 }
-                people(at: place == nil || party ? rules.book.cushions : [], yours: rules.book.rug, light: "room", happy: happy, spot)
+                people(at: place == nil || party ? rules.book.cushions : [], yours: rules.book.rug, place: .room, happy: happy, spot)
                 if party { Papers(beat: beat, spot: spot) }
             }
         }
@@ -203,24 +201,24 @@ struct FirstScene: View {
 
     /// Everybody in the picture, and the place kept for the player in it.
     @ViewBuilder
-    private func people(at places: [[Int]], yours: [Int], light: String, happy: Bool, _ spot: Spot) -> some View {
+    private func people(at places: [[Int]], yours: [Int], place: FirstBook.Place, happy: Bool, _ spot: Spot) -> some View {
         let acts = rules.acts(beat, happy: happy)
         let act = rules.you(beat, happy: happy, party: party)
-        let pose = light == "room" ? Figure.Pose.stand : act.pose
+        let pose = place == .room ? Figure.Pose.stand : act.pose
         ForEach(places.indices, id: \.self) { i in
-            Somebody(look: rules.book.friends[i], over: acts[i].over, pose: acts[i].pose, at: places[i], light: light, spot: spot)
+            Somebody(look: rules.book.friends[i], over: acts[i].over, pose: acts[i].pose, at: places[i], spot: spot)
         }
         // Whoever has just sat down, or just changed, lands on the cushion.
         switch seat {
         case .open:
             Arrow(u: spot.u)
-                .offset(x: spot.x(yours[0] - 22), y: spot.y(yours[1] - (light == "room" ? 78 : 110) - (beat % 2 == 0 ? 8 : 0)))
+                .offset(x: spot.x(yours[0] - 22), y: spot.y(yours[1] - (place == .room ? 78 : 110) - (beat % 2 == 0 ? 8 : 0)))
         case .nobody:
-            Somebody(look: nil, over: [:], pose: pose, at: yours, light: light, spot: spot)
+            Somebody(look: nil, over: [:], pose: pose, at: yours, spot: spot)
                 .modifier(Drop(from: -9 * spot.u, seconds: 0.2, calm: calm))
                 .id("nobody")
         case .taken(let look):
-            Somebody(look: look, over: act.over, pose: pose, at: yours, light: light, spot: spot)
+            Somebody(look: look, over: act.over, pose: pose, at: yours, spot: spot)
                 .modifier(Drop(from: -9 * spot.u, seconds: 0.2, calm: calm))
                 .id(look)
         }
@@ -308,22 +306,21 @@ private extension FirstScene {
         }
     }
 
-    /// A player's own character, lit like the place they are in. `at` is the middle of their seat, or of their feet.
+    /// A player's own character, flat, three drawn pixels to a cell. `at` is the middle of their seat, or of their feet.
     struct Somebody: View {
         let look: String?
         let over: [Field: Int]
         let pose: Figure.Pose
         let at: [Int]
-        let light: String
         let spot: Spot
 
         var body: some View {
-            Image(uiImage: Firsts.person(look, over, pose, in: light))
+            Image(uiImage: Firsts.person(look, over, pose))
                 .interpolation(.none)
                 .resizable()
                 .frame(width: 120 * spot.u, height: 162 * spot.u)
                 .shadow(color: Look.ink.opacity(0.28), radius: 0, x: 7 * spot.u, y: 3 * spot.u)
-                .offset(x: spot.x(at[0] - 60), y: spot.y(at[1] - (pose == .stand ? 53 : Figure.seat) * Relief.fine))
+                .offset(x: spot.x(at[0] - 60), y: spot.y(at[1] - (pose == .stand ? 53 : Figure.seat) * 3))
         }
     }
 

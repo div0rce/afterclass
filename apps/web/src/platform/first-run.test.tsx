@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { character } from '@quad/core';
 import type { Player } from './player';
+import { FOURTH } from './regulars';
 
 let player: Player | null | undefined;
 let phone = false;
@@ -204,13 +205,16 @@ describe('the name', () => {
     expect(html).not.toContain('user_0123456789');
   });
 
-  it('has the person the name gives, the same one the server will draw', () => {
+  it('has the fourth friend in it once there is one, and the player as they made themselves after that', () => {
     player = account({ handle: 'nightbus' });
     left('name');
     const html = draw();
     expect(html).not.toContain('data-who="nobody"');
     expect(html).toContain('@nightbus');
-    expect(html).toContain(`data-who="${character.called('nightbus')}"`);
+    expect(html).toContain(`fs-you" style="--x:-17;--y:-34;--w:120;--h:162" data-who="${FOURTH}"`);
+    player = account({ handle: 'nightbus', characterMade: true });
+    expect(draw()).toContain(`data-who="${LOOK}"`);
+    expect(draw()).not.toContain(FOURTH);
   });
 });
 

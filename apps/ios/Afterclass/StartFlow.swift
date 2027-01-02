@@ -162,12 +162,15 @@ extension Start {
             case .wait, .welcome, .email: return .open
             case .code: return .nobody
             case .name:
-                if typed.isEmpty { return .nobody }
-                // Their own character when they have made one; until then a name has a face of its own.
-                if account?.characterMade == true, let look = account?.card?.look { return .taken(look: look) }
-                return .taken(look: Cast.art.called(typed, from: Making.rules.book.starters))
-            default: return account?.card?.look.map { .taken(look: $0) } ?? .nobody
+                return typed.isEmpty ? .nobody : aboard
+            default: return place == .bus ? aboard : account?.card?.look.map { .taken(look: $0) } ?? .nobody
             }
+        }
+
+        /// Who has the seat on the bus: the player as they made themselves, and the fourth friend until they have.
+        private var aboard: FirstScene.Seat {
+            if account?.characterMade == true, let look = account?.card?.look { return .taken(look: look) }
+            return .taken(look: Firsts.rules.book.fourth)
         }
 
         /// The name on the sticker by the seat.

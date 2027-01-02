@@ -368,7 +368,7 @@ try {
   const prefs = await json(playerContext, '/api/v1/notifications/preferences');
   const offer = await json(playerContext, '/api/v1/account/onboarding');
   const phoneStep = prefs.available === true && !prefs.phone.verified;
-  // The seat: a grey nobody until there is a letter, and then somebody else with every letter.
+  // The seat: a grey nobody until there is a letter, and then the fourth friend, who stays until they make somebody.
   const who = () => page.locator('.fs-you').getAttribute('data-who');
   check('nobody has a name yet: a grey nobody in the seat and no sticker by it', (await who()) === 'nobody' && (await page.locator('.st-tag').count()) === 0, await who());
   await shots(page, 'start-name-empty');
@@ -377,7 +377,7 @@ try {
     await page.locator('#st-handle').press(letter);
     faces.push(await who());
   }
-  check('every letter typed is somebody else in the seat', faces.every((face, i) => face !== (faces[i - 1] ?? 'nobody')), faces.join(' '));
+  check('with the first letter somebody sits down, and stays', faces[0] !== 'nobody' && new Set(faces).size === 1, faces.join(' '));
   await page.locator('#st-handle').fill('');
   check('and with it all rubbed out, nobody again', (await until(who, (w) => w === 'nobody')) === 'nobody');
   const clipped = await page.locator('.st-at').evaluate((el) => {
@@ -419,7 +419,7 @@ try {
       check('the texted code verifies the number', (await until(async () => (await json(playerContext, '/api/v1/account')).phoneVerified, (v) => v === true)) === true);
       await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
     } else if (heading === 'Pick your class') {
-      check('the person in the seat is the one everybody sees', (await json(playerContext, '/api/v1/account')).card.look === typedWho, typedWho);
+      check('the same person is in the seat on the next step', (await who()) === typedWho && typedWho !== 'nobody', typedWho);
       await shots(page, 'start-class');
       // The tallest panel there is, on phones with little to see: every face is still between the line of steps and the sticker.
       for (const size of [{ width: 390, height: 664 }, { width: 375, height: 667 }]) {

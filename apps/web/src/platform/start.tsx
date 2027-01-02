@@ -8,7 +8,7 @@
 // under it.
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { character, platform } from '@quad/core';
+import { platform } from '@quad/core';
 import { afterSignIn, signOut } from '@/auth/auth-client';
 import { api, useApi } from './api';
 import { Bones, First, Keys, type View } from './first';
@@ -20,6 +20,7 @@ import { Maker } from './maker';
 import { backInApp } from './native';
 import { Sprite } from './pixels';
 import { usePlayer, type Player } from './player';
+import { FOURTH } from './regulars';
 import { stepAt, stepsFor, unfinished, type Step } from './setup';
 import { shareLink } from './share';
 import { CodeStep, EmailStep, markPending, usePending } from './sign-in';
@@ -695,7 +696,9 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
     // An account back for one thing has no way to go: no line of steps for it.
     const along = missing && missing.length < 2 ? undefined : { at: (missing ? 0 : 2) + index, of: (missing ? 0 : 2) + steps.length };
     const card = who.card;
+    // On the bus the seat is kept warm until they have made somebody; in their room it is them.
     const seat = { look: card.look };
+    const aboard = who.characterMade ? seat : { look: FOURTH };
 
     if (done) {
       return {
@@ -711,19 +714,18 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         screen: 'line',
         title: minor ? 'Afterclass is now 18 and over.' : 'Afterclass is 18 and over.',
         along,
-        scene: { place: 'bus', seat },
+        scene: { place: 'bus', seat: aboard },
         body: <LineStep minor={minor} {...end} onDone={onward} />,
       };
     }
-    if (step === 'look') return { screen: 'look', title: '', back, body: null, scene: { place: 'bus', seat }, over: <LookStep player={who} onDone={onward} /> };
+    if (step === 'look') return { screen: 'look', title: '', back, body: null, scene: { place: 'bus', seat: aboard }, over: <LookStep player={who} onDone={onward} /> };
     if (step === 'name') {
       const typed = draft ?? (named ? card.handle : '');
       return {
         screen: 'name',
         title: 'Pick your name',
         along,
-        // Their own character when they have made one; until then a name has a face of its own.
-        scene: { place: 'bus', near: true, seat: typed === '' ? 'nobody' : { look: who.characterMade ? card.look : character.called(typed) } },
+        scene: { place: 'bus', near: true, seat: typed === '' ? 'nobody' : aboard },
         tag: typed || undefined,
         back,
         body: <NameStep player={who} draft={typed} {...end} onDraft={setDraft} onDone={onward} />,
@@ -734,14 +736,14 @@ export function Start({ next, door = false, placeholder = 'you@school.edu', know
         screen: 'class',
         title: 'Pick your class',
         along,
-        scene: { place: 'bus', seat },
+        scene: { place: 'bus', seat: aboard },
         tag: card.handle,
         body: <ClassStep player={who} years={offer.data?.years.length ? offer.data.years : platform.graduationYears(new Date())} line={!entered && !who.details.ageLine} onDone={onward} />,
         back,
       };
     }
     if (step === 'phone') {
-      return { screen: 'phone', title: 'Verify your phone', along, scene: { place: 'bus', seat }, back, body: <PhoneStep {...end} onDone={onward} /> };
+      return { screen: 'phone', title: 'Verify your phone', along, scene: { place: 'bus', seat: aboard }, back, body: <PhoneStep {...end} onDone={onward} /> };
     }
     return {
       screen: 'room',
