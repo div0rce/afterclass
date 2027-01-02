@@ -30,19 +30,6 @@ private struct Answers: Decodable {
 
 private struct Starters: Decodable { let starters: [String] }
 
-/// One number for a lit picture, worked out as native-start.test.tsx does (FNV-1a over its size and its colors).
-private func sum(_ picture: Picture) -> UInt32 {
-    var sum: UInt32 = 0x811c9dc5
-    func take(_ byte: Int) { sum = (sum ^ UInt32(byte)) &* 0x01000193 }
-    take(picture.w)
-    take(picture.h)
-    for cell in picture.cells {
-        guard let c = cell else { for _ in 0 ..< 4 { take(0) }; continue }
-        for byte in [1, Int(c >> 16 & 255), Int(c >> 8 & 255), Int(c & 255)] { take(byte) }
-    }
-    return sum
-}
-
 func startChecks(_ art: CharacterArt) {
     let site: Answers = read("apps/ios/Checks/start.json")
     let first = FirstRules(book: read("apps/ios/Afterclass/First.json"))

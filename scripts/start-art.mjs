@@ -2,8 +2,8 @@
 // player's room (scripts/ride-art.mjs): a solid model marched pixel by pixel, painted in flat steps with ink edges.
 // Metres: x runs to the right, y up, and z toward whoever is looking.
 //
-//   node scripts/first-art.mjs            draws all of it into apps/web/src/platform/first (about a minute)
-//   node scripts/first-art.mjs cabin      draws one place
+//   node scripts/start-art.mjs            draws all of it into apps/web/src/platform/first (about a minute)
+//   node scripts/start-art.mjs cabin      draws one place
 //
 //   cabin    the inside of the bus at sunset: the bench everybody sits on, its windows left open
 //   town     what goes by outside them, one length of street that joins up with itself

@@ -233,7 +233,8 @@ struct Start: View {
         .overlay(alignment: .top) {
             if let tag = flow.tag {
                 let low = fit.small && flow.screen == .year
-                Sticker(name: tag, wide: fit.wide, small: low, calm: calm).alignmentGuide(.top) { $0[.bottom] + (low ? 4 : 12) }
+                // Its foot is what is placed: it grows upward, and never over the title.
+                Sticker(name: tag, wide: fit.wide, small: low, calm: calm).fixedSize().frame(height: 0, alignment: .bottom).offset(y: low ? -4 : -12)
             }
         }
     }

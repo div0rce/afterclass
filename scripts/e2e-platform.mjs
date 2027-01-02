@@ -2028,12 +2028,17 @@ try {
     check('an account that left first run is brought back to it from the feed', new URL(typedPage.url()).pathname === '/start' && new URL(typedPage.url()).searchParams.get('next') === '/feed', typedPage.url());
     check('and to the step it left, not to the start of it', await showing(typedPage, 'Pick your name'), await title(typedPage));
     // An older account, through first run before a name and a phone were asked for, on a campus that
-    // texts: its real answers with those two facts changed. Its name comes first, then its phone.
-    const older = async (page) => {
+    // texts: its real answers with those two facts changed. The 18 and over line comes first (ADR-0059), and for one
+    // `past` it its name, then its phone.
+    const back = async (res, past) => {
+      const account = await res.json();
+      return { ...account, onboarded: true, details: { ...account.details, ageLine: past } };
+    };
+    const older = async (page, past = true) => {
       await page.route('**/api/v1/account', async (route) => {
         if (route.request().method() !== 'GET') return route.continue();
         const res = await route.fetch();
-        return route.fulfill({ response: res, json: { ...(await res.json()), onboarded: true } });
+        return route.fulfill({ response: res, json: await back(res, past) });
       });
       await page.route('**/api/v1/notifications/preferences', async (route) => {
         const res = await route.fetch();
@@ -2047,6 +2052,8 @@ try {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       return shown;
     };
+    const unlined = await older(typedPage, false);
+    check('an older account not past the 18 and over line is shown it before its name and its phone', unlined === 'Afterclass is 18 and over., Step 1 of 3', unlined);
     const unnamed = await older(typedPage);
     check('an older account with no name and no phone is asked its name first', unnamed === 'Pick your name, Step 1 of 2', unnamed);
     await typedPage.goto(`${WEB}/start`);
@@ -2061,7 +2068,7 @@ try {
     await typedPage.route('**/api/v1/account', async (route) => {
       if (route.request().method() !== 'GET') return route.continue();
       const res = await route.fetch();
-      return route.fulfill({ response: res, json: { ...(await res.json()), onboarded: true } });
+      return route.fulfill({ response: res, json: await back(res, true) });
     });
     await typedPage.route('**/api/v1/account/onboarding/complete', (route) => {
       refusals += 1;

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { PEOPLE, seed } from '../look/seed.mjs';
+import { panelFaults } from './panel.mjs';
 
 const { PHONES, APP, CA, OUT, E2E_URL: WEB, E2E_API_LOG, DATABASE_URL, EDGE_LOG } = process.env;
 const [PHONE, SMALL, LARGE] = PHONES.split(' ');
@@ -176,6 +177,8 @@ const shoot = (phone, name, wait, { as = session, first, asks }, ...words) => pa
   if (asked() === before) bad.push(`${name}: the app never reached the server, so the picture is of its "no signal"`);
   if (asks && asked(asks) === wanted) bad.push(`${name}: never asked for ${asks}, so the picture is of another screen`);
   if (gone(phone)) bad.push(`${name}: the app is gone`);
+  // First run's panel is inside the glass and nothing lies over its title (Jan 1: the scene behind it was wider than most phones and took it along).
+  if (/^swift-start-(line|email|name|year|phone|room|done)(-small|-large)?$/.test(name)) for (const fault of await panelFaults(browser, file)) bad.push(`${name}: ${fault}`);
   console.log(`${name} -> ${path.basename(file)} (${statSync(file).size} bytes)`);
   inLog(file, 1400);
 });

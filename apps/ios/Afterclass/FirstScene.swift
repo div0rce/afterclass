@@ -108,28 +108,31 @@ struct FirstScene: View {
 
     var body: some View {
         let here = shown ?? now.place
-        ZStack(alignment: .topLeading) {
-            inside(here)
-                .id(here)
-                .transition(slide)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(hex: 0x1B2350))
-        .clipped()
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
-        .preference(key: Daylight.self, value: here != .room)
-        .onChange(of: cheer) { cheered = beat }
-        .onChange(of: now.place, initial: true) { was, next in turn(from: was, to: next) }
-        .task { await Firsts.ready() }
-        // Counts while it is looked at; otherwise it stands still.
-        .task(id: calm || phase == .background) {
-            if calm { tempo.beat = FirstRules.still }
-            while !calm, phase != .background, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(FirstRules.beat))
-                if !Task.isCancelled { tempo.beat += 1 }
+        // The glass decides how big this is and the drawing lies over it: in the layout, the drawing is wider than most
+        // phones and would push the panel's right edge, and its key, off the glass.
+        Color(hex: 0x1B2350)
+            .overlay(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    inside(here)
+                        .id(here)
+                        .transition(slide)
+                }
             }
-        }
+            .clipped()
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+            .preference(key: Daylight.self, value: here != .room)
+            .onChange(of: cheer) { cheered = beat }
+            .onChange(of: now.place, initial: true) { was, next in turn(from: was, to: next) }
+            .task { await Firsts.ready() }
+            // Counts while it is looked at; otherwise it stands still.
+            .task(id: calm || phase == .background) {
+                if calm { tempo.beat = FirstRules.still }
+                while !calm, phase != .background, !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(FirstRules.beat))
+                    if !Task.isCancelled { tempo.beat += 1 }
+                }
+            }
     }
 
     // MARK: From one place to the next
@@ -155,7 +158,7 @@ struct FirstScene: View {
         let u = FirstRules.unit(across: wide)
         let camera = FirstRules.camera(here, wide: wide, seen: seen, whole: place == nil, near: near, typing: typing)
         let size = (w: FirstRules.drawing.w * u, h: FirstRules.drawing.h * u)
-        return ZStack(alignment: .topLeading) {
+        return (here == .stop ? Color(hex: 0x3FA4EE) : .clear).overlay(alignment: .topLeading) {
             world(here, Spot(u: u))
                 .frame(width: size.w, height: size.h, alignment: .topLeading)
                 // It moves as one thing: without this each drawing in it finds its own way to where it is going.
@@ -163,10 +166,10 @@ struct FirstScene: View {
                 .scaleEffect(camera.zoom)
                 .offset(x: camera.x - size.w / 2, y: camera.y - size.h / 2)
                 .animation(calm ? nil : Self.glide, value: near)
+        }
+        .overlay(alignment: .topLeading) {
             if place == nil { Said(places: rules.book.places, here: here, wide: wide, calm: calm).padding(.top, clock + 40).padding(.horizontal, 20) }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(here == .stop ? Color(hex: 0x3FA4EE) : .clear)
         .clipped()
     }
 

@@ -2,7 +2,7 @@
 
 // apps/web — where first run happens (docs/FRONTEND.md §9b). Class is out: a street in the daytime and the bus
 // pulling in, the back of the bus at sunset with three friends on it and a seat kept for you, and your own dorm room
-// at night. Drawn like the ride to a player's room, by scripts/first-art.mjs and scripts/ride-art.mjs; the people are
+// at night. Drawn like the ride to a player's room, by scripts/start-art.mjs and scripts/ride-art.mjs; the people are
 // the players' own characters. It stays on screen for the whole of first run, and going on to the next place is a
 // slide from the right, like every step.
 import './first-scene.css';
