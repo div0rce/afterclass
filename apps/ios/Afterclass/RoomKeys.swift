@@ -668,7 +668,7 @@ extension RoomKeys {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .frame(maxHeight: 520)
+            .frame(maxHeight: 620)
             .background(Look.ink, in: cut)
             .background(cut.fill(RoomLook.shade).offset(x: 4, y: 4))
             .accessibilityElement(children: .contain)

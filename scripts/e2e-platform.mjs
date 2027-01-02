@@ -1880,6 +1880,7 @@ try {
     await page.locator('.rm-view').waitFor();
     await page.getByRole('button', { name: "What's here" }).click();
     const here = await linksOf(page.getByRole('region', { name: "What's here" }));
+    check('the whole list shows at once on a phone', await page.getByRole('region', { name: "What's here" }).evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
     await shots(page, 'room-here');
     await go(page, `${WEB}/arcade`);
     const arcade = await linksOf(page.locator('main'));
