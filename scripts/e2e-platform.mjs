@@ -2549,7 +2549,7 @@ try {
     await signInQuietly(newcomerContext, `new${run}`);
     newcomer.on('pageerror', (err) => errors.push(String(err)));
     newcomer.setDefaultTimeout(10000);
-    for (const id of ['rps', 'squirrels', 'bus']) await introduces(newcomer, id);
+    for (const id of ['rps', 'squirrels']) await introduces(newcomer, id);
     // Today's game, pressed on the feed: its cards come before its clock, and their last key is the start.
     await go(newcomer, `${WEB}/feed`);
     const today = newcomer.locator('.fd-card[data-kind="today"] .fd-key');

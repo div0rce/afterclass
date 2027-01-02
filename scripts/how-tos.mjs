@@ -12,7 +12,8 @@ export const HOW_TOS = [
   { id: 'daily', version: 1, title: 'How Daily works', page: '/daily' },
   { id: 'rps', version: 1, title: 'How RPS works', page: '/rps' },
   { id: 'squirrels', version: 1, title: 'How Squirrels works', page: '/squirrels' },
-  { id: 'bus', version: 1, title: 'How Last Bus works', page: '/bus' },
+  // Last Bus teaches itself in a played round (docs/LAST_BUS.md §4), under the same mark. `played`: no cards to open.
+  { id: 'bus', version: 2, title: 'How to play', page: '/bus', played: true },
   { id: 'blackout', version: 1, title: 'How Blackout works', page: '/blackout' },
   { id: 'hunt', version: 1, title: 'How the Hunt works', page: '/hunt' },
   { id: 'bracket', version: 1, title: 'How the bracket works', page: '/bracket' },

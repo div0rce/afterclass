@@ -420,7 +420,7 @@ export const FLOWS = [
     },
   },
   // Each how-to: the picture cards behind the "?" key of its page.
-  ...HOW_TOS.map(({ title, page: path }) => ({
+  ...HOW_TOS.filter((how) => !how.played).map(({ title, page: path }) => ({
     path,
     as: 'active',
     async walk({ page, settle, shoot }) {
@@ -792,6 +792,23 @@ export const FLOWS = [
       await page.locator('.lb-canvas, .lb-fx, .lb-top, .lb-big, .lb-stats dd, .lb-score small').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
       await settle(page);
       await shoot('a missed bus');
+    },
+  },
+  {
+    // The practice round that teaches the game, waiting for the first shove. Everything on its stage stands still but the people breathing.
+    path: '/bus',
+    as: 'out',
+    async walk({ page, settle, shoot }) {
+      const again = page.getByRole('button', { name: 'How to play' });
+      await page.getByRole('button', { name: 'Play', exact: true }).waitFor({ timeout: 10000 }).catch(() => null);
+      if (!(await again.count())) return; // a commit from before it taught itself
+      await again.click();
+      await page.locator('.fp[data-step=shove]').waitFor();
+      await page.waitForTimeout(1500);
+      await page.evaluate(() => { globalThis.requestAnimationFrame = () => 0; }); // as above
+      await page.locator('.lb-canvas, .lb-fx, .lb-big, .lb-here').evaluateAll((els) => els.forEach((el) => { el.style.visibility = 'hidden'; }));
+      await settle(page);
+      await shoot('the first play');
     },
   },
   {

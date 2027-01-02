@@ -1,7 +1,36 @@
-// Afterclass — Last Bus in a real browser (docs/LAST_BUS.md §7), by keyboard: a visitor practises and sends the
+// Afterclass — Last Bus in a real browser (docs/LAST_BUS.md §7), by keyboard: somebody new is taught by a practice round; a visitor practises and sends the
 // server nothing; a student buys an upgrade that is still there after a reload, rides the line until a crowd is
 // too much and screams, and is paid what the server worked out; and today's run, reached from a score in the
 // feed, brings nothing and is ranked. Called by scripts/e2e-platform.mjs with a signed-in player's page.
+import { cornerKey, HOW_TOS, howTosSeen } from './how-tos.mjs';
+
+/** The steps of the first play (apps/web/src/platform/bus-lesson.ts), in order, each with what a player does when it is said. */
+const TAUGHT = [
+  ['shove', (page) => page.keyboard.press('ArrowUp')],
+  ['crowd'],
+  ['full', (page) => page.keyboard.press('ArrowUp')],
+  ['breathe', (page) => page.keyboard.down('Space')],
+  ['scream', async (page) => {
+    await page.locator('.lb-stage[data-cue="go"]').waitFor({ timeout: 10000 });
+    await page.keyboard.up('Space');
+  }],
+  ['doors'],
+];
+export const LESSON_MARK = `ac.how.bus.${HOW_TOS.find((how) => how.id === 'bus').version}`;
+/** Do as the first play says until it says `until`, or to its end. Answers the step it stuck at, or null. */
+export async function beTaught(page, until = 'end') {
+  for (const [step, move] of [...TAUGHT, ['end']]) {
+    if (!(await page.locator(`.fp[data-step="${step}"]`).waitFor({ timeout: 10000 }).then(() => true, () => false))) return step;
+    if (step === until) return null;
+    // A move made before the coach is waiting for it can be lost, so it is made again until the next line is up.
+    for (let i = 0; move && i < 40 && (await page.locator(`.fp[data-step="${step}"]`).count()); i += 1) {
+      await move(page);
+      await page.waitForTimeout(150);
+    }
+  }
+  return null;
+}
+
 export async function walkBus({ browser, page, playerContext, WEB, sql, go, shots, check, text, until, sleep, json, errors, sizes }) {
   const busHome = await playerContext.request.get(`${WEB}/api/v1/runs/bus`);
   if (!busHome.ok() || !(await busHome.json()).open) {
@@ -18,7 +47,40 @@ export async function walkBus({ browser, page, playerContext, WEB, sql, go, shot
       }
       return false;
     };
+    // Somebody new: the first Play is a practice round that waits for them, and leads into the run they asked for.
+    const newContext = await browser.newContext({ viewport: sizes.phone });
+    const newcomer = await newContext.newPage();
+    newcomer.on('pageerror', (e) => errors.push(`last bus newcomer: ${e.message}`));
+    const heard = [];
+    newcomer.on('request', (r) => { if (r.url().includes('/api/v1/runs')) heard.push(r.url()); });
+    const coach = newcomer.locator('.fp');
+    const marked = () => newcomer.evaluate((key) => globalThis.localStorage.getItem(key), LESSON_MARK);
+    const playing = (p) => p.locator('.lb-quit').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await go(newcomer, `${WEB}/bus`);
+    await newcomer.getByRole('button', { name: 'Play', exact: true }).click();
+    await coach.waitFor();
+    await sleep(4000);
+    check('the first Play opens a practice round that waits for the first shove', (await coach.getAttribute('data-step')) === 'shove' && (await text(coach)).includes('Practice') && (await newcomer.locator('.lb-quit').count()) === 0, await text(coach));
+    await shots(newcomer, 'last-bus-taught');
+    const stuck = await beTaught(newcomer);
+    check('doing what each line says is enough to finish it', stuck === null && (await marked()) === null, `${stuck}`);
+    await shots(newcomer, 'last-bus-taught-end');
+    await coach.getByRole('button', { name: 'Play' }).click();
+    check('its last key starts a real run, and the server heard nothing of it', (await playing(newcomer)) && (await coach.count()) === 0 && (await marked()) === '1' && heard.length === 0 && (await text(newcomer.locator('.lb-plate--end b'))) === '1/12', heard.join(' '));
+    await go(newcomer, `${WEB}/bus`);
+    await newcomer.getByRole('button', { name: 'Play', exact: true }).click();
+    check('it teaches once', (await playing(newcomer)) && (await coach.count()) === 0);
+    await newcomer.locator('.lb-quit').click();
+    await newcomer.locator('dialog[data-quit-ask] [data-quit-yes]').click();
+    const key = await cornerKey(newcomer, 'How to play');
+    check('the "?" hangs clear in the corner of the stop', key.ok, JSON.stringify(key));
+    await newcomer.getByRole('button', { name: 'How to play' }).click();
+    await coach.getByRole('button', { name: 'Skip' }).click();
+    check('the "?" plays it again, and Skip is the lobby', await newcomer.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false));
+    await newContext.close();
+
     const visitorContext = await browser.newContext({ viewport: sizes.phone });
+    await howTosSeen(visitorContext);
     const visitor = await visitorContext.newPage();
     visitor.on('pageerror', (e) => errors.push(`last bus visitor: ${e.message}`));
     const asked = [];

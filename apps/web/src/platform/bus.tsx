@@ -16,7 +16,9 @@ import { api, useApi } from './api';
 import { GEAR, LineStrip, Shelf } from './bus-gear';
 import type { SceneEvent, StopScene } from './bus-scene';
 import { feel, play } from './feed-juice';
-import { How } from './howto';
+import { LESSON, LESSON_RULES } from './bus-lesson';
+import { Practice } from './first-play';
+import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
 import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
@@ -35,7 +37,6 @@ const KEEP_MS = 260;
 /** Where the lobby's stop is held for a player who asked for less motion. */
 const HELD_TICKS = 150;
 
-const OPEN = { open: true } as const;
 const many = (n: number): string => n.toLocaleString('en-US');
 const KEYS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
@@ -142,6 +143,10 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   const route = home.data?.words?.buses.find((b) => b === 'LX') ?? home.data?.words?.buses[0] ?? null;
 
   const [d, setD] = useState<Shown | null>(null);
+  /** The practice round that teaches the game, while it is on. Its coach says when to draw again. */
+  const [lesson, setLesson] = useState<Practice<bus.State> | null>(null);
+  const [, redraw] = useState(0);
+  const first = useFirstPlay(LESSON, mode === 'practice' || mode === 'scored');
   const [drawn, setDrawn] = useState(true);
   /** What the player has, newer than what the page loaded with. A visitor's lives only here. */
   const [mine, setMine] = useState<runs.Gear | null>(null);
@@ -158,6 +163,9 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   const hud = useRef<Partial<Record<'clock' | 'points' | 'bus' | 'big' | 'taps' | 'cue' | 'stress' | 'breath' | 'stop' | 'says', HTMLElement | null>>>({});
   const sceneRef = useRef<StopScene | null>(null);
   const soloRef = useRef<Solo<bus.State> | null>(null);
+  const lessonRef = useRef<Practice<bus.State> | null>(null);
+  /** The run a first play was opened on the way to. */
+  const asked = useRef<runs.RunKind | null>(null);
   const counts = useRef(false);
   const reload = useRef(home.reload);
   const aim = useRef<{ x: number; y: number } | null>(null);
@@ -176,9 +184,9 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   });
 
   const phase: RunPhase = d?.phase ?? 'idle';
-  const live = phase === 'playing' || phase === 'sending' || phase === 'over';
-  // A run on the clock is not left by accident (docs/FRONTEND.md §9h).
-  useInPlay(phase === 'playing');
+  const live = lesson !== null || phase === 'playing' || phase === 'sending' || phase === 'over';
+  // A run on the clock is not left by accident (docs/FRONTEND.md §9h). Back out of a first play skips it.
+  useInPlay(lesson !== null || phase === 'playing', lesson ? () => taught(null) : undefined);
 
   /** A word that rises off the stop and is gone. */
   function float(x: number, y: number, text: string, tone: string): void {
@@ -222,7 +230,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   useEffect(() => {
     onEvent.current = (e) => {
       // The lobby's stop is the computer: it makes no noise and says nothing.
-      const run = soloRef.current?.state;
+      const run = (lessonRef.current ?? soloRef.current)?.state;
       if (!run) return;
       const { fx } = e;
       const word = said(e, run);
@@ -337,14 +345,15 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
       const solo = soloRef.current;
       const scene = sceneRef.current;
       const want = wanted.current;
-      if (solo && want) {
+      const round = lessonRef.current;
+      if (want) {
         if (now > want.until) wanted.current = null;
-        else if (solo.act(want.nums)) {
+        else if ((round ?? solo)?.act(want.nums)) {
           wanted.current = null;
           shoved.current = true;
         }
       }
-      const run = solo?.state ? solo.frame(now) : null;
+      const run = round ? round.frame(now) : solo?.state ? solo.frame(now) : null;
       if (run !== was) {
         scene?.reset();
         written.clear();
@@ -371,7 +380,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
         setNews(`${here.name}, stop ${run.bus} of ${run.route.length}. ${here.says}. ${Math.round(bus.shutsAt(here) / runs.TPS)} seconds.`);
       }
       // What to do. The first two are said until they have been done once.
-      const ask = cueOf(run, shoved.current);
+      const ask = cueOf(run, round !== null || shoved.current);
       const r = run.rage;
       write(taps, ask === 'tap' ? String(bus.tapsLeft(run)) : '');
       write(cue, ask ? (CUES[ask] ?? '') : '');
@@ -395,17 +404,18 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   }
   const shove = (dx: number, dy: number): void => want(shoveOf(dx, dy));
 
-  const playing = (): boolean => soloRef.current?.phase === 'playing';
+  const playing = (): boolean => lessonRef.current !== null || soloRef.current?.phase === 'playing';
+  const act = (nums: readonly number[]): boolean => (lessonRef.current ?? soloRef.current)?.act(nums) ?? false;
   /** A breath is held for as long as the thumb, or the key, is down. */
   const screaming = (): boolean => {
-    const r = soloRef.current?.state?.rage;
+    const r = (lessonRef.current ?? soloRef.current)?.state?.rage;
     return r?.move === 'scream' && !r.done;
   };
   /** The quit question came up or went. Whatever was held is let go first: its release goes to the question, not to the run. */
   function ask(open: boolean): void {
     asking.current = open;
     if (open) {
-      if (screaming()) soloRef.current?.act([2]);
+      if (screaming()) act([2]);
       keys.current.clear();
       pull.current = null;
       aim.current = null;
@@ -416,7 +426,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   function down(e: ReactPointerEvent<HTMLCanvasElement>): void {
     if (!playing() || pull.current) return;
     e.preventDefault();
-    if (screaming()) soloRef.current?.act([1]);
+    if (screaming()) act([1]);
     // A synthetic press has no pointer to hold on to.
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -443,7 +453,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
     pull.current = null;
     aim.current = null;
     if (screaming()) {
-      if (playing()) soloRef.current?.act([2]);
+      if (playing()) act([2]);
       return;
     }
     if (!playing() || e.type === 'pointercancel') return;
@@ -459,7 +469,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const hold = (e: TouchEvent): void => {
-      if (soloRef.current?.state) e.preventDefault();
+      if (lessonRef.current || soloRef.current?.state) e.preventDefault();
     };
     canvas.addEventListener('touchstart', hold, { passive: false });
     return () => canvas.removeEventListener('touchstart', hold);
@@ -469,14 +479,15 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
     const held = keys.current;
     const name = (e: KeyboardEvent): string => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
     const onDown = (e: KeyboardEvent): void => {
-      if (soloRef.current?.phase !== 'playing' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const on = lessonRef.current ?? (soloRef.current?.phase === 'playing' ? soloRef.current : null);
+      if (!on || e.metaKey || e.ctrlKey || e.altKey) return;
       const key = name(e);
       if (key === ' ') {
         if (e.target instanceof HTMLButtonElement) return;
         e.preventDefault();
-        const r = soloRef.current.state?.rage;
+        const r = on.state?.rage;
         if (e.repeat) return;
-        if (r?.move === 'scream' && !r.done) soloRef.current.act([1]);
+        if (r?.move === 'scream' && !r.done) on.act([1]);
         else wanted.current = { nums: [], until: performance.now() + 60 };
         return;
       }
@@ -492,8 +503,9 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
       if (dx || dy) wanted.current = { nums: shoveOf(dx * FULL_PX, dy * FULL_PX), until: performance.now() + KEEP_MS };
     };
     const onUp = (e: KeyboardEvent): void => {
-      const r = soloRef.current?.state?.rage;
-      if (name(e) === ' ' && r?.move === 'scream' && !r.done) soloRef.current?.act([2]);
+      const on = lessonRef.current ?? soloRef.current;
+      const r = on?.state?.rage;
+      if (name(e) === ' ' && r?.move === 'scream' && !r.done) on?.act([2]);
       held.delete(name(e));
     };
     const clear = (): void => held.clear();
@@ -507,11 +519,31 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
     };
   }, []);
 
-  function start(kind: runs.RunKind): void {
+  function calm(): void {
     wanted.current = null;
     aim.current = null;
     pull.current = null;
     setNews('');
+  }
+  /** The practice round that teaches the game, and the run it is on the way to, if there is one. */
+  function teach(then: runs.RunKind | null): void {
+    calm();
+    asked.current = then;
+    const round = new Practice(LESSON_RULES, LESSON, () => redraw((n) => n + 1));
+    lessonRef.current = round;
+    setLesson(round);
+  }
+  /** The practice round is over or skipped: on to the run it was opened for, or back to the lobby. */
+  function taught(then: runs.RunKind | null): void {
+    first.seen();
+    calm();
+    lessonRef.current = null;
+    setLesson(null);
+    if (then) go(then);
+  }
+  const start = (kind: runs.RunKind): void => (first.due ? teach(kind) : go(kind));
+  function go(kind: runs.RunKind): void {
+    calm();
     setOops('');
     void soloRef.current?.play(kind, gear.kit);
   }
@@ -546,7 +578,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
       <p className="ac-sr" role="status">
         {result ? `${all ? 'You caught every bus.' : `You caught ${d?.caught ?? 0} of ${d?.stops ?? 0} buses.`} ${line ? `${many(d?.earned ?? 0)} coins.` : `${many(d?.score ?? 0)} points.`}` : news}
       </p>
-      <div className="lb-stage" ref={stageRef}>
+      <div className="lb-stage" ref={stageRef} {...(lesson ? { 'data-lesson': '' } : {})}>
         <canvas className="lb-canvas" ref={canvasRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-hidden="true" />
         {drawn ? null : <p className="lb-blank">This device can&apos;t draw the bus stop.</p>}
         <div className="lb-fx" ref={fxRef} aria-hidden="true" />
@@ -557,7 +589,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
               <h1>Last Bus</h1>
               <p>Shove your way home.</p>
             </div>
-            {mode === 'practice' || mode === 'scored' ? <How id="bus" data={OPEN} unasked={mode === 'scored' && phase === 'idle'} corner /> : null}
+            {mode === 'practice' || mode === 'scored' ? <ReplayKey title="How to play" onReplay={() => teach(null)} /> : null}
           </>
         )}
 
@@ -596,7 +628,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
                 hud.current.big = el;
               }}
             />
-            {phase === 'playing' ? (
+            {lesson || phase === 'playing' ? (
               <>
                 <div className="lb-here" aria-hidden="true">
                   <b
@@ -640,16 +672,19 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
                     />
                   </span>
                 </p>
-                <QuitKey
+                {/* A first play's way out is its Skip. */}
+                {lesson ? null : <QuitKey
                   className="lb-quit"
                   cost={d?.practice ? 'Practice. It counts nowhere.' : line ? 'You lose the coins from this run.' : 'This run is not scored.'}
                   onQuit={() => soloRef.current?.leave()}
                   onAsk={ask}
-                />
+                />}
               </>
             ) : null}
           </>
         ) : null}
+
+        {lesson ? <CoachMark coach={lesson.coach} state={lesson.state} stage={stageRef} onPlay={() => taught(asked.current ?? 'kit')} onSkip={() => taught(asked.current)} /> : null}
 
         {result && d ? (
           <div className="lb-over" data-result={all ? 'all' : 'some'} data-kind={d.kind}>

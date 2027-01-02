@@ -512,6 +512,15 @@ html:has(.lb[data-live]) {
   display: none;
 }
 
+/* In the practice round the coach says what to do, where the cue would stand. */
+.lb-stage[data-lesson] {
+  --fp-foot: max(64px, calc(env(safe-area-inset-bottom) + 56px));
+}
+
+.lb-stage[data-lesson] .lb-cue {
+  display: none;
+}
+
 /* Full up: the one cue that is not the color of the sign. */
 .lb-stage:is([data-cue='full'], [data-cue='go'], [data-cue='swing'], [data-cue='charge']) .lb-cue {
   background: #ff4d3d;
