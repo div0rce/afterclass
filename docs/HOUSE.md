@@ -53,7 +53,7 @@ Neither side is told who the other is. The visitor sees "Member on the door" or 
 
 `/list` is a street: each house whole, its name, how many it kept out this campus week, and one key. A house's count is its own and names nobody. Members see their own door first.
 
-In a try the screen is the spot, the eyes of whoever is at the door, and three ways. A try, and a turn at the door, are in play until they end ([FRONTEND.md](FRONTEND.md) §9h): a cross in the header is the way out, and it asks first: "This try ends here.", or at the door "The Computer takes your door." The eyes look at the way the hint names. The first try says "Eyes are right 2 times in 3." and no more. Arrow keys and Enter, or 1, 2 and 3, play the whole game. The end says where it ended and what the house watched, with Again under the thumb. Nothing on it leads to a shop.
+In a try the screen is the spot, the eyes of whoever is at the door, and three ways. A try, and a turn at the door, are in play until they end ([FRONTEND.md](FRONTEND.md) §9h): a cross in the header is the way out, and it asks first: "This try ends here.", or at the door "The Computer takes your door." A visitor who walks away is off that try on this page for good: an answer that was still on its way, to a pick or to the look the page takes when a clock runs out, does not bring it back (`heard` in `house-play.ts`). The server is not told. The try ends when its clock does, as one stood at too long (§3), and a visitor who walks up to a house before that is given it back, as anybody is who comes back to one. The eyes look at the way the hint names. The first try says "Eyes are right 2 times in 3." and no more. Arrow keys and Enter, or 1, 2 and 3, play the whole game. The end says where it ended and what the house watched, with Again under the thumb. Nothing on it leads to a shop.
 
 With reduced motion on, people stand where they end up and nothing slides.
 
@@ -74,5 +74,6 @@ Who has the page open is in the API's memory, like a live match: the API is one 
 - `apps/api/src/platform/house-rules.test.ts`: every number here, the same seed giving the same visit, how often a hint is true, and that neither view holds the other side's secret.
 - `apps/api/src/__tests__/platform-list.integration.test.ts`: a whole visit, every refusal, the door and who may have it, blocks, the weekly count, the feed's card, deletion and the switch.
 - `apps/web/src/platform/house-page.test.tsx`: what the page draws for each state.
+- `apps/web/src/platform/house-tries.test.ts`: the tries a page keeps. An answer that lands after the visitor walked away, or began another try, changes nothing; a try the server gives back is on again; a door that was left stays off.
 - `scripts/e2e-house.mjs`: a visit by keyboard, and two browsers at one door, reading everything the member's page was sent. Part of `pnpm test:e2e:platform`.
 - The look check has the street, four moments of a try and three of a door (`scripts/look/flows.mjs`).

@@ -64,3 +64,32 @@ export function doorLine(run: Pick<rules.HouseView, 'phase' | 'canMove'>): strin
 export const triesLine = (tries: number): string => (tries === 1 ? '1 try' : `${tries.toLocaleString('en-US')} tries`);
 /** The sign on a house: what it did to everybody this week. */
 export const keptLine = (kept: number): string => (kept === 0 ? 'Nobody kept out yet this week' : `Kept out ${kept.toLocaleString('en-US')} this week`);
+
+// ---- The tries on a page ----------------------------------------------------------------------------
+
+/** What a page knows of its visitor's tries: the one on the screen, and every one walked away from. */
+export interface Tries<R extends { readonly id: string }> {
+  readonly run: R | null;
+  readonly left: readonly string[];
+}
+export const NO_TRIES: Tries<never> = { run: null, left: [] };
+
+/** The server's answer to walking up to a house. That try is on, also when it is one the visitor had left and the server gave back. */
+export function walkedUp<R extends { readonly id: string }>(t: Tries<R>, run: R): Tries<R> {
+  return { run, left: t.left.filter((id) => id !== run.id) };
+}
+
+/** The visitor walked away from this try, or is done with its result. Nothing said of it afterwards is heard. */
+export function walkedAway<R extends { readonly id: string }>(t: Tries<R>, id: string): Tries<R> {
+  return { run: t.run?.id === id ? null : t.run, left: t.left.includes(id) ? t.left : [...t.left, id] };
+}
+
+/** An answer about a try, from the visit that asked. One that lands after the visitor left that try, or began another, changes nothing. */
+export function heard<R extends { readonly id: string }>(t: Tries<R>, run: R): Tries<R> {
+  return t.left.includes(run.id) || (t.run !== null && t.run.id !== run.id) ? t : { ...t, run };
+}
+
+/** The try to draw: the page's own, or one the server says is still going that the visitor has not walked away from. */
+export function onScreen<R extends { readonly id: string }>(t: Tries<R>, carried: R | null): R | null {
+  return t.run ?? (carried && !t.left.includes(carried.id) ? carried : null);
+}
