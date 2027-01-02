@@ -115,8 +115,8 @@ func startChecks(_ art: CharacterArt) {
         let flat = one.look.map { Figure(look: $0, art: art)?.picture(.big, one.pose) } ?? book.nobody.first { $0.name == one.pose.rawValue }?.picture
         return flat.map(sum) != one.print
     }
-    check("\(site.people.count) people are drawn flat, as the site draws them", site.people.count == 13 && off.isEmpty)
-    check("three friends on every beat, all of them drawable", book.friends.count == 3 && book.friends.allSatisfy { Figure(look: $0, art: art) != nil }
+    check("\(site.people.count) people are drawn flat, as the site draws them", site.people.count == 14 && off.isEmpty)
+    check("three friends on every beat, all of them drawable", book.friends.count == 3 && (book.friends + [book.fourth]).allSatisfy { Figure(look: $0, art: art) != nil }
         && (book.script + book.party).allSatisfy { $0.acts.count == 3 } && book.bench.count == 3 && book.cushions.count == 3)
     let everybody = (book.script + book.party).flatMap(\.acts) + (0 ..< 24).flatMap { [first.you($0, happy: false, party: false), first.you($0, happy: true, party: false), first.you($0, happy: true, party: true)] }
     check("nobody puts a hand up or gets up: they sit, or play on their phones", everybody.allSatisfy { $0.pose == .sit || $0.pose == .play } && everybody.contains { $0.pose == .play } && everybody.contains(where: \.ha))

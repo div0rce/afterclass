@@ -12,7 +12,7 @@ import { nobodyWhole, picksOf } from './character';
 import { SCREENS } from './first';
 import { PARTY, PIECE_KEYS, PLACES, SCRIPT, piecesBy, placeAt, yoursAt, type Act } from './first-beat';
 import { BENCH, CUSHIONS, HEADSIGN, PIECE_AT, PIECE_NAME, YOUR_RUG, YOUR_SEAT } from './first-scene';
-import { FRIENDS } from './regulars';
+import { FOURTH, FRIENDS } from './regulars';
 import { STEPS, stepAt, stepsFor, unfinished, type Step } from './setup';
 import { LINES } from './start';
 
@@ -37,6 +37,7 @@ const act = ({ pose, over: face, ha }: Act): object => ({ pose, ...(face ? { ove
 
 const BOOK = (): object => ({
   friends: FRIENDS,
+  fourth: FOURTH,
   places: PLACES.map((key) => ({ key, line: LINES[key] })),
   bench: BENCH,
   cushions: CUSHIONS,
@@ -94,6 +95,7 @@ const ANSWERS = (): object => ({
   // The flat picture of every friend, as they play; nobody; and a few who are named above.
   people: [
     ...FRIENDS.map((look) => ({ look, pose: 'play', print: print(character.figure(picksOf(look), 'big', 'play')) })),
+    { look: FOURTH, pose: 'sit', print: print(character.figure(picksOf(FOURTH), 'big', 'sit')) },
     ...(['sit', 'stand'] as const).flatMap((pose) => [
       { look: null, pose, print: print(nobodyWhole(pose)) },
       ...NAMES.slice(0, 4).map((name) => ({ look: character.called(name), pose, print: print(character.figure(picksOf(character.called(name)), 'big', pose)) })),

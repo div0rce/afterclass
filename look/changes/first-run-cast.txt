@@ -1,0 +1,7 @@
+# New people on the first run's bus and in its room: a brunette girl, a white boy, a lightskin guy, and an Asian girl as the fourth (asked for Jan 2). The same friends are in the first cards of every game
+/start
+/signin
+/signin/confirm
+/daily
+/rps
+/blackout

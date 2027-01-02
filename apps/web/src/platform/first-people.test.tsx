@@ -8,11 +8,30 @@ import { describe, expect, it } from 'vitest';
 import { nobodyWhole, picksOf, Whole } from './character';
 import { PARTY, SCRIPT } from './first-beat';
 import { PERSON, Somebody } from './first-people';
-import { FRIENDS } from './regulars';
+import { FOURTH, FRIENDS } from './regulars';
 
 const colors = (html: string): string[] => [...new Set([...html.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1]!))].sort();
 const own = (picture: character.Picture): string[] => [...new Set(picture.cells.filter((c) => c !== null))].sort();
 const picture = (html: string): string => /<svg.*<\/svg>/.exec(html)![0];
+
+/** What somebody picked, in the maker's own words. */
+const said = (look: string): Record<string, string> => Object.fromEntries(Object.entries(picksOf(look)).map(([field, n]) => [field, character.OPTIONS[field as character.Field][n]!]));
+
+describe('the four on the bus', () => {
+  it('are who they were cast as, in this order', () => {
+    const [brunette, boy, guy] = FRIENDS.map(said);
+    expect(brunette).toMatchObject({ hair: 'Long waves', hairColor: 'Chestnut', hat: 'None', beard: 'None' });
+    expect(boy).toMatchObject({ hair: 'Messy', hairColor: 'Light brown', eyeColor: 'Blue', hat: 'None' });
+    expect(guy).toMatchObject({ hair: 'Curls', hairColor: 'Soft black', skin: 'Tone 15', hat: 'None' });
+    expect(said(FOURTH)).toMatchObject({ hair: 'Long with a fringe', hairColor: 'Black', hat: 'None', beard: 'None' });
+  });
+
+  it('are four different people, and none of them one a player can be given', () => {
+    const faces = [...FRIENDS, FOURTH];
+    expect(new Set(faces).size).toBe(4);
+    for (const face of faces) expect(character.STARTERS).not.toContain(face);
+  });
+});
 
 describe('somebody in first run', () => {
   it('is the picture every other screen draws, mark for mark, with every face they make', () => {
