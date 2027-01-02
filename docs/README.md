@@ -183,7 +183,11 @@ Architecture decision records, in order. ADR-0001 explains the format.
 - [0055-the-household.md](adr/0055-the-household.md): ADR-0055: The Household: Roommates Who Said Yes, No Blame, No Money Moved
 - [0056-houses-clubs-and-the-hall-race.md](adr/0056-houses-clubs-and-the-hall-race.md): ADR-0056: Houses, Clubs and the Hall Race: Nobody Listed, and a House That Never Sees Your Pick
 - [0057-seven-pregame-games.md](adr/0057-seven-pregame-games.md): ADR-0057: Seven Pregame Games: Secrets Stay on the Phone They Belong To, and a Game That Lasts All Night
+<<<<<<< HEAD
 - [0062-deadline-in-the-iphone-app.md](adr/0062-deadline-in-the-iphone-app.md): ADR-0062: Drunk Deadline Is "Deadline" in the iPhone App, Behind a Switch of Its Own, and Has a New Trouble Each Night
+=======
+- [0064-a-round-in-play.md](adr/0064-a-round-in-play.md): ADR-0064: A Round in Play: Never Left by Accident, Always Left on Purpose
+>>>>>>> 6954760edbe0d91ffa2de27fd1772eb3f59e10f1
 - [0050-games-for-adults.md](adr/0050-games-for-adults.md): ADR-0050: Games for Adults: Shown to Nobody Who Hasn't Said 18 or Over
 - [0046-the-judge.md](adr/0046-the-judge.md): ADR-0046: The Judge: Experiments That Start, Read and Settle Themselves
 - [0054-the-date-on-the-bus.md](adr/0054-the-date-on-the-bus.md): ADR-0054: The Date on the Bus: One Story, Two Seats, and Only the First Ride Counts

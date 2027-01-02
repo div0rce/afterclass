@@ -139,7 +139,7 @@ describe('in the iPhone app', () => {
     expect(files.length).toBeGreaterThan(100);
     const said = (text: string): string | undefined => /\bdrunk\w*/i.exec(text)?.[0];
     for (const file of files) expect(said(readFileSync(new URL(file, app), 'utf8')), file).toBeUndefined();
-    for (const file of ['deadline-game.tsx', 'deadline-nights.tsx', 'deadline-scene.ts', 'deadline-cover.tsx', '../app/(platform)/privacy/page.tsx']) expect(said(readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), file).toBeUndefined();
+    for (const file of ['deadline-game.tsx', 'deadline-nights.tsx', 'deadline-lesson.ts', 'deadline-scene.ts', 'deadline-cover.tsx', '../app/(platform)/privacy/page.tsx']) expect(said(readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), file).toBeUndefined();
   });
 });
 

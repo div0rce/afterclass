@@ -60,7 +60,7 @@ The lobby is the desk with somebody passable at it, the key, what is wrong tonig
 
 The first Play is a practice round (`FRONTEND.md` §9b-4), and the "?" in the corner of the lobby plays it again. It is the real desk with nothing wrong at it: the coach says six things, one at a time, each done before the next is said. Hold the corner, pull the lid up, slap a key, lift the head, open the class page, hand it in. The sentence takes four keys, the head sinks once and stops short of the keys, and the clock waits at every step, so it can't be lost (`deadline.PRACTICE`). It is sent nowhere. Its last key starts a real round. The coach's card never lies on the thing it asks for. Raise the version in `deadline-lesson.ts`, and the row in `scripts/how-tos.mjs`, when it teaches something new.
 
-A round can't be left by accident (`FRONTEND.md` §9h). Quit asks first, says the round is not scored, and the round stands still while it asks. In the practice round Skip is the way out, and so is the browser's Back.
+A round is in play until its result ([FRONTEND.md](FRONTEND.md) §9h): the way out is "Quit" beside the clock, which asks first and says "This round is not scored.", and the round stands still while it asks. In the practice round Skip is the way out, and so is the browser's Back.
 
 The last twenty seconds turn the clock's plate gold. Nothing flashes, nothing turns red and the screen never counts down at anybody. Falling asleep darkens the edges of the room.
 

@@ -385,6 +385,12 @@ export function gameOrder(room: Pick<View, 'last' | 'games'>): View['games'] {
 }
 
 /**
+ * Whether a game in the room is a round in play (in-play.tsx). A night game is not: it runs for hours under
+ * everything else with phones in pockets, and walking away from its page leaves nobody (docs/PARTY.md §4).
+ */
+export const heldIn = (gameId: string): boolean => party.GAMES[gameId]?.night !== true;
+
+/**
  * The frame every game is played in: the whole phone, safe areas kept clear. The one thing the room lays
  * over a game is the key in the corner, and everything that is not the game is behind it.
  */
@@ -395,8 +401,8 @@ function Play({ room, children, onStop, onLeave }: { readonly room: View; readon
     if (menu.current && !menu.current.open) menu.current.showModal();
   };
   // A game cannot be left by accident (in-play.tsx): the room's own menu is the way out, and the browser's
-  // back opens it.
-  useInPlay(true, openMenu);
+  // back opens it. A night game holds nobody, since nothing is lost by looking at something else.
+  useInPlay(heldIn(room.game?.id ?? ''), openMenu);
   useEffect(() => {
     bleed(true);
     return () => bleed(false);
