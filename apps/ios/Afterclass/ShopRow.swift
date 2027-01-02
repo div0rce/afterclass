@@ -23,8 +23,9 @@ struct ShopRow: View {
             }
             .scrollIndicators(.hidden)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            // The counter they are at is in sight, however narrow the phone.
-            .onAppear { row.scrollTo(here, anchor: .center) }
+            // The counter they are at is in sight, however narrow the phone, also once a counter that came later
+            // (Resale, when the account is known) has pushed it along.
+            .onChange(of: open.map(\.id), initial: true) { Task { row.scrollTo(here, anchor: .center) } }
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .contain)

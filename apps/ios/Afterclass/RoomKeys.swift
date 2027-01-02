@@ -653,22 +653,23 @@ extension RoomKeys {
 
         var body: some View {
             let cut = RoundedRectangle(cornerRadius: 20)
-            VStack(spacing: 12) {
-                HStack {
-                    Text("What's here").font(Look.text(.body, .heavy)).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                    Button { Native.feel("tap"); close() } label: { Pixels("cross", size: 18).frame(width: 44, height: 44) }
-                        .buttonStyle(Press(cut: Circle(), face: Look.deck2, shade: .black))
-                        .accessibilityLabel("Close")
+            AtMost(height: 620) {
+                VStack(spacing: 12) {
+                    HStack {
+                        Text("What's here").font(Look.text(.body, .heavy)).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 0)
+                        Button { Native.feel("tap"); close() } label: { Pixels("cross", size: 18).frame(width: 44, height: 44) }
+                            .buttonStyle(Press(cut: Circle(), face: Look.deck2, shade: .black))
+                            .accessibilityLabel("Close")
+                    }
+                    ViewThatFits(in: .vertical) {
+                        grid
+                        ScrollView { grid }
+                    }
                 }
-                ViewThatFits(in: .vertical) {
-                    grid
-                    ScrollView { grid }
-                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxHeight: 620)
             .background(Look.ink, in: cut)
             .background(cut.fill(RoomLook.shade).offset(x: 4, y: 4))
             .accessibilityElement(children: .contain)
@@ -681,6 +682,50 @@ extension RoomKeys {
                 ForEach(doors) { door in DoorKey(door: door, waits: waiting.behind(door), open: open) }
             }
             .padding(.bottom, 4)
+        }
+    }
+
+    // MARK: Two layouts
+
+    /// Keys 72 wide, as many to a row as the strip has room for. It always takes the whole width it is offered: a
+    /// lazy grid settled for the width of two keys here, and hid the rest under the edge.
+    private struct Rows: Layout {
+        private static let wide: CGFloat = 72, gap: CGFloat = 4
+
+        private func rows(_ width: CGFloat?, _ keys: Subviews) -> (across: Int, tall: [CGFloat]) {
+            let across = max(1, width.map { $0.isFinite ? Int($0 / Self.wide) : keys.count } ?? keys.count)
+            let tall = stride(from: 0, to: keys.count, by: across).map { first in
+                keys[first..<min(first + across, keys.count)].map { $0.sizeThatFits(ProposedViewSize(width: Self.wide, height: nil)).height }.max() ?? 0
+            }
+            return (across, tall)
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let (across, tall) = rows(proposal.width, subviews)
+            return CGSize(width: proposal.width ?? CGFloat(across) * Self.wide, height: tall.reduce(0, +) + Self.gap * CGFloat(max(0, tall.count - 1)))
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let (across, tall) = rows(bounds.width, subviews)
+            for (i, key) in subviews.enumerated() {
+                let (row, column) = (i / across, i % across)
+                let y = bounds.minY + tall[..<row].reduce(0, +) + Self.gap * CGFloat(row)
+                key.place(at: CGPoint(x: bounds.minX + CGFloat(column) * Self.wide, y: y), proposal: ProposedViewSize(width: Self.wide, height: nil))
+            }
+        }
+    }
+
+    /// As tall as what is in it, up to a height. A frame with a `maxHeight` is always that tall where there is room,
+    /// and leaves a gap over and under what it holds.
+    private struct AtMost: Layout {
+        let height: CGFloat
+
+        private func offer(_ asked: ProposedViewSize) -> ProposedViewSize { ProposedViewSize(width: asked.width, height: min(asked.height ?? height, height)) }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews.first?.sizeThatFits(offer(proposal)) ?? .zero }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
         }
     }
 
@@ -721,12 +766,13 @@ extension RoomKeys {
         }
 
         private func wrapped(_ content: Content) -> some View {
-            let rows = LazyVGrid(columns: [GridItem(.adaptive(minimum: 72, maximum: 80), spacing: 0, alignment: .top)], alignment: .leading, spacing: 4) { content }.padding(.leading, 8)
-            return ViewThatFits(in: .vertical) {
-                rows
-                ScrollView { rows }
+            let rows = Rows { content }.padding(.leading, 8)
+            return AtMost(height: 196) {
+                ViewThatFits(in: .vertical) {
+                    rows
+                    ScrollView { rows }
+                }
             }
-            .frame(maxHeight: 196)
         }
 
         private func slid(_ content: Content) -> some View {

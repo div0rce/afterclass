@@ -127,6 +127,8 @@ describe('the Shop in the iPhone app (docs/IOS.md §1a)', () => {
     expect(row).toContain('"The shop\'s counters"');
     expect(read('./shop-row.tsx')).toContain("The shop's counters");
     expect(row).toContain('router.along(to: counter.path)');
+    // Jan 2, 2027: it went to its counter once, before Resale was there, and the locker's own key ended up past the edge.
+    expect(row).toContain('.onChange(of: open.map(\\.id), initial: true) { Task { row.scrollTo(here, anchor: .center) } }');
     expect(read('../../../ios/Afterclass/Session.swift')).toContain('var market: Bool?');
   });
 
