@@ -4,12 +4,14 @@
 // it and the basement. The page sends one tap at a time and draws what comes back. Where the house is
 // watching is not in anything it is sent, so there is nothing here to find out.
 import './house.css';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import Link from 'next/link';
 import { house as rules } from '@quad/core';
 import { api, useApi } from './api';
 import { Doorman, Eyes, Guest, HouseFront, ItemArt, WayArt } from './house-art';
 import { DOOR_POLL_MS, LIVE_MS, SHOW_MS, doorLine, keptLine, sceneOf, settledLine, triesLine, visitorLine } from './house-play';
+import { QuitKey, useInPlay } from './in-play';
+import { Sprite } from './pixels';
 import { usePlayer } from './player';
 import { Gate, Notice, SignInLink, roomStyle } from './ui';
 
@@ -44,14 +46,17 @@ interface StageProps {
   /** A way the door thinks it heard. */
   readonly heard?: number | null;
   readonly onWay: ((i: number) => void) | null;
+  /** The way out of a visit that is on (QuitKey), at the head of the stage. */
+  readonly quit?: ReactNode;
   readonly children: ReactElement;
 }
 
-export function Stage({ name, spot, score, eyes, who, open, items, settled, post = null, heard = null, onWay, children }: StageProps): ReactElement {
+export function Stage({ name, spot, score, eyes, who, open, items, settled, post = null, heard = null, onWay, quit = null, children }: StageProps): ReactElement {
   const at = rules.SPOTS[spot] as rules.Spot;
   return (
     <section className="hs-stage" data-spot={at.id} aria-label={`${name}, ${at.at}`}>
       <header className="hs-top">
+        {quit}
         <ol className="hs-steps" aria-label={`Spot ${spot + 1} of ${rules.SPOTS.length}`}>
           {rules.SPOTS.map((s, i) => (
             <li key={s.id} data-at={i < spot ? 'past' : i === spot ? 'here' : 'ahead'} />
@@ -167,12 +172,19 @@ function Visit({ run, setRun, again, leave }: { readonly run: rules.ListRun; rea
   };
 
   const mine = settled === null && run.phase === 'pick' && !busy && !over;
+  // A try on its clock is not left by accident: ten seconds a spot, and a spot stood at too long ends it (docs/FRONTEND.md §9h).
+  useInPlay(!over);
   // What was in hand at the spot being shown is not sent again; the hands are drawn for the spot being played.
   return (
     <Stage
       name={run.house.name} spot={spot} score={over || settled === null ? run.score : Math.min(run.score, shown * rules.SPOT_POINTS)}
       eyes={settled ? settled.guard : over ? null : run.hint} who={WHO[run.guard ?? 'nobody']}
       open={settled ? [0, 1, 2] : run.open} items={settled ? [] : run.items} settled={settled} onWay={mine ? (i) => void take(i) : null}
+      quit={over ? null : (
+        <QuitKey className="hs-quit" cost="This try ends here." disabled={run.result !== null} onQuit={leave}>
+          <Sprite name="cross" size={18} />
+        </QuitKey>
+      )}
     >
       {over ? (
         <div className="hs-end" role="status">
@@ -217,11 +229,18 @@ function Guarding({ run, setRun, leave }: { readonly run: DoorRun; readonly setR
   };
   const phase = run.phase;
   const mine = settled === null && !over && !busy && (phase === 'post' || phase === 'move');
+  // On the door with somebody at it: a spot let go by hands the door to the Computer (docs/HOUSE.md §4).
+  useInPlay(!over);
   return (
     <Stage
       name="Your door" spot={spot} score={run.score} eyes={settled ? settled.guard : run.post} who="You’re on the door"
       open={phase === 'post' || phase === 'move' ? [0, 1, 2] : run.open} items={[]} settled={settled} post={settled ? null : run.post} heard={settled ? null : run.hint}
       onWay={mine ? (i) => void send(phase === 'post' ? 'post' : 'move', i) : null}
+      quit={over ? null : (
+        <QuitKey className="hs-quit" cost="The Computer takes your door." disabled={run.result !== null} onQuit={leave}>
+          <Sprite name="cross" size={18} />
+        </QuitKey>
+      )}
     >
       {over ? (
         <div className="hs-end" role="status">

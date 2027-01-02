@@ -18,6 +18,7 @@ import { setPref, usePref } from './feed-juice';
 import { DueEnding, DueScreen } from './due';
 import { FirealarmEnding, FirealarmScreen } from './firealarm';
 import { KitchenEnding, KitchenScreen } from './kitchen';
+import { QuitKey, useInPlay } from './in-play';
 import { bleed } from './native';
 import { NoiseEnding, NoiseScreen } from './noise';
 import { OntrialEnding, OntrialScreen } from './ontrial';
@@ -390,6 +391,12 @@ export function gameOrder(room: Pick<View, 'last' | 'games'>): View['games'] {
 function Play({ room, children, onStop, onLeave }: { readonly room: View; readonly children: ReactElement; readonly onStop: () => void; readonly onLeave: () => void }): ReactElement {
   const menu = useRef<HTMLDialogElement>(null);
   const sound = usePref('sound');
+  const openMenu = (): void => {
+    if (menu.current && !menu.current.open) menu.current.showModal();
+  };
+  // A game cannot be left by accident (in-play.tsx): the room's own menu is the way out, and the browser's
+  // back opens it.
+  useInPlay(true, openMenu);
   useEffect(() => {
     bleed(true);
     return () => bleed(false);
@@ -420,7 +427,7 @@ function Play({ room, children, onStop, onLeave }: { readonly room: View; readon
     <section className="pty-play">
       <div className="pty-play-in">
         {children}
-        <button type="button" className="pty-menu" aria-label="Menu" onClick={() => menu.current?.showModal()}>
+        <button type="button" className="pty-menu" aria-label="Menu" data-quit="" onClick={openMenu}>
           <span />
           <span />
           <span />
@@ -435,14 +442,9 @@ function Play({ room, children, onStop, onLeave }: { readonly room: View; readon
           <button type="button" className="pty-key pty-key--quiet" aria-pressed={sound} onClick={() => setPref('sound', !sound)}>
             {sound ? 'Sound is on' : 'Sound is off'}
           </button>
-          {room.you.host ? (
-            <button type="button" className="pty-key pty-key--quiet" onClick={onStop}>
-              End game
-            </button>
-          ) : null}
-          <button type="button" className="pty-key pty-key--quiet" onClick={onLeave}>
-            Leave
-          </button>
+          {/* Both ask first, with what it costs: one stray press here would end the game for the whole room. */}
+          {room.you.host ? <QuitKey aside className="pty-key pty-key--quiet" label="End game" cost="The game ends for everyone here." onQuit={onStop} /> : null}
+          <QuitKey aside className="pty-key pty-key--quiet" label="Leave" cost="You are out of this game." onQuit={onLeave} />
         </div>
       </dialog>
     </section>

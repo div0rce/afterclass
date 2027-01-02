@@ -16,6 +16,7 @@ import { useApi } from './api';
 import { Duel, duelUrl } from './duel-client';
 import { feel, play } from './feed-juice';
 import { How } from './howto';
+import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
 import type { LawnScene, SceneEvent } from './squirrels-scene';
@@ -142,7 +143,6 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
   const [shown, setShown] = useState<sq.Send>('sprinter');
   const [portraits, setPortraits] = useState<Readonly<Record<sq.Kind, string>> | null>(null);
   const [drawn, setDrawn] = useState(true);
-  const [quitting, setQuitting] = useState(false);
   const [d, setD] = useState<Shown | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -174,6 +174,11 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
 
   const phase = d?.phase ?? (mode === 'shut' ? 'closed' : mode === 'practice' ? 'idle' : 'connecting');
   const live = phase === 'queued' || phase === 'playing' || phase === 'over';
+  // A match being looked for or played is not left by accident (docs/FRONTEND.md §9h). While one is looked
+  // for the way out is Cancel, and the browser's back presses it.
+  useInPlay(phase === 'queued' || phase === 'playing', () => {
+    if (matchRef.current?.phase === 'queued') matchRef.current.leave();
+  });
 
   /** A word that rises off the lawn and is gone. */
   function float(x: number, y: number, text: string, tone: string): void {
@@ -245,7 +250,6 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
           if (next.match?.practice && next.result?.outcome.winner !== null) skill.current = Math.max(duel.MIN_SKILL, Math.min(duel.MAX_SKILL, skill.current + (won ? 0.1 : -0.07)));
           reload.current();
         }
-        if (next.phase !== 'playing') setQuitting(false);
         const { phase, match, result, away, missed, full } = next;
         setD({ phase, match, result, away, missed, full, final: (phase === 'over' && match && next.frame()?.sides[match.seat]) || null });
       },
@@ -563,17 +567,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
                   />
                 </div>
                 {phase === 'playing' ? (
-                  <button
-                    type="button"
-                    className="sq-quit"
-                    onClick={() => {
-                      if (quitting) matchRef.current?.act({ t: 'forfeit' });
-                      else setQuitting(true);
-                    }}
-                    onBlur={() => setQuitting(false)}
-                  >
-                    {quitting ? 'Sure?' : 'Give up'}
-                  </button>
+                  <QuitKey className="sq-quit" label="Give up" cost={m?.practice ? 'Practice. It counts nowhere.' : 'This match counts as a loss.'} onQuit={() => matchRef.current?.act({ t: 'forfeit' })} />
                 ) : null}
               </div>
               <div className="sq-hand">

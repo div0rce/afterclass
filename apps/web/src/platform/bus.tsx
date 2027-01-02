@@ -14,6 +14,7 @@ import { useApi } from './api';
 import type { SceneEvent, StopScene } from './bus-scene';
 import { feel, play } from './feed-juice';
 import { How } from './howto';
+import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
 import { Solo, type RunPhase } from './run-client';
@@ -105,7 +106,6 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
 
   const [d, setD] = useState<Shown | null>(null);
   const [drawn, setDrawn] = useState(true);
-  const [quitting, setQuitting] = useState(false);
   const [news, setNews] = useState('');
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -121,6 +121,8 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   const pull = useRef<{ id: number; x: number; y: number; spent: boolean } | null>(null);
   const wanted = useRef<{ nums: readonly number[]; until: number } | null>(null);
   const shoved = useRef(false);
+  /** The quit question is up: the run stands still under it, whatever the tab does. */
+  const asking = useRef(false);
 
   useEffect(() => {
     counts.current = mode === 'scored';
@@ -129,6 +131,8 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
 
   const phase: RunPhase = d?.phase ?? 'idle';
   const live = phase === 'playing' || phase === 'sending' || phase === 'over';
+  // A run on the clock is not left by accident (docs/FRONTEND.md §9h).
+  useInPlay(phase === 'playing');
 
   /** A word that rises off the stop and is gone. */
   function float(x: number, y: number, text: string, tone: string): void {
@@ -208,14 +212,13 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
       counts: () => counts.current,
       onChange: () => {
         const s = solo.state;
-        if (solo.phase !== 'playing') setQuitting(false);
         if (solo.phase === 'over') reload.current();
         setD({ phase: solo.phase, practice: solo.practice, done: solo.done, problem: solo.problem, unsent: solo.unsent, score: solo.score, caught: s?.caught ?? 0, floored: s?.floored ?? 0, chain: s?.chain ?? 0, lost: s && s.caught < bus.BUSES ? Math.max(0, s.points) : 0 });
       },
     });
     soloRef.current = solo;
     const away = (): void => {
-      solo.hold(document.hidden);
+      solo.hold(document.hidden || asking.current);
       pull.current = null;
       aim.current = null;
     };
@@ -472,17 +475,15 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
                   />
                   Tap to squeeze in
                 </p>
-                <button
-                  type="button"
+                <QuitKey
                   className="lb-quit"
-                  onClick={() => {
-                    if (quitting) soloRef.current?.leave();
-                    else setQuitting(true);
+                  cost={d?.practice ? 'Practice. It counts nowhere.' : 'This run is not scored.'}
+                  onQuit={() => soloRef.current?.leave()}
+                  onAsk={(open) => {
+                    asking.current = open;
+                    soloRef.current?.hold(open || document.hidden);
                   }}
-                  onBlur={() => setQuitting(false)}
-                >
-                  {quitting ? 'Sure?' : 'Quit'}
-                </button>
+                />
               </>
             ) : null}
           </>
