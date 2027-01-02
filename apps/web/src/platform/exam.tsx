@@ -19,6 +19,7 @@ import type { HallScene } from './exam-scene';
 import { feel, play } from './feed-juice';
 import { Practice } from './first-play';
 import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
+import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
 import { Solo } from './run-client';
@@ -202,7 +203,6 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
 
   const [v, setV] = useState<View | null>(null);
   const [drawn, setDrawn] = useState(true);
-  const [quitting, setQuitting] = useState(false);
   /** The practice round that teaches the game, while it is on. Its coach says when to draw again. */
   const [lesson, setLesson] = useState<Practice<exam.State> | null>(null);
   const [, redraw] = useState(0);
@@ -213,6 +213,8 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   const [trouble, setTrouble] = useState('');
   /** Ways to cheat that have worked at least once on this page. */
   const [knows, setKnows] = useState<readonly exam.Cheat[]>([]);
+  /** The quit question is up: the exam stands still under it, whatever the tab does. */
+  const asking = useRef(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -251,6 +253,8 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
 
   const live = lesson !== null || (v !== null && v.run !== 'idle');
   const gear = bought ?? home.data?.gear ?? null;
+  // An exam on the clock is not left by accident (docs/FRONTEND.md §9h). Back out of a first play skips it.
+  useInPlay(lesson !== null || v?.run === 'playing', lesson ? () => taughtIt(null) : undefined);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -292,7 +296,6 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
     else act(DO.up);
   }, [act]);
   function go(kind: runs.RunKind): void {
-    setQuitting(false);
     setTrouble('');
     grip.current = null;
     void soloRef.current?.play(kind, kind === 'kit' ? (gear?.kit ?? {}) : {});
@@ -495,7 +498,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
       if (document.hidden) soloRef.current?.hold(true);
     };
     const back = (): void => {
-      if (!document.hidden) soloRef.current?.hold(false);
+      if (!document.hidden) soloRef.current?.hold(asking.current);
       else away();
     };
     window.addEventListener('blur', away);
@@ -511,7 +514,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
     const stage = stageRef.current;
     if (!stage) return undefined;
     const hold = (e: TouchEvent): void => {
-      if ((lessonRef.current || soloRef.current?.phase === 'playing') && !(e.target as Element).closest('[data-tap], .fp')) e.preventDefault();
+      if ((lessonRef.current || soloRef.current?.phase === 'playing') && !(e.target as Element).closest('[data-tap], [data-quit], .fp')) e.preventDefault();
     };
     stage.addEventListener('touchstart', hold, { passive: false });
     return () => stage.removeEventListener('touchstart', hold);
@@ -561,6 +564,7 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
   const over = v?.run === 'sending' || v?.run === 'over' || (v?.run === 'dealing' && v.phase === 'over');
   const passed = v?.grades.length === exam.EXAMS;
   const best = v?.done && v.kind === 'plain' && (v.done.before === null || v.done.score > v.done.before) && v.done.score > 0;
+  const earns = v?.kind === 'kit';
   const act_ = v?.act ?? 'none';
   const says = v && v.exam === 1 ? ROOM[v.year] : v && v.year === 0 ? BRINGS[paper.id] : 'Same room. Longer paper.';
   const said = !live || !v ? '' : over ? `${passed ? 'Passed them all' : v.caught} GPA ${exam.gpaText(v.score)}.` : v.phase === 'graded' ? `${NAME[paper.id]}: ${grade?.letter}.` : v.phase === 'caught' ? v.caught : v.phase === 'face' ? 'The professor is in your face. Keep a straight one.' : `${NAME[paper.id]}. ${v.phase === 'ready' ? says : ''}`;
@@ -636,20 +640,21 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                   </span>
                 </span>
                 <b className="ex-clock" role="timer" ref={clockRef} data-rush={v.rush ? '' : undefined} />
-                {lesson ? null : <button
-                  type="button"
-                  className="ex-quit"
-                  data-tap=""
-                  onClick={() => {
-                    if (!quitting) return setQuitting(true);
-                    up(false);
-                    setQuitting(false);
-                    soloRef.current?.leave();
-                  }}
-                  onBlur={() => setQuitting(false)}
-                >
-                  {quitting ? 'Sure?' : 'Quit'}
-                </button>}
+                {lesson ? null : (
+                  <QuitKey
+                    className="ex-quit"
+                    // Once the run is over its sheet has the ways on: this key is for an exam on the clock.
+                    disabled={v.run !== 'playing'}
+                    cost={v.practice ? 'Practice. It counts nowhere.' : earns ? 'You lose the credits from this run.' : 'This exam is not scored.'}
+                    onQuit={() => soloRef.current?.leave()}
+                    onAsk={(open) => {
+                      // Eyes up while the question is, and the hall stands still.
+                      if (open) up(false);
+                      asking.current = open;
+                      soloRef.current?.hold(open || document.hidden);
+                    }}
+                  />
+                )}
                 <span className="ex-meter">
                   <svg viewBox="0 0 28 20" aria-hidden="true">
                     <path d="M2 10C7 2 21 2 26 10C21 18 7 18 2 10Z" fill="#fff" stroke={Ink} strokeWidth="2.6" strokeLinejoin="round" />

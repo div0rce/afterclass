@@ -17,6 +17,7 @@ import { GEAR, LineStrip, Shelf } from './bus-gear';
 import type { SceneEvent, StopScene } from './bus-scene';
 import { feel, play } from './feed-juice';
 import { How } from './howto';
+import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
 import { Solo, type RunPhase } from './run-client';
@@ -148,7 +149,6 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   const [oops, setOops] = useState('');
   /** Here from somebody's score in the feed: that was a plain run, so that is the one offered first. */
   const beat = useSyncExternalStore(still, wantsToday, () => false);
-  const [quitting, setQuitting] = useState(false);
   const [news, setNews] = useState('');
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -164,6 +164,8 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
   const pull = useRef<{ id: number; x: number; y: number; spent: boolean } | null>(null);
   const wanted = useRef<{ nums: readonly number[]; until: number } | null>(null);
   const shoved = useRef(false);
+  /** The quit question is up: the run stands still under it, whatever the tab does. */
+  const asking = useRef(false);
 
   const gear: runs.Gear = mine ?? home.data?.gear ?? NEW;
   useEffect(() => {
@@ -173,6 +175,8 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
 
   const phase: RunPhase = d?.phase ?? 'idle';
   const live = phase === 'playing' || phase === 'sending' || phase === 'over';
+  // A run on the clock is not left by accident (docs/FRONTEND.md §9h).
+  useInPlay(phase === 'playing');
 
   /** A word that rises off the stop and is gone. */
   function float(x: number, y: number, text: string, tone: string): void {
@@ -274,7 +278,6 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
       counts: () => counts.current,
       onChange: () => {
         const s = solo.state;
-        if (solo.phase !== 'playing') setQuitting(false);
         if (solo.phase === 'over') {
           if (solo.done?.gear) setMine(solo.done.gear);
           // A visitor's coins are as real as their run: they last as long as the page does.
@@ -286,7 +289,7 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
     });
     soloRef.current = solo;
     const away = (): void => {
-      solo.hold(document.hidden);
+      solo.hold(document.hidden || asking.current);
       pull.current = null;
       aim.current = null;
     };
@@ -623,17 +626,15 @@ export function BusRoom({ open }: { readonly open: boolean }): ReactElement {
                     />
                   </span>
                 </p>
-                <button
-                  type="button"
+                <QuitKey
                   className="lb-quit"
-                  onClick={() => {
-                    if (quitting) soloRef.current?.leave();
-                    else setQuitting(true);
+                  cost={d?.practice ? 'Practice. It counts nowhere.' : 'This run is not scored.'}
+                  onQuit={() => soloRef.current?.leave()}
+                  onAsk={(open) => {
+                    asking.current = open;
+                    soloRef.current?.hold(open || document.hidden);
                   }}
-                  onBlur={() => setQuitting(false)}
-                >
-                  {quitting ? 'Sure?' : 'Quit'}
-                </button>
+                />
               </>
             ) : null}
           </>

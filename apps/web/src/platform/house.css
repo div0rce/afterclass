@@ -199,6 +199,26 @@ button.hs-try:hover:enabled .hs-front {
   padding: 16px 20px 8px;
 }
 
+/* The way out of a visit that is on. A thumb's width to press, and no taller in the row than the score beside it. */
+.hs-quit {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px -8px -12px -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.hs-quit:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .hs-steps {
   display: flex;
   flex: 1;

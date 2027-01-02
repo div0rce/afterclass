@@ -367,7 +367,7 @@ First run explains Afterclass and teaches no game (§9b). A game is explained **
 | `bracket` | it is announced or being voted on | Field (how many are in it), Vote (one in each matchup, and it stands), Round (a new one each day) | `GET /api/v1/bracket` ([BRACKET.md](BRACKET.md)) |
 | `valentine` | the season is open and the player can play | A day (a small game a day), Join (when matches come out), Yours (who sees the contact, and leaving) | `GET /api/v1/valentine` ([VALENTINE.md](VALENTINE.md)) |
 
-Quad's own is its practice round, played on a small board of its own ([GAMEPLAY.md](GAMEPLAY.md) §11). Eyes Down has none either: a freshman's papers bring one way to cheat at a time, and each says one line while it is held ([EYES_DOWN.md](EYES_DOWN.md) §7). Any other new game adds its row here, its topic, its key on its page (`<How id="…" corner />`) and its line in `scripts/how-tos.mjs`; `howto.test.tsx` fails when any of them is missing, and the platform suite opens each one as somebody new.
+Quad's own is its practice round, played on a small board of its own ([GAMEPLAY.md](GAMEPLAY.md) §11). Eyes Down has none either: it teaches itself in a practice round (§9b-4, [EYES_DOWN.md](EYES_DOWN.md) §7), and has a line in `scripts/how-tos.mjs` marked `played`. Any other new game adds its row here, its topic, its key on its page (`<How id="…" corner />`) and its line in `scripts/how-tos.mjs`; `howto.test.tsx` fails when any of them is missing, and the platform suite opens each one as somebody new.
 
 A game the iPhone app draws itself introduces itself there with the same cards, pictures, movement and words ([IOS.md](IOS.md) §1m). `native-how.test.ts` writes the words from the topic and fails when they change here and not there.
 
@@ -480,6 +480,42 @@ Two ends of one opt-in (`PAIRING.md`). On `/guilds`, a player with no guild sees
 **The ask** (`PushAsk`, on a finished daily game that has not settled yet, signed in, under Share). A drawn bell, "Tell me when my score settles." and "One a day at most." as one key. Its states: hidden (push not configured, not supported, already on in this browser, or the game has settled); the key; working; on ("On. One a day at most. Off in Settings."); blocked in the browser's settings (one line saying where to allow it); and on an iPhone in Safari, the install step instead (a drawn Share glyph, "Tap Share, then Add to Home Screen."), because iOS gives push only to the installed app. Inside the iPhone app ([IOS.md](IOS.md)) the install step is never shown: its web view has no Share control, and push there waits for the native channel. The browser's permission prompt opens only from the tap.
 
 **The switch** (`AppSettings`, "App" in Settings, counted as the `panel.app` card). One switch (`role="switch"`) for the settled-score push: off deletes the subscription on every device in one tap. On needs a first finished game and a browser that allows it; until then the switch is disabled and one line says which ("Finish a daily game first."). Where the browser offers to install the site (Chrome, Edge) the panel has an "Add to Home Screen" key that opens the browser's own prompt, and on an iPhone in Safari it shows the Share step. When push is on for the account but not in this browser (`subscribedHere` asks the browser, since the server's `on` is the account's, then asks the server whether that subscription is still the account's and drops it here when it is not), the ask is still offered on a finished game and the panel has a "Turn on for this device too" key, which adds this browser and leaves the others. The switch stays for an account with push on even when the server has no keys, so off is always reachable. Signing out (`signOut` in `auth-client.ts`, and the You page) calls `leaveHere` first, which takes this browser's subscription off the account and out of the browser. With nothing to offer the panel is absent. Rules and storage: `NOTIFICATIONS.md` §14. Classes are prefixed `pw-`. Checked at 375 px in the browser suite, with the browser's permission and push manager stood in (a headless browser has neither).
+
+### 9h. A round in play (`src/platform/in-play.tsx`, `in-play-guard.ts`)
+
+A round in play is never left by accident, and can be left on purpose at every moment (the `no-way-out` ban, [HOOKS.md](HOOKS.md); ADR-0064). The shell has no code per game: a game's page says when a round is on, and shows one way out.
+
+**What a page says.** `useInPlay(on)`. It is true from the moment leaving would cost the player something (a match being looked for or found, a run dealt, a clock running, choices that would be thrown away) until the result is on the screen, and a practice round counts. It is false on a lobby and on a result. It lets go by itself when the page, or the part of it that said so, is gone: a result, an error and a page that is left all clear it, so nobody is held on a dead screen. A request that is still on its way is never a reason to hold a page.
+
+**The way out** (`QuitKey`). A page in play shows exactly one: a key in the game's own look (`button[data-quit]`, a word or a pixel mark named by that word), and behind it one question in the shell's own dialog (`dialog.ac-dialog[data-quit-ask]`, hung on `.ac-root` so no game's type or ink reaches it). The question is the key's word ("Quit?"), what leaving costs in one true sentence of at most eight words, "Keep playing" first and under the focus, and the yes. While it is up the game's own key handlers hear nothing typed into it. A solo run stands still under it (`onAsk`); a live match does not wait for anybody. A game whose way out is a menu of its own marks the key that opens it `data-quit`, and that menu's keys ask the same way (`aside`). Leaving a round that goes on without the player is `quitTo`: the page is let go first, then the player is taken away.
+
+| Game | In play | The way out | It says |
+| --- | --- | --- | --- |
+| Squirrels | a match being looked for, and the match | looking: Cancel, which Back presses; the match: "Give up" | "This match counts as a loss." In practice: "Practice. It counts nowhere." |
+| Last Bus | a run on its clock | "Quit" | "This run is not scored." In practice: "Practice. It counts nowhere." |
+| Eyes Down | an exam on its clock, and the practice round that teaches it | "Quit"; in the practice round its Skip, which Back presses | "You lose the credits from this run.", or for today's exam "This exam is not scored." In practice: "Practice. It counts nowhere." |
+| Drunk Deadline | a round on its clock | "Quit", on the clock's plate | "This round is not scored." |
+| Common Ground | the evening that counts | the chevron at the top left, named "Stop" | "Tonight's walk starts over." |
+| RPS | a match that is not done | "Give up" | "This match goes to the other player." |
+| Not on the List | a try, and a turn at the door | a cross in the header | "This try ends here." At the door: "The Computer takes your door." |
+| Daily | the first prompt to the result | a cross: top left of the stage on its page, the cross that closes it over the feed | "The prompt on the clock gets no answer." Between prompts: "The rest wait for you until midnight." |
+| The party room's games | the whole game; a night game, played for hours with phones in pockets, is not held (`heldIn` in `party.tsx`) | the room's Menu, which Back opens; its Leave and End game ask first | "You are out of this game." For the host's End game: "The game ends for everyone here." |
+| The date on the bus | the first choice to the ending | a cross at the top right, named "Leave" | "This ride starts over." |
+
+Quad, the bracket and the hunt have no round: nothing is lost by walking away from them.
+
+**What the site does while one is on** (`PlayGuard` in `in-play-guard.ts`, one for the page):
+
+- **The bars step aside.** `<html data-in-play>` hides the top bar, the tab bar with its way back, and the footer (`rooms.css`). They keep their room, so nothing on the page moves when a round starts or ends.
+- **Back stays.** The guard keeps one entry of its own on top of the page in the tab's history (its state carries `acInPlay` beside the router's own). A press of Back lands on the same page underneath, so nothing moves; the entry is stood up again and the game's question is asked. Where no quit key is up, Back does what the page gave it instead (`useInPlay(on, back)`: a queue's Cancel, the room's menu). When the round ends the entry is taken back, so Back afterwards goes where it went before. A page reloaded in the middle of a round steps off the entry it finds.
+- **A link that would leave is not followed.** One that opens somewhere else is: a new tab, a download, a click with a modifier key.
+- **Closing or reloading the tab** gets the browser's own question. It is the one place the page cannot say what leaving costs.
+- **The iPhone app is told** (`inPlay` in `native.ts`, said again every `PLAY_BEAT_MS`), and takes its own bar, back key and swipes off the glass ([IOS.md](IOS.md) §1a). Only the guard sends it.
+- **Something laid over a page** that has a history entry of its own (today's game over the feed, `daily-here.tsx`) keeps Back for itself and asks through the guard (`under`, `ask`), so there is still one entry and one question.
+
+**What is not locked.** First run keeps Back inside itself already (§9b), and the character maker keeps its draft, so neither has anything to lose. The ten second rule of a live match is unchanged ([DUELS.md](DUELS.md) §5): when the page does go away, for a call or the home bar, a player back in time is in the match, and a player back late gets an honest result.
+
+**Tests.** `in-play-guard.test.ts` tries each rule of the guard against a stand-in for a tab's history: the mark, the beat to the app, Back, links, the tab's own question, a reload, an overlay, and leaving on purpose. `in-play.test.tsx` holds the key as it is drawn and the list of pages that have a round: each shows a way out, every cost line is a sentence of at most eight words, and no page reaches past the guard to mark the document or the app itself. `native.test.ts` and `native-shell.test.ts` hold the two sides of the bridge to each other, and `apps/ios/Checks/InPlayChecks.swift` the app's own timing.
 
 ## 10. Accessibility (Canvas-Heavy App)
 

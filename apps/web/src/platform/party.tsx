@@ -18,6 +18,7 @@ import { setPref, usePref } from './feed-juice';
 import { DueEnding, DueScreen } from './due';
 import { FirealarmEnding, FirealarmScreen } from './firealarm';
 import { KitchenEnding, KitchenScreen } from './kitchen';
+import { QuitKey, useInPlay } from './in-play';
 import { bleed } from './native';
 import { NoiseEnding, NoiseScreen } from './noise';
 import { OntrialEnding, OntrialScreen } from './ontrial';
@@ -384,12 +385,24 @@ export function gameOrder(room: Pick<View, 'last' | 'games'>): View['games'] {
 }
 
 /**
+ * Whether a game in the room is a round in play (in-play.tsx). A night game is not: it runs for hours under
+ * everything else with phones in pockets, and walking away from its page leaves nobody (docs/PARTY.md §4).
+ */
+export const heldIn = (gameId: string): boolean => party.GAMES[gameId]?.night !== true;
+
+/**
  * The frame every game is played in: the whole phone, safe areas kept clear. The one thing the room lays
  * over a game is the key in the corner, and everything that is not the game is behind it.
  */
 function Play({ room, children, onStop, onLeave }: { readonly room: View; readonly children: ReactElement; readonly onStop: () => void; readonly onLeave: () => void }): ReactElement {
   const menu = useRef<HTMLDialogElement>(null);
   const sound = usePref('sound');
+  const openMenu = (): void => {
+    if (menu.current && !menu.current.open) menu.current.showModal();
+  };
+  // A game cannot be left by accident (in-play.tsx): the room's own menu is the way out, and the browser's
+  // back opens it. A night game holds nobody, since nothing is lost by looking at something else.
+  useInPlay(heldIn(room.game?.id ?? ''), openMenu);
   useEffect(() => {
     bleed(true);
     return () => bleed(false);
@@ -420,7 +433,7 @@ function Play({ room, children, onStop, onLeave }: { readonly room: View; readon
     <section className="pty-play">
       <div className="pty-play-in">
         {children}
-        <button type="button" className="pty-menu" aria-label="Menu" onClick={() => menu.current?.showModal()}>
+        <button type="button" className="pty-menu" aria-label="Menu" data-quit="" onClick={openMenu}>
           <span />
           <span />
           <span />
@@ -435,14 +448,9 @@ function Play({ room, children, onStop, onLeave }: { readonly room: View; readon
           <button type="button" className="pty-key pty-key--quiet" aria-pressed={sound} onClick={() => setPref('sound', !sound)}>
             {sound ? 'Sound is on' : 'Sound is off'}
           </button>
-          {room.you.host ? (
-            <button type="button" className="pty-key pty-key--quiet" onClick={onStop}>
-              End game
-            </button>
-          ) : null}
-          <button type="button" className="pty-key pty-key--quiet" onClick={onLeave}>
-            Leave
-          </button>
+          {/* Both ask first, with what it costs: one stray press here would end the game for the whole room. */}
+          {room.you.host ? <QuitKey aside className="pty-key pty-key--quiet" label="End game" cost="The game ends for everyone here." onQuit={onStop} /> : null}
+          <QuitKey aside className="pty-key pty-key--quiet" label="Leave" cost="You are out of this game." onQuit={onLeave} />
         </div>
       </dialog>
     </section>

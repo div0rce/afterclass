@@ -259,8 +259,10 @@ export async function walkDeadline(t) {
       }
     }
     check('and types the sentence', (await stepOf(page)) === 'tabs', `${await stepOf(page)}: ${await cueOf(page)}`);
-    await page.getByRole('button', { name: 'Quit' }).click();
-    await page.getByRole('button', { name: 'Sure?' }).click();
+    // The one way out of a round asks first, and says what it costs (docs/FRONTEND.md §9h).
+    await page.locator('button[data-quit]').click();
+    check('quitting asks first, and says the round is not scored', (await text(page.locator('dialog[data-quit-ask] p'))) === 'This round is not scored.');
+    await page.locator('dialog[data-quit-ask] [data-quit-yes]').click();
     await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
 
     // ---- A round nobody plays ----

@@ -446,7 +446,7 @@ export const FLOWS = [
     },
   },
   // Each how-to: the picture cards behind the "?" key of its page.
-  ...HOW_TOS.map(({ title, page: path }) => ({
+  ...HOW_TOS.filter((how) => !how.played).map(({ title, page: path }) => ({
     path,
     as: 'active',
     async walk({ page, settle, shoot }) {
@@ -784,7 +784,8 @@ export const FLOWS = [
       await play.click();
       await page.locator('.sq-clock').filter({ hasText: /^1:2/ }).waitFor({ timeout: 15000 }); // past the count-in
       await page.getByRole('button', { name: 'Give up' }).click();
-      await page.getByRole('button', { name: 'Sure?' }).click();
+      // The question's own yes (docs/FRONTEND.md §9h). On a commit from before the question, the key's second press.
+      await page.locator('[data-quit-yes]').or(page.getByRole('button', { name: 'Sure?' })).click();
       await page.locator('.sq-verdict').waitFor({ timeout: 10000 });
       // The drawing stops first: a canvas out of sight has nothing to hold it back, and without a graphics card
       // the drawings pile up for so long that Chrome refuses the pictures after this one.

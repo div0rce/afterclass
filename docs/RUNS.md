@@ -36,9 +36,9 @@ A refused run is not stored as a score, and can be sent again. A run counts once
 
 ## 3. The page
 
-`Solo` in `run-client.ts` asks for the seed, steps the game to the frame's time, writes down each touch that did something, and sends the log when the run is over. A page that was out of sight for more than a quarter of a second waits where it was. A score that did not get through is kept on the page and can be sent again.
+`Solo` in `run-client.ts` asks for the seed, steps the game to the frame's time, writes down each touch that did something, and sends the log when the run is over. A page that was out of sight for more than a quarter of a second waits where it was. A run on its clock is a round in play ([FRONTEND.md](FRONTEND.md) §9h): the page shows one Quit key that asks first and says "This run is not scored.", and the run waits while it asks (`solo.hold`). A score that did not get through is kept on the page and can be sent again.
 
-A visitor plays the same game with a seed of the page's own. That is practice: nothing is sent, and the page says it is not counted.
+A visitor plays the same game with a seed of the page's own. That is practice: nothing is sent, and the page says it is not counted. Its quit says so too: "Practice. It counts nowhere."
 
 ## 4. What a finished run does
 

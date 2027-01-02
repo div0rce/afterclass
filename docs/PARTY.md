@@ -20,7 +20,7 @@ Rooms sit behind their registry entry (`party` in `@quad/config` `GAMES`, cadenc
 2. Joining is one tap. A player in the room sees every member by **username and avatar only**: never a real name, an email, a phone number or an account id.
 3. A player who blocked a member, or is blocked by one, is told the room does not exist. This is checked under the room's lock, so two such players who come in at the same moment never both get in.
 4. The host can remove a player. A removed player cannot come back to that room and is told what a wrong code is told.
-5. Anyone can leave. When the host leaves, the player who joined next is the host. When the last player leaves, the room closes.
+5. Anyone can leave. When the host leaves, the player who joined next is the host. When the last player leaves, the room closes. During a game the room is a round in play ([FRONTEND.md](FRONTEND.md) §9h): the room's Menu is the way out, Back opens it, and its two keys ask first. Leave says "You are out of this game." and the host's End game says "The game ends for everyone here." A night game (§4) holds nobody: it runs for hours under everything else, so its page can be walked away from and come back to; its Leave and End game still ask.
 6. A member whose account is deleted leaves the room with it: the host passes on, and a game in play drops them.
 7. In the lobby a player can **wave**: a tap on their own phone that wiggles it on every screen. A wave is one fixed signal with no content. It is sent to the phones in the room and stored nowhere.
 

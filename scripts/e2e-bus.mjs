@@ -32,7 +32,8 @@ export async function walkBus({ browser, page, playerContext, WEB, sql, go, shot
     check('and stops asking once there has been one', await push(visitor, 'ArrowUp', async () => (await cue()) !== 'shove', 5000));
     await shots(visitor, 'last-bus-run');
     await visitor.getByRole('button', { name: 'Quit' }).click();
-    await visitor.getByRole('button', { name: 'Sure?' }).click();
+    check('quitting asks first, and says a practice run counts nowhere', (await text(visitor.locator('dialog[data-quit-ask] p'))) === 'Practice. It counts nowhere.');
+    await visitor.locator('dialog[data-quit-ask] [data-quit-yes]').click();
     check('quitting is the lobby again, and a visitor sent the server nothing', (await visitor.getByRole('button', { name: 'Play', exact: true }).waitFor().then(() => true, () => false)) && asked.length === 0, asked.join(' '));
     await visitorContext.close();
 
