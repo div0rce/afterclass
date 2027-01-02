@@ -16,6 +16,7 @@ export const ACHIEVEMENT_GROUPS = [
   { id: 'invites', name: 'Invites' },
   { id: 'shop', name: 'Shop and locker' },
   { id: 'events', name: 'Events' },
+  { id: 'squirrels', name: 'Squirrels' },
   { id: 'platform', name: 'Afterclass' },
 ] as const;
 
@@ -66,6 +67,11 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
 
   { id: 'event.enter', group: 'events', name: 'In the bracket', description: 'Enter an event.', stat: 'eventsEntered', need: 1, tickets: 50, points: 10 },
   { id: 'event.win', group: 'events', name: 'Champion', description: 'Win an event.', stat: 'eventWins', need: 1, tickets: 300, points: 60 },
+
+  // The ratings are the lobbies' own (packages/core/src/duel: TIERS); achievements.test.ts holds them equal.
+  { id: 'squirrels.junior', group: 'squirrels', name: 'Bronze acorn', description: 'Reach the Junior lobby in Squirrels.', stat: 'squirrelsPeak', need: 1250, tickets: 75, points: 15, itemId: 'col_acorn_bronze' },
+  { id: 'squirrels.senior', group: 'squirrels', name: 'Silver acorn', description: 'Reach the Senior lobby in Squirrels.', stat: 'squirrelsPeak', need: 1400, tickets: 150, points: 30, itemId: 'col_acorn_silver' },
+  { id: 'squirrels.super', group: 'squirrels', name: 'Gold acorn', description: 'Reach the Super Senior lobby in Squirrels.', stat: 'squirrelsPeak', need: 1600, tickets: 300, points: 60, itemId: 'col_acorn_gold' },
 
   { id: 'platform.setup', group: 'platform', name: 'All set', description: 'Finish setting up your account.', stat: 'onboarded', need: 1, tickets: 25, points: 5 },
   { id: 'platform.tutorial', group: 'platform', name: 'Quick study', description: 'Finish a tutorial.', stat: 'tutorials', need: 1, tickets: 25, points: 5 },

@@ -92,7 +92,7 @@ describe('every page with a round', () => {
   it('lets go of a held thumb or key when the question comes up, since the release lands in the question', () => {
     // A page that follows a finger it has captured, or keys held down, is told when the question opens (onAsk).
     const holds = locked.filter((page) => page.text.includes('<QuitKey') && /setPointerCapture\(|addEventListener\('keyup'/.test(page.text));
-    expect(holds.map((page) => page.name).sort()).toEqual(['bus.tsx', 'deadline-game.tsx', 'exam.tsx', 'ground.tsx']);
+    expect(holds.map((page) => page.name).sort()).toEqual(['bus.tsx', 'deadline-game.tsx', 'exam.tsx', 'ground.tsx', 'squirrels.tsx']);
     for (const page of holds) expect(page.text, page.name).toMatch(/onAsk=\{/);
   });
 

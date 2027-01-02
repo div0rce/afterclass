@@ -54,9 +54,9 @@ describe('a match as a page sees it', () => {
     const q = line.state.squirrels.find((s) => s.field === 0) as sq.Squirrel;
     const at = line.state.at;
     expect(line.local(1, { t: 'tap', seat: 0, at, id: q.id })).toBe(true);
-    expect(line.state.sides[0].acorns).toBe(1);
+    expect(line.state.sides[0].acorns).toBe(sq.FIRST_ACORNS + 1);
     line.ack(1, null, at + 80);
-    expect(line.state.sides[0].acorns).toBe(0);
+    expect(line.state.sides[0].acorns).toBe(sq.FIRST_ACORNS);
     expect(line.state.squirrels.find((s) => s.id === q.id)?.out).toBeNull();
 
     expect(line.local(2, { t: 'tap', seat: 0, at: at + 100, id: q.id })).toBe(true);
@@ -145,8 +145,8 @@ function timers(): { set: (fn: () => void, ms: number) => unknown; clear: (id: u
 }
 
 describe('a page in a live match', () => {
-  const side: duel.DuelSide = { card: null, computer: false, rating: 1000, tier: 'freshman' };
-  const match = (startsAt: number, now: number, log: sq.Cmd[] = []): duel.ServerMsg<sq.Cmd, sq.Deck> => ({ t: 'match', id: 'm1', seat: 0, seed: 5, loadouts: DECKS, sides: [side, { ...side, computer: true }], startsAt, now, log });
+  const side: duel.DuelSide = { card: null, computer: false, rating: 1000, tier: 'freshman', casual: false };
+  const match = (startsAt: number, now: number, log: sq.Cmd[] = []): duel.ServerMsg<sq.Cmd, sq.Deck> => ({ t: 'match', id: 'm1', seat: 0, seed: 5, loadouts: DECKS, sides: [side, { ...side, computer: true }], wins: duel.NO_WINS, startsAt, now, log });
 
   function page(): { d: Duel<sq.State, sq.Cmd, sq.Deck>; net: ReturnType<typeof wired>; t: ReturnType<typeof timers>; clock: { now: number }; changes: { n: number } } {
     const net = wired();
@@ -167,7 +167,7 @@ describe('a page in a live match', () => {
     net.tell({ t: 'idle' });
     expect(d.phase).toBe('idle');
     d.queue(sq.DEFAULT_DECK, false);
-    expect(net.sent.at(-1)).toEqual({ t: 'queue', loadout: sq.DEFAULT_DECK, computer: false });
+    expect(net.sent.at(-1)).toEqual({ t: 'queue', loadout: sq.DEFAULT_DECK, computer: false, casual: false });
     net.tell({ t: 'queued', since: 51_020, computerAt: 57_020 });
     expect([d.phase, d.queued]).toEqual(['queued', { since: 51_020, computerAt: 57_020 }]);
     net.tell(match(d.now() + duel.COUNT_IN_MS, d.now()));
@@ -179,16 +179,44 @@ describe('a page in a live match', () => {
     expect(d.act({ t: 'tap', id: q.id })).toBe(true);
     const at = sq.FIRST_WAVE_MS + sq.WAVE_JITTER_MS + 40;
     expect(net.sent.at(-1)).toEqual({ t: 'cmd', n: 1, at, c: { t: 'tap', id: q.id } });
-    expect((d.frame() as sq.State).sides[0].acorns).toBe(1);
+    expect((d.frame() as sq.State).sides[0].acorns).toBe(sq.FIRST_ACORNS + 1);
     // A second tap on it is refused here and never sent.
     const before = net.sent.length;
     expect(d.act({ t: 'tap', id: q.id })).toBe(false);
     expect(net.sent.length).toBe(before);
     net.tell({ t: 'ack', n: 1, c: { t: 'tap', seat: 0, at, id: q.id } });
-    net.tell({ t: 'over', outcome: { winner: 0, reason: 'forfeit', at: 9000 }, rating: { before: 1000, after: 1008 } });
+    net.tell({ t: 'over', outcome: { winner: 0, reason: 'forfeit', at: 9000 }, rating: { before: 1000, after: 1008 }, wins: [1, 0], rematchUntil: null });
     expect([d.phase, d.result?.rating?.after]).toEqual(['over', 1008]);
     d.done();
     expect([d.phase, d.match]).toEqual(['idle', null]);
+  });
+
+  it('goes again with the same player when both ask, and says when there is nobody to go again with', async () => {
+    const { d, net, clock } = page();
+    await Promise.resolve();
+    net.tell({ t: 'idle' });
+    const over: duel.ServerMsg<sq.Cmd, sq.Deck> = { t: 'over', outcome: { winner: 1, reason: 'empty', at: 9000 }, rating: null, wins: [0, 1], rematchUntil: clock.now + duel.REMATCH_MS };
+    net.tell(match(d.now(), d.now()));
+    d.again();
+    expect(net.sent.some((m) => m.t === 'rematch')).toBe(false); // nothing to go again after yet
+    net.tell(over);
+    expect(d.rematch).toBe('open');
+    net.tell({ t: 'rematch', is: 'asked' });
+    expect(d.rematch).toBe('wanted');
+    d.again();
+    d.again();
+    expect([d.rematch, net.sent.filter((m) => m.t === 'rematch').length]).toEqual(['asked', 1]);
+    net.tell(match(d.now(), d.now()));
+    expect([d.phase, d.rematch, d.result]).toEqual(['playing', 'gone', null]);
+    net.tell(over);
+    net.tell({ t: 'rematch', is: 'gone' });
+    expect(d.rematch).toBe('gone');
+    d.done();
+    expect(net.sent.at(-1)?.t).not.toBe('leave');
+    net.tell(match(d.now(), d.now()));
+    net.tell(over);
+    d.done(); // with the offer still open, the other player is told
+    expect(net.sent.at(-1)).toEqual({ t: 'leave' });
   });
 
   it('gives a match up during the count-in, filed at its first moment, so the key that gives up never does nothing', async () => {
@@ -212,7 +240,7 @@ describe('a page in a live match', () => {
     const { d, net, t, clock } = page();
     await Promise.resolve();
     net.tell({ t: 'idle' });
-    d.queue(undefined, false);
+    d.queue(undefined, false, true);
     net.tell({ t: 'queued', since: 1, computerAt: 2 });
     net.drop();
     expect(d.phase).toBe('connecting');
@@ -221,13 +249,13 @@ describe('a page in a live match', () => {
     expect(net.opened).toHaveLength(2);
     // Still wanted a match: it asks again.
     net.tell({ t: 'idle' });
-    expect(net.sent.at(-1)).toEqual({ t: 'queue', computer: false });
+    expect(net.sent.at(-1)).toEqual({ t: 'queue', computer: false, casual: true });
     net.tell(match(clock.now - 5000, clock.now));
     net.drop();
     expect([d.phase, d.away]).toEqual(['playing', true]);
     t.run();
     await Promise.resolve();
-    net.tell(match(clock.now - 5000, clock.now, [{ t: 'send', seat: 1, at: 100, send: 'sprinter' }]));
+    net.tell(match(clock.now - 5000, clock.now, [{ t: 'play', seat: 1, at: 100, card: 'sprinter', pad: null }]));
     expect([d.phase, d.away]).toEqual(['playing', false]);
     // It ended while the page was away: back to the lobby, and it says so.
     net.drop();
@@ -437,9 +465,9 @@ describe('a practice match', () => {
     const clock = { now: 1000 };
     const d = new Duel(sq.RULES, { url: null, onChange: () => undefined, now: () => clock.now, practiceSkill: () => 0.4 });
     expect(d.phase).toBe('idle');
-    d.queue(['digger', 'mustard', 'gang', 'chonk'], true);
-    expect(d.match).toMatchObject({ seat: 0, practice: true, startsAt: 1000 + duel.COUNT_IN_MS, loadouts: [['digger', 'mustard', 'gang', 'chonk'], sq.computerDeck(d.match?.seed ?? 0)] });
-    expect(d.match?.sides[1]).toEqual({ card: null, computer: true, rating: duel.ratingOf(0.4), tier: duel.tierOf(duel.ratingOf(0.4)).id });
+    d.queue(['digger', 'mustard', 'gang', 'chonk', 'beagle', 'bagel'], true);
+    expect(d.match).toMatchObject({ seat: 0, practice: true, startsAt: 1000 + duel.COUNT_IN_MS, loadouts: [['digger', 'mustard', 'gang', 'chonk', 'beagle', 'bagel'], sq.computerDeck(d.match?.seed ?? 0, 0)] });
+    expect(d.match?.sides[1]).toEqual({ card: null, computer: true, rating: duel.ratingOf(0.4), tier: duel.tierOf(duel.ratingOf(0.4)).id, casual: true });
     // Nobody touches the screen: the computer plays, and the tray empties.
     for (let i = 0; i < 1300 && d.phase === 'playing'; i += 1) {
       clock.now += 100;
@@ -460,7 +488,7 @@ describe('a practice match given up', () => {
     expect(d.act({ t: 'tap', id: 1 })).toBe(false);
     expect(d.act({ t: 'forfeit' })).toBe(true);
     d.frame();
-    expect([d.phase, d.result]).toEqual(['over', { outcome: { winner: 1, reason: 'forfeit', at: duel.WALK_OFF_AT }, rating: null }]);
+    expect([d.phase, d.result]).toEqual(['over', { outcome: { winner: 1, reason: 'forfeit', at: duel.WALK_OFF_AT }, rating: null, wins: duel.NO_WINS, rematchUntil: null }]);
   });
 });
 

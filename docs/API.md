@@ -437,7 +437,7 @@ Two players, a match a minute or two long (`DUELS.md`). The queue and the match 
 
 | Method | Path | Auth | Tenant scope | Request DTO | Response DTO | Main errors | Owner doc |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GET | `/api/v1/duels/{game}` | signed in | own university | — | `DuelHome` `{open, color, rating, tier, next, played, won, lost, streak}`: `open` false while the game is off or not offered here; `next` is the next lobby up and how far away it is. `no-store` | 401,404 (no such game),429 | `DUELS` §3 |
+| GET | `/api/v1/duels/{game}` | signed in | own university | — | `DuelHome` `{open, color, rating, tier, next, played, won, lost, streak, lastTier, seasonEnds, today}`: `open` false while the game is off or not offered here; `next` is the next lobby up and how far away it is; `lastTier` is the best lobby of the last month played in, or null; `seasonEnds` is when this month's rank ends; `today` is the game's rule for the day, null before a first match. `no-store` | 401,404 (no such game),429 | `DUELS` §3 |
 ### 12.3b-2 Afterclass: party rooms
 
 Several phones in one room (`PARTY.md`). Until rooms are on, every route answers `404` (`not_released`). Every route needs a signed-in player; a room is found only by players of its campus, and a wrong code, another campus's room, a room the caller was removed from and a room holding a player blocked either way all answer the same `404` (`no_room`).

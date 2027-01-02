@@ -5,9 +5,9 @@
 // One function a game, given the server's answer its page already holds. A rule's number comes from that
 // answer, or from the game's own rules in @quad/core where the answer has none; none is typed here.
 import type { CSSProperties } from 'react';
-import { bus, daily, quick, squirrels, valentine, type blackout, type drops, type duel, type runs, type vote } from '@quad/core';
+import { bus, daily, quick, valentine, type blackout, type drops, type runs, type vote } from '@quad/core';
 import { sideColor } from './blackout-sides';
-import { AcornScene, ChainScene, CrownScene, DarkScene, DoorsScene, FieldScene, HalfScene, HandScene, KeptScene, LitScene, MapScene, MetScene, MidnightScene, PairScene, PickScene, PrizeScene, PromptsScene, RareScene, ShoveScene, SidesScene, TagScene, ThiefScene, TookScene, TraysScene } from './game-scenes';
+import { ChainScene, CrownScene, DarkScene, DoorsScene, FieldScene, HalfScene, HandScene, KeptScene, LitScene, MapScene, MetScene, MidnightScene, PairScene, PickScene, PrizeScene, PromptsScene, RareScene, ShoveScene, SidesScene, TagScene, TookScene } from './game-scenes';
 import type { HowCard, Topic } from './howto-topics';
 
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -38,15 +38,6 @@ export function rpsCards(): readonly HowCard[] {
     { id: 'throw', word: 'Throw', line: `Pick ${count(quick.HAND)} throws and lock them in.`, sub: 'Rock, paper or scissors, in any order.', scene: <HandScene />, light: room('#ff9d5c') },
     { id: 'meet', word: 'Meet', line: 'They meet a hand another student locked in.', sub: 'Always a real player, never a bot.', scene: <MetScene />, light: room('#51e9f4') },
     { id: 'take', word: 'Take', line: 'Win more throws than they do.', sub: 'Nobody there yet? Your hand waits for them.', scene: <TookScene />, light: room('#ff4d8f') },
-  ];
-}
-
-/** Squirrels (docs/SQUIRRELS.md). */
-export function squirrelsCards(): readonly HowCard[] {
-  return [
-    { id: 'tap', word: 'Tap', line: 'Squirrels want your fries. Tap them first.', sub: `You each start with ${count(squirrels.FRIES)}.`, scene: <ThiefScene />, light: room('#6cc552') },
-    { id: 'acorns', word: 'Acorns', line: 'Taps drop acorns. Spend them to send your own.', sub: 'Leave the one in a hoodie. That is a student.', scene: <AcornScene />, light: room('#ffd635') },
-    { id: 'empty', word: 'Empty', line: 'The first empty tray loses.', sub: `Still going at ${count(squirrels.REGULATION_MS / 1000)} seconds? The fuller tray wins.`, scene: <TraysScene />, light: room('#51e9f4') },
   ];
 }
 
@@ -104,7 +95,6 @@ export function valentineCards({ season }: Pick<valentine.ValentineView, 'season
 export interface GameData {
   readonly daily: daily.DailyState;
   readonly rps: quick.QuickHome;
-  readonly squirrels: Pick<duel.DuelHome, 'open'>;
   readonly bus: Pick<runs.RunHome, 'open'>;
   readonly blackout: blackout.BlackoutView;
   readonly hunt: drops.SeasonResponse;
@@ -116,7 +106,6 @@ export interface GameData {
 export const GAME_TOPICS: { readonly [K in keyof GameData]: Topic<GameData[K]> } = {
   daily: { title: 'How Daily works', version: 1, path: '/api/v1/daily', due: (d) => d.status === 'ready', cards: dailyCards },
   rps: { title: 'How RPS works', version: 1, path: '/api/v1/quick', due: (q) => q.open && q.left > 0, cards: rpsCards },
-  squirrels: { title: 'How Squirrels works', version: 1, path: '/api/v1/duels/squirrels', due: (s) => s.open, cards: squirrelsCards },
   bus: { title: 'How Last Bus works', version: 1, path: '/api/v1/runs/bus', due: (b) => b.open, cards: busCards },
   blackout: { title: 'How Blackout works', version: 1, path: '/api/v1/blackout', due: (b) => b.state !== 'over', cards: blackoutCards },
   hunt: { title: 'How the Hunt works', version: 1, path: '/api/v1/hunt', due: (h) => h.season !== null && h.season.hunt && h.season.state !== 'ended', cards: huntCards },

@@ -7,7 +7,8 @@ export async function intoPlay(t) {
   const { page } = await t.player();
   const versus = async () => {
     await t.go(page, `${t.WEB}/squirrels`);
-    await page.getByRole('button', { name: 'vs computer' }).click();
+    await page.getByRole('radio', { name: 'Computer' }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await t.until(() => t.text(page.locator('.sq-clock')), (clock) => clock !== '');
   };
   // Given up during the count-in, the 3.5 seconds before a match starts: the match is over at once, and not

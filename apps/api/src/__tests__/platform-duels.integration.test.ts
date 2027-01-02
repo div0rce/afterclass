@@ -84,7 +84,7 @@ describe('head-to-head games', () => {
     expect((await home(null)).status).toBe(401);
     expect((await home(ana, 'chess')).status).toBe(404);
     expect((await home(ana, 'constructor')).status).toBe(404);
-    expect((await home(ana)).body).toEqual({ open: false, color: '#CC0033', rating: duel.START_RATING, tier: 'freshman', next: { tier: 'sophomore', away: 100 }, played: 0, won: 0, lost: 0, streak: 0 });
+    expect((await home(ana)).body).toEqual({ open: false, color: '#CC0033', rating: duel.START_RATING, tier: 'freshman', next: { tier: 'sophomore', away: 100 }, played: 0, won: 0, lost: 0, streak: 0, lastTier: null, seasonEnds: '2027-03-01T05:00:00.000Z', today: null });
     const page = open(ana);
     expect(await page.next('error')).toEqual({ t: 'error', code: 'closed' });
     await page.closed;
@@ -106,15 +106,15 @@ describe('head-to-head games', () => {
     await page.next('idle');
     page.say({ t: 'ping', c: 5 });
     expect(await page.next('pong')).toEqual({ t: 'pong', c: 5, s: world.clock.now });
-    page.say({ t: 'queue', computer: true, loadout: ['digger', 'mustard', 'gang', 'chonk'] });
+    page.say({ t: 'queue', computer: true, loadout: ['digger', 'mustard', 'gang', 'chonk', 'beagle', 'bagel'] });
     const match = await page.next('match');
-    expect(match).toMatchObject({ seat: 0, startsAt: world.clock.now + duel.COUNT_IN_MS, loadouts: [['digger', 'mustard', 'gang', 'chonk'], sq.computerDeck(match.seed)], log: [] });
+    expect(match).toMatchObject({ seat: 0, startsAt: world.clock.now + duel.COUNT_IN_MS, loadouts: [['digger', 'mustard', 'gang', 'chonk', 'beagle', 'bagel'], sq.computerDeck(match.seed, 0)], log: [] });
     expect(match.sides[0]).toMatchObject({ card: { handle: 'ana' }, computer: false, rating: duel.START_RATING });
-    expect(match.sides[1]).toEqual({ card: null, computer: true, rating: duel.ratingOf(duel.FIRST_MATCH_SKILL), tier: 'freshman' });
+    expect(match.sides[1]).toEqual({ card: null, computer: true, rating: duel.ratingOf(duel.FIRST_MATCH_SKILL), tier: 'freshman', casual: false });
 
     // She sends a squirrel she cannot pay for, then never touches the screen: the computer plays, and her tray empties.
     world.clock.now = match.startsAt + 2000;
-    page.say({ t: 'cmd', n: 1, at: 2000, c: { t: 'send', send: 'chonk' } });
+    page.say({ t: 'cmd', n: 1, at: 2000, c: { t: 'play', card: 'chonk', pad: null } });
     expect(await page.next('ack')).toEqual({ t: 'ack', n: 1, c: null });
     world.clock.now = match.startsAt + sq.REGULATION_MS;
     const over = await page.next('over');
@@ -280,6 +280,38 @@ describe('head-to-head games', () => {
     expect(waiting.kinds).toEqual(['idle', 'queued']);
     waiting.say({ t: 'ping', c: 3 });
     expect(await waiting.next('match')).toMatchObject({ seat: 0, sides: [{ computer: false }, { computer: true }] });
+  });
+
+  it('keep a season by the month, carry half the lead into the next, and give the lobby’s badge once', async () => {
+    process.env['AFTERCLASS_GAMES_FILE'] = gamesFile;
+    const at = new Date(world.clock.now);
+    const played = { ...duel.NEW_STANDING, rating: 1248, played: 9, season: '2027-02', peak: 1248 };
+    await platformRepo.duels.finish({
+      tenantId: TENANT_ID, game: 'squirrels', seats: [ana.userId, null], computerSkill: 0.3, seed: 1, loadouts: [sq.DEFAULT_DECK, sq.DEFAULT_DECK], log: [], winnerSeat: 0, reason: 'empty',
+      lengthMs: 60_000, startedAt: at, finishedAt: at, standings: [{ userId: ana.userId, ...played }],
+    });
+    expect(await platformRepo.duels.standing(ana.userId, 'squirrels')).toEqual(played);
+    // One more win, over a player who gives up, takes her into the next lobby.
+    const ben = await signIn(world, 'ben');
+    await platformRepo.duels.finish({
+      tenantId: TENANT_ID, game: 'squirrels', seats: [ben.userId, null], computerSkill: 0.3, seed: 1, loadouts: [sq.DEFAULT_DECK, sq.DEFAULT_DECK], log: [], winnerSeat: 0, reason: 'empty',
+      lengthMs: 60_000, startedAt: at, finishedAt: at, standings: [{ userId: ben.userId, ...played }],
+    });
+    const [hers, his] = [open(ana), open(ben)];
+    await Promise.all([hers.next('idle'), his.next('idle')]);
+    hers.say({ t: 'queue' });
+    await hers.next('queued');
+    his.say({ t: 'queue' });
+    const match = await his.next('match');
+    expect(sq.twistOf(match.seed)).toBe((await home(ana)).body.today);
+    world.clock.now = match.startsAt + 2000;
+    his.say({ t: 'cmd', n: 1, at: 2000, c: { t: 'forfeit' } });
+    await his.next('ack');
+    world.clock.now += duel.VERDICT_GRACE_MS;
+    expect((await hers.next('over')).rating).toEqual({ before: 1248, after: 1264 });
+    await expect.poll(() => prisma.userAchievement.findMany({ where: { achievementId: { startsWith: 'squirrels.' } }, select: { userId: true, achievementId: true } })).toEqual([{ userId: ana.userId, achievementId: 'squirrels.junior' }]);
+    world.clock.now = Date.parse('2027-03-01T05:00:00Z');
+    expect((await home(ana)).body).toMatchObject({ rating: 1132, tier: 'sophomore', lastTier: 'junior', seasonEnds: '2027-04-01T04:00:00.000Z' });
   });
 
   it('delete a finished match after a month and keep the standing', async () => {

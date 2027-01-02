@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { duel } from '@quad/core';
 import type { PlayerStats } from '@quad/db';
 import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS, achievementSummary, playCouldUnlock, progressOf } from './achievements.js';
 
 const NOTHING: PlayerStats = {
   placements: 0, surviving: 0, quadDays: 0, quadStreak: 0, pioneer: false, friends: 0, inGuild: false, guildOwner: false, guildSize: 0,
   referrals: 0, gameInvites: 0, itemsOwned: 0, purchases: 0, itemsPublished: 0, eventsEntered: 0, eventWins: 0, onboarded: false,
-  tutorials: 0, gamesPlayed: 0, lifetimeTickets: 0,
+  tutorials: 0, gamesPlayed: 0, lifetimeTickets: 0, squirrelsPeak: 0,
 };
 
 describe('achievement definitions', () => {
+  it('name the Squirrels lobbies at the ratings the lobbies start at', () => {
+    for (const id of ['junior', 'senior', 'super']) expect(ACHIEVEMENTS.find((a) => a.id === `squirrels.${id}`)?.need).toBe(duel.TIERS.find((t) => t.id === id)?.from);
+  });
+
   it('have unique ids and valid numbers', () => {
     expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length);
     const groups = new Set<string>(ACHIEVEMENT_GROUPS.map((g) => g.id));

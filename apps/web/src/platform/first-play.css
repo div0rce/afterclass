@@ -1,7 +1,7 @@
 /* apps/web — the coach of a first play (fp-*, first-play-ui.tsx): a paper note with the games' ink edge,
    laid over the stage with its tail on what it is about. Only its keys take a touch: the game under it is
    still being played. A line about the whole stage stands at its foot, or where a game says (--fp-top,
-   --fp-foot). */
+   --fp-foot). A game whose keys stand wider than the note makes it as wide (--fp-wide), or its tail hangs in the air. */
 
 .fp {
   position: absolute;
@@ -28,10 +28,10 @@
   column-gap: 12px;
   align-items: center;
   /* As near its tail as the stage's edges let it be: on a wide stage a card in the middle would leave it behind. */
-  --fp-wide: min(100% - 32px, 360px);
+  --fp-w: min(100% - 32px, var(--fp-wide, 360px));
   justify-self: start;
-  margin-inline-start: clamp(16px, calc(var(--fp-tail, 50%) - var(--fp-wide) / 2), calc(100% - 16px - var(--fp-wide)));
-  width: var(--fp-wide);
+  margin-inline-start: clamp(16px, calc(var(--fp-tail, 50%) - var(--fp-w) / 2), calc(100% - 16px - var(--fp-w)));
+  width: var(--fp-w);
   box-sizing: border-box;
   padding: 10px 6px 10px 16px;
   border: 3px solid var(--lit-ink);

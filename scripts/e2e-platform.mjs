@@ -31,8 +31,8 @@
 //   Not on the List by keyboard and with two players at one door, a crew marked a house by staff, an event
 //   posted, answered, reported and taken down (scripts/e2e-house.mjs)
 //   Blackout: a player picks the campus they light, once, and the page shows the server's counts (when it is on)
-//   Squirrels, by keyboard (when it is on): a visitor's practice match, a student's match against the
-//   computer, and two students meeting, each with its result and what the server kept of it
+//   Squirrels (when it is on): the practice round that teaches it, a visitor's match by keyboard, a student's
+//   against the computer, and two students meeting, with what the server kept of each (scripts/e2e-squirrels.mjs)
 //   Last Bus, by keyboard (when it is on): a visitor's practice run, a student's upgrade bought and kept, a run along
 //   the line with a scream in it, and today's run scored by the server
 //   (scripts/e2e-bus.mjs)
@@ -65,6 +65,7 @@ import { postSignIn } from './e2e-sign-in.mjs';
 import { keyboardIs, softKeyboard } from './soft-keyboard.mjs';
 import { walkExam } from './e2e-exam.mjs';
 import { walkSandwich } from './e2e-sandwich.mjs';
+import { walkSquirrels } from './e2e-squirrels.mjs';
 import { walkParty } from './e2e-party.mjs';
 import { walkPhones } from './e2e-phones.mjs';
 import { walkPregame } from './e2e-pregame.mjs';
@@ -2551,7 +2552,7 @@ try {
     await signInQuietly(newcomerContext, `new${run}`);
     newcomer.on('pageerror', (err) => errors.push(String(err)));
     newcomer.setDefaultTimeout(10000);
-    for (const id of ['rps', 'squirrels', 'bus']) await introduces(newcomer, id);
+    for (const id of ['rps', 'bus']) await introduces(newcomer, id);
     // Today's game, pressed on the feed: its cards come before its clock, and their last key is the start.
     await go(newcomer, `${WEB}/feed`);
     const today = newcomer.locator('.fd-card[data-kind="today"] .fd-key');
@@ -3007,118 +3008,10 @@ try {
     await unfurls(playerContext, `${WEB}/blackout?campus=rutgers`);
   }
 
-  // ---- Squirrels: a visitor practises, a student plays the computer, and two students meet ------------------
+  // ---- Squirrels: the first play, a visitor's match, a student's, and two students meeting ------------------
   const duelHome = await playerContext.request.get(`${WEB}/api/v1/duels/squirrels`);
-  if (!duelHome.ok() || !(await duelHome.json()).open) {
-    check('Squirrels is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"squirrels":{"enabled":true}} on the API and the web app');
-  } else {
-    // The keyboard plays the whole match, so nothing here has to find a squirrel in a picture.
-    // The page asks for a first tap until there has been one.
-    const playUntilTapped = async (p) => {
-      await until(() => text(p.locator('.sq-clock')), (t) => t !== '');
-      const cue = await until(async () => {
-        await p.keyboard.press('Space');
-        return p.locator('.sq-stage').getAttribute('data-cue');
-      }, (c) => c !== 'tap', 20000);
-      return cue !== 'tap';
-    };
-    // On a slow machine nobody has defended for half a minute by now, so the computer can win between the two
-    // presses and take the key away. The match is over either way; who won is checked where it matters.
-    const giveUp = async (p) => {
-      const over = p.locator('.sq-verdict').waitFor();
-      const quit = async () => {
-        await p.getByRole('button', { name: 'Give up' }).click();
-        await p.locator('dialog[data-quit-ask] [data-quit-yes]').click();
-      };
-      await Promise.race([over, quit().catch(() => {})]);
-      await over;
-    };
-    const visitorContext = await browser.newContext({ viewport: SIZES.phone });
-    const visitor = await visitorContext.newPage();
-    visitor.on('pageerror', (e) => errors.push(`squirrels visitor: ${e.message}`));
-    const sockets = [];
-    visitor.on('websocket', (ws) => sockets.push(ws.url()));
-    await go(visitor, `${WEB}/squirrels`);
-    await shots(visitor, 'squirrels-lobby');
-    await visitor.getByRole('button', { name: 'Play', exact: true }).click();
-    check("a visitor's opponent is called the computer", (await text(visitor.locator('.sq-who b'))) === 'Computer' && (await text(visitor.locator('.sq-chip'))) === 'CPU');
-    check('the keyboard taps a squirrel', await playUntilTapped(visitor));
-    await shots(visitor, 'squirrels-match');
-    await giveUp(visitor);
-    check('a practice match says it counts nowhere, and opens no socket for a visitor', (await text(visitor.locator('.sq-over'))).includes('It counts nowhere') && !sockets.some((url) => url.includes('/duels/')), sockets.join(' '));
-    check('the result counts the squirrels tapped', Number(await text(visitor.locator('.sq-stats dd'))) > 0);
-    check('a loss offers another match and nothing to buy', (await visitor.locator('.sq-over a').count()) === 0 && (await visitor.locator('.sq-over button').allTextContents()).join(' ') === 'Again Done');
-    await shots(visitor, 'squirrels-result');
-    await visitor.getByRole('button', { name: 'Again' }).click();
-    check('Again starts the next match in one press', await visitor.locator('.sq-verdict').waitFor({ state: 'detached', timeout: 5000 }).then(() => visitor.locator('.sq-clock').isVisible(), () => false));
-    await visitorContext.close();
-
-    // Another player's win, met in the reel: the key takes the try, and the next match decides it (docs/MOMENTS.md §5.5).
-    // How a win makes the moment is held by platform-duels.integration.test.ts. Only the deal is staged here.
-    const winner = (await json(staffContext, '/api/v1/account')).card;
-    await sql("INSERT INTO moments(id, tenant_id, game, type, owner_user_id, about, facts, play, expires_at) SELECT $1, $2, 'squirrels', 'beat', u.id, $1, '{\"score\": 14}', '{\"computer\": true}', now() + interval '1 day' FROM \"User\" u WHERE u.\"publicHandle\" = $3", [`sq${run}`, TENANT, winner.handle]);
-    const dealt = { id: `sq${run}`, slot: 0, kind: 'moment', moment: `sq${run}`, game: 'squirrels', type: 'beat', owner: winner, facts: { score: 14 }, tally: { tried: 0, beat: 0 }, relation: null, hook: { kind: 'plain' }, play: { computer: true } };
-    await page.route('**/api/v1/feed/mix**', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { cards: [dealt], next: null, opensAt: null } }) : route.fulfill({ status: 204 })));
-    await go(page, `${WEB}/feed`);
-    const win = page.locator('.fd-card[data-kind="moment"]');
-    for (let i = 0; i < 20 && (await win.count()) === 0; i += 1) {
-      await page.locator('.fd-card').last().evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
-      await sleep(400);
-    }
-    await win.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
-    check('a Squirrels win is a card with the fries to beat, and says it was the computer', (await text(win.locator('.fd-line'))) === `@${winner.handle} beat the computer with 14 fries left. Win with more.`, await text(win.locator('.fd-line')));
-    await shots(page, 'moment-squirrels');
-    await win.getByRole('button', { name: 'Play Squirrels' }).click();
-    await page.waitForURL('**/squirrels');
-    await page.unroute('**/api/v1/feed/mix**');
-    const tried = async () => (await sql('SELECT outcome FROM moment_tries WHERE moment_id = $1', [`sq${run}`]))[0]?.outcome;
-    check('its key takes the try and opens the game', (await tried()) === 'open', await tried());
-    await page.getByRole('button', { name: 'vs computer' }).click();
-    check('a student can play the computer straight away, and it is labelled', (await text(page.locator('.sq-who b'))) === 'Computer');
-    await playUntilTapped(page);
-    await giveUp(page);
-    const alone = await json(playerContext, '/api/v1/duels/squirrels');
-    check('the result shows the rating the server kept', alone.played === 1 && alone.lost === 1 && (await text(page.locator('.sq-rating b'))) === String(alone.rating), JSON.stringify(alone));
-    check('and the match decides the try', (await until(tried, (o) => o !== 'open')) === 'missed', await tried());
-
-    await page.getByRole('button', { name: 'Done' }).click();
-    await go(staff, `${WEB}/squirrels`);
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
-    await staff.getByRole('button', { name: 'Play', exact: true }).click();
-    await page.locator('.sq-clock').waitFor();
-    check('two students who both press Play meet each other', (await page.locator('.sq-chip').count()) === 0 && (await staff.locator('.sq-chip').count()) === 0, `${await text(page.locator('.sq-who b'))} / ${await text(staff.locator('.sq-who b'))}`);
-    await playUntilTapped(page);
-    await giveUp(staff);
-    await page.locator('.sq-verdict').waitFor();
-    check('when one gives up the other wins', (await text(page.locator('.sq-verdict'))) === 'You win' && (await text(staff.locator('.sq-verdict'))) === 'You lose');
-    const [kept] = await sql('SELECT computer_skill, winner_seat FROM duel_matches WHERE seat_b IS NOT NULL ORDER BY finished_at DESC LIMIT 1');
-    check('the match is kept as one between two students, with no computer level in it', kept !== undefined && kept.computer_skill === null && kept.winner_seat !== null, JSON.stringify(kept));
-
-    // The same match on a second device, with other squirrels picked there.
-    const sends = (p) => p.locator('.sq-send').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')).join(' | '));
-    await page.getByRole('button', { name: 'Done' }).click();
-    await page.getByRole('button', { name: 'vs computer' }).click();
-    await page.locator('.sq-clock').waitFor();
-    const four = await sends(page);
-    const device = await browser.newContext({ viewport: SIZES.phone, storageState: await playerContext.storageState() });
-    await howTosSeen(device);
-    await device.addInitScript(() => window.localStorage.setItem('ac.squirrels.deck', JSON.stringify(['gang', 'hoodie', 'mustard', 'digger'])));
-    const there = await device.newPage();
-    there.on('pageerror', (e) => errors.push(`squirrels second device: ${e.message}`));
-    await go(there, `${WEB}/squirrels`);
-    await there.locator('.sq-clock').waitFor();
-    check('a match opened on another device has the four it is played with', four !== '' && (await sends(there)) === four, await sends(there));
-    await page.getByRole('button', { name: 'Play here' }).waitFor();
-    check('and the first device shows nothing of it', (await page.locator('.sq-clock').count()) === 0);
-    // The lobby cannot be read as the match ends: the result is still shown.
-    const lobby = '**/api/v1/duels/squirrels';
-    await there.route(lobby, (r) => r.abort());
-    await playUntilTapped(there); // past the count-in, when nobody can give up yet
-    await giveUp(there);
-    await sleep(1000);
-    check('a lobby that cannot be read leaves the result up', (await there.locator('.sq-verdict').count()) === 1, await text(there.locator('.sq')));
-    await device.close();
-  }
+  if (!duelHome.ok() || !(await duelHome.json()).open) check('Squirrels is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"squirrels":{"enabled":true}} on the API and the web app');
+  else await walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, sleep, json, page, staff, playerContext, staffContext, sizes: SIZES, errors });
 
   // A run waits when a frame takes over a quarter of a second, as if the player had looked away (AWAY_MS in
   // run-client.ts). Every page still open draws its own scene, and on a machine with no graphics card the games

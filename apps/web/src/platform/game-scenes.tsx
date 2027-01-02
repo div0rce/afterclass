@@ -5,7 +5,6 @@
 import { useId, type ReactElement, type ReactNode } from 'react';
 import { character, valentine, type drops, type rps } from '@quad/core';
 import { Person, type Over } from './character';
-import { fryThief } from './covers';
 import { Board, bubble, crowd, INK, PAPER, throwMark } from './feed-art';
 import { enter } from './first-art';
 import { amount } from './howto-art';
@@ -19,7 +18,6 @@ const YELLOW = '#ffd635';
 const CYAN = '#51e9f4';
 const GREEN = '#7cf29a';
 const NIGHT = '#141a45';
-const FRY = '#ffcf40';
 
 // A tall card shows only the middle of the board (about x 66 to 334), so everything said in a scene
 // stays inside that.
@@ -222,81 +220,6 @@ export function TookScene(): ReactElement {
           <path d="M-46 16V-32L-24 -10L0 -40L24 -10L46 -32V16Z" fill={YELLOW} stroke={INK} strokeWidth="5" strokeLinejoin="round" />
         </g>,
       )}
-    </Board>
-  );
-}
-
-// ---- Squirrels -------------------------------------------------------------------------------------
-
-/** An acorn, its point at the bottom. */
-function acorn(x: number, y: number, k: number): ReactElement {
-  return (
-    <g transform={`translate(${x} ${y}) scale(${k})`} stroke={INK} strokeWidth="4" strokeLinejoin="round">
-      <path d="M-15 -2C-15 16 -6 24 0 29C6 24 15 16 15 -2Z" fill="#d98a3d" />
-      <path d="M-20 -2C-20 -16 -10 -21 0 -21C10 -21 20 -16 20 -2Z" fill="#8a5526" />
-      <path d="M0 -21V-30" strokeWidth="6" strokeLinecap="round" />
-    </g>
-  );
-}
-
-/** The squirrel, as on the game's cover. */
-const squirrel = (x: number, y: number, k: number): ReactElement => <g transform={`translate(${x - 150 * k} ${y - 260 * k}) scale(${k})`}>{fryThief()}</g>;
-
-/** A tray with this many fries standing in it. */
-function tray(x: number, y: number, fries: number): ReactElement {
-  return (
-    <g transform={`translate(${x} ${y})`} stroke={INK} strokeWidth="4" strokeLinejoin="round">
-      {Array.from({ length: fries }, (_, i) => (
-        <rect key={i} x={(i - (fries - 1) / 2) * 13 - 6} y={-62 + (i % 3) * 8} width="12" height="70" rx="2" fill={FRY} transform={`rotate(${(i - (fries - 1) / 2) * 3})`} />
-      ))}
-      <path d="M-50 -16H50L40 40H-40Z" fill="#e0432f" />
-      <path d="M-22 -16H-8L-10 40H-19ZM8 -16H22L19 40H10Z" fill={PAPER} stroke="none" />
-      <path d="M-50 -16H50L40 40H-40Z" fill="none" />
-    </g>
-  );
-}
-
-/** Caught with a mouthful, and a finger on the way. */
-export function ThiefScene(): ReactElement {
-  return (
-    <Board>
-      <g opacity="0.22" fill={INK}>
-        <path d="M0 300H400V440H0Z" />
-      </g>
-      {enter('rise', 0, squirrel(196, 266, 0.9))}
-      {enter(
-        'pop',
-        5,
-        <g className="fd-a-blink" fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round">
-          <path d="M196 96V72M118 122L102 104M274 122L290 104M86 196H62M306 196H330" />
-        </g>,
-      )}
-    </Board>
-  );
-}
-
-/** Taps drop acorns, and acorns send a squirrel at the friend across the lawn. */
-export function AcornScene(): ReactElement {
-  return (
-    <Board>
-      {crowd(228, 26)}
-      {enter('rise', 0, <You x={122} y={326} r={48} over={GRIN} />)}
-      {enter('rise', 1, friend(0, { x: 292, y: 340, r: 40, over: OOPS, still: true }))}
-      {[84, 122, 160].map((x, i) => enter('drop', 3 + i * 1.5, acorn(x, 226 - (i % 2) * 22, 0.92), `a${x}`))}
-      {enter('pop', 9, <g className="fd-a-bob">{squirrel(258, 172, 0.42)}</g>)}
-    </Board>
-  );
-}
-
-/** Two trays: a full one, and an empty one. */
-export function TraysScene(): ReactElement {
-  return (
-    <Board>
-      {crowd(228, 26)}
-      {enter('rise', 0, <You x={130} y={278} r={50} over={LAUGH} />)}
-      {enter('rise', 1, friend(1, { x: 276, y: 278, r: 50, over: OOPS, still: true }))}
-      {enter('drop', 4, tray(130, 392, 7))}
-      {enter('drop', 5, tray(276, 392, 0))}
     </Board>
   );
 }

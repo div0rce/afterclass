@@ -31,7 +31,7 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { howTosSeen } from './how-tos.mjs';
+import { HOW_TOS, howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 import { paintedPhoto } from './painted-photo.mjs';
 import { pictures } from './pictures.mjs';
@@ -579,6 +579,9 @@ try {
   const player = await signIn(browser, me, true);
   await db.query(`UPDATE "Membership" m SET role = 'admin' FROM "User" u WHERE u.id = m."userId" AND u.email = $1 AND m."tenantId" = $2`, [`${me}@rutgers.edu`, TENANT]);
   const guest = await browser.newContext({ viewport: SIZES.phone });
+  // A visitor meets every how-to's cards, but a practice round is a round in play, with no way back on the screen:
+  // its page is walked as its lobby, and each round's own browser walk holds it to every size.
+  await howTosSeen(guest, { except: HOW_TOS.filter((how) => !how.played).map((how) => how.id) });
   const urls = routes.flatMap((r) => (r.includes('[') ? PARTS[r].map((v) => r.replace(/\[[^\]]+\]/, v === 'me' ? me : v)) : [r])).filter((u) => !ONLY || ONLY.includes(u));
 
   // ---- Every page as a link in a chat: a reader with no sign-in and no JavaScript gets a rich bubble ----
