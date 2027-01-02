@@ -82,8 +82,8 @@ export async function beTaught(page, until = 'end') {
   return false;
 }
 
-/** A run kept in step with the one on the page. */
-function sitting(page, seed, kit) {
+/** A run kept in step with the one on the page. `page` is asked for its clock, its keyboard and its mouse, and for a box only by thumb. */
+export function sitting(page, seed, kit) {
   const s = exam.start(seed, kit);
   let owed = 0;
   let first = true;
@@ -162,15 +162,20 @@ function sitting(page, seed, kit) {
     else if (what === DO.cover) await page.keyboard.press('zxc'[a]);
     else if (what === DO.next) await page.keyboard.press('Enter');
   }
+  /**
+   * The bell, or somebody coming over, ends a dive with the hand still down. The hand comes up before it does
+   * anything else: a key pressed while it is still down reaches the page as a repeat, which is not a press, and
+   * the page would sit there with its eyes up while the run here dives again.
+   */
+  async function comeUp() {
+    if (s.act !== 'none' || !(held || (grip && !grip.face))) return;
+    if (held) await page.keyboard.up(held);
+    else await page.mouse.up();
+    held = '';
+    grip = null;
+  }
   /** Keep the phone on the line, the note on a friend, or the face straight. */
   async function steer(thumb) {
-    // The bell, or somebody coming over, ends a dive with the hand still down.
-    if (s.act === 'none' && (held || (grip && !grip.face))) {
-      if (held) await page.keyboard.up(held);
-      else await page.mouse.up();
-      held = '';
-      grip = null;
-    }
     if (s.phase === 'face') {
       if (!thumb) return press(s.slip > 6 ? ['ArrowLeft'] : s.slip < -6 ? ['ArrowRight'] : []);
       if (!grip?.face) {
@@ -198,6 +203,7 @@ function sitting(page, seed, kit) {
       for (let n = 0; n < 2500; n += 1) {
         if (until?.(s)) return true;
         if (exam.RULES.over(s)) return !until;
+        await comeUp();
         const did = bold ? (s.phase === 'write' ? (s.act === 'none' ? [exam.ready(s, 'film') ? DO.film : DO.peek, ...(exam.ready(s, 'film') ? [] : [0])] : null) : s.phase === 'graded' ? exam.bot(s) : null) : exam.bot(s, { every: 1, slow: 2, ...habits });
         if (did && !(bold && s.phase === 'face')) await act(did, thumb);
         if (!(bold && s.phase === 'face')) await steer(thumb);
