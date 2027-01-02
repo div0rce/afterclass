@@ -101,3 +101,9 @@ test('a picture a shade off is the same picture, and a screen that fades a shade
   assert.equal((await steadyShot(async () => Buffer.from(String((n += 1) % 2)), wait, { alike })).steady, true);
   assert.equal((await steadyShot(async () => Buffer.from(String((n += 1))), wait, { alike })).steady, false);
 });
+
+test('a page something has been moving over is painted whole before its photograph, and the camera is tried on it', () => {
+  const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
+  assert.match(read('./flows.mjs'), /await freshPaint\(page\);\n\s*await shoot\(name\)/, "Eyes Down's moments differ from run to run without it");
+  assert.match(read('./capture.mjs'), /await paintsWhole\(browser\);/);
+});
