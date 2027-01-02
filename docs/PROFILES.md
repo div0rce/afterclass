@@ -35,11 +35,20 @@ Three things a player says about themselves. Rules in `packages/core/src/platfor
 
 ## 5b. The page, and its look
 
-The page is the player's card (banner, face, name, marks, campus), then figures, then games. On your own page the face is a key to the character maker ([CHARACTER.md](CHARACTER.md) §4). The figures are a strip of numbers with a name each and no sentence: friends, badges and points for whoever may see the full profile, and for the owner alone their prestige and their RPS calls, each under a lock. The owner's friends and badges figures open those pages.
+The page is one card, and it is the same card whoever looks (`profile-card.tsx`, prefix `pc-`; `/you` and `/u/<username>` both draw it through `profile-page.tsx`).
 
-**The look** is what an Afterclass+ subscriber picks for the page, from the **Style** key on their own profile: a color (eleven, by name) and a cut for the card (ticket stub, photo corners, marquee). Rules in `packages/core/src/platform/profile-look.ts`; stored on `User` as two names (`profileColor`, `profileCard`).
+- **On top, their room,** as it stands, for whoever may come in (`GET /api/v1/rooms/<name>/picture`, which counts no visit). Where the door is shut to the reader, the hall it is in if they may know it, and otherwise their banner or their face as a poster in their color.
+- **Then the player:** face, badges, name, username with their title and crew, then two keys. On somebody else's page those are the friend key (Challenge, once you are friends) and Room, with the rest behind three dots. On your own, Edit profile and Room, with Settings, the staff desk and Sign out behind a gear.
+- **Then what they say about themselves,** figures, and a row for each game with its one number. A game opens to the rest of its numbers, with yours beside theirs.
+- The figures only the owner is sent (prestige, RPS calls) each carry a lock.
 
-- **Anyone can try one.** The tray paints the owner's own page as they pick, and nothing is stored until they save. Someone without Afterclass+ gets a link to its page where a subscriber has Save.
+Under the card on `/you`: the streak, the deals you hold, and two plain links. On your own page the face is a key to the character maker ([CHARACTER.md](CHARACTER.md) §4).
+
+**Editing** happens on the card. Edit profile opens a tray under it with the name, a line about yourself and the look; the card shows each change as it is made, Save keeps it and Cancel puts it back.
+
+**The look** is what an Afterclass+ subscriber picks for the page, in the same tray: a color (eleven, by name) and a cut for the card (ticket stub, photo corners, marquee). Rules in `packages/core/src/platform/profile-look.ts`; stored on `User` as two names (`profileColor`, `profileCard`).
+
+- **Anyone can try one.** The tray paints the owner's own page as they pick, and nothing is stored until they save. Someone without Afterclass+ is led to its page to keep a look; their name and their line are saved either way.
 - **The server decides.** `PATCH /api/v1/account` refuses a name that is not on the list (`422`) and a look from an account without Afterclass+ (`403 {reason: "plus_required"}`). Taking a look off is open to everyone.
 - **It is shown only while the subscription is paid up.** `PlayerProfile.look` is left out otherwise. The choice is kept, so the page looks the same again if they come back.
 - It is paint and nothing else: no rule of play, score, reward or place in a list reads it.

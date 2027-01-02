@@ -1266,7 +1266,12 @@
     {
       "component": "BigCard",
       "file": "apps/web/src/platform/wardrobe.tsx",
-      "reason": "A player card drawn inside the locker and profile pages, display only; those pages count their own views."
+      "reason": "A player card drawn inside the locker and the workshop, display only; those pages count their own views."
+    },
+    {
+      "component": "ProfileCard",
+      "file": "apps/web/src/platform/profile-card.tsx",
+      "reason": "The body of You and of a player's page; both pages count their own views."
     }
   ]
 }

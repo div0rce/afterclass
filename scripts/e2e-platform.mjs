@@ -511,27 +511,24 @@ try {
     await web.close();
   }
 
-  // ---- Every room in reach: the You button in the bar opens one page with all of them, no menus -------------------------
+  // ---- You: your own page as everybody sees it, with your keys on it (docs/PROFILES.md §5) -------------------------
   await go(page, `${WEB}/shop`);
   check('the tab bar is Feed, Arcade and Room', (await page.locator('.ac-tabs a:not(.ac-back)').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/feed /arcade /room');
   await page.locator('.ac-bar a.ac-me').click();
   await page.waitForURL((url) => url.pathname === '/you');
-  await page.locator('.ac-hub-card').waitFor();
+  await page.locator('.pc').waitFor();
   // The streak card asks for its own numbers and draws nothing until they are in.
   await page.locator('.sk-card').waitFor();
-  const hub = await page.locator('main a').evaluateAll((links) => links.map((a) => a.getAttribute('href')));
-  const rooms = ['/shop', '/locker', '/friends', '/scores', '/daily', '/rps', '/drops', '/hunt', '/achievements', '/wrapped', '/invite', '/workshop', '/market', '/store', '/plus', '/guilds', '/events', '/ambassadors', '/schools', '/settings', `/u/${me}`];
-  check('the You button opens a page with every room on it', rooms.every((r) => hub.includes(r)), hub.join(' '));
-  // The hub is doors and numbers, not reading: no caption under a door, no section heading, no sentence on the streak card.
-  const hubLook = await page.evaluate(() => {
+  const rooms = ['/shop', '/locker', '/friends', '/scores', '/daily', '/rps', '/drops', '/hunt', '/achievements', '/wrapped', '/invite', '/workshop', '/market', '/store', '/plus', '/guilds', '/events', '/ambassadors', '/schools', '/settings'];
+  const linksOf = (within) => within.locator('a[href]').evaluateAll((links) => links.map((a) => new URL(a.href).pathname));
+  const youLook = await page.evaluate(() => {
     const box = (el) => el.getBoundingClientRect();
-    const doors = [...document.querySelectorAll('.ac-ways a.ac-way')];
     const card = document.querySelector('.sk-card');
+    const keys = [...document.querySelectorAll('.pc-key, .pc-corner .ac-more')];
     return {
-      doors: doors.length,
-      small: doors.filter((d) => box(d).width < 44 || box(d).height < 44).length,
-      cut: doors.filter((d) => { const n = d.querySelector('.ac-way-name'); return n.scrollWidth > n.clientWidth + 1; }).map((d) => d.textContent),
-      headings: document.querySelectorAll('main h2, main h3').length,
+      keys: keys.length,
+      small: keys.filter((k) => box(k).width < 44 || box(k).height < 44).length,
+      wall: document.querySelectorAll('main .ac-ways, main .rp-list').length,
       sentences: card ? [...card.querySelectorAll('p, summary, li')].filter((el) => !el.closest('.sk-stops') && !el.closest('[role=status]')).length : -1,
       ice: card ? box(card.querySelector('.sk-ice')).height : -1,
       flame: card ? box(card.querySelector('.sk-flame')).height : 0,
@@ -540,13 +537,18 @@ try {
       tall: document.scrollingElement.scrollHeight,
     };
   });
-  check('the hub is 17 doors, each a thumb wide and tall, with its whole name showing', hubLook.doors === 17 && hubLook.small === 0 && hubLook.cut.length === 0, JSON.stringify(hubLook));
-  check('the hub has one heading under the name: the streak', hubLook.headings === 1, `${hubLook.headings}`);
-  check('the streak card prints no sentence and no rules', hubLook.sentences === 0, `${hubLook.sentences}`);
-  check('the freezes stand stacked beside the count, no taller than the flame', hubLook.blocks >= 1 && hubLook.ice > 0 && hubLook.ice <= hubLook.flame + 1, `${hubLook.ice} against ${hubLook.flame}`);
-  check('each daily prints its score over its goal', hubLook.goals === 0, `${hubLook.goals}`);
-  check('the hub is at most two phone screens long', hubLook.tall <= 2 * SIZES.phone.height, `${hubLook.tall}px`);
+  check('You is your profile with two keys and a gear on it, each a thumb wide and tall, and no wall of doors', youLook.keys === 3 && youLook.small === 0 && youLook.wall === 0, JSON.stringify(youLook));
+  check('the streak card prints no sentence and no rules', youLook.sentences === 0, `${youLook.sentences}`);
+  check('the freezes stand stacked beside the count, no taller than the flame', youLook.blocks >= 1 && youLook.ice > 0 && youLook.ice <= youLook.flame + 1, `${youLook.ice} against ${youLook.flame}`);
+  check('each daily prints its score over its goal', youLook.goals === 0, `${youLook.goals}`);
+  check('You is at most two phone screens long', youLook.tall <= 2 * SIZES.phone.height, `${youLook.tall}px`);
+  await page.getByRole('button', { name: 'Your account' }).click();
+  const gear = page.locator('.pc-corner');
+  check('the gear holds Settings and Sign out, and no staff desk for a player', (await gear.getByRole('link', { name: 'Settings' }).isVisible()) && (await gear.getByRole('button', { name: 'Sign out' }).isVisible()) && (await gear.locator('a[href="/admin"]').count()) === 0);
+  await shots(page, 'you-gear');
+  await page.keyboard.press('Escape');
   // The achievement flash is a popover too, and no menu: it leaves by itself and has nothing to press.
+  await go(page, `${WEB}/shop`);
   check('the shell has no menu to search through', (await page.locator('[popover]:not(.yay)').count()) === 0);
   // The streak's fire: with a long streak's count in it, the bar still shows its whole name from 360px, the fire stays in its key,
   // and the count never covers its face, which ends at row 22 of 32.
@@ -594,7 +596,7 @@ try {
   }
   await page.setViewportSize(SIZES.phone);
   await go(page, `${WEB}/you`);
-  check('the You button is lit on the hub', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
+  check('the You button is lit on You', (await page.locator('.ac-bar a.ac-me').getAttribute('aria-current')) === 'page');
   await shots(page, 'you');
 
   // ---- No room is a dead end: with nothing in it yet, each still has something to press ------------------
@@ -614,7 +616,7 @@ try {
     return res.ok() ? route.fulfill({ response: res, json: { ...(await res.json()), rows: [], total: 0, nextCursor: null, you: null } }) : route.fulfill({ response: res });
   });
   const shut = [];
-  for (const room of [...rooms.filter((r) => !r.startsWith('/u/')), '/bracket']) {
+  for (const room of [...rooms, '/bracket']) {
     await go(bare, `${WEB}${room}`);
     const ways = () => bare.locator('main').first().evaluate((el) => [...el.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled)')].filter((x) => !x.closest('footer') && x.checkVisibility()).length);
     if ((await until(ways, (n) => n > 0, 4000)) === 0) shut.push(room);
@@ -759,7 +761,7 @@ try {
     // Opened cold (a link from a message, a bookmark), there is no screen behind this one: the key goes up.
     const cold = await playerContext.newPage();
     await go(cold, `${WEB}/shop`);
-    check('a room opened cold shows a back key to You', (await back(cold).getAttribute('href')) === '/you' && (await back(cold).isVisible()));
+    check('a screen with a door in your room, opened cold, shows a back key to the room', (await back(cold).getAttribute('href')) === '/room' && (await back(cold).isVisible()));
     // Bottom left, in the tab bar, on every phone: its own 44px, over no tab, with every tab still a thumb wide.
     for (const width of [320, 375, 430, 768]) {
       await cold.setViewportSize({ width, height: 800 });
@@ -772,7 +774,11 @@ try {
       check(`the back key sits bottom left at ${width}px, beside the tabs, and the name keeps its place`, at.left === 12 && at.below >= 4 && at.below < 24 && at.size >= 44 && at.clear && at.narrow >= 72 && at.name > 40, JSON.stringify(at));
     }
     await cold.setViewportSize(SIZES.phone);
-    check('and pressing it lands on You', await press(cold, '/you'), cold.url());
+    check('and pressing it lands in the room', await press(cold, '/room'), cold.url());
+    await go(cold, `${WEB}/store`);
+    check("another counter of the shop goes back to the shop's shelves", await press(cold, '/shop'), cold.url());
+    await go(cold, `${WEB}/settings`);
+    check('what has no door in the room goes back to You', await press(cold, '/you'), cold.url());
     check('You itself, a top screen, shows no back key', (await back(cold).count()) === 0);
     await cold.close();
     // A tab that has already been somewhere is not cold, so the game gets a tab of its own.
@@ -785,7 +791,7 @@ try {
     const deep = await playerContext.newPage();
     await go(deep, `${WEB}/guilds/no-such-guild`);
     check('one crew opened cold goes back to the crews', await press(deep, '/guilds'), deep.url());
-    check('and the next press goes on to You, not back to that crew', await press(deep, '/you'), deep.url());
+    check('and the next press goes on to the room, not back to that crew', await press(deep, '/room'), deep.url());
     await deep.close();
     // The content policy is one page for every game: Quad's address lands on Afterclass, and the key leads to the Terms.
     const rules = await playerContext.newPage();
@@ -799,6 +805,7 @@ try {
     // Reached from inside, the key steps back to the screen the player came from, not up.
     const walk = await playerContext.newPage();
     await go(walk, `${WEB}/you`);
+    await walk.getByRole('button', { name: 'Your account' }).click();
     await walk.locator('main a[href="/settings"]').first().click();
     await walk.waitForURL((url) => url.pathname === '/settings');
     await walk.locator('.ac-foot a[href="/terms"], main a[href="/terms"]').first().click();
@@ -918,7 +925,7 @@ try {
     // Away and back, with the server slow to answer: the note is still there, and the games do not move.
     await phone.locator('.ac-tabs a[href="/feed"]').click();
     await phone.waitForURL((url) => url.pathname === '/feed');
-    await phone.locator('.ac-tabs a[href="/arcade"]').click();
+    await phone.locator('.ac-tabs a[href="/arcade"]:not(.ac-back)').click();
     await phone.waitForURL((url) => url.pathname === '/arcade');
     await phone.locator('.ac-hero').waitFor();
     const back = await until(() => note.count(), (n) => n > 0);
@@ -962,38 +969,52 @@ try {
   await shots(page, 'profile');
 
   // ---- The look of the page: anyone tries one, a subscriber keeps it, the server decides -----------------
-  const crest = page.locator('.pf-crest');
-  const paint = () => page.evaluate(() => getComputedStyle(document.querySelector('.pf-num')).getPropertyValue('--room').trim());
+  const crest = page.locator('.pc');
+  const paint = () => page.evaluate(() => getComputedStyle(document.querySelector('.pc')).getPropertyValue('--pc').trim());
+  const edit = () => page.getByRole('button', { name: 'Edit profile' }).click();
   const plain = await paint();
   // A player's own color comes from their handle, so the pick is always one the page does not already have.
   const [tint, tintHex] = plain === '#ff7a1a' ? ['Cobalt', '#2743ff'] : ['Ember', '#ff7a1a'];
-  await page.getByRole('button', { name: 'Style' }).click();
+  await edit();
+  const tray = page.locator('.pc-edit');
+  // A name and a line about yourself are everybody's to change, where they are read.
+  await tray.getByLabel('Name').fill(`Suite ${run}`);
+  check('a name is on the card as it is typed', (await text(page.locator('.pc h1'))) === `Suite ${run}`, await text(page.locator('.pc h1')));
+  await tray.getByRole('button', { name: 'Cancel' }).click();
+  check('and Cancel puts the old one back', (await text(page.locator('.pc h1'))) !== `Suite ${run}` && (await tray.count()) === 0);
+  await edit();
+  await tray.getByLabel('About you').fill('Here for the squirrels.');
+  await tray.getByRole('button', { name: 'Save' }).click();
+  await tray.waitFor({ state: 'detached' });
+  await go(page, `${WEB}/u/${me}`);
+  check('a line about yourself is kept without Afterclass+', (await text(page.locator('.pc-bio'))) === 'Here for the squirrels.');
+  await edit();
   await page.getByRole('radio', { name: tint }).click();
   await page.getByRole('radio', { name: 'Marquee' }).click();
   check('a pick paints the page at once', (await crest.getAttribute('data-card')) === 'marquee' && (await paint()) === tintHex && plain !== tintHex, `${plain} then ${await paint()}`);
-  check('without Afterclass+ the tray leads there and has no Save', (await page.locator('.pf-tray a[href="/plus"]').count()) === 1 && (await page.getByRole('button', { name: 'Save' }).count()) === 0);
-  const small = await page.locator('.pf-tray button, .pf-swatch, .pf-cut').evaluateAll((keys) => keys.filter((k) => k.getBoundingClientRect().width < 44 || k.getBoundingClientRect().height < 44).length);
+  check('without Afterclass+ a look leads there to be kept', (await tray.locator('a[href="/plus"]').count()) === 1);
+  const small = await page.locator('.pc-edit button, .pf-swatch, .pf-cut').evaluateAll((keys) => keys.filter((k) => k.getBoundingClientRect().width < 44 || k.getBoundingClientRect().height < 44).length);
   check('every color and cut is a thumb wide and tall', small === 0, `${small} too small`);
   await page.keyboard.press('ArrowLeft');
   check('the arrow keys move the pick', (await crest.getAttribute('data-card')) === 'photo');
-  await shots(page, 'profile-style');
+  await shots(page, 'profile-edit');
   const refused = await page.evaluate(async () => (await fetch('/api/v1/account', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"look":{"color":"ember"}}' })).status);
   check('the server refuses a look without Afterclass+', refused === 403, String(refused));
   await sql("INSERT INTO plus_subscriptions(id, user_id, customer_id, status, current_period_start, current_period_end) SELECT $1, id, $2, 'active', now() - interval '1 day', now() + interval '20 days' FROM \"User\" WHERE \"publicHandle\" = $3", [`sub_look_${run}`, `cus_look_${run}`, me]);
   for (const cut of ['Ticket stub', 'Photo corners', 'Marquee']) {
     await go(page, `${WEB}/u/${me}`);
-    await page.getByRole('button', { name: 'Style' }).click();
+    await edit();
     await page.getByRole('radio', { name: tint }).click();
     await page.getByRole('radio', { name: cut }).click();
     // A slow save: the choices rest until it lands, so no pick is made and lost.
     await page.route('**/api/v1/account', async (route) => { await sleep(300); await route.continue(); }, { times: 1 });
     await page.getByRole('button', { name: 'Save' }).click();
     if (cut === 'Ticket stub') check('the choices rest while a save is on its way', await page.getByRole('radio', { name: 'Grape' }).isDisabled());
-    await page.locator('.pf-tray').waitFor({ state: 'detached' });
+    await tray.waitFor({ state: 'detached' });
     await go(page, `${WEB}/u/${me}`);
     const kept = { Marquee: 'marquee', 'Ticket stub': 'ticket', 'Photo corners': 'photo' }[cut];
     check(`a subscriber's ${cut.toLowerCase()} is still there after a reload`, (await crest.getAttribute('data-card')) === kept && (await paint()) === tintHex);
-    const face = await page.evaluate(() => { const b = document.querySelector('.pf-crest .ac-avatar').getBoundingClientRect(); const top = document.elementFromPoint(b.left + b.width / 2, b.top + 8); return Boolean(top?.closest('.ac-avatar')); });
+    const face = await page.evaluate(() => { const b = document.querySelector('.pc-face .ac-avatar').getBoundingClientRect(); const top = document.elementFromPoint(b.left + b.width / 2, b.top + 8); return Boolean(top?.closest('.ac-avatar')); });
     check(`the ${cut.toLowerCase()} leaves the face in front`, face);
     await shots(page, `profile-${kept}`);
   }
@@ -1034,7 +1055,8 @@ try {
       return { ids: things.map((b) => b.dataset.item), nameless: things.filter((b) => !b.getAttribute('aria-label')).length, wide: wide.map((b) => b.dataset.item), money: /\$\s?\d|USD|checkout|credit card|buy tickets/i.test(el.innerText) };
     }, id);
     if (!lands || aisle.nameless || aisle.wide.length || aisle.money) check(`the aisle ${id} is whole`, false, JSON.stringify({ lands, ...aisle }));
-    if (id !== 'sp-window') found.push(...aisle.ids);
+    if (id === 'sp-yours') check('the last aisle has what is already owned', String([...aisle.ids].sort()) === String(shelf.filter((i) => i.owned).map((i) => i.id).sort()), aisle.ids.join(' '));
+    else if (id !== 'sp-window') found.push(...aisle.ids);
   }
   check('every thing on sale stands in one aisle, whole and named, with no price in money', found.length === shelf.length && new Set(found).size === shelf.length, `${found.length} of ${shelf.length}`);
   // A key walks to the next aisle, and its light does not fall back to the aisle it is leaving on the way.
@@ -1168,7 +1190,7 @@ try {
   const newLook = await savedLook();
   check('Save keeps it, on the server, with the mouth where it was put', newLook !== oldLook && newLook.length === oldLook.length + 1, `${oldLook} to ${newLook}`);
   await go(staff, `${WEB}/u/${me}`);
-  check('and another player sees that face on the profile', (await staff.locator('.ac-crest svg.ac-pixels').count()) > 0);
+  check('and another player sees that face on the profile', (await staff.locator('.pc-face svg.ac-pixels').count()) > 0);
   const bad = await playerContext.request.put(`${WEB}/api/v1/account/character`, { data: { look: `${newLook}z` } });
   check('a character the art has no picture for is refused', bad.status() === 422 && (await savedLook()) === newLook, String(bad.status()));
 
@@ -1341,7 +1363,7 @@ try {
   // A filter changes the address and not the page: leaving the room goes back to the board as it was filtered.
   await go(page, `${WEB}/scores`);
   await page.evaluate(() => window.history.replaceState(null, '', '/scores?scope=friends'));
-  await page.locator('.ac-tabs a[href="/room"]').click();
+  await page.locator('.ac-tabs a[href="/room"]:not(.ac-back)').click();
   await page.waitForURL('**/room');
   await page.locator('a[aria-label="Leave the room"]').first().click();
   await page.waitForURL('**/scores**');
@@ -1349,11 +1371,11 @@ try {
 
   // Getting there (docs/FRONTEND.md §9c-2): from the arcade, so the way back is not the feed. The tab
   // lights on the tap, the red bus pulls up pointed the way the Room tab sits, and it is gone inside a second and a half.
-  await page.locator('.ac-tabs a[href="/arcade"]').click();
+  await page.locator('.ac-tabs a[href="/arcade"]:not(.ac-back)').click();
   await page.waitForURL((url) => url.pathname === '/arcade');
   check('the tab a player is on is the lit one', (await page.locator('.ac-tabs a[data-lit]').evaluateAll((tabs) => tabs.map((a) => a.getAttribute('href')).join(' '))) === '/arcade');
   const rideAt = Date.now();
-  await page.locator('.ac-tabs a[href="/room"]').click();
+  await page.locator('.ac-tabs a[href="/room"]:not(.ac-back)').click();
   const onTap = await page.evaluate(() => ({ lit: [...document.querySelectorAll('.ac-tabs a[data-lit]')].map((a) => a.getAttribute('href')).join(' '), side: document.querySelector('.mo-ride')?.getAttribute('data-side') ?? null, sign: document.querySelector('.mo-sign')?.getAttribute('data-sign') ?? null, sky: document.querySelector('.mo-ride')?.getAttribute('data-sky') ?? null }));
   check('a tapped tab lights before its screen arrives', onTap.lit === '/room', onTap.lit);
   check('the way to the room is a bus pointed the way the Room tab sits, its sign a campus route', onTap.side === 'right' && /^[A-Z0-9 ]{1,6}$/.test(onTap.sign ?? ''), JSON.stringify(onTap));
@@ -1372,7 +1394,7 @@ try {
   check('the way out is the bus the other way', wayOut === 'left', String(wayOut));
   await page.locator('.mo-ride').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
   // A second visit draws what the first one showed: the room never opens on its empty floor again.
-  await page.locator('.ac-tabs a[href="/room"]').click();
+  await page.locator('.ac-tabs a[href="/room"]:not(.ac-back)').click();
   await page.waitForURL((url) => url.pathname === '/room');
   const second = await page.evaluate(() => ({ waiting: document.querySelectorAll('.rm-shut[data-state="loading"]').length, drawn: document.querySelectorAll('.rm-view').length }));
   check('a second visit to the room draws at once, with no empty floor', second.waiting === 0 && second.drawn === 1, JSON.stringify(second));
@@ -1385,7 +1407,7 @@ try {
       await sleep(1500);
       await route.continue();
     });
-    await rider.locator('.ac-tabs a[href="/room"]').click();
+    await rider.locator('.ac-tabs a[href="/room"]:not(.ac-back)').click();
     await rider.waitForURL((url) => url.pathname === '/room');
     await sleep(900);
     const held = await rider.evaluate(() => ({ phase: document.querySelector('.mo-ride')?.getAttribute('data-phase') ?? null, drawn: document.querySelectorAll('.rm-view').length }));
@@ -1399,7 +1421,7 @@ try {
     const still = await browser.newContext({ viewport: SIZES.phone, reducedMotion: 'reduce', storageState: await playerContext.storageState() });
     const calm = await still.newPage();
     await go(calm, `${WEB}/arcade`);
-    await calm.locator('.ac-tabs a[href="/room"]').click();
+    await calm.locator('.ac-tabs a[href="/room"]:not(.ac-back)').click();
     const rides = await calm.evaluate(() => document.querySelectorAll('.mo-ride').length);
     await calm.waitForURL((url) => url.pathname === '/room');
     check('with reduced motion there is no ride', rides === 0 && (await calm.locator('.mo-ride').count()) === 0);
@@ -1622,9 +1644,13 @@ try {
   await page.unroute('**/api/v1/room/placements/fur_fern');
   // From a tile: tap where it should go, then pick it. The rightmost column takes a piece two tiles
   // long, held against the wall.
-  await piece(page, DESK).click();
+  // The desk carries the laptop, so a tap on it opens what the laptop opens; Move, in that row, picks the desk up.
+  await page.locator('.rm-piece[data-place="laptop"]').click();
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  check('Move, behind the laptop, takes the desk in hand', (await piece(page, DESK).getAttribute('aria-pressed')) === 'true' && (await keysOf(DESK)) === 'Turn, Put away, Lock', await keysOf(DESK));
   await key(DESK, 'Put away').click();
   await until(standing, (n) => n === 3);
+  check('with the desk put away the laptop is on the floor, and still opens', (await page.locator('.rm-me[data-place="laptop"]').count()) === 1);
   await page.getByRole('button', { name: 'Empty tile, column 8, row 4' }).click();
   await page.locator('.rm-tile[data-aimed]').waitFor();
   await page.getByRole('button', { name: `Place ${DESK}` }).click();
@@ -1805,6 +1831,54 @@ try {
   await go(page, `${WEB}/room`);
   await page.locator('.rm-view').waitFor();
   check('and at home again the friend is on the same floor', (await home.getAttribute('data-floor')) === '1');
+  // ---- The rest of Afterclass, from what is in the room (docs/ROOM.md §13): nothing added, no dead door -----------
+  {
+    const thing = (place) => page.locator(`.rm-view button[data-place="${place}"]`);
+    const row = page.locator('.rm-strip');
+    const inRoom = async () => {
+      await go(page, `${WEB}/room`);
+      await page.locator('.rm-view').waitFor();
+    };
+    const wanted = { laptop: ['/shop', '/daily', '/notifications'], board: ['/guilds', '/events', '/hunt', '/drops'], window: ['/friends', '/passing', '/invite'], you: ['/locker', '/character', '/achievements', '/scores', '/wrapped'] };
+    for (const [place, hrefs] of Object.entries(wanted)) {
+      await thing(place).click();
+      await row.waitFor();
+      const has = await linksOf(row);
+      check(`the ${place} opens a row of its doors`, hrefs.every((h) => has.includes(h)) && (await thing(place).getAttribute('aria-expanded')) === 'true', has.join(' '));
+      await shots(page, `room-${place}`);
+      await page.getByRole('button', { name: 'Close' }).click();
+    }
+    // Tap to what it opens, with no ride on the way: two taps from a room that is standing.
+    await thing('laptop').click();
+    const tapped = Date.now();
+    await row.locator('a[href="/shop"]').click();
+    await page.locator('.sp-floor, .sp-aisles').first().waitFor();
+    const took = Date.now() - tapped;
+    check('a door opens what it names inside a second and a half, and no bus is taken for it', took < 1500 && (await page.locator('.mo-ride').count()) === 0, `${took}ms`);
+    const shopRow = await linksOf(page.getByRole('navigation', { name: "The shop's counters" }));
+    await page.locator('.ac-tabs a.ac-back').click();
+    await page.waitForURL((url) => url.pathname === '/room');
+    check('and the way back is the room', true);
+    await page.locator('.rm-view').waitFor();
+    await page.getByRole('button', { name: "What's here" }).click();
+    const here = await linksOf(page.getByRole('region', { name: "What's here" }));
+    await shots(page, 'room-here');
+    await go(page, `${WEB}/arcade`);
+    const arcade = await linksOf(page.locator('main'));
+    await go(page, `${WEB}/you`);
+    await page.locator('.pc').waitFor();
+    const reached = new Set([...here, ...shopRow, ...arcade, ...(await linksOf(page.locator('main')))]);
+    const lost = rooms.filter((r) => !reached.has(r));
+    check('every room is behind something in the dorm, at a counter of the shop, in the arcade or on You', lost.length === 0, `not reached: ${lost.join(' ')}`);
+    // What waits is a stored number: an unread note is on the laptop, and read, it is gone.
+    const unread = (await json(playerContext, '/api/v1/account')).unread;
+    await inRoom();
+    const says = await thing('laptop').getAttribute('aria-label');
+    check('the laptop wears the unread count the server has, or none', unread > 0 ? says.includes(`${unread} unread`) : !says.includes('unread'), `${unread}: ${says}`);
+    // The street, from across it.
+    check('the bus stop on the street leads to the arcade', (await page.locator('a.rp-street[data-place="stop"]').getAttribute('href')) === '/arcade');
+  }
+
   // Where you live (docs/ROOM.md §2b): asked for once, picked from the campus's halls, and the building becomes it.
   await page.locator('.hs-ground[data-drawn]').waitFor({ state: 'attached' });
   check('until a hall is picked the building is a made-up one', !(await room()).hall && (await room()).own.hall === null);
