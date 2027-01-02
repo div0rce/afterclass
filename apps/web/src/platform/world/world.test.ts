@@ -1,6 +1,6 @@
 // The world round a room (docs/ROOM.md §2b): the drawing is the same however it is cut into squares,
 // changes with what it is told and only that, and the sky's bodies stand where they should.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { hallsOf } from '@quad/config/halls';
 import { hall, type room } from '@quad/core';
 import { THUMB, byZone, thumbScene } from '../room-hall';
@@ -14,6 +14,9 @@ const look = (id: string): hall.HallLook => HALLS.find((h) => h.id === id)!.look
 const scene = (over: Partial<Scene> = {}): Scene => ({ look: PLAIN_HALL, depth: 80, under: 3, homes: new Set<number>(), season: 'summer', light: 'day', weather: 'clear', white: false, ...over });
 const frame = { w: 160, h: 120, ox: 60, oy: 20, horizon: -76 };
 const print = (s: Scene, f = frame): string => Buffer.from(draw(s, f).data.buffer).toString('base64');
+
+// A breath between two tests: the runner counts a minute without a word from its worker as an error, and on GitHub's machine these take one together.
+afterEach(() => new Promise<void>((go) => setImmediate(go)));
 
 describe('the drawing of a hall and its block', () => {
   it('is the same every time', () => {
