@@ -128,7 +128,7 @@ describe('the browser walk (scripts/e2e-in-play.mjs)', () => {
   });
 
   it('a game whose page holds a round is walked into one: it cannot say it has none', () => {
-    const byPage: Readonly<Record<string, string>> = { 'bus.tsx': 'bus', 'daily.tsx': 'daily', 'deadline-game.tsx': 'deadline', 'exam.tsx': 'exam', 'ground.tsx': 'ground', 'house.tsx': 'list', 'rps.tsx': 'rps', 'squirrels.tsx': 'squirrels', 'valentine-ride.tsx': 'valentine' };
+    const byPage: Readonly<Record<string, string>> = { 'bus.tsx': 'bus', 'daily.tsx': 'daily', 'deadline-game.tsx': 'deadline', 'exam.tsx': 'exam', 'ground.tsx': 'ground', 'house.tsx': 'list', 'rps.tsx': 'rps', 'sandwich.tsx': 'sandwich', 'squirrels.tsx': 'squirrels', 'valentine-ride.tsx': 'valentine' };
     const held = pages.filter((page) => /\buseInPlay\(/.test(page.text) && !['in-play.tsx', 'party.tsx'].includes(page.name));
     expect(held.map((page) => page.name).sort()).toEqual(Object.keys(byPage).sort());
     for (const id of Object.values(byPage)) expect([id, says(id).round], id).toEqual([id, true]);
