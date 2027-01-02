@@ -16,7 +16,11 @@ const at = (name, seen, go) => ({
   async walk({ page, settle, shoot }) {
     const play = page.getByRole('button', { name: 'Play', exact: true });
     if (!(await play.waitFor({ timeout: 10000 }).then(() => true, () => false))) return; // a commit from before there was a game
-    await page.evaluate(([key, on]) => (on ? globalThis.localStorage.setItem(key, '1') : globalThis.localStorage.removeItem(key)), [`ac.how.sandwich.${version}`, seen]);
+    // The camera marks every how-to as seen each time a page loads (capture.mjs), so this is said after it, each time too.
+    await page.addInitScript(([key, on]) => {
+      if (on) globalThis.localStorage.setItem(key, '1');
+      else globalThis.localStorage.removeItem(key);
+    }, [`ac.how.sandwich.${version}`, seen]);
     await holdClock(page);
     await page.reload();
     await page.locator('.fat-canvas[data-drawn]').waitFor({ timeout: 10000 });
