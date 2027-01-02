@@ -238,6 +238,10 @@ export interface MixPick {
 
 const lastN = <T>(xs: readonly T[], n: number): T[] => (n <= 0 ? [] : xs.slice(-n));
 
+/** Whether a card keeps its game apart from the ones before it: never twice in a row, nor more than twice in any six. */
+const spaced = (before: MixInput['before']) => (c: Candidate): boolean => c.game === undefined
+  || (c.game !== before[before.length - 1]?.game && lastN(before, 5).filter((b) => b.game === c.game).length < GAME_IN_SIX);
+
 /** The variety rules (docs/FEED.md §7.4) that say whether a kind may take the next slot at all. */
 export function allowedKinds(candidates: readonly Candidate[], before: MixInput['before']): Candidate[] {
   const last = before[before.length - 1]?.kind;
@@ -249,8 +253,7 @@ export function allowedKinds(candidates: readonly Candidate[], before: MixInput[
     return true;
   });
   // No game twice in a row, and none more than twice in any six, while there is anything else to show.
-  const own = (c: Candidate): boolean => c.game === undefined
-    || (c.game !== before[before.length - 1]?.game && lastN(before, 5).filter((b) => b.game === c.game).length < GAME_IN_SIX);
+  const own = spaced(before);
   if (pool.some(own)) pool = pool.filter(own);
   // The fillers: when the rules leave nothing else, a call takes the slot, then the next step in another
   // game, and then a quick match, so the scroll carries on for as long as there is something real to play.
@@ -312,9 +315,13 @@ function pickGame(pool: readonly Candidate[], input: MixInput, random: () => num
 export function pickSlot(input: MixInput): MixPick | null {
   const random = seeded(input.seed);
   if (input.starter === true && input.slot < STARTER.length) {
-    const kind = starterKind(input.candidates, input.before);
+    // Games are kept apart here as well: a kind with only the last card's game to show waits its turn, while
+    // another kind has something else.
+    const apart = input.candidates.filter(spaced(input.before));
+    const from = starterKind(apart, input.before) === null ? input.candidates : apart;
+    const kind = starterKind(from, input.before);
     if (kind !== null) {
-      const own = input.candidates.filter((c) => c.kind === kind);
+      const own = from.filter((c) => c.kind === kind);
       // A game not met yet today. Having placed a pixel does not count: Quad's moment is what the campus did with it.
       const other = own.filter((c) => c.game === undefined || !input.before.some((b) => b.game === c.game && b.kind !== 'pixel'));
       return { candidate: pickGame(other.length > 0 ? other : own, input, random), random: false };

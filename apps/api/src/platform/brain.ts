@@ -91,7 +91,7 @@ export function makeBrainRoutes(platform: Platform): FastifyPluginAsync {
       const mode = brainMode(platform, account.tenantId, await settled(platform));
       const [learned, read] = await Promise.all([
         platform.repo.brain.learned({ tenantId, now, days: contracts.BRAIN_LEARN_DAYS }),
-        platform.repo.brain.read({ tenantId, since, visitsSince, live: mode !== 'watching' }),
+        platform.repo.brain.read({ tenantId, since, visitsSince, live: mode !== 'watching', policies: [contracts.BRAIN_POLICY, contracts.BRAIN_EXPLORE_POLICY] }),
       ]);
       const same = read.differs.filter((d) => d.shown === d.brain);
       const count = (rows: ReadonlyArray<{ decisions: number }>): number => rows.reduce((n, r) => n + r.decisions, 0);

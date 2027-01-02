@@ -54,6 +54,7 @@ const OFFERS = options('plus_offer', 'store_offer');
 /** What a stored thought holds. Only a player known to be 18 or older then has one: `thought: null` is a card shown before that. */
 const thinking = (action: string, arm: platform.BrainArm = 'brain', live = false) => ({ policy: 'brain-2', action, situation: 'quiet', explored: false, choices: 3, moves: [], arm, live });
 
+const RULES = [platform.BRAIN_POLICY, platform.BRAIN_EXPLORE_POLICY];
 async function shown(p: Player, action: string, when: Date, over: { acted?: boolean; candidates?: unknown[]; policy?: string; thought?: object | null; tenantId?: string } = {}) {
   const thought = over.thought === undefined ? thinking(action) : over.thought;
   return prisma.decision.create({
@@ -296,7 +297,7 @@ describe('what it learns', () => {
     await payment(ana, at(-5 * DAY + HOUR), { action: null });
     const read = async (tenantId: string | null) => ({
       visitCents: (await platformRepo.brain.learned({ tenantId, now: at(0), days: 28 })).visitCents,
-      arms: (await platformRepo.brain.read({ tenantId, since: at(-28 * DAY), visitsSince: at(-28 * DAY), live: false })).arms.map((a) => a.cents),
+      arms: (await platformRepo.brain.read({ tenantId, since: at(-28 * DAY), visitsSince: at(-28 * DAY), live: false, policies: RULES })).arms.map((a) => a.cents),
     });
     expect(await read(TENANT_ID)).toEqual({ visitCents: 499, arms: [499] });
     expect(await read(elsewhere)).toEqual({ visitCents: 0, arms: [0] });
@@ -431,6 +432,21 @@ describe('the staff read', () => {
     expect(live.body).toMatchObject({ mode: 'live', liveFrom: '2027-04-01', arms: [{ arm: 'brain', players: 1, visitDays: 1 }] });
   });
 
+  it('leaves out what an older set of rules thought, since the read names the rules it is about', async () => {
+    const boss = await signIn(world, 'boss');
+    await promote(boss, 'admin');
+    const [ana, bob] = [await player(), await player()];
+    const old = { policy: 'brain-1' };
+    await shown(ana, 'plus_offer', at(-9 * DAY), { thought: { ...thinking('none'), ...old } });
+    await shown(ana, 'plus_offer', at(-8 * DAY), { thought: { ...thinking('plus_offer'), policy: 'brain-1+explore' } });
+    await shown(bob, 'store_offer', at(-8 * DAY), { thought: { ...thinking('store_offer', 'rules'), ...old } });
+    await shown(ana, 'plus_offer', at(-2 * DAY), { thought: thinking('plus_offer') });
+    await shown(ana, 'store_offer', at(-DAY), { thought: { ...thinking('none'), policy: platform.BRAIN_EXPLORE_POLICY } });
+    const { body } = await report(boss);
+    expect(body).toMatchObject({ policy: platform.BRAIN_POLICY, thoughts: 2, agreed: 1, differs: [{ shown: 'store_offer', brain: 'none', decisions: 1 }] });
+    expect((body as { arms: unknown }).arms).toEqual([{ arm: 'brain', players: 1, visitDays: 2, cents: 0 }]);
+  });
+
   it('counts a visit on any page from the first thought on, so a half that goes straight to a game is not read as gone', async () => {
     const ana = await player();
     await sitting(ana, at(-6 * DAY)); // before it was first thought about
@@ -438,7 +454,7 @@ describe('the staff read', () => {
     await sitting(ana, at(-5 * DAY + HOUR)); // the same day: one visit
     await sitting(ana, at(-4 * DAY));
     await sitting(ana, at(-2 * DAY));
-    const { arms } = await platformRepo.brain.read({ tenantId: TENANT_ID, since: at(-28 * DAY), visitsSince: at(-28 * DAY), live: true });
+    const { arms } = await platformRepo.brain.read({ tenantId: TENANT_ID, since: at(-28 * DAY), visitsSince: at(-28 * DAY), live: true, policies: RULES });
     expect(arms).toEqual([{ arm: 'brain', players: 1, visitDays: 3, cents: 0 }]);
   });
 
