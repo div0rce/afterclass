@@ -59,6 +59,15 @@ test('the jobs that open every page have room to finish on a slow runner', () =>
   }
 });
 
+// A browser suite that no job runs proves nothing. The one that tries every way out of every game was the
+// first to be added after the others were wired (docs/FRONTEND.md §9h).
+test('every browser suite the repository has is run by a job', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const suites = Object.keys(scripts).filter((name) => /^test:e2e(:|$)/.test(name) && name !== 'test:e2e:install');
+  assert.ok(suites.includes('test:e2e:in-play') && suites.length >= 5, 'the suites were found');
+  for (const name of suites) assert.match(workflow, new RegExp(`pnpm ${name}$`, 'm'), `no job runs ${name}`);
+});
+
 test('the iPhone app has time for all its pictures on a slow Mac', () => {
   const pictures = readFileSync(new URL('../.github/workflows/ios-pictures.yml', import.meta.url), 'utf8');
   assert.ok(Number(/timeout-minutes: (\d+)/.exec(pictures)[1]) >= 120, 'the pictures are cut off before the last is taken and kept');

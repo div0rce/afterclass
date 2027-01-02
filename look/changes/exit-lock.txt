@@ -1,3 +1,0 @@
-# A round in play has no tab bar and no way out but its own Quit key, so the bars go while one is on (docs/adr/0064-a-round-in-play.md)
-/list
-/valentine

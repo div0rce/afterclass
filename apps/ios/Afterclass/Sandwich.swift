@@ -360,8 +360,13 @@ struct SandwichScreen: View {
             .overlay { if game.broken { Text("This phone can't draw the counter.").font(Look.text()).foregroundStyle(Look.paper) } }
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("FAT SANDWICH").font(Look.display(38)).lineLimit(2).minimumScaleFactor(0.6)
-                        .accessibilityLabel("Fat Sandwich").accessibilityAddTraits(.isHeader)
+                    // Two lines of their own, set close: the font's own leading leaves a gap a third line would fit in.
+                    VStack(alignment: .leading, spacing: -14) {
+                        Text("FAT")
+                        Text("SANDWICH")
+                    }
+                    .font(Look.display(38)).lineLimit(1).minimumScaleFactor(0.6)
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Fat Sandwich").accessibilityAddTraits(.isHeader)
                     if let special = game.hud?.special, game.mode == .practice || game.mode == .scored {
                         Text("Today: \(special.name)").font(Look.text(.body, .heavy)).foregroundStyle(Look.ticket)
                         Text(special.line).font(Look.text(.subheadline, .heavy))

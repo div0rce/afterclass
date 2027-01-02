@@ -368,6 +368,10 @@ jobs:
       - name: Every page fits its screen
         run: E2E_URL=http://afterclass.localhost:8088 E2E_API_LOG=api.log pnpm test:e2e:layout
 
+      # Last: it makes its own players, and leaves a party room open and a match or two given up.
+      - name: No round is left by accident
+        run: E2E_URL=http://afterclass.localhost:8088 E2E_API_LOG=api.log pnpm test:e2e:in-play
+
       - name: Stack logs
         if: failure()
         run: tail -n 200 api.log web.log edge.log

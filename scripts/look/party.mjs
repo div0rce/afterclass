@@ -3,6 +3,7 @@
 // photographed is how each state is drawn. That the real server gives these, and that a game can be played
 // through, is walked by scripts/e2e-party.mjs.
 import { LOOK } from './seed.mjs';
+import { askedFirst } from './in-play.mjs';
 
 const CODE = 'ZZZZ';
 /** What the room calls itself in every picture: the widest letters a code can have. */
@@ -119,6 +120,8 @@ export const PARTY = [
       await settle(page);
       await allWhole(page, 'the menu in a game');
       await shoot('the menu in a game');
+      // "Leave" asks first, over the menu it is on, and says what it costs (docs/FRONTEND.md §9h).
+      await askedFirst({ page, settle, shoot }, page.locator('dialog.pty-ask[open]').getByRole('button', { name: 'Leave', exact: true }), 'leaving a game, asked first');
     },
   },
 ];
