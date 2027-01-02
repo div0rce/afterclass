@@ -156,6 +156,12 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   box-shadow: var(--gr-drop);
 }
 
+/* Out in the clearing it is a key that asks first (QuitKey), and looks the same. */
+button.gr-back {
+  padding: 0;
+  cursor: pointer;
+}
+
 .gr-day {
   flex: none;
   font-size: var(--gr-l);
@@ -306,6 +312,11 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
 .gr[data-lesson='day'] .gr-stage {
   --fp-top: calc(64px + env(safe-area-inset-top));
   --fp-foot: auto;
+}
+
+/* What the note says already, and what was just seen. */
+.gr[data-lesson='day'] :is(.gr-night, .gr-delta, .gr-say small) {
+  display: none;
 }
 
 .gr[data-lesson='morning'] .gr-stage {
@@ -802,6 +813,21 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
 
 /* A phone on its side: the dock stands at the right and the wood has the rest. */
 @media (max-height: 480px) and (orientation: landscape) {
+  /* The coach stands at the left, over the wood, where the plate is not. */
+  .gr .fp {
+    justify-items: start;
+    padding-left: calc(16px + env(safe-area-inset-left));
+  }
+
+  .gr[data-lesson='morning'] .gr-stage {
+    --fp-top: calc(64px + env(safe-area-inset-top));
+    --fp-foot: auto;
+  }
+
+  .gr[data-lesson='morning'] .gr-dock {
+    bottom: 0;
+  }
+
   .gr-dock {
     inset: auto 0 0 auto;
     width: min(56%, 400px);

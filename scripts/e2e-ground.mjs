@@ -16,7 +16,7 @@ const { ground } = await import(new URL('../packages/core/dist/index.js', import
 
 const PHONE = { width: 375, height: 812 };
 const LAPTOP = { width: 1280, height: 800 };
-const LOOKED_AT = [{ width: 320, height: 568 }, { width: 375, height: 667 }, LAPTOP];
+const LOOKED_AT = [{ width: 320, height: 568 }, { width: 375, height: 667 }, { width: 844, height: 390 }, LAPTOP];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** `t` is what the platform suite already has: its browser, its checks and its way of signing in. */
@@ -90,6 +90,11 @@ export async function walkGround(t) {
     await eve.locator('.fp[data-at]').waitFor();
     check('the first play of Common Ground is a practice day with the computer', (await text(eve.locator('.fp-card small'))) === 'Practice');
     await look(eve, 'practice-walk');
+    await eve.goBack();
+    await eve.locator('.gr-lobby').waitFor();
+    check("the browser's back leaves a practice day for the door, and not for another page", new URL(eve.url()).pathname === '/ground' && (await eve.locator('.fp').count()) === 0);
+    await key(eve, 'How to play').click();
+    await taught('walk');
     // To the nearest wood in the clearing it is always played in (ground-practice.ts), and back the same way.
     const from = ground.begin();
     const off = (pile) => [pile.x - from.x, pile.y - from.y];
@@ -115,6 +120,7 @@ export async function walkGround(t) {
     await taught('end');
     check('the practice day ends on a promise kept', (await eve.locator('.gr-news').getAttribute('data-kept')) === 'true');
     await look(eve, 'practice-morning');
+    check('a practice day that is over can be left', (await eve.getByRole('link', { name: 'Back to the arcade' }).count()) === 1);
     check('nothing of a practice day is sent', sentTo.length === 0, sentTo.join(', '));
     await key(eve, 'Play').click();
     await eve.locator('.gr[data-step="looking"], .gr-place').first().waitFor();
@@ -174,6 +180,11 @@ export async function walkGround(t) {
     await ana.locator('.gr-sun').waitFor();
     await thumb(ana, 0, -40, 1500);
     await look(ana, 'clearing');
+    // The way back asks first, and "Keep playing" is a walk that went on.
+    await key(ana, 'Stop').click();
+    await ana.locator('dialog[data-quit-ask]').getByText("Tonight's walk starts over.").waitFor();
+    await ana.locator('[data-quit-no]').click();
+    check('an evening is not left by one touch', await ana.locator('.gr-sun').isVisible());
     await ben.keyboard.down('ArrowLeft');
     await sleep(900);
     await ben.keyboard.up('ArrowLeft');

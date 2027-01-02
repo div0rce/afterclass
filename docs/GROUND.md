@@ -126,13 +126,29 @@ A run is kept while it goes on and for 30 days after; then the hourly sweep dele
 
 ## 8. The page
 
-The lobby is a camp at night and one key. Playing takes the whole screen, with one way out at the top left.
+The lobby is a camp at night and one key. Playing takes the whole screen, with one way out at the top left. An evening that counts is not left by one touch: the way out asks first and says what it costs, and so does the browser's back (`useInPlay` and `QuitKey` in `src/platform/in-play.tsx`). While a partner is looked for the way out is Cancel. A camp waits for as long as it takes, so leaving one costs nothing and asks nothing.
 
 Everything is drawn on one canvas of square cells, the same cells the characters are made of, always a whole number of device pixels wide. The dark is a layer over the picture with a hole in it round each fire. The camp keeps its place while the plate under it changes from step to step.
 
-No rules are read before playing. One short line stands beside the thing to touch the first time it matters. Daylight is a bar that drains, and it is never red. With reduced motion, or quiet mode, the fires, the rain and the people hold still; the player still walks, because that is the game. Losing leads to a new run and never to a shop.
+No rules are read before playing: the first game is a practice day (§8a). After it, one short line stands beside the thing to touch the first time it matters. Daylight is a bar that drains, and it is never red. With reduced motion, or quiet mode, the fires, the rain and the people hold still; the player still walks, because that is the game. Losing leads to a new run and never to a shop.
 
 On a phone held sideways the plate stands at the right and the wood has the rest.
+
+## 8a. The practice day
+
+The first press of Play, for somebody with no run going, plays one day beside the computer before the real one. The "?" on the lobby's picture plays it again. It is the shared first play ([FRONTEND.md](FRONTEND.md) §9b-4) with Common Ground's own day under it (`ground-practice.ts`), and its lines are in `ground-lesson.ts`:
+
+1. Walk to the nearest wood.
+2. Carry it back, which ends the evening.
+3. Answer the computer, which needs 3 wood, before the options show.
+4. Keep the word or break it.
+5. Ask for something.
+6. Wake to what the computer did: it kept its word, and the lanterns show it.
+
+- The rules are `ground/index.ts` and `clearing.ts`, run on the page. Only what the dice would decide is fixed: one clearing, one ask, and "send what they asked for" always among the two options.
+- It cannot be lost. Daylight stops at 60% gone, and every other step waits for the player.
+- Nothing of it is sent to the server and nothing of it is kept, except that this browser has seen it.
+- Skip is on every step. Its last key, Play, looks for a real partner.
 
 ## 9. Changing it
 
@@ -143,5 +159,6 @@ Every number is a constant in `ground/index.ts`, `days.ts` or `clearing.ts`; the
 - `apps/api/src/platform/ground-rules.test.ts`: every number above, a hundred random evenings in every place that come out the same on both sides, whole runs played by the computer so a change to a number that makes them endless or hopeless fails, nothing hidden behind a tree, refused walks, and that a view carries no options before the answer and nothing of the other seat's.
 - `apps/api/src/__tests__/platform-ground.integration.test.ts`: two players against a real database: the same wood asked for many times at once and spent once, matching, blocks, betrayal, one swap for many taps, the place held once set out for, the wolves' night, the bell line (once, and only to somebody away), a partner who stops, deletion, the sweep.
 - `apps/web/src/platform/ground.test.tsx`: each state of the page, and every sentence it can put together.
-- `scripts/e2e-ground.mjs`: a day played in two browsers, one by thumb and one by keyboard alone, the morning a place opens and the wolves are due, a loss and a new run, every state checked for fit on small phones and a desk.
-- `scripts/look/ground.mjs`: every state above and an evening in each place, compared with `main` on every pull request.
+- `apps/web/src/platform/ground-practice.test.ts`: the practice day goes the same way every time, is lived through whatever is answered, picked and asked for, and never gets dark on somebody who stands still. `first-play.test.ts` plays its lesson as somebody who does what each line says.
+- `scripts/e2e-ground.mjs`: the practice day from the first Play to a real game, with nothing sent on the way, and out of it by Skip and by the browser's back; a day played in two browsers, one by thumb and one by keyboard alone, the morning a place opens and the wolves are due, a loss and a new run, every state checked for fit on small phones and a desk.
+- `scripts/look/ground.mjs`: every state above, an evening in each place and the practice day's first step, compared with `main` on every pull request.

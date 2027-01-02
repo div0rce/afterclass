@@ -16,6 +16,9 @@ import { usePlayer } from './player';
 import { PushAsk, RemindAsk } from './app';
 import { AskScene, DailyScene, DozeScene } from './daily-art';
 import { How, howSeen } from './howto';
+import { QuitKey, quitTo, useInPlay } from './in-play';
+import { Sprite } from './pixels';
+import { useStepBack } from './shell';
 import { Gate, Notice, Pills, Section, SignInLink, Tickets, roomStyle } from './ui';
 
 type State = daily.DailyState;
@@ -137,6 +140,15 @@ function writeToken(campus: string, token: string | null): void {
   } catch {
     // Storage is off (private mode): the game still plays in this tab, it just cannot be kept.
   }
+}
+
+/**
+ * What leaving costs while today's game is in play, and null when it is not (docs/DAILY.md §1). The game
+ * waits where it was until the campus's midnight; a prompt on the clock does not.
+ */
+export function quitCost(state: Pick<State, 'status' | 'prompt'> | null | undefined): string | null {
+  if (state?.status !== 'playing') return null;
+  return state.prompt ? 'The prompt on the clock gets no answer.' : 'The rest wait for you until midnight.';
 }
 
 const dayLabel = (day: string): string => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -626,6 +638,12 @@ export function DailyRoom({ here }: { readonly here?: Here } = {}): ReactElement
   const campusSlug = player ? player.university.slug : (campus ?? '');
   const signedOutNoCampus = player === null && !campus;
 
+  // In play from the first prompt to the result: the bars are away and Back asks (in-play.tsx). The game
+  // stays where it is without the player, so its quit is leaving the page, the way the back key would.
+  const cost = quitCost(state);
+  useInPlay(cost !== null);
+  const stepBack = useStepBack();
+
   if (inPlace && !state && !missing && !signedOutNoCampus) {
     return (
       <div className="ac-room daily" style={roomStyle('daily')}>
@@ -702,23 +720,33 @@ export function DailyRoom({ here }: { readonly here?: Here } = {}): ReactElement
               <h1 className="ac-sr">Daily</h1>
             )}
             {late ? <Notice tone="info">That one came in after the clock. It counts as no answer.</Notice> : null}
-            {state.status === 'playing' && state.prompt ? (
-              <PromptCard key={state.prompt.position} prompt={state.prompt} busy={busy} onAnswer={(text) => void answer(state.prompt?.position ?? 0, text)} />
-            ) : null}
-            {state.status === 'playing' && !state.prompt ? (
-              <section className="daily-stage" data-screen="play" data-low="" style={{ '--left': 0 } as CSSProperties}>
-                <div className="daily-top">
-                  <span />
-                  <span className="daily-clock">0</span>
-                </div>
-                <h2 className="daily-prompt">Time ran out.</h2>
-                <div className="daily-entry">
-                  <button type="button" className="daily-key" disabled={busy} onClick={() => void start()}>
-                    Next prompt
-                  </button>
-                </div>
-                <AskScene />
-              </section>
+            {cost !== null ? (
+              <div className="daily-play">
+                {/* One key for the whole game, outside the prompt's own card, so its question stays up from
+                    prompt to prompt. Played over another screen, that screen's cross is the key (daily-here.tsx). */}
+                {inPlace ? null : (
+                  <QuitKey className="daily-quit" cost={cost} onQuit={() => quitTo(() => void stepBack())}>
+                    <Sprite name="cross" size={20} />
+                  </QuitKey>
+                )}
+                {state.prompt ? (
+                  <PromptCard key={state.prompt.position} prompt={state.prompt} busy={busy} onAnswer={(text) => void answer(state.prompt?.position ?? 0, text)} />
+                ) : (
+                  <section className="daily-stage" data-screen="play" data-low="" style={{ '--left': 0 } as CSSProperties}>
+                    <div className="daily-top">
+                      <span />
+                      <span className="daily-clock">0</span>
+                    </div>
+                    <h2 className="daily-prompt">Time ran out.</h2>
+                    <div className="daily-entry">
+                      <button type="button" className="daily-key" disabled={busy} onClick={() => void start()}>
+                        Next prompt
+                      </button>
+                    </div>
+                    <AskScene />
+                  </section>
+                )}
+              </div>
             ) : null}
             {state.status === 'done' ? <Result state={state} campusSlug={campusSlug} onShared={() => void api('POST', '/api/v1/daily/shared')} /> : null}
             {player && state.status !== 'playing' && !inPlace ? <Yesterday key={state.day} campus={state.campus} campusSlug={campusSlug} /> : null}

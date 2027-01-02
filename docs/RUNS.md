@@ -16,7 +16,7 @@ Each game stays behind its registry entry (`cadence: 'arcade'` in `packages/conf
 
 The server deals a seed. The phone plays it and sends back what the player did and when, never a score. The server plays the same seed with the same touches and reads the score off its own copy.
 
-So the rules are a fixed-step machine: `step` moves it one tick, thirty to the second, and nothing in it reads a clock or a random number of its own. Every engine has to round every sum alike, so arithmetic is `+ - * /` and `Math.sqrt`. `Math.sin`, `Math.pow` and `Math.hypot` are left to each engine and are never used.
+So the rules are a fixed-step machine: `step` moves it one tick, thirty to the second unless the game names a finer pace (`tps`), and nothing in it reads a clock or a random number of its own. Every engine has to round every sum alike, so arithmetic is `+ - * /` and `Math.sqrt`. `Math.sin`, `Math.pow` and `Math.hypot` are left to each engine and are never used.
 
 What this does not stop: a program that plays well. It has to play the seed it was dealt in the time the run takes, so the most it gets is a good score, never an impossible one.
 

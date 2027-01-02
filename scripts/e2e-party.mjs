@@ -266,6 +266,9 @@ export async function walkParty(t) {
   check('one tap plays again, and the latecomer has a station', (await until(async () => (await mine(third))?.edges.length, (n) => n === 2)) === 2);
   await host.getByRole('button', { name: 'Menu' }).click();
   await host.getByRole('button', { name: 'End game' }).click();
+  // One stray press must not end it for the whole room: the key asks first (docs/FRONTEND.md §9h).
+  check('ending a game for everyone asks first, and says so', (await text(host.locator('dialog[data-quit-ask] p'))) === 'The game ends for everyone here.' && (await third.locator('.kt').count()) === 1);
+  await host.locator('dialog[data-quit-ask] [data-quit-yes]').click();
   await mate.locator('.pty-qr').waitFor();
   check('the host can end a game for everyone', (await third.locator('.kt').count()) === 0);
   for (const p of [third, mate, host]) {

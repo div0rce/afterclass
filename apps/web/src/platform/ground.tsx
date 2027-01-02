@@ -21,6 +21,7 @@ import type { Painter, Scene } from './ground-scene';
 import {
   PLACE_LINES, PLACE_NAMES, askLine, deedOf, endingLine, morningLine, mostOf, needLine, nextLine, optionWords, shortLine, shortName, skyLine, some, truthLine, visitorWords, whoOf, whomOf, wolvesLine, wordLine,
 } from './ground-words';
+import { QuitKey, useInPlay } from './in-play';
 import { bleed } from './native';
 import { Avatar } from './pixels';
 import { usePlayer } from './player';
@@ -35,6 +36,12 @@ const SOON_FOR_MS = 60_000;
 /** A thumb closer to where it came down than this is standing still. */
 const DEAD_ZONE = 10;
 const VISITOR = character.STARTERS[0]!;
+/** The way back, as the top of the stage draws it: a link out of a camp, and the question out of an evening. */
+const BACK_MARK = (
+  <svg viewBox="0 0 9 9" width="18" height="18" shapeRendering="crispEdges" aria-hidden="true">
+    <path d="M5 0h2v2H5zM3 2h2v1H3zM2 3h2v3H2zM3 6h2v1H3zM5 7h2v2H5z" fill="currentColor" />
+  </svg>
+);
 /** Who stands at the other fire before anybody does: never the player's own face. */
 const otherThan = (look: string): string => character.STARTERS.find((s) => s !== look && s !== VISITOR) ?? VISITOR;
 
@@ -204,6 +211,11 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
     setWish(null);
     if (go) void act('find');
   };
+
+  // An evening that counts is not left by accident, nor is the looking or a practice day (docs/FRONTEND.md
+  // §9h). A camp waits for as long as it takes, so there is nothing in it to lose.
+  const teaching = lesson?.coach.phase === 'teaching';
+  useInPlay(away || at === 'looking' || teaching, () => (lesson ? unteach(false) : void act('rest')));
 
   // ---- Asking again while somebody else has the next move ----------------------------------------------
 
@@ -434,6 +446,9 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
         }
         coach.see(day, now);
       }
+      // The coach's note over a practice camp has its own room, and the camp stands under it.
+      const coached = taught ? stageRef.current?.querySelector<HTMLElement>('.fp') : null;
+      const note = coached && coached.offsetTop < canvas.clientHeight / 2 ? coached.offsetHeight + 8 : 0;
       const e = taught ? null : evening.current;
       const drill = taught?.day.evening;
       if (taught && drill) {
@@ -453,7 +468,7 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
         const { clientWidth: w, clientHeight: h } = canvas;
         if (room.w !== w || room.h !== h) room = { w, h, under: 0 };
         room.under = Math.max(room.under, bottom && Math.min(Math.max(bottom, 324), h * 0.56));
-        p.frame(scene.current, now, { top, bottom: room.under, right });
+        p.frame(scene.current, now, { top: top + note, bottom: note ? bottom : room.under, right });
         for (const [who, el] of [['me', meBubble.current], ['them', theirBubble.current]] as const) {
           if (!el) continue;
           const head = p.head(who);
@@ -570,11 +585,25 @@ export function GroundRoom({ open }: { readonly open: boolean }): ReactElement {
 
         {live ? (
           <div className="gr-top" ref={topRef}>
-            <Link className="gr-back" href="/arcade" aria-label="Back to the arcade">
-              <svg viewBox="0 0 9 9" width="18" height="18" shapeRendering="crispEdges" aria-hidden="true">
-                <path d="M5 0h2v2H5zM3 2h2v1H3zM2 3h2v3H2zM3 6h2v1H3zM5 7h2v2H5z" fill="currentColor" />
-              </svg>
-            </Link>
+            {teaching || at === 'looking' ? null : away ? (
+              // Out in the clearing the way back asks first: the same clearing starts over (docs/GROUND.md §3).
+              <QuitKey
+                className="gr-back"
+                label="Stop"
+                cost="Tonight's walk starts over."
+                disabled={busy}
+                onQuit={() => {
+                  evening.current = null;
+                  setAway(false);
+                }}
+              >
+                {BACK_MARK}
+              </QuitKey>
+            ) : (
+              <Link className="gr-back" href="/arcade" aria-label="Back to the arcade">
+                {BACK_MARK}
+              </Link>
+            )}
             {out && !out.idle ? (
               <>
                 <h1 className="ac-sr">Day {me?.day}</h1>
