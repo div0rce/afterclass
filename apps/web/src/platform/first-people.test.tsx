@@ -21,7 +21,7 @@ describe('the three friends', () => {
   it('are who they were cast as, in this order, the first two side by side', () => {
     const [girl, guy, boy] = FRIENDS.map(said);
     expect(girl).toMatchObject({ hair: 'Long with a fringe', hairColor: 'Black', top: 'Cardigan', topColor: 'Purple', hat: 'None', beard: 'None' });
-    expect(guy).toMatchObject({ hair: 'Twists', hairColor: 'Dark brown', skin: 'Tone 15', head: 'Heart', brows: 'Bushy', neck: 'Pearls', earrings: 'Studs', metal: 'Silver', topColor: 'Denim', shoeColor: 'Sky', hat: 'None', beard: 'None' });
+    expect(guy).toMatchObject({ hair: 'Twists', hairColor: 'Black', skin: 'Tone 15', head: 'Heart', brows: 'Bushy', neck: 'Pearls', earrings: 'Studs', metal: 'Silver', topColor: 'Denim', shoeColor: 'Sky', hat: 'None', beard: 'None' });
     expect(boy).toMatchObject({ hair: 'Messy', hairColor: 'Light brown', eyeColor: 'Blue', hat: 'Headphones', hatColor: 'Red', top: 'Hoodie', topColor: 'Red', bottom: 'Joggers', bottomColor: 'Grey' });
   });
 
