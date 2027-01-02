@@ -167,7 +167,7 @@ describe('a page in a live match', () => {
     expect([d.phase, d.queued]).toEqual(['queued', { since: 51_020, computerAt: 57_020 }]);
     net.tell(match(d.now() + duel.COUNT_IN_MS, d.now()));
     expect(d.phase).toBe('playing');
-    expect(d.act({ t: 'forfeit' })).toBe(false); // the count-in
+    expect(d.act({ t: 'tap', id: 1 })).toBe(false); // the count-in: nothing is played yet
     clock.now += duel.COUNT_IN_MS + sq.FIRST_WAVE_MS + sq.WAVE_JITTER_MS + 40;
     const state = d.frame() as sq.State;
     const q = state.squirrels.find((s) => s.field === 0) as sq.Squirrel;
@@ -212,6 +212,23 @@ describe('a page in a live match', () => {
     net.tell(over);
     d.done(); // with the offer still open, the other player is told
     expect(net.sent.at(-1)).toEqual({ t: 'leave' });
+  });
+
+  it('gives a match up during the count-in, filed at its first moment, so the key that gives up never does nothing', async () => {
+    const { d, net } = page();
+    await Promise.resolve();
+    net.tell({ t: 'idle' });
+    net.tell(match(d.now() + duel.COUNT_IN_MS, d.now()));
+    expect(d.act({ t: 'forfeit' })).toBe(true);
+    expect(net.sent.at(-1)).toEqual({ t: 'cmd', n: 1, at: duel.WALK_OFF_AT, c: { t: 'forfeit' } });
+    // Shown on this page at once, and not asked for twice.
+    expect(sq.RULES.outcome(d.frame() as sq.State)).toEqual({ winner: 1, reason: 'forfeit', at: duel.WALK_OFF_AT });
+    const sent = net.sent.length;
+    expect(d.act({ t: 'forfeit' })).toBe(false);
+    expect(net.sent.length).toBe(sent);
+    net.tell({ t: 'ack', n: 1, c: { t: 'forfeit', seat: 0, at: duel.WALK_OFF_AT } });
+    net.tell({ t: 'over', outcome: { winner: 1, reason: 'forfeit', at: duel.WALK_OFF_AT }, rating: { before: 1000, after: 992 } });
+    expect([d.phase, d.result?.outcome.reason, d.result?.rating?.after]).toEqual(['over', 'forfeit', 992]);
   });
 
   it('gets the connection back and carries on from what the server sends', async () => {
@@ -314,6 +331,18 @@ describe('a practice match', () => {
     expect(d.result).toMatchObject({ outcome: { winner: 1, reason: 'empty' }, rating: null });
     const state = d.frame() as sq.State;
     expect(state.sides[1].tapped).toBeGreaterThan(5);
+  });
+});
+
+describe('a practice match given up', () => {
+  it('ends during the count-in too, on the next frame, and counts nowhere', () => {
+    const clock = { now: 1000 };
+    const d = new Duel(sq.RULES, { url: null, onChange: () => undefined, now: () => clock.now, practiceSkill: () => 0.4 });
+    d.queue(sq.DEFAULT_DECK, true);
+    expect(d.act({ t: 'tap', id: 1 })).toBe(false);
+    expect(d.act({ t: 'forfeit' })).toBe(true);
+    d.frame();
+    expect([d.phase, d.result]).toEqual(['over', { outcome: { winner: 1, reason: 'forfeit', at: duel.WALK_OFF_AT }, rating: null, wins: duel.NO_WINS, rematchUntil: null }]);
   });
 });
 

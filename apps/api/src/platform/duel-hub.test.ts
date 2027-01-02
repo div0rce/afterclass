@@ -310,6 +310,31 @@ describe('duels: a live match', () => {
     expect(stranger.last('ack')).toEqual({ t: 'ack', n: 7, c: null });
   });
 
+  it('takes a give-up during the count-in: the match is over at its first moment and the result is called at once', async () => {
+    const { ana, ben } = await versus();
+    const seat = ana.last('match')?.seat as duel.Seat;
+    const walk = { t: 'forfeit', seat, at: duel.WALK_OFF_AT };
+    ana.say({ t: 'cmd', n: 1, at: duel.WALK_OFF_AT, c: { t: 'forfeit' } });
+    await settle();
+    expect(ana.last('ack')).toEqual({ t: 'ack', n: 1, c: walk });
+    expect(ben.last('cmd')).toEqual({ t: 'cmd', c: walk });
+    // No tick has run and the clock has not moved: nobody waits out the count-in for a match that is over.
+    const outcome = { winner: duel.other(seat), reason: 'forfeit', at: duel.WALK_OFF_AT };
+    expect([ana.last('over')?.outcome, ben.last('over')?.outcome]).toEqual([outcome, outcome]);
+    expect(hub.live()).toBe(0);
+    // Rated like any other loss, too short to be a play, and kept as begun no later than it ended.
+    expect(finished).toHaveLength(1);
+    expect(finished[0]).toMatchObject({ winnerSeat: duel.other(seat), reason: 'forfeit', lengthMs: duel.WALK_OFF_AT });
+    expect(finished[0]?.startedAt.getTime()).toBeLessThanOrEqual(finished[0]?.finishedAt.getTime() ?? 0);
+    expect([standings.get('ana')?.lost, standings.get('ben')?.won]).toEqual([1, 1]);
+    expect(plays).toEqual([]);
+    // The match is gone: a second give-up is for no match, and both can look for the next one.
+    ana.say({ t: 'cmd', n: 2, at: duel.WALK_OFF_AT, c: { t: 'forfeit' } });
+    expect(ana.last('ack')).toEqual({ t: 'ack', n: 2, c: null });
+    await queued(ana);
+    expect(ana.got.at(-1)?.t).toBe('queued');
+  });
+
   it('files a tap at the time the page says, tells the other player, and never lets one seat tap the other’s lawn', async () => {
     const { ana, ben, seed } = await versus();
     const q = firstOn(seed, 0);

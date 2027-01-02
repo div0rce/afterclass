@@ -261,8 +261,6 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
   const handRef = useRef<readonly sq.Card[]>([]);
   const heldRef = useRef<sq.GuardKind | null>(null);
   const padRef = useRef<number | null>(null);
-  /** Quit was pressed. Nothing counts before "Go", a quit included, so one pressed in the count-in waits for it. */
-  const quitRef = useRef(false);
   const muteRef = useRef(mute);
   const skill = useRef<number>(duel.FIRST_MATCH_SKILL);
   const seen = useRef(new Map<HTMLElement, string>());
@@ -380,7 +378,6 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
         }
         if (next.phase !== 'playing' || before !== 'playing') {
           setTalking(false);
-          quitRef.current = false;
           hold(null);
         }
         const { phase, match, result, away, missed, full, rematch } = next;
@@ -481,7 +478,6 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
         taught.coach.see(taught.drill.state, now);
         point(taught);
       }
-      if (quitRef.current && at >= 0 && duelNow?.act({ t: 'forfeit' })) quitRef.current = false;
       const me = state.sides[match.seat];
       const them = state.sides[duel.other(match.seat)];
       write(hud.mine, String(me.fries), true);
@@ -882,9 +878,10 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
                     className="sq-quit"
                     label="Give up"
                     cost={m.practice ? 'Practice. It counts nowhere.' : m.sides[m.seat].casual ? 'You lose this one. Your rank stays.' : 'This match counts as a loss.'}
-                    onQuit={() => {
-                      quitRef.current = true;
+                    onAsk={(open) => {
+                      if (open) hold(null); // the finger that held a guard's card lifts in the question
                     }}
+                    onQuit={() => matchRef.current?.act({ t: 'forfeit' })}
                   />
                 ) : null}
               </div>

@@ -253,9 +253,13 @@ export class Duel<S, C extends duel.Timed, L> {
     const m = this.match;
     const line = this.timeline;
     if (!m || !line || this.phase !== 'playing') return false;
-    const at = Math.max(this.lastAt, Math.round(this.at()));
-    if (at <= 0) return false;
-    const cmd = this.rules.command(raw, m.seat, at);
+    const now = Math.max(this.lastAt, Math.round(this.at()));
+    // Nothing is played during the count-in. Giving up is not play: it is filed at the match's first moment,
+    // and the server calls the result at once (docs/DUELS.md §5).
+    const walk = now <= 0 ? this.rules.command(raw, m.seat, duel.WALK_OFF_AT) : null;
+    if (now <= 0 && (!walk || JSON.stringify(walk) !== JSON.stringify(this.rules.forfeit(m.seat, duel.WALK_OFF_AT)))) return false;
+    const at = walk ? duel.WALK_OFF_AT : now;
+    const cmd = walk ?? this.rules.command(raw, m.seat, at);
     if (!cmd) return false;
     const n = (this.n += 1);
     if (!line.local(n, cmd)) return false;
