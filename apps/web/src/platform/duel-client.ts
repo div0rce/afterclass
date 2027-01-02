@@ -150,7 +150,7 @@ export interface DuelOptions<L> {
   readonly defaultLoadout?: L;
 }
 
-const PING_MS = 2_000;
+const PING_MS = duel.PING_MS;
 const FIRST_PINGS = 4;
 const RETRY_MS = [400, 900, 1_800, 3_500] as const;
 /** A practice match steps the computer this often, as the server does. */
@@ -168,6 +168,11 @@ export class Duel<S, C extends duel.Timed, L> {
   full = false;
   /** True when a match ended while this page was away from it. */
   missed = false;
+  /**
+   * What became of that match, once the server has said: the seat this player had in it, its result, and
+   * (`away`) whether it was their own ten seconds away that gave it up.
+   */
+  gone: ({ readonly seat: duel.Seat; readonly away: boolean } & duel.DuelResult) | null = null;
 
   private timeline: Timeline<S, C, L> | null = null;
   private readonly clock = new ServerClock();
@@ -178,6 +183,8 @@ export class Duel<S, C extends duel.Timed, L> {
   private pings = new Map<number, number>();
   private pingId = 0;
   private pingTimer: unknown = null;
+  /** This page's clock when it last said something the server is known to have heard: an answered ping, or the socket opening. */
+  private provenAt: number | null = null;
   private retryTimer: unknown = null;
   private retries = 0;
   private botAt = 0;
@@ -206,11 +213,24 @@ export class Duel<S, C extends duel.Timed, L> {
     return this.match ? this.now() - this.match.startsAt : 0;
   }
 
+  /**
+   * While a match is on and the connection is being got back: how long the server still holds the seat, at
+   * the least. The server counts from this page's last word, or from the moment the socket closed, so this
+   * counts from the last thing the server is known to have heard and not from the moment the loss was
+   * noticed: a page that slept through a call wakes with little or nothing left, which is the truth, and the
+   * count never promises a second the seat does not have. Null while the connection is there.
+   */
+  awayLeft(): number | null {
+    if (!this.away || this.provenAt === null) return null;
+    return Math.max(0, duel.AWAY_MS - (this.local() - this.provenAt));
+  }
+
   /** Ask for a match: against a student, or (`computer`) straight against the computer. */
   queue(loadout: L | undefined, computer: boolean): void {
     this.result = null;
     this.full = false;
     this.missed = false;
+    this.gone = null;
     if (this.opts.url === null) return this.practice(loadout);
     this.want = { loadout, computer };
     this.say({ t: 'queue', ...(loadout !== undefined ? { loadout } : {}), computer });
@@ -327,30 +347,43 @@ export class Duel<S, C extends duel.Timed, L> {
   private connect(): void {
     const url = this.opts.url;
     if (url === null || this.closed) return;
+    const asked = this.local();
     const wire = (this.opts.open ?? ((u) => new WebSocket(u) as unknown as Wire))(url);
     this.wire = wire;
     wire.onopen = () => {
       this.retries = 0;
       this.pingId = 0;
+      // The server took the socket some time after it was asked for: it has had this page since then at least.
+      this.provenAt = Math.max(this.provenAt ?? asked, asked);
       this.ping();
     };
     wire.onmessage = (event) => {
       if (this.wire === wire && typeof event.data === 'string') this.hear(event.data);
     };
-    wire.onclose = () => {
-      if (this.wire !== wire) return;
-      this.wire = null;
-      this.timers.clear(this.pingTimer);
-      this.pings.clear();
-      if (this.closed || this.phase === 'closed' || this.phase === 'taken') return;
-      // A match keeps running on screen while the connection is got back.
-      if (this.phase === 'playing') this.away = true;
-      else if (this.phase !== 'over') this.phase = 'connecting';
-      this.opts.onChange();
-      const wait = RETRY_MS[Math.min(this.retries, RETRY_MS.length - 1)] as number;
-      this.retries += 1;
-      this.retryTimer = this.timers.set(() => this.connect(), wait);
-    };
+    wire.onclose = () => this.lost(wire);
+  }
+
+  /** The connection is gone, by its own word or (`hangUp`) because it stopped answering: it is got back. */
+  private lost(wire: Wire, hangUp = false): void {
+    if (this.wire !== wire) return;
+    this.wire = null;
+    this.timers.clear(this.pingTimer);
+    this.pings.clear();
+    if (hangUp) {
+      try {
+        wire.close();
+      } catch {
+        // Already closing.
+      }
+    }
+    if (this.closed || this.phase === 'closed' || this.phase === 'taken') return;
+    // A match keeps running on screen while the connection is got back.
+    if (this.phase === 'playing') this.away = true;
+    else if (this.phase !== 'over') this.phase = 'connecting';
+    this.opts.onChange();
+    const wait = RETRY_MS[Math.min(this.retries, RETRY_MS.length - 1)] as number;
+    this.retries += 1;
+    this.retryTimer = this.timers.set(() => this.connect(), wait);
   }
 
   private say(message: duel.ClientMsg): void {
@@ -362,7 +395,14 @@ export class Duel<S, C extends duel.Timed, L> {
   }
 
   private ping(): void {
-    if (!this.wire) return;
+    const wire = this.wire;
+    if (!wire) return;
+    // A ping nobody answered for this long: the connection is gone without having said so, as it is when a
+    // phone is put away or a signal is lost. It is got back like one that closed. A timer that fired late (a
+    // tab in the background) is no such thing: its last ping was answered.
+    for (const sent of this.pings.values()) {
+      if (this.local() - sent >= duel.SILENT_MS) return this.lost(wire, true);
+    }
     const c = (this.pingId += 1);
     this.pings.set(c, this.local());
     this.say({ t: 'ping', c });
@@ -381,7 +421,9 @@ export class Duel<S, C extends duel.Timed, L> {
       case 'pong': {
         const sent = this.pings.get(m.c);
         this.pings.delete(m.c);
-        if (sent !== undefined) this.clock.sample(sent, this.local(), m.s);
+        if (sent === undefined) return;
+        this.clock.sample(sent, this.local(), m.s);
+        this.provenAt = Math.max(this.provenAt ?? sent, sent);
         return;
       }
       case 'idle': {
@@ -420,6 +462,12 @@ export class Duel<S, C extends duel.Timed, L> {
         this.result = { outcome: m.outcome, rating: m.rating };
         this.away = false;
         return this.set('over');
+      case 'missed':
+        // A match that ended with this player's page gone: the server says what became of it, once, before
+        // the `idle` that puts the lobby up, or a moment after it when the result was still being stored.
+        this.gone = { seat: m.seat, away: m.away, outcome: m.outcome, rating: m.rating };
+        this.missed = true;
+        return this.opts.onChange();
       case 'error':
         if (m.code === 'closed') return this.set('closed');
         if (m.code !== 'busy') return;
@@ -442,6 +490,8 @@ export class Duel<S, C extends duel.Timed, L> {
     this.match = match;
     this.result = null;
     this.away = false;
+    this.missed = false;
+    this.gone = null;
     this.n = 0;
     this.lastAt = 0;
     this.botAt = 0;

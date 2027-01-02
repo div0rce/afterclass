@@ -99,18 +99,23 @@ describe('the server’s clock', () => {
   });
 });
 
-/** A socket the test holds both ends of. */
-function wired(): { open: (url: string) => Wire; sent: duel.ClientMsg[]; tell: (m: duel.ServerMsg<sq.Cmd, sq.Deck>) => void; drop: () => void; opened: string[] } {
+/** A socket the test holds both ends of. `wires` is every one opened, and `hung` the ones the page hung up on. */
+function wired(): { open: (url: string) => Wire; sent: duel.ClientMsg[]; tell: (m: duel.ServerMsg<sq.Cmd, sq.Deck>) => void; drop: () => void; opened: string[]; wires: Wire[]; hung: Wire[] } {
   const sent: duel.ClientMsg[] = [];
   const opened: string[] = [];
+  const wires: Wire[] = [];
+  const hung: Wire[] = [];
   let wire: Wire | null = null;
   return {
     sent,
     opened,
+    wires,
+    hung,
     open: (url) => {
       opened.push(url);
-      const w: Wire = { send: (data) => void sent.push(JSON.parse(data) as duel.ClientMsg), close: () => undefined, onopen: null, onmessage: null, onclose: null };
+      const w: Wire = { send: (data) => void sent.push(JSON.parse(data) as duel.ClientMsg), close: () => void hung.push(w), onopen: null, onmessage: null, onclose: null };
       wire = w;
+      wires.push(w);
       queueMicrotask(() => w.onopen?.());
       return w;
     },
@@ -230,6 +235,147 @@ describe('a page in a live match', () => {
     await Promise.resolve();
     net.tell({ t: 'idle' });
     expect([d.phase, d.match, d.missed]).toEqual(['idle', null, true]);
+  });
+
+  it('counts the ten seconds its seat is held from the last thing the server is known to have heard, and only while the connection is being got back', async () => {
+    const { d, net, t, clock } = page();
+    await Promise.resolve();
+    net.tell({ t: 'idle' });
+    expect(d.awayLeft()).toBeNull();
+    net.tell(match(clock.now - 5000, clock.now));
+    expect(d.awayLeft()).toBeNull();
+    // No ping is answered yet: the socket itself, taken a second and a half ago, is what the server has had.
+    clock.now += 1500;
+    net.drop();
+    expect([d.phase, d.away, d.awayLeft()]).toEqual(['playing', true, duel.AWAY_MS - 1500]);
+    clock.now += 4000;
+    expect(d.awayLeft()).toBe(duel.AWAY_MS - 5500);
+    // A phone that slept through a call wakes with nothing left, and never with less than nothing.
+    clock.now += 60_000;
+    expect(d.awayLeft()).toBe(0);
+    // Back in the match: there is nothing to count.
+    t.run();
+    await Promise.resolve();
+    net.tell(match(clock.now - 70_500, clock.now));
+    expect([d.phase, d.away, d.awayLeft()]).toEqual(['playing', false, null]);
+    // An answered ping is proof from the moment it was sent.
+    net.tell({ t: 'pong', c: 1, s: clock.now });
+    clock.now += 150;
+    t.run();
+    const proven = clock.now;
+    expect(net.sent.at(-1)).toEqual({ t: 'ping', c: 2 });
+    clock.now += 30;
+    net.tell({ t: 'pong', c: 2, s: clock.now });
+    // What the server says after that is none: the other seat's commands can keep arriving on a line the
+    // server no longer hears this page on, and the seat is then held from the page's last word, not the server's.
+    clock.now += 1200;
+    net.tell({ t: 'cmd', c: { t: 'send', seat: 1, at: 100, send: 'sprinter' } });
+    clock.now += 300;
+    net.drop();
+    expect(d.awayLeft()).toBe(duel.AWAY_MS - (clock.now - proven));
+    expect(clock.now - proven).toBe(1530);
+  });
+
+  it('takes a connection that stopped answering for a lost one and gets it back: a phone put away, a signal lost', async () => {
+    const { d, net, t, clock } = page();
+    await Promise.resolve();
+    const proven = clock.now;
+    net.tell({ t: 'pong', c: 1, s: clock.now });
+    net.tell({ t: 'idle' });
+    net.tell(match(clock.now - 5000, clock.now));
+    // From here nothing comes back, and nothing hangs up. Pings go out on the beat.
+    for (let beat = 0; beat < 3; beat += 1) {
+      clock.now += duel.PING_MS;
+      t.run();
+    }
+    // The oldest of them has waited four seconds: not yet.
+    expect([d.away, net.hung.length, net.sent.at(-1)]).toEqual([false, 0, { t: 'ping', c: 4 }]);
+    clock.now += duel.PING_MS;
+    t.run();
+    // Six: past `SILENT_MS`. The match stays up, the count runs from the last answered ping, and the dead line is hung up on.
+    expect(duel.SILENT_MS).toBeLessThan(3 * duel.PING_MS);
+    expect([d.phase, d.away, net.hung, d.awayLeft()]).toEqual(['playing', true, [net.wires[0]], duel.AWAY_MS - (clock.now - proven)]);
+    expect(net.sent.at(-1)).toEqual({ t: 'ping', c: 4 });
+    t.run();
+    await Promise.resolve();
+    expect(net.opened).toHaveLength(2);
+    net.tell(match(clock.now - 13_000, clock.now));
+    expect([d.phase, d.away, d.awayLeft()]).toEqual(['playing', false, null]);
+    // Whatever the old line does now is nobody's: its own close, when the browser gets round to it, changes nothing.
+    net.wires[0]?.onclose?.();
+    net.wires[0]?.onmessage?.({ data: JSON.stringify({ t: 'idle' }) });
+    expect([d.phase, d.away, net.opened.length]).toEqual(['playing', false, 2]);
+  });
+
+  it('does the same in the lobby, so a key pressed there is not pressed into nothing', async () => {
+    const { d, net, t, clock } = page();
+    await Promise.resolve();
+    net.tell({ t: 'pong', c: 1, s: clock.now });
+    net.tell({ t: 'idle' });
+    for (let beat = 0; beat < 4; beat += 1) {
+      clock.now += duel.PING_MS;
+      t.run();
+    }
+    expect([d.phase, net.hung.length]).toEqual(['connecting', 1]);
+    t.run();
+    await Promise.resolve();
+    net.tell({ t: 'idle' });
+    expect([d.phase, net.opened.length]).toEqual(['idle', 2]);
+  });
+
+  it('does not take a timer that fired late for a lost connection: a tab in the background whose pings were all answered', async () => {
+    const { d, net, t, clock } = page();
+    await Promise.resolve();
+    net.tell({ t: 'pong', c: 1, s: clock.now });
+    net.tell({ t: 'idle' });
+    net.tell(match(clock.now - 5000, clock.now));
+    for (let late = 2; late <= 4; late += 1) {
+      // A minute between two pings, and each one answered as soon as it is sent.
+      clock.now += 60_000;
+      t.run();
+      expect(net.sent.at(-1)).toEqual({ t: 'ping', c: late });
+      clock.now += 40;
+      net.tell({ t: 'pong', c: late, s: clock.now });
+    }
+    expect([d.phase, d.away, net.hung.length, net.opened.length]).toEqual(['playing', false, 0, 1]);
+  });
+
+  it('is told what became of a match it was away for, and shows the lobby with that', async () => {
+    const lost = { seat: 0, away: true, outcome: { winner: 1, reason: 'forfeit', at: 5000 }, rating: { before: 1000, after: 992 } } as const;
+    // Back too late with the match still on the screen: the result first, then the lobby.
+    const a = page();
+    await Promise.resolve();
+    a.net.tell({ t: 'idle' });
+    a.net.tell(match(a.clock.now - 5000, a.clock.now));
+    a.net.drop();
+    a.t.run();
+    await Promise.resolve();
+    a.net.tell({ t: 'missed', ...lost });
+    expect([a.d.phase, a.d.missed, a.d.gone]).toEqual(['playing', true, lost]);
+    a.net.tell({ t: 'idle' });
+    expect([a.d.phase, a.d.match, a.d.frame(), a.d.missed, a.d.gone, a.d.awayLeft()]).toEqual(['idle', null, null, true, lost, null]);
+
+    // A page opened long after hears it the same way, with no match of its own to lose.
+    const b = page();
+    await Promise.resolve();
+    b.net.tell({ t: 'missed', ...lost });
+    b.net.tell({ t: 'idle' });
+    expect([b.d.phase, b.d.missed, b.d.gone]).toEqual(['idle', true, lost]);
+
+    // Or a moment after the lobby, when the result was still being stored: the page is told to draw again.
+    const c = page();
+    await Promise.resolve();
+    c.net.tell({ t: 'idle' });
+    expect([c.d.missed, c.d.gone]).toEqual([false, null]);
+    const drawn = c.changes.n;
+    c.net.tell({ t: 'missed', ...lost });
+    expect([c.d.phase, c.d.missed, c.d.gone, c.changes.n]).toEqual(['idle', true, lost, drawn + 1]);
+
+    // Asking for the next match puts the news away, and so does a match that begins.
+    c.d.queue(undefined, true);
+    expect([c.d.missed, c.d.gone]).toEqual([false, null]);
+    b.net.tell(match(b.clock.now + duel.COUNT_IN_MS, b.clock.now));
+    expect([b.d.phase, b.d.missed, b.d.gone]).toEqual(['playing', false, null]);
   });
 
   it('comes back into a match at the server’s time when the phone’s clock is wrong, before any ping is answered', async () => {

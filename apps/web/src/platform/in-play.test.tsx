@@ -127,6 +127,28 @@ describe('the browser walk (scripts/e2e-in-play.mjs)', () => {
     for (const { id } of GAMES) expect([id, says(id).round !== says(id).none], id).toEqual([id, true]);
   });
 
+  it('a head-to-head game is also walked back into its match, and the suite fails one that is not', () => {
+    const duels = GAMES.filter((game) => game.cadence === 'duel').map((game) => game.id);
+    expect(duels).toContain('squirrels');
+    for (const id of duels) expect([id, /^export async function rejoin\(t\) \{$/m.test(readFileSync(`${folder}${id}.mjs`, 'utf8'))], id).toEqual([id, true]);
+    const suite = readFileSync(`${folder}../e2e-in-play.mjs`, 'utf8');
+    expect(suite).toContain("if (cadence === 'duel') {");
+    expect(suite).toMatch(/if \(typeof mod\.rejoin === 'function'\) await mod\.rejoin\(t\);\s+else check\(`\$\{id\}: walks coming back to a match`, false,/);
+  });
+
+  it('a head-to-head game’s two screens of time away are photographed: the count, and the lobby of a player back too late', () => {
+    const flows = readFileSync(`${folder}../look/in-play.mjs`, 'utf8');
+    for (const game of GAMES.filter((each) => each.cadence === 'duel')) {
+      // One flow for the game's own page, as a signed-in player: a visitor's practice match has no seat to lose.
+      const at = flows.indexOf(`path: '${game.path}',\n    as: 'active',`);
+      expect([game.id, at > 0], game.id).toEqual([game.id, true]);
+      const flow = flows.slice(at, flows.indexOf('\n  },', at));
+      expect(flow, game.id).toMatch(/await shoot\('the connection being got back'\);[\s\S]+await shoot\('back too late'\);/);
+      // The seat has really been given up before the connection is let back, by the record and not by a wait.
+      expect(flow, game.id).toMatch(/\(await record\(\)\)\.lost === lost/);
+    }
+  });
+
   it('a game whose page holds a round is walked into one: it cannot say it has none', () => {
     const byPage: Readonly<Record<string, string>> = { 'bus.tsx': 'bus', 'daily.tsx': 'daily', 'deadline-game.tsx': 'deadline', 'exam.tsx': 'exam', 'ground.tsx': 'ground', 'house.tsx': 'list', 'rps.tsx': 'rps', 'sandwich.tsx': 'sandwich', 'squirrels.tsx': 'squirrels', 'valentine-ride.tsx': 'valentine' };
     const held = pages.filter((page) => /\buseInPlay\(/.test(page.text) && !['in-play.tsx', 'party.tsx'].includes(page.name));

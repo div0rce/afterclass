@@ -22,7 +22,7 @@ import { howTosSeen } from '../how-tos.mjs';
 import { addresses, countsFirst, pages, partsFor, pictureName, uncovered } from '../pages.mjs';
 import { pictures as watchPictures } from '../pictures.mjs';
 import { differ, samePicture } from './compare.mjs';
-import { UNDRAWN, steadyShot } from './drawn.mjs';
+import { UNDRAWN, paintsWhole, steadyShot } from './drawn.mjs';
 import { gmailDark } from './gmail-dark.mjs';
 import { FLOWS } from './flows.mjs';
 import { PEOPLE, seed } from './seed.mjs';
@@ -178,6 +178,7 @@ const browser = await chromium.launch(process.env.E2E_CHANNEL ? { channel: proce
 await db.connect();
 const pictures = await differ(browser);
 await holdsStill(browser); // the camera first: a fault of its own would look like a changed design
+await paintsWhole(browser);
 let seedFailures = [];
 try {
   const seeded = await seed({ browser, web: WEB, apiLog: API_LOG, db, tenant: TENANT, viewport: DEVICES.phone.viewport });

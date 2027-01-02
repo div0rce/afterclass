@@ -173,6 +173,19 @@ describe('a round in play cannot be left by accident in the app (docs/IOS.md §1
     expect(screens).toContain('if !inPlay { BackKey { dismiss() }.padding(Lane.edge) }');
   });
 
+  it('iOS\'s own way home is left with the player and only asked to wait for a second swipe', () => {
+    const tabs = shell('Shell.swift');
+    // Above the tabs, from the router's one answer, and only while a round is on.
+    expect(tabs).toMatch(/\.modifier\(PassingCarried\(\)\)\s+(\/\/[^\n]*\s+)*\.defersSystemGestures\(on: router\.inPlay \? \.bottom : \[\]\)\s+\.persistentSystemOverlays\(router\.inPlay \? \.hidden : \.automatic\)/);
+    // The answer is published, or the tabs would never hear that a round began; and saying the same again changes nothing.
+    expect(router).toContain('@Published private var playing: [MainTab: Set<String>] = [:]');
+    expect(router).toMatch(/func play\(_ mark: String, on tab: MainTab, _ on: Bool\) \{\s+guard playing\[tab, default: \[\]\]\.contains\(mark\) != on else \{ return \}/);
+    // Nothing takes the gesture away for good: no edge but the bottom, and nowhere else in the app.
+    const all = ['Shell', 'Browser', 'Screens', 'Router', 'Native', 'Daily'].map((file) => shell(`${file}.swift`)).join('\n');
+    expect(all.match(/defersSystemGestures/g)).toHaveLength(1);
+    expect(all).not.toMatch(/defersSystemGestures\(on: \.all\)|prefersHomeIndicatorAutoHidden/);
+  });
+
   it('a page that is gone holds nobody: a new page, a crash and a lost signal each let go', () => {
     expect(browser).toMatch(/tabs = webView\.url\?\.host\?\.lowercased\(\) == site\.root\s+\/\/[^\n]*\s+unheld\(\)/);
     expect(browser).toMatch(/func webViewWebContentProcessDidTerminate[\s\S]{0,220}unheld\(\)/);
@@ -207,6 +220,31 @@ describe('a round in play cannot be left by accident in the app (docs/IOS.md §1
 
   it('CI runs the rule\'s own checks', () => {
     expect(shell('../Checks/main.swift')).toContain('inPlayChecks()');
+  });
+
+  it('the picture walk holds the app to it: the bar up at a game\'s door, off in a round, and back when the round is over', () => {
+    const rehearsal = shell('Rehearsal.swift');
+    const walk = read('../../../../scripts/ios/pictures.mjs');
+    // The app says it of itself: what the bar itself answers, and what the shell takes to be true.
+    expect(rehearsal).toContain('if open != nil { Task { @MainActor in await sayBar(router) } }');
+    expect(rehearsal).toContain('let file = URL.documentsDirectory.appending(path: "bar.txt")');
+    expect(rehearsal).toContain('try? ((barShows ? "bar" : "bare") + (router.inPlay ? " in play" : "")).write(to: file, atomically: true, encoding: .utf8)');
+    expect(router).toContain('var inPlay: Bool { playing[tab]?.isEmpty == false }');
+    // The walk reads that note, and another word than the one meant fails the run.
+    expect(walk).toContain("'Documents', 'bar.txt')");
+    expect(walk).toMatch(/if \(said\(\) !== words\) bad\.push\(/);
+    // The note of the screen before is put away only once its app has been stopped, or that app writes it again.
+    expect(walk).toContain('first: words ? async () => { forgetBar(); await first?.(); } : first');
+    // A Swift screen: the Daily's door, and a prompt on the clock.
+    expect(walk).toContain("{ name: 'daily-start', screen: '/daily', as: fresh, says: 'bar' }");
+    expect(walk).toMatch(/\{ name: 'daily-play', screen: '\/daily', [^\n]*, says: 'bare in play' \}/);
+    // A page of the site: a party room before its game, with the game on and once it is stopped, on the one page.
+    const room = walk.slice(walk.indexOf("await part('web-party-play'"));
+    expect(room).toMatch(/stop\(PHONE\);\s+forgetBar\(\);/);
+    const moments = [...room.matchAll(/await says\('web-party-play', '([^']+)', \{ when: '([^']+)'/g)].map((m) => `${m[2]}: ${m[1]}`);
+    expect(moments).toEqual(['in the room before a game: bar', 'with Order Up on: bare in play', 'once the game is stopped: bar']);
+    expect(room.indexOf("/start`")).toBeGreaterThan(room.indexOf("'in the room before a game'"));
+    expect(room.indexOf("/stop`")).toBeGreaterThan(room.indexOf("'with Order Up on'"));
   });
 });
 

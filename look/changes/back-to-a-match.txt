@@ -1,0 +1,4 @@
+# A match its player went away from shows the seconds its seat is still held, and a player back too late is
+# told it was the ten seconds, not only that the match ended (docs/DUELS.md §5, docs/adr/0064-a-round-in-play.md).
+/squirrels: the connection being got back
+/squirrels: back too late
