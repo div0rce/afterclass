@@ -125,13 +125,14 @@ describe('a friend’s window', () => {
   });
 
   // Jan 1, 2027: a friend's floor had large white-framed windows of its own, unlike every other on the building.
-  it.each(['day', 'night'] as const)('differs from the floor without a friend in nothing but the light behind its glass, by %s', (light) => {
-    for (const { id, look: l } of every) {
+  // A hall at a time: all of them in one test ran past its time on GitHub's machine.
+  describe.each(['day', 'night'] as const)('by %s', (light) => {
+    it.each(every)('differs from the floor without a friend in nothing but the light behind its glass: $id', ({ look: l }) => {
       const { all, own } = differ(l, light, 1);
-      expect(all, `${id} by ${light}`).toBe(own);
+      expect(all).toBe(own);
       // By day glass is never warm, so all of it changes; by night it may have been lit already.
-      if (light === 'day') expect(own, id).toBeGreaterThan(80);
-    }
+      if (light === 'day') expect(own).toBeGreaterThan(80);
+    });
   });
 });
 

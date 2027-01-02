@@ -314,6 +314,12 @@ describe('the room in the iPhone app', () => {
     expect(asks).toBeLessThan(board.indexOf('await painter.paint('));
   });
 
+  // Jan 2, 2027: a piece moved while the glints were painted stayed where it was until the next change.
+  it('looks again for a newer room once the glints are painted', () => {
+    const board = read('apps/ios/Afterclass/RoomBoard.swift');
+    expect(board).toMatch(/repeat \{\s+while let shot = wanted, shot != shown \{[\s\S]+?await glint\(\)\s+\} while wanted != shown/);
+  });
+
   it('opens the rest of the app from its own things, and from the street', () => {
     const board = read('apps/ios/Afterclass/RoomBoard.swift');
     // Each one is found by looking: a line of light in its turn, and none with less motion asked for.

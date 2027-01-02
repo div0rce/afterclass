@@ -139,18 +139,21 @@ final class RoomBoardView: UIView {
         if painting { return }
         painting = true
         defer { painting = false }
-        while let shot = wanted, shot != shown {
-            // The sun and the moon are not in the picture, so nothing is painted for them.
-            if shown?.painted(as: shot) == true {
-                shown = shot
-                outside(shot)
-                continue
+        // What is asked for while the glints are painted starts nothing of its own, so it is looked for again after them.
+        repeat {
+            while let shot = wanted, shot != shown {
+                // The sun and the moon are not in the picture, so nothing is painted for them.
+                if shown?.painted(as: shot) == true {
+                    shown = shot
+                    outside(shot)
+                    continue
+                }
+                let grain = grain(shot)
+                let made = await painter.paint(shot.scene, shot.around, grain: grain, heads: RoomCast.heads(shot.around))
+                put(shot, made)
             }
-            let grain = grain(shot)
-            let made = await painter.paint(shot.scene, shot.around, grain: grain, heads: RoomCast.heads(shot.around))
-            put(shot, made)
-        }
-        await glint()
+            await glint()
+        } while wanted != shown
     }
 
     /// Pixels to a cell: as many as the screen has for one when the room is at rest, in pairs, since a piece is drawn twice as fine as the room.
@@ -207,7 +210,7 @@ final class RoomBoardView: UIView {
         scene.things?.lit = nil
         guard scene != glinting else { return }
         let made: [(Door.Place, RoomPainter.Picture)] = still ? [] : await painter.glints(scene, grain: grain(shot))
-        // The room went on meanwhile: whoever paints it now comes back here.
+        // The room went on meanwhile: the loop that called this paints it, and comes back here.
         guard shot == wanted else { return }
         glinting = scene
         glints.sublayers?.forEach { $0.removeFromSuperlayer() }

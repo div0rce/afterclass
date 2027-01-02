@@ -66,10 +66,10 @@ interface Shot {
   readonly print: number;
 }
 
-const shoot = (id: string, look: hall.HallLook, scene: Told, frame: Frame): Shot => ({ hall: id, scene, frame, print: print(draw({ ...scene, look, homes: new Set(scene.homes) }, frame)) });
+const shoot = (id: string, look: hall.HallLook, scene: Told, frame: Frame) => (): Shot => ({ hall: id, scene, frame, print: print(draw({ ...scene, look, homes: new Set(scene.homes) }, frame)) });
 
 /** Every hall round a room, at an hour, in a season and in a weather that go round the list; and as the picture it is picked by. */
-function everyHall(): Shot[] {
+function everyHall(): (() => Shot)[] {
   return HALLS.flatMap(({ id, look }, i) => {
     const told = (n: number): Told => {
       const season = SEASONS[(i + n) % 4]!;
@@ -88,7 +88,7 @@ function everyHall(): Shot[] {
 }
 
 /** Two halls that differ in everything, in every season, hour and weather. */
-function everySky(): Shot[] {
+function everySky(): (() => Shot)[] {
   const looks = [HALLS[0]!, HALLS.find((h) => h.look.lot.far === 'town')!];
   return SEASONS.flatMap((season, a) =>
     HOURS.flatMap((light, b) =>
@@ -129,7 +129,12 @@ describe('the world round a room in the iPhone app', () => {
   });
 
   it('is held to the site\'s own pictures of every hall and every sky', async () => {
-    const shots = [...everyHall(), ...everySky()];
+    // A breath between two pictures: the runner counts a minute without a word from its worker as an error.
+    const shots: Shot[] = [];
+    for (const take of [...everyHall(), ...everySky()]) {
+      shots.push(take());
+      await new Promise((go) => setImmediate(go));
+    }
     // Snow and plain cloud light the ground alike, and one lawn is much like another: the rest all differ.
     expect(new Set(shots.map((s) => s.print)).size).toBeGreaterThan(300);
     const seen = [
