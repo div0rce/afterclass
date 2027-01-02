@@ -53,7 +53,7 @@ Neither side is told who the other is. The visitor sees "Member on the door" or 
 
 `/list` is a street: each house whole, its name, how many it kept out this campus week, and one key. A house's count is its own and names nobody. Members see their own door first.
 
-In a try the screen is the spot, the eyes of whoever is at the door, and three ways. The eyes look at the way the hint names. The first try says "Eyes are right 2 times in 3." and no more. Arrow keys and Enter, or 1, 2 and 3, play the whole game. The end says where it ended and what the house watched, with Again under the thumb. Nothing on it leads to a shop.
+In a try the screen is the spot, the eyes of whoever is at the door, and three ways. A try, and a turn at the door, are in play until they end ([FRONTEND.md](FRONTEND.md) §9h): a cross in the header is the way out, and it asks first: "This try ends here.", or at the door "The Computer takes your door." The eyes look at the way the hint names. The first try says "Eyes are right 2 times in 3." and no more. Arrow keys and Enter, or 1, 2 and 3, play the whole game. The end says where it ended and what the house watched, with Again under the thumb. Nothing on it leads to a shop.
 
 With reduced motion on, people stand where they end up and nothing slides.
 

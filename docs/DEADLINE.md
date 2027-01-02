@@ -42,7 +42,7 @@ A round that was never submitted scores nothing. The numbers are `PTS`, and one 
 
 ## 4. The page
 
-The lobby is the desk with somebody passable at it, the key, today's top five and the player's best. A round is the whole screen: the desk, the student's face beside the clock, and one short line by the thing to touch. The line changes as the player does it, so there is no page of rules.
+The lobby is the desk with somebody passable at it, the key, today's top five and the player's best. A round is the whole screen: the desk, the student's face beside the clock, and one short line by the thing to touch. It is in play until its result ([FRONTEND.md](FRONTEND.md) §9h): the way out is "Quit" on the clock's plate, which asks first and says "This round is not scored.", and the round stands still while it asks. The line changes as the player does it, so there is no page of rules.
 
 The last twenty seconds turn the clock's plate gold. Nothing flashes, nothing turns red and the screen never counts down at anybody. Falling asleep darkens the edges of the room.
 
