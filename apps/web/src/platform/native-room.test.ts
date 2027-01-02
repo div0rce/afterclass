@@ -320,6 +320,14 @@ describe('the room in the iPhone app', () => {
     expect(board).toMatch(/repeat \{\s+while let shot = wanted, shot != shown \{[\s\S]+?await glint\(\)\s+\} while wanted != shown/);
   });
 
+  // Jan 2, 2027, seen in GitHub's pictures of the app: the keys over the laptop stood two to a row with the third row cut off, and What's here opened with a gap over its name.
+  it('gives the keys of a thing the whole width of the strip, and a sheet no more height than it fills', () => {
+    const keys = read('apps/ios/Afterclass/RoomKeys.swift');
+    expect(keys).toMatch(/let rows = Rows \{ content \}[^\n]*\n\s+return AtMost\(height: 196\) \{/);
+    expect(keys).toMatch(/AtMost\(height: 620\) \{\s+VStack\(spacing: 12\) \{\s+HStack \{\s+Text\("What's here"\)/);
+    expect(keys).not.toMatch(/\.frame\(maxHeight: \d+\)/);
+  });
+
   it('opens the rest of the app from its own things, and from the street', () => {
     const board = read('apps/ios/Afterclass/RoomBoard.swift');
     // Each one is found by looking: a line of light in its turn, and none with less motion asked for.
