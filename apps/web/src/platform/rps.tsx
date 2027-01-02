@@ -16,6 +16,7 @@ import { Card } from './feed-card';
 import { feel } from './feed-juice';
 import { leftLine, useMatch } from './feed-match';
 import { How } from './howto';
+import { QuitKey, useInPlay } from './in-play';
 import { usePlayer } from './player';
 import { Empty, Gate, Notice, Room, Section, roomStyle } from './ui';
 
@@ -217,6 +218,8 @@ function MyMatch({ mine, onChange }: { readonly mine: NonNullable<View['mine']>;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const committed = m.committed[seat];
+  // A match on its clocks is not left by accident: a round missed goes to the other player (docs/FRONTEND.md §9h).
+  useInPlay(m.phase !== 'done');
 
   const play = useCallback(
     async (move: rps.Move): Promise<void> => {
@@ -276,6 +279,20 @@ function MyMatch({ mine, onChange }: { readonly mine: NonNullable<View['mine']>;
         {error ? <Notice tone="bad">{error}</Notice> : null}
         <Rounds match={m} />
         <p className="ac-small ac-dim">First to {Math.ceil(m.bestOf / 2)}. Miss a deadline and the round goes to the other player.</p>
+        {m.phase === 'done' ? null : (
+          <QuitKey
+            className="ac-btn ac-btn--quiet ac-btn--small rps-quit"
+            label="Give up"
+            cost="This match goes to the other player."
+            disabled={busy}
+            onQuit={() => {
+              void api('POST', `/api/v1/rps/matches/${m.id}/forfeit`).then((res) => {
+                setError(res.ok ? '' : res.message);
+                onChange();
+              });
+            }}
+          />
+        )}
       </div>
     </Section>
   );

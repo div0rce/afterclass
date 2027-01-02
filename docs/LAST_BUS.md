@@ -102,6 +102,8 @@ The lobby is the stop with the computer going for a bus, the key, how far along 
 
 A run is the stop, a clock, the points and which stop it is, and the stress bar. One line by the thumb says what to do, one thing at a time. Words over the crowd are kept for what is worth saying: a chain, a professor, something that went wrong.
 
+A run cannot be left by accident ([FRONTEND.md](FRONTEND.md) §9h). Quit asks first and says what it costs: the coins of a run along the line, the score of today's run, nothing in practice. The run stands still under the question, and a breath or a key that was held is let go.
+
 The result of a run along the line says how far it got, with the furthest yet marked, what it brought in, and the upgrades in place, with what the next one still takes. The result of today's run says the score, where it stands and the points that went with the bus. One big key plays the same kind again. Nothing on either links to anything that sells (ADR-0047).
 
 A visitor can play all of it. Their coins and upgrades last as long as the page is open, and the result says so.

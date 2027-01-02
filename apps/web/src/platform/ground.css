@@ -155,6 +155,12 @@ html:has(.gr[data-live]) :is(.ac-bar, .ac-tabs, .ac-foot) {
   box-shadow: var(--gr-drop);
 }
 
+/* Out in the clearing it is a key that asks first (QuitKey), and looks the same. */
+button.gr-back {
+  padding: 0;
+  cursor: pointer;
+}
+
 .gr-day {
   flex: none;
   font-size: var(--gr-l);
