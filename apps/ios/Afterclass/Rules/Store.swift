@@ -100,9 +100,28 @@ enum Store {
     static func stock<T: Stocked>(_ items: [T]) -> [(aisle: Aisle, items: [T])] {
         Aisle.all.compactMap { aisle in
             if aisle.key == "window" { return (aisle, items.filter { $0.shelves.contains("featured") }) }
-            let here = items.filter { $0.aisle == aisle.key }
-            return here.isEmpty ? nil : (aisle, shelved(here))
+            // What they own already, as the server sent it.
+            let here = aisle.key == yours ? items.filter { $0.owned == true } : shelved(items.filter { $0.aisle == aisle.key })
+            return here.isEmpty ? nil : (aisle, here)
         }
+    }
+
+    /// The last aisle.
+    static let yours = "yours"
+
+    struct Asked: Equatable {
+        let aisle: String
+        /// What goes on the tray: a thing by its id, or the freeze.
+        var item: String?
+    }
+
+    /// What the address asks for (`/shop#<this>`): a thing by its id, with the aisle it stands in, or an aisle by its
+    /// key. Nothing for what is not sold.
+    static func asked<T: Stocked>(_ spot: String?, _ items: [T]) -> Asked? {
+        guard let name = spot?.removingPercentEncoding else { return nil }
+        if name == freeze { return Asked(aisle: "window", item: freeze) }
+        if let item = items.first(where: { $0.id == name }) { return Asked(aisle: item.aisle, item: item.id) }
+        return stock(items).first { $0.aisle.key == name }.map { Asked(aisle: $0.aisle.key) }
     }
 
     /// On the shelf under the window: what runs out or leaves and can still be had. The window's own are not said twice.
