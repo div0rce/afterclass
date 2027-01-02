@@ -649,7 +649,10 @@ export function ExamRoom({ open }: { readonly open: boolean }): ReactElement {
                     onQuit={() => soloRef.current?.leave()}
                     onAsk={(open) => {
                       // Eyes up while the question is, and the hall stands still.
-                      if (open) up(false);
+                      if (open) {
+                        arrows.current.clear();
+                        up(false);
+                      }
                       asking.current = open;
                       soloRef.current?.hold(open || document.hidden);
                     }}
