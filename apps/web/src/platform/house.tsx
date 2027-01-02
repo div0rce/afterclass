@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { house as rules } from '@quad/core';
 import { api, useApi } from './api';
 import { Doorman, Eyes, Guest, HouseFront, ItemArt, WayArt } from './house-art';
-import { DOOR_POLL_MS, LIVE_MS, SHOW_MS, doorLine, keptLine, sceneOf, settledLine, triesLine, visitorLine } from './house-play';
+import { DOOR_POLL_MS, LIVE_MS, NO_TRIES, SHOW_MS, doorLine, heard, keptLine, onScreen, sceneOf, settledLine, triesLine, visitorLine, walkedAway, walkedUp, type Tries } from './house-play';
 import { QuitKey, useInPlay } from './in-play';
 import { Sprite } from './pixels';
 import { usePlayer } from './player';
@@ -144,12 +144,21 @@ function Visit({ run, setRun, again, leave }: { readonly run: rules.ListRun; rea
   const [note, setNote] = useState('');
   const [turn, setTurn] = useState(0);
   const url = `/api/v1/list/runs/${encodeURIComponent(run.id)}`;
+  // An answer that lands once this visit is gone (the visitor quit with a pick still on its way) is nobody's to show.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   // Ask again while somebody else is deciding, and once when the time here has run out.
   useEffect(() => {
     if (run.result !== null) return undefined;
     const timer = setTimeout(
       () => void api<rules.ListRun>('GET', url).then((res) => {
+        if (!here.current) return;
         if (res.ok && res.data) setRun(res.data);
         setTurn((t) => t + 1);
       }),
@@ -162,10 +171,12 @@ function Visit({ run, setRun, again, leave }: { readonly run: rules.ListRun; rea
     setBusy(true);
     setNote('');
     const res = await api<rules.ListRun>('POST', `${url}/pick`, { spot: run.spot, choice });
+    if (!here.current) return;
     if (res.ok && res.data) setRun(res.data);
     else {
       setNote(res.message);
       const now = await api<rules.ListRun>('GET', url);
+      if (!here.current) return;
       if (now.ok && now.data) setRun(now.data);
     }
     setBusy(false);
@@ -305,20 +316,19 @@ const STREET: readonly rules.ListHouse[] = rules.HOUSES.map((h) => ({ id: h.id, 
 export function ListRoom({ open }: { readonly open: boolean }): ReactElement {
   const { player } = usePlayer();
   const home = useApi<rules.ListResponse>(open && player ? '/api/v1/list' : null);
-  const [run, setRun] = useState<rules.ListRun | null>(null);
+  const [tries, setTries] = useState<Tries<rules.ListRun>>(NO_TRIES);
   const [door, setDoor] = useState<rules.DoorResponse | null>(null);
-  const [left, setLeft] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const top = useRef<HTMLDivElement>(null);
   const reload = home.reload;
 
-  // A run still going is picked up where it is.
+  // A run still going is picked up where it is. One the visitor walked away from is not, whatever is said of it later.
   const carried = home.data?.run ?? null;
-  const at = run ?? (carried && carried.id !== left ? carried : null);
+  const at = onScreen(tries, carried);
   const houses = home.data?.houses ?? [];
   const yours = houses.some((h) => h.yours);
-  const guarding = door?.run && door.run.id !== left ? door.run : null;
+  const guarding = door?.run && !tries.left.includes(door.run.id) ? door.run : null;
   const live = guarding !== null && guarding.result === null;
 
   useEffect(() => {
@@ -345,13 +355,14 @@ export function ListRoom({ open }: { readonly open: boolean }): ReactElement {
     const res = await api<rules.ListRun>('POST', '/api/v1/list/runs', { house: id });
     setBusy(false);
     if (res.ok && res.data) {
-      setRun(res.data);
+      const run = res.data;
+      setTries((t) => walkedUp(t, run));
       top.current?.scrollIntoView({ block: 'start' });
     } else setNote(res.message);
   }, []);
+  const hear = useCallback((run: rules.ListRun): void => setTries((t) => heard(t, run)), []);
   const back = (id: string): void => {
-    setLeft(id);
-    setRun(null);
+    setTries((t) => walkedAway(t, id));
     reload();
   };
   const take = async (id: string): Promise<void> => {
@@ -369,7 +380,7 @@ export function ListRoom({ open }: { readonly open: boolean }): ReactElement {
       {at ? (
         <>
           <h1 className="ac-sr">{at.house.name}</h1>
-          <Visit key={at.id} run={at} setRun={setRun} again={() => void begin(at.house.id)} leave={() => back(at.id)} />
+          <Visit key={at.id} run={at} setRun={hear} again={() => void begin(at.house.id)} leave={() => back(at.id)} />
           {note ? <Notice tone="bad">{note}</Notice> : null}
         </>
       ) : guarding ? (

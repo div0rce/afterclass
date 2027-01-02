@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import Link from 'next/link';
 import { deadline as dl, runs, type platform } from '@quad/core';
 import { api } from './api';
+import { handsOff } from './deadline-hands';
 import { createDesk, drawFace, type Desk, type DeskEvent } from './deadline-scene';
 import { feel, play, setPref, usePref } from './feed-juice';
 import { LESSON, lessonOn } from './deadline-lesson';
@@ -170,6 +171,8 @@ export function DeadlineGame({ home, reload }: { readonly home: runs.RunHome; re
   useInPlay(phase === 'playing' || teaching, teaching ? unteach : undefined);
 
   const letGoAll = useCallback((): void => {
+    // The round is told first, as a lifted finger tells it. Then the page forgets its own fingers.
+    handsOff(soloRef.current);
     pointers.current.clear();
     keys.current.clear();
     for (const a of aim.current) a.on = false;

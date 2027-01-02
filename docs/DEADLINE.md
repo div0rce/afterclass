@@ -25,7 +25,7 @@ The desk is 800 wide and 1420 deep, seen over the student's shoulder. The laptop
 | Drag the file into the box | Pick it up, let go over the box | It slides away when dropped, and the box drifts from side to side |
 | Press Submit | Bring a hand down on it | |
 
-A hand let go of on the corner stays there for six seconds before it slips, so one thumb, or a mouse, can open the laptop alone.
+A hand let go of on the corner stays there for six seconds before it slips, so one thumb, or a mouse, can open the laptop alone. The quit question takes both hands off the desk the same way, as two lifted fingers, before it stops the clock (`handsOff` in `deadline-hands.ts`, held by `deadline-hands.test.ts`): the hand on the corner starts its six seconds, the lid falls, a file is dropped and a hand in the air comes down.
 
 **Midnight.** The first time the clock runs out there is one more go: the email. Words drift past for 15 seconds and five of them make it. "Sorry" is worth 3, "please", "professor" and "extension" 2, "laptop" and "tomorrow" 1. "Bro" costs 3, and the others cost 1 or 2. Five or more in all is a yes, and 20 more seconds on the step the player was at (or the next, for somebody who never got the laptop open). Anything less is a no, and the round is over.
 
