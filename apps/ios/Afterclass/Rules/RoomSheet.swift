@@ -223,6 +223,25 @@ extension Room {
             let color: UInt32
         }
 
+        /// Only the part where this one is not as `was`, cut to its size: laid over `was`, it makes this. Nil when they are one.
+        func changed(from was: Sheet) -> Sheet? {
+            guard was.w == w, was.h == h else { return nil }
+            var (x0, y0, x1, y1) = (w, h, -1, -1)
+            for y in 0 ..< h {
+                for x in 0 ..< w where dots[y * w + x] != was.dots[y * w + x] { (x0, y0, x1, y1) = (min(x0, x), min(y0, y), max(x1, x), max(y1, y)) }
+            }
+            guard x1 >= x0 else { return nil }
+            let side = Double(scale)
+            var part = Sheet(from: Dot(x: from.x + Double(x0) / side, y: from.y + Double(y0) / side), w: Double(x1 - x0 + 1) / side, h: Double(y1 - y0 + 1) / side, scale: scale)
+            for y in 0 ..< part.h {
+                for x in 0 ..< part.w {
+                    let i = (y + y0) * w + x + x0
+                    if dots[i] != was.dots[i] { part.dots[y * part.w + x] = dots[i] }
+                }
+            }
+            return part
+        }
+
         /// Everything inside `edge` multiplied by one color, except where a round of light lies: there, by the last one's.
         mutating func tint(_ edge: [Dot], _ color: UInt32, _ glows: [Glow]) {
             var by: [UInt32] = []

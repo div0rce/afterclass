@@ -46,6 +46,10 @@ describe('the things in your room', () => {
     const html = renderToStaticMarkup(<Scene view={room({ standing: [] })} places={places()} />);
     expect(things(html)).toEqual(INSIDE);
     expect(html).not.toContain('Dorm Desk');
+    // With a piece in hand it is still there to see, only not to press: it and whoever lives there.
+    const moving = renderToStaticMarkup(<Scene view={room({ standing: [] })} places={places({ busy: true })} />);
+    expect(moving.match(/class="rm-me"/g)).toHaveLength(2);
+    expect(things(moving)).toEqual([]);
   });
 
   it('wear a count only when something waits', () => {

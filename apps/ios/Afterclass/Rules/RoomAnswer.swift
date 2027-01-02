@@ -115,6 +115,15 @@ extension Room {
     }
 
     /// The owner's side of a room.
+    /// Which doors stand on this campus, and the friend requests waiting at the window.
+    struct Doors: Decodable, Hashable {
+        let whatsOn: Bool
+        let home: Bool
+        let requests: Int
+
+        var on: Set<Door.Switch> { Set([whatsOn ? .whatsOn : nil, home ? .home : nil].compactMap { $0 }) }
+    }
+
     struct Own: Decodable, Hashable {
         let entry: Entry
         /// A hall's id, `Hall.none`, or nil when they have not been asked.
@@ -130,6 +139,8 @@ extension Room {
         let week: Week?
         let kept: [Kept]
         let party: Party?
+        /// Nil from a server that has not heard of them yet.
+        let doors: Doors?
     }
 
     /// The mark a visitor has left here.

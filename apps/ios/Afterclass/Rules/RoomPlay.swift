@@ -20,7 +20,7 @@ extension Room {
     static let growths: [Expansion: String] = [.loft: "Loft", .nook: "Desk nook"]
 
     /// The one row that opens where the dock was.
-    enum Row: Hashable { case pieces, paint, door, grow, pins, stamps, kept }
+    enum Row: Hashable { case pieces, paint, door, grow, pins, stamps, kept, here, place(Door.Place) }
 
     /// What a key does.
     enum Act: Hashable {
@@ -69,6 +69,8 @@ extension Room {
         let handle: String?
         /// The same for the server and the player: how many tickets they hold.
         var tickets = 0
+        /// And their mail that is not read yet.
+        var unread = 0
 
         // What the server said.
         private(set) var answer: Answer?
@@ -298,8 +300,19 @@ extension Room {
         /// "Where do you live?", asked once, when nothing else is going on.
         var asksHall: Bool { view?.own.map { $0.hall == nil } == true && !firstVisit && row == nil && shown == nil && stamp == nil }
 
+        /// The things here open the rest of Afterclass: in the player's own room as it is now.
+        var opens: Bool { view?.own != nil && view?.keptOn == nil }
+        /// The doors that stand on this campus.
+        var on: Set<Door.Switch> { view?.own?.doors?.on ?? [] }
+        /// What waits behind the things.
+        var waits: Waiting { Waiting(mail: unread, requests: view?.own?.doors?.requests ?? 0) }
+        /// The thing whose row of doors is open.
+        var openPlace: Door.Place? { if case .place(let place) = row { place } else { nil } }
+        /// The laptop's desk, when it stands in the room: its row has a key that picks it up.
+        var desk: Bool { view?.standing(Door.laptop) != nil }
+
         /// The room to paint. `sliding` is where a finger holds the picked piece now.
-        func scene(person: Cells?, icons: [String: [String]], sliding: (at: Dot, fits: Bool)? = nil) -> Scene? {
+        func scene(person: Cells?, icons: [String: [String]], flyer: (Door) -> Things.Flyer? = { _ in nil }, sliding: (at: Dot, fits: Bool)? = nil) -> Scene? {
             guard let view else { return nil }
             var scene = view.scene(person: person, icons: icons)
             if let slider, let sliding, let i = scene.standing.firstIndex(where: { $0.itemId == slider.itemId }) {
@@ -311,6 +324,7 @@ extension Room {
             scene.target = row == .pieces ? target : nil
             scene.see = view.layout.loft && (under || Room.looksUnder(view.layout, scene.standing, picked: inHand, target: scene.target))
             scene.lit = view.mine && (inHand != nil || trial != nil || row == .paint)
+            if opens { scene.things = Things(flyers: Door.at(.board, on).compactMap(flyer), lit: openPlace, busy: inHand != nil || trial != nil) }
             if let stampOf, let i = view.stamps.firstIndex(where: { $0.by.handle == stampOf }), i < scene.stamps.count { scene.stamps[i].picked = true }
             return scene
         }
@@ -450,6 +464,9 @@ extension Room {
                 if was != who { stampOf = who }
             case .moreStamps: toggle(.stamps)
             case .corkboard: toggle(.pins)
+            case .thing(let place):
+                feel("tap")
+                toggle(.place(place))
             case .deck: under.toggle()
             case .tile(let tile):
                 guard view.mine, view.own != nil else { return nil }

@@ -73,9 +73,10 @@ struct RoomKeys: View {
         }
     }
 
-    /// Down the right edge: a party's shelf, the kept rooms, one to see under the loft, and one for the whole building.
+    /// Down the right edge: everything there is, a party's shelf, the kept rooms, one to see under the loft, and one for the whole building.
     private var side: some View {
         VStack(spacing: 12) {
+            if play.opens { small("list", "What's here", on: play.row == .here) { play.toggle(.here) } }
             if let own = home.own {
                 if let party = own.party {
                     small("snow", "\(party.name) party, to \(Room.day(party.until)). See what is for sale", face: Look.paper, ink: Look.ink) { play.toShelf() }
@@ -162,14 +163,21 @@ struct RoomKeys: View {
                 }
             }
         case .pins:
-            if play.pins.isEmpty {
-                Strip(name: "Corkboard", close: play.reset, whole: home.mine ? "Scan a drop on campus to pin it here." : "No pins yet.")
-            } else {
-                Strip(name: "Corkboard", close: play.reset) {
-                    ForEach(play.pins) { pin in Slot(says: pin.name) { play.pick(pin.id) } label: { Shelved(item: pin) } }
-                }
+            if play.pins.isEmpty { Strip(name: "Corkboard", close: play.reset, whole: "No pins yet.") } else { Strip(name: "Corkboard", close: play.reset) { pins } }
+        case .here:
+            Here(doors: Door.list(play.on), waiting: play.waits, open: open, close: play.reset)
+        case .place(let place):
+            Strip(name: Door.names[place] ?? "", close: play.reset) {
+                ForEach(Door.at(place, play.on)) { door in DoorKey(door: door, waits: play.waits.behind(door), open: open) }
+                // What else the thing holds: its pins, or the key that moves it.
+                if place == .board { pins }
+                if place == .laptop, play.desk { Face(icon: "corner", label: "Move", face: Look.deck2, ink: Look.paper) { play.pick(Door.laptop) } }
             }
         }
+    }
+
+    private var pins: some View {
+        ForEach(play.pins) { pin in Slot(says: pin.name) { play.pick(pin.id) } label: { Shelved(item: pin) } }
     }
 
     private var pieces: some View {
@@ -502,14 +510,7 @@ extension RoomKeys {
                     .background(go ? RoomLook.color : face, in: Capsule())
                     .overlay(alignment: .topTrailing) {
                         if key.count > 0 {
-                            Text("\(key.count)")
-                                .font(Look.text(.footnote, .heavy))
-                                .foregroundStyle(Look.ink)
-                                .padding(.horizontal, 4)
-                                .frame(minWidth: 24, minHeight: 24)
-                                .background(Look.paper, in: Capsule())
-                                .overlay(Capsule().strokeBorder(Look.ink, lineWidth: 2))
-                                .offset(x: 4, y: -4)
+                            Count(text: "\(key.count)").offset(x: 4, y: -4)
                         }
                     }
                     .offset(y: down ? 4 : 0)
@@ -569,6 +570,117 @@ extension RoomKeys {
             // Held down it goes on, a step at a time.
             .buttonRepeatBehavior(.enabled)
             .accessibilityLabel(way.says)
+        }
+    }
+
+    // MARK: The doors
+
+    /// A part of the app, behind a thing in the room (docs/ROOM.md §13): its icon on its own color, and its name.
+    private struct DoorKey: View {
+        let door: Door
+        /// What waits behind it, a stored count or nothing.
+        let waits: Int
+        let open: (String) -> Void
+
+        var body: some View {
+            let wears = Art.room(door.room)
+            Face(icon: wears.icon, label: door.label, face: Color(hex: wears.color), ink: Color(hex: wears.ink), waits: waits) { open(door.path) }
+        }
+    }
+
+    private struct Face: View {
+        let icon: String
+        let label: String
+        let face: Color
+        let ink: Color
+        var waits = 0
+        let press: () -> Void
+
+        var body: some View {
+            Button { Native.feel("tap"); press() } label: { Text(label).font(Look.text(.footnote)).lineLimit(1).fixedSize() }
+                .buttonStyle(Sunk(icon: icon, face: face, ink: ink, waits: waits))
+                .accessibilityLabel(waits > 0 ? "\(label), \(waits) waiting" : label)
+        }
+    }
+
+    /// The square goes down under the thumb; the name under it stays.
+    private struct Sunk: ButtonStyle {
+        let icon: String
+        let face: Color
+        let ink: Color
+        let waits: Int
+
+        func makeBody(configuration: Configuration) -> some View {
+            let down = configuration.isPressed, cut = RoundedRectangle(cornerRadius: 12)
+            VStack(spacing: 6) {
+                Pixels(icon, size: 24)
+                    .foregroundStyle(ink)
+                    .frame(width: 48, height: 48)
+                    .background(face, in: cut)
+                    .overlay(alignment: .topTrailing) { if waits > 0 { Count(text: Room.Waiting.many(waits)).offset(x: 6, y: -4) } }
+                    .offset(y: down ? 4 : 0)
+                    .background { cut.fill(.black).offset(y: 4) }
+                    .animation(.easeOut(duration: 0.08), value: down)
+                configuration.label
+            }
+            .padding(.horizontal, 4)
+            .frame(minWidth: 72, minHeight: 76)
+            .contentShape(Rectangle())
+        }
+    }
+
+    /// How many, on the corner of a key.
+    private struct Count: View {
+        let text: String
+
+        var body: some View {
+            Text(text)
+                .font(Look.text(.footnote, .heavy))
+                .foregroundStyle(Look.ink)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 24, minHeight: 24)
+                .background(Look.paper, in: Capsule())
+                .overlay(Capsule().strokeBorder(Look.ink, lineWidth: 2))
+        }
+    }
+
+    /// Every door there is, by name, for anyone who would sooner read than look.
+    private struct Here: View {
+        let doors: [Door]
+        let waiting: Room.Waiting
+        let open: (String) -> Void
+        let close: () -> Void
+
+        var body: some View {
+            let cut = RoundedRectangle(cornerRadius: 20)
+            VStack(spacing: 12) {
+                HStack {
+                    Text("What's here").font(Look.text(.body, .heavy)).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Button { Native.feel("tap"); close() } label: { Pixels("cross", size: 18).frame(width: 44, height: 44) }
+                        .buttonStyle(Press(cut: Circle(), face: Look.deck2, shade: .black))
+                        .accessibilityLabel("Close")
+                }
+                ViewThatFits(in: .vertical) {
+                    grid
+                    ScrollView { grid }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxHeight: 520)
+            .background(Look.ink, in: cut)
+            .background(cut.fill(RoomLook.shade).offset(x: 4, y: 4))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("What's here")
+            .accessibilityAction(.escape) { close() }
+        }
+
+        private var grid: some View {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 0)], spacing: 12) {
+                ForEach(doors) { door in DoorKey(door: door, waits: waiting.behind(door), open: open) }
+            }
+            .padding(.bottom, 4)
         }
     }
 

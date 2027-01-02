@@ -45,6 +45,9 @@ struct RoomTold: Decodable {
         let boxes: [Box]
         let me: Room.Dot?
         let ground, up: [String]
+        /// Where one, two and four stand, and the order with the laptop on the floor.
+        let places: [[Room.Dot]]
+        let beside: [String]
         let item: String
         let tile: Room.Dot?
         let lands: Room.Spot?
@@ -160,6 +163,13 @@ struct RoomTold: Decodable {
     let week: [String]
     let answers: [Answered]
     let changes: Changes
+    struct Thing: Decodable {
+        struct Waits: Decodable { let mail, requests: Int }
+        let on: [String]
+        let waiting: Waits
+        let says: [String: String]
+    }
+    let things: [Thing]
 
     /// The pieces are written once: every room that holds them all says so, and gets them back here.
     static func read(_ path: String) -> (told: RoomTold, raw: [String: Any]) {
@@ -196,6 +206,17 @@ private func ink(_ text: String) -> Room.Ink? {
     guard parts.count == 4 else { return nil }
     return Room.Ink(UInt32(parts[0]) << 16 | UInt32(parts[1]) << 8 | UInt32(parts[2]), parts[3])
 }
+private func names(_ floor: [Room.Part], _ flat: Set<String>) -> [String] {
+    floor.compactMap { part in
+        switch part {
+        case .piece(let id): flat.contains(id) ? nil : id
+        case .post(let n): "post\(n)"
+        case .loft: "loft"
+        case .person: "me"
+        case .laptop: "laptop"
+        }
+    }
+}
 private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-6 }
 private func near(_ a: Room.Camera, _ b: Room.Camera) -> Bool { near(a.k, b.k) && near(a.x, b.x) && near(a.y, b.y) }
 
@@ -228,15 +249,13 @@ private func replay(_ told: RoomTold) {
     all("the person stands on the same tile, and everything is in front of the same things") { room in
         let flat = Set(room.boxes.filter(\.flat).map(\.id))
         let order = Room.order(room.layout, room.standing, flat: flat, person: room.me)
-        let ground = order.floor.compactMap { part -> String? in
-            switch part {
-            case .piece(let id): flat.contains(id) ? nil : id
-            case .post(let n): "post\(n)"
-            case .loft: "loft"
-            case .person: "me"
-            }
-        }
+        let ground = names(order.floor, flat)
         return Room.place(room.layout, room.standing) == room.me && ground == room.ground && order.loft.filter { !flat.contains($0) } == room.up
+    }
+    all("the laptop on the floor is beside its owner, and roommates stand apart") { room in
+        let flat = Set(room.boxes.filter(\.flat).map(\.id)), two = room.places[1]
+        let order = Room.order(room.layout, room.standing, flat: flat, person: two.first, laptop: two.count > 1 ? two[1] : nil)
+        return [1, 2, 4].map { Room.places(room.layout, room.standing, $0) } == room.places && names(order.floor, flat) == room.beside
     }
     all("a piece may stand where it may on the site, and nowhere else") { room in
         guard let piece = pieces[room.item]?.piece(room.want.turn) else { return room.problem == "cannot turn" }
@@ -253,6 +272,14 @@ private func replay(_ told: RoomTold) {
     all("the loft is looked through for the same things") { room in
         Room.looksUnder(room.layout, room.standing, picked: room.held?.id, target: nil) == room.under[0] && Room.looksUnder(room.layout, room.standing, picked: nil, target: room.tile) == room.under[1]
     }
+
+    let unlike = told.things.filter { thing in
+        let on = Set([thing.on.contains("whatsOn") ? Door.Switch.whatsOn : nil, thing.on.contains("home") ? .home : nil].compactMap { $0 })
+        let waiting = Room.Waiting(mail: thing.waiting.mail, requests: thing.waiting.requests)
+        return Door.Place.allCases.contains { Room.says($0, on, waiting) != thing.says[$0.rawValue] }
+    }
+    check("the things in the room say what the site's say", told.things.count == 12 && unlike.isEmpty)
+    for thing in unlike.prefix(3) { print("      \(thing)") }
 
     let windows = told.windows.filter { one in
         let look = Room.Outlook(season: one.season, light: one.light, weather: one.weather, white: one.white, moon: one.moon)

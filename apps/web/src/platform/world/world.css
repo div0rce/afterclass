@@ -64,13 +64,13 @@
 
 @keyframes hs-bus {
   0% {
+    /* It slows down all the way to its stop. */
     transform: translate(var(--hs-in-x), var(--hs-in-y));
     opacity: 0;
-    animation-timing-function: linear;
+    animation-timing-function: cubic-bezier(0.3, 0.45, 0.35, 1);
   }
   3% {
     opacity: 1;
-    animation-timing-function: cubic-bezier(0.3, 0.45, 0.35, 1);
   }
   26%,
   46% {

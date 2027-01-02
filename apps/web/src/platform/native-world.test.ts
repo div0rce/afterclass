@@ -10,6 +10,7 @@ import type { hall, room } from '@quad/core';
 import { describe, expect, it } from 'vitest';
 import { THUMB, thumbScene } from './room-hall';
 import { LIGHTS, MARGIN, boundsOf, draw, groundColor, homeWindow, type Frame, type Picture, type Scene } from './world/draw';
+import { FACES, boardSprite, busSprite, busTrip, litInk, shelterSprite, streetSpots, walkerSprite, walkersIn } from './world/life';
 import { PLAIN_HALL } from './world/plain';
 import { CLOUDS, FALLS, GLINT, LARGE, PAINT, PUFFS, RAYS, SEAS, SMALL, puffOf } from './world/sky';
 import { HORIZON, SQUARE, fallingIn, moonRows, skyOver, skySpot, squaresFor } from './world/world';
@@ -31,6 +32,15 @@ const WORLD = {
   rays: RAYS,
   seas: SEAS,
   falls: FALLS,
+};
+
+/** What moves on the block and stands by its road, each a small drawing. */
+const RUNS = ['x', 'y'] as const;
+const LIFE = {
+  bus: Object.fromEntries(RUNS.map((run) => [run, busSprite(run)])),
+  stop: Object.fromEntries(RUNS.map((run) => [run, shelterSprite(run)])),
+  post: Object.fromEntries(RUNS.map((run) => [run, boardSprite(run)])),
+  people: Array.from({ length: FACES }, (_, who) => [false, true].map((away) => ([0, 1] as const).map((step) => walkerSprite(who, away, step)))),
 };
 
 /** One number for a whole picture (FNV-1a over its size and its bytes), worked out the same way in Swift. */
@@ -114,6 +124,10 @@ describe('the world round a room in the iPhone app', () => {
     await expect(lines(WORLD)).toMatchFileSnapshot('../../../ios/Afterclass/World.json');
   });
 
+  it('has the site\'s bus, its stop, the campus board and the people on the walks', async () => {
+    await expect(`${JSON.stringify(LIFE)}\n`).toMatchFileSnapshot('../../../ios/Afterclass/Life.json');
+  });
+
   it('is held to the site\'s own pictures of every hall and every sky', async () => {
     const shots = [...everyHall(), ...everySky()];
     // Snow and plain cloud light the ground alike, and one lawn is much like another: the rest all differ.
@@ -127,6 +141,15 @@ describe('the world round a room in the iPhone app', () => {
       halls: HALLS.map(({ id, look }) => ({ id, look })),
       shots,
       homes: HALLS.flatMap(({ id, look }) => [look.floors - 1, look.floors + 2].flatMap((under) => [1, 2, under].map((down) => ({ hall: id, under, down, ...homeWindow(look, under, down) })))),
+      street: HALLS.flatMap(({ id, look }, i) => {
+        const [depth, under, light, weather] = [i % 2 ? 112 : 80, look.floors, HOURS[i % 4]!, WEATHERS[(i >> 2) % 4]!];
+        return {
+          hall: id, depth, under, light, weather,
+          ...(look.lot.bus ? { spots: streetSpots(look.lot, depth, under), bus: busTrip(look.lot.bus, depth, under) } : {}),
+          walkers: walkersIn(look.lot, { light, weather }, depth, under),
+        };
+      }),
+      inks: HOURS.flatMap((light) => WEATHERS.map((weather) => ({ light, weather, bus: busSprite('x').layers.map((l) => litInk(l, light, weather)) }))),
       bounds: HALLS.map(({ id, look }) => ({ hall: id, depth: 80, under: look.floors, ...boundsOf(look, 80, look.floors) })),
       grounds: SEASONS.flatMap((season) => HOURS.flatMap((light) => WEATHERS.map((weather) => {
         const sky: room.Sky = { season, light, weather, white: season === 'winter' };

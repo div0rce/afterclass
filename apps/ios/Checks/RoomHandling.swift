@@ -9,6 +9,7 @@ private typealias Dot = Room.Dot
 func handling(_ told: RoomTold) {
     guard case .open(let mine)? = told.answers.first(where: { $0.name == "your own" })?.answer else { return check("there is a room to handle", false) }
     touches(mine)
+    things(mine)
     fingers()
     board()
     if case .open(let friend)? = told.answers.first(where: { $0.name == "a friend, not stamped" })?.answer { building(mine, friend) } else { check("there is a friend's room", false) }
@@ -48,6 +49,47 @@ private func touches(_ home: Room.Home) {
     let front = Room.project(3, home.layout.floorRows)
     check("a friend's floor is under the room", Room.touch(Dot(x: front.x, y: front.y + Room.storey + 20), scene, homes: [2], slack: 0) == .floor(2) && Room.touch(Dot(x: front.x, y: front.y + 20), scene, homes: [2], slack: 0) == nil)
     check("the sky is nothing", tap(-6, -6, 90) == nil)
+}
+
+/// The player's own room with nothing in it but what is named, and the things in it that open the app.
+private func fitted(_ home: Room.Home, _ places: [String: Room.Spot], person: Room.Cells?) -> Room.Scene {
+    var home = home
+    home.standing = places.compactMap { id, spot in home.item(id == Door.laptop ? "desk" : id)?.standing(spot) }.map { Room.Standing(itemId: $0.itemId == "desk" ? Door.laptop : $0.itemId, surface: $0.surface, x: $0.x, y: $0.y, turn: $0.turn, w: $0.w, h: $0.h) }
+    var scene = home.scene(person: person, icons: [:])
+    scene.layout.loft = false
+    scene.art[Door.laptop] = scene.art["desk"]
+    let mark = Array(repeating: "##.###.##", count: 9)
+    scene.things = Room.Things(flyers: [0x19C2A0, 0xFF7A1A, 0x4FB4F2, 0xFFD635].map { Room.Things.Flyer(icon: mark, color: $0, ink: 0x0B0D1C) })
+    return scene
+}
+
+private func things(_ home: Room.Home) {
+    let person = Room.Cells(w: 20, h: 28, palette: [0xF0C090], at: Array(repeating: 0, count: 560))
+    let bare = fitted(home, [:], person: person)
+    func tap(_ at: Dot, _ scene: Room.Scene) -> Room.Touch? { Room.touch(at, scene, homes: [], slack: 2) }
+    func middle(_ box: Room.Box) -> Dot { Dot(x: box.left + box.w / 2, y: box.top + box.h / 2) }
+    func wall(_ area: Room.Area) -> Dot { Room.Plane.long(Dot(x: 0, y: -Room.wallH)).on((area.x + area.w / 2) * 16, (area.y + area.h / 2) * 16) }
+    let spots = Room.stands(bare)
+    guard let me = spots.person, let floor = spots.laptop else { return check("there is a laptop on the floor and somebody by it", false) }
+    check("every thing in the room answers a tap", tap(middle(Room.personBox(me)), bare) == .thing(.you) && tap(middle(Room.laptopBox(floor)), bare) == .thing(.laptop) && tap(wall(Room.window), bare) == .thing(.window) && tap(wall(Room.board), bare) == .thing(.board))
+    var busy = bare
+    busy.things?.busy = true
+    check("with a piece in hand they are only things", tap(middle(Room.laptopBox(floor)), busy) != .thing(.laptop) && tap(wall(Room.window), busy) == nil && tap(wall(Room.board), busy) == .corkboard)
+    let desk = fitted(home, [Door.laptop: Room.Spot(surface: .floor, x: 1, y: 1)], person: person)
+    let box = Room.box(desk.standing[0], desk.art[Door.laptop]!)
+    check("the laptop is on its desk while that stands, and not on the floor too", Room.stands(desk).laptop == nil && tap(Dot(x: box.left + box.w / 2 + 1, y: box.top + box.h / 2), desk) == .thing(.laptop))
+    check("a count hangs at the laptop and at the window's far corner", Room.count(.laptop, desk) == Dot(x: box.left + box.w / 2 + 3, y: box.top + box.h * 0.12) && Room.count(.laptop, bare) == Room.project(floor.x, floor.y) && Room.count(.window, bare) == Room.project(Room.window.x + Room.window.w, 0, Room.wallH) && Room.count(.you, bare) == nil)
+    check("more than 99 is said short", Room.Waiting.many(99) == "99" && Room.Waiting.many(100) == "99+")
+    check("the flyers go where no pin is", Room.flyers(4, pinned: [1, 4]).map(\.slot) == [0, 2, 3, 5] && Room.flyers(9, pinned: []).count == 6)
+    let made = Room.paint(bare).sheet, lit = Room.glints(bare, over: made, scale: 4)
+    check("each of them catches the light, in a picture no larger than it has to be", lit.map(\.place) == Room.things && lit.allSatisfy { $0.sheet.w * $0.sheet.h < made.w * made.h / 12 && $0.sheet.dots.contains { $0 != 0 } })
+    check("none do while a piece is in hand", Room.glints(busy, over: made, scale: 4).isEmpty)
+
+    let lot = told(plainHall: "apps/ios/Checks/world.json", "brett").lot, on: Set<Door.Switch> = [.whatsOn]
+    guard let street = Life.street(lot, depth: 80, under: 3) else { return check("a bus stops at the hall", false) }
+    func door(_ at: Life.Spot, _ on: Set<Door.Switch>, _ scale: Double = 0.5) -> String? { Room.street(at: Dot(x: at.x, y: at.y - 8), lot, depth: 5, under: 3, on, scale: scale)?.id }
+    check("the bus stop and the campus board are doors", door(street.stop, on) == "arcade" && door(street.post, on) == "campus" && door(street.post, []) == nil && door(Life.Spot(x: street.stop.x, y: street.stop.y - 300), on) == nil)
+    check("from far off each is still a thumb wide", Room.street(lot, depth: 5, under: 3, on, scale: 0.25).allSatisfy { $0.box.w * 0.25 >= 48 })
 }
 
 private func fingers() {
@@ -216,6 +258,8 @@ private func pictures(_ home: Room.Home) {
     let piece = home.standing.first { $0.surface == .floor }?.itemId ?? home.standing[0].itemId
     let stuck = Room.paint(scene(.day) { $0.picked = piece; $0.held = false; $0.see = true; $0.lit = true; $0.target = Dot(x: 6, y: 1) }).sheet
     let ghost = Room.paint(scene(.day) { $0.still = true }).sheet
+    var open = fitted(home, ["pin": Room.Spot(surface: .board, x: 5, y: 0)], person: person)
+    open.things?.lit = .laptop
     let head = Room.Cells(w: 18, h: 17, palette: [0xF0C090], at: Array(repeating: 0, count: 18 * 17))
 
     func light(_ sheet: Room.Sheet) -> Double { sheet.dots.reduce(0.0) { $0 + Double($1 >> 16 & 0xFF) + Double($1 >> 8 & 0xFF) + Double($1 & 0xFF) } }
@@ -231,7 +275,7 @@ private func pictures(_ home: Room.Home) {
     let hall = home.hall?.look ?? told(plainHall: "apps/ios/Checks/world.json")
     let glass = Room.glass(depth: 5, floor: 3, homes: [1: (true, head), 2: (false, nil)])
     let now = [
-        look("day", day), look("night", night), look("snow at dusk", snow.sheet), look("a piece that does not fit", stuck), look("seen through", ghost),
+        look("day", day), look("night", night), look("snow at dusk", snow.sheet), look("a piece that does not fit", stuck), look("seen through", ghost), look("the things, with the laptop open", Room.paint(open).sheet),
         look("a friend's floor, played today", Room.floor(hall, depth: 5, under: 4, down: 1, lit: true, head: head)),
         look("a friend's floor, not today", Room.floor(hall, depth: 7, under: 4, down: 3, lit: false, head: head)),
         look("the floors above", glass.behind),
@@ -248,8 +292,8 @@ private func pictures(_ home: Room.Home) {
     for (a, b) in zip(was, now) { check("the picture is as it was: \(b.name)", alike(a, b)) }
 }
 
-private func told(plainHall path: String) -> HallLook {
+private func told(plainHall path: String, _ id: String = "plain") -> HallLook {
     struct World: Decodable { struct Named: Decodable { let id: String, look: HallLook }; let halls: [Named] }
     let world: World = read(path)
-    return world.halls[0].look
+    return world.halls.first { $0.id == id }?.look ?? world.halls[0].look
 }

@@ -124,7 +124,7 @@ struct World: Sendable {
     }
 
     /// What the hour and the weather do to every color.
-    fileprivate static func tint(_ light: Sky.Light, _ weather: Sky.Weather) -> Rgb {
+    static func tint(_ light: Sky.Light, _ weather: Sky.Weather) -> Rgb {
         let tint = Lamp.of(light).tint
         return weather != .clear && light != .night ? Rgb(tint.r * 0.84, tint.g * 0.88, tint.b * 0.94) : tint
     }

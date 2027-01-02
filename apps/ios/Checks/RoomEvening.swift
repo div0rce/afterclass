@@ -204,6 +204,26 @@ func evening(_ told: [String: Any]) async {
         check("then empties the room", server.asked.last == "POST /api/v1/room/clear {}" && server.asked.count == 2 && play.view?.standing.isEmpty == true && !play.canClear)
     }
 
+    // What is in the room opens the rest of the app.
+    do {
+        let (play, _) = await start()
+        play.unread = 4
+        check("the doors that stand are the server's answer, and the counts are stored ones", play.opens && play.on == [.whatsOn] && play.waits == Room.Waiting(mail: 4, requests: 3))
+        _ = play.tap(.thing(.window))
+        check("a tap on a thing opens its row, and it has a line round it", play.openPlace == .window && play.say.text.isEmpty && play.scene(person: nil, icons: [:])?.things?.lit == .window && felt == ["tap"])
+        _ = play.tap(.thing(.board))
+        check("another one's takes its place", play.row == .place(.board))
+        _ = play.tap(.thing(.board))
+        check("and a second tap closes it", play.row == nil)
+        let flyers = play.scene(person: nil, icons: [:], flyer: { Room.Things.Flyer(icon: [], color: UInt32($0.id.count), ink: 0) })?.things?.flyers.count
+        check("the board has a flyer for each of its doors", flyers == Door.at(.board, [.whatsOn]).count && flyers == 5)
+        play.pick("lamp")
+        check("with a piece in hand the things are only things", play.scene(person: nil, icons: [:])?.things?.busy == true)
+        play.reset()
+        play.toggle(.here)
+        check("everything there is, is in one list, each page once", play.row == .here && Door.list(play.on).count == Set(Door.all.map(\.path)).count - 1)
+    }
+
     // Placing, turning and putting away.
     do {
         let (play, server) = await start()
@@ -330,6 +350,7 @@ func evening(_ told: [String: Any]) async {
         server.friends["lou"] = ["closed": "friends", "owner": ["handle": "lou"]]
         let sam = Room.Play(handle: "sam", line: server)
         await sam.load()
+        check("and nothing in it opens the viewer's app", !sam.opens && sam.on.isEmpty && sam.scene(person: nil, icons: [:])?.things == nil)
         check("a friend's room has their keys", labels(sam) == ["Leave", "My room", "Insta", "Stamp"] && sam.press(.home) == .home && sam.press(.leave) == .leave && sam.press(.insta("sam.rooms")) == .insta("sam.rooms"))
         _ = sam.tap(.tile(Room.Dot(x: 4, y: 3)))
         sam.nudge(1, 0)

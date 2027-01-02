@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { platform } from '@quad/core';
 import { describe, expect, it } from 'vitest';
 import { LAPTOP_ON, PLACES, ROOM_DOORS, type RoomDoor } from './room-doors';
+import { LAPTOP } from './room-laptop';
 import { ROOMS, roomOfPath } from './rooms';
 import { dueOf, iceLine, iceOf, stopsOf } from './streak-card';
 import { FIRE_COLORS, FIRE_H, FIRE_STAGES, FIRE_W, fireStage } from './streak-fire';
@@ -98,6 +99,10 @@ describe('the You page in the iPhone app (docs/IOS.md §1a)', () => {
       `    static let names: [Place: String] = [${Object.entries(PLACES).map(([id, name]) => `.${id}: "${name}"`).join(', ')}]`,
       '    /// The piece the laptop comes on.',
       `    static let laptop = "${LAPTOP_ON}"`,
+      '    /// The laptop by itself, for the floor of a room whose desk is put away (room-laptop.ts).',
+      `    static let screen: (palette: [UInt32], rows: [String]) = ([${LAPTOP.palette.map((c) => `0x${c.slice(1).toUpperCase()}`).join(', ')}], [`,
+      ...LAPTOP.rows.map((row) => `        "${row}",`),
+      '    ])',
       '',
       '    static let all: [Door] = [',
       ...ROOM_DOORS.map((d) => `        ${line(d)},`),
@@ -114,7 +119,7 @@ describe('the You page in the iPhone app (docs/IOS.md §1a)', () => {
       '}',
       '',
     ].join('\n');
-    await expect(swift).toMatchFileSnapshot('../../../ios/Afterclass/Doors.swift');
+    await expect(swift).toMatchFileSnapshot('../../../ios/Afterclass/Rules/Doors.swift');
   });
 
   it('gives CI the site\'s answers for every kind of streak', async () => {

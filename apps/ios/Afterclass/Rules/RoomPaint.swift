@@ -39,6 +39,8 @@ extension Room {
         var held: Bool?
         /// The empty tile waiting for a piece.
         var target: Dot?
+        /// What opens the rest of Afterclass from here: only in the player's own room.
+        var things: Things?
 
         /// Only what `shell(_:scale:)` paints: two scenes with the same walls and floor have the same one.
         var bare: Scene {
@@ -218,6 +220,17 @@ extension Room {
         let up = Dot(x: 0, y: -wallH), wall = Plane.long(up)
         let drawn = scene.standing.compactMap { standing in scene.art[standing.itemId].map { (standing, $0) } }
         let hung = drawn.filter { $0.0.surface == .wall }
+        let things = still ? nil : scene.things
+        /// A thing that is open, or catches the light, has a thin line round it.
+        func rimmed(_ place: Door.Place, _ cells: Cells, _ fine: Int) -> (cells: Cells, pad: Double, fine: Int) {
+            guard let things, !things.busy, things.lit == place else { return (cells, 0, fine) }
+            return (outline(fine == 1 ? cells.doubled : cells, 1, paper), 0.5, 2)
+        }
+        func rim(_ place: Door.Place, _ box: (x: Double, y: Double, w: Double, h: Double), on sheet: inout Sheet) {
+            guard let things, !things.busy, things.lit == place else { return }
+            let (x, y, w, h) = (box.x * tile, box.y * tile, box.w * tile, box.h * tile)
+            sheet.lay(wall, x: x - 0.5, y: y - 0.5, w: w + 1, h: h + 1) { u, v in u < x || v < y || u >= x + w || v >= y + h ? Ink(paper) : .none }
+        }
         /// The piece in hand has a line round it, and shows it cannot stand there.
         func outlined(_ id: String, _ cells: Cells, _ fine: Int) -> (cells: Cells, pad: Double, opacity: Double) {
             guard !still, scene.picked == id else { return (cells, 0, 1) }
@@ -244,8 +257,11 @@ extension Room {
                 }
             }
         }
+        rim(.window, (window.x, window.y, window.w, window.h), on: &sheet)
+        rim(.board, (board.x, board.y, board.w, board.h), on: &sheet)
         lay(windowArt(scene.outlook), on: wall, x: window.x * tile, y: window.y * tile, w: 32, h: 32, sheet: &sheet)
         lay(corkArt, on: wall, x: board.x * tile, y: board.y * tile, w: 32, h: 32, sheet: &sheet)
+        if let things { stick(things.flyers, pinned: scene.standing.filter { $0.surface == .board }.map(\.x), on: wall, sheet: &sheet) }
         for (pin, art) in drawn where pin.surface == .board {
             let n = Int(pin.x), cells = art.side(0).cells
             // As large as it goes in its slot, in the middle of it.
@@ -269,8 +285,8 @@ extension Room {
         }
         let boxes = Dictionary(uniqueKeysWithValues: drawn.filter { $0.0.surface == .floor || $0.0.surface == .loft }.map { ($0.0.itemId, box($0.0, $0.1)) })
         let byId = Dictionary(uniqueKeysWithValues: drawn.map { ($0.0.itemId, $0) })
-        let someone = scene.person == nil ? nil : place(layout, scene.standing)
-        let order = order(layout, scene.standing.filter { boxes[$0.itemId] != nil }, flat: Set(boxes.filter(\.value.flat).keys), person: someone)
+        let spots = stands(scene), someone = scene.person == nil ? nil : spots.person
+        let order = order(layout, scene.standing.filter { boxes[$0.itemId] != nil }, flat: Set(boxes.filter(\.value.flat).keys), person: spots.person, laptop: spots.laptop)
         func shadows(_ surface: Surface, inside edge: [Dot], also: [[Dot]], on sheet: inout Sheet) {
             var fallen = sheet.shadow()
             for shape in also { sheet.cast(shape, on: &fallen) }
@@ -295,6 +311,10 @@ extension Room {
 
         func stand(_ id: String, on sheet: inout Sheet) {
             guard let (standing, art) = byId[id], let box = boxes[id] else { return }
+            if id == Door.laptop, things?.lit == .laptop {
+                let desk = rimmed(.laptop, art.side(standing.turn).cells, art.fine)
+                return sheet.draw(desk.cells, at: Dot(x: box.left - desk.pad, y: box.top - desk.pad), fine: desk.fine)
+            }
             let piece = outlined(id, art.side(standing.turn).cells, art.fine)
             sheet.draw(piece.cells, at: Dot(x: box.left - piece.pad, y: box.top - piece.pad), fine: art.fine, opacity: piece.opacity)
         }
@@ -303,9 +323,12 @@ extension Room {
             case .piece(let id): stand(id, on: &sheet)
             case .person:
                 guard let someone, let person = scene.person else { continue }
-                let at = project(someone.x, someone.y)
-                // Row 26, their soles, on the middle of the tile.
-                sheet.draw(person, at: Dot(x: at.x - 10, y: at.y + halfH + 2 - 28), fine: 1)
+                let box = personBox(someone), you = rimmed(.you, person, 1)
+                sheet.draw(you.cells, at: Dot(x: box.left - you.pad, y: box.top - you.pad), fine: you.fine)
+            case .laptop:
+                guard let at = spots.laptop else { continue }
+                let box = laptopBox(at), screen = rimmed(.laptop, laptop, 2)
+                sheet.draw(screen.cells, at: Dot(x: box.left - screen.pad, y: box.top - screen.pad), fine: screen.fine)
             case .post(let n):
                 let at = project(posts[n].x, posts[n].y)
                 sheet.lay(Plane(a: 1, b: 0, c: 0, d: 1, at: Dot(x: at.x - 1, y: at.y - deckZ)), w: 3, h: deckZ) { u, v in
@@ -340,6 +363,32 @@ extension Room {
         }
         if still { sheet.fade() }
         return Painting(sheet: sheet, falling: falling)
+    }
+
+    /// What each thing looks like while it catches the light: only the cells of the picture that change, so it can be shown over it.
+    static func glints(_ scene: Scene, over made: Sheet, scale: Int, shell: Sheet? = nil) -> [(place: Door.Place, sheet: Sheet)] {
+        guard let asked = scene.things, !asked.busy, !scene.still else { return [] }
+        return things.compactMap { place in
+            var lit = scene
+            lit.things?.lit = place
+            return paint(lit, scale: scale, shell: shell).sheet.changed(from: made).map { (place, $0) }
+        }
+    }
+
+    /// Something on campus on a flyer, pinned up a little uneven.
+    private static func stick(_ flyers: [Things.Flyer], pinned: [Double], on wall: Plane, sheet: inout Sheet) {
+        for (flyer, at) in zip(flyers, Room.flyers(flyers.count, pinned: pinned)) {
+            let x = board.x * tile + at.x, y = board.y * tile + at.y, rows = flyer.icon.map { Array($0.utf8) }
+            let soft = UInt32(0x28140A)
+            sheet.lay(wall, x: x + 0.5, y: y + 1, w: 8, h: 10) { u, v in u >= x + 8 || v >= y + 10 ? Ink(soft, 0.45) : .none }
+            sheet.lay(wall, x: x, y: y, w: 8, h: 10) { u, v in
+                let col = Int(((u - x - 1) / 6 * 9).rounded(.down)), row = Int(((v - y - 2) / 6 * 9).rounded(.down))
+                return Ink(rows.indices.contains(row) && rows[row].indices.contains(col) && rows[row][col] == UInt8(ascii: "#") ? flyer.ink : flyer.color)
+            }
+            sheet.lay(wall, x: x, y: y, w: 8, h: 10) { u, v in u < x + 0.5 || v < y + 0.5 ? Ink(0xFFFFFF, 0.6) : u >= x + 7.5 || v >= y + 9.5 ? Ink(0, 0.3) : .none }
+            sheet.lay(wall, x: x + 3.5, y: y, w: 2, h: 2) { u, v in u >= x + 5 || v >= y + 1.5 ? Ink(soft, 0.6) : .none }
+            sheet.lay(wall, x: x + 3, y: y - 0.5, w: 2, h: 2) { _, _ in Ink(0xE8304A) }
+        }
     }
 
     /// A drawing in the plane of a wall, `w` by `h` cells of the room.
@@ -422,9 +471,14 @@ extension Room {
         }
     }
 
-    /// The piece under a point, the one in front first: where it is painted, or else the nearest within a thumb's slack.
-    static func piece(at point: Dot, _ scene: Scene, slack: Double = 0) -> String? {
-        var hits: [String] = []
+    /// What stands or hangs under a point, the one in front first: a piece where it is painted, or else the nearest
+    /// within a thumb's slack, and in the player's own room the laptop and whoever lives there.
+    static func standing(at point: Dot, _ scene: Scene, slack: Double = 0) -> Touch? {
+        var hits: [Touch] = []
+        let things = scene.things.map { !$0.busy } ?? false, spots = stands(scene)
+        func within(_ box: Box, _ x: Double, _ y: Double) -> Bool {
+            point.x >= box.left - x && point.x < box.left + box.w + x && point.y >= box.top - y && point.y < box.top + box.h + y
+        }
         let drawn = scene.standing.compactMap { standing in scene.art[standing.itemId].map { (standing, $0) } }
         func near(_ cells: Cells, _ x: Double, _ y: Double, _ fine: Int) -> Bool {
             let i = Int((x * Double(fine)).rounded(.down)), j = Int((y * Double(fine)).rounded(.down)), r = Int(slack * Double(fine))
@@ -433,7 +487,7 @@ extension Room {
         }
         let on = Plane.long(Dot(x: 0, y: -wallH)).under(point)
         for (standing, art) in drawn where standing.surface == .wall {
-            if near(art.side(0).cells, on.x - standing.x * tile, on.y - standing.y * tile, art.fine) { hits.append(standing.itemId) }
+            if near(art.side(0).cells, on.x - standing.x * tile, on.y - standing.y * tile, art.fine) { hits.append(.piece(standing.itemId)) }
         }
         var boxes: [String: Box] = [:]
         var byId: [String: (Standing, Drawing)] = [:]
@@ -441,15 +495,18 @@ extension Room {
             boxes[standing.itemId] = box(standing, art)
             byId[standing.itemId] = (standing, art)
         }
-        let order = order(scene.layout, scene.standing.filter { boxes[$0.itemId] != nil }, flat: Set(boxes.filter(\.value.flat).keys), person: nil)
+        let order = order(scene.layout, scene.standing.filter { boxes[$0.itemId] != nil }, flat: Set(boxes.filter(\.value.flat).keys), person: things ? spots.person : nil, laptop: things ? spots.laptop : nil)
         func hit(_ id: String) {
             guard let box = boxes[id], let (standing, art) = byId[id] else { return }
-            if near(art.side(standing.turn).cells, point.x - box.left, point.y - box.top, art.fine) { hits.append(id) }
+            if near(art.side(standing.turn).cells, point.x - box.left, point.y - box.top, art.fine) { hits.append(things && id == Door.laptop ? .thing(.laptop) : .piece(id)) }
         }
         for part in order.floor {
             switch part {
             case .piece(let id): hit(id)
             case .loft: if !scene.see { order.loft.forEach(hit) }
+            // You are narrower than a thumb: a tap reaches a little past the drawing.
+            case .person: if scene.person != nil, let at = spots.person, within(personBox(at), 4, 2) { hits.append(.thing(.you)) }
+            case .laptop: if let at = spots.laptop, within(laptopBox(at), 0, 0) { hits.append(.thing(.laptop)) }
             default: break
             }
         }
@@ -458,6 +515,11 @@ extension Room {
 }
 
 extension Room.Cells {
+    /// The same drawing twice as fine.
+    var doubled: Self {
+        Self(w: w * 2, h: h * 2, palette: palette, at: (0 ..< h * 2).flatMap { y in (0 ..< w * 2).map { x in at[y / 2 * w + x / 2] } })
+    }
+
     /// Any picture of cells, a person's among them.
     init(_ picture: Picture) {
         var palette: [UInt32] = []

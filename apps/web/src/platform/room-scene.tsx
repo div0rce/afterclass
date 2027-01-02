@@ -1003,10 +1003,16 @@ function RoomArt({ room, people = [room.owner], extra, picked = null, target = n
           </span>
         );
       })}
-      {places && !places.busy && laptopAt ? (
-        <button type="button" className="rm-me rp-thing" style={px(...laptopBox(project(laptopAt.x, laptopAt.y)), layers.more[people.length])} {...placeKey('laptop', places)}>
-          <Pixels art={LAPTOP} />
-        </button>
+      {places && floorLaptop ? (
+        places.busy ? (
+          <span className="rm-me" style={px(...laptopBox(floorLaptop), layers.more[people.length])} aria-hidden="true">
+            <Pixels art={LAPTOP} />
+          </span>
+        ) : (
+          <button type="button" className="rm-me rp-thing" style={px(...laptopBox(floorLaptop), layers.more[people.length])} {...placeKey('laptop', places)}>
+            <Pixels art={LAPTOP} />
+          </button>
+        )
       ) : null}
       {extra}
 

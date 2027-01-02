@@ -120,10 +120,12 @@ extension Room {
         let scene: Scene
         let around: Around
         let sky: Sky
+        /// The campus board stands by the bus stop.
+        let post: Bool
 
         init(_ home: Home, _ scene: Scene, _ around: Around) {
             room = home.mine && home.keptOn == nil ? "" : "\(home.owner.handle) \(home.keptOn ?? "")"
-            (self.scene, self.around, sky) = (scene, around, home.sky)
+            (self.scene, self.around, sky, post) = (scene, around, home.sky, home.own?.doors?.whatsOn == true)
         }
 
         /// The same room on the same floor of the same building. Only the sun or the moon has gone on a little, and
