@@ -419,7 +419,7 @@ try {
       check('the texted code verifies the number', (await until(async () => (await json(playerContext, '/api/v1/account')).phoneVerified, (v) => v === true)) === true);
       await page.locator('.st-step').getByRole('button', { name: 'Continue' }).click();
     } else if (heading === 'Pick your class') {
-      check('the person in the seat is the one everybody sees', (await json(playerContext, '/api/v1/account')).card.look === typedWho, typedWho);
+      check('the person in the seat is the one everybody sees', (await json(playerContext, '/api/v1/account')).card.look === typedWho && (await who()) === typedWho, typedWho);
       await shots(page, 'start-class');
       // The tallest panel there is, on phones with little to see: every face is still between the line of steps and the sticker.
       for (const size of [{ width: 390, height: 664 }, { width: 375, height: 667 }]) {
@@ -471,6 +471,8 @@ try {
   }
   check('the steps are the ones asked for, in order', seen.join(' > ') === ['Pick your name', 'Pick your class', 'Make it you', ...(phoneStep ? ['Verify your phone'] : []), 'This room is yours.'].join(' > '), seen.join(' > '));
   check('first run ends by naming the player', last === `You're in, @${me}.`, last);
+  const own = (await json(playerContext, '/api/v1/account')).card.look;
+  check('with the three friends round, and the player in front as they made themselves', (await until(who, (w) => w === own)) === own && (await page.locator('.fs-person').count()) === 4, await who());
   check('and shows what finishing paid, from the server', offer.reward > 0 ? (await text(page.locator('.st-paid'))).includes(offer.reward.toLocaleString('en-US')) : (await page.locator('.st-paid').count()) === 0, String(offer.reward));
   await shots(page, 'start-in');
   // Nothing has been shared, and nothing has to be: the way on works on the first tap.
@@ -3121,15 +3123,21 @@ try {
     await unfurls(playerContext, `${WEB}/blackout?campus=rutgers`);
   }
 
+  // A run waits when a frame takes over a quarter of a second, as if the player had looked away (AWAY_MS in
+  // run-client.ts). Every page still open draws its own scene, and on a machine with no graphics card the games
+  // below then stand still until the suite gives up, or lose a match because their page said nothing for ten
+  // seconds. So whatever the walks above left open is put away before each.
+  const putAway = async () => {
+    for (const context of browser.contexts()) for (const left of context.pages()) if (left !== page) await left.goto('about:blank');
+  };
+  await putAway();
+
   // ---- Squirrels: the first play, a visitor's match, a student's, and two students meeting ------------------
   const duelHome = await playerContext.request.get(`${WEB}/api/v1/duels/squirrels`);
   if (!duelHome.ok() || !(await duelHome.json()).open) check('Squirrels is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"squirrels":{"enabled":true}} on the API and the web app');
   else await walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, sleep, json, page, staff, playerContext, staffContext, sizes: SIZES, errors });
 
-  // A run waits when a frame takes over a quarter of a second, as if the player had looked away (AWAY_MS in
-  // run-client.ts). Every page still open draws its own scene, and on a machine with no graphics card the games
-  // below then stand still until the suite gives up. So whatever the walks above left open is put away first.
-  for (const context of browser.contexts()) for (const left of context.pages()) if (left !== page) await left.goto('about:blank');
+  await putAway();
 
   // ---- Last Bus: a visitor practises, and a student's runs are scored by the server (docs/LAST_BUS.md) ---------
   await walkBus({ browser, page, playerContext, WEB, sql, go, shots, check, text, until, sleep, json, errors, sizes: SIZES });

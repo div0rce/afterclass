@@ -1,5 +1,5 @@
 {
-"friends":["15002005000010qh00000d000011b50b110b003","1d1000020000102200001900001144310002003","1s000001000040b000320d1000113c5b0008003"],
+"friends":["15000007100001h000000d000001ac0b0006003","1e201001203000C000000d1001111b02090a033","13301001505000840000e300001103420000003"],
 "places":[
 {"key":"stop","line":["Class","is out."]},
 {"key":"bus","line":["A new","game every","week."]},
@@ -22,10 +22,6 @@
 {"key":"desk","name":"Desk","at":[3,448,179,140]},
 {"key":"whiteboard","name":"Whiteboard","at":[307,375,122,76]},
 {"key":"fern","name":"Fern","at":[99,433,103,110]}
-],
-"lights":[
-{"key":"bus","lit":"#fff0dc","body":"#f0cfc8","shade":"#a884b4","rim":"#ffc48a"},
-{"key":"room","lit":"#fff0dc","body":"#d6cfe8","shade":"#8a8ac8","rim":"#ffe0b0"}
 ],
 "script":[
 {"acts":[{"pose":"play"},{"pose":"sit","over":{"mouth":0}},{"pose":"play"}]},

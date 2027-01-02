@@ -212,6 +212,17 @@ describe('the name', () => {
     expect(html).toContain('@nightbus');
     expect(html).toContain(`data-who="${character.called('nightbus')}"`);
   });
+
+  it('keeps that person in the seat for the ride, and has the player as they made themselves after that', () => {
+    player = account({ handle: 'nightbus' });
+    left('class');
+    expect(draw()).toContain(`data-who="${character.called('nightbus')}"`);
+    player = account({ handle: 'nightbus', characterMade: true });
+    for (const step of ['name', 'class', 'room']) {
+      left(step);
+      expect(draw(), step).toContain(`data-who="${LOOK}"`);
+    }
+  });
 });
 
 describe('the steps after it', () => {

@@ -1,0 +1,7 @@
+# The people on the first run's bus and in its room: flat again, as everywhere else, and a new three, a girl with long black hair, a guy with black twists and a boy in red headphones (asked for Jan 2). The same friends are in the first cards of every game
+/start
+/signin
+/signin/confirm
+/daily
+/rps
+/blackout
