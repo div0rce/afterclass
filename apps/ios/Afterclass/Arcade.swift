@@ -43,12 +43,7 @@ struct ArcadeFront: View {
                         guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
                     }
                     guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-                    // A cover may come after the page, with the player's age: a shelf without it is never said to be reached.
-                    let cover = at.hasPrefix("cover.")
-                    while cover, floor.page?.shelf(with: floor.grown).contains(where: { "cover.\($0.cover)" == at }) != true {
-                        guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
-                    }
-                    reader.scrollTo(at, anchor: cover ? .center : .top)
+                    reader.scrollTo(at, anchor: .top)
                     Rehearsal.reached(at)
                 }
                 #endif
@@ -179,7 +174,6 @@ struct ArcadeFront: View {
                         ShelfCover(game: game, playing: playing == game.key, skew: floor.skew, play: go)
                             .onGeometryChange(for: Bool.self, of: Glimpsed.enough) { mark(game.key, $0) }
                             .zIndex(playing == game.key ? 1 : 0)
-                            .id("cover.\(game.cover)")
                     }
                     if at + 1 == games.count { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
                 }

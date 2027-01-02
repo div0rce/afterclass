@@ -417,7 +417,7 @@ export const FLOWS = [
     },
   },
   // Each how-to: the picture cards behind the "?" key of its page.
-  ...HOW_TOS.map(({ title, page: path }) => ({
+  ...HOW_TOS.filter((how) => !how.played).map(({ title, page: path }) => ({
     path,
     as: 'active',
     async walk({ page, settle, shoot }) {

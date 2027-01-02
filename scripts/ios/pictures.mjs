@@ -272,7 +272,7 @@ for (const [name, ...args] of [
   ['swift-start', 'none'],
   ['swift-arcade-offer', session, '-rehearse-at', 'slot'],
   ['swift-arcade-deal', session, '-rehearse-at', 'slot', '-rehearse-part', 'deal'],
-  ['swift-arcade-adults', session, '-rehearse-at', 'cover.deadline'],
+  ['swift-arcade-adults', session, '-rehearse-at', 'shelf'],
 ]) {
   const take = async () => {
     stop(PHONE);
@@ -300,7 +300,9 @@ for (const [name, ...args] of [
     // The shelf of a player who said 18 or over, with Deadline switched on for the app (ADR-0062).
     const says = (at) => db.query(`UPDATE "User" SET "adultAttestedAt" = ${at} WHERE id = $1`, [`look_${PEOPLE.active}`]);
     await says('now()');
-    if (!(await withGames({ deadline: { enabled: true, app: true } }, picture))) bad.push(`${name}: the site reads no copy of the games file`);
+    // With the others off it is the first on the shelf, so it is in the picture.
+    const onlyDaily = Object.fromEntries(Object.keys(JSON.parse(readFileSync(process.env.AFTERCLASS_GAMES_FILE, 'utf8'))).map((id) => [id, { enabled: id === 'daily' }]));
+    if (!(await withGames({ ...onlyDaily, deadline: { enabled: true, app: true } }, picture))) bad.push(`${name}: the site reads no copy of the games file`);
     await says('NULL');
   }
 }

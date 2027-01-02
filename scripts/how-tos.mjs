@@ -9,7 +9,7 @@ export const HOW_TOS = [
   { id: 'crew', version: 1, title: 'How crews work', page: '/guilds' },
   { id: 'market', version: 1, title: 'How the market works', page: '/market' },
   // A game taught in a practice round (docs/FRONTEND.md §9b-4).
-  { id: 'deadline', version: 1, title: 'How to play', page: '/deadline' },
+  { id: 'deadline', version: 1, title: 'How to play', page: '/deadline', played: true },
   // A game's own first cards, at its door (docs/FRONTEND.md §9b-3).
   { id: 'daily', version: 1, title: 'How Daily works', page: '/daily' },
   { id: 'rps', version: 1, title: 'How RPS works', page: '/rps' },

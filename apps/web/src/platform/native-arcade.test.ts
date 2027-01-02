@@ -151,12 +151,10 @@ describe('the arcade in the iPhone app', () => {
       expect(shots).toContain(`['swift-${name}',`);
     }
     expect(shots).toContain('await part(name,');
-    expect(shots, 'the picture with Deadline on is taken with its switch on').toContain('withGames({ deadline: { enabled: true, app: true } }, picture)');
     expect(shots).toContain('path.join(OUT, `${name}.png`)');
-    // The picture that is there for one game goes to its cover, and the app says it is there only once it is.
-    expect(shots).toContain("['swift-arcade-adults', session, '-rehearse-at', 'cover.deadline']");
-    expect(swift('Arcade')).toContain('.id("cover.\\(game.cover)")');
-    expect(swift('Arcade')).toMatch(/while cover, floor\.page\?\.shelf\(with: floor\.grown\)\.contains/);
+    // The picture that is there for one game has it first on the shelf: further down it was out of the picture, which passed all the same (2027-01-02).
+    expect(shots).toContain("['swift-arcade-adults', session, '-rehearse-at', 'shelf']");
+    expect(shots).toContain("withGames({ ...onlyDaily, deadline: { enabled: true, app: true } }, picture)");
   });
 
   it('photographs a part of the page only once the app has scrolled to it', () => {
@@ -166,7 +164,7 @@ describe('the arcade in the iPhone app', () => {
     const parts = [...shots.matchAll(/'-rehearse-at', '(\w+)'/g)].map((m) => m[1]!);
     expect(new Set(parts)).toEqual(new Set(['shelf', 'foot', 'slot']));
     for (const part of parts) expect(app).toContain(`.id("${part}")`);
-    expect(app).toMatch(/while floor\.page == nil \|\| !floor\.slotAsked \{[\s\S]*?reader\.scrollTo\(at, anchor: cover \? \.center : \.top\)\n\s*Rehearsal\.reached\(at\)/);
+    expect(app).toMatch(/while floor\.page == nil \|\| !floor\.slotAsked \{[\s\S]*?reader\.scrollTo\(at, anchor: \.top\)\n\s*Rehearsal\.reached\(at\)/);
     // The run forgets the last picture's word before the app starts, waits for this one's, and fails without it.
     expect(shots).toMatch(/rmSync\(there, \{ force: true \}\);\n\s*simctl\('launch'/);
     expect(shots).toContain('if (to && !came()) bad.push(');
