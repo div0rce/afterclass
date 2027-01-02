@@ -63,8 +63,9 @@ struct Start: View {
                 scene(fit, clock: safe.top, seen: whole ? space.size.height + safe.top + safe.bottom : seen - min(tall, max(0, seen - 96)) - 4)
                 panel(fit, most: seen - 96, whole: whole).padding(.bottom, under)
                     // The panel's own cream goes on behind the keyboard: iOS rounds its corners, and its first one ever
-                    // comes with a tip that is not as tall.
-                    .background(alignment: .bottom) { Hue.night.opacity(whole ? 0 : 1).frame(height: under).ignoresSafeArea(edges: .bottom) }
+                    // comes with a tip that is not as tall. It stands on the foot of the glass, not of the safe area, so
+                    // it is that much taller, or the scene shows in a strip between it and the panel.
+                    .background(alignment: .bottom) { Hue.night.opacity(whole ? 0 : 1).frame(height: under + safe.bottom).ignoresSafeArea(edges: .bottom) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onChange(of: safe.bottom, initial: true) { _, now in foot = now }

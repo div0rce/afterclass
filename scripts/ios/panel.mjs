@@ -28,7 +28,17 @@ export async function panelFaults(browser, file) {
       // iOS rounds its keyboard's corners: the panel shows behind them, not the night the scene stands on.
       const night = [0x1b, 0x23, 0x50];
       for (const x of [Math.round(w * 0.01), Math.round(w * 0.99) - 1]) if (night.every((c, i) => Math.abs(data[(Math.round(h * 0.992) * w + x) * 4 + i] - c) <= 2 * away)) return ['the night shows behind the keyboard'];
-      if (keyboard) return [];
+      if (keyboard) {
+        // Nor does the scene show in a strip between the panel's foot and the keyboard: down the side of the lower half
+        // there is the panel and the keyboard, both pale, and nothing dark between them.
+        const pale = (y) => [0, 1, 2].every((i) => data[(y * w + Math.round(w * 0.01)) * 4 + i] > 0xb0);
+        let dark = 0;
+        for (let y = Math.round(h * 0.5); y < h * 0.99; y += 1) {
+          dark = pale(y) ? 0 : dark + 1;
+          if (dark > h * 0.005) return ['the scene shows between the panel and the keyboard'];
+        }
+        return [];
+      }
       // Everything in the panel keeps 20 points off its sides, so a line 8 points in meets nothing but the panel.
       const [left, right] = [Math.round(w * 0.02), Math.round(w * 0.98) - 1];
       // From just over the phone's round corners up to the panel's edge.
