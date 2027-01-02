@@ -161,4 +161,5 @@ Every number is a constant in `ground/index.ts`, `days.ts` or `clearing.ts`; the
 - `apps/web/src/platform/ground.test.tsx`: each state of the page, and every sentence it can put together.
 - `apps/web/src/platform/ground-practice.test.ts`: the practice day goes the same way every time, is lived through whatever is answered, picked and asked for, and never gets dark on somebody who stands still. `first-play.test.ts` plays its lesson as somebody who does what each line says.
 - `scripts/e2e-ground.mjs`: the practice day from the first Play to a real game, with nothing sent on the way, and out of it by Skip and by the browser's back; a day played in two browsers, one by thumb and one by keyboard alone, the morning a place opens and the wolves are due, a loss and a new run, every state checked for fit on small phones and a desk.
+- `scripts/in-play/ground.mjs`: the evening, the looking and the practice day, each tried by every way out (`scripts/e2e-in-play.mjs`).
 - `scripts/look/ground.mjs`: every state above, an evening in each place and the practice day's first step, compared with `main` on every pull request.
