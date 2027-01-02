@@ -295,7 +295,7 @@ export function dayWord(card: { readonly day: string; readonly yesterday: boolea
 // ---- The mix ----
 
 /** The room a mix card borrows its color from. */
-export const MIX_ROOM: Readonly<Record<MixCard['kind'], CardRoom>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', moment: 'games', hint: 'drop', room: 'room', sponsor: 'feed' };
+export const MIX_ROOM: Readonly<Record<MixCard['kind'], CardRoom>> = { pixel: 'games', board: 'scores', earlier: 'feed', crew: 'guilds', event: 'events', match: 'rps', said: 'daily', call: 'daily', moment: 'games', game: 'games', hint: 'drop', room: 'room', sponsor: 'feed' };
 
 /** "3 pixels behind @ben" / "25 pixels ahead of @ben" / "Level with @ben". One unit is said in the singular. */
 export function boardLine(card: Pick<BoardMixCard, 'gap' | 'ahead' | 'other' | 'board'>): string {

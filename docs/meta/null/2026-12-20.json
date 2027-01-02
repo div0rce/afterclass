@@ -1459,12 +1459,16 @@
         },
         {
           "file": "apps/api/src/platform/feed-mix-rules.test.ts"
+        },
+        {
+          "file": "apps/api/src/__tests__/platform-turns.integration.test.ts"
         }
       ],
       "covers": {
         "surfaces": [],
         "modules": [
-          "makeFeedMixRoutes"
+          "makeFeedMixRoutes",
+          "makeTurnRoutes"
         ]
       },
       "deployed": null

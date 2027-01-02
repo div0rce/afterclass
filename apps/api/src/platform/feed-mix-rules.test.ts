@@ -95,7 +95,7 @@ describe('the mix: the starter run', () => {
   };
 
   it('a new player gets one of each kind first, in the starter order', () => {
-    expect(run([...all, said, match], true).slice(0, 4)).toEqual(['pixel', 'said', 'match', 'crew']);
+    expect(run([...all, said, match], true).slice(0, 4)).toEqual(['pixel', 'match', 'said', 'crew']);
   });
 
   it('a kind with nothing to show is left out, and the normal pick takes over after the run', () => {
@@ -108,11 +108,116 @@ describe('the mix: the starter run', () => {
 
   it('a returning player gets no starter run', () => {
     expect(run([...all, said, match], false)[0]).toBe(feed.pickSlot({ slot: 0, seed: 1, candidates: [...all, said, match], before: [], ...base })?.candidate.kind);
-    expect(feed.STARTER).toEqual(['call', 'pixel', 'said', 'moment', 'match', 'room', 'crew']);
+    expect(feed.STARTER).toEqual(['pixel', 'game', 'call', 'game', 'moment', 'game', 'match', 'said', 'room', 'crew']);
   });
 
-  it('a new player with a call to make gets it before anything else', () => {
-    expect(run([...all, said, match, { kind: 'call', item: 'k' }], true).slice(0, 3)).toEqual(['call', 'pixel', 'said']);
+  it('a new player with a call to make gets it right after their first pixel', () => {
+    expect(run([...all, said, match, { kind: 'call', item: 'k' }], true).slice(0, 3)).toEqual(['pixel', 'call', 'match']);
+  });
+});
+
+describe('the mix: which game', () => {
+  const ids = ['bus', 'exam', 'sandwich', 'squirrels', 'ground'];
+  const of = (kind: feed.MixKind, games: readonly string[] = ids): feed.Candidate[] => games.map((game) => ({ kind, item: `${kind}:${game}`, game }));
+  const counts = (kind: feed.MixKind, each: (game: string) => feed.Counts): feed.GameCounts => Object.fromEntries(ids.map((g) => [feed.gameKey(kind, g), each(g)]));
+  const known = counts('game', () => ({ shown: 400, done: 100 }));
+  const day = (over: Partial<feed.MixInput> & { readonly candidates: readonly feed.Candidate[] }, slots: number, seed = 1): Array<{ kind: feed.MixKind; known: boolean; game: string | null }> => {
+    const before: Array<{ kind: feed.MixKind; known: boolean; game: string | null }> = [];
+    for (let slot = 0; slot < slots; slot++) {
+      const got = feed.pickSlot({ slot, seed: seed * 1000 + slot, before, ...base, ...over });
+      if (!got) break;
+      before.push({ kind: got.candidate.kind, known: false, game: got.candidate.game ?? null });
+    }
+    return before;
+  };
+
+  it('a new player meets three different games before anything older than a day', () => {
+    const got = day({ starter: true, candidates: [...all, ...of('game'), ...of('moment'), { kind: 'call', item: 'k' }] }, 6);
+    expect(got.map((b) => b.kind)).toEqual(['pixel', 'game', 'call', 'game', 'moment', 'game']);
+    const met = got.flatMap((b) => (b.game ? [b.game] : []));
+    expect(new Set(met).size).toBe(4);
+  });
+
+  it('no game takes two cards in a row, or more than two of any six, whatever it scores', () => {
+    const loved = counts('game', (g) => (g === 'bus' ? { shown: 900, done: 890 } : { shown: 900, done: 1 }));
+    const moments = counts('moment', (g) => (g === 'bus' ? { shown: 900, done: 890 } : { shown: 900, done: 1 }));
+    for (let seed = 1; seed < 30; seed++) {
+      const got = day({ arm: 'learned', games: { campus: { ...loved, ...moments }, mine: {} }, candidates: [...all, ...of('game'), ...of('moment'), ...of('board', ['bus', 'exam'])] }, 30, seed).map((b) => b.game);
+      got.forEach((game, i) => {
+        if (game === null) return;
+        expect(got[i - 1]).not.toBe(game);
+        expect(got.slice(Math.max(0, i - 5), i + 1).filter((g) => g === game).length).toBeLessThanOrEqual(feed.GAME_IN_SIX);
+      });
+    }
+  });
+
+  it('a campus with one game still gets its cards: the cap only holds while there is something else', () => {
+    expect(feed.allowedKinds(of('game', ['bus']), [{ kind: 'moment', known: false, game: 'bus' }]).map((c) => c.game)).toEqual(['bus']);
+  });
+
+  it('on a quiet campus the games carry the scroll on, each once, and past the day’s three quick matches only after them', () => {
+    const left = (used: readonly string[]): feed.Candidate[] => [...of('game').filter((c) => !used.includes(c.game ?? '')), { kind: 'match', item: 'm', game: 'quick' }];
+    const before: Array<{ kind: feed.MixKind; known: boolean; game: string | null }> = Array.from({ length: feed.MATCH_A_DAY }, () => ({ kind: 'match' as const, known: false, game: 'quick' }));
+    for (let i = 0; i < ids.length; i++) {
+      const got = feed.allowedKinds(left(before.flatMap((b) => (b.game ? [b.game] : []))), before);
+      expect(got.map((c) => c.kind)).not.toContain('match');
+      before.push({ kind: 'game', known: false, game: got[0]?.game ?? null });
+    }
+    expect(feed.allowedKinds(left(ids), before).map((c) => c.kind)).toEqual(['match']);
+    expect(new Set(before.map((b) => b.game)).size).toBe(ids.length + 1);
+    expect(feed.allowedKinds(of('game'), [{ kind: 'game', known: false, game: 'bus' }]).map((c) => c.game)).not.toContain('bus');
+  });
+
+  it('a game new to the feed takes every other game card until the campus has seen it enough', () => {
+    const campus = { ...known, [feed.gameKey('game', 'ground')]: { shown: 3, done: 0 } };
+    const at = (before: feed.MixInput['before'], games = campus, seed = 5): string | undefined =>
+      feed.pickSlot({ slot: 2, seed, before, ...base, games: { campus: games, mine: {} }, candidates: of('game') })?.candidate.game;
+    for (let seed = 1; seed < 30; seed++) {
+      expect(at([], campus, seed)).toBe('ground');
+      expect(at([{ kind: 'game', known: false, game: 'ground' }, { kind: 'crew', known: false }], campus, seed)).toBe('bus');
+    }
+    // Seen enough, it stands with the rest.
+    expect(at([], { ...known, [feed.gameKey('game', 'ground')]: { shown: feed.GAME_FLOOR, done: 0 } })).toBe('bus');
+  });
+
+  it('of two new games the one shown least goes first', () => {
+    const campus = { ...known, [feed.gameKey('game', 'exam')]: { shown: 9, done: 9 }, [feed.gameKey('game', 'ground')]: { shown: 2, done: 0 } };
+    expect(feed.pickSlot({ slot: 0, seed: 1, before: [], ...base, games: { campus, mine: {} }, candidates: of('game') })?.candidate.game).toBe('ground');
+  });
+
+  it('a learning player is shown the games they open more than the ones they pass', () => {
+    const wins = (arm: feed.LearnArm, tailor = true): number => {
+      const mine = { [feed.gameKey('game', 'sandwich')]: { shown: 30, done: 27 }, [feed.gameKey('game', 'bus')]: { shown: 30, done: 0 } };
+      let n = 0;
+      for (let seed = 1; seed <= 200; seed++) n += feed.pickSlot({ slot: 0, seed, before: [], ...base, arm, tailor, games: { campus: known, mine }, candidates: of('game') })?.candidate.game === 'sandwich' ? 1 : 0;
+      return n;
+    };
+    expect(wins('learned')).toBeGreaterThan(160);
+    // "Don't tailor my feed", and the arm that does not learn, leave their own counts out.
+    expect(wins('learned', false)).toBeLessThan(90);
+    expect(wins('start')).toBe(0);
+  });
+
+  it('a game they asked to see less of goes behind the rest, and is not taken away', () => {
+    const lessGames = new Set(['bus']);
+    const games = { campus: known, mine: {} };
+    expect(feed.pickSlot({ slot: 0, seed: 1, before: [], ...base, games, lessGames, candidates: of('game') })?.candidate.game).toBe('exam');
+    expect(feed.pickSlot({ slot: 0, seed: 1, before: [], ...base, games, lessGames, candidates: of('game', ['bus']) })?.candidate.game).toBe('bus');
+  });
+
+  it('a random slot is fair to every game of its kind', () => {
+    const met = new Map<string, number>();
+    for (let seed = 1; seed <= 1000; seed++) {
+      const got = feed.pickSlot({ slot: 9, seed, before: [], ...base, games: { campus: {}, mine: {} }, candidates: of('game') });
+      expect(got?.random).toBe(true);
+      met.set(got?.candidate.game ?? '', (met.get(got?.candidate.game ?? '') ?? 0) + 1);
+    }
+    for (const game of ids) expect(met.get(game)).toBeGreaterThan(140);
+  });
+
+  it('the same slot asked for twice is the same game', () => {
+    const input: feed.MixInput = { slot: 4, seed: 77, before: [], ...base, arm: 'learned', games: { campus: known, mine: {} }, candidates: [...all, ...of('game'), ...of('moment')] };
+    expect(feed.pickSlot(input)).toEqual(feed.pickSlot(input));
   });
 });
 

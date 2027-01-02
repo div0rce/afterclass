@@ -114,6 +114,12 @@
   rotate: -4deg;
 }
 
+/* On a game's cover the sticker goes to its foot too, off the name. */
+.fd-card[data-kind='game'] .fx-tag {
+  top: auto;
+  bottom: 20px;
+}
+
 /* ---- The reader's two switches, opened from the rail ---------------------------------------------- */
 
 .fd-rail:has(.fx-switches) {

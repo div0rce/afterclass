@@ -4,6 +4,7 @@
 //                                  the decision and deliver it with its id. NO_ACTION comes back as
 //                                  `card: null` (the page shows nothing), with an id like any other.
 //                                  Body `{ quad: false }`: the page has no Quad link, so no Quad card.
+//                                  Body `{ games: true }`: the page can show a card about any game (`turns.ts`).
 //                                  Body `{ slot: true }`: the page already shows the slot's sponsor line, so no sponsor card.
 //   POST /api/v1/next/:id/acted    the player followed the card: the decision's outcome is `acted`, once,
 //                                  only their own and only within 24 hours of delivery.
@@ -38,6 +39,9 @@ import { campusDay } from './sponsors.js';
 import { policyVersions, type PolicyName } from './policies.js';
 import { createBrain } from './brain.js';
 import { settled } from './judge.js';
+import { fromApp } from './adults.js';
+import { campusZone } from './streaks.js';
+import { afterRound, turnsFor, worthACard } from './turns.js';
 
 const DAY_MS = 86_400_000;
 
@@ -57,11 +61,13 @@ async function sponsorOffer(platform: Platform, tenantId: string, now: Date, sub
  */
 export async function observe(
   platform: Platform, account: domain.Account, canLinkQuad = true, slotShown = false,
+  /** The page can show a card about any game. Null: it was made before there was one. */
+  games: { readonly inApp: boolean } | null = null,
 ): Promise<contracts.DecisionContext & { readonly pulseEligible: boolean; readonly offerArm: contracts.OfferArm | null; readonly over: { readonly pulse: boolean; readonly offers: boolean } }> {
   const now = platform.now();
   const { repo, payments } = platform;
   const quad = withStatus(loadGames(), now.getTime()).find((g) => g.id === 'quad');
-  const [home, member, billing, age, plusOpen, storeOpen] = await Promise.all([
+  const [home, member, billing, age, plusOpen, storeOpen, steps] = await Promise.all([
     repo.decisions.observeHome({ tenantId: account.tenantId, userId: account.userId }),
     repo.plus.isPlus(account.userId, now),
     repo.plus.billing(account.userId),
@@ -70,6 +76,7 @@ export async function observe(
     // something this player can buy right now. Otherwise the card would link to a page saying it is not.
     payments ? moneyOpen(platform, 'plus').then(async (open) => open && (await plusPrice(platform)) !== null) : false,
     payments ? moneyOpen(platform, 'store').then(async (open) => open && storeOnSale(await storeView(platform, account.userId))) : false,
+    games ? turnsFor(platform, { tenantId: account.tenantId, userId: account.userId, now, inApp: games.inApp }) : [],
   ]);
   // The page already shows the game slot's sponsor line: a sponsor card would show it twice.
   const sponsor = slotShown ? null : await sponsorOffer(platform, account.tenantId, now, member);
@@ -87,7 +94,7 @@ export async function observe(
   return {
     // A member's subscription is billing too, so `!billing` also leaves members out. Nothing for sale is put in
     // front of a player who said they are under 18: they could not buy it.
-    quadPlayable, playedToday, territoryChanged, sponsor, plus: plusOpen && !billing && age !== 'minor', store: storeOpen && age !== 'minor', offers,
+    quadPlayable, playedToday, territoryChanged, sponsor, plus: plusOpen && !billing && age !== 'minor', store: storeOpen && age !== 'minor', offers, game: afterRound(steps.filter(worthACard), null),
     pulseEligible: here.length > 0, offerArm: offers.arm, over: { pulse: test.winner('P-01') !== null, offers: test.winner('O-01') !== null }, ...(pulse ? { pulse } : {}),
   };
 }
@@ -154,7 +161,7 @@ export function makeNextRoutes(platform: Platform): FastifyPluginAsync {
       if (!account) return reply;
       // The page says whether it has a Quad link to show (`{ quad: false }` when it has none), and
       // whether it already shows the game slot's sponsor line (`{ slot: true }`).
-      const ctx = await observe(platform, account, body(request)['quad'] !== false, body(request)['slot'] === true);
+      const ctx = await observe(platform, account, body(request)['quad'] !== false, body(request)['slot'] === true, body(request)['games'] === true ? { inApp: fromApp(request) } : null);
       const ruled = contracts.decide(ctx);
       // An O-01 arm means the player confirmed 18 or older: nobody else is ever put to the brain (ADR-0023 §2.4).
       const thought = ctx.offerArm ? await brain.consider(account, ruled.candidates) : null;
@@ -172,7 +179,7 @@ export function makeNextRoutes(platform: Platform): FastifyPluginAsync {
         tenantId: account.tenantId, userId: account.userId, surface: 'home', policy: decision.policy, action: decision.action, candidates: decision.candidates,
         thought, policyVersions: used.map((name) => versions[name] as string), now,
       });
-      const card = contracts.cardFor(decision.action, ctx);
+      const card = contracts.cardFor(decision.action, ctx, campusZone(account.tenantId));
       // An experiment that is over has no more exposures: it is not being measured.
       if (card?.kind === 'territory' && ctx.pulseEligible && !ctx.over.pulse) await expose(platform, account, now);
       if (card && contracts.isOfferAction(card.kind) && ctx.offerArm && !chosen && !ctx.over.offers) await exposeOffer(platform, account, ctx.offerArm, now);

@@ -52,7 +52,7 @@ const options = (...eligible: string[]) => platform.NEXT_ACTIONS.map((action) =>
 const OFFERS = options('plus_offer', 'store_offer');
 
 /** What a stored thought holds. Only a player known to be 18 or older then has one: `thought: null` is a card shown before that. */
-const thinking = (action: string, arm: platform.BrainArm = 'brain', live = false) => ({ policy: 'brain-1', action, situation: 'quiet', explored: false, choices: 3, moves: [], arm, live });
+const thinking = (action: string, arm: platform.BrainArm = 'brain', live = false) => ({ policy: 'brain-2', action, situation: 'quiet', explored: false, choices: 3, moves: [], arm, live });
 
 async function shown(p: Player, action: string, when: Date, over: { acted?: boolean; candidates?: unknown[]; policy?: string; thought?: object | null; tenantId?: string } = {}) {
   const thought = over.thought === undefined ? thinking(action) : over.thought;
@@ -88,7 +88,7 @@ afterAll(async () => {
 describe('who it is asked about', () => {
   it('thinks about a player who confirmed 18 or older, and stores why in cents beside the decision', async () => {
     const { row, thought } = await stored(await player());
-    expect(thought).toMatchObject({ policy: 'brain-1', live: false, explored: false, situation: 'quiet' });
+    expect(thought).toMatchObject({ policy: 'brain-2', live: false, explored: false, situation: 'quiet' });
     expect(thought?.moves.map((m) => m.action)).toEqual([...platform.NEXT_ACTIONS]);
     const allowed = thought?.moves.filter((m) => m.dropped === null) ?? [];
     expect(allowed.map((m) => m.action)).toEqual(['plus_offer', 'store_offer', 'none']);
@@ -208,8 +208,8 @@ describe('what it learns', () => {
 
   it("learns nothing from a day its own rules left it one move, though the baseline had more", async () => {
     const [resting, free] = [await player(), await player()];
-    await shown(resting, 'none', at(-5 * DAY), { policy: 'brain-1', thought: { ...thinking('none', 'brain', true), choices: 1 } });
-    await shown(free, 'none', at(-5 * DAY), { policy: 'brain-1', thought: thinking('none', 'brain', true) });
+    await shown(resting, 'none', at(-5 * DAY), { policy: 'brain-2', thought: { ...thinking('none', 'brain', true), choices: 1 } });
+    await shown(free, 'none', at(-5 * DAY), { policy: 'brain-2', thought: thinking('none', 'brain', true) });
     expect((await learn()).counts).toEqual([{ situation: 'quiet', action: 'none', days: 1, followed: 0, back: 0, payments: 0, cents: 0 }]);
   });
 
@@ -364,7 +364,7 @@ describe('once it is live', () => {
     for (let d = 1; d <= 3; d++) await shown(mine, 'plus_offer', at(-d * DAY)); // passed over on three days: it rests
     const his = await stored(mine);
     expect(his.thought).toMatchObject({ arm: 'brain', live: true, action: 'none' });
-    expect(his.row).toMatchObject({ action: 'none', policy: 'brain-1' });
+    expect(his.row).toMatchObject({ action: 'none', policy: 'brain-2' });
     expect(his.card).toBeNull();
 
     const other = await player({ arm: 'rules' });
@@ -375,7 +375,7 @@ describe('once it is live', () => {
 
     // An offer the brain picked is no exposure to O-01, whose arms are the bandit and the rotation.
     const seen = await stored(await player({ arm: 'brain' }));
-    expect(seen.row.policy).toMatch(/^brain-1/);
+    expect(seen.row.policy).toMatch(/^brain-2/);
     const exposed = await prisma.experimentExposure.findMany({ where: { experiment: platform.OFFERS_EXPERIMENT } });
     expect(exposed.map((x) => x.userId)).toEqual([other.userId]);
   });
@@ -416,7 +416,7 @@ describe('the staff read', () => {
     const res = await report(boss);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
-      campus: TENANT_ID, days: 28, policy: 'brain-1', mode: 'watching', liveFrom: null, thoughts: 3, agreed: 1,
+      campus: TENANT_ID, days: 28, policy: 'brain-2', mode: 'watching', liveFrom: null, thoughts: 3, agreed: 1,
       differs: [{ shown: 'plus_offer', brain: 'none', decisions: 1 }, { shown: 'store_offer', brain: 'plus_offer', decisions: 1 }],
       arms: [{ arm: 'brain', players: 1, visitDays: 2, cents: 399 }, { arm: 'rules', players: 1, visitDays: 1, cents: 0 }],
     });

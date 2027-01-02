@@ -2,6 +2,7 @@
 // practice round that teaches it, a visitor's match by keyboard, a rematch, a student's match for a rank and
 // for none, and two students meeting, with what the server kept of each.
 /* global window */
+import { nextGameOnly } from './e2e-next-game.mjs';
 import { cornerKey, howTosSeen } from './how-tos.mjs';
 
 export async function walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, sleep, json, page, staff, playerContext, staffContext, sizes, errors }) {
@@ -254,6 +255,8 @@ export async function walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots,
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.locator('.sq-verdict').waitFor();
     check('a result offers the same player again first, and one thing to go for', (await buttons(page)) === 'Rematch, New match, Done' && (await page.locator('.sq-goal, .sq-gained').count()) === 1, `${await buttons(page)}: ${await text(page.locator('.sq-over'))}`);
+    const links = await nextGameOnly(page.locator('.sq-over'), 'squirrels');
+    check('and another game under them, and nothing to buy', links === '', links);
     await shots(page, 'squirrels-rematch');
     await page.getByRole('button', { name: 'Rematch' }).click();
     check('asking waits for the other player', (await text(page.locator('.sq-over .sq-play'))) === 'Waiting for them' && heard.at(-1) === 'rematch', heard.join(' '));

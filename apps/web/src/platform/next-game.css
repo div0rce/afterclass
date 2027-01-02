@@ -1,0 +1,44 @@
+/* apps/web — the next thing to play, at the foot of a finished round (docs/FEED.md §7.15). It takes the
+   type of the panel it is on: paper on the night most results are drawn on, ink on Common Ground's card. */
+
+.ng-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 340px;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 2px;
+  border-top: 2px solid color-mix(in srgb, currentcolor 28%, transparent);
+  color: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-align: left;
+  text-decoration: none;
+}
+
+/* The room it will need, kept while the answer is on its way, so the keys above never move. */
+.ng-next[data-wait] {
+  border-color: transparent;
+}
+
+.ng-next small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.ng-next b {
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+.ng-next:focus-visible {
+  outline-color: currentcolor;
+}

@@ -607,6 +607,7 @@ struct SandwichScreen: View {
                 }
                 .disabled(end.sending)
                 .padding(.top, 8)
+                if signedIn == true { NextRound(after: "sandwich") { router.open($0) } }
                 if signedIn == false { signIn("To get on today's board:") }
             }
             .frame(maxWidth: 340)
@@ -628,6 +629,44 @@ struct SandwichScreen: View {
 }
 
 // MARK: Pieces
+
+/// What to play after a round: one line about another game and its key (apps/web/src/platform/next-game.tsx). The
+/// server picks it. Its room is kept while the answer is on its way, so the keys above never move.
+private struct NextRound: View {
+    let after: String
+    let open: (String) -> Void
+    @State private var next: NextGame.Offer?
+
+    var body: some View {
+        Group {
+            if let next {
+                Button { open(next.href) } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(next.name).font(Look.text(.footnote, .heavy))
+                            Text(next.line).font(Look.text(.subheadline, .semibold))
+                        }
+                        Spacer(minLength: 0)
+                        Text("Play").font(Look.text(.subheadline, .heavy)).underline()
+                    }
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(Look.paper)
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Color.clear.accessibilityHidden(true)
+            }
+        }
+        .frame(minHeight: 52)
+        .overlay(alignment: .top) { if next != nil { Look.paper.opacity(0.28).frame(height: 2) } }
+        .task {
+            let answer: NextGame? = try? await API.shared.get("/api/v1/next/game?after=\(after)")
+            next = answer?.next
+        }
+    }
+}
 
 /// The food's own ink edge and hard drop, round words that lie on the scene.
 private struct Inked: ViewModifier {

@@ -17,6 +17,7 @@ import { useMatch } from './feed-match';
 import { momentHref, momentRoom, useMoment } from './feed-moment';
 import { AdvanceLine, ReelSwitches, useAdvance, useReelRun } from './feed-run';
 import { backedLine, SaidSplit, useSaid } from './feed-said';
+import { gameCover, roomOf } from './game-cover';
 import { Sprite } from './pixels';
 import { Sponsored } from './feed-sponsor';
 import type { RoomKey } from './rooms';
@@ -293,6 +294,19 @@ export function mixCard(card: feed.MixCard, { quadUrl, saidLine, renderNews, onL
         <a className="fd-key" href={quadUrl ? new URL('/canvas', quadUrl).toString() : '/arcade'} data-done>
           Place it
         </a>
+      </Slot>
+    );
+  }
+  if (card.kind === 'game') {
+    // The player's own next step in a game, on that game's cover. The server wrote the words (`turns.wordsOf`).
+    const cover = gameCover(card.game, card.name);
+    return (
+      <Slot key={card.id} card={card} room={momentRoom(card.game)} scene={cover ? <span className="fd-cover">{cover.art}</span> : <QuietScene />} onLess={onLess} tag={tag} {...(cover ? { style: roomOf(cover) } : {})}>
+        <h2 className="fd-line">{card.words.line}</h2>
+        {card.words.sub ? <p className="fd-sub">{card.words.sub}</p> : null}
+        <Link className="fd-key" href={card.words.href} data-done>
+          {card.words.key}
+        </Link>
       </Slot>
     );
   }

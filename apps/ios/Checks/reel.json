@@ -2102,6 +2102,185 @@
     }
    },
    {
+    "id": "g0",
+    "kind": "game",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "bus",
+     "line": "You haven't caught today's bus.",
+     "sub": "The whole campus gets the same one.",
+     "key": {
+      "label": "Play today's",
+      "href": "/bus?run=today"
+     },
+     "scene": {
+      "art": "cover.bus"
+     }
+    }
+   },
+   {
+    "id": "g1",
+    "kind": "game",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "bus",
+     "line": "12 coins to Shoes.",
+     "sub": "Walk faster.",
+     "key": {
+      "label": "Play Last Bus",
+      "href": "/bus"
+     },
+     "scene": {
+      "art": "cover.bus"
+     }
+    }
+   },
+   {
+    "id": "g2",
+    "kind": "game",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "exam",
+     "line": "You have the credits for Sophomore year.",
+     "sub": "A harder room that pays more.",
+     "key": {
+      "label": "Get it",
+      "href": "/exam"
+     },
+     "scene": {
+      "art": "cover.exam"
+     }
+    }
+   },
+   {
+    "id": "g3",
+    "kind": "game",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "sandwich",
+     "line": "Night Shift is next.",
+     "sub": "Today's special: No cheese.",
+     "key": {
+      "label": "Play Fat Sandwich",
+      "href": "/sandwich"
+     },
+     "scene": {
+      "art": "cover.sandwich"
+     }
+    }
+   },
+   {
+    "id": "g4",
+    "kind": "game",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "deadline",
+     "line": "Tonight: the power keeps going out.",
+     "sub": "2 of 5 nights handed in this month.",
+     "key": {
+      "label": "Play Deadline",
+      "href": "/deadline"
+     },
+     "scene": {
+      "art": "cover.deadline"
+     }
+    }
+   },
+   {
+    "id": "g5",
+    "kind": "game",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "squirrels",
+     "line": "Today: Big litter. Gangs come in sixes.",
+     "sub": "Ranks start over on Mar 1.",
+     "key": {
+      "label": "Play Squirrels",
+      "href": "/squirrels"
+     },
+     "scene": {
+      "art": "cover.squirrels"
+     }
+    }
+   },
+   {
+    "id": "g6",
+    "kind": "game",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "ground",
+     "line": "Your partner took their turn.",
+     "sub": "Day 4 is waiting on you.",
+     "key": {
+      "label": "Take yours",
+      "href": "/ground"
+     },
+     "scene": {
+      "art": "cover.ground"
+     }
+    }
+   },
+   {
+    "id": "g7",
+    "kind": "game",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "ground",
+     "line": "9 days and still standing.",
+     "sub": "Find the next camp.",
+     "key": {
+      "label": "Play Common Ground",
+      "href": "/ground"
+     },
+     "scene": {
+      "art": "cover.ground"
+     }
+    }
+   },
+   {
+    "id": "g8",
+    "kind": "game",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "list",
+     "line": "Talk your way into the party.",
+     "sub": "Your first go at Not on the List.",
+     "key": {
+      "label": "Play Not on the List",
+      "href": "/list"
+     },
+     "scene": {
+      "art": "cover.list"
+     }
+    }
+   },
+   {
+    "id": "g9",
+    "kind": "game",
+    "mix": true,
+    "face": {
+     "people": [],
+     "room": "games",
+     "line": "Every phone in the room. One game.",
+     "key": {
+      "label": "Play Pregame",
+      "href": "/party"
+     },
+     "scene": {
+      "art": "cover.party"
+     }
+    }
+   },
+   {
     "id": "ad:2",
     "kind": "sponsor",
     "face": {

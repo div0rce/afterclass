@@ -249,7 +249,7 @@ export async function seed({ browser, web, apiLog, db, tenant, viewport }) {
   // The staff Money board: two payments, one after an offer, and a card the brain thought about.
   await step('money board', async () => {
     const move = (action, today, later) => ({ action, dropped: null, today, later, spread: 0, score: today + later });
-    const thought = { policy: 'brain-1', action: 'plus_offer', situation: 'quiet', explored: false, choices: 2, moves: [move('plus_offer', 2.4, 6.1), move('none', 0, 7.2)], arm: 'brain', live: false };
+    const thought = { policy: 'brain-2', action: 'plus_offer', situation: 'quiet', explored: false, choices: 2, moves: [move('plus_offer', 2.4, 6.1), move('none', 0, 7.2)], arm: 'brain', live: false };
     const who = 'FROM "User" WHERE "publicHandle" = $1 ON CONFLICT DO NOTHING';
     for (const [id, hours, action] of [['lookm1', 26, null], ['lookm2', 2, 'plus_offer']]) {
       await db.query(`INSERT INTO money_events(id, source, kind, ref, amount_cents, currency, at, tenant_id, user_id, decision_action, posted_at) SELECT $2, 'plus', 'paid', $2, 499, 'usd', now() - make_interval(hours => $3), $4, id, $5, now() ${who}`, [PEOPLE.pal, id, hours, tenant, action]);

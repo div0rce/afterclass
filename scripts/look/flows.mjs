@@ -25,6 +25,7 @@ import { VALENTINE } from './valentine.mjs';
 import { DEADLINE } from './deadline.mjs';
 import { SANDWICH } from './sandwich.mjs';
 import { IN_PLAY, askedFirst } from './in-play.mjs';
+import { NEXT_GAME, lookedAt, offered } from './next-game.mjs';
 
 /** The screen first run is on, once it is the one named. The character maker fills the screen, so its heading is its own. */
 const step = (page, name) => page.locator('.st-slide:not([inert]) .st-title, .ch-title h1').filter({ hasText: name }).waitFor({ timeout: 10000 });
@@ -279,8 +280,10 @@ async function triesAtAHouse({ page, settle, shoot }) {
     await page.unrouteAll();
     await answerWith(page, '**/api/v1/list', { houses: [HOUSE], run });
     await answerWith(page, '**/api/v1/list/runs/look', run);
+    await offered(page, 'ground');
     await page.reload();
     await page.locator('.hs-way').nth(2).waitFor({ timeout: 10000 });
+    if (run.phase === 'over') await lookedAt(page);
     await settle(page);
     await shoot(name);
     // A try on its clock is not left by accident (docs/FRONTEND.md §9h): the cross asks, once, over the first spot.
@@ -1002,4 +1005,6 @@ export const FLOWS = [
   },
   ...DEADLINE,
   ...IN_PLAY,
+  // A player's own next step in each game, and the line under a finished round (docs/FEED.md §7.15).
+  ...NEXT_GAME,
 ];

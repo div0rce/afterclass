@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { character, type platform } from '@quad/core';
+import { character, turns, type platform } from '@quad/core';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/arcade', useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -53,12 +53,19 @@ const live = LOOKS.flatMap(([name, here, now]) => ZONES.map((zone) => {
 const QUAD = 'https://quad.example.test';
 const NOW = at('2026-12-25T20:00:00.000Z');
 const place = (x: number, cells: number, painters: number, ago: number): platform.PulseSpot => ({ x, y: 90, w: 9, h: 14, cells, painters, latestAt: NOW - ago });
+/** A next step in a game, one that is worth a line and one that only has its tagline. */
+const STEPS: readonly turns.GameTurn[] = [
+  { game: 'bus', name: 'Last Bus', tagline: 'Shove your way on.', path: '/bus', turn: { kind: 'save', item: 'shoes', level: 1, more: 12 } },
+  { game: 'ground', name: 'Common Ground', tagline: 'Promise first. Find out after.', path: '/ground', turn: { kind: 'camp', day: 4, waited: true } },
+  { game: 'list', name: 'Not on the List', tagline: 'Talk your way into the party.', path: '/list', turn: { kind: 'plain' } },
+];
 const CARDS: readonly platform.NextCard[] = [
   { kind: 'play_quad' }, { kind: 'territory', cells: 1 }, { kind: 'territory', cells: 14 }, { kind: 'territory', cells: 1250 },
   { kind: 'territory', cells: 21, pulse: { regions: [place(120, 12, 3, 20_000), place(7, 5, 1, 61_000), place(300, 1, 1, 3_700_000)], more: 3 } },
   { kind: 'territory', cells: 4, pulse: { regions: [place(40, 4, 2, 200_000_000)], more: 0 } },
   { kind: 'territory', cells: 4, pulse: { regions: [], more: 0 } },
   { kind: 'plus_offer' }, { kind: 'store_offer' },
+  ...STEPS.map((step): platform.NextCard => ({ kind: 'play_game', game: step.game, name: step.name, ...turns.wordsOf(step, 'America/New_York') })),
 ];
 /** The words inside every element of one class, tags taken out. */
 function words(html: string, cls: string): string[] {
@@ -103,6 +110,8 @@ const cases = {
   live,
   notes,
   faces: { play_quad: ASKING, territory: ROBBED },
+  /** What is offered at the end of a round, as the server sends it. */
+  after: [...STEPS.map((step) => ({ next: { game: step.game, name: step.name, ...turns.wordsOf(step, 'America/New_York') } })), { next: null }],
   slots: [
     slot({ kind: 'sponsor', id: 'p1', sponsor: 'A shop', text: 'Coffee till late.', href: '/api/v1/slots/click/p1' }),
     slot({ kind: 'house', id: 'h1', text: 'Every game free.', cta: 'Look', href: '/plus' }),

@@ -10,6 +10,7 @@
 //
 // The switches are the operator's games file (AFTERCLASS_GAMES_FILE, the same for the API and the web app).
 import { withGames } from './e2e-games-file.mjs';
+import { nextGameOnly } from './e2e-next-game.mjs';
 import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
 
@@ -95,7 +96,8 @@ export async function walkHouses(t) {
     const line = await text(ben.page.locator('.hs-big'));
     check('a try ends by saying how it went', /^(Got in|Caught|Sent home)/.test(line), line);
     check('and what the house was watching', (await text(ben.page.locator('.hs-end .hs-small'))).startsWith('They '), await text(ben.page.locator('.hs-end .hs-small')));
-    check('no key at the end leads to a shop', (await ben.page.locator('.hs-end a').count()) === 0);
+    const links = await nextGameOnly(ben.page.locator('.hs-end'), 'list');
+    check('the end offers another game, and no key leads to a shop', links === '', links);
     await look(ben.page, 'the end of a try');
     await again.focus();
     await ben.page.keyboard.press('Enter');

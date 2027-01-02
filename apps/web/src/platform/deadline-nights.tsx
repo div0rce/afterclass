@@ -6,16 +6,8 @@ import { deadline as dl, type runs } from '@quad/core';
 const INK = '#0b0d1c';
 const PAPER = '#f7f4ea';
 
-/** What is wrong, in a few words that stand after "Tonight:". */
-export const WORDS: Readonly<Record<dl.Trouble, string>> = {
-  cat: 'the cat is on the keys',
-  dark: 'the power keeps going out',
-  fan: 'the fan is on high',
-  tabs: 'the tabs won’t sit still',
-  phone: 'your mom keeps calling',
-};
 const at = (night: number): dl.Trouble => dl.TROUBLES[night % dl.TROUBLES.length] as dl.Trouble;
-export const nightWords = (night: number): string => WORDS[at(night)];
+export const nightWords = (night: number): string => dl.NIGHT_WORDS[at(night)];
 
 const ART: Readonly<Record<dl.Trouble, { readonly ground: string; readonly art: ReactElement }>> = {
   cat: {
@@ -82,7 +74,7 @@ export function Nights({ nights }: { readonly nights: NonNullable<runs.RunHome['
           const done = beaten.includes(i);
           return (
             <li key={trouble} {...(i === tonight ? { 'data-tonight': '' } : {})} {...(done ? { 'data-done': '' } : {})}>
-              <svg viewBox="0 0 64 64" role="img" aria-label={`${WORDS[trouble]}: ${done ? 'handed in this month' : 'not yet'}`}>
+              <svg viewBox="0 0 64 64" role="img" aria-label={`${dl.NIGHT_WORDS[trouble]}: ${done ? 'handed in this month' : 'not yet'}`}>
                 <rect x="2" y="2" width="60" height="60" rx="14" fill={ART[trouble].ground} stroke={INK} strokeWidth="4" />
                 <g stroke={INK} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
                   {ART[trouble].art}

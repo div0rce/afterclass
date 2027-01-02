@@ -88,9 +88,21 @@
 {"card":{"kind":"plus_offer"},"quadOnTop":true,"said":"Afterclass+ is open.","go":"See it","note":"For 18 or older. Everything free stays free.","spots":[],"why":[],"foot":null,"links":[]},
 {"card":{"kind":"plus_offer"},"quadOnTop":false,"said":"Afterclass+ is open.","go":"See it","note":"For 18 or older. Everything free stays free.","spots":[],"why":[],"foot":null,"links":[]},
 {"card":{"kind":"store_offer"},"quadOnTop":true,"said":"The store is open.","go":"See it","note":"For 18 or older. Everything free stays free.","spots":[],"why":[],"foot":null,"links":[]},
-{"card":{"kind":"store_offer"},"quadOnTop":false,"said":"The store is open.","go":"See it","note":"For 18 or older. Everything free stays free.","spots":[],"why":[],"foot":null,"links":[]}
+{"card":{"kind":"store_offer"},"quadOnTop":false,"said":"The store is open.","go":"See it","note":"For 18 or older. Everything free stays free.","spots":[],"why":[],"foot":null,"links":[]},
+{"card":{"kind":"play_game","game":"bus","name":"Last Bus","line":"12 coins to Shoes.","sub":"Walk faster.","key":"Play Last Bus","href":"/bus"},"quadOnTop":true,"said":"Last Bus 12 coins to Shoes.","go":"Play","note":null,"spots":[],"why":[],"foot":null,"links":[]},
+{"card":{"kind":"play_game","game":"bus","name":"Last Bus","line":"12 coins to Shoes.","sub":"Walk faster.","key":"Play Last Bus","href":"/bus"},"quadOnTop":false,"said":"Last Bus 12 coins to Shoes.","go":"Play","note":null,"spots":[],"why":[],"foot":null,"links":[]},
+{"card":{"kind":"play_game","game":"ground","name":"Common Ground","line":"Your partner took their turn.","sub":"Day 4 is waiting on you.","key":"Take yours","href":"/ground"},"quadOnTop":true,"said":"Common Ground Your partner took their turn.","go":"Play","note":null,"spots":[],"why":[],"foot":null,"links":[]},
+{"card":{"kind":"play_game","game":"ground","name":"Common Ground","line":"Your partner took their turn.","sub":"Day 4 is waiting on you.","key":"Take yours","href":"/ground"},"quadOnTop":false,"said":"Common Ground Your partner took their turn.","go":"Play","note":null,"spots":[],"why":[],"foot":null,"links":[]},
+{"card":{"kind":"play_game","game":"list","name":"Not on the List","line":"Talk your way into the party.","key":"Play Not on the List","href":"/list"},"quadOnTop":true,"said":"Not on the List Talk your way into the party.","go":"Play","note":null,"spots":[],"why":[],"foot":null,"links":[]},
+{"card":{"kind":"play_game","game":"list","name":"Not on the List","line":"Talk your way into the party.","key":"Play Not on the List","href":"/list"},"quadOnTop":false,"said":"Not on the List Talk your way into the party.","go":"Play","note":null,"spots":[],"why":[],"foot":null,"links":[]}
 ],
 "faces":{"play_quad":{"eyes":9,"brows":6,"mouth":3},"territory":{"brows":7,"mouth":10}},
+"after":[
+{"next":{"game":"bus","name":"Last Bus","line":"12 coins to Shoes.","sub":"Walk faster.","key":"Play Last Bus","href":"/bus"}},
+{"next":{"game":"ground","name":"Common Ground","line":"Your partner took their turn.","sub":"Day 4 is waiting on you.","key":"Take yours","href":"/ground"}},
+{"next":{"game":"list","name":"Not on the List","line":"Talk your way into the party.","key":"Play Not on the List","href":"/list"}},
+{"next":null}
+],
 "slots":[
 {"line":{"kind":"sponsor","id":"p1","sponsor":"A shop","text":"Coffee till late.","href":"/api/v1/slots/click/p1"},"tag":"Sponsored","key":"Visit"},
 {"line":{"kind":"house","id":"h1","text":"Every game free.","cta":"Look","href":"/plus"},"tag":"From Afterclass","key":"Look"}

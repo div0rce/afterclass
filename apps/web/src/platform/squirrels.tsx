@@ -22,6 +22,7 @@ import { Coach } from './first-play';
 import { CoachMark, ReplayKey, useFirstPlay } from './first-play-ui';
 import { QuitKey, useInPlay } from './in-play';
 import { Avatar } from './pixels';
+import { NextGame } from './next-game';
 import { usePlayer } from './player';
 import { Drill, LESSON, type Drilled } from './squirrels-lesson';
 import type { LawnScene, Portraits, SceneEvent } from './squirrels-scene';
@@ -66,15 +67,7 @@ const LINE: Readonly<Record<sq.Card, string>> = {
   bagel: 'Guard. They eat it, not your fries.',
   sprinkler: 'Guard. Everyone stops to shake dry.',
 };
-const TWIST: Readonly<Record<sq.Twist, readonly [name: string, line: string]>> = {
-  early: ['Head start', `Start with ${sq.EARLY_ACORNS} acorns.`],
-  gangs: ['Big litter', 'Gangs come in sixes.'],
-  chonks: ['Chonk day', 'Wild chonks all match.'],
-  dogs: ['Dog days', 'Guards stay twice as long.'],
-  soft: ['Soft ground', 'Burying costs half.'],
-  hot: ['Hot hands', 'Every third tap in a row pays extra.'],
-  rush: ['Early rush', `Double acorns from ${sq.EARLY_RUSH_MS / 1000} seconds.`],
-};
+const TWIST = sq.TWIST_WORDS;
 const SAY: Readonly<Record<sq.Taunt, string>> = { nom: 'Nom nom nom.', skill: 'Skill issue.', wow: 'Wow.', gg: 'Good game.' };
 const AGAINST: ReadonlyArray<readonly [Against, string]> = [['ranked', 'Ranked'], ['casual', 'Casual'], ['computer', 'Computer']];
 const art = (card: sq.Card): sq.Kind | sq.GuardKind => (sq.isGuard(card) ? card : sq.SEND[card].kind);
@@ -1082,6 +1075,7 @@ export function SquirrelsRoom({ open }: { readonly open: boolean }): ReactElemen
                 </button>
               </div>
             </div>
+            <NextGame after="squirrels" />
           </div>
         ) : null}
       </div>

@@ -185,6 +185,17 @@ export function buryCost(stash: number, twist: Twist | null): number | null {
   return cost === undefined ? null : twist === 'soft' ? cost / 2 : cost;
 }
 
+/** What each twist is called, and what it changes. */
+export const TWIST_WORDS: Readonly<Record<Twist, readonly [name: string, line: string]>> = {
+  early: ['Head start', `Start with ${EARLY_ACORNS} acorns.`],
+  gangs: ['Big litter', 'Gangs come in sixes.'],
+  chonks: ['Chonk day', 'Wild chonks all match.'],
+  dogs: ['Dog days', 'Guards stay twice as long.'],
+  soft: ['Soft ground', 'Burying costs half.'],
+  hot: ['Hot hands', 'Every third tap in a row pays extra.'],
+  rush: ['Early rush', `Double acorns from ${EARLY_RUSH_MS / 1000} seconds.`],
+};
+
 // ---- The lawn --------------------------------------------------------------------------------------
 
 /** A lawn, in its own player's eyes: x from -100 (left) to 100, y from 0 (the walk) to 100 (the near edge). */

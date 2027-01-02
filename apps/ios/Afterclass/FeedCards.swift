@@ -34,8 +34,9 @@ struct ReelCardView: View {
                 Task { await desk.vote(row, stop, card) }
             }
             .phaseAnimator(still ? Self.rest : Self.shake, trigger: missed(play)) { scene, x in scene.offset(x: x) } animation: { _ in .linear(duration: 0.07) }
-            .overlay(alignment: .topTrailing) { corner(face, paint).padding(16) }
-            .overlay(alignment: .topLeading) {
+            // A cover has its name across its top, so on a game's card the keys and the sticker go to its foot.
+            .overlay(alignment: card.kind == "game" ? .bottomTrailing : .topTrailing) { corner(face, paint).padding(16) }
+            .overlay(alignment: card.kind == "game" ? .bottomLeading : .topLeading) {
                 if let tag, desk.run.count == 0 { Pinned(text: tag, turn: -4).padding(16) }
             }
             .frame(minHeight: 160)

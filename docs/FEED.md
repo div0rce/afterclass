@@ -109,7 +109,7 @@ After the catch-up the scroll carries on with things to do, for a signed-in play
 | Kind | What it is | Starting rate | Worth | Shown again |
 |---|---|---|---|---|
 | `pixel` | "Your pixel is ready": Quad is open at the campus with a canvas that takes pixels, and the longest cooldown has passed since the player's last pixel | 25% | 1.0 | 1 card in any 10 |
-| `board` | The player's place on this week's Quad board and the player next to them: "3 pixels behind @ben" | 15% | 0.8 | Once a day per board |
+| `board` | The player's place on a game's board of the week and the player next to them: "3 pixels behind @ben". One for each game with a weekly board (§7.16) | 15% | 0.8 | Once a day per board |
 | `earlier` | News from before the catch-up's window, up to two weeks old, drawn as the catch-up draws it | 10% | 0.3 | Once |
 | `crew` | "Crew or event": a guild with an open seat, busiest this week first, for a player who is in none; or a published event that starts inside a week, the soonest first (sent as a card of kind `event`). The two take turns and share the kind's counts | 10% | 0.6 | A guild or an event once in 3 days |
 | `match` | A quick match played in the card (§7.6), while the player has hands left today | 25% | 1.0 | 3 a day, more only when no other card is left |
@@ -118,6 +118,7 @@ After the catch-up the scroll carries on with things to do, for a signed-in play
 | `hint` | A drop that is out now, has a hint staff wrote, and that the reader has not claimed (`repo.drops.liveHints`, `DROPS.md` §11): the hint as the card's line, the drop's name under it, and a key to the drops page. Never the place, the code or who found it. The newest drop first | 10% | 0.6 | A drop once a day |
 | `said` | A settled split of the last 14 days the player has not upvoted on, voted on in the card (§7.9). The most evenly split first | 30% | 0.6 | Each split once |
 | `moment` | Something another player's finished game left to be played (§7.14, `MOMENTS.md`): a daily score, a Squirrels win, a Last Bus score, an Eyes Down GPA, a Fat Sandwich or a try at a house to beat, a winning hand to meet, a bracket match to pick up from where it turned, ground on Quad to take | 35% | 1.0 | Never again once shown, for 90 days |
+| `game` | The reader's own next step in a game that is open (§7.15): today's run not played yet, an upgrade they have the coins for, the next cook, tonight's trouble, a partner waiting in a camp, or a game they have never played | 30% | 1.0 | One card a game a day |
 
 Every card is something that exists when it is sent: a board the player is on, a guild with a seat, news that happened. A board card never names a player who is hidden or has a block with the reader.
 
@@ -125,7 +126,7 @@ Every card is something that exists when it is sent: a board the player is on, a
 
 - **Shown:** at least half the card was on screen for one second.
 - **Done:** the player tapped the card's own thing (the key, or the news).
-- **Show less:** on every card. It halves that kind for the player for 14 days and counts as two showings with nothing done. "Reset my feed" lifts every one.
+- **Show less:** on every card. It halves that kind for the player for 14 days and counts as two showings with nothing done. On a game's own card (§7.15) it is about that game and not about the kind: the game's card rests for 14 days and its other cards stand behind other games'. "Reset my feed" lifts every one.
 
 - **Flicked past:** the card was on screen at least 200 ms (`FLICK_MS`) and left before it counted as shown. It is no showing and moves no campus count, but it counts against its kind for the rest of the campus day exactly as a showing with nothing done does (§7.3), so the reader's next cards already answer it.
 
@@ -142,7 +143,15 @@ For each kind, counts of shown and done are kept for the campus and read for the
 3. **A draw:** a rate drawn from that spread (Thompson sampling on a Beta spread), so a kind barely shown sometimes wins and is found out.
 4. **Score:** the draw × worth × fatigue. Fatigue is 0.7 for each time the kind was shown or flicked past today and not done, and 0.5 under "show less".
 
-One slot in ten is picked at random among the kinds allowed there and stored as random, for an unbiased read. The generator is seeded by player, campus day and slot, and a slot is stored once filled, so a page that loads again gets the same cards.
+**Then which game.** A kind that is about games (`game`, `moment`, `board`) holds one card for each game it could show, and the same counting picks between them (`pickGame`):
+
+- **Each game's own rate.** Shown and done are kept for the campus by kind and game (`feed_game_counts`), and read for the player. A game's rate starts from its kind's as if it had been shown 50 times, so a game nobody has seen starts level with the rest, and then it is drawn like a kind's. Somebody the reader knows counts half as much again (`KNOWN_BOOST`).
+- **A new game gets a fair number of showings.** Until the campus has been shown a game's own card 40 times (`GAME_FLOOR`), it takes every other `game` card, the one shown least first. No code names a new game: it is switched on, and it is there.
+- **No game takes over the reel** (§7.4).
+
+On the starting arm the order the cards came in decides, and the floor holds there too. So what the two arms of M-01 differ in is learning and nothing else.
+
+One slot in ten is picked at random among the kinds allowed there, and then among its games, and stored as random, for an unbiased read. The generator is seeded by player, campus day and slot, and a slot is stored once filled, so a page that loads again gets the same cards.
 
 **Learning is off until `feed.learnFrom`** in the reward table (20270201: Feb 1, 2027). Before that day, and for half of players from it (by a fixed hash of the account), the starting rates decide and nothing is drawn. Each stored card carries its arm, `learned` or `start`, so the two can be compared (`EXPERIMENTS.md` M-01).
 
@@ -155,16 +164,17 @@ Fixed rules, checked before the score:
 - Two cards of one kind never sit together, and at most 2 of a kind are in any 6. A call may take 3 of any 6, every other slot: it is the card that does not run out (`IN_SIX`).
 - After two cards with nothing to play, the next is a game played in place when one may be shown.
 - After four cards about nobody the reader knows, the next is about a friend or guildmate when there is one.
+- The same game is never on two cards in a row, and on at most 2 of any 6 (`GAME_IN_SIX`), whatever kinds of card they are, while there is anything else to show. A pixel is a Quad card here.
 - An item is never shown twice inside its "shown again" time.
 - A quick match takes at most 3 slots a day (`MATCH_A_DAY`) while any other card can be shown.
 
-Two kinds are fillers: when these rules leave no other card, a call takes the slot, and a quick match when there is no call left, past its three a day, for as long as the player has hands left today. No other kind is repeated to fill a slot. With calls on the starting table the reel reads play, news, play: a call or a game on every other card and something that happened between them.
+Three kinds are fillers, in this order, when these rules leave no other card: a call; then the reader's next step in a game they have not had a card about today; then a quick match, past its three a day, for as long as the player has hands left. So on a campus where little has happened yet the reel still carries on for as long as there is something real to play, and each game has one such card a day, so it ends. No other kind is repeated to fill a slot. With calls on the starting table the reel reads play, news, play: a call or a game on every other card and something that happened between them.
 
 When the rules leave no card, the mix ends: "That's everything for today", with the time until the campus day turns over. It never repeats a card to look endless.
 
 ### 7.5 The starter run
 
-A player who has never been sent a mix before today has no counts, and a table of guesses is a poor first impression. Their first cards below the line are one of each kind, in a fixed order: a call, a pixel, the campus vote, a moment, a quick match, a room, a crew (`STARTER` in `packages/core/src/feed/mix.ts`). The call is first because it is understood in a glance and answered in one tap. Quad is the game the app puts forward, so its pixel comes next, ahead of any Rock Paper Scissors, and the run's moment is a Quad one when the campus has one to show. A kind with nothing to show at the campus is left out. After the run the normal pick takes over, already holding one showing of each. The run is seven slots at most and is not counted as random. Shown cards are kept 90 days, so an empty record alone could be an old player coming back: the run is only for an account made in the last 90 days.
+A player who has never been sent a mix before today has no counts, and a table of guesses is a poor first impression. Their first cards below the line are a tour of what there is to play, in a fixed order: a pixel, a game, a call, a game, a moment, a game, a quick match, the campus vote, a room, a crew (`STARTER` in `packages/core/src/feed/mix.ts`). Quad is the game the app puts forward, so its pixel is first, ahead of any other game, and the run's moment is a Quad one when the campus has one to show. The three game cards are three different games the reader has never played, each on its own cover with its own first play behind the key. Calls and the vote stand between them because they are answered in one tap. An entry with nothing to show at the campus is left out. After the run the normal pick takes over, already holding a showing of each. The run is ten slots at most and is not counted as random. Shown cards are kept 90 days, so an empty record alone could be an old player coming back: the run is only for an account made in the last 90 days.
 
 ### 7.6 The quick match
 
@@ -243,15 +253,45 @@ What a moment is, who is shown one and what its line may claim are in `MOMENTS.m
 - **Left out** when the card could not be played from here: a game the page does not know, or Quad where its address is not known.
 - **Once.** A moment is sent to a reader once, and tried once.
 
+### 7.15 Your own next step
+
+Every game on the platform that is open is offered to every player who may be told about it, with the one thing in it they have not done yet. It is one list (`apps/api/src/platform/turns.ts`), built from the registry, and three places choose from it: the feed's `game` cards, the "what next" card on the arcade page ([ADR-0021](adr/0021-decision-contract.md)), and the line under a finished round.
+
+| Turn | Said when | The line |
+|---|---|---|
+| `new` | They have never finished a round of it | The game's own tagline |
+| `today` | It has one run a day for the whole campus and they have not played today's | "You haven't caught today's bus." |
+| `buy` | They have the coins for an upgrade | "You have the coins for Bag." |
+| `save` | They do not, and there is a nearest one | "40 coins to Bag." |
+| `cook` | It has a ladder | "Night Shift is next." with today's special |
+| `night` | It is different each night, and tonight's is not beaten | "Tonight: the tabs won't sit still." |
+| `twist` | It has a rule of the day | "Today: Chonk day. Wild chonks all match." |
+| `camp` | It is their turn in Common Ground | "Your partner took their turn." only when another player has |
+| `rest` | They are between two camps | "12 days and still standing." |
+| `plain` | Nothing new to say, and it is open | The tagline |
+
+- **Words come from the stored number or are not said.** They are written once, in `packages/core/src/turns`, and the site and the iPhone app show the same ones. An upgrade nobody can afford is not called theirs, a computer is never called a partner who waits, and a day that is over has no line.
+- **Nothing left, no card.** Tonight's trouble beaten, or a turn already taken in a camp: that game is off the list until there is something to do.
+- **Order.** Somebody waiting first, then what can be done now, then the rest. Equal turns are mixed by the player and the day, so no game stands first for everybody.
+- **Passed over, it rests.** A game whose card was on screen on three days of the last seven (`REST_AFTER`, `REST_DAYS`) and never opened from it has no card until those days are behind it. A player who is waited for in a camp is told all the same.
+- **Under a finished round** (`GET /api/v1/next/game?after=<game>`): one quiet line, below the round's own keys, with the next game's name, its line and "Play". First somebody waiting, then a game not played today. It never opens by itself and stands in front of nothing. A visitor's rounds are kept nowhere, so a visitor is offered nothing. Nothing on it is for sale.
+- **A game for adults** is on the list only for a player who counts as 18 or over (ADR-0059), and in the iPhone app only when its own switch says so (ADR-0062).
+- **No game is forgotten.** `turns.test.ts` goes through the registry and fails for a game that is not offered by the mix, by a moment and by "what next", unless `ELSEWHERE` says in words why not. `platform-turns.integration.test.ts` plays each game to a scored result and finds its card in a feed.
+
+### 7.16 A board for every game
+
+A `board` card reads the week's board of each game that has one (`weekBoards` in `scores.ts`), where it read only Quad's. The closest race comes first: the gap measured against the score it is a gap in, since a point in one game is not a point in another. A board of a game the reader may not be told about is never read for them.
+
 ## 8. What it stores
 
 | Table | Holds | Kept |
 |---|---|---|
 | `feed_events` | Campus, kind, the player, the player it was done to (knockouts), what it was about, the round, the time | Until either account is deleted |
 | `feed_prefs` | Per player: when they last caught up, the hide-me switch and the tailor switch | Until the account is deleted |
-| `feed_shows` | Per player: each card the mix sent (campus day, slot, kind, item, arm, situation), whether it was seen, done or turned down, and the time on screen | 90 days, or until the account is deleted |
-| `feed_mutes` | Per player: a kind under "show less", and until when | Until it lapses, is reset, or the account is deleted |
+| `feed_shows` | Per player: each card the mix sent (campus day, slot, kind, item, the game it was about, arm, situation), whether it was seen, done or turned down, and the time on screen | 90 days, or until the account is deleted |
+| `feed_mutes` | Per player: a kind, or one game (`game:<id>`), under "show less", and until when | Until it lapses, is reset, or the account is deleted |
 | `feed_counts` | Per campus, kind and situation: shown and done. No account on it. Load-test accounts add nothing | Kept |
+| `feed_game_counts` | Per campus, kind and game: shown and done, which is what each game's rate is learned from (§7.3). No account on it. Load-test accounts add nothing | Kept |
 | `daily_votes` | Per player and settled campus day: the answer they upvoted | Until the account, the campus or the answer is deleted |
 | `feed_notes` | Per campus: a staff note's line, link, window, when it was taken down, and the id of the admin who wrote it. No player on it | Kept |
 | `quick_plays` | Per player: each hand locked (campus day, three throws, time) | 90 days, or until the account is deleted |
@@ -276,6 +316,7 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 | `PUT /api/v1/feed/me` | Account | `{ "hidden"?: boolean, "tailor"?: boolean }`. Answers both as they stand |
 | `GET /api/v1/feed/mix` | Account | The next cards (`feed.MixResponse`). `?from=<slot>` carries on; without it, from the first card of today not yet seen. `next: null` with `opensAt` when nothing is left |
 | `POST /api/v1/feed/mix/:id` | Account, own card | `{ "ms"?, "done"?, "less"? }` (`feed.MixMark`). 204 |
+| `GET /api/v1/next/game` | Account | What to play after a round (§7.15): `?after=<game>`. `{ next }` (`turns.NextGameResponse`), null when nothing else is open. Not stored |
 | `POST /api/v1/feed/reset` | Account | Lifts every "show less". 204 |
 | `POST /api/v1/feed/sponsor/:id/seen` | Account, own card | A sponsored card was half on screen for a second (§11). Counts one view, once. 204 |
 | `GET /api/v1/quick` | Account | Whether the quick match is on and the hands left today (`quick.QuickHome`), for the RPS room |
@@ -284,7 +325,7 @@ Counters per campus day, with no account on them (`ANALYTICS.md` §13.1): `feed/
 
 ## 10. Tests
 
-`apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns, the starter run, how evenly a campus split, and Call it: which pairs a prompt gives, never a level one, the order, the fillers), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database), `platform-room.integration.test.ts` ("a friend's room in the feed": a friend with an open door, by handle only, never one who is hidden or under 18), `platform-drops-tags.integration.test.ts` ("a hint in the feed": only a drop out now and not claimed, never its place or code, once a day), `platform-daily.integration.test.ts` ("the day on the feed": today's result, the settled day and the campus split against the stored result; "upvoting what the campus said": one upvote each, only what the card shows, real counts, the split in the mix and the starter run, and a call's two counts against the stored plays, each pair once, none before the settle), `apps/web/src/platform/feed.test.ts` (the words on a card, and one open match at a time), `apps/web/src/platform/feed-play.test.ts` (how a call is judged and worded, a run's marks, the switches and their calm defaults), and for the stored cards `apps/api/src/platform/feed-stored.test.ts` and `feed-stored-rules.test.ts` (which answer is "you were right", a crew's place, what a note may be, how many fit, the part of a canvas, a film's moments and frames), `apps/api/src/__tests__/platform-feed-stored.integration.test.ts` (notes, events, crews, a finished week and its film, pixels painted over, through the real app and database), `platform-daily.integration.test.ts` ("what a settled day tells the reader in the feed") and `apps/web/src/platform/feed-stored.test.ts` (their words).
+`apps/api/src/platform/turns.test.ts` (every game in the registry is offered all three ways or says why not, the words of each turn, the order, the rest), `apps/api/src/platform/arms.test.ts` (each experiment splits players in half, and no two split them the same way), `apps/api/src/__tests__/platform-turns.integration.test.ts` (each game played to a result and found in a feed, the floor, the cap, "show less" of one game, 18 and over), `scripts/look/next-game.mjs` (the cards, the band and the line under a round, on a phone and a desktop). `apps/api/src/platform/feed-rules.test.ts` (closeness, score, window, folding, cap, stable order), `apps/api/src/platform/feed-mix-rules.test.ts` (variety, rates, the draw, who learns, the starter run, how evenly a campus split, and Call it: which pairs a prompt gives, never a level one, the order, the fillers), `apps/api/src/platform/quick-rules.test.ts` (judging, the stored form, the day's fold, the filler), `apps/api/src/__tests__/platform-feed.integration.test.ts`, `platform-feed-mix.integration.test.ts` and `platform-quick.integration.test.ts` (the real app and database), `platform-room.integration.test.ts` ("a friend's room in the feed": a friend with an open door, by handle only, never one who is hidden or under 18), `platform-drops-tags.integration.test.ts` ("a hint in the feed": only a drop out now and not claimed, never its place or code, once a day), `platform-daily.integration.test.ts` ("the day on the feed": today's result, the settled day and the campus split against the stored result; "upvoting what the campus said": one upvote each, only what the card shows, real counts, the split in the mix and the starter run, and a call's two counts against the stored plays, each pair once, none before the settle), `apps/web/src/platform/feed.test.ts` (the words on a card, and one open match at a time), `apps/web/src/platform/feed-play.test.ts` (how a call is judged and worded, a run's marks, the switches and their calm defaults), and for the stored cards `apps/api/src/platform/feed-stored.test.ts` and `feed-stored-rules.test.ts` (which answer is "you were right", a crew's place, what a note may be, how many fit, the part of a canvas, a film's moments and frames), `apps/api/src/__tests__/platform-feed-stored.integration.test.ts` (notes, events, crews, a finished week and its film, pixels painted over, through the real app and database), `platform-daily.integration.test.ts` ("what a settled day tells the reader in the feed") and `apps/web/src/platform/feed-stored.test.ts` (their words).
 
 ## 11. Sponsored cards
 

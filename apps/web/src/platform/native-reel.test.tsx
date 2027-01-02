@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { feed, moments, type art, type platform, type quick } from '@quad/core';
+import { feed, moments, squirrels, turns, type art, type platform, type quick } from '@quad/core';
 import { drawnHall, litPanes, type Drawn } from './blackout-hall';
 import halls from './blackout-halls.json';
-import { COVERS } from './covers';
+import { GAMES, titleOf } from '@quad/config';
+import { gameCover } from './game-cover';
 import { IN_APP, SOUNDS } from './feed-juice';
 import { AUTO_MS, MARKS, isMark, lastMark, nextMark } from './feed-run';
 import { News, Said, Settled, Today, Week } from './feed';
@@ -81,6 +82,11 @@ const NEWS: feed.NewsCard[] = [
 const ad: feed.SponsoredCard = { id: 'ad:1', kind: 'sponsor', spot: 0, sponsor: 'Corner Slice', look: { kind: 'pizza', color: '#e5484d', logo: '/sponsors/corner.png' }, text: 'Two slices and a drink', image: null, href: '/api/v1/slots/go/p1', coupon: { placementId: 'p1', offer: '20% off a pie' }, drop: { name: 'Golden Slice', place: 'the counter', item: { name: 'Golden Slice', art: cup } } };
 const plain: feed.SponsoredCard = { ...ad, id: 'ad:2', look: { kind: 'shop', color: '#4d8dff', logo: null }, image: '/sponsors/one.png', coupon: null, drop: null };
 const moment = (id: string, over: Partial<feed.MomentMixCard>): feed.MomentMixCard => ({ id, slot: 1, kind: 'moment', moment: `${id}-moment`, game: 'daily', type: 'beat', owner: ben, facts: { score: 312 }, tally: { tried: 0, beat: 0 }, relation: null, hook: { kind: 'plain' }, play: {}, ...over });
+const STEPS: ReadonlyArray<readonly [string, turns.Turn]> = [
+  ['bus', { kind: 'today' }], ['bus', { kind: 'save', item: 'shoes', level: 1, more: 12 }], ['exam', { kind: 'buy', item: 'year', level: 0 }], ['sandwich', { kind: 'cook', rung: 2, special: 'No cheese' }],
+  ['deadline', { kind: 'night', night: 1, done: 2, of: 5 }], ['squirrels', { kind: 'twist', twist: squirrels.twistOn(20_000), ends: '2027-03-01T05:00:00.000Z' }],
+  ['ground', { kind: 'camp', day: 4, waited: true }], ['ground', { kind: 'rest', days: 9 }], ['list', { kind: 'new' }], ['party', { kind: 'plain' }],
+];
 const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
   { id: 'm1', slot: 0, kind: 'pixel' },
   { id: 'm2', slot: 1, kind: 'board', board: { id: 'quad.placed', name: 'Quad this week', unit: 'pixels' }, rank: 14, score: 90, gap: 3, ahead: false, other: ben },
@@ -100,6 +106,12 @@ const MIX: Exclude<feed.MixCard, feed.SponsorMixCard>[] = [
   moment('m18', { game: 'squirrels', facts: { score: 14 }, play: { computer: true } }), moment('m19', { game: 'squirrels', facts: { score: 1 }, relation: null }),
   moment('m19a', { game: 'list', facts: { score: 1000, tries: 1 }, play: { house: 'theta-nu-couch', name: 'Theta Nu Couch', in: true, spot: 4, tries: 1, item: 'pizza' } }),
   moment('m19b', { game: 'list', facts: { score: 300 }, play: { house: 'theta-nu-couch', name: 'Theta Nu Couch', in: false, spot: 3, tries: 11 } }),
+  // Every game's own card, each with a next step of its own.
+  ...STEPS.map(([game, turn], i): feed.GameMixCard => {
+    const g = GAMES.find((x) => x.id === game) as (typeof GAMES)[number];
+    const step: turns.GameTurn = { game, name: titleOf(game, true), tagline: g.tagline, path: g.path as string, turn };
+    return { id: `g${i}`, slot: 20 + i, kind: 'game', ...step, words: turns.wordsOf(step, 'America/New_York') };
+  }),
 ];
 
 /** What a card on the page says, read off its markup. */
@@ -123,7 +135,7 @@ function page(el: ReactElement | null): { word?: string; line?: string; sub?: st
 }
 const told = (face: feed.Face): ReturnType<typeof page> => JSON.parse(JSON.stringify({
   word: face.word, line: face.line, sub: face.sub, tag: face.tag?.text, to: face.to, key: face.key, people: face.people.map((p) => p.handle),
-  room: face.color ?? (face.scene.art.startsWith('cover.') ? COVERS[face.scene.art.slice(6)]?.color : ROOMS[face.room].color),
+  room: face.color ?? (face.scene.art.startsWith('cover.') ? gameCover(face.scene.art.slice(6), '')?.color : ROOMS[face.room].color),
 })) as ReturnType<typeof page>;
 
 const drawings = JSON.parse(readFileSync(fileURLToPath(new URL('../../../ios/Afterclass/Drawings.json', import.meta.url)), 'utf8')) as Record<string, unknown>;

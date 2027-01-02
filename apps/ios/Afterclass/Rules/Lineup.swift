@@ -248,7 +248,7 @@ struct Note: Decodable, Equatable {
         let card: Note?
     }
     enum Kind: String, Decodable {
-        case play = "play_quad", territory, sponsor = "sponsor_offer", plus = "plus_offer", store = "store_offer"
+        case play = "play_quad", game = "play_game", territory, sponsor = "sponsor_offer", plus = "plus_offer", store = "store_offer"
     }
     /// A place on the canvas where some of theirs were painted over.
     struct Place: Decodable, Equatable, Identifiable {
@@ -275,8 +275,10 @@ struct Note: Decodable, Equatable {
     }
     /// A line with its weight in the middle.
     struct Said: Equatable {
+        /// Whose line it is, small above it: a game's name.
+        var above = ""
         var before = "", strong = "", after = ""
-        var whole: String { before + strong + after }
+        var whole: String { (above.isEmpty ? "" : above + " ") + before + strong + after }
     }
 
     let kind: Kind
@@ -284,6 +286,8 @@ struct Note: Decodable, Equatable {
     var pulse: Pulse?
     /// A sponsor's line.
     var id, sponsor, text, href: String?
+    /// The player's next step in a game: which, what it is called and the line. `href` is where it is played.
+    var game, name, line: String?
 
     /// The places to go to, when there are some.
     var places: [Place] { kind == .territory ? pulse?.regions ?? [] : [] }
@@ -293,6 +297,7 @@ struct Note: Decodable, Equatable {
     func said(quadOnTop: Bool) -> Said {
         switch kind {
         case .play: Said(before: quadOnTop ? "No pixel today?" : "No Quad today?")
+        case .game: Said(above: name ?? "", before: line ?? "")
         case .territory: Said(before: "We lost ", strong: cells == 1 ? "a pixel." : "\(Words.some(cells ?? 0, "pixel")).")
         case .plus: Said(strong: "Afterclass+", after: " is open.")
         case .store: Said(strong: "The store", after: " is open.")
@@ -304,6 +309,7 @@ struct Note: Decodable, Equatable {
     var go: String? {
         switch kind {
         case .play: "Place"
+        case .game: "Play"
         case .territory: places.isEmpty ? "Fix it" : nil
         case .plus, .store: "See it"
         case .sponsor: nil
@@ -326,6 +332,12 @@ struct Note: Decodable, Equatable {
     static func taken(_ n: Int) -> ArraySlice<Int> { [2, 1, 5, 4, 8, 0, 7, 3, 6].prefix(max(0, min(n, 8))) }
     /// Colors other players paint in. Which color is whose is not known, so none stands for anyone.
     static let rivals: [UInt32] = [0x2450A4, 0xFFD635, 0x00A368, 0x51E9F4, 0x811E9F, 0xFFA800]
+}
+
+/// GET /api/v1/next/game: what to play after a round of something else. None when nothing else is open.
+struct NextGame: Decodable {
+    struct Offer: Decodable, Equatable { let game, name, line, key, href: String }
+    let next: Offer?
 }
 
 /// Whether the slot is asked for now. The server counts one view for each request and a sponsor is told that
