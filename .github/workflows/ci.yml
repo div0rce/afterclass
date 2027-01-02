@@ -471,7 +471,7 @@ jobs:
           test -n "$id" && test "$id" != null
           echo "SIMULATOR=$id" >> "$GITHUB_ENV"
 
-      - name: Build the app and test the card
+      - name: Build the app and test the card and the widgets
         run: |
           mkdir -p "$RUNNER_TEMP/pictures"
           set -o pipefail
@@ -489,6 +489,16 @@ jobs:
           for i in $(seq 1 10); do
             xcrun simctl spawn "$SIMULATOR" pluginkit -m -p com.apple.message-payload-provider | tee found.txt
             grep -q "lol.afterclass.app.messages" found.txt && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: The Home Screen finds the widgets
+        if: ${{ !cancelled() }}
+        run: |
+          for i in $(seq 1 10); do
+            xcrun simctl spawn "$SIMULATOR" pluginkit -m -p com.apple.widgetkit-extension | tee widgets.txt
+            grep -q "lol.afterclass.app.widgets" widgets.txt && exit 0
             sleep 2
           done
           exit 1

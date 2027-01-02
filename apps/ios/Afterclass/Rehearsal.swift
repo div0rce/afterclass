@@ -21,6 +21,8 @@
 //   … -rehearse-open /arcade -rehearse-note '{"decisionId":"","card":{"kind":"play_quad"}}'
 // The arcade writes who stands on its stage and what they say to Documents/stand.txt ("you play_quad on quad"), and each
 // picture of the stage is held to those words.
+// `-rehearse-glance YES` draws the room's pictures for the widgets, shows them, and says in Documents/glance.txt what the
+// app and its widgets share.
 // Nothing here is compiled into a release.
 #if DEBUG
 import SwiftUI
@@ -46,6 +48,8 @@ enum Rehearsal {
         return all.indices.contains(at) ? Array(all[at...].prefix(2)) : nil
     }
     static var plays: Bool { UserDefaults.standard.bool(forKey: "rehearse-play") }
+    /// The room as the widgets have it (`GlanceStage`).
+    static var glance: Bool { UserDefaults.standard.bool(forKey: "rehearse-glance") }
     static var deal: DealScreen.Mode? { UserDefaults.standard.string(forKey: "rehearse-deal").flatMap { DealScreen.Mode(rawValue: $0) } }
     static var open: String? { UserDefaults.standard.string(forKey: "rehearse-open") }
     private static var then: String? { UserDefaults.standard.string(forKey: "rehearse-then") }
@@ -161,7 +165,7 @@ struct Rehearsed<App: View>: View {
 
     var body: some View {
         if ready {
-            if let shot = Rehearsal.world { WorldStage(shot: shot) } else { app() }
+            if let shot = Rehearsal.world { WorldStage(shot: shot) } else if Rehearsal.glance { GlanceStage() } else { app() }
         } else {
             Look.night.ignoresSafeArea().task { await Rehearsal.signIn(); ready = true }
         }

@@ -189,7 +189,8 @@ We set only first-party cookies, all HTTP-only (scripts can't read them), SameSi
 (HTTPS only). They cover afterclass.lol and every game under it.
 
 - **`ac_session`** keeps you signed in on Afterclass and every game. It lasts 30 days from sign-in, even if
-  you use it, or until you sign out.
+  you use it, or until you sign out. The iPhone app keeps a copy in the phone's Keychain for its own widgets,
+  which only the app and those widgets can open. It is removed when you sign out.
 - **`ac_verify`** is set when you ask to sign in. It lets this browser, and no other, use the code in the
   sign-in email. It holds a random value, not your address. It lasts as long as the code does and is cleared
   when you sign in.

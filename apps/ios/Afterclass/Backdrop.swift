@@ -78,6 +78,9 @@ final class BackdropView: UIView {
         setNeedsLayout()
     }
 
+    /// When everything that is seen of the ground is there. For a picture of it: a screen shows each part as it comes.
+    func drawn() async { await ground.drawn() }
+
     /// `corner` is where the room's back corner is in this view, in points, and `scale` how many points an art cell takes.
     func place(corner: CGPoint, scale: CGFloat, glide: Glide? = nil) {
         // Never so small that the whole campus is asked for, whatever comes in before the room is laid out.
@@ -171,6 +174,8 @@ private final class Ground {
     init() { layer.anchorPoint = .zero }
 
     deinit { work?.cancel() }
+
+    func drawn() async { await work?.value }
 
     func want(_ scene: World.Scene, _ squares: [Seen.Square]) {
         let wanted = Set(squares)

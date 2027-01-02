@@ -221,3 +221,10 @@ enum Runs {
         return out
     }
 }
+
+extension Sky {
+    /// The same season at noon or at night with nothing falling, for a picture that is looked at for days.
+    func settled(night: Bool) -> Sky {
+        Sky(season: season, light: night ? .night : .day, weather: .clear, white: white, sun: night ? nil : 0.5, moon: night ? moon ?? Moon(at: 0.4, phase: 0.5) : nil)
+    }
+}

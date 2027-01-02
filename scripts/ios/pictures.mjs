@@ -331,6 +331,23 @@ async function room(name, phone, wait, size = '') {
   if (screen) await shoot(phone, `swift-${name}${size}`, wait, {}, '-rehearse-open', screen, ...(open ? ['-rehearse-room', open] : []));
 }
 for (const name of Object.keys(ROOMS)) await room(name, PHONE, SCREEN);
+// The same room as the widgets hang it (docs/IOS.md §6): drawn by the app, read back off the shelf the two of them share. A widget
+// cannot be put on a simulator's Home Screen from here, so the app says what is on that shelf and the picture is held to it.
+await part('swift-widget-room', async () => {
+  stop(PHONE);
+  const note = path.join(simctl('get_app_container', PHONE, BUNDLE, 'data').trim(), 'Documents', 'glance.txt');
+  const said = () => (existsSync(note) ? readFileSync(note, 'utf8') : 'nothing');
+  const words = 'ac_session, drew 4 pictures';
+  rmSync(note, { force: true });
+  simctl('launch', PHONE, BUNDLE, '-rehearse-session', session, '-rehearse-glance', 'YES');
+  for (const end = Date.now() + 60000; said() === 'nothing' && Date.now() < end;) await sleep(500);
+  if (said() !== words) bad.push(`swift-widget-room: the app says "${said()}" of what it shares with its widgets, and it should be "${words}"`);
+  await sleep(1500);
+  const file = path.join(OUT, 'swift-widget-room.png');
+  simctl('io', PHONE, 'screenshot', file);
+  inLog(file, 1400);
+  if (gone(PHONE)) bad.push('swift-widget-room: the app is gone');
+});
 // One of the seed's shops moves to the arcade's slot, so its ticket has a deal to take. After the pictures above, which show our own line there.
 const { rowCount: moved } = await db.query("UPDATE sponsor_placements SET slot = 'game', event_slug = NULL WHERE sponsor_id IN (SELECT id FROM sponsors WHERE name = 'Look Burgers')");
 if (!moved) bad.push('arcade-offer: the seed made no deal to show');

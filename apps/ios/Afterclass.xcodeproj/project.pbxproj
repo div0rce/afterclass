@@ -10,6 +10,9 @@
 		AC0000000000000000000120 /* DelaGothicOne-Latin.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000106 /* DelaGothicOne-Latin.ttf */; };
 		AC0000000000000000000121 /* DelaGothicOne-Latin.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000106 /* DelaGothicOne-Latin.ttf */; };
 		AC0000000000000000000122 /* AfterclassMessages.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000101 /* AfterclassMessages.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AC0000000000000000000220 /* DelaGothicOne-Latin.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000206 /* DelaGothicOne-Latin.ttf */; };
+		AC0000000000000000000221 /* DelaGothicOne-Latin.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000206 /* DelaGothicOne-Latin.ttf */; };
+		AC0000000000000000000222 /* AfterclassWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AC0000000000000000000201 /* AfterclassWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -19,6 +22,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = AC0000000000000000000110;
 			remoteInfo = AfterclassMessages;
+		};
+		AC0000000000000000000224 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AC000000000000000000000B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AC0000000000000000000210;
+			remoteInfo = AfterclassWidgets;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -30,6 +40,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				AC0000000000000000000122 /* AfterclassMessages.appex in Embed Foundation Extensions */,
+				AC0000000000000000000222 /* AfterclassWidgets.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -44,11 +55,59 @@
 		AC0000000000000000000102 /* AfterclassMessagesTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AfterclassMessagesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AC0000000000000000000105 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AC0000000000000000000106 /* DelaGothicOne-Latin.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "DelaGothicOne-Latin.ttf"; path = "../Afterclass/Fonts/DelaGothicOne-Latin.ttf"; sourceTree = "<group>"; };
+		AC0000000000000000000200 /* Afterclass.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = Afterclass.entitlements; path = Config/Afterclass.entitlements; sourceTree = "<group>"; };
+		AC0000000000000000000201 /* AfterclassWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AfterclassWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AC0000000000000000000202 /* AfterclassWidgetsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AfterclassWidgetsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AC0000000000000000000205 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AC0000000000000000000206 /* DelaGothicOne-Latin.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "DelaGothicOne-Latin.ttf"; path = "../Afterclass/Fonts/DelaGothicOne-Latin.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AC0000000000000000000207 /* Exceptions for "Afterclass" folder in "AfterclassWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Art.swift,
+				Dots.swift,
+				Look.swift,
+				Rules/Fire.swift,
+				Rules/Glance.swift,
+				Rules/Jar.swift,
+				Rules/QuadArt.swift,
+				Rules/QuadPractice.swift,
+				Rules/QuadRules.swift,
+				Rules/Said.swift,
+				Rules/Streak.swift,
+				Shelf.swift,
+			);
+			target = AC0000000000000000000210 /* AfterclassWidgets */;
+		};
+		AC0000000000000000000208 /* Exceptions for "Afterclass" folder in "AfterclassWidgetsTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Art.swift,
+				Dots.swift,
+				Look.swift,
+				Rules/Fire.swift,
+				Rules/Glance.swift,
+				Rules/Jar.swift,
+				Rules/QuadArt.swift,
+				Rules/QuadPractice.swift,
+				Rules/QuadRules.swift,
+				Rules/Said.swift,
+				Rules/Streak.swift,
+				Shelf.swift,
+			);
+			target = AC0000000000000000000214 /* AfterclassWidgetsTests */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		AC0000000000000000000004 /* Afterclass */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AC0000000000000000000207 /* Exceptions for "Afterclass" folder in "AfterclassWidgets" target */,
+				AC0000000000000000000208 /* Exceptions for "Afterclass" folder in "AfterclassWidgetsTests" target */,
+			);
 			path = Afterclass;
 			sourceTree = "<group>";
 		};
@@ -58,6 +117,16 @@
 			sourceTree = "<group>";
 		};
 		AC0000000000000000000104 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		AC0000000000000000000203 /* Sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		AC0000000000000000000204 /* Tests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Tests;
 			sourceTree = "<group>";
@@ -86,6 +155,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AC0000000000000000000212 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0000000000000000000216 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -95,7 +178,9 @@
 				AC0000000000000000000004 /* Afterclass */,
 				AC0000000000000000000002 /* App.xcconfig */,
 				AC0000000000000000000003 /* Info.plist */,
+				AC0000000000000000000200 /* Afterclass.entitlements */,
 				AC0000000000000000000126 /* Messages */,
+				AC0000000000000000000226 /* Widgets */,
 				AC0000000000000000000007 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -106,6 +191,8 @@
 				AC0000000000000000000001 /* Afterclass.app */,
 				AC0000000000000000000101 /* AfterclassMessages.appex */,
 				AC0000000000000000000102 /* AfterclassMessagesTests.xctest */,
+				AC0000000000000000000201 /* AfterclassWidgets.appex */,
+				AC0000000000000000000202 /* AfterclassWidgetsTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -119,6 +206,17 @@
 				AC0000000000000000000106 /* DelaGothicOne-Latin.ttf */,
 			);
 			path = Messages;
+			sourceTree = "<group>";
+		};
+		AC0000000000000000000226 /* Widgets */ = {
+			isa = PBXGroup;
+			children = (
+				AC0000000000000000000203 /* Sources */,
+				AC0000000000000000000204 /* Tests */,
+				AC0000000000000000000205 /* Info.plist */,
+				AC0000000000000000000206 /* DelaGothicOne-Latin.ttf */,
+			);
+			path = Widgets;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -137,6 +235,7 @@
 			);
 			dependencies = (
 				AC0000000000000000000125 /* PBXTargetDependency */,
+				AC0000000000000000000225 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AC0000000000000000000004 /* Afterclass */,
@@ -187,6 +286,47 @@
 			productReference = AC0000000000000000000102 /* AfterclassMessagesTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		AC0000000000000000000210 /* AfterclassWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC0000000000000000000230 /* Build configuration list for PBXNativeTarget "AfterclassWidgets" */;
+			buildPhases = (
+				AC0000000000000000000211 /* Sources */,
+				AC0000000000000000000212 /* Frameworks */,
+				AC0000000000000000000213 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AC0000000000000000000203 /* Sources */,
+			);
+			name = AfterclassWidgets;
+			productName = AfterclassWidgets;
+			productReference = AC0000000000000000000201 /* AfterclassWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		AC0000000000000000000214 /* AfterclassWidgetsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC0000000000000000000233 /* Build configuration list for PBXNativeTarget "AfterclassWidgetsTests" */;
+			buildPhases = (
+				AC0000000000000000000215 /* Sources */,
+				AC0000000000000000000216 /* Frameworks */,
+				AC0000000000000000000217 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AC0000000000000000000203 /* Sources */,
+				AC0000000000000000000204 /* Tests */,
+			);
+			name = AfterclassWidgetsTests;
+			productName = AfterclassWidgetsTests;
+			productReference = AC0000000000000000000202 /* AfterclassWidgetsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -204,6 +344,12 @@
 						CreatedOnToolsVersion = 16.0;
 					};
 					AC0000000000000000000114 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					AC0000000000000000000210 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					AC0000000000000000000214 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -225,6 +371,8 @@
 				AC0000000000000000000008 /* Afterclass */,
 				AC0000000000000000000110 /* AfterclassMessages */,
 				AC0000000000000000000114 /* AfterclassMessagesTests */,
+				AC0000000000000000000210 /* AfterclassWidgets */,
+				AC0000000000000000000214 /* AfterclassWidgetsTests */,
 			);
 		};
 /* End PBXProject section */
@@ -253,6 +401,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AC0000000000000000000213 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC0000000000000000000220 /* DelaGothicOne-Latin.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0000000000000000000217 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AC0000000000000000000221 /* DelaGothicOne-Latin.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -277,6 +441,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AC0000000000000000000211 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC0000000000000000000215 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -284,6 +462,11 @@
 			isa = PBXTargetDependency;
 			target = AC0000000000000000000110 /* AfterclassMessages */;
 			targetProxy = AC0000000000000000000124 /* PBXContainerItemProxy */;
+		};
+		AC0000000000000000000225 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AC0000000000000000000210 /* AfterclassWidgets */;
+			targetProxy = AC0000000000000000000224 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -330,6 +513,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/Afterclass.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -353,6 +537,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/Afterclass.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -447,6 +632,84 @@
 			};
 			name = Release;
 		};
+		AC0000000000000000000231 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Afterclass.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(AFTERCLASS_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AC0000000000000000000232 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Afterclass.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(AFTERCLASS_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		AC0000000000000000000234 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(AFTERCLASS_BUNDLE_ID).widgets.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_TESTS";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AC0000000000000000000235 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(AFTERCLASS_BUNDLE_ID).widgets.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_TESTS";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -482,6 +745,24 @@
 			buildConfigurations = (
 				AC0000000000000000000134 /* Debug */,
 				AC0000000000000000000135 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC0000000000000000000230 /* Build configuration list for PBXNativeTarget "AfterclassWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0000000000000000000231 /* Debug */,
+				AC0000000000000000000232 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC0000000000000000000233 /* Build configuration list for PBXNativeTarget "AfterclassWidgetsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC0000000000000000000234 /* Debug */,
+				AC0000000000000000000235 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
