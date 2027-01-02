@@ -3121,15 +3121,21 @@ try {
     await unfurls(playerContext, `${WEB}/blackout?campus=rutgers`);
   }
 
+  // A run waits when a frame takes over a quarter of a second, as if the player had looked away (AWAY_MS in
+  // run-client.ts). Every page still open draws its own scene, and on a machine with no graphics card the games
+  // below then stand still until the suite gives up, or lose a match because their page said nothing for ten
+  // seconds. So whatever the walks above left open is put away before each.
+  const putAway = async () => {
+    for (const context of browser.contexts()) for (const left of context.pages()) if (left !== page) await left.goto('about:blank');
+  };
+  await putAway();
+
   // ---- Squirrels: the first play, a visitor's match, a student's, and two students meeting ------------------
   const duelHome = await playerContext.request.get(`${WEB}/api/v1/duels/squirrels`);
   if (!duelHome.ok() || !(await duelHome.json()).open) check('Squirrels is on for this run', !process.env.E2E_REQUIRE_DAILY, 'set AFTERCLASS_GAMES_FILE to a file holding {"squirrels":{"enabled":true}} on the API and the web app');
   else await walkSquirrels({ browser, WEB, TENANT, run, sql, go, shots, check, text, until, sleep, json, page, staff, playerContext, staffContext, sizes: SIZES, errors });
 
-  // A run waits when a frame takes over a quarter of a second, as if the player had looked away (AWAY_MS in
-  // run-client.ts). Every page still open draws its own scene, and on a machine with no graphics card the games
-  // below then stand still until the suite gives up. So whatever the walks above left open is put away first.
-  for (const context of browser.contexts()) for (const left of context.pages()) if (left !== page) await left.goto('about:blank');
+  await putAway();
 
   // ---- Last Bus: a visitor practises, and a student's runs are scored by the server (docs/LAST_BUS.md) ---------
   await walkBus({ browser, page, playerContext, WEB, sql, go, shots, check, text, until, sleep, json, errors, sizes: SIZES });
