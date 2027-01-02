@@ -6,6 +6,7 @@
 // what it does here. Whatever the page then says must be what the rules say.
 import { howTosSeen } from './how-tos.mjs';
 import { auditLayout } from './layout-audit.mjs';
+import { DEALT_EARLIER } from './e2e-dealt-earlier.mjs';
 
 const sw = await import(new URL('../packages/sandwich/dist/index.js', import.meta.url).href);
 const { runs } = await import(new URL('../packages/core/dist/index.js', import.meta.url).href);
@@ -222,7 +223,7 @@ export async function walkSandwich(t) {
     await run.frame();
     check('and the special of the day, which the page says as the run begins', run.state.special !== null && (await text(page.locator('.fat-big'))) === sw.SPECIALS[run.state.special].name, await text(page.locator('.fat-big')));
     // The page's clock runs ahead of the server's, which would call this run too quick to be real. It was dealt long ago.
-    await sql("UPDATE solo_runs SET began_at = began_at - interval '20 minutes' WHERE tenant_id = $1 AND game = 'sandwich' AND ended_at IS NULL", [TENANT]);
+    await sql(DEALT_EARLIER, [TENANT, 'sandwich']);
     await run.play(null, { keys: true });
     await pass(page, 3000);
     await page.locator('.fat-over').waitFor();
